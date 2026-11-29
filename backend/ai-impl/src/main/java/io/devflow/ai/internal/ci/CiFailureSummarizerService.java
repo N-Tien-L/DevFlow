@@ -9,8 +9,10 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
+import io.devflow.common.event.CiFailureDetectedEvent;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -96,6 +98,23 @@ public class CiFailureSummarizerService {
      */
     public CiSummaryResult summarizeForEvent(String pipelineId, UUID workspaceId, String providerRunId,
             Integer runAttempt, String rawLogReference, String repo, String commitSha) {
+        return summarizeWith(pipelineId, workspaceId, providerRunId, runAttempt, repo, commitSha,
+                () -> logFetcher.fetch(rawLogReference));
+    }
+
+    /**
+     * Summarizes a detected CI failure, reading a stored log through the Git &amp; CI module with the
+     * detection as provenance, and reports whether a new summary row was created.
+     */
+    public CiSummaryResult summarizeForEvent(CiFailureDetectedEvent detection) {
+        String providerRunId = detection.providerRunId();
+        return summarizeWith(detection.pipelineId(), detection.workspaceId(), providerRunId,
+                providerRunId == null ? null : detection.runAttempt(), detection.repo(), detection.commitSha(),
+                () -> logFetcher.fetch(detection));
+    }
+
+    private CiSummaryResult summarizeWith(String pipelineId, UUID workspaceId, String providerRunId,
+            Integer runAttempt, String repo, String commitSha, Supplier<String> rawLogSource) {
         if (!StringUtils.hasText(pipelineId)) {
             throw new IllegalArgumentException("pipelineId must not be blank");
         }
@@ -108,8 +127,8 @@ public class CiFailureSummarizerService {
             return new CiSummaryResult(existing.get().getSummaryMarkdown(), false);
         }
 
-        // 2. Fetch raw log
-        String rawLog = logFetcher.fetch(rawLogReference);
+        // 2. Fetch raw log (only after the idempotency check, so replays never re-read it)
+        String rawLog = rawLogSource.get();
 
         // 3. Redact secrets
         String sanitized = sanitizer.sanitize(rawLog);
