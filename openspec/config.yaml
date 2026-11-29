@@ -1,0 +1,19 @@
+schema: spec-driven
+
+context: |
+  Project: DevFlow, a developer coordination platform (Kanban, Git/CI tracking, AI risk assessment, notifications).
+  Stack: Java 17, Spring Boot 3.4.5 modular monolith (Gradle multi-project), PostgreSQL 17, React 19 + TypeScript + Vite.
+  Language: write all artifacts in English. Keep OpenSpec headings and SHALL/MUST keywords in English.
+  Authoritative docs: docs/ARCHITECTURE.md, docs/PRODUCT_SPEC.md, docs/IMPLEMENTATION_PLAN.md, AGENTS.md.
+  Module boundaries are zero-tolerance: no impl -> impl imports; cross-module communication only via DevFlowEvent on the Spring event bus.
+  Flyway migrations are append-only: use the next free number at merge time.
+  Every change must satisfy the Production Quality Checklist in AGENTS.md section 4.
+  One change per Trello ticket, named t-<id>-<slug>; proposal.md links the Trello card.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - Link the Trello ticket and the affected modules and events.
+  tasks:
+    - Include a final verification task (./gradlew check, :verifyModuleBoundaries, npm run build when frontend is touched).
+    - Include a Trello update task (move card, tick checklist).
