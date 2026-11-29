@@ -168,7 +168,11 @@ class McpServerIntegrationTest {
             HttpResponse<String> unknown = aliceSession.postForResponse(bobToken,
                     "/mcp/message?sessionId=" + unknownId, call);
 
+            HttpResponse<String> encoded = aliceSession.postForResponse(bobToken,
+                    "/mcp/%6Dessage?sessionId=" + aliceSession.sessionId(), call);
+
             assertThat(hijack.statusCode()).isEqualTo(404);
+            assertThat(encoded.statusCode()).as("percent-encoded path").isEqualTo(404);
             assertThat(hijack.statusCode()).isEqualTo(unknown.statusCode());
             assertThat(hijack.body().replace(aliceSession.sessionId(), "<id>"))
                     .isEqualTo(unknown.body().replace(unknownId, "<id>"));

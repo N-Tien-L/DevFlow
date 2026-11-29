@@ -21,7 +21,8 @@ public class McpSessionConfig {
     public McpSessionRegistry mcpSessionRegistry(AiProperties properties,
             ObjectProvider<MeterRegistry> meterRegistry) {
         return new McpSessionRegistry(properties.getMcp().getMaxSessions(),
-                properties.getMcp().getSessionIdleTtl(), meterRegistry.getIfAvailable(SimpleMeterRegistry::new));
+                properties.getMcp().getMaxSessionsPerUser(), properties.getMcp().getSessionIdleTtl(),
+                meterRegistry.getIfAvailable(SimpleMeterRegistry::new));
     }
 
     @Bean

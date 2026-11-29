@@ -24,6 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Binds each MCP session to the user who opened it (T-035, design D2). Runs after Spring Security, so the
@@ -43,6 +44,7 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
 
     static final String SESSION_NOT_FOUND_BODY = "{\"message\":\"Session not found\"}";
     static final String SESSION_MISSING_BODY = "{\"message\":\"Session ID missing in message endpoint\"}";
+    static final String SERVER_BUSY_BODY = "{\"message\":\"Too many open MCP sessions, retry later\"}";
 
     private final String sseEndpoint;
     private final String messageEndpoint;
@@ -71,6 +73,12 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
         }
         String path = path(request);
         if (path.equals(sseEndpoint) && "GET".equals(request.getMethod())) {
+            if (!registry.hasCapacity()) {
+                log.warn("Refused MCP stream: session capacity reached userId={}", caller.get());
+                response.setHeader("Retry-After", "60");
+                reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, SERVER_BUSY_BODY);
+                return;
+            }
             openStream(request, response, chain, caller.get());
         } else if (path.equals(messageEndpoint) && "POST".equals(request.getMethod())) {
             postMessage(request, response, chain, caller.get());
@@ -131,9 +139,15 @@ public class McpSessionOwnershipFilter extends OncePerRequestFilter {
         return Optional.empty();
     }
 
+    /**
+     * Decoded, normalized path within the application, the same form the container's url-pattern, Spring Security
+     * and the SDK's router match against. Comparing the raw URI would let {@code /mcp/%6Dessage} skip the check.
+     */
     private static String path(HttpServletRequest request) {
-        return request.getRequestURI().substring(request.getContextPath().length());
+        return URL_PATH_HELPER.getPathWithinApplication(request);
     }
+
+    private static final UrlPathHelper URL_PATH_HELPER = new UrlPathHelper();
 
     /** Removes the binding when the SSE stream completes, times out or fails. */
     private record CleanupListener(McpSessionRegistry registry, String sessionId) implements AsyncListener {

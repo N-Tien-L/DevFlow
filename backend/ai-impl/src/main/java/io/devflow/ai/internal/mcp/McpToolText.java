@@ -4,6 +4,7 @@ import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.MyTask;
 import io.devflow.ai.api.MyTasks;
 import java.lang.reflect.Type;
+import java.util.regex.Pattern;
 import org.springframework.ai.tool.execution.ToolCallResultConverter;
 
 /**
@@ -37,7 +38,13 @@ public final class McpToolText {
         return text.append(":\n").append(summary.summaryMarkdown()).toString();
     }
 
-    public static String myTasks(MyTasks result) {
+    /**
+     * One line per task. Titles and workspace names are user-written, so line breaks and control characters are
+     * flattened: a title cannot forge extra task lines in an agent's context.
+     *
+     * @param scoped whether the call was already limited to one workspace
+     */
+    public static String myTasks(MyTasks result, boolean scoped) {
         if (result.tasks().isEmpty()) {
             return "No open tasks are assigned to you.";
         }
@@ -45,17 +52,25 @@ public final class McpToolText {
         text.append(result.tasks().size()).append(result.tasks().size() == 1 ? " open task" : " open tasks")
                 .append(" assigned to you, earliest due first:\n");
         for (MyTask task : result.tasks()) {
-            text.append("- [").append(task.status()).append("] ").append(task.title())
+            text.append("- [").append(task.status()).append("] ").append(oneLine(task.title()))
                     .append(" | due ").append(task.dueDate() == null ? "none" : task.dueDate())
-                    .append(" | workspace ").append(task.workspaceName() == null ? "" : task.workspaceName() + " ")
+                    .append(" | workspace ")
+                    .append(task.workspaceName() == null ? "" : oneLine(task.workspaceName()) + " ")
                     .append('(').append(task.workspaceId()).append(')')
                     .append(" | task ").append(task.taskId()).append('\n');
         }
         if (result.truncated()) {
-            text.append("More open tasks exist; pass a workspaceId to narrow the list.\n");
+            text.append(scoped ? "More open tasks exist than are listed here.\n"
+                    : "More open tasks exist; pass a workspaceId to narrow the list.\n");
         }
         return text.toString().stripTrailing();
     }
+
+    static String oneLine(String value) {
+        return CONTROL.matcher(value).replaceAll(" ").strip();
+    }
+
+    private static final Pattern CONTROL = Pattern.compile("[\\p{Cntrl}\\u2028\\u2029]+");
 
     /** Returns a tool's {@code String} result unchanged (Spring AI's default would JSON-encode it). */
     public static final class PlainText implements ToolCallResultConverter {

@@ -51,8 +51,15 @@ public class McpToolErrors {
     public <T> T call(String tool, Supplier<T> body) {
         Timer.Sample sample = Timer.start(registry);
         String outcome = "success";
+        // The SDK runs tools on pooled threads: start without a stale caller in the MDC, and clear it afterwards.
+        MDC.remove("userId");
         try {
             return body.get();
+        } catch (Error error) {
+            outcome = Code.UNAVAILABLE.outcome();
+            log.error("MCP tool failed tool={} userId={} errorType={}",
+                    tool, MDC.get("userId"), error.getClass().getSimpleName());
+            throw error;
         } catch (RuntimeException failure) {
             McpToolException mapped = map(failure);
             outcome = mapped.code().outcome();
@@ -64,6 +71,7 @@ public class McpToolErrors {
             }
             throw mapped;
         } finally {
+            MDC.remove("userId");
             registry.counter(CALLS, "tool", tool, "outcome", outcome).increment();
             sample.stop(Timer.builder(DURATION)
                     .description("MCP tool call latency")

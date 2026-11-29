@@ -24,7 +24,7 @@ class McpSessionOwnershipFilterTest {
     private static final String SESSION = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final McpSessionRegistry registry = new McpSessionRegistry(100, Duration.ofHours(1), meters);
+    private final McpSessionRegistry registry = new McpSessionRegistry(100, 3, Duration.ofHours(1), meters);
     private final McpSessionOwnershipFilter filter = new McpSessionOwnershipFilter("/sse", "/mcp/message", registry);
     private final UUID alice = UUID.randomUUID();
     private final UUID bob = UUID.randomUUID();
@@ -80,6 +80,23 @@ class McpSessionOwnershipFilterTest {
         assertThat(foreign.getContentAsString()).isEqualTo(unknown.getContentAsString())
                 .doesNotContain(SESSION).doesNotContain("Exception");
         assertThat(foreign.getHeader("X-Reached-Sdk")).isNull();
+    }
+
+    @Test
+    void percentEncodedPathsCannotSkipTheOwnerCheck() throws Exception {
+        registry.register(SESSION, alice);
+        authenticate(bob);
+
+        for (String uri : List.of("/mcp/%6Dessage", "/%6Dcp/message", "/mcp/messag%65")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", uri);
+            request.setParameter("sessionId", SESSION);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response,
+                    (req, res) -> ((MockHttpServletResponse) res).setHeader("X-Reached-Sdk", "yes"));
+
+            assertThat(response.getStatus()).as(uri).isEqualTo(404);
+            assertThat(response.getHeader("X-Reached-Sdk")).as(uri).isNull();
+        }
     }
 
     @Test

@@ -54,15 +54,6 @@ class CiSummaryWorkspaceMigrationIntegrationTest {
     }
 
     @Test
-    void indexesWorkspaceThenPipeline() {
-        String definition = jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname = ? "
-                        + "AND tablename = 'ai_ci_summaries' AND indexname = 'idx_ai_ci_summaries_workspace_pipeline'",
-                String.class, schema);
-
-        assertThat(definition).contains("(workspace_id, pipeline_id)");
-    }
-
-    @Test
     void recordsTheProviderRunIdAndAttempt() {
         Map<String, Object> runId = jdbc.queryForMap("SELECT data_type, is_nullable FROM information_schema.columns "
                 + "WHERE table_schema = ? AND table_name = 'ai_ci_summaries' AND column_name = 'provider_run_id'", schema);
@@ -74,7 +65,7 @@ class CiSummaryWorkspaceMigrationIntegrationTest {
 
         assertThat(runId).containsEntry("data_type", "character varying").containsEntry("is_nullable", "YES");
         assertThat(attempt).containsEntry("data_type", "integer").containsEntry("is_nullable", "YES");
-        assertThat(definition).contains("(workspace_id, provider_run_id)");
+        assertThat(definition).contains("(workspace_id, provider_run_id, run_attempt DESC, created_at DESC)");
     }
 
     @Test

@@ -58,7 +58,8 @@ public class CiSummaryLookupService {
                 .orElseThrow(() -> {
                     log.info("CI summary not found userId={} workspaceId={}", userId, workspaceId);
                     return AiApiException.notFound("CI_SUMMARY_NOT_FOUND", "No CI failure summary is recorded "
-                            + "for this pipeline in this workspace. If the run failed just now, retry in a minute.");
+                            + "for this run in this workspace. Summaries appear shortly after a failure is detected; "
+                            + "if the run failed minutes ago and is still missing, it was not summarized.");
                 });
         return new CiFailureSummary(entity.getPipelineId(), entity.getWorkspaceId(), entity.getProviderRunId(),
                 entity.getRunAttempt(), entity.getRepo(), entity.getCommitSha(), entity.getSummaryMarkdown(),

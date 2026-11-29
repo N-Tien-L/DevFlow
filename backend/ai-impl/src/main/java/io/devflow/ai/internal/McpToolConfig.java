@@ -94,7 +94,7 @@ public class McpToolConfig {
             return errors.call("getMyTasks", () -> {
                 UUID userId = actorProvider.requireUserId();
                 UUID scope = workspaceId == null || workspaceId.isBlank() ? null : uuid("workspaceId", workspaceId);
-                return McpToolText.myTasks(aiService.getMyTasks(userId, scope));
+                return McpToolText.myTasks(aiService.getMyTasks(userId, scope), scope != null);
             });
         }
 

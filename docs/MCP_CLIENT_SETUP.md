@@ -109,7 +109,10 @@ Task titles and answers come from your workspace's data. An agent should treat t
 - A `RATE_LIMITED:` tool error (HTTP 200 on the transport) is the per-user AI budget instead, and only affects `queryProject`.
 
 **404 on `/mcp/message`** (`{"message":"Session not found"}`)
-- The session ended (the server restarted, or it was idle for 24 hours), or the message was sent with a different token than the one that opened the stream. Reconnect the client.
+- The session ended (the server restarted, it was idle for 7 days, or you opened more than 20 sessions and this was your oldest), or the message was sent with a different token than the one that opened the stream. Reconnect the client.
+
+**503 on `/sse`** (`Retry-After: 60`)
+- The server has reached its overall limit of open MCP sessions. Retry after the delay.
 
 **The client connects but lists no tools**
 - Check that you are pointing at `/sse` on the backend (port 8080), not the frontend.

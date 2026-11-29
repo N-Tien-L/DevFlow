@@ -30,7 +30,7 @@
 
 ## 5. Workspace-scoped CI lookup (D3, D7)
 
-- [x] 5.1 Write a Testcontainers test asserting that the new migration adds a nullable `workspace_id` and the `(workspace_id, pipeline_id)` index to `ai_ci_summaries`. Verify that it fails before the migration exists.
+- [x] 5.1 Write a Testcontainers test asserting that the new migration adds a nullable `workspace_id` to `ai_ci_summaries` (the `(workspace_id, pipeline_id)` index was dropped in review: `pipeline_id` is already unique). Verify that it fails before the migration exists.
 - [x] 5.2 Add the migration, numbered as the next free number on `origin/develop`, add `workspaceId` to `CiSummaryEntity` and persist it from `CiFailureDetectedEvent` in `summarizeForEvent`. Verify 5.1 and the existing T-031 summarizer tests pass.
 - [x] 5.3 Write tests for `lookupCiFailureSummary(userId, workspaceId, pipelineId)`:
   - A member gets the summary.
@@ -72,7 +72,7 @@
 - [x] 8.1 Run `./gradlew check` in `backend/`, including `:verifyModuleBoundaries`. Verify it passes.
 - [x] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
 - [x] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
-- [ ] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
+- [x] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
 - [ ] 8.5 Open the PR with `gh pr create --base develop`, titled `[T-035] Authenticate MCP tools and add getMyTasks`. Verify CI is green.
 
 ## Workflow follow-up

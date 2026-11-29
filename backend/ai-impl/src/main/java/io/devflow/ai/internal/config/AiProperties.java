@@ -138,18 +138,22 @@ public class AiProperties {
         }
     }
 
-    /** CI failure log summarization (T-031). */
     /** MCP server for AI coding agents (T-035). */
     public static class Mcp {
 
-        /** Upper bound on tracked MCP sessions (session-to-user bindings); the oldest are evicted. */
+        /** Upper bound on open MCP sessions overall; when reached, new streams are refused with 503. */
         @Min(1)
         @Max(1_000_000)
         private long maxSessions = 10_000;
 
+        /** Open MCP sessions per user; opening one more closes the binding of that user's oldest session. */
+        @Min(1)
+        @Max(1_000)
+        private int maxSessionsPerUser = 20;
+
         /** A session binding with no message for this long is forgotten; its owner must reconnect. */
         @NotNull
-        private Duration sessionIdleTtl = Duration.ofHours(24);
+        private Duration sessionIdleTtl = Duration.ofDays(7);
 
         public long getMaxSessions() {
             return maxSessions;
@@ -157,6 +161,14 @@ public class AiProperties {
 
         public void setMaxSessions(long maxSessions) {
             this.maxSessions = maxSessions;
+        }
+
+        public int getMaxSessionsPerUser() {
+            return maxSessionsPerUser;
+        }
+
+        public void setMaxSessionsPerUser(int maxSessionsPerUser) {
+            this.maxSessionsPerUser = maxSessionsPerUser;
         }
 
         public Duration getSessionIdleTtl() {
@@ -168,6 +180,7 @@ public class AiProperties {
         }
     }
 
+    /** CI failure log summarization (T-031). */
     public static class CiSummary {
 
         /** Maximum raw CI log window in KB around errors sent to LLM. */
