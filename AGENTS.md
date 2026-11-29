@@ -165,7 +165,7 @@ When instructed to work on a task:
 
 ## 9. Spec-Driven Workflow (OpenSpec)
 
-Non-trivial tickets are planned as an OpenSpec change before coding. Config: `openspec/config.yaml`; skills in `.agents/skills/openspec-*` (mirrored to `.claude/skills/`).
+Non-trivial tickets are planned as an OpenSpec change before coding. Config: `openspec/config.yaml`; skills in `.agents/skills/openspec/` and `.agents/skills/openspec-*` (mirrored to `.claude/skills/`).
 
 1. **Propose:** `/openspec-propose` creates `openspec/changes/t-<id>-<slug>/` (proposal, specs, design, tasks). Validate with `openspec validate <change> --strict`.
 2. **Apply:** `/openspec-apply-change` implements `tasks.md` on the `feature/T-<id>-...` branch (see Section 8).
