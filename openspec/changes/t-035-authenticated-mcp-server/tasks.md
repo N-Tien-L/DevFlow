@@ -69,7 +69,7 @@
 
 ## 8. Verification and PR
 
-- [ ] 8.1 Run `./gradlew check` in `backend/`, including `:verifyModuleBoundaries`. Verify it passes.
+- [x] 8.1 Run `./gradlew check` in `backend/`, including `:verifyModuleBoundaries`. Verify it passes.
 - [x] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
 - [x] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
 - [ ] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
