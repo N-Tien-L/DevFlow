@@ -10,8 +10,11 @@ interface Session {
   user: UserSummary;
 }
 
-/** Why the last session ended: `expired` when the server rejected the refresh token, `signedOut` when the user chose to. */
-export type SessionEnd = 'expired' | 'signedOut' | null;
+/**
+ * Why the last session ended: `expired` when the server rejected the refresh token, `signedOut` when the user
+ * chose to, `accountDeleted` after the user erased their account.
+ */
+export type SessionEnd = 'expired' | 'signedOut' | 'accountDeleted' | null;
 
 interface AuthContextValue {
   user: UserSummary | null;
@@ -20,6 +23,8 @@ interface AuthContextValue {
   sessionEnd: SessionEnd;
   signIn(email: string, password: string): Promise<void>;
   signOut(): void;
+  /** Drops the session of an account the server has just erased; the login page then says so. */
+  endDeletedAccountSession(): void;
   getValidAccessToken(options?: { minValidityMs?: number; signal?: AbortSignal }): Promise<string>;
   request<T>(path: string, init?: RequestInit): Promise<T>;
 }
@@ -169,6 +174,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [applySession]);
 
   const signOut = useCallback(() => applySession(null, true, 'signedOut'), [applySession]);
+  const endDeletedAccountSession = useCallback(() => applySession(null, true, 'accountDeleted'), [applySession]);
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     let current = sessionRef.current;
@@ -232,7 +238,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return retried.value;
   }, [refreshSession]);
 
-  const value = useMemo(() => ({ user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, signOut, getValidAccessToken, request }), [session, ready, sessionGeneration, sessionEnd, signIn, signOut, getValidAccessToken, request]);
+  const value = useMemo(() => ({ user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, signOut, endDeletedAccountSession, getValidAccessToken, request }), [session, ready, sessionGeneration, sessionEnd, signIn, signOut, endDeletedAccountSession, getValidAccessToken, request]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

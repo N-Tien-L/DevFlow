@@ -26,6 +26,7 @@ describe('BoardTopBar', () => {
       sessionEnd: null,
       signIn: vi.fn(),
       signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
       getValidAccessToken: vi.fn(),
       request: vi.fn() as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });
@@ -89,6 +90,7 @@ describe('BoardTopBar', () => {
     expect(menu).not.toBeNull();
     expect(menu?.textContent).toContain('Tất cả workspace');
     expect(menu?.textContent).toContain('Tạo workspace mới');
+    expect(menu?.querySelector('a[href="/account"]')?.textContent).toContain('Tài khoản');
 
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

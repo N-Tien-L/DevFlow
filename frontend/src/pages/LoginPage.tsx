@@ -77,6 +77,11 @@ export default function LoginPage() {
           Mật khẩu đã được đặt lại. Mọi phiên đăng nhập cũ đã bị đăng xuất; hãy đăng nhập bằng mật khẩu mới.
         </FormAlert>
       )}
+      {sessionEnd === 'accountDeleted' && (
+        <FormAlert tone="success" className="mb-5">
+          Tài khoản của bạn đã được xoá vĩnh viễn. Mọi phiên đăng nhập đã bị đăng xuất. Cảm ơn bạn đã dùng DevFlow.
+        </FormAlert>
+      )}
       {sessionEnd === 'expired' && notice !== 'passwordReset' && (
         <FormAlert tone="warning" className="mb-5">
           Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.

@@ -1,4 +1,4 @@
-import { ApiError, type ProblemDetail } from '../types/board';
+import { ApiError, type OwnershipBlockingWorkspace, type ProblemDetail } from '../types/board';
 
 /** Machine-readable `code` values the auth module returns in its RFC 7807 bodies. */
 export const AuthErrorCode = {
@@ -13,6 +13,8 @@ export const AuthErrorCode = {
   ResetTokenInvalid: 'RESET_TOKEN_INVALID',
   ResetTokenExpired: 'RESET_TOKEN_EXPIRED',
   RateLimitExceeded: 'RATE_LIMIT_EXCEEDED',
+  ReauthenticationFailed: 'REAUTHENTICATION_FAILED',
+  WorkspaceOwnershipTransferRequired: 'WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
@@ -33,6 +35,19 @@ function fieldErrorsFrom(value: unknown): Record<string, string> | undefined {
     if (typeof message === 'string' && message.length > 0) errors[field] = message;
   }
   return Object.keys(errors).length > 0 ? errors : undefined;
+}
+
+function blockingWorkspacesFrom(value: unknown): OwnershipBlockingWorkspace[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const workspaces: OwnershipBlockingWorkspace[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const { id, name, otherMembers } = entry as Record<string, unknown>;
+    if (typeof id !== 'string' || id.length === 0 || typeof name !== 'string') continue;
+    if (typeof otherMembers !== 'number' || !Number.isInteger(otherMembers) || otherMembers < 0) continue;
+    workspaces.push({ id, name, otherMembers });
+  }
+  return workspaces.length > 0 ? workspaces : undefined;
 }
 
 function boundedSeconds(value: number) {
@@ -76,6 +91,7 @@ export function parseProblemDetail(body: unknown, httpStatus: number, headers?: 
     correlationId: stringField(source, 'correlationId'),
     retryAfterSeconds: bodyRetryAfter ?? parseRetryAfter(headers?.get('retry-after')),
     errors: fieldErrorsFrom(source.errors),
+    workspaces: blockingWorkspacesFrom(source.workspaces),
   };
 }
 
