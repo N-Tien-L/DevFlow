@@ -61,15 +61,9 @@ The system SHALL reject a message posted to an MCP session when the token's owne
 ### Requirement: lookupCiFailure returns recorded summaries of member workspaces
 `lookupCiFailure(workspaceId, pipelineId)` SHALL return the stored failure summary for that pipeline, if it was recorded for that workspace and the caller is a member. It SHALL never start a new summarization, and SHALL never return a summary recorded without a workspace.
 
-`pipelineId` SHALL accept the CI provider's run id (the GitHub Actions run id an agent sees in `gh run list` or the run URL). The tool SHALL then return the summary of that run's latest failed attempt in the workspace. It SHALL also accept DevFlow's internal attempt id.
-
 #### Scenario: Member looks up a summarized failure
 - **WHEN** a member calls `lookupCiFailure` with the workspace id and the id of a failed pipeline already summarized for that workspace
 - **THEN** the tool returns the summary markdown
-
-#### Scenario: Run failed more than once
-- **WHEN** a member calls `lookupCiFailure` with the provider run id of a run whose attempts 1 and 2 both failed and were summarized
-- **THEN** the tool returns the summary of attempt 2 and names the attempt
 
 #### Scenario: Pipeline belongs to another workspace
 - **WHEN** a member of workspace W1 calls `lookupCiFailure(W1, p)` where `p` was recorded for workspace W2
@@ -82,6 +76,17 @@ The system SHALL reject a message posted to an MCP session when the token's owne
 #### Scenario: Summary not ready yet
 - **WHEN** the failure exists but no summary has been stored yet
 - **THEN** the tool returns `NOT_FOUND` with a hint to retry later, and no model call is made
+
+### Requirement: lookupCiFailure accepts the CI provider's run id
+The `pipelineId` of `lookupCiFailure` SHALL accept the CI provider's run id, the GitHub Actions run id an agent sees in `gh run list` or the run URL. For that id the tool SHALL return the summary of the run's latest failed attempt in the workspace. DevFlow's internal attempt id SHALL keep working.
+
+#### Scenario: Agent passes the GitHub run id
+- **WHEN** a member calls `lookupCiFailure` with the workspace id and the GitHub Actions run id of a summarized failed run
+- **THEN** the tool returns that run's summary
+
+#### Scenario: Run failed more than once
+- **WHEN** a member calls `lookupCiFailure` with the provider run id of a run whose attempts 1 and 2 both failed and were summarized
+- **THEN** the tool returns the summary of attempt 2 and names the attempt
 
 ### Requirement: getMyTasks lists the caller's open assigned tasks
 `getMyTasks(workspaceId?)` SHALL return the caller's assigned tasks that are not done, with the same fields and limits as below.
