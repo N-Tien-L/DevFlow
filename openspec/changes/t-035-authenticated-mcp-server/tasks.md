@@ -53,12 +53,12 @@
 
 ## 7. Documentation
 
-- [ ] 7.1 Write `docs/MCP_CLIENT_SETUP.md`:
+- [x] 7.1 Write `docs/MCP_CLIENT_SETUP.md`:
   - How to create a PAT.
   - The Claude Code (`claude mcp add --transport sse …` with an `Authorization` header) and Cursor (`mcp.json`) configs.
   - The tool catalogue with parameters and error codes.
   - Troubleshooting for 401 and 429.
-- [ ] 7.2 Link the guide from AGENTS.md section 7 or the README, and update ARCHITECTURE.md Section 5 with the tool list. Verify the documented Claude Code command connects to a local `docker compose` stack and lists the three tools.
+- [x] 7.2 Link the guide from AGENTS.md section 7 or the README, and update ARCHITECTURE.md Section 5 with the tool list. Verify the documented Claude Code command connects to a local `docker compose` stack and lists the three tools.
 
 ## 8. Verification and PR
 

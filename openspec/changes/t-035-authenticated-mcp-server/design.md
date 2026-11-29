@@ -54,7 +54,7 @@ SDK 0.10.0 keeps sessions in a private map, keyed by a random UUID that is annou
   - The entry is removed when the stream completes.
 - **On `POST /mcp/message`** it compares the authenticated user with the registry entry. On a mismatch or a missing entry it answers 404 itself, so unknown and foreign sessions get the same response by construction.
   - The filter's body is a fixed `{"message":"Session not found"}`. The SDK's own 404 serializes its `McpError` exception with Jackson, stack trace included, so the SDK never answers an unknown session.
-  - The registry TTL is a backstop: the SDK's SSE stream has no idle timeout of its own (it inherits the servlet async timeout), and the entry is normally removed by the stream's async listener.
+  - The registry TTL is an idle backstop (`devflow.ai.mcp.session-idle-ttl`, 24 hours by default): the SDK opens the stream with `Duration.ZERO` (no async timeout) and sends no heartbeats, so a vanished client is only noticed on the next write. The entry is normally removed by the stream's async listener when the stream completes, times out or fails.
 
 **Why.** The SDK alone would let any authenticated user drive another user's session if the session id leaked, for example through logs or a proxy. The reply would then stream to the victim.
 
