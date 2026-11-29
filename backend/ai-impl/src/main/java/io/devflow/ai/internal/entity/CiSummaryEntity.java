@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Persisted summary of a CI pipeline failure (T-031). Ensures idempotency so the same pipeline
@@ -32,12 +33,22 @@ public class CiSummaryEntity extends BaseEntity {
     @Column(name = "source", nullable = false, length = 20)
     private CiSummarySource source;
 
+    /** Workspace the failure was detected in (T-035); {@code null} for summaries recorded before it. */
+    @Column(name = "workspace_id")
+    private UUID workspaceId;
+
     protected CiSummaryEntity() {
         // Required by JPA
     }
 
     public CiSummaryEntity(String pipelineId, String repo, String commitSha, String summaryMarkdown,
             CiSummarySource source) {
+        this(pipelineId, null, repo, commitSha, summaryMarkdown, source);
+    }
+
+    public CiSummaryEntity(String pipelineId, UUID workspaceId, String repo, String commitSha,
+            String summaryMarkdown, CiSummarySource source) {
+        this.workspaceId = workspaceId;
         this.pipelineId = Objects.requireNonNull(pipelineId, "pipelineId");
         this.repo = repo;
         this.commitSha = commitSha;
@@ -63,5 +74,9 @@ public class CiSummaryEntity extends BaseEntity {
 
     public CiSummarySource getSource() {
         return source;
+    }
+
+    public UUID getWorkspaceId() {
+        return workspaceId;
     }
 }

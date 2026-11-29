@@ -15,4 +15,7 @@ public interface CiSummaryRepository extends JpaRepository<CiSummaryEntity, UUID
     boolean existsByPipelineId(String pipelineId);
 
     Optional<CiSummaryEntity> findByPipelineId(String pipelineId);
+
+    /** Workspace-scoped lookup (T-035); rows without a workspace never match. */
+    Optional<CiSummaryEntity> findByWorkspaceIdAndPipelineId(UUID workspaceId, String pipelineId);
 }

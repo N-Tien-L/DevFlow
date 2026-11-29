@@ -30,14 +30,14 @@
 
 ## 5. Workspace-scoped CI lookup (D3, D7)
 
-- [ ] 5.1 Write a Testcontainers test asserting that the new migration adds a nullable `workspace_id` and the `(workspace_id, pipeline_id)` index to `ai_ci_summaries`. Verify that it fails before the migration exists.
-- [ ] 5.2 Add the migration, numbered as the next free number on `origin/develop`, add `workspaceId` to `CiSummaryEntity` and persist it from `CiFailureDetectedEvent` in `summarizeForEvent`. Verify 5.1 and the existing T-031 summarizer tests pass.
-- [ ] 5.3 Write tests for `lookupCiFailureSummary(userId, workspaceId, pipelineId)`:
+- [x] 5.1 Write a Testcontainers test asserting that the new migration adds a nullable `workspace_id` and the `(workspace_id, pipeline_id)` index to `ai_ci_summaries`. Verify that it fails before the migration exists.
+- [x] 5.2 Add the migration, numbered as the next free number on `origin/develop`, add `workspaceId` to `CiSummaryEntity` and persist it from `CiFailureDetectedEvent` in `summarizeForEvent`. Verify 5.1 and the existing T-031 summarizer tests pass.
+- [x] 5.3 Write tests for `lookupCiFailureSummary(userId, workspaceId, pipelineId)`:
   - A member gets the summary.
   - A pipeline from another workspace and a legacy null-workspace row both return `NOT_FOUND`.
   - A non-member gets `FORBIDDEN`.
   - No model call and no `GitCiApi` call happen on a miss.
-- [ ] 5.4 Replace `AiServiceApi.summarizeCiFailure(String)` with `lookupCiFailureSummary`. Change the `lookupCiFailure` tool to `(workspaceId, pipelineId)` and delete `summarizeFromApi` and its now-unused `GitCiApi` lookup. Verify the 5.3 tests pass and `./gradlew :ai-impl:test` is green.
+- [x] 5.4 Replace `AiServiceApi.summarizeCiFailure(String)` with `lookupCiFailureSummary`. Change the `lookupCiFailure` tool to `(workspaceId, pipelineId)` and delete `summarizeFromApi` and its now-unused `GitCiApi` lookup. Verify the 5.3 tests pass and `./gradlew :ai-impl:test` is green.
 
 ## 6. getMyTasks (D4)
 

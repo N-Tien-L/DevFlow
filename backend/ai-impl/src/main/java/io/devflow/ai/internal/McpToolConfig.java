@@ -1,8 +1,10 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.mcp.McpToolErrors;
+import io.devflow.ai.internal.mcp.McpToolText;
 import io.devflow.ai.internal.security.AiActorProvider;
 import java.util.UUID;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -52,7 +54,7 @@ public class McpToolConfig {
         @Tool(description = "Ask a natural-language question about one DevFlow project (workspace) you belong "
                 + "to, answered from its board, e.g. 'how many tasks are left this sprint?' or 'who owns the "
                 + "login task?'. Errors start with a code: UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT, "
-                + "RATE_LIMITED or UNAVAILABLE.")
+                + "RATE_LIMITED or UNAVAILABLE.", resultConverter = McpToolText.PlainText.class)
         public String queryProject(
                 @ToolParam(description = "Workspace (project) UUID") String projectId,
                 @ToolParam(description = "Natural-language question, at most "
@@ -63,10 +65,19 @@ public class McpToolConfig {
                     actorProvider.requireUserId(), uuid("projectId", projectId), question).answer());
         }
 
-        @Tool(description = "Look up a CI/CD pipeline failure and get a short summary of "
-                + "the likely cause, e.g. right after a push fails CI")
-        public String lookupCiFailure(@ToolParam(description = "Pipeline run id") String pipelineId) {
-            return errors.call("lookupCiFailure", () -> aiService.summarizeCiFailure(pipelineId));
+        @Tool(description = "Get the stored summary of the likely cause of a failed CI/CD pipeline run in one "
+                + "DevFlow workspace you belong to, e.g. right after a push fails CI. Summaries are recorded when "
+                + "the failure is detected; NOT_FOUND means none is recorded for that run in that workspace yet. "
+                + "Errors start with a code: UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, INVALID_INPUT or UNAVAILABLE.",
+                resultConverter = McpToolText.PlainText.class)
+        public String lookupCiFailure(
+                @ToolParam(description = "Workspace UUID the pipeline belongs to") String workspaceId,
+                @ToolParam(description = "CI provider run id of the failed pipeline") String pipelineId) {
+            return errors.call("lookupCiFailure", () -> {
+                CiFailureSummary summary = aiService.lookupCiFailureSummary(actorProvider.requireUserId(),
+                        uuid("workspaceId", workspaceId), pipelineId);
+                return McpToolText.ciFailure(summary);
+            });
         }
 
         private static UUID uuid(String name, String value) {

@@ -20,15 +20,12 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
-import io.devflow.gitci.api.CiFailureInfo;
-import io.devflow.gitci.api.GitCiApi;
-import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @DisplayName("CiFailureSummarizerService Unit Tests")
@@ -41,12 +38,9 @@ class CiFailureSummarizerServiceTest {
     private CiSummaryValidator validator;
     private AiProperties properties;
     private AiMetrics metrics;
-    private GitCiApi gitCiApi;
-    private ObjectProvider<GitCiApi> gitCiApiProvider;
     private CiFailureSummarizerService service;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         repository = mock(CiSummaryRepository.class);
         chatGateway = mock(AiChatGateway.class);
@@ -55,9 +49,6 @@ class CiFailureSummarizerServiceTest {
         logFetcher = mock(CiLogFetcher.class);
         validator = new CiSummaryValidator(100);
         metrics = mock(AiMetrics.class);
-        gitCiApi = mock(GitCiApi.class);
-        gitCiApiProvider = mock(ObjectProvider.class);
-        when(gitCiApiProvider.getIfAvailable()).thenReturn(gitCiApi);
 
         service = new CiFailureSummarizerService(
                 repository,
@@ -66,8 +57,7 @@ class CiFailureSummarizerServiceTest {
                 logFetcher,
                 validator,
                 properties,
-                metrics,
-                gitCiApiProvider
+                metrics
         );
     }
 
@@ -164,32 +154,18 @@ class CiFailureSummarizerServiceTest {
     }
 
     @Test
-    void summarizeFromApiLooksUpGitCiApiAndSummarizes() {
-        String pipelineId = "pipe-500";
-        CiFailureInfo failureInfo = new CiFailureInfo(pipelineId, "my-repo", "commit-abc", "storage-url", Instant.now());
+    void summaryForAnEventRecordsItsWorkspace() {
+        String pipelineId = "pipe-ws";
+        UUID workspaceId = UUID.randomUUID();
         when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
-        when(gitCiApi.findFailure(pipelineId)).thenReturn(Optional.of(failureInfo));
-        when(logFetcher.fetch("storage-url")).thenReturn("Compiling...\nError on line 5");
-
-        String llmSummary = "- Failed compilation\n- In line 5\n- Fix syntax";
+        when(logFetcher.fetch("ref")).thenReturn("BUILD FAILED");
         when(chatGateway.completeText(any(), any(), any(), any(), any()))
-                .thenReturn(new AiCompletion(llmSummary, "gpt-4o-mini", 60, 20));
+                .thenReturn(new AiCompletion("- a\n- b\n- c", "gpt-4o-mini", 10, 5));
 
-        String result = service.summarizeFromApi(pipelineId);
+        service.summarizeForEvent(pipelineId, workspaceId, "ref", "repo", "sha");
 
-        assertThat(result).isEqualTo(llmSummary);
-        verify(gitCiApi).findFailure(pipelineId);
-    }
-
-    @Test
-    void summarizeFromApiReturnsNotFoundWhenFailureInfoIsEmpty() {
-        String pipelineId = "unknown-pipe";
-        when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
-        when(gitCiApi.findFailure(pipelineId)).thenReturn(Optional.empty());
-
-        String result = service.summarizeFromApi(pipelineId);
-
-        assertThat(result).contains("CI failure not found for pipeline unknown-pipe");
-        verify(repository, never()).save(any());
+        ArgumentCaptor<CiSummaryEntity> captor = ArgumentCaptor.forClass(CiSummaryEntity.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getWorkspaceId()).isEqualTo(workspaceId);
     }
 }

@@ -8,7 +8,6 @@ dependencies {
     // Project Q&A (T-033) reads tasks through BoardApi and assignee display names through AuthApi.
     implementation(project(":board-api"))
     implementation(project(":auth-api"))
-    implementation(project(":gitci-api"))
 
     api("org.springframework.boot:spring-boot-starter-web")
     api("org.springframework.boot:spring-boot-starter-websocket")

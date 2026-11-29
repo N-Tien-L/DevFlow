@@ -278,6 +278,36 @@ class McpServerIntegrationTest {
         }
     }
 
+    // --- lookupCiFailure ---
+
+    @Test
+    void lookupCiFailureServesOnlyTheCallersWorkspace() throws Exception {
+        TestUser outsider = activeUser("ci-outsider");
+        Workspace mine = workspace(alice, "CI project");
+        Workspace theirs = workspace(outsider, "Other CI project");
+        String run = "run-" + UUID.randomUUID();
+        String foreignRun = "run-" + UUID.randomUUID();
+        jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, repo, commit_sha, summary_markdown) "
+                + "VALUES (?, ?, 'org/api', 'abc123', ?)", run, mine.id(), "- Test failed\n- In LoginTest\n- Fix the mock");
+        jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, summary_markdown) VALUES (?, ?, '- x')",
+                foreignRun, theirs.id());
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode found = session.callTool("lookupCiFailure",
+                    Map.of("workspaceId", mine.id().toString(), "pipelineId", run));
+            JsonNode foreign = session.callTool("lookupCiFailure",
+                    Map.of("workspaceId", mine.id().toString(), "pipelineId", foreignRun));
+            JsonNode notMember = session.callTool("lookupCiFailure",
+                    Map.of("workspaceId", theirs.id().toString(), "pipelineId", foreignRun));
+
+            assertThat(McpSseClient.isError(found)).as(found.toString()).isFalse();
+            assertThat(McpSseClient.text(found)).startsWith("CI failure summary for pipeline " + run)
+                    .contains("org/api").contains("- In LoginTest");
+            assertThat(McpSseClient.text(foreign)).startsWith("NOT_FOUND: ");
+            assertThat(McpSseClient.text(notMember)).startsWith("FORBIDDEN: ");
+        }
+    }
+
     // --- Helpers ---
 
     private record Workspace(UUID id, UUID boardId) {}
