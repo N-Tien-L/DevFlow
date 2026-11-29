@@ -161,3 +161,14 @@ When instructed to work on a task:
 5. **Verify:** Run `./gradlew check` and frontend `npm run build` to ensure no compile, test, or boundary errors, and verify all Production Quality criteria.
 6. **Update Trello:** Move card to `In Progress` when starting and update checklist items as you make progress.
 
+---
+
+## 9. Spec-Driven Workflow (OpenSpec)
+
+Non-trivial tickets are planned as an OpenSpec change before coding. Config: `openspec/config.yaml`; skills in `.agents/skills/openspec/` and `.agents/skills/openspec-*` (mirrored to `.claude/skills/`).
+
+1. **Propose:** `/openspec-propose` creates `openspec/changes/t-<id>-<slug>/` (proposal, specs, design, tasks). Validate with `openspec validate <change> --strict`.
+2. **Apply:** `/openspec-apply-change` implements `tasks.md` on the `feature/T-<id>-...` branch (see Section 8).
+3. **Archive:** `/openspec-archive-change` after the PR merges, to sync specs into `openspec/specs/`.
+
+Change folders are committed with the ticket's feature branch or a dedicated docs PR.
