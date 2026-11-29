@@ -3,6 +3,7 @@ package io.devflow.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.mcp.McpSessionRegistry;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.security.AiActorProvider;
@@ -12,6 +13,9 @@ import io.devflow.auth.internal.security.RateLimiterService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -201,7 +205,117 @@ class McpServerIntegrationTest {
         }
     }
 
+    // --- queryProject ---
+
+    @Test
+    void queryProjectAnswersMembersFromTheirBoard() throws Exception {
+        Workspace project = workspace(alice, "Q&A project");
+        UUID todo = column(project, "To do", 0, "TODO");
+        UUID done = column(project, "Done", 1, "DONE");
+        task(todo, "Write release notes", alice.id(), null);
+        task(done, "Set up repository", alice.id(), null);
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = session.callTool("queryProject",
+                    Map.of("projectId", project.id().toString(), "question", "How many tasks are left?"));
+
+            assertThat(McpSseClient.isError(response)).as(response.toString()).isFalse();
+            assertThat(McpSseClient.text(response)).contains("1 of 2 tasks are not done yet");
+        }
+    }
+
+    @Test
+    void queryProjectRefusesNonMembers() throws Exception {
+        TestUser outsider = activeUser("outsider");
+        Workspace project = workspace(alice, "Private project");
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(outsider))) {
+            JsonNode response = session.callTool("queryProject",
+                    Map.of("projectId", project.id().toString(), "question", "How many tasks are left?"));
+
+            assertThat(McpSseClient.isError(response)).isTrue();
+            assertThat(McpSseClient.text(response)).isEqualTo("FORBIDDEN: You do not have access to this workspace.");
+        }
+    }
+
+    @Test
+    void queryProjectRejectsInvalidInputWithoutCallingTheModel() throws Exception {
+        Workspace project = workspace(alice, "Validated project");
+        double modelCalls = modelCalls();
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode notUuid = session.callTool("queryProject",
+                    Map.of("projectId", "not-a-uuid", "question", "How many tasks are left?"));
+            JsonNode tooLong = session.callTool("queryProject", Map.of("projectId", project.id().toString(),
+                    "question", "x".repeat(ProjectQueryRequest.MAX_QUESTION_LENGTH + 1)));
+            JsonNode blank = session.callTool("queryProject",
+                    Map.of("projectId", project.id().toString(), "question", "   "));
+
+            for (JsonNode response : List.of(notUuid, tooLong, blank)) {
+                assertThat(McpSseClient.isError(response)).isTrue();
+                assertThat(McpSseClient.text(response)).as(response.toString()).startsWith("INVALID_INPUT: ");
+            }
+            assertThat(McpSseClient.text(notUuid)).isEqualTo("INVALID_INPUT: projectId must be a UUID.");
+        }
+        assertThat(modelCalls()).isEqualTo(modelCalls);
+    }
+
+    @Test
+    void queryProjectIsRateLimitedPerUser() throws Exception {
+        TestUser busy = activeUser("busy");
+        Workspace project = workspace(busy, "Busy project");
+        Map<String, String> question = Map.of("projectId", project.id().toString(), "question", "How many tasks?");
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(busy))) {
+            JsonNode last = null;
+            for (int i = 0; i < 11 && (last == null || !McpSseClient.isError(last)); i++) {
+                last = session.callTool("queryProject", question);
+            }
+
+            assertThat(McpSseClient.isError(last)).isTrue();
+            assertThat(McpSseClient.text(last))
+                    .matches("RATE_LIMITED: Too many AI requests\\. Retry after \\d+ seconds\\.");
+        }
+    }
+
     // --- Helpers ---
+
+    private record Workspace(UUID id, UUID boardId) {}
+
+    private double modelCalls() {
+        return meterRegistry.find("devflow.ai.requests").counters().stream().mapToDouble(c -> c.count()).sum();
+    }
+
+    private Workspace workspace(TestUser owner, String name, TestUser... members) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id, name, slug, owner_id) VALUES (?, ?, ?, ?)",
+                id, name, "ws-" + id, owner.id());
+        jdbc.update("INSERT INTO workspace_members(id, workspace_id, user_id, role) VALUES (?, ?, ?, 'OWNER')",
+                UUID.randomUUID(), id, owner.id());
+        for (TestUser member : members) {
+            jdbc.update("INSERT INTO workspace_members(id, workspace_id, user_id, role) VALUES (?, ?, ?, 'MEMBER')",
+                    UUID.randomUUID(), id, member.id());
+        }
+        UUID boardId = UUID.randomUUID();
+        jdbc.update("INSERT INTO boards(id, workspace_id, name) VALUES (?, ?, 'Board')", boardId, id);
+        return new Workspace(id, boardId);
+    }
+
+    private UUID column(Workspace workspace, String name, int position, String category) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO columns(id, board_id, name, position, status_category) VALUES (?, ?, ?, ?, ?)",
+                id, workspace.boardId(), name, position, category);
+        return id;
+    }
+
+    private UUID task(UUID columnId, String title, UUID assigneeId, Instant dueDate) {
+        UUID id = UUID.randomUUID();
+        Integer position = jdbc.queryForObject("SELECT COUNT(*) FROM tasks WHERE column_id = ?", Integer.class,
+                columnId);
+        jdbc.update("INSERT INTO tasks(id, column_id, title, position, assignee_id, due_date) VALUES (?, ?, ?, ?, ?, ?)",
+                id, columnId, title, position, assigneeId, dueDate == null ? null : Timestamp.from(dueDate));
+        return id;
+    }
 
     private double toolCalls(String tool, String outcome) {
         var counter = meterRegistry.find(McpToolErrors.CALLS).tags("tool", tool, "outcome", outcome).counter();

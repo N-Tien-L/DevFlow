@@ -3,7 +3,7 @@
 ## 1. Caller identity on the tool thread (D1)
 
 - [x] 1.1 Write a failing integration test in `app` (Testcontainers, the existing `PersonalAccessTokenApiIntegrationTest` setup) that opens `/sse` with a PAT, initializes an MCP session, calls a test-only `whoami` tool through `/mcp/message` and asserts it reports the PAT owner. Verify it fails today because the tool runs on `boundedElastic` without a `SecurityContext`.
-- [ ] 1.2 Add `io.micrometer:context-propagation` to `ai-impl`, implement `SecurityContextThreadLocalAccessor` and enable automatic context propagation in an `ai-impl` config. Verify that test 1.1 passes.
+- [x] 1.2 Add `io.micrometer:context-propagation` to `ai-impl`, implement `SecurityContextThreadLocalAccessor` and enable automatic context propagation in an `ai-impl` config. Verify that test 1.1 passes.
 - [x] 1.3 Add a unit test proving that a tool run with no context returns `UNAUTHENTICATED`, and that a pooled thread holds no context after a call. Verify both pass.
 
 ## 2. Session binding (D2)
@@ -21,12 +21,12 @@
 
 ## 4. queryProject hardening
 
-- [ ] 4.1 Write integration tests through MCP:
+- [x] 4.1 Write integration tests through MCP:
   - A member gets an answer from the deterministic fallback model.
   - A non-member gets `FORBIDDEN`.
   - A non-UUID or over-long question gets `INVALID_INPUT` without a model call.
   - An exhausted AI bucket gets `RATE_LIMITED`.
-- [ ] 4.2 Adjust the `queryProject` tool (UUID parsing, error mapper, tool description) and remove its TODO. Verify the 4.1 tests pass.
+- [x] 4.2 Adjust the `queryProject` tool (UUID parsing, error mapper, tool description) and remove its TODO. Verify the 4.1 tests pass.
 
 ## 5. Workspace-scoped CI lookup (D3, D7)
 

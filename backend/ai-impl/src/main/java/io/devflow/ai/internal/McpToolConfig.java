@@ -1,6 +1,7 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.security.AiActorProvider;
 import java.util.UUID;
@@ -48,22 +49,35 @@ public class McpToolConfig {
             this.errors = errors;
         }
 
-        @Tool(description = "Ask a natural-language question about the DevFlow project, "
-                + "e.g. 'how many tasks are left this sprint?'")
+        @Tool(description = "Ask a natural-language question about one DevFlow project (workspace) you belong "
+                + "to, answered from its board, e.g. 'how many tasks are left this sprint?' or 'who owns the "
+                + "login task?'. Errors start with a code: UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT, "
+                + "RATE_LIMITED or UNAVAILABLE.")
         public String queryProject(
-                @ToolParam(description = "Project UUID") String projectId,
-                @ToolParam(description = "Natural-language question") String question) {
-            // The caller is the PAT/JWT principal of the MCP request (T-038); answerProjectQuery checks
-            // workspace membership and the per-user AI rate limit. TODO(T-035): verify the principal is visible on
-            // the tool-call thread.
+                @ToolParam(description = "Workspace (project) UUID") String projectId,
+                @ToolParam(description = "Natural-language question, at most "
+                        + ProjectQueryRequest.MAX_QUESTION_LENGTH + " characters") String question) {
+            // The caller is the PAT owner, visible here through the propagated SecurityContext (design D1);
+            // answerProjectQuery checks workspace membership and the per-user AI rate limit.
             return errors.call("queryProject", () -> aiService.answerProjectQuery(
-                    actorProvider.requireUserId(), UUID.fromString(projectId), question).answer());
+                    actorProvider.requireUserId(), uuid("projectId", projectId), question).answer());
         }
 
         @Tool(description = "Look up a CI/CD pipeline failure and get a short summary of "
                 + "the likely cause, e.g. right after a push fails CI")
         public String lookupCiFailure(@ToolParam(description = "Pipeline run id") String pipelineId) {
             return errors.call("lookupCiFailure", () -> aiService.summarizeCiFailure(pipelineId));
+        }
+
+        private static UUID uuid(String name, String value) {
+            if (value == null || value.isBlank()) {
+                throw McpToolErrors.invalidInput(name + " is required.");
+            }
+            try {
+                return UUID.fromString(value.strip());
+            } catch (IllegalArgumentException notUuid) {
+                throw McpToolErrors.invalidInput(name + " must be a UUID.");
+            }
         }
     }
 }
