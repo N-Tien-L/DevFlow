@@ -74,7 +74,7 @@ Every tool runs as the token's owner. A tool that takes a workspace id checks yo
 | Tool | Parameters | Returns | Error codes |
 |---|---|---|---|
 | `queryProject` | `projectId` (workspace UUID), `question` (at most 1000 characters) | An answer grounded in that workspace's board. Uses the AI model and counts against your AI rate limit. | `UNAUTHENTICATED`, `FORBIDDEN`, `INVALID_INPUT`, `RATE_LIMITED`, `UNAVAILABLE` |
-| `lookupCiFailure` | `workspaceId` (UUID), `pipelineId` (CI run id) | The stored likely-cause summary of a failed CI run in that workspace. Summaries are written when the failure is detected; the tool never starts a new one. | `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `UNAVAILABLE` |
+| `lookupCiFailure` | `workspaceId` (UUID), `pipelineId` (the GitHub Actions run id, as shown by `gh run list` or in the run URL) | The stored likely-cause summary of that run's latest failed attempt in that workspace. Summaries are written when the failure is detected; the tool never starts a new one. | `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `UNAVAILABLE` |
 | `getMyTasks` | `workspaceId` (optional UUID) | Your open assigned tasks (not in a done column): title, status, due date, workspace. Earliest due date first, tasks without a due date last, at most 50. Without `workspaceId` it covers every workspace you belong to. | `UNAUTHENTICATED`, `FORBIDDEN`, `INVALID_INPUT`, `UNAVAILABLE` |
 
 Errors come back as an MCP tool error whose text starts with the code, for example `FORBIDDEN: You do not have access to this workspace.` They never contain stack traces, internal messages or other users' data.

@@ -51,13 +51,17 @@ public class CiSummaryLookupService {
         }
         membership.requireMember(userId, workspaceId);
 
+        // DevFlow's internal attempt id first, then the provider run id agents know (latest failed attempt).
         CiSummaryEntity entity = repository.findByWorkspaceIdAndPipelineId(workspaceId, pipelineId)
+                .or(() -> repository.findFirstByWorkspaceIdAndProviderRunIdOrderByRunAttemptDescCreatedAtDesc(
+                        workspaceId, pipelineId))
                 .orElseThrow(() -> {
                     log.info("CI summary not found userId={} workspaceId={}", userId, workspaceId);
                     return AiApiException.notFound("CI_SUMMARY_NOT_FOUND", "No CI failure summary is recorded "
                             + "for this pipeline in this workspace. If the run failed just now, retry in a minute.");
                 });
-        return new CiFailureSummary(entity.getPipelineId(), entity.getWorkspaceId(), entity.getRepo(),
-                entity.getCommitSha(), entity.getSummaryMarkdown(), entity.getCreatedAt());
+        return new CiFailureSummary(entity.getPipelineId(), entity.getWorkspaceId(), entity.getProviderRunId(),
+                entity.getRunAttempt(), entity.getRepo(), entity.getCommitSha(), entity.getSummaryMarkdown(),
+                entity.getCreatedAt());
     }
 }

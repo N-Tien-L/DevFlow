@@ -74,7 +74,8 @@ public class McpToolConfig {
                 resultConverter = McpToolText.PlainText.class)
         public String lookupCiFailure(
                 @ToolParam(description = "Workspace UUID the pipeline belongs to") String workspaceId,
-                @ToolParam(description = "CI provider run id of the failed pipeline") String pipelineId) {
+                @ToolParam(description = "CI provider run id of the failed run (e.g. the GitHub Actions run id from "
+                        + "'gh run list' or the run URL); the latest failed attempt is returned") String pipelineId) {
             return errors.call("lookupCiFailure", () -> {
                 CiFailureSummary summary = aiService.lookupCiFailureSummary(actorProvider.requireUserId(),
                         uuid("workspaceId", workspaceId), pipelineId);

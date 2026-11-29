@@ -61,9 +61,15 @@ The system SHALL reject a message posted to an MCP session when the token's owne
 ### Requirement: lookupCiFailure returns recorded summaries of member workspaces
 `lookupCiFailure(workspaceId, pipelineId)` SHALL return the stored failure summary for that pipeline, if it was recorded for that workspace and the caller is a member. It SHALL never start a new summarization, and SHALL never return a summary recorded without a workspace.
 
+`pipelineId` SHALL accept the CI provider's run id (the GitHub Actions run id an agent sees in `gh run list` or the run URL). The tool SHALL then return the summary of that run's latest failed attempt in the workspace. It SHALL also accept DevFlow's internal attempt id.
+
 #### Scenario: Member looks up a summarized failure
 - **WHEN** a member calls `lookupCiFailure` with the workspace id and the id of a failed pipeline already summarized for that workspace
 - **THEN** the tool returns the summary markdown
+
+#### Scenario: Run failed more than once
+- **WHEN** a member calls `lookupCiFailure` with the provider run id of a run whose attempts 1 and 2 both failed and were summarized
+- **THEN** the tool returns the summary of attempt 2 and names the attempt
 
 #### Scenario: Pipeline belongs to another workspace
 - **WHEN** a member of workspace W1 calls `lookupCiFailure(W1, p)` where `p` was recorded for workspace W2

@@ -162,10 +162,12 @@ class CiFailureSummarizerServiceTest {
         when(chatGateway.completeText(any(), any(), any(), any(), any()))
                 .thenReturn(new AiCompletion("- a\n- b\n- c", "gpt-4o-mini", 10, 5));
 
-        service.summarizeForEvent(pipelineId, workspaceId, "ref", "repo", "sha");
+        service.summarizeForEvent(pipelineId, workspaceId, "123456789", 2, "ref", "repo", "sha");
 
         ArgumentCaptor<CiSummaryEntity> captor = ArgumentCaptor.forClass(CiSummaryEntity.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getWorkspaceId()).isEqualTo(workspaceId);
+        assertThat(captor.getValue().getProviderRunId()).isEqualTo("123456789");
+        assertThat(captor.getValue().getRunAttempt()).isEqualTo(2);
     }
 }

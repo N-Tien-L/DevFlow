@@ -39,6 +39,13 @@
   - No model call and no `GitCiApi` call happen on a miss.
 - [x] 5.4 Replace `AiServiceApi.summarizeCiFailure(String)` with `lookupCiFailureSummary`. Change the `lookupCiFailure` tool to `(workspaceId, pipelineId)` and delete `summarizeFromApi` and its now-unused `GitCiApi` lookup. Verify the 5.3 tests pass and `./gradlew :ai-impl:test` is green.
 
+- [x] 5.5 Write failing tests for provider run ids:
+  - The migration adds nullable `provider_run_id` and `run_attempt` and the `(workspace_id, provider_run_id)` index.
+  - `summarizeForEvent` stores the event's provider run id and attempt.
+  - A lookup by provider run id returns the latest failed attempt, the internal id still works, and another workspace's run is `NOT_FOUND`.
+  - An MCP integration test calls `lookupCiFailure` with a GitHub run id.
+- [x] 5.6 Extend the migration (not on `origin/develop` yet), `CiSummaryEntity`, `summarizeForEvent`, the repository, `CiFailureSummary` and the tool text. Verify that the 5.5 tests and `./gradlew :ai-impl:test` pass.
+
 ## 6. getMyTasks (D4)
 
 - [x] 6.1 Write `auth-impl` tests for `AuthApi.findWorkspacesForUser`: it returns only the caller's memberships with id and name, and a deleted workspace is excluded.
@@ -63,8 +70,8 @@
 ## 8. Verification and PR
 
 - [ ] 8.1 Run `./gradlew check` in `backend/`, including `:verifyModuleBoundaries`. Verify it passes.
-- [ ] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
-- [ ] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
+- [x] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
+- [x] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
 - [ ] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
 - [ ] 8.5 Open the PR with `gh pr create --base develop`, titled `[T-035] Authenticate MCP tools and add getMyTasks`. Verify CI is green.
 

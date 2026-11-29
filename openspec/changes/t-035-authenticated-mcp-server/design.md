@@ -64,7 +64,9 @@ SDK 0.10.0 keeps sessions in a private map, keyed by a random UUID that is annou
 
 **Schema.** Add a nullable `workspace_id UUID` column to `ai_ci_summaries`, plus the index `(workspace_id, pipeline_id)`.
 
-**Writing.** `summarizeForEvent` stores `CiFailureDetectedEvent.workspaceId()`.
+**Which id an agent passes.** For persisted events, gitci sets `CiFailureDetectedEvent.pipelineId` to its internal attempt UUID, which no UI or notification shows. An agent only knows the provider run id (`gh run list`, the Actions URL). So the migration also adds nullable `provider_run_id` and `run_attempt` (both copied from the event), with the index `(workspace_id, provider_run_id)`. The lookup first matches `pipeline_id` (the internal id), then the provider run id. For a run with several failed attempts it returns the highest attempt.
+
+**Writing.** `summarizeForEvent` stores `CiFailureDetectedEvent.workspaceId()`, `providerRunId()` and `runAttempt()`.
 
 **Reading.**
 - `AiServiceApi.lookupCiFailureSummary(userId, workspaceId, pipelineId)` runs the existing `WorkspaceMembershipChecker` (the synchronous `WorkspaceMembershipCheckRequestedEvent` decision answered by `auth-impl`; fails closed). It then reads by `(workspace_id, pipeline_id)`.

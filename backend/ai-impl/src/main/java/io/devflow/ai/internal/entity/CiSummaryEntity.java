@@ -37,6 +37,14 @@ public class CiSummaryEntity extends BaseEntity {
     @Column(name = "workspace_id")
     private UUID workspaceId;
 
+    /** The CI provider's run id (e.g. GitHub Actions run id), which agents know; {@code null} for legacy rows. */
+    @Column(name = "provider_run_id")
+    private String providerRunId;
+
+    /** Attempt number of that run; {@code null} when unknown. */
+    @Column(name = "run_attempt")
+    private Integer runAttempt;
+
     protected CiSummaryEntity() {
         // Required by JPA
     }
@@ -48,7 +56,14 @@ public class CiSummaryEntity extends BaseEntity {
 
     public CiSummaryEntity(String pipelineId, UUID workspaceId, String repo, String commitSha,
             String summaryMarkdown, CiSummarySource source) {
+        this(pipelineId, workspaceId, null, null, repo, commitSha, summaryMarkdown, source);
+    }
+
+    public CiSummaryEntity(String pipelineId, UUID workspaceId, String providerRunId, Integer runAttempt,
+            String repo, String commitSha, String summaryMarkdown, CiSummarySource source) {
         this.workspaceId = workspaceId;
+        this.providerRunId = providerRunId;
+        this.runAttempt = runAttempt;
         this.pipelineId = Objects.requireNonNull(pipelineId, "pipelineId");
         this.repo = repo;
         this.commitSha = commitSha;
@@ -78,5 +93,13 @@ public class CiSummaryEntity extends BaseEntity {
 
     public UUID getWorkspaceId() {
         return workspaceId;
+    }
+
+    public String getProviderRunId() {
+        return providerRunId;
+    }
+
+    public Integer getRunAttempt() {
+        return runAttempt;
     }
 }

@@ -63,6 +63,21 @@ class CiSummaryWorkspaceMigrationIntegrationTest {
     }
 
     @Test
+    void recordsTheProviderRunIdAndAttempt() {
+        Map<String, Object> runId = jdbc.queryForMap("SELECT data_type, is_nullable FROM information_schema.columns "
+                + "WHERE table_schema = ? AND table_name = 'ai_ci_summaries' AND column_name = 'provider_run_id'", schema);
+        Map<String, Object> attempt = jdbc.queryForMap("SELECT data_type, is_nullable FROM information_schema.columns "
+                + "WHERE table_schema = ? AND table_name = 'ai_ci_summaries' AND column_name = 'run_attempt'", schema);
+        String definition = jdbc.queryForObject("SELECT indexdef FROM pg_indexes WHERE schemaname = ? "
+                        + "AND tablename = 'ai_ci_summaries' AND indexname = 'idx_ai_ci_summaries_workspace_run'",
+                String.class, schema);
+
+        assertThat(runId).containsEntry("data_type", "character varying").containsEntry("is_nullable", "YES");
+        assertThat(attempt).containsEntry("data_type", "integer").containsEntry("is_nullable", "YES");
+        assertThat(definition).contains("(workspace_id, provider_run_id)");
+    }
+
+    @Test
     void legacyAndScopedRowsCoexist() {
         UUID workspaceId = UUID.randomUUID();
         jdbc.update("INSERT INTO " + schema + ".ai_ci_summaries (pipeline_id, summary_markdown) VALUES ('legacy', 's')");

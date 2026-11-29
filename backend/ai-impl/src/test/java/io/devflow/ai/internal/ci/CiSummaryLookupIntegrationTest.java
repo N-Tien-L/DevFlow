@@ -66,6 +66,29 @@ class CiSummaryLookupIntegrationTest {
     }
 
     @Test
+    void providerRunIdFindsTheLatestFailedAttemptOfThatWorkspace() {
+        String attempt1 = UUID.randomUUID().toString();
+        String attempt2 = UUID.randomUUID().toString();
+        repository.save(new CiSummaryEntity(attempt1, workspace, "987654321", 1, "org/api", "abc", "- first",
+                CiSummarySource.LLM));
+        repository.save(new CiSummaryEntity(attempt2, workspace, "987654321", 2, "org/api", "abc", "- second",
+                CiSummarySource.LLM));
+        repository.save(new CiSummaryEntity(UUID.randomUUID().toString(), otherWorkspace, "555", 1, "org/web", "def",
+                "- other", CiSummarySource.LLM));
+
+        CiFailureSummary byRunId = aiService.lookupCiFailureSummary(member, workspace, "987654321");
+        CiFailureSummary byInternalId = aiService.lookupCiFailureSummary(member, workspace, attempt1);
+
+        assertThat(byRunId.summaryMarkdown()).isEqualTo("- second");
+        assertThat(byRunId.providerRunId()).isEqualTo("987654321");
+        assertThat(byRunId.runAttempt()).isEqualTo(2);
+        assertThat(byInternalId.summaryMarkdown()).isEqualTo("- first");
+        assertThatThrownBy(() -> aiService.lookupCiFailureSummary(member, workspace, "555"))
+                .isInstanceOfSatisfying(AiApiException.class,
+                        failure -> assertThat(failure.code()).isEqualTo("CI_SUMMARY_NOT_FOUND"));
+    }
+
+    @Test
     void summaryFromAnotherWorkspaceOrWithoutOneIsNotFound() {
         repository.save(new CiSummaryEntity("run-other", otherWorkspace, "org/api", "abc", "- x", CiSummarySource.LLM));
         repository.save(new CiSummaryEntity("run-legacy", "org/api", "abc", "- y", CiSummarySource.LLM));

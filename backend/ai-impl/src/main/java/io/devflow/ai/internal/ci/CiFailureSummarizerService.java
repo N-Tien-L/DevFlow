@@ -83,17 +83,19 @@ public class CiFailureSummarizerService {
      * @return 3-bullet markdown summary
      */
     public String summarize(String pipelineId, String rawLogReference, String repo, String commitSha) {
-        return summarizeForEvent(pipelineId, null, rawLogReference, repo, commitSha).summaryMarkdown();
+        return summarizeForEvent(pipelineId, null, null, null, rawLogReference, repo, commitSha).summaryMarkdown();
     }
 
     /**
      * Summarizes a CI pipeline failure log and reports whether a new summary row was created.
      *
-     * @param workspaceId workspace the failure was detected in (from {@code CiFailureDetectedEvent}); stored so
-     *                    MCP lookups can be scoped to it. {@code null} only for legacy events.
+     * @param workspaceId   workspace the failure was detected in (from {@code CiFailureDetectedEvent}); stored so
+     *                      MCP lookups can be scoped to it. {@code null} only for legacy events.
+     * @param providerRunId the CI provider's run id (what agents know), or {@code null} for legacy events
+     * @param runAttempt    attempt number of that run, or {@code null}
      */
-    public CiSummaryResult summarizeForEvent(String pipelineId, UUID workspaceId, String rawLogReference, String repo,
-            String commitSha) {
+    public CiSummaryResult summarizeForEvent(String pipelineId, UUID workspaceId, String providerRunId,
+            Integer runAttempt, String rawLogReference, String repo, String commitSha) {
         if (!StringUtils.hasText(pipelineId)) {
             throw new IllegalArgumentException("pipelineId must not be blank");
         }
@@ -141,14 +143,15 @@ public class CiFailureSummarizerService {
         }
 
         // 6. Persist summary with concurrency protection
-        return persistSummary(pipelineId, workspaceId, repo, commitSha, summaryMarkdown, source, metricResult);
+        CiSummaryEntity entity = new CiSummaryEntity(pipelineId, workspaceId, providerRunId, runAttempt, repo,
+                commitSha, summaryMarkdown, source);
+        return persistSummary(entity, metricResult);
     }
 
-    private CiSummaryResult persistSummary(String pipelineId, UUID workspaceId, String repo, String commitSha,
-            String summaryMarkdown, CiSummarySource source, String metricResult) {
+    private CiSummaryResult persistSummary(CiSummaryEntity entity, String metricResult) {
+        String pipelineId = entity.getPipelineId();
+        String summaryMarkdown = entity.getSummaryMarkdown();
         try {
-            CiSummaryEntity entity = new CiSummaryEntity(pipelineId, workspaceId, repo, commitSha, summaryMarkdown,
-                    source);
             repository.save(entity);
             metrics.ciSummary(metricResult);
             return new CiSummaryResult(summaryMarkdown, true);

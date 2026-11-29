@@ -292,6 +292,10 @@ class McpServerIntegrationTest {
                 run, mine.id(), "- Test failed\n- In LoginTest\n- Fix the mock");
         jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, summary_markdown) VALUES (?, ?, '- x')",
                 foreignRun, theirs.id());
+        String githubRunId = String.valueOf(System.nanoTime());
+        jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, provider_run_id, run_attempt, repo, "
+                + "summary_markdown) VALUES (?, ?, ?, 3, 'org/api', '- Flaky test retried')",
+                UUID.randomUUID().toString(), mine.id(), githubRunId);
 
         try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
             JsonNode found = session.callTool("lookupCiFailure",
@@ -306,6 +310,12 @@ class McpServerIntegrationTest {
                     .contains("org/api").contains("- In LoginTest");
             assertThat(McpSseClient.text(foreign)).startsWith("NOT_FOUND: ");
             assertThat(McpSseClient.text(notMember)).startsWith("FORBIDDEN: ");
+
+            JsonNode byGithubRunId = session.callTool("lookupCiFailure",
+                    Map.of("workspaceId", mine.id().toString(), "pipelineId", githubRunId));
+            assertThat(McpSseClient.text(byGithubRunId))
+                    .startsWith("CI failure summary for run " + githubRunId + " (attempt 3)")
+                    .contains("- Flaky test retried");
         }
     }
 

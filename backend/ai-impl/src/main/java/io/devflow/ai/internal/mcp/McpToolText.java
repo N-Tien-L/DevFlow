@@ -16,7 +16,15 @@ public final class McpToolText {
     }
 
     public static String ciFailure(CiFailureSummary summary) {
-        StringBuilder text = new StringBuilder("CI failure summary for pipeline ").append(summary.pipelineId());
+        StringBuilder text = new StringBuilder("CI failure summary for ");
+        if (summary.providerRunId() != null) {
+            text.append("run ").append(summary.providerRunId());
+            if (summary.runAttempt() != null) {
+                text.append(" (attempt ").append(summary.runAttempt()).append(')');
+            }
+        } else {
+            text.append("pipeline ").append(summary.pipelineId());
+        }
         if (summary.repo() != null) {
             text.append(" in ").append(summary.repo());
         }
