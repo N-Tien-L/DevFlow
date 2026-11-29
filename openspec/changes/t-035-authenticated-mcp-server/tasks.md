@@ -2,22 +2,22 @@
 
 ## 1. Caller identity on the tool thread (D1)
 
-- [ ] 1.1 Write a failing integration test in `app` (Testcontainers, the existing `PersonalAccessTokenApiIntegrationTest` setup) that opens `/sse` with a PAT, initializes an MCP session, calls a test-only `whoami` tool through `/mcp/message` and asserts it reports the PAT owner. Verify it fails today because the tool runs on `boundedElastic` without a `SecurityContext`.
+- [x] 1.1 Write a failing integration test in `app` (Testcontainers, the existing `PersonalAccessTokenApiIntegrationTest` setup) that opens `/sse` with a PAT, initializes an MCP session, calls a test-only `whoami` tool through `/mcp/message` and asserts it reports the PAT owner. Verify it fails today because the tool runs on `boundedElastic` without a `SecurityContext`.
 - [ ] 1.2 Add `io.micrometer:context-propagation` to `ai-impl`, implement `SecurityContextThreadLocalAccessor` and enable automatic context propagation in an `ai-impl` config. Verify that test 1.1 passes.
-- [ ] 1.3 Add a unit test proving that a tool run with no context returns `UNAUTHENTICATED`, and that a pooled thread holds no context after a call. Verify both pass.
+- [x] 1.3 Add a unit test proving that a tool run with no context returns `UNAUTHENTICATED`, and that a pooled thread holds no context after a call. Verify both pass.
 
 ## 2. Session binding (D2)
 
-- [ ] 2.1 Write failing integration tests:
+- [x] 2.1 Write failing integration tests:
   - User B posting with B's PAT to A's session gets the SDK's unknown-session response, and no tool runs.
   - A posting to A's own session succeeds.
   - The `endpoint` event still arrives at once, so streaming still flushes.
-- [ ] 2.2 Implement `McpSessionOwnershipFilter` and its bounded `McpSessionRegistry` in `ai-impl`, ordered after Spring Security on the MCP paths (taken from the Spring AI MCP server properties; do not import `auth-impl`'s internal `McpPaths`). It cleans up when the stream completes and exposes the gauge `devflow.ai.mcp.sessions`. Verify that the 2.1 tests pass.
+- [x] 2.2 Implement `McpSessionOwnershipFilter` and its bounded `McpSessionRegistry` in `ai-impl`, ordered after Spring Security on the MCP paths (taken from the Spring AI MCP server properties; do not import `auth-impl`'s internal `McpPaths`). It cleans up when the stream completes and exposes the gauge `devflow.ai.mcp.sessions`. Verify that the 2.1 tests pass.
 
 ## 3. Error contract and metrics (D5)
 
-- [ ] 3.1 Write unit tests mapping each `AiApiException` factory, `UNAVAILABLE` for anything else, and a provider timeout to the coded tool error text. Assert the message holds no exception class, prompt or user content.
-- [ ] 3.2 Implement the `McpToolErrors` mapper and wrap every tool in it, recording `devflow.ai.mcp.tool{tool,outcome}` and the duration timer. Verify the 3.1 tests pass and that a metric assertion in 1.1 shows `outcome=success`.
+- [x] 3.1 Write unit tests mapping each `AiApiException` factory, `UNAVAILABLE` for anything else, and a provider timeout to the coded tool error text. Assert the message holds no exception class, prompt or user content.
+- [x] 3.2 Implement the `McpToolErrors` mapper and wrap every tool in it, recording `devflow.ai.mcp.tool{tool,outcome}` and the duration timer. Verify the 3.1 tests pass and that a metric assertion in 1.1 shows `outcome=success`.
 
 ## 4. queryProject hardening
 

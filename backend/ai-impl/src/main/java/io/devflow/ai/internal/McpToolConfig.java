@@ -1,6 +1,7 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.security.AiActorProvider;
 import java.util.UUID;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -39,10 +40,12 @@ public class McpToolConfig {
 
         private final AiServiceApi aiService;
         private final AiActorProvider actorProvider;
+        private final McpToolErrors errors;
 
-        public DevflowMcpTools(AiServiceApi aiService, AiActorProvider actorProvider) {
+        public DevflowMcpTools(AiServiceApi aiService, AiActorProvider actorProvider, McpToolErrors errors) {
             this.aiService = aiService;
             this.actorProvider = actorProvider;
+            this.errors = errors;
         }
 
         @Tool(description = "Ask a natural-language question about the DevFlow project, "
@@ -51,16 +54,16 @@ public class McpToolConfig {
                 @ToolParam(description = "Project UUID") String projectId,
                 @ToolParam(description = "Natural-language question") String question) {
             // The caller is the PAT/JWT principal of the MCP request (T-038); answerProjectQuery checks
-            // workspace membership and the per-user AI rate limit. TODO(T-035): map AiApiException to
-            // MCP tool errors and verify the principal is visible on the tool-call thread.
-            return aiService.answerProjectQuery(actorProvider.requireUserId(), UUID.fromString(projectId), question)
-                    .answer();
+            // workspace membership and the per-user AI rate limit. TODO(T-035): verify the principal is visible on
+            // the tool-call thread.
+            return errors.call("queryProject", () -> aiService.answerProjectQuery(
+                    actorProvider.requireUserId(), UUID.fromString(projectId), question).answer());
         }
 
         @Tool(description = "Look up a CI/CD pipeline failure and get a short summary of "
                 + "the likely cause, e.g. right after a push fails CI")
         public String lookupCiFailure(@ToolParam(description = "Pipeline run id") String pipelineId) {
-            return aiService.summarizeCiFailure(pipelineId);
+            return errors.call("lookupCiFailure", () -> aiService.summarizeCiFailure(pipelineId));
         }
     }
 }

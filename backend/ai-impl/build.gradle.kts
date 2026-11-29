@@ -22,6 +22,11 @@ dependencies {
     // MCP server (SSE transport) exposing AI service capabilities to AI coding agents
     // (Cursor, Claude Code) — PRODUCT_SPEC.md Section 5.2c, ARCHITECTURE.md Sections 5 & 9.
     api("org.springframework.ai:spring-ai-starter-mcp-server-webmvc")
+    // The SDK runs sync tools on Reactor's boundedElastic pool; this carries the caller's SecurityContext there
+    // (T-035, design D1). Version managed by the Spring Boot BOM.
+    implementation("io.micrometer:context-propagation")
+    // Bounded MCP session-owner registry (T-035, design D2).
+    implementation("com.github.ben-manes.caffeine:caffeine")
 
     // Resilience, metrics and health for outbound LLM calls (ARCHITECTURE.md Section 9.2).
     implementation("org.springframework.boot:spring-boot-starter-validation")
