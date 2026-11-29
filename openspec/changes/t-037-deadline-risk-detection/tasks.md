@@ -84,7 +84,7 @@
 - [ ] 9.2 Run `npm run lint && npm test && npm run build` in `frontend/`. Verify they pass.
 - [ ] 9.3 Run `openspec validate t-037-deadline-risk-detection --strict`. Verify it passes.
 - [ ] 9.4 Start the stack with `docker compose up` and seed a task due in 20h. Verify one notification shows in the bell after the scan, triggered by a short cron in `.env`.
-- [ ] 9.5 Run the `devflow-reviewer` subagent on the diff and resolve its findings. Ask Xuan to review the `BoardApi` addition.
+- [ ] 9.5 Run `/code-review` on the diff and resolve its findings. Ask Xuan to review the `BoardApi` addition.
 - [ ] 9.6 Open the PR with `gh pr create --base develop`, titled `[T-037] Detect deadline risk and publish risk.deadline_flagged`. Verify CI is green.
 
 ## Workflow follow-up

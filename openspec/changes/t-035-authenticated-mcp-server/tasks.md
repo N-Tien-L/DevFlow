@@ -65,7 +65,7 @@
 - [ ] 8.1 Run `./gradlew check` in `backend/`, including `:verifyModuleBoundaries`. Verify it passes.
 - [ ] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
 - [ ] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
-- [ ] 8.4 Run the `devflow-reviewer` subagent and a `differential-review` security pass on the diff, and resolve the findings.
+- [ ] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
 - [ ] 8.5 Open the PR with `gh pr create --base develop`, titled `[T-035] Authenticate MCP tools and add getMyTasks`. Verify CI is green.
 
 ## Workflow follow-up
