@@ -288,7 +288,8 @@ class McpServerIntegrationTest {
         String run = "run-" + UUID.randomUUID();
         String foreignRun = "run-" + UUID.randomUUID();
         jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, repo, commit_sha, summary_markdown) "
-                + "VALUES (?, ?, 'org/api', 'abc123', ?)", run, mine.id(), "- Test failed\n- In LoginTest\n- Fix the mock");
+                + "VALUES (?, ?, 'org/api', 'abc123', ?)",
+                run, mine.id(), "- Test failed\n- In LoginTest\n- Fix the mock");
         jdbc.update("INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, summary_markdown) VALUES (?, ?, '- x')",
                 foreignRun, theirs.id());
 
@@ -305,6 +306,40 @@ class McpServerIntegrationTest {
                     .contains("org/api").contains("- In LoginTest");
             assertThat(McpSseClient.text(foreign)).startsWith("NOT_FOUND: ");
             assertThat(McpSseClient.text(notMember)).startsWith("FORBIDDEN: ");
+        }
+    }
+
+    // --- getMyTasks ---
+
+    @Test
+    void getMyTasksListsOnlyThePatOwnersOpenTasks() throws Exception {
+        TestUser bob = activeUser("tasks-bob");
+        Workspace shared = workspace(alice, "Shared board", bob);
+        Workspace bobs = workspace(bob, "Bob only");
+        Workspace deleted = workspace(alice, "Deleted later");
+        UUID todo = column(shared, "To do", 0, "TODO");
+        UUID done = column(shared, "Done", 1, "DONE");
+        task(todo, "Alice: write docs", alice.id(), Instant.parse("2026-12-05T00:00:00Z"));
+        task(todo, "Alice: no due date", alice.id(), null);
+        task(done, "Alice: finished", alice.id(), Instant.parse("2026-12-01T00:00:00Z"));
+        task(todo, "Bob: shared task", bob.id(), Instant.parse("2026-12-02T00:00:00Z"));
+        task(column(bobs, "To do", 0, "TODO"), "Bob: private", bob.id(), null);
+        task(column(deleted, "To do", 0, "TODO"), "Alice: gone", alice.id(), null);
+        jdbc.update("DELETE FROM workspaces WHERE id = ?", deleted.id());
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode all = session.callTool("getMyTasks", Map.of());
+            JsonNode scoped = session.callTool("getMyTasks", Map.of("workspaceId", shared.id().toString()));
+            JsonNode foreign = session.callTool("getMyTasks", Map.of("workspaceId", bobs.id().toString()));
+
+            assertThat(McpSseClient.isError(all)).as(all.toString()).isFalse();
+            String listing = McpSseClient.text(all);
+            assertThat(listing).startsWith("2 open tasks assigned to you")
+                    .contains("[TODO] Alice: write docs | due 2026-12-05 | workspace Shared board")
+                    .doesNotContain("finished").doesNotContain("Bob").doesNotContain("gone");
+            assertThat(listing.indexOf("write docs")).isLessThan(listing.indexOf("no due date"));
+            assertThat(McpSseClient.text(scoped)).isEqualTo(listing);
+            assertThat(McpSseClient.text(foreign)).startsWith("FORBIDDEN: ");
         }
     }
 

@@ -48,4 +48,16 @@ public interface AiServiceApi {
      *                          summaries of other workspaces and legacy summaries without a workspace)
      */
     CiFailureSummary lookupCiFailureSummary(UUID userId, UUID workspaceId, String pipelineId);
+
+    /**
+     * "What am I working on": the caller's assigned tasks that are not done (PRODUCT_SPEC Section 5.2c), earliest
+     * due date first, capped with a truncation flag. No model call.
+     *
+     * @param userId      the authenticated caller
+     * @param workspaceId one workspace (the caller must be a member), or {@code null} for every workspace the caller
+     *                    belongs to
+     * @throws RuntimeException forbidden for a foreign workspace; unavailable when board or workspace data cannot be
+     *                          read (never a partial list)
+     */
+    MyTasks getMyTasks(UUID userId, UUID workspaceId);
 }

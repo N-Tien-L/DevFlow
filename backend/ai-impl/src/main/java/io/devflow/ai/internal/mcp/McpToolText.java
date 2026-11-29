@@ -1,6 +1,8 @@
 package io.devflow.ai.internal.mcp;
 
 import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.MyTask;
+import io.devflow.ai.api.MyTasks;
 import java.lang.reflect.Type;
 import org.springframework.ai.tool.execution.ToolCallResultConverter;
 
@@ -25,6 +27,26 @@ public final class McpToolText {
             text.append(" (recorded ").append(summary.recordedAt()).append(')');
         }
         return text.append(":\n").append(summary.summaryMarkdown()).toString();
+    }
+
+    public static String myTasks(MyTasks result) {
+        if (result.tasks().isEmpty()) {
+            return "No open tasks are assigned to you.";
+        }
+        StringBuilder text = new StringBuilder();
+        text.append(result.tasks().size()).append(result.tasks().size() == 1 ? " open task" : " open tasks")
+                .append(" assigned to you, earliest due first:\n");
+        for (MyTask task : result.tasks()) {
+            text.append("- [").append(task.status()).append("] ").append(task.title())
+                    .append(" | due ").append(task.dueDate() == null ? "none" : task.dueDate())
+                    .append(" | workspace ").append(task.workspaceName() == null ? "" : task.workspaceName() + " ")
+                    .append('(').append(task.workspaceId()).append(')')
+                    .append(" | task ").append(task.taskId()).append('\n');
+        }
+        if (result.truncated()) {
+            text.append("More open tasks exist; pass a workspaceId to narrow the list.\n");
+        }
+        return text.toString().stripTrailing();
     }
 
     /** Returns a tool's {@code String} result unchanged (Spring AI's default would JSON-encode it). */

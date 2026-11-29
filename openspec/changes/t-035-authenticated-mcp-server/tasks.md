@@ -41,15 +41,15 @@
 
 ## 6. getMyTasks (D4)
 
-- [ ] 6.1 Write `auth-impl` tests for `AuthApi.findWorkspacesForUser`: it returns only the caller's memberships with id and name, and a deleted workspace is excluded.
-- [ ] 6.2 Add `findWorkspacesForUser` to `AuthApi` and implement it in `auth-impl`. Verify the 6.1 tests pass.
-- [ ] 6.3 Write `ai-impl` tests for `AiServiceApi.getMyTasks`:
+- [x] 6.1 Write `auth-impl` tests for `AuthApi.findWorkspacesForUser`: it returns only the caller's memberships with id and name, and a deleted workspace is excluded.
+- [x] 6.2 Add `findWorkspacesForUser` to `AuthApi` and implement it in `auth-impl`. Verify the 6.1 tests pass.
+- [x] 6.3 Write `ai-impl` tests for `AiServiceApi.getMyTasks`:
   - All-workspace listing excludes DONE tasks and tasks assigned to others.
   - Due-date ordering puts nulls last.
   - The cap at 50 sets `truncated`.
   - A foreign workspace id gets `FORBIDDEN`.
   - A failing `BoardApi` gives `UNAVAILABLE`.
-- [ ] 6.4 Implement `getMyTasks` in `AiService` and the `getMyTasks` MCP tool, and remove the PRODUCT_SPEC 5.2c TODO in `McpToolConfig`. Verify the 6.3 tests pass and that an MCP integration test lists the PAT owner's tasks only.
+- [x] 6.4 Implement `getMyTasks` in `AiService` and the `getMyTasks` MCP tool, and remove the PRODUCT_SPEC 5.2c TODO in `McpToolConfig`. Verify the 6.3 tests pass and that an MCP integration test lists the PAT owner's tasks only.
 
 ## 7. Documentation
 

@@ -6,6 +6,7 @@ import io.devflow.ai.api.ProjectQueryRequest;
 import io.devflow.ai.internal.mcp.McpToolErrors;
 import io.devflow.ai.internal.mcp.McpToolText;
 import io.devflow.ai.internal.security.AiActorProvider;
+import io.devflow.ai.internal.tasks.MyTasksService;
 import java.util.UUID;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.annotation.Tool;
@@ -26,8 +27,9 @@ import org.springframework.stereotype.Component;
  * <p>The Spring AI MCP Server starter auto-configures the SSE endpoint (/sse) and
  * publishes every {@link ToolCallbackProvider} bean as MCP tools.
  *
- * <p>TODO(PRODUCT_SPEC Section 5.2c): add the remaining tools — "what am I working on"
- * (current task, due date, relevant context) and richer project queries.
+ * <p>Tools (PRODUCT_SPEC.md Section 5.2c, T-035): {@code queryProject}, {@code lookupCiFailure} and
+ * {@code getMyTasks}. Each runs as the PAT owner (the propagated SecurityContext) and through
+ * {@link McpToolErrors}, so failures reach the agent as coded, content-free errors.
  */
 @Configuration
 public class McpToolConfig {
@@ -77,6 +79,21 @@ public class McpToolConfig {
                 CiFailureSummary summary = aiService.lookupCiFailureSummary(actorProvider.requireUserId(),
                         uuid("workspaceId", workspaceId), pipelineId);
                 return McpToolText.ciFailure(summary);
+            });
+        }
+
+        @Tool(description = "List the open tasks assigned to you (\"what am I working on\"): title, status, due "
+                + "date and workspace, earliest due date first, at most " + MyTasksService.MAX_TASKS + " tasks. "
+                + "Covers every DevFlow workspace you belong to, or only the given one. Errors start with a code: "
+                + "UNAUTHENTICATED, FORBIDDEN, INVALID_INPUT or UNAVAILABLE.",
+                resultConverter = McpToolText.PlainText.class)
+        public String getMyTasks(
+                @ToolParam(required = false, description = "Optional workspace UUID; omit for all your workspaces")
+                String workspaceId) {
+            return errors.call("getMyTasks", () -> {
+                UUID userId = actorProvider.requireUserId();
+                UUID scope = workspaceId == null || workspaceId.isBlank() ? null : uuid("workspaceId", workspaceId);
+                return McpToolText.myTasks(aiService.getMyTasks(userId, scope));
             });
         }
 
