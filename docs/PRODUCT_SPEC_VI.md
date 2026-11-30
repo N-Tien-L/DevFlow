@@ -86,6 +86,13 @@ Xoay quanh 3 trụ cột: (1) Tích hợp Git & CI/CD thực tế, (2) Trợ lý
 - **Câu lệnh ngữ cảnh:** Lập trình viên có thể hỏi trong IDE: *"Task hiện tại của tôi là gì, hạn chót khi nào, có lưu ý gì về kiến trúc không?"*.
 - **Tra cứu lỗi CI trong editor:** Ngay sau khi push code bị fail CI, hỏi ngay coding agent *"Lỗi CI vừa rồi có liên quan đến đoạn code tôi vừa sửa không?"*.
 - **Cùng một bộ não AI:** MCP Server chỉ là adapter mỏng gọi vào cùng các hàm nội bộ của AI Service như Chat Web, không bị phân mảnh logic.
+- **Mở rộng (chưa thiết kế): Agent tự sửa lỗi CI:** Khi CI fail, DevFlow chuyển lỗi cho một AI coding agent để agent đề xuất bản sửa dưới dạng pull request, không cần ai hỏi. Hiện tại MCP Server chỉ phục vụ theo kiểu được hỏi: agent chỉ biết có lỗi khi lập trình viên hỏi. Khi thiết kế sau này, bắt buộc giữ các ràng buộc sau:
+  - Agent chỉ mở pull request để người review, không bao giờ push thẳng.
+  - Trigger phải được chống trùng và giới hạn số lần, để bản sửa bị fail CI không kích hoạt vòng lặp tốn chi phí.
+  - Log CI là dữ liệu không tin cậy: có thể chứa prompt injection hoặc secret.
+  - Agent cần token có phạm vi giới hạn, không dùng personal access token toàn quyền.
+
+  Tính năng này tạm hoãn vì cần thiết kế bảo mật riêng, không phải vì thiếu dữ liệu.
 
 ---
 
@@ -119,6 +126,7 @@ Xoay quanh 3 trụ cột: (1) Tích hợp Git & CI/CD thực tế, (2) Trợ lý
 | MCP Server cho AI Coding Agents | Truy vấn thông tin dự án ngay trong IDE | Should-have |
 | Gom nhóm lỗi CI lặp lại | Giảm nhiễu log | Should-have |
 | Khởi tạo dự án tự động bằng AI | Khởi động dự án nhanh | Later |
+| Agent tự sửa lỗi CI (mở rộng, Mục 5.2c) | Lỗi CI có sẵn PR đề xuất sửa mà không cần ai hỏi | Later |
 | Ước lượng độ phức tạp từ lịch sử code | Cần nhiều dữ liệu lịch sử | Later |
 | Phát hiện phụ thuộc chéo nhiều team | Cần quy mô nhiều team hoạt động lâu dài | Later |
 
