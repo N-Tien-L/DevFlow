@@ -5,6 +5,7 @@ import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from '
 import ChatPanel from './components/ChatPanel';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
+import AccountPage from './pages/AccountPage';
 import BoardPage from './pages/BoardPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -20,8 +21,10 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!ready) return <CenteredMessage message="Đang kiểm tra phiên đăng nhập…" />;
   if (!user) {
-    // An explicit sign-out starts fresh; an expired session or a deep link comes back to where the user was.
-    const returnTo = sessionEnd === 'signedOut' ? null : `${location.pathname}${location.search}${location.hash}`;
+    // An explicit sign-out or an erased account starts fresh; an expired session or a deep link comes back to
+    // where the user was.
+    const fresh = sessionEnd === 'signedOut' || sessionEnd === 'accountDeleted';
+    const returnTo = fresh ? null : `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to={loginPathWithReturnTo(returnTo)} replace />;
   }
   return children;
@@ -68,6 +71,7 @@ function AuthenticatedApp() {
         <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
         <Route path="/workspaces" element={<RequireAuth><WorkspaceSelectionPage /></RequireAuth>} />
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
+        <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />

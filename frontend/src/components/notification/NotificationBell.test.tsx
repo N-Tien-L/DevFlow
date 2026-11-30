@@ -46,6 +46,7 @@ describe('NotificationBell Component', () => {
       sessionEnd: null,
       signIn: vi.fn(),
       signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
       getValidAccessToken: vi.fn(),
       request: mockRequest as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });

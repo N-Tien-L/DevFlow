@@ -141,6 +141,15 @@ export interface ProblemDetail {
   retryAfterSeconds?: number;
   /** Field name to server validation message, from Bean Validation or domain field checks. */
   errors?: Record<string, string>;
+  /** Workspaces that block an account deletion (409 `WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED`). */
+  workspaces?: OwnershipBlockingWorkspace[];
+}
+
+/** A workspace the caller still owns while `otherMembers` others belong to it (auth `BlockingWorkspace`). */
+export interface OwnershipBlockingWorkspace {
+  id: string;
+  name: string;
+  otherMembers: number;
 }
 
 export class ApiError extends Error {
