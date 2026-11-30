@@ -1,6 +1,8 @@
 package io.devflow.ai.internal.ci;
 
 import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.common.event.CiFailureDetectedEvent;
+import io.devflow.common.event.CiFailureLogReadRequestedEvent;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
@@ -8,17 +10,22 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * Resolves raw CI failure logs from {@code rawLogReference} (allowlisted HTTPS URL or inline log
- * text) with explicit timeouts, SSRF protections, and strict byte caps (T-031).
+ * Resolves raw CI failure logs from {@code rawLogReference} with explicit timeouts, SSRF protections,
+ * and strict byte caps (T-031). A {@code ci-log:<uuid>} reference names a log stored by the Git &amp; CI
+ * module; it is read through the synchronous {@link CiFailureLogReadRequestedEvent}, which only
+ * answers for the detection event that produced it. Other references are an allowlisted HTTPS URL
+ * or inline log text.
  *
  * <p>Local filesystem ({@code file:}, filesystem paths) and {@code classpath:} references are
  * explicitly rejected so untrusted webhook payloads cannot read local server files.
@@ -28,17 +35,25 @@ public class CiLogFetcher {
 
     private static final Logger log = LoggerFactory.getLogger(CiLogFetcher.class);
     static final int MAX_FETCH_BYTES = 512 * 1024; // 512 KB cap
+    static final String STORED_LOG_PREFIX = "ci-log:";
 
     private final RestClient restClient;
     private final List<String> allowedHosts;
+    private final ApplicationEventPublisher events;
 
     @Autowired
-    public CiLogFetcher(AiProperties properties) {
-        this(defaultRestClient(), properties != null ? properties.getCiSummary().getAllowedLogHosts() : List.of());
+    public CiLogFetcher(AiProperties properties, ApplicationEventPublisher events) {
+        this(defaultRestClient(), properties != null ? properties.getCiSummary().getAllowedLogHosts() : List.of(),
+                events);
     }
 
     public CiLogFetcher(RestClient restClient, List<String> allowedHosts) {
+        this(restClient, allowedHosts, null);
+    }
+
+    public CiLogFetcher(RestClient restClient, List<String> allowedHosts, ApplicationEventPublisher events) {
         this.restClient = restClient;
+        this.events = events;
         this.allowedHosts = allowedHosts == null
                 ? List.of()
                 : allowedHosts.stream()
@@ -57,7 +72,37 @@ public class CiLogFetcher {
     }
 
     /**
-     * Resolves the raw CI log content from an allowlisted HTTPS URL or inline log text.
+     * Resolves the log of a detected CI failure. A stored {@code ci-log:} reference is read from the
+     * Git &amp; CI module with the detection as provenance; any other reference goes through
+     * {@link #fetch(String)}. Returns an empty string when the log is not available.
+     */
+    public String fetch(CiFailureDetectedEvent detection) {
+        if (detection == null) {
+            return "";
+        }
+        String ref = detection.rawLogReference() == null ? "" : detection.rawLogReference().strip();
+        if (!ref.toLowerCase(Locale.ROOT).startsWith(STORED_LOG_PREFIX)) {
+            return fetch(ref);
+        }
+        if (events == null) {
+            log.warn("Stored CI log reference cannot be read without an event publisher");
+            return "";
+        }
+        CiFailureLogReadRequestedEvent request = CiFailureLogReadRequestedEvent.forDetection(
+                UUID.randomUUID(), detection, CiFailureLogReadRequestedEvent.MAX_BYTES);
+        events.publishEvent(request);
+        CiFailureLogReadRequestedEvent.Response response = request.response();
+        if (response.status() != CiFailureLogReadRequestedEvent.Status.READY) {
+            log.warn("Stored CI log unavailable pipeline={} status={}", detection.pipelineId(), response.status());
+            return "";
+        }
+        return response.excerpt();
+    }
+
+    /**
+     * Resolves the raw CI log content from an allowlisted HTTPS URL or inline log text. A stored
+     * {@code ci-log:} reference is never treated as log text: it needs the detection event, see
+     * {@link #fetch(CiFailureDetectedEvent)}.
      */
     public String fetch(String rawLogReference) {
         if (!StringUtils.hasText(rawLogReference)) {
@@ -66,6 +111,11 @@ public class CiLogFetcher {
 
         String ref = rawLogReference.strip();
         String lower = ref.toLowerCase(Locale.ROOT);
+
+        if (lower.startsWith(STORED_LOG_PREFIX)) {
+            log.warn("Rejected stored CI log reference without detection provenance");
+            return "";
+        }
 
         // Explicitly block local file and classpath references (LFI prevention)
         if (lower.startsWith("file:") || lower.startsWith("classpath:")) {

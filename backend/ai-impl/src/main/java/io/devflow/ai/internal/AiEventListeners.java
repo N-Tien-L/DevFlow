@@ -47,10 +47,7 @@ public class AiEventListeners {
                 event.eventType(), event.pipelineId(), event.repo(), event.commitSha());
         boolean submitted = aiExecutor.submit(() -> {
             try {
-                CiFailureSummarizerService.CiSummaryResult result = ciFailureSummarizerService.summarizeForEvent(
-                        event.pipelineId(), event.workspaceId(), event.providerRunId(),
-                        event.providerRunId() == null ? null : event.runAttempt(), event.rawLogReference(),
-                        event.repo(), event.commitSha());
+                CiFailureSummarizerService.CiSummaryResult result = ciFailureSummarizerService.summarizeForEvent(event);
                 if (result.newlyCreated() && result.summaryMarkdown() != null) {
                     eventPublisher.publishEvent(new CiFailureSummarizedEvent(
                             event.pipelineId(), result.summaryMarkdown(), null, Instant.now()));
