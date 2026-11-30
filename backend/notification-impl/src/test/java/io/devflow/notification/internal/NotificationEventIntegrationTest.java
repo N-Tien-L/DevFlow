@@ -148,6 +148,19 @@ class NotificationEventIntegrationTest {
         verify(service).deliver(eq(RECIPIENT), any(), eq(WORKSPACE), eq(TASK), eq(event.eventType()), anyString(), anyString());
     }
 
+    @Test void gitStatusChangeDoesNotUseTheRequestPrincipal() {
+        // A GIT transition has no actor; a principal on the publishing thread must not be mistaken for one.
+        AuthenticatedActor principal = () -> RECIPIENT;
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        TaskStatusChangedEvent event = new TaskStatusChangedEvent(TASK, "Todo", "In Progress",
+                TaskStatusChangedEvent.StatusChangeCause.GIT, UUID.randomUUID(), WORKSPACE, UUID.randomUUID(),
+                UUID.randomUUID(), "TODO", "IN_PROGRESS", UUID.randomUUID(), UUID.randomUUID(), null, Instant.now());
+        publisher.publishEvent(event);
+        verify(service).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
+                eq(event.eventType()), anyString(), anyString());
+    }
+
     @ParameterizedTest @MethodSource("unknownGitActors")
     void preservesGitFallbackIdsAcrossActorEnrichment(DevFlowEvent legacy) {
         DevFlowEvent enriched = legacy instanceof GitPrOpenedEvent e

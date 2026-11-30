@@ -92,7 +92,8 @@ public class CiLogFetcher {
         try {
             uri = URI.create(url);
         } catch (IllegalArgumentException e) {
-            log.warn("Rejected malformed CI log URL: {}", e.getMessage());
+            // The exception message echoes the whole URL, including any signed query.
+            log.warn("Rejected malformed CI log URL");
             return "";
         }
 
@@ -130,7 +131,8 @@ public class CiLogFetcher {
                     });
             return body != null ? body : "";
         } catch (Exception e) {
-            log.warn("Failed to fetch CI log from {}: {}", safeLogTarget, e.getMessage());
+            // Client exception messages carry the full request URI, so log only the type.
+            log.warn("Failed to fetch CI log from {} exceptionType={}", safeLogTarget, e.getClass().getSimpleName());
             return "";
         }
     }
