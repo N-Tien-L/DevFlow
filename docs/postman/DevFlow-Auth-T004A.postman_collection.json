@@ -1,0 +1,1404 @@
+{
+  "info": {
+    "name": "DevFlow Auth - T-004A Email Verification",
+    "description": "Kiểm thử T-004A: đăng ký -> xác thực email -> đăng nhập.\n\nChuẩn bị:\n1. docker compose up -d db mailpit\n2. Chạy backend với rate limit nới rộng (nếu không, chạy cả collection sẽ bị 429 ở register/resend) và tắt kiểm tra MX (example.com có null MX nên register sẽ bị từ chối):\n   PowerShell: $env:SPRING_APPLICATION_JSON='{\"devflow\":{\"rate-limit\":{\"policies\":{\"register\":{\"capacity\":100},\"resend-verification\":{\"capacity\":100}}},\"registration\":{\"email-domain\":{\"mx-check-enabled\":false}}}}'\n   rồi: cd backend; ./gradlew :app:bootRun\n3. Chạy cả collection bằng Runner, hoặc bấm Send từng request theo thứ tự trong mỗi folder.\n\nRequest \"Lấy token từ Mailpit\" tự chờ email (tối đa 30s) và lưu token vào biến {{token}}.\nRate limit lưu trong RAM: restart backend để reset.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1/auth"
+    },
+    {
+      "key": "mailUrl",
+      "value": "http://localhost:8025"
+    },
+    {
+      "key": "password",
+      "value": "StrongP4ss!"
+    },
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "messageId",
+      "value": ""
+    },
+    {
+      "key": "lastMessageId",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "oldToken",
+      "value": ""
+    },
+    {
+      "key": "resendMessage",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "rlEmail",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Luồng chính",
+      "description": "Đăng ký -> bị chặn login -> lấy token từ email -> verify -> login thành công.",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Tien <b>Lam</b>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('email', 'main.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Account is PENDING_VERIFICATION', () => pm.expect(body.status).to.eql('PENDING_VERIFICATION'));",
+                  "pm.test('Email is normalized', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('email').toLowerCase()));",
+                  "pm.test('No JWT is issued before verification', () => {",
+                  "  pm.expect(body).to.not.have.property('accessToken');",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login trước khi verify (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "pm.test('code = EMAIL_NOT_VERIFIED', () => pm.expect(pm.response.json().code).to.eql('EMAIL_NOT_VERIFIED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login sai mật khẩu khi chưa verify (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"WrongP4ss!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "",
+                  "",
+                  "pm.test('Does not reveal verification status', () => pm.expect(pm.response.json().code).to.not.eql('EMAIL_NOT_VERIFIED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy token từ Mailpit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/api/v1/message/{{messageId}}",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "message",
+                "{{messageId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mailUrl = pm.collectionVariables.get('mailUrl');",
+                  "const email = pm.collectionVariables.get('email');",
+                  "const skip = null;",
+                  "const query = encodeURIComponent('to:\"' + email + '\"');",
+                  "let attempt = 0;",
+                  "function poll() {",
+                  "  attempt++;",
+                  "  pm.sendRequest(mailUrl + '/api/v1/search?limit=1&query=' + query, (err, res) => {",
+                  "    const msg = !err && res.code === 200 ? (res.json().messages || [])[0] : null;",
+                  "    if (msg && msg.ID !== skip) {",
+                  "      pm.collectionVariables.set('messageId', msg.ID);",
+                  "      console.log('Found email for ' + email + ' after ' + attempt + ' attempt(s)');",
+                  "    } else if (attempt < 30) {",
+                  "      setTimeout(poll, 1000);",
+                  "    } else {",
+                  "      pm.collectionVariables.set('messageId', 'NOT_FOUND');",
+                  "      console.warn('No email for ' + email + ' after 30s - is the backend sending to Mailpit?');",
+                  "    }",
+                  "  });",
+                  "}",
+                  "poll();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Email exists in Mailpit', () => pm.response.to.have.status(200));",
+                  "const mail = pm.response.json();",
+                  "const match = /token=([A-Za-z0-9_-]+)/.exec(mail.Text || '');",
+                  "pm.test('Email contains a 43-char token link', () => {",
+                  "  pm.expect(match, 'token link in email body').to.not.be.null;",
+                  "  pm.expect(match[1]).to.have.lengthOf(43);",
+                  "});",
+                  "pm.test('Display name is sanitized (no HTML tags)', () => pm.expect(mail.Text).to.not.include('<b>'));",
+                  "if (match) {",
+                  "  pm.collectionVariables.set('token', match[1]);",
+                  "  ",
+                  "}",
+                  "pm.collectionVariables.set('lastMessageId', mail.ID);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success message', () => pm.expect(pm.response.json().message).to.include('Email verified successfully'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify lại cùng token (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "pm.test('code = VERIFICATION_TOKEN_INVALID', () => pm.expect(pm.response.json().code).to.eql('VERIFICATION_TOKEN_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login sau khi verify (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns JWT pair', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.refreshToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.tokenType).to.eql('Bearer');",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get /me bằng access token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Profile matches registered email', () => pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('email')));",
+                  "pm.test('Full name was sanitized', () => pm.expect(pm.response.json().fullName).to.eql('Tien Lam'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register trùng email, khác hoa thường (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{emailUpper}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Duplicate\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('emailUpper', pm.collectionVariables.get('email').toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Gửi lại email (resend)",
+      "description": "Resend tạo token mới và vô hiệu token cũ; luôn trả 202 cùng một nội dung.",
+      "item": [
+        {
+          "name": "Register tài khoản mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Tien <b>Lam</b>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('email', 'resend.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Account is PENDING_VERIFICATION', () => pm.expect(body.status).to.eql('PENDING_VERIFICATION'));",
+                  "pm.test('Email is normalized', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('email').toLowerCase()));",
+                  "pm.test('No JWT is issued before verification', () => {",
+                  "  pm.expect(body).to.not.have.property('accessToken');",
+                  "  pm.expect(body).to.not.have.property('refreshToken');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy token đầu tiên",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/api/v1/message/{{messageId}}",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "message",
+                "{{messageId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mailUrl = pm.collectionVariables.get('mailUrl');",
+                  "const email = pm.collectionVariables.get('email');",
+                  "const skip = null;",
+                  "const query = encodeURIComponent('to:\"' + email + '\"');",
+                  "let attempt = 0;",
+                  "function poll() {",
+                  "  attempt++;",
+                  "  pm.sendRequest(mailUrl + '/api/v1/search?limit=1&query=' + query, (err, res) => {",
+                  "    const msg = !err && res.code === 200 ? (res.json().messages || [])[0] : null;",
+                  "    if (msg && msg.ID !== skip) {",
+                  "      pm.collectionVariables.set('messageId', msg.ID);",
+                  "      console.log('Found email for ' + email + ' after ' + attempt + ' attempt(s)');",
+                  "    } else if (attempt < 30) {",
+                  "      setTimeout(poll, 1000);",
+                  "    } else {",
+                  "      pm.collectionVariables.set('messageId', 'NOT_FOUND');",
+                  "      console.warn('No email for ' + email + ' after 30s - is the backend sending to Mailpit?');",
+                  "    }",
+                  "  });",
+                  "}",
+                  "poll();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Email exists in Mailpit', () => pm.response.to.have.status(200));",
+                  "const mail = pm.response.json();",
+                  "const match = /token=([A-Za-z0-9_-]+)/.exec(mail.Text || '');",
+                  "pm.test('Email contains a 43-char token link', () => {",
+                  "  pm.expect(match, 'token link in email body').to.not.be.null;",
+                  "  pm.expect(match[1]).to.have.lengthOf(43);",
+                  "});",
+                  "pm.test('Display name is sanitized (no HTML tags)', () => pm.expect(mail.Text).to.not.include('<b>'));",
+                  "if (match) {",
+                  "  pm.collectionVariables.set('token', match[1]);",
+                  "  pm.collectionVariables.set('oldToken', match[1]);",
+                  "}",
+                  "pm.collectionVariables.set('lastMessageId', mail.ID);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend verification (202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('resendMessage', pm.response.json().message);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy token mới",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/api/v1/message/{{messageId}}",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "message",
+                "{{messageId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mailUrl = pm.collectionVariables.get('mailUrl');",
+                  "const email = pm.collectionVariables.get('email');",
+                  "const skip = pm.collectionVariables.get('lastMessageId');",
+                  "const query = encodeURIComponent('to:\"' + email + '\"');",
+                  "let attempt = 0;",
+                  "function poll() {",
+                  "  attempt++;",
+                  "  pm.sendRequest(mailUrl + '/api/v1/search?limit=1&query=' + query, (err, res) => {",
+                  "    const msg = !err && res.code === 200 ? (res.json().messages || [])[0] : null;",
+                  "    if (msg && msg.ID !== skip) {",
+                  "      pm.collectionVariables.set('messageId', msg.ID);",
+                  "      console.log('Found email for ' + email + ' after ' + attempt + ' attempt(s)');",
+                  "    } else if (attempt < 30) {",
+                  "      setTimeout(poll, 1000);",
+                  "    } else {",
+                  "      pm.collectionVariables.set('messageId', 'NOT_FOUND');",
+                  "      console.warn('No email for ' + email + ' after 30s - is the backend sending to Mailpit?');",
+                  "    }",
+                  "  });",
+                  "}",
+                  "poll();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Email exists in Mailpit', () => pm.response.to.have.status(200));",
+                  "const mail = pm.response.json();",
+                  "const match = /token=([A-Za-z0-9_-]+)/.exec(mail.Text || '');",
+                  "pm.test('Email contains a 43-char token link', () => {",
+                  "  pm.expect(match, 'token link in email body').to.not.be.null;",
+                  "  pm.expect(match[1]).to.have.lengthOf(43);",
+                  "});",
+                  "pm.test('Display name is sanitized (no HTML tags)', () => pm.expect(mail.Text).to.not.include('<b>'));",
+                  "if (match) {",
+                  "  pm.collectionVariables.set('token', match[1]);",
+                  "  ",
+                  "}",
+                  "pm.collectionVariables.set('lastMessageId', mail.ID);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token mới khác token cũ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailUrl}}/api/v1/info",
+              "host": [
+                "{{mailUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "info"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Resend rotated the token', () =>",
+                  "  pm.expect(pm.collectionVariables.get('token')).to.not.eql(pm.collectionVariables.get('oldToken')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify bằng token cũ (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{oldToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "pm.test('code = VERIFICATION_TOKEN_INVALID', () => pm.expect(pm.response.json().code).to.eql('VERIFICATION_TOKEN_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify bằng token mới (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Success message', () => pm.expect(pm.response.json().message).to.include('Email verified successfully'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend cho email không tồn tại (vẫn 202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ghost.nobody@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.test('Same message as a real account (anti-enumeration)', () =>",
+                  "  pm.expect(pm.response.json().message).to.eql(pm.collectionVariables.get('resendMessage')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend cho tài khoản đã ACTIVE (vẫn 202)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202 Accepted', () => pm.response.to.have.status(202));",
+                  "pm.test('Same message (anti-enumeration)', () =>",
+                  "  pm.expect(pm.response.json().message).to.eql(pm.collectionVariables.get('resendMessage')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Validation đầu vào",
+      "item": [
+        {
+          "name": "Mật khẩu yếu (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"weak.pw@example.com\",\n  \"password\": \"alllowercase\",\n  \"fullName\": \"Weak\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "",
+                  "",
+                  "pm.test('Error on password field', () => pm.expect(pm.response.json().errors).to.have.property('password'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Email sai định dạng (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Bad Email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "",
+                  "",
+                  "pm.test('Error on email field', () => pm.expect(pm.response.json().errors).to.have.property('email'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tên chỉ có HTML (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"html.only@example.com\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"<b></b>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "",
+                  "",
+                  "pm.test('Error on fullName field', () => pm.expect(pm.response.json().errors).to.have.property('fullName'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "JSON hỏng (400, không phải 500)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"broken@example.com\", \"password\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "register"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify thiếu token (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify token bịa (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"this-token-does-not-exist-0000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify-email"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "pm.test('code = VERIFICATION_TOKEN_INVALID', () => pm.expect(pm.response.json().code).to.eql('VERIFICATION_TOKEN_INVALID'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Rate limit resend theo email (3 lần/giờ)",
+      "description": "Lần 1-3 trả 202, lần 4 trả 429. Chạy lại folder này sẽ dùng email mới.",
+      "item": [
+        {
+          "name": "Resend lần 1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{rlEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('rlEmail', 'ratelimit.' + Date.now() + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend lần 2",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{rlEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend lần 3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{rlEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend lần 4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{rlEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "resend-verification"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 429', () => pm.response.to.have.status(429));",
+                  "pm.test('RFC 7807 problem body', () => pm.expect(pm.response.json()).to.have.property('detail'));",
+                  "",
+                  "",
+                  "pm.test('Has retryAfterSeconds', () => pm.expect(pm.response.json().retryAfterSeconds).to.be.above(0));",
+                  "pm.test('Has Retry-After header', () => pm.response.to.have.header('Retry-After'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
