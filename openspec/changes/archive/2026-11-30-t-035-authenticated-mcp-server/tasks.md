@@ -73,7 +73,7 @@
 - [x] 8.2 Run `npm run lint && npm test && npm run build` in `frontend/` (no frontend change is expected). Verify they pass.
 - [x] 8.3 Run `openspec validate t-035-authenticated-mcp-server --strict`. Verify it passes.
 - [x] 8.4 Run `/code-review` and `/security-review` on the diff, and resolve the findings.
-- [ ] 8.5 Open the PR with `gh pr create --base develop`, titled `[T-035] Authenticate MCP tools and add getMyTasks`. Verify CI is green.
+- [x] 8.5 Open the PR with `gh pr create --base develop`, titled `[T-035] Authenticate MCP tools and add getMyTasks`. Verify CI is green.
 
 ## Workflow follow-up
 
