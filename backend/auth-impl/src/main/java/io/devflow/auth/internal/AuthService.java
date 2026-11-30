@@ -179,6 +179,11 @@ public class AuthService implements AuthApi {
         return workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
     }
 
+    @Override
+    public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) {
+        return getUserWorkspaces(userId);
+    }
+
     // --- Helper Methods ---
 
     private AuthResponse createAuthResponse(UserEntity user) {

@@ -47,6 +47,9 @@ public class AiProperties {
     @Valid
     private final CiSummary ciSummary = new CiSummary();
 
+    @Valid
+    private final Mcp mcp = new Mcp();
+
     public Chat getChat() {
         return chat;
     }
@@ -69,6 +72,10 @@ public class AiProperties {
 
     public Qa getQa() {
         return qa;
+    }
+
+    public Mcp getMcp() {
+        return mcp;
     }
 
     public CiSummary getCiSummary() {
@@ -128,6 +135,48 @@ public class AiProperties {
 
         public void setMaxOutputAttempts(int maxOutputAttempts) {
             this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
+    /** MCP server for AI coding agents (T-035). */
+    public static class Mcp {
+
+        /** Upper bound on open MCP sessions overall; when reached, new streams are refused with 503. */
+        @Min(1)
+        @Max(1_000_000)
+        private long maxSessions = 10_000;
+
+        /** Open MCP sessions per user; opening one more closes the binding of that user's oldest session. */
+        @Min(1)
+        @Max(1_000)
+        private int maxSessionsPerUser = 20;
+
+        /** A session binding with no message for this long is forgotten; its owner must reconnect. */
+        @NotNull
+        private Duration sessionIdleTtl = Duration.ofDays(7);
+
+        public long getMaxSessions() {
+            return maxSessions;
+        }
+
+        public void setMaxSessions(long maxSessions) {
+            this.maxSessions = maxSessions;
+        }
+
+        public int getMaxSessionsPerUser() {
+            return maxSessionsPerUser;
+        }
+
+        public void setMaxSessionsPerUser(int maxSessionsPerUser) {
+            this.maxSessionsPerUser = maxSessionsPerUser;
+        }
+
+        public Duration getSessionIdleTtl() {
+            return sessionIdleTtl;
+        }
+
+        public void setSessionIdleTtl(Duration sessionIdleTtl) {
+            this.sessionIdleTtl = sessionIdleTtl;
         }
     }
 

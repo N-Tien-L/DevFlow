@@ -77,6 +77,17 @@ The system SHALL reject a message posted to an MCP session when the token's owne
 - **WHEN** the failure exists but no summary has been stored yet
 - **THEN** the tool returns `NOT_FOUND` with a hint to retry later, and no model call is made
 
+### Requirement: lookupCiFailure accepts the CI provider's run id
+The `pipelineId` of `lookupCiFailure` SHALL accept the CI provider's run id, the GitHub Actions run id an agent sees in `gh run list` or the run URL. For that id the tool SHALL return the summary of the run's latest failed attempt in the workspace. DevFlow's internal attempt id SHALL keep working.
+
+#### Scenario: Agent passes the GitHub run id
+- **WHEN** a member calls `lookupCiFailure` with the workspace id and the GitHub Actions run id of a summarized failed run
+- **THEN** the tool returns that run's summary
+
+#### Scenario: Run failed more than once
+- **WHEN** a member calls `lookupCiFailure` with the provider run id of a run whose attempts 1 and 2 both failed and were summarized
+- **THEN** the tool returns the summary of attempt 2 and names the attempt
+
 ### Requirement: getMyTasks lists the caller's open assigned tasks
 `getMyTasks(workspaceId?)` SHALL return the caller's assigned tasks that are not done, with the same fields and limits as below.
 

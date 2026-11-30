@@ -136,7 +136,10 @@ Hệ thống cung cấp 3 cổng truy cập, tất cả đều được hỗ tr�
 
 - **REST API:** Thực hiện các thao tác CRUD cho Board, Task, Auth — phục vụ Web Client.
 - **Chat WebSocket Gateway:** Kênh trao đổi thời gian thực cho tính năng Chat Assistant + đồng bộ bảng Kanban trực tiếp — phục vụ hộp chat trên Web Client. Gọi vào AI Service tương tự như MCP.
-- **MCP Server (Model Context Protocol):** Adapter giao tiếp nhẹ xuất bản năng lực phân tích của AI Service (hỏi đáp dự án, tra cứu lỗi CI) cho các AI Coding Agent trong IDE (Cursor, Claude Code). Sử dụng chung các hàm nội bộ của AI Service như Chat Gateway.
+- **MCP Server (Model Context Protocol):** Adapter giao tiếp nhẹ xuất bản năng lực phân tích của AI Service cho các AI Coding Agent trong IDE (Cursor, Claude Code). Sử dụng chung các hàm nội bộ của AI Service như Chat Gateway.
+  - **Transport và xác thực:** SSE (`GET /sse`, `POST /mcp/message`), chỉ nhận personal access token (T-038). Mỗi tool chạy với danh tính chủ token, mỗi session gắn với người đã mở nó (T-035).
+  - **Tools:** `queryProject(projectId, question)` (hỏi đáp dự án), `lookupCiFailure(workspaceId, pipelineId)` (bản tóm tắt lỗi CI đã lưu của workspace đó) và `getMyTasks(workspaceId?)` (các task đang mở được giao cho người gọi). Tool nào nhận workspace id đều kiểm tra membership trước.
+  - **Lỗi:** có mã và không lộ nội dung (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `RATE_LIMITED`, `UNAVAILABLE`). Hướng dẫn cấu hình client: [MCP_CLIENT_SETUP.md](MCP_CLIENT_SETUP.md).
 
 ---
 

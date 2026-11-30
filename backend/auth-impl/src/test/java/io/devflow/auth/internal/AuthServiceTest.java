@@ -327,6 +327,53 @@ class AuthServiceTest {
     class AuthApiContractTests {
 
         @Test
+        @DisplayName("findWorkspacesForUser lists only the caller's memberships, with id and name")
+        void findWorkspacesForUser_onlyCallersMemberships() {
+            UserEntity user = createTestUser();
+            WorkspaceEntity engineering = workspace("Engineering", user);
+            WorkspaceEntity design = workspace("Design", user);
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of(
+                    new WorkspaceMemberEntity(engineering, user, WorkspaceRole.OWNER),
+                    new WorkspaceMemberEntity(design, user, WorkspaceRole.MEMBER)));
+
+            List<WorkspaceSummary> workspaces = authService.findWorkspacesForUser(userId);
+
+            assertThat(workspaces).extracting(WorkspaceSummary::id)
+                    .containsExactly(engineering.getId(), design.getId());
+            assertThat(workspaces).extracting(WorkspaceSummary::name).containsExactly("Engineering", "Design");
+            verify(workspaceMemberRepository).findAllByUserId(userId);
+        }
+
+        @Test
+        @DisplayName("findWorkspacesForUser excludes a membership whose workspace was deleted")
+        void findWorkspacesForUser_excludesDeletedWorkspace() {
+            UserEntity user = createTestUser();
+            WorkspaceEntity live = workspace("Live", user);
+            WorkspaceMemberEntity orphan = new WorkspaceMemberEntity(workspace("Gone", user), user,
+                    WorkspaceRole.MEMBER);
+            ReflectionTestUtils.setField(orphan, "workspace", null);
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of(
+                    new WorkspaceMemberEntity(live, user, WorkspaceRole.MEMBER), orphan));
+
+            assertThat(authService.findWorkspacesForUser(userId)).extracting(WorkspaceSummary::id)
+                    .containsExactly(live.getId());
+        }
+
+        @Test
+        @DisplayName("findWorkspacesForUser returns an empty list for a user without memberships")
+        void findWorkspacesForUser_none() {
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of());
+
+            assertThat(authService.findWorkspacesForUser(userId)).isEmpty();
+        }
+
+        private WorkspaceEntity workspace(String name, UserEntity owner) {
+            WorkspaceEntity workspace = new WorkspaceEntity(name, name.toLowerCase(), owner);
+            ReflectionTestUtils.setField(workspace, "id", UUID.randomUUID());
+            return workspace;
+        }
+
+        @Test
         @DisplayName("findUser should return UserSummary when user found")
         void findUser_found() {
             UserEntity user = createTestUser();

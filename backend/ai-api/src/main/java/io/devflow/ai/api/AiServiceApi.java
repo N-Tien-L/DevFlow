@@ -37,8 +37,27 @@ public interface AiServiceApi {
     TaskBreakdownProposal proposeTaskBreakdown(UUID userId, UUID workspaceId, String description);
 
     /**
-     * Summarizes a failed CI run's log into a short likely-cause statement
-     * (PRODUCT_SPEC Section 5.2a; queried in-editor via MCP, Section 5.2c).
+     * Returns the stored likely-cause summary of a failed CI run (PRODUCT_SPEC Section 5.2a; queried in-editor via
+     * MCP, Section 5.2c). Read-only: never starts a new summarization (summaries are produced when the failure is
+     * detected).
+     *
+     * @param userId      the authenticated caller; must be a member of {@code workspaceId}, checked before any read
+     * @param workspaceId the workspace the failure was recorded for
+     * @param pipelineId  CI provider run id
+     * @throws RuntimeException not found when no summary is recorded for that pipeline in that workspace (including
+     *                          summaries of other workspaces and legacy summaries without a workspace)
      */
-    String summarizeCiFailure(String pipelineId);
+    CiFailureSummary lookupCiFailureSummary(UUID userId, UUID workspaceId, String pipelineId);
+
+    /**
+     * "What am I working on": the caller's assigned tasks that are not done (PRODUCT_SPEC Section 5.2c), earliest
+     * due date first, capped with a truncation flag. No model call.
+     *
+     * @param userId      the authenticated caller
+     * @param workspaceId one workspace (the caller must be a member), or {@code null} for every workspace the caller
+     *                    belongs to
+     * @throws RuntimeException forbidden for a foreign workspace; unavailable when board or workspace data cannot be
+     *                          read (never a partial list)
+     */
+    MyTasks getMyTasks(UUID userId, UUID workspaceId);
 }

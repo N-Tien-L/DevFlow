@@ -168,6 +168,7 @@ docker compose down
 | Service | Port | Healthcheck / URL |
 |---|---|---|
 | **Backend API** | `8080` | `http://localhost:8080/actuator/health` |
+| **MCP server** | `8080` | `http://localhost:8080/sse` (personal access token required; client setup: [docs/MCP_CLIENT_SETUP.md](docs/MCP_CLIENT_SETUP.md)) |
 | **Frontend UI** | `3000` (Docker) / `5173` (Vite) | `http://localhost:3000` or `http://localhost:5173` |
 | **PostgreSQL** | `5432` | `devflow:devflow@localhost:5432/devflow` |
 | **Prometheus** | `9090` | `http://localhost:9090` |

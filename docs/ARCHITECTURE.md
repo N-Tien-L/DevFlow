@@ -132,7 +132,10 @@ Three access paths, all backed by the same underlying modules — no duplicated 
 
 - **REST API** — CRUD for boards/tasks/auth, consumed by the web client.
 - **Chat WebSocket gateway** — real-time chat + live board sync, consumed by the web client's chat box. Calls into AI service the same way MCP does.
-- **MCP server** — thin adapter exposing AI service's query/analysis capabilities (project Q&A, CI failure lookup) to AI coding agents (Cursor, Claude Code). Implements the same underlying function calls as the chat gateway; it does not reimplement AI logic.
+- **MCP server** — thin adapter exposing AI service's query/analysis capabilities to AI coding agents (Cursor, Claude Code). Implements the same underlying function calls as the chat gateway; it does not reimplement AI logic.
+  - **Transport and auth:** SSE (`GET /sse`, `POST /mcp/message`), personal access tokens only (T-038). Each tool runs as the token's owner, and each session is bound to the user who opened it (T-035).
+  - **Tools:** `queryProject(projectId, question)` (project Q&A), `lookupCiFailure(workspaceId, pipelineId)` (stored CI failure summary of that workspace) and `getMyTasks(workspaceId?)` (the caller's open assigned tasks). Tools that take a workspace id check membership first.
+  - **Errors:** coded and content-free (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `RATE_LIMITED`, `UNAVAILABLE`). Client setup: [MCP_CLIENT_SETUP.md](MCP_CLIENT_SETUP.md).
 
 ## 6. Data layer
 
