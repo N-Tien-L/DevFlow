@@ -63,14 +63,18 @@ The backend SHALL use the GitHub access token only to read the GitHub profile an
 - **THEN** no GitHub access token is stored in the database and none appears in any API response or log line
 
 ### Requirement: SPA receives DevFlow tokens through a single-use handoff code
-After a successful GitHub sign-in, the backend SHALL redirect the browser to the SPA with a random handoff code valid for 60 seconds and usable once. `POST /api/v1/auth/oauth/exchange` SHALL trade it for the standard DevFlow access and refresh tokens. No JWT SHALL appear in any URL.
+After a successful GitHub sign-in, the backend SHALL set a browser-bound `HttpOnly` `SameSite=Strict` handoff cookie scoped to `/api/v1/auth/oauth/exchange` and redirect the browser to the SPA with a random handoff code valid for 60 seconds and usable once. `POST /api/v1/auth/oauth/exchange` SHALL verify that the code matches the browser's handoff cookie and trade it for the standard DevFlow access and refresh tokens. No JWT SHALL appear in any URL.
 
 #### Scenario: Successful exchange
-- **WHEN** the SPA posts a fresh handoff code to the exchange endpoint
+- **WHEN** the SPA in the same browser posts a fresh handoff code to the exchange endpoint with the matching handoff cookie
 - **THEN** it receives the same response shape as password login (access token, refresh token, expiry, user)
 
 #### Scenario: Reused or expired handoff code
 - **WHEN** a handoff code is exchanged a second time or after 60 seconds
+- **THEN** the response is 400 with code `OAUTH_HANDOFF_INVALID` and no tokens are issued
+
+#### Scenario: Handoff code used in another browser
+- **WHEN** a handoff code is submitted without the matching handoff cookie (e.g. from another browser)
 - **THEN** the response is 400 with code `OAUTH_HANDOFF_INVALID` and no tokens are issued
 
 ### Requirement: First GitHub sign-in creates an active account

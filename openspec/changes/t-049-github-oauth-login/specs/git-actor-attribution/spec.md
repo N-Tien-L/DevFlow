@@ -44,6 +44,10 @@ Resolving the actor SHALL happen when the outbox event is published, not while t
 - **WHEN** the webhook payload has no sender or a non-numeric sender id
 - **THEN** the delivery is still accepted as before and the resulting event has `actorId` null
 
+#### Scenario: Redelivery with a newly resolved actor
+- **WHEN** a PR event is redelivered by the outbox and `actorId` resolves differently from an earlier delivery (e.g. after a transient lookup error or a newly linked GitHub account)
+- **THEN** downstream Board receipt deduplication treats the redelivery as an idempotent duplicate rather than a conflict
+
 ### Requirement: Attribution exposes no additional personal data
 PR events SHALL keep their existing payload fields. The GitHub sender id SHALL be stored only inside Git & CI's outbox and SHALL NOT be added to any event, API response or log line. Commit-linked events are not attributed.
 

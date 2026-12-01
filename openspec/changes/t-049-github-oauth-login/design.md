@@ -46,8 +46,8 @@ The start endpoints are POST and return JSON (not a 302) because `LINK` and `REA
 
 ### D3. Handoff code and re-auth grant reuse `verification_tokens`
 Two new token types are added: `OAUTH_HANDOFF` (60 s) and `OAUTH_REAUTH` (5 min). Both are single use (`used_at`) and digested. They get the same purge job, repository and `ON DELETE CASCADE` as the existing types.
-- **Handoff.** The callback redirects to `${FRONTEND_BASE_URL}/oauth/github/callback#code=<raw>`. A fragment never reaches servers or `Referer`. The SPA clears it with `history.replaceState`, then calls `POST /api/v1/auth/oauth/exchange`, which returns `AuthResponse` from the same `createAuthResponse`.
-- **Re-auth.** The `REAUTH` callback checks that the GitHub user id equals the caller's linked identity, issues the grant and redirects to `/account#reauth=<raw>`. `DeleteAccountRequest` becomes `(password, reauthToken)` with a class-level "exactly one" constraint. Its `toString` masks both fields.
+- **Handoff.** The callback sets an `HttpOnly; SameSite=Strict; Path=/api/v1/auth/oauth/exchange` cookie (`Secure` controlled by `GITHUB_OAUTH_SECURE_COOKIE`, default `true`) holding a random binding nonce, stores the `OAUTH_HANDOFF` digest as `SHA-256(code + "." + binding)`, and redirects to `${FRONTEND_BASE_URL}/oauth/github/callback#code=<raw>`. A fragment never reaches servers or `Referer`. The SPA clears it with `history.replaceState`, then calls `POST /api/v1/auth/oauth/exchange`, which requires the matching cookie, clears it, and returns `AuthResponse` from the same `createAuthResponse`. This prevents login CSRF (session swap) if a handoff URL is sent to another browser.
+- **Re-auth.** Only accounts without a password (`password_hash IS NULL`) may use GitHub re-auth; `POST /api/v1/auth/oauth/github/reauth` rejects accounts with a password with `409 PASSWORD_REAUTH_REQUIRED`. The `REAUTH` callback checks that the GitHub user id equals the caller's linked identity, issues the grant and redirects to `/account#reauth=<raw>`. `DeleteAccountRequest` becomes `(password, reauthToken)` with a class-level "exactly one" constraint. Its `toString` masks both fields.
 *Alternative:* return JWTs directly in the redirect. That is rejected by the spec (no JWT in any URL).
 
 ### D4. Account resolution order in the `LOGIN` callback
@@ -73,8 +73,8 @@ Both are additive. No existing migration is edited.
 ### D6. Password-less users in existing code paths
 - `AuthService.login`: if `password_hash` is null, throw the same `BadCredentialsException`. Still run a dummy BCrypt match first, so response time does not reveal whether the account has a password.
 - `PasswordResetService`: unchanged. Resetting sets a hash, and the existing `tv` bump applies.
-- `AccountDeletionService`: password path as today. Token path consumes the `OAUTH_REAUTH` grant (user match, unexpired, unused) inside the deletion transaction.
-- Unlink (`DELETE /api/v1/auth/identities/github`): refused with `LAST_SIGN_IN_METHOD` while `password_hash IS NULL`. Otherwise it deletes the identity, increments `token_version` and, after commit, calls `SessionRevocationService` to close STOMP sessions (same path as T-008).
+- `AccountDeletionService`: password path as today. Token path rejects requests when `password_hash` is non-null (`403 REAUTHENTICATION_FAILED`), and otherwise consumes the `OAUTH_REAUTH` grant (user match, unexpired, unused) inside the deletion transaction.
+- Unlink (`DELETE /api/v1/auth/identities/github`): refused with `LAST_SIGN_IN_METHOD` while `password_hash IS NULL`. Otherwise it deletes the identity, revokes all personal access tokens for the user, increments `token_version` and, after commit, calls `SessionRevocationService` to close STOMP sessions (same path as T-008).
 - Invitation acceptance: accept if the invited email equals `users.email` or exists in `user_identity_emails` for the user's identity.
 
 ### D7. Events and inter-module communication
@@ -87,6 +87,7 @@ Both are additive. No existing migration is edited.
 - **Ingest.** `GitWebhookIngestion.pullRequest` reads `sender.id` (a positive integer) and `sender.type`. For `type = "User"` it stores the id on the PR `Pending` row's `actor_github_id`. Bots, a missing sender or a malformed sender give null. The delivery is never rejected for this.
 - **Publish.** The worker claims a batch, then resolves actors **outside** the publishing transaction (`outsideTransaction`, `NOT_SUPPORTED`). An exception inside auth's `@Transactional` read would otherwise mark the outbox transaction rollback-only and turn a lookup failure into a retry. It then builds the events with the resolved id (or null) and publishes as today. Resolution is per row, try/catch, with a short per-batch cache keyed by `(githubId, workspaceId)`.
 - Resolving at publish time (not ingest) keeps the webhook transaction free of cross-module calls, and picks up links made while a row waited in the queue.
+- **Board receipt idempotency.** Because `actorId` is resolved on every publish attempt and can change between retries (e.g., after a transient lookup error or a newly created link), Board's `GitTaskTransitionService.fingerprint(...)` omits `actorId` (using a constant null matching pre-T-049 receipts) so redelivery with a newly resolved actor is treated as an idempotent duplicate rather than `EVENT_CONFLICT`.
 
 ### D9. Frontend
 - **`authApi.ts`:** `getProviders`, `startGitHub(intent)`, `exchangeHandoff`, `getSignInMethods`, `unlinkGitHub`. `accountApi.deleteAccount` accepts `{ password } | { reauthToken }`.
