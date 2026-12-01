@@ -131,12 +131,15 @@ devflow:
       mx-check-enabled: ${REGISTRATION_MX_CHECK_ENABLED:true}
       mx-lookup-timeout: 2s
       mx-cache-ttl: 1h
-  # LLM client (T-030). AI_MODEL_CHAT=none or an empty OPENAI_API_KEY selects the deterministic
-  # fallback model, so the app boots and CI runs without a key. Retry covers only transient failures
-  # (timeouts, 408/429/5xx); worst case per call is max-attempts x read-timeout plus backoff.
+  # LLM client (T-030). AI_PROVIDER picks the provider: deterministic (default, offline), gemini or
+  # openai. Each provider keeps its own key and model, so switching environments changes one variable
+  # (ARCHITECTURE.md 9.3). A selected provider without a key falls back to the deterministic model;
+  # AI_REQUIRE_PROVIDER=true makes startup fail instead (set it in production). Retry covers only
+  # transient failures (timeouts, 408/429/5xx); worst case per call is max-attempts x read-timeout plus backoff.
   ai:
+    provider: ${AI_PROVIDER:deterministic}
+    require-provider: ${AI_REQUIRE_PROVIDER:false}
     chat:
-      model: ${AI_MODEL_CHAT:gpt-4o-mini}
       max-tokens: ${AI_MAX_TOKENS:1024}
       temperature: 0.2
       max-prompt-chars: 16000
@@ -146,7 +149,18 @@ devflow:
       max-concurrent-streams: 32
     openai:
       api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      completions-path: /v1/chat/completions
+      connect-timeout: 5s
+      read-timeout: 20s
+    # Gemini through its OpenAI-compatible endpoint (same client as OpenAI). Free-tier prompts are used
+    # by Google to improve its products and may be read by reviewers: use it with demo data only.
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      completions-path: /v1beta/openai/chat/completions
       connect-timeout: 5s
       read-timeout: 20s
     resilience:

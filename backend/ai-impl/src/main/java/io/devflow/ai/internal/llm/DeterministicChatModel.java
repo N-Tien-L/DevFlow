@@ -15,8 +15,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 /**
- * Offline {@link ChatModel} used when no provider is configured ({@code AI_MODEL_CHAT=none} or no
- * {@code OPENAI_API_KEY}). It sits behind the same {@code ChatClient} as the real provider, so callers
+ * Offline {@link ChatModel} used when no provider is configured ({@code AI_PROVIDER=deterministic}, or the
+ * selected provider has no API key). It sits behind the same {@code ChatClient} as the real provider, so callers
  * need no special casing, and always returns the same text so CI and offline demos are reproducible.
  * Features with structured answers contribute a {@link DeterministicResponder} so their fixed answer
  * still passes their own validation; anything else gets {@link #RESPONSE_TEXT}.

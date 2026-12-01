@@ -201,6 +201,29 @@ To satisfy the Quality Standards & NFRs defined in `PRODUCT_SPEC.md` Section 8, 
 | **Audit Logging** | Domain-level `@AuditLog` annotation + Spring AOP aspect intercepting state mutations, persisting actor, timestamp, action, and diff payload to an `audit_events` table. |
 | **Caching Layer** | Spring Cache abstraction (`@Cacheable`, `@CacheEvict`) backed by Caffeine for single-instance, ready for Spring Data Redis in clustered deployment. |
 
+### 9.3 LLM provider per environment
+
+The AI module builds one `ChatModel` at startup. `AI_PROVIDER` selects it; every provider keeps its own key and model, so moving between environments changes one variable instead of rewriting the key, model and URL. Gemini is called through its OpenAI-compatible endpoint, so OpenAI and Gemini share the same Spring AI client, timeouts, retry and circuit breaker.
+
+| Stage | `AI_PROVIDER` | Model | Notes |
+|---|---|---|---|
+| Build / CI (`./gradlew check`) | `deterministic` | Fixed offline answers | Forced by the test configs; CI holds no provider key. Provider tests use a local HTTP stub. |
+| Local dev (default) | `deterministic` | Fixed offline answers | `.env.example` default; the app boots without any key. |
+| Dev on AI features / system testing | `gemini` | `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) | Free tier with per-project rate limits. Under the Gemini API terms, free-tier prompts and responses are used to improve Google products and may be read by human reviewers, so use demo data only. |
+| Pre-deploy smoke test | `openai` | `OPENAI_MODEL` | A few calls on the production model: structured answers (task breakdown) can differ between models. |
+| Deployment | `openai` + `AI_REQUIRE_PROVIDER=true` | `OPENAI_MODEL` (default `gpt-4o-mini`) | Paid. Keys live in the host's secrets, one key per environment, with a spend limit on the OpenAI project. |
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_PROVIDER` | `deterministic` | `deterministic`, `gemini` or `openai`; any other value fails startup. |
+| `AI_REQUIRE_PROVIDER` | `false` | `true` fails startup when the selected provider is unusable (missing key or model, or `deterministic`), instead of silently serving offline answers. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | empty, `gemini-3.5-flash-lite` | Google AI Studio key and model id. Free quota (AI Studio, 2026-12-01): 15 RPM / 500 RPD per project for `gemini-3.5-flash-lite` and its fallback `gemini-3.1-flash-lite`; Flash models allow only 20 RPD. Retries count against the quota. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | empty, `gpt-4o-mini` | OpenAI key and model id. |
+| `GEMINI_BASE_URL`, `OPENAI_BASE_URL` | provider's public host | Override only for a proxy or a stub. |
+| `AI_MAX_TOKENS` | `1024` | Completion token cap shared by both providers. |
+
+Without `AI_REQUIRE_PROVIDER=true`, a missing key falls back to the deterministic model and only logs a warning. After each deployment, check `/actuator/health`: `components.aiProvider.details.provider` must be `openai`. A 429 from the provider (including Gemini's daily free quota, `RESOURCE_EXHAUSTED`) is retried as transient, so repeated quota errors open the circuit breaker and health shows `DEGRADED` until calls succeed again.
+
 ## 10. Notes for AI coding agents
 
 - Respect module boundaries strictly: never write code in one module folder that imports another module's internal files (models, repositories, services) directly. Cross-module interaction goes through the event bus or an explicitly exported public interface function.
