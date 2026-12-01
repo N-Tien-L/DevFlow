@@ -6,25 +6,210 @@
 
 \pttkPart{Phân tích yêu cầu (TO-BE)}
 
-\todosection{Thành viên 3}{Dùng đúng 100\% mã FR-01..FR-22, NFR-01..NFR-10, BR-01..BR-10 trong \texttt{docs/pttk/glossary\_lock.md}. Ngân sách mục tiêu: 5 trang.}
-
 \subsection{Tác nhân (Actors)}
-% Bảng tác nhân con người & hệ thống ngoài kèm quyền điển hình.
+Hệ thống DevFlow tương tác với hai nhóm tác nhân: tác nhân con người sử dụng trực tiếp giao diện web hoặc IDE, và tác nhân hệ thống ngoài giao tiếp qua Webhook hoặc API (Bảng~\ref{tab:actors}).
+
+\begin{table}[H]
+  \centering
+  \caption{Danh sách tác nhân con người và hệ thống ngoài của DevFlow}
+  \label{tab:actors}
+  \begin{tabularx}{\textwidth}{L{3.5cm} L{2.2cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Tác nhân} & \tablehead{Phân loại} & \tablehead{Vai trò và quyền hạn điển hình} \\
+    Chủ Workspace / Lead & Con người & Tạo Workspace, mời và phân quyền thành viên (\texttt{OWNER}, \texttt{ADMIN}), tạo/sửa/xóa Board và cấu hình cột trạng thái, theo dõi thống kê tiến độ. \\
+    \rowcolor{pttkRowAlt}
+    Lập trình viên / Solo Dev & Con người & Đăng ký, quản lý hồ sơ, cấp Personal Access Token (PAT), tạo và kéo thả Task, bình luận, sử dụng AI ChatPanel và MCP Server. \\
+    Hệ thống Git / CI ngoài & Hệ thống ngoài & GitHub, GitLab gửi Webhook sự kiện push commit, mở/merge PR và báo lỗi pipeline CI/CD kèm chữ ký HMAC SHA-256. \\
+    \rowcolor{pttkRowAlt}
+    AI Coding Agent (IDE) & Tác nhân AI ngoài & Cursor, Claude Code kết nối qua giao thức MCP (SSE) bằng PAT để tra cứu task được giao, hỏi tiến độ dự án và đọc tóm tắt lỗi CI. \\
+    Nhà cung cấp LLM \& Email & Hệ thống ngoài & OpenAI-compatible API thực hiện suy luận AI (có \texttt{DeterministicChatModel} dự phòng); SMTP/Email gửi xác thực tài khoản, lời mời và đặt lại mật khẩu; Cloudflare Turnstile chống bot. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \subsection{Yêu cầu chức năng}
-% Bảng danh sách FR-01..FR-22 theo ưu tiên MoSCoW (dùng longtable).
+Hệ thống gồm 22 yêu cầu chức năng từ \texttt{FR-01} đến \texttt{FR-22}, phân loại theo mức độ ưu tiên MoSCoW: \textbf{M} (\emph{Must-have} -- MVP bắt buộc) và \textbf{S} (\emph{Should-have} -- bổ sung hoàn thiện), trình bày trong Bảng~\ref{tab:functional-reqs}.
+
+\begin{longtable}{L{1.4cm} L{6.5cm} L{2.5cm} L{2.1cm} c}
+  \caption{Danh sách yêu cầu chức năng (FR-01 đến FR-22) theo MoSCoW}
+  \label{tab:functional-reqs} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Tên yêu cầu chức năng} & \tablehead{Tác nhân chính} & \tablehead{Module} & \tablehead{MoSCoW} \\
+  \endfirsthead
+  \multicolumn{5}{r}{\footnotesize\color{pttkMuted}\emph{(Tiếp theo Bảng~\ref{tab:functional-reqs})}} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Tên yêu cầu chức năng} & \tablehead{Tác nhân chính} & \tablehead{Module} & \tablehead{MoSCoW} \\
+  \endhead
+  \bottomrule
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \texttt{FR-01} & Đăng ký tài khoản kèm xác thực email (token tạm), chống bot Turnstile, chặn email rác/DNS MX & Lập trình viên & \texttt{auth} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-02} & Đăng nhập, làm mới phiên bằng Stateless JWT (Access/Refresh token), xem hồ sơ \texttt{/me} & Tất cả & \texttt{auth} & M \\
+  \texttt{FR-03} & Quên mật khẩu, đặt lại mật khẩu qua email và thu hồi tức thì toàn bộ phiên cũ (\texttt{token\_version}) & Tất cả & \texttt{auth} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-04} & Tạo Workspace, mời thành viên qua email, chấp nhận lời mời và phân quyền (\texttt{OWNER}, \texttt{ADMIN}, \texttt{MEMBER}) & Chủ Workspace / Lead & \texttt{auth} & M \\
+  \texttt{FR-05} & Xóa tài khoản theo quyền xóa dữ liệu cá nhân (GDPR) và dọn/ẩn danh hóa dữ liệu liên module & Tất cả & \texttt{auth}, \texttt{board}, \texttt{notification} & S \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-06} & Tạo, sửa, xóa Board và các cột trạng thái (Backlog, To Do, In Progress, In Review, Done) & Chủ Workspace / Lead & \texttt{board} & M \\
+  \texttt{FR-07} & Tạo, sửa, xóa Task/Card (tiêu đề, mô tả Markdown, người phụ trách, hạn chót, độ ưu tiên, nhãn) & Lập trình viên / Lead & \texttt{board} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-08} & Kéo thả chuyển cột và sắp xếp thứ tự Task trên bảng Kanban có kiểm soát ghi đè đồng thời (\texttt{version}) & Lập trình viên / Lead & \texttt{board} & M \\
+  \texttt{FR-09} & Đồng bộ thay đổi bảng Kanban thời gian thực qua WebSocket STOMP (\texttt{/topic/boards/\{boardId\}}) & Hệ thống & \texttt{board} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-10} & Bình luận trên Task, tìm kiếm và lọc Task theo từ khóa, người phụ trách, độ ưu tiên, cột & Tất cả & \texttt{board} & S \\
+  \texttt{FR-11} & Ghi nhận lịch sử thao tác (Audit Trail) cho các thay đổi trên Board và Task & Hệ thống / Lead & \texttt{board} & S \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-12} & Tiếp nhận GitHub/GitLab Webhook an toàn có xác thực chữ ký HMAC SHA-256 và chống xử lý trùng & Hệ thống Git/CI & \texttt{gitci} & M \\
+  \texttt{FR-13} & Tự động bóc tách mã công việc (\texttt{T-XXX}) từ tên nhánh, commit message, tiêu đề PR để liên kết với Task & Hệ thống & \texttt{gitci}, \texttt{board} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-14} & Tự động chuyển cột Task theo sự kiện Git (Commit $\rightarrow$ In Progress, PR Opened $\rightarrow$ In Review, PR Merged $\rightarrow$ Done) & Hệ thống & \texttt{gitci}, \texttt{board} & M \\
+  \texttt{FR-15} & Tiếp nhận sự kiện lỗi pipeline CI/CD, lưu trữ nhật ký lỗi và gắn trạng thái CI lên thẻ Task/PR & Hệ thống Git/CI & \texttt{gitci}, \texttt{board} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-16} & AI tự động tóm tắt nguyên nhân gốc (root cause) của lỗi CI/CD sau khi che secret và cắt ngắn log & Hệ thống / AI & \texttt{ai}, \texttt{gitci} & M \\
+  \texttt{FR-17} & Trợ lý AI phân rã yêu cầu/mô tả lỗi thành danh sách subtask đề xuất kèm nút 1-click tạo thẻ & Lập trình viên / Lead & \texttt{ai}, \texttt{board} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-18} & Hỏi đáp dự án bằng ngôn ngữ tự nhiên trong ChatPanel thời gian thực (có kiểm tra membership) & Lập trình viên / Lead & \texttt{ai}, \texttt{board} & M \\
+  \texttt{FR-19} & Cảnh báo chủ động các Task có nguy cơ trễ hạn dựa trên tiến độ và thời hạn còn lại & Hệ thống / AI & \texttt{ai}, \texttt{notification} & S \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-20} & Cấp Personal Access Token (PAT) và cung cấp cổng MCP Server (SSE) cho IDE (Cursor, Claude Code) & Lập trình viên / AI Agent & \texttt{auth}, \texttt{ai} & S \\
+  \texttt{FR-21} & Gửi thông báo in-app thời gian thực theo từng người dùng (\texttt{/user/queue/notifications}) và quản lý trạng thái đã đọc & Hệ thống / Tất cả & \texttt{notification} & M \\
+  \rowcolor{pttkRowAlt}
+  \texttt{FR-22} & Xem bảng thống kê tiến độ dự án cơ bản (số task theo trạng thái, tỷ lệ hoàn thành) & Lead / Lập trình viên & \texttt{board} & S \\
+\end{longtable}
 
 \subsection{User Story và tiêu chí chấp nhận}
-% Viết 3 User Story trọng tâm kèm kịch bản Gherkin Given-When-Then (FR-01, FR-14, FR-17).
+Ba kịch bản người dùng trọng tâm đại diện cho luồng xác thực (\texttt{FR-01}), tự động hóa Git (\texttt{FR-14}) và trợ lý AI (\texttt{FR-17}) được đặc tả theo cấu trúc Gherkin (\emph{Given--When--Then}).
+
+\begin{pttkbox}{US-01 (FR-01) --- Đăng ký tài khoản an toàn và xác thực email}
+\textbf{Là một} lập trình viên mới, \textbf{tôi muốn} đăng ký tài khoản bằng email công việc/học tập hợp lệ và kích hoạt qua email xác thực, \textbf{để} bảo vệ tài khoản và tạo Workspace làm việc an toàn.\\[3pt]
+\textbf{Kịch bản chấp nhận:}
+\begin{itemize}
+  \item \textbf{Given} người dùng ở màn hình \texttt{SC-02}, nhập email không thuộc danh sách tên miền dùng một lần, có bản ghi DNS MX hợp lệ, mật khẩu đạt chuẩn và hoàn thành xác minh Cloudflare Turnstile.
+  \item \textbf{When} người dùng nhấn ``Đăng ký'' gửi yêu cầu lên \texttt{POST /api/v1/auth/register}.
+  \item \textbf{Then} hệ thống lưu người dùng ở trạng thái chưa kích hoạt với mật khẩu băm BCrypt, tạo token xác thực dùng một lần có hạn sử dụng ngắn và gửi email kích hoạt bất đồng bộ; chỉ sau khi xác thực token thành công, người dùng mới đăng nhập được vào hệ thống.
+\end{itemize}
+\end{pttkbox}
+
+\begin{pttkbox}{US-02 (FR-14) --- Tự động chuyển cột Task khi có Commit và Merge PR}
+\textbf{Là một} lập trình viên trong nhóm, \textbf{tôi muốn} trạng thái thẻ công việc tự động dịch chuyển khi tôi đẩy commit hoặc gộp Pull Request có gắn mã thẻ, \textbf{để} bảng Kanban luôn phản ánh đúng tiến độ code mà không cần kéo tay.\\[3pt]
+\textbf{Kịch bản chấp nhận:}
+\begin{itemize}
+  \item \textbf{Given} thẻ \texttt{T-024} đang nằm tại cột \texttt{To Do} và kho mã nguồn đã cấu hình bí mật HMAC SHA-256 với DevFlow.
+  \item \textbf{When} lập trình viên đẩy commit \texttt{feat(board): T-024 sync listener} và sau đó PR chứa \texttt{T-024} được merge trên GitHub.
+  \item \textbf{Then} module \texttt{gitci} xác thực chữ ký HMAC, kiểm tra chống trùng \texttt{deliveryId}, bóc tách mã \texttt{T-024} và phát sự kiện lên Event Bus; module \texttt{board} tự động chuyển thẻ từ \texttt{To Do} sang \texttt{In Progress} khi có commit, sang \texttt{In Review} khi mở PR, sang \texttt{Done} khi merge PR và đồng bộ qua STOMP tới mọi trình duyệt đang mở bảng.
+\end{itemize}
+\end{pttkbox}
+
+\begin{pttkbox}{US-03 (FR-17) --- Phân rã yêu cầu thành Subtask và tạo thẻ 1-click}
+\textbf{Là một} trưởng nhóm hoặc Solo Dev, \textbf{tôi muốn} dán đoạn mô tả tính năng hoặc báo cáo lỗi vào trợ lý AI để nhận gợi ý các đầu việc con kèm nút tạo nhanh, \textbf{để} rút ngắn thời gian lập kế hoạch xuống dưới 2 phút.\\[3pt]
+\textbf{Kịch bản chấp nhận:}
+\begin{itemize}
+  \item \textbf{Given} người dùng là thành viên hợp lệ của Workspace, đang mở bảng Kanban và khung ChatPanel (\texttt{SC-09}).
+  \item \textbf{When} người dùng nhập yêu cầu ``Chia nhỏ tính năng đặt lại mật khẩu qua email'' và gửi qua \texttt{/app/chat}.
+  \item \textbf{Then} AI Service phân tích và stream kết quả riêng về \texttt{/user/queue/chat} gồm 3--5 subtask đề xuất kèm nút ``Tạo Task'' (Action Card); dữ liệu chưa ghi vào bảng \texttt{tasks} cho đến khi người dùng bấm xác nhận tạo thẻ.
+\end{itemize}
+\end{pttkbox}
 
 \subsection{Yêu cầu phi chức năng}
-% Bảng NFR-01..NFR-10 định lượng theo chuẩn ISO/IEC 25010.
+Mười yêu cầu phi chức năng (\texttt{NFR-01} đến \texttt{NFR-10}) được định lượng cụ thể theo chuẩn chất lượng ISO/IEC 25010 trong Bảng~\ref{tab:nfr}.
+
+\begin{longtable}{L{1.4cm} L{3.6cm} L{9.6cm}}
+  \caption{Yêu cầu phi chức năng định lượng (NFR-01 đến NFR-10) theo ISO/IEC 25010}
+  \label{tab:nfr} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Đặc tính ISO/IEC 25010} & \tablehead{Yêu cầu định lượng của DevFlow} \\
+  \endfirsthead
+  \multicolumn{3}{r}{\footnotesize\color{pttkMuted}\emph{(Tiếp theo Bảng~\ref{tab:nfr})}} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Đặc tính ISO/IEC 25010} & \tablehead{Yêu cầu định lượng của DevFlow} \\
+  \endhead
+  \bottomrule
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \texttt{NFR-01} & Hiệu năng (Performance) & 95\% yêu cầu REST API CRUD cốt lõi phản hồi $< 200$ ms; tải bảng Kanban 200 thẻ $< 1{,}5$ giây. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{NFR-02} & Khả năng mở rộng (Scalability) & Hỗ trợ $\geq 300$ người dùng đồng thời trên 1 instance Spring Boot (HikariCP + Caffeine), kiến trúc sẵn sàng mở rộng Redis và bóc tách module. \\
+  \texttt{NFR-03} & Tính sẵn sàng (Availability) & Mục tiêu SLO $\geq 99{,}5\%$/tháng; cung cấp \texttt{/actuator/health} cho liveness/readiness probe. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{NFR-04} & Bảo mật (Security) & Stateless JWT + \texttt{token\_version}, BCrypt, HTTPS/TLS 1.2+, Cloudflare Turnstile, Bucket4j rate-limit, HMAC SHA-256 webhook, kiểm tra membership chống IDOR (OWASP Top 10). \\
+  \texttt{NFR-05} & Khả dụng (Usability) & Lập trình viên tạo Workspace, bảng Kanban và liên kết task đầu tiên trong $< 3$ phút; điểm SUS mục tiêu $\geq 75$. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{NFR-06} & Khả năng truy cập (Accessibility) & Tuân thủ WCAG 2.1 mức AA (độ tương phản $\geq 4{,}5:1$, hỗ trợ điều hướng bàn phím thay thế kéo thả). \\
+  \texttt{NFR-07} & Khả năng bảo trì (Maintainability) & 0 vi phạm ranh giới module qua \texttt{./gradlew :verifyModuleBoundaries}; độ bao phủ unit test nghiệp vụ lõi $\geq 75\%$. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{NFR-08} & Độ tin cậy \& Phục hồi (Reliability) & Lỗi API chuẩn RFC 7807 (\texttt{ProblemDetail}) không lộ stack trace; Resilience4j timeout/retry/circuit breaker cho LLM và email; có \texttt{DeterministicChatModel} dự phòng offline. \\
+  \texttt{NFR-09} & Khả năng khôi phục dữ liệu (Recoverability) & Sao lưu PostgreSQL định kỳ + PITR; RPO $\leq 15$ phút, RTO $\leq 4$ giờ. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{NFR-10} & Quyền riêng tư \& Tuân thủ (Compliance) & Hỗ trợ xóa/ẩn danh hóa dữ liệu người dùng (GDPR Right to Erasure), lưu nhật ký kiểm toán $\geq 12$ tháng, log JSON kèm MDC không chứa PII/secret. \\
+\end{longtable}
 
 \subsection{Quy tắc nghiệp vụ}
-% Bảng BR-01..BR-10.
+Toàn bộ ràng buộc nghiệp vụ bất biến của hệ thống (\texttt{BR-01} đến \texttt{BR-10}) được chốt trong Bảng~\ref{tab:business-rules}.
+
+\begin{longtable}{L{1.4cm} L{13.9cm}}
+  \caption{Quy tắc nghiệp vụ cốt lõi (BR-01 đến BR-10)}
+  \label{tab:business-rules} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Nội dung quy tắc nghiệp vụ} \\
+  \endfirsthead
+  \multicolumn{2}{r}{\footnotesize\color{pttkMuted}\emph{(Tiếp theo Bảng~\ref{tab:business-rules})}} \\
+  \rowcolor{pttkNavy}
+  \tablehead{Mã} & \tablehead{Nội dung quy tắc nghiệp vụ} \\
+  \endhead
+  \bottomrule
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \texttt{BR-01} & Email đăng ký phải được chuẩn hóa chữ thường, không thuộc danh sách tên miền dùng một lần (disposable email), có bản ghi DNS MX hợp lệ và phải xác thực qua token tạm trước khi kích hoạt. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{BR-02} & Khi đặt lại mật khẩu thành công, \texttt{users.token\_version} tự động tăng lên 1; mọi JWT cũ và kết nối WebSocket STOMP hiện tại của người dùng bị thu hồi ngay lập tức. \\
+  \texttt{BR-03} & Người dùng chỉ được xem hoặc thao tác trên Board, Task, AI Q\&A và MCP Tool thuộc các Workspace mà họ là thành viên hợp lệ (kiểm tra phía server qua \texttt{workspace.membership\_check\_requested}). \\
+  \rowcolor{pttkRowAlt}
+  \texttt{BR-04} & Cập nhật vị trí/trạng thái Task áp dụng khóa lạc quan (\texttt{version}); nếu phiên bản không khớp, hệ thống từ chối với lỗi xung đột (\texttt{409 Conflict} chuẩn RFC 7807). \\
+  \texttt{BR-05} & Chỉ chấp nhận payload Webhook từ GitHub/GitLab khi chữ ký HMAC SHA-256 hợp lệ và \texttt{deliveryId} chưa từng được xử lý (idempotent qua \texttt{github\_webhook\_receipts}). \\
+  \rowcolor{pttkRowAlt}
+  \texttt{BR-06} & Liên kết tự động giữa Git và Task nhận diện mã công việc theo biểu thức chính quy \texttt{(T-\textbackslash{}d\{3,4\})} hoặc \texttt{(\#T-\textbackslash{}d\{3,4\})} trong tên nhánh, commit message hoặc tiêu đề PR. \\
+  \texttt{BR-07} & Quy tắc chuyển cột tự động theo Git: Commit liên kết chuyển \texttt{To Do} $\rightarrow$ \texttt{In Progress}; PR mở chuyển sang \texttt{In Review}; PR được merge chuyển sang \texttt{Done}; không tự lùi trạng thái của thẻ đã \texttt{Done}. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{BR-08} & Trợ lý AI chỉ đóng vai trò đề xuất, tuyệt đối không tự ý ghi trực tiếp vào bảng cơ sở dữ liệu của \texttt{board}; việc tạo task từ phân rã AI bắt buộc có thao tác xác nhận của người dùng. \\
+  \texttt{BR-09} & Trước khi gửi log CI/CD tới nhà cung cấp LLM bên ngoài, hệ thống bắt buộc lọc/che khóa bí mật (token, mật khẩu, API key) và cắt gọn log trong giới hạn kích thước cho phép. \\
+  \rowcolor{pttkRowAlt}
+  \texttt{BR-10} & Khi xóa tài khoản (\texttt{user.account\_deleted}), hệ thống không làm mất dữ liệu nhóm: gán \texttt{tasks.assignee\_id = NULL}, thay tác giả comment/audit bằng \texttt{DeletedUser.ID} (``Người dùng đã xóa'') và xóa cascade thông báo cá nhân. \\
+\end{longtable}
 
 \subsection{Quy trình nghiệp vụ mới (TO-BE)}
-\todofig{Hình 2. Quy trình phối hợp lập trình và tự động hóa trên DevFlow (TO-BE) — diagrams/out/hinh\_02\_tobe.pdf}
+Trong mô hình vận hành mới trên DevFlow, lập trình viên tạo thẻ nhanh từ gợi ý của AI ChatPanel, tra cứu thông tin trực tiếp trong IDE qua MCP Server và giữ nguyên mạch lập trình. Mọi chuyển động từ Git commit, Pull Request đến phân tích lỗi CI/CD đều được đồng bộ tự động qua Event Bus và WebSocket STOMP về bảng Kanban cũng như thông báo cá nhân, loại bỏ hoàn toàn bước kéo thẻ thủ công và bước đọc log thô dài dòng như ở quy trình AS-IS (Hình~2).
+
+\todofig{Hình 2. Quy trình phối hợp lập trình và tự động hóa trên DevFlow (TO-BE) — Nguồn Mermaid đã chuẩn bị tại \texttt{diagrams/src/hinh\_02\_tobe.mmd} (cần xuất sang \texttt{diagrams/out/hinh\_02\_tobe.pdf})}
 
 \subsection{Thuật ngữ (Glossary)}
-% Bảng định nghĩa thuật ngữ chuyên ngành DevFlow.
+Bảng~\ref{tab:glossary} thống nhất các thuật ngữ nghiệp vụ và kỹ thuật cốt lõi được sử dụng xuyên suốt các phần tiếp theo của hồ sơ.
+
+\begin{table}[H]
+  \centering
+  \caption{Bảng thuật ngữ chuyên ngành của hệ thống DevFlow}
+  \label{tab:glossary}
+  \begin{tabularx}{\textwidth}{L{4.0cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Thuật ngữ} & \tablehead{Định nghĩa trong ngữ cảnh DevFlow} \\
+    \textbf{Workspace} & Không gian làm việc chung của một nhóm hoặc cá nhân, là biên giới phân quyền và cách ly dữ liệu dự án (\texttt{OWNER}, \texttt{ADMIN}, \texttt{MEMBER}). \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Board \& Column} & Bảng quản lý dự án Kanban chứa các cột trạng thái có thứ tự vị trí (Backlog, To Do, In Progress, In Review, Done). \\
+    \textbf{Task / Card} & Đơn vị công việc trên bảng Kanban mang mã định danh dạng \texttt{T-XXX} dùng để liên kết với nhánh, commit và Pull Request. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{AI Service} & Năng lực xử lý AI dùng chung của module \texttt{ai} phục vụ đồng thời ChatPanel trên Web và cổng MCP Server cho IDE. \\
+    \textbf{Domain Event (\texttt{DevFlowEvent})} & Bản tin sự kiện có kiểu rõ ràng truyền qua Spring Event Bus nội bộ để năm module giao tiếp mà không phụ thuộc chéo code nội bộ. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Soft Reference UUID} & Tham chiếu định danh liên module bằng mã UUID không dùng khóa ngoại cứng ở tầng CSDL nhằm bảo toàn ranh giới sở hữu bảng của từng module. \\
+    \textbf{MCP Server} & Cổng giao tiếp theo chuẩn Model Context Protocol (chạy qua SSE kèm xác thực PAT) giúp AI trong Cursor hoặc Claude Code truy vấn task và lỗi CI. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Personal Access Token (PAT)} & Mã thông báo cá nhân do người dùng tự cấp trong cài đặt tài khoản để xác thực kết nối từ IDE MCP Client tới DevFlow. \\
+    \textbf{Khóa lạc quan (\texttt{version})} & Cơ chế kiểm soát phiên bản bản ghi khi nhiều thành viên kéo thả cùng một thẻ, ngăn ghi đè dữ liệu sai bằng phản hồi \texttt{409 Conflict}. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{DeterministicChatModel} & Mô hình phản hồi cố định dự phòng cho AI Service khi thiếu API key hoặc nhà cung cấp LLM bên ngoài gặp sự cố. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

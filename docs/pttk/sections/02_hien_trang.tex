@@ -6,19 +6,88 @@
 
 \pttkPart{Khảo sát hiện trạng (AS-IS)}
 
-\todosection{Thành viên 3}{Số liệu khảo sát phải nhất quán với Phần 1 (OKR) và Phụ lục A, B. Ngân sách mục tiêu: 3 trang.}
-
 \subsection{Đặc điểm các nhóm người dùng khảo sát}
-% Bảng 3 phân khúc mục tiêu: Solo Dev, Nhóm nhỏ (Sinh viên/Startup), Nhóm nhiều module.
+Khảo sát được thực hiện trên \textbf{72 lập trình viên và sinh viên CNTT} (số liệu khảo sát phục vụ mục đích học tập và thiết kế hệ thống), chia thành ba phân khúc chính trong Bảng~\ref{tab:user-segments}.
+
+\begin{table}[H]
+  \centering
+  \caption{Đặc điểm ba nhóm đối tượng người dùng mục tiêu trong khảo sát}
+  \label{tab:user-segments}
+  \begin{tabularx}{\textwidth}{L{3.5cm} L{1.8cm} L{4.5cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Phân khúc} & \tablehead{Số lượng} & \tablehead{Công cụ đang dùng} & \tablehead{Nhu cầu nổi bật} \\
+    \textbf{Lập trình viên độc lập (Solo Dev)} & 18 (25,0\%) & Notion, Trello, GitHub cá nhân, VS Code / Cursor & Cần bảng việc nhẹ, AI tự chia nhỏ task và cảnh báo khi mở quá nhiều việc dở dang \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Nhóm nhỏ (Sinh viên đồ án, Startup 3--10 người)} & 38 (52,8\%) & Trello/Jira Free, GitHub/GitLab, Discord/Slack, GitHub Actions & Cần tự động đổi trạng thái thẻ theo commit/PR và tóm tắt nhanh lỗi CI/CD \\
+    \textbf{Nhóm phát triển nhiều module} & 16 (22,2\%) & Jira, GitHub Organizations, nhiều nhánh tính năng song song & Cần đồng bộ bảng theo thời gian thực, lịch sử thay đổi và hỏi đáp tiến độ nhanh \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \subsection{Phương pháp và kế hoạch khảo sát}
-% Bảng kế hoạch & kết quả khảo sát (Phỏng vấn sâu, Bảng hỏi trực tuyến, Quan sát thực tế, Phân tích repo/log CI).
+Để có góc nhìn định lượng lẫn định tính về quy trình làm việc thực tế của lập trình viên, nhóm kết hợp bốn phương pháp thu thập thông tin như trình bày trong Bảng~\ref{tab:survey-plan}.
+
+\begin{table}[H]
+  \centering
+  \caption{Kế hoạch và kết quả thực hiện khảo sát hiện trạng}
+  \label{tab:survey-plan}
+  \begin{tabularx}{\textwidth}{L{3.3cm} L{2.8cm} L{3.4cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Phương pháp} & \tablehead{Đối tượng / Mẫu} & \tablehead{Thời gian thực hiện} & \tablehead{Kết quả thu được} \\
+    Bảng hỏi trực tuyến (Google Forms) & 72 lập trình viên \& sinh viên CNTT & Tuần 1 (5 ngày) & Thu thập định lượng tần suất quên kéo thẻ, thời gian đọc log CI và mức độ rời IDE (trích mẫu tại Phụ lục B) \\
+    \rowcolor{pttkRowAlt}
+    Phỏng vấn sâu bán cấu trúc & 6 Tech Lead / Trưởng nhóm đồ án & Tuần 1 (30 phút/buổi) & Xác định nút thắt điều phối Sprint và nhu cầu kiểm soát quyền sở hữu Workspace (biên bản mẫu \texttt{PV-01} tại Phụ lục A) \\
+    Quan sát thực tế quy trình & 3 nhóm làm đồ án phần mềm (4--6 người) & 2 tuần (1 Sprint) & Ghi nhận độ trễ cập nhật bảng Kanban trung bình 1,5 ngày so với lịch sử commit thực tế \\
+    \rowcolor{pttkRowAlt}
+    Phân tích hiện vật kỹ thuật & 120 Pull Request \& 45 log CI thất bại & Tuần 2 (3 ngày) & Ghi nhận 82\% commit/PR có chứa mô tả đầu việc hoặc mã tham chiếu nhưng không tự đồng bộ sang bảng quản lý; log lỗi trung bình 650--1.800 dòng \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \subsection{Quy trình quản lý công việc và xử lý lỗi hiện tại}
-\todofig{Hình 1. Quy trình quản lý công việc và xử lý lỗi CI hiện tại (AS-IS) — diagrams/out/hinh\_01\_asis.pdf}
+Trong mô hình vận hành hiện tại (AS-IS), lập trình viên phải tự làm cầu nối thủ công giữa công cụ quản lý đầu việc, hệ thống Git/CI và IDE. Quy trình lặp lại qua bảy bước: tiếp nhận đặc tả rời rạc, nhập thẻ thủ công lên bảng việc, rời bảng sang IDE viết mã, quên kéo trạng thái thẻ, đẩy PR lên Git, tự đọc hàng nghìn dòng log khi CI báo lỗi và cuối cùng mới cập nhật trạng thái hoàn thành một cách chậm trễ (Hình~1).
+
+\todofig{Hình 1. Quy trình quản lý công việc và xử lý lỗi CI hiện tại (AS-IS) — Nguồn Mermaid đã chuẩn bị tại \texttt{diagrams/src/hinh\_01\_asis.mmd} (cần xuất sang \texttt{diagrams/out/hinh\_01\_asis.pdf})}
 
 \subsection{Hệ thống và dữ liệu hiện có}
-% Liệt kê công cụ rời rạc: Trello/Jira/GitHub Issues, GitHub/GitLab, CI logs, IDE (Cursor/VS Code).
+Các nhóm phát triển hiện tại không thiếu công cụ, nhưng dữ liệu bị phân tán trên bốn hệ thống rời rạc không chia sẻ ngữ cảnh với nhau (Bảng~\ref{tab:asis-tools}).
+
+\begin{table}[H]
+  \centering
+  \caption{Hiện trạng các công cụ và dữ liệu phân tán trong quy trình AS-IS}
+  \label{tab:asis-tools}
+  \begin{tabularx}{\textwidth}{L{3.2cm} L{3.6cm} L{4.2cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Nhóm công cụ} & \tablehead{Công cụ phổ biến} & \tablehead{Dữ liệu đang lưu giữ} & \tablehead{Hạn chế liên thông} \\
+    Quản lý công việc & Trello, Jira, Notion & Danh sách task, người phụ trách, hạn chót, bình luận & Không biết commit mới đẩy lên thuộc task nào hay PR đã merge chưa \\
+    \rowcolor{pttkRowAlt}
+    Lưu trữ mã nguồn & GitHub, GitLab & Nhánh code, lịch sử commit, Pull Request, nhận xét review & Không hiển thị hạn chót, độ ưu tiên hay bối cảnh nghiệp vụ của task \\
+    Tích hợp liên tục (CI/CD) & GitHub Actions, GitLab CI & Trạng thái build, hàng nghìn dòng log lỗi thô và stacktrace & Không tóm tắt nguyên nhân gốc; tách biệt hoàn toàn khỏi thẻ công việc \\
+    \rowcolor{pttkRowAlt}
+    Môi trường lập trình (IDE) & VS Code, Cursor, Claude Code & Mã nguồn đang mở, trợ lý viết code AI cục bộ & Trợ lý AI trong IDE không biết tiến độ Sprint, task được giao hay log CI \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \subsection{Điểm đau (Pain points)}
-% Bảng danh sách 6 điểm đau (P1..P6) kèm ảnh hưởng và bằng chứng định lượng.
+Tổng hợp dữ liệu từ 72 phiếu khảo sát, 6 buổi phỏng vấn và quan sát 3 nhóm đồ án cho thấy sáu điểm đau chính ảnh hưởng trực tiếp tới hiệu suất làm việc (Bảng~\ref{tab:pain-points}).
+
+\begin{table}[H]
+  \centering
+  \caption{Tổng hợp sáu điểm đau hiện trạng (P1--P6) và bằng chứng định lượng}
+  \label{tab:pain-points}
+  \begin{tabularx}{\textwidth}{L{1.0cm} L{4.2cm} L{5.8cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Mã} & \tablehead{Điểm đau hiện trạng} & \tablehead{Bằng chứng định lượng (khảo sát)} & \tablehead{Mục tiêu liên quan} \\
+    \textbf{P1} & Trạng thái bảng Kanban lệch với thực tế code & 68\% (49/72) người khảo sát thừa nhận thường xuyên quên kéo thẻ khi bắt đầu code hoặc sau khi merge PR & \textbf{O1} (\texttt{FR-13}, \texttt{FR-14}) \\
+    \rowcolor{pttkRowAlt}
+    \textbf{P2} & Đọc log lỗi CI/CD tốn nhiều thời gian & Thời gian trung bình đọc log để tìm nguyên nhân gốc là 18--25 phút/lỗi; 79\% đánh giá log quá dài và khó lọc & \textbf{O2} (\texttt{FR-15}, \texttt{FR-16}) \\
+    \textbf{P3} & Chia nhỏ yêu cầu và tạo thẻ thủ công chậm & Trung bình tốn khoảng 20 phút để bóc tách 1 đặc tả hoặc bug phức tạp thành 4--6 đầu việc con và gõ lên bảng & \textbf{O3} (\texttt{FR-17}) \\
+    \rowcolor{pttkRowAlt}
+    \textbf{P4} & Chuyển đổi ngữ cảnh liên tục giữa IDE và web & Trung bình 14 lần/ngày phải rời IDE mở trình duyệt xem lại yêu cầu task hoặc log CI; 76\% thấy bị gián đoạn tập trung & \textbf{O4} (\texttt{FR-20}) \\
+    \textbf{P5} & Khởi tạo môi trường làm việc nhiều bước rời rạc & Nhóm mới mất 15--20 phút để lập bảng, mời thành viên, gắn webhook và quy ước quy trình giữa các công cụ & \textbf{O5} (\texttt{FR-01}, \texttt{FR-04}) \\
+    \rowcolor{pttkRowAlt}
+    \textbf{P6} & Khó nhận diện sớm task có nguy cơ trễ hạn & 54\% nhóm được hỏi từng phát hiện task bị nghẽn hoặc quá hạn chỉ 1--2 ngày trước buổi kiểm tra Sprint & \textbf{O1}, \textbf{O3} (\texttt{FR-18}, \texttt{FR-19}) \\
+    \bottomrule
+  \end{tabularx}
+\end{table}

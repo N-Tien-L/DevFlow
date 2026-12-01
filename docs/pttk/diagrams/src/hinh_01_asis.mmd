@@ -1,0 +1,16 @@
+flowchart TD
+    classDef navy fill:#EBF1F6,stroke:#1F3A5F,color:#1F3A5F,stroke-width:1.5px
+    classDef warn fill:#FEE2E2,stroke:#B42318,color:#B42318,stroke-width:1.5px
+    classDef amber fill:#FEF3E7,stroke:#D9731A,color:#9A4D0B,stroke-width:1.5px
+
+    A["1. Nhận đặc tả / báo lỗi rời rạc<br/>(Chat, Tài liệu, Issue)"]:::navy --> B["2. Tự phân rã việc & nhập thẻ thủ công<br/>(Trello / Jira / Notion)"]:::navy
+    B --> C["3. Chuyển sang IDE viết code<br/>(Mất ngữ cảnh bảng việc)"]:::navy
+    C --> D{"4. Nhớ quay lại kéo thẻ<br/>sang In Progress?"}:::amber
+    D -- "Thường xuyên quên" --> E["Trạng thái bảng lỗi thời<br/>(Lead phải hỏi thủ công)"]:::warn
+    D -- "Kéo tay" --> F["5. Push commit & mở PR<br/>trên GitHub / GitLab"]:::navy
+    E --> F
+    F --> G{"6. CI/CD Pipeline<br/>bị lỗi?"}:::amber
+    G -- "Có (Failed)" --> H["Đọc log thô hàng nghìn dòng<br/>tự truy tìm nguyên nhân gốc"]:::warn
+    H --> I["Chuyển qua lại trình duyệt & IDE<br/>để sửa lỗi và chạy lại CI"]:::amber
+    I --> F
+    G -- "Đạt (Passed)" --> J["7. Merge PR & nhớ kéo thẻ Done<br/>(Thường cập nhật trễ)"]:::navy
