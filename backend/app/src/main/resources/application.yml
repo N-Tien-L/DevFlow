@@ -114,11 +114,12 @@ devflow:
     token-retention: 7d
     unverified-account-retention: 7d
     purge-cron: "0 0 3 * * *"
-  # Cloudflare Turnstile on the public registration form (T-004B). Off by default so local runs need
-  # no Cloudflare account; production MUST set TURNSTILE_ENABLED=true and TURNSTILE_SECRET_KEY
-  # (startup fails if enabled without a secret). Siteverify calls are not retried (single-use tokens).
+  # Cloudflare Turnstile on the public registration form (T-004B). On by default (fail closed): startup
+  # fails without TURNSTILE_SECRET_KEY. Local runs without a Cloudflare account must opt out explicitly
+  # with TURNSTILE_ENABLED=false (docker-compose.yml and .env.example already do).
+  # Siteverify calls are not retried (single-use tokens).
   turnstile:
-    enabled: ${TURNSTILE_ENABLED:false}
+    enabled: ${TURNSTILE_ENABLED:true}
     secret-key: ${TURNSTILE_SECRET_KEY:}
     siteverify-url: ${TURNSTILE_SITEVERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
     connect-timeout: 2s

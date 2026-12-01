@@ -307,6 +307,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("Conflict");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "EMAIL_ALREADY_EXISTS");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
