@@ -213,6 +213,29 @@ Nhằm đáp ứng Tiêu chuẩn Chất lượng & Yêu cầu Phi chức năng �
 | **Ghi Log Kiểm toán (Audit Logging)** | Custom annotation `@AuditLog` kết hợp Spring AOP chặn các thay đổi dữ liệu quan trọng, lưu vết người thực hiện, thời gian, hành động và payload thay đổi vào bảng `audit_events`. |
 | **Tầng Lưu đệm (Caching Layer)** | Trừu tượng hóa Spring Cache (`@Cacheable`, `@CacheEvict`) với Caffeine cho môi trường đơn instance, thiết kế sẵn sàng chuyển sang Spring Data Redis khi mở rộng phân tán. |
 
+### 9.3 LLM provider theo môi trường
+
+Module AI tạo một `ChatModel` duy nhất khi khởi động, do biến `AI_PROVIDER` quyết định. Mỗi provider giữ key và model riêng, nên chuyển môi trường chỉ cần đổi một biến, không phải sửa lại key, model và URL. Gemini được gọi qua endpoint tương thích OpenAI, nên OpenAI và Gemini dùng chung client Spring AI, timeout, retry và circuit breaker.
+
+| Giai đoạn | `AI_PROVIDER` | Model | Ghi chú |
+|---|---|---|---|
+| Build / CI (`./gradlew check`) | `deterministic` | Câu trả lời cố định, offline | Config test ép sẵn; CI không giữ key nào. Test provider dùng HTTP stub cục bộ. |
+| Dev local (mặc định) | `deterministic` | Câu trả lời cố định, offline | Mặc định trong `.env.example`; app chạy được khi không có key. |
+| Dev tính năng AI / test hệ thống | `gemini` | `GEMINI_MODEL` (mặc định `gemini-3.5-flash-lite`) | Free tier, giới hạn rate theo project. Theo điều khoản Gemini API, prompt và câu trả lời ở free tier được Google dùng để cải thiện sản phẩm và có thể được người kiểm duyệt đọc, nên chỉ dùng dữ liệu demo. |
+| Smoke test trước deploy | `openai` | `OPENAI_MODEL` | Vài lời gọi trên model production: câu trả lời có cấu trúc (task breakdown) có thể khác giữa các model. |
+| Deploy | `openai` + `AI_REQUIRE_PROVIDER=true` | `OPENAI_MODEL` (mặc định `gpt-4o-mini`) | Trả phí. Key nằm trong secrets của host, mỗi môi trường một key, đặt spend limit cho project OpenAI. |
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `AI_PROVIDER` | `deterministic` | `deterministic`, `gemini` hoặc `openai`; giá trị khác làm app không khởi động. |
+| `AI_REQUIRE_PROVIDER` | `false` | `true`: app không khởi động khi provider đã chọn không dùng được (thiếu key hoặc model, hoặc là `deterministic`), thay vì lặng lẽ trả câu trả lời offline. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | rỗng, `gemini-3.5-flash-lite` | Key Google AI Studio và model id. Quota free (AI Studio, 01/12/2026): 15 RPM / 500 RPD mỗi project cho `gemini-3.5-flash-lite` và model dự phòng `gemini-3.1-flash-lite`; các model Flash chỉ có 20 RPD. Mỗi lần retry cũng trừ quota. |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | rỗng, `gpt-4o-mini` | Key OpenAI và model id. |
+| `GEMINI_BASE_URL`, `OPENAI_BASE_URL` | host công khai của provider | Chỉ ghi đè khi dùng proxy hoặc stub. |
+| `AI_MAX_TOKENS` | `1024` | Giới hạn token đầu ra, dùng chung cho cả hai provider. |
+
+Khi không bật `AI_REQUIRE_PROVIDER=true`, thiếu key sẽ rơi về model deterministic và chỉ ghi log cảnh báo. Sau mỗi lần deploy, kiểm tra `/actuator/health`: `components.aiProvider.details.provider` phải là `openai`. Lỗi 429 từ provider (kể cả hết quota free theo ngày của Gemini, `RESOURCE_EXHAUSTED`) được coi là tạm thời và được retry, nên nếu lặp lại thì circuit breaker mở và health báo `DEGRADED` cho tới khi gọi thành công trở lại.
+
 ---
 
 ## 10. Nguyên tắc Dành cho Lập trình viên & AI Coding Agents

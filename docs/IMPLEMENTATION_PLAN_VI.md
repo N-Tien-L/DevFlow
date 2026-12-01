@@ -141,7 +141,7 @@ gantt
 - **Thời lượng dự kiến:** 2 tuần (Sprint 4)
 - **Nghiệp vụ chi tiết:**
   1. **Tích hợp Spring AI (`ai-impl`):**
-     - Cấu hình provider linh hoạt (model đọc từ `AI_MODEL_CHAT`, mặc định GPT-4o-mini, hoặc OpenAI-compatible); khi không có API key thì dùng `ChatModel` dự phòng cho kết quả cố định để CI và demo offline chạy được.
+     - Cấu hình provider linh hoạt (chọn bằng `AI_PROVIDER`: OpenAI, hoặc Gemini qua endpoint tương thích OpenAI; xem ARCHITECTURE_VI.md 9.3); khi không có API key thì dùng `ChatModel` dự phòng cho kết quả cố định để CI và demo offline chạy được.
      - Mọi lời gọi LLM có timeout, Resilience4j retry + circuit breaker, giới hạn `max-tokens` và metric request/latency/token.
      - Kỹ thuật xây dựng Prompt (Prompt Engineering):
        - Context-aware System Prompt: Đưa thông tin danh sách task, tiến độ board vào prompt để trả lời chính xác.

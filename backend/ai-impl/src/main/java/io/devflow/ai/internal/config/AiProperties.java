@@ -17,20 +17,39 @@ import org.springframework.validation.annotation.Validated;
 /**
  * LLM client settings for the AI service module (T-030). Bound to prefix {@code devflow.ai}.
  *
- * <p>The chat model name comes from {@code AI_MODEL_CHAT}; {@code none} (or a missing
- * {@code OPENAI_API_KEY}) selects the deterministic fallback model so the app boots and CI
- * runs without a provider key.
+ * <p>{@code AI_PROVIDER} selects the chat provider: {@code deterministic} (default, offline), {@code gemini}
+ * or {@code openai}. Each provider keeps its own key, model and endpoint, so switching environments
+ * changes one variable. A selected provider without a key falls back to the deterministic model unless
+ * {@code AI_REQUIRE_PROVIDER=true}, which makes startup fail instead.
  */
 @Component
 @Validated
 @ConfigurationProperties(prefix = "devflow.ai")
 public class AiProperties {
 
+    /** Chat providers the AI module can build a {@code ChatModel} for. */
+    public enum Provider {
+        DETERMINISTIC, GEMINI, OPENAI
+    }
+
+    /** Selected chat provider; an unknown value fails binding at startup. */
+    @NotNull
+    private Provider provider = Provider.DETERMINISTIC;
+
+    /** When true, startup fails if the selected provider cannot be used (deterministic included). */
+    private boolean requireProvider;
+
     @Valid
     private final Chat chat = new Chat();
 
     @Valid
-    private final OpenAi openai = new OpenAi();
+    private final ProviderEndpoint openai = new ProviderEndpoint(
+            "https://api.openai.com", "/v1/chat/completions", "gpt-4o-mini");
+
+    @Valid
+    private final ProviderEndpoint gemini = new ProviderEndpoint(
+            "https://generativelanguage.googleapis.com", "/v1beta/openai/chat/completions",
+            "gemini-3.5-flash-lite");
 
     @Valid
     private final Resilience resilience = new Resilience();
@@ -50,12 +69,41 @@ public class AiProperties {
     @Valid
     private final Mcp mcp = new Mcp();
 
+    public Provider getProvider() {
+        return provider;
+    }
+
+    public void setProvider(Provider provider) {
+        this.provider = provider;
+    }
+
+    public boolean isRequireProvider() {
+        return requireProvider;
+    }
+
+    public void setRequireProvider(boolean requireProvider) {
+        this.requireProvider = requireProvider;
+    }
+
     public Chat getChat() {
         return chat;
     }
 
-    public OpenAi getOpenai() {
+    public ProviderEndpoint getOpenai() {
         return openai;
+    }
+
+    public ProviderEndpoint getGemini() {
+        return gemini;
+    }
+
+    /** Endpoint settings of a remote provider; {@code null} for {@link Provider#DETERMINISTIC}. */
+    public ProviderEndpoint endpoint(Provider selected) {
+        return switch (selected) {
+            case OPENAI -> openai;
+            case GEMINI -> gemini;
+            case DETERMINISTIC -> null;
+        };
     }
 
     public Resilience getResilience() {
@@ -335,9 +383,6 @@ public class AiProperties {
 
     public static class Chat {
 
-        /** Provider model id, or {@code none} to force the deterministic fallback. */
-        private String model = "gpt-4o-mini";
-
         /** Upper bound on completion tokens per call (cost and latency guard). */
         @Min(1)
         @Max(16384)
@@ -366,14 +411,6 @@ public class AiProperties {
         @Min(1)
         @Max(500)
         private int maxConcurrentStreams = 32;
-
-        public String getModel() {
-            return model;
-        }
-
-        public void setModel(String model) {
-            this.model = model;
-        }
 
         public int getMaxTokens() {
             return maxTokens;
@@ -424,20 +461,53 @@ public class AiProperties {
         }
     }
 
-    public static class OpenAi {
+    /**
+     * An OpenAI-compatible chat completions endpoint. OpenAI and Gemini (its OpenAI compatibility
+     * layer) differ only in these values, so both use the same Spring AI client.
+     */
+    public static class ProviderEndpoint {
 
         /** Secret; never logged. Blank selects the deterministic fallback. */
         private String apiKey = "";
 
-        /** OpenAI or an OpenAI-compatible endpoint (tests point this at a local stub). */
+        /** Scheme and host of the provider (tests point this at a local stub). */
         @NotBlank
-        private String baseUrl = "https://api.openai.com";
+        private String baseUrl;
+
+        /** Chat completions path appended to {@link #baseUrl}. */
+        @NotBlank
+        private String completionsPath;
+
+        /** Model id sent to the provider; blank selects the deterministic fallback. */
+        private String model;
 
         @NotNull
         private Duration connectTimeout = Duration.ofSeconds(5);
 
         @NotNull
         private Duration readTimeout = Duration.ofSeconds(20);
+
+        public ProviderEndpoint(String baseUrl, String completionsPath, String model) {
+            this.baseUrl = baseUrl;
+            this.completionsPath = completionsPath;
+            this.model = model;
+        }
+
+        public String getCompletionsPath() {
+            return completionsPath;
+        }
+
+        public void setCompletionsPath(String completionsPath) {
+            this.completionsPath = completionsPath;
+        }
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
 
         public String getApiKey() {
             return apiKey;

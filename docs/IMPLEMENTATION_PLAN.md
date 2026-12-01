@@ -146,7 +146,7 @@ gantt
 - **Duration:** 2 weeks
 - **Technical Scope:**
   1. **Spring AI Configuration (`ai-impl`):**
-     - Configure `ChatClient` with OpenAI (model from `AI_MODEL_CHAT`, default GPT-4o-mini) or a compatible provider; register a deterministic fallback `ChatModel` when no key is configured so CI and offline demos work.
+     - Configure `ChatClient` with the provider selected by `AI_PROVIDER` (OpenAI, or Gemini through its OpenAI-compatible endpoint; see ARCHITECTURE.md 9.3); register a deterministic fallback `ChatModel` when no key is configured so CI and offline demos work.
      - Timeouts, Resilience4j retry + circuit breaker, `max-tokens` limits and request/latency/token metrics on every LLM call.
      - Structured prompt templates for Project Q&A, CI Failure Triage, and Task Decomposition.
   2. **Core AI Capabilities:**
