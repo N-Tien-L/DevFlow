@@ -1,20 +1,48 @@
-import { useCallback, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
+import { errorCodeMessage } from '../auth/authErrorMessage';
+import { errorCodeFromSearch, removeQueryParams, takeFragmentParam } from '../auth/oauthUrl';
+import { ConnectedAccounts } from '../components/account/ConnectedAccounts';
 import { DeleteAccountDialog } from '../components/account/DeleteAccountDialog';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { linkClass } from '../components/auth/FormControls';
+import { FormAlert, linkClass } from '../components/auth/FormControls';
 import { LogOutIcon } from '../components/common/Icons';
 import { Avatar } from '../components/common/UiPrimitives';
+import { useSignInMethods } from '../hooks/useSignInMethods';
 
 /** The signed-in user's account: who is signed in, and the way out of DevFlow (account erasure, T-009). */
 export default function AccountPage() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, endUnlinkedSession } = useAuth();
+  const location = useLocation();
+  const { state: signInMethods, reload: reloadSignInMethods } = useSignInMethods();
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // Single-use proof from a GitHub re-auth (`/account#reauth=`); held in memory only, never in the URL.
+  const [reauthToken, setReauthToken] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const arrival = useRef(false);
+
+  // What GitHub left in the address bar: `#reauth=` (secret) and `?linked=` / `?error=` (outcomes). StrictMode
+  // runs effects twice; the first run clears the URL, so the guard keeps the second from reading nothing.
+  useEffect(() => {
+    if (arrival.current) return;
+    arrival.current = true;
+    const token = takeFragmentParam('reauth');
+    if (token) {
+      setReauthToken(token);
+      setDeleteOpen(true);
+    }
+    const params = new URLSearchParams(location.search);
+    const code = errorCodeFromSearch(location.search);
+    if (code) setOutcome({ tone: 'error', message: errorCodeMessage(code) });
+    else if (params.get('linked') === 'github') setOutcome({ tone: 'success', message: 'Đã liên kết tài khoản GitHub.' });
+    removeQueryParams('error', 'linked');
+  }, [location.search]);
 
   const closeDeleteDialog = useCallback(() => {
     setDeleteOpen(false);
+    setReauthToken(null);
     requestAnimationFrame(() => deleteTriggerRef.current?.focus());
   }, []);
 
@@ -40,6 +68,8 @@ export default function AccountPage() {
       )}
     >
       <div className="space-y-5">
+        {outcome && <FormAlert tone={outcome.tone}>{outcome.message}</FormAlert>}
+
         <section aria-labelledby="account-profile-heading">
           <h2 id="account-profile-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             Hồ sơ
@@ -54,6 +84,8 @@ export default function AccountPage() {
             </dl>
           </div>
         </section>
+
+        <ConnectedAccounts methods={signInMethods} onReload={reloadSignInMethods} onUnlinked={endUnlinkedSession} />
 
         <section
           aria-labelledby="account-delete-heading"
@@ -76,7 +108,13 @@ export default function AccountPage() {
         </section>
       </div>
 
-      {deleteOpen && <DeleteAccountDialog onClose={closeDeleteDialog} />}
+      {deleteOpen && (
+        <DeleteAccountDialog
+          onClose={closeDeleteDialog}
+          methods={signInMethods.status === 'ready' ? signInMethods.methods : null}
+          initialReauthToken={reauthToken}
+        />
+      )}
     </AuthLayout>
   );
 }

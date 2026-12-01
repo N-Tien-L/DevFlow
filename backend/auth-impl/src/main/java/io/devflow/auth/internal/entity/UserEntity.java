@@ -19,7 +19,8 @@ public class UserEntity extends BaseEntity {
     @Column(name = "email", nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    // Null for accounts created through GitHub until the owner sets a password (T-049).
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
     @Column(name = "full_name", nullable = false, length = 255)
@@ -121,6 +122,14 @@ public class UserEntity extends BaseEntity {
     public void changePassword(String newPasswordHash, Instant changedAt) {
         this.passwordHash = newPasswordHash;
         this.passwordChangedAt = changedAt;
+        this.tokenVersion++;
+    }
+
+    /**
+     * Bumps the token version without touching the password, so every JWT issued before this call stops being
+     * accepted (e.g. after unlinking a sign-in method, T-049).
+     */
+    public void revokeSessions() {
         this.tokenVersion++;
     }
 

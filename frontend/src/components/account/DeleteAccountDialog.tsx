@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, SyntheticEvent } from 'react';
-import { deleteAccount } from '../../api/accountApi';
+import { deleteAccount, type DeleteAccountCredential } from '../../api/accountApi';
+import { startGitHubFlow } from '../../api/authApi';
 import { useAuth } from '../../auth/AuthProvider';
 import { accountDeletionFailure, type AccountDeletionFailure } from '../../auth/accountDeletion';
+import { authErrorMessage } from '../../auth/authErrorMessage';
+import { redirectToProvider } from '../../auth/oauthUrl';
 import { useCountdown } from '../../hooks/useCountdown';
+import type { SignInMethodsResponse } from '../../types/auth';
 import { ApiError } from '../../types/board';
 import { FormAlert, PasswordField, SecondaryButton } from '../auth/FormControls';
-import { AlertTriangleIcon, XIcon } from '../common/Icons';
+import { AlertTriangleIcon, GitHubIcon, XIcon } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
 
 interface DeleteAccountDialogProps {
   onClose(): void;
+  /** How the user can sign in; null while unknown, which keeps the password step. */
+  methods?: SignInMethodsResponse | null;
+  /** Single-use token from a GitHub re-auth that just returned; the dialog opens already confirmed. */
+  initialReauthToken?: string | null;
 }
 
 type ShownFailure = Exclude<AccountDeletionFailure, { kind: 'password' }>;
@@ -41,7 +49,7 @@ function failureMessage(failure: Exclude<ShownFailure, { kind: 'ownership' }>) {
  * so; navigating from here as well would race the guard. Nothing is deleted before the server has checked the
  * password, so closing the dialog is always safe while no request is in flight.
  */
-export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
+export function DeleteAccountDialog({ onClose, methods = null, initialReauthToken = null }: DeleteAccountDialogProps) {
   const { user, request, getValidAccessToken, endDeletedAccountSession } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -52,7 +60,12 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [failure, setFailure] = useState<ShownFailure | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set after returning from GitHub: the user has proven control of the linked account and only has to confirm.
+  const [reauthToken, setReauthToken] = useState<string | null>(initialReauthToken);
+  const [githubNotice, setGithubNotice] = useState<{ tone: 'warning' | 'error'; message: string } | null>(null);
   const wait = useCountdown();
+  // Password-less accounts (GitHub only) prove themselves through GitHub instead of a password.
+  const needsGitHub = reauthToken === null && methods !== null && !methods.hasPassword;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -77,12 +90,13 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || wait.active) return;
-    if (password.length === 0) {
+    if (busy || wait.active || needsGitHub) return;
+    if (reauthToken === null && password.length === 0) {
       setPasswordError('Vui lòng nhập mật khẩu hiện tại.');
       passwordRef.current?.focus();
       return;
     }
+    const credential: DeleteAccountCredential = reauthToken === null ? { password } : { reauthToken };
     setBusy(true);
     const controller = new AbortController();
     pending.current = controller;
@@ -91,7 +105,7 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
       // Renew a token that is about to expire first, so the deletion is not refused as a stale session.
       await getValidAccessToken({ signal: controller.signal });
       sent = true;
-      await deleteAccount(request, password, controller.signal);
+      await deleteAccount(request, credential, controller.signal);
       if (controller.signal.aborted) return;
       setPassword('');
       // The server has already ended every session of the erased account; drop the one this tab holds.
@@ -101,6 +115,13 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
       let next: AccountDeletionFailure;
       if (sent) next = accountDeletionFailure(reason);
       else next = reason instanceof ApiError && reason.status === 401 ? { kind: 'sessionExpired' } : { kind: 'failed' };
+      if (next.kind === 'password' && reauthToken !== null) {
+        // The token is single use and short lived: a rejected one cannot be retried, GitHub has to confirm again.
+        setReauthToken(null);
+        setFailure(null);
+        setGithubNotice({ tone: 'error', message: 'Xác nhận bằng GitHub không thành công hoặc đã hết hạn. Hãy xác nhận lại.' });
+        return;
+      }
       if (next.kind === 'password') {
         setFailure(null);
         setPasswordError('Mật khẩu không đúng.');
@@ -114,6 +135,26 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
     } finally {
       if (pending.current === controller) pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function handleConfirmWithGitHub() {
+    if (busy) return;
+    setBusy(true);
+    setGithubNotice(null);
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      const { authorizationUrl } = await startGitHubFlow(request, 'reauth', controller.signal);
+      if (controller.signal.aborted) return;
+      redirectToProvider(authorizationUrl);
+      // Leaving for GitHub: stay busy so the button cannot start a second round trip.
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setGithubNotice({ tone: 'error', message: authErrorMessage(reason, 'Không bắt đầu được xác nhận bằng GitHub. Vui lòng thử lại.') });
+      setBusy(false);
+    } finally {
+      if (pending.current === controller) pending.current = null;
     }
   }
 
@@ -164,21 +205,36 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
               Nếu bạn còn là owner của workspace có thành viên khác, hãy chuyển quyền owner cho một thành viên trước.
             </p>
 
-            {/* Tells password managers which account's password to offer. */}
-            <input type="text" name="username" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
-            <PasswordField
-              label="Mật khẩu hiện tại"
-              placeholder="Nhập mật khẩu để xác nhận"
-              autoComplete="current-password"
-              value={password}
-              inputRef={(element) => { passwordRef.current = element; }}
-              error={passwordError ?? undefined}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setPasswordError(null);
-              }}
-              required
-            />
+            {reauthToken === null && !needsGitHub && (
+              <>
+                {/* Tells password managers which account's password to offer. */}
+                <input type="text" name="username" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
+                <PasswordField
+                  label="Mật khẩu hiện tại"
+                  placeholder="Nhập mật khẩu để xác nhận"
+                  autoComplete="current-password"
+                  value={password}
+                  inputRef={(element) => { passwordRef.current = element; }}
+                  error={passwordError ?? undefined}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setPasswordError(null);
+                  }}
+                  required
+                />
+              </>
+            )}
+            {needsGitHub && (
+              <FormAlert tone="info">
+                Tài khoản của bạn đăng nhập bằng GitHub và chưa có mật khẩu. Hãy xác nhận bằng GitHub để tiếp tục xoá.
+              </FormAlert>
+            )}
+            {reauthToken !== null && (
+              <FormAlert tone="success">
+                Đã xác nhận bằng GitHub. Bấm “Xoá vĩnh viễn tài khoản” để hoàn tất; xác nhận này chỉ có hiệu lực trong vài phút.
+              </FormAlert>
+            )}
+            {githubNotice && <FormAlert tone={githubNotice.tone}>{githubNotice.message}</FormAlert>}
 
             {failure?.kind === 'ownership' && (
               <FormAlert tone="warning">
@@ -206,6 +262,18 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
 
           <footer className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-slate-200/85 bg-slate-50/70 px-5 py-4 sm:flex-row sm:justify-end sm:px-6 dark:border-slate-800 dark:bg-slate-950/40">
             <SecondaryButton onClick={close} disabled={busy}>Huỷ</SecondaryButton>
+            {needsGitHub ? (
+              <button
+                type="button"
+                onClick={handleConfirmWithGitHub}
+                disabled={busy}
+                aria-busy={busy || undefined}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+              >
+                {busy ? <LoadingSpinner className="size-4" /> : <GitHubIcon className="size-5" />}
+                <span>Confirm with GitHub</span>
+              </button>
+            ) : (
             <button
               type="submit"
               disabled={busy || wait.active}
@@ -217,6 +285,7 @@ export function DeleteAccountDialog({ onClose }: DeleteAccountDialogProps) {
                 {busy ? 'Đang xoá…' : wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Xoá vĩnh viễn tài khoản'}
               </span>
             </button>
+            )}
           </footer>
         </form>
       </div>

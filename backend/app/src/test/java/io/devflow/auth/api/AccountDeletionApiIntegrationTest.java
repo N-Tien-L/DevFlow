@@ -185,7 +185,8 @@ class AccountDeletionApiIntegrationTest {
         deleteAccount(access, Map.of())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors.password").exists());
+                // T-049: the request needs exactly one of password and reauthToken.
+                .andExpect(jsonPath("$.errors.exactlyOneCredential").exists());
         // 73 UTF-8 bytes: refused by validation instead of reaching BCrypt.
         deleteAccount(access, Map.of("password", "Aa1" + "é".repeat(35)))
                 .andExpect(status().isBadRequest());

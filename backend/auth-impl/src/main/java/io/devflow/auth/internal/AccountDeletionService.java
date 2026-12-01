@@ -7,6 +7,7 @@ import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.exception.OwnershipTransferRequiredException;
 import io.devflow.auth.internal.exception.ReauthenticationFailedException;
+import io.devflow.auth.internal.oauth.OAuthGrantService;
 import io.devflow.auth.internal.repository.AccountDeletionAuditRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
@@ -66,6 +67,7 @@ public class AccountDeletionService {
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
+    private final OAuthGrantService grantService;
 
     public AccountDeletionService(
             UserRepository userRepository,
@@ -79,7 +81,8 @@ public class AccountDeletionService {
             StompSessionRegistry stompSessionRegistry,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
-            Clock clock) {
+            Clock clock,
+            OAuthGrantService grantService) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -92,13 +95,15 @@ public class AccountDeletionService {
         this.eventPublisher = eventPublisher;
         this.metrics = metrics;
         this.clock = clock;
+        this.grantService = grantService;
     }
 
     /**
      * Erases the caller's account.
      *
      * @param clientIp caller IP; only its truncated form is stored
-     * @throws ReauthenticationFailedException    wrong password (HTTP 403)
+     * @throws ReauthenticationFailedException    wrong password, or an expired, used or foreign GitHub
+     *                                            re-authentication grant (HTTP 403)
      * @throws OwnershipTransferRequiredException still owns workspaces with other members (HTTP 409)
      */
     @Transactional
@@ -108,7 +113,7 @@ public class AccountDeletionService {
 
         UserEntity user = userRepository.findByIdForUpdate(actorId)
                 .orElseThrow(() -> new InvalidTokenException("This account no longer exists."));
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!reauthenticated(user, request)) {
             metrics.accountDeleted("reauthentication_failed");
             throw new ReauthenticationFailedException();
         }
@@ -149,6 +154,19 @@ public class AccountDeletionService {
         metrics.accountDeleted("success");
         log.info("User {} erased their account ({} sole-owned workspaces and {} invitations deleted)",
                 actorId, soleWorkspaces.size(), invitations);
+    }
+
+    /**
+     * Exactly one credential is present (validated on the request). A GitHub grant is consumed inside this
+     * transaction, so a deletion refused later (ownership transfer) leaves it unused.
+     */
+    private boolean reauthenticated(UserEntity user, DeleteAccountRequest request) {
+        if (request.hasReauthToken()) {
+            // GitHub re-authentication is the fallback for accounts with no other secret (design D3, Risks).
+            return user.getPasswordHash() == null && grantService.consumeReauth(request.reauthToken(), user.getId());
+        }
+        // A GitHub-only account has no password to match (BCrypt would only log a warning for a null hash).
+        return user.getPasswordHash() != null && passwordEncoder.matches(request.password(), user.getPasswordHash());
     }
 
     private void signOutAfterCommit(UUID userId) {

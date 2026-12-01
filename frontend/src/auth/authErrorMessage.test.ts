@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../types/board';
-import { authErrorMessage } from './authErrorMessage';
+import { authErrorMessage, errorCodeMessage } from './authErrorMessage';
 
 describe('authErrorMessage', () => {
   it('uses Vietnamese copy for known codes instead of the server detail', () => {
@@ -22,5 +22,22 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage(new ApiError('exists', 409, { status: 409 }))).toMatch(/đã được đăng ký/);
     expect(authErrorMessage(new ApiError('Không kết nối được máy chủ.', 0))).toBe('Không kết nối được máy chủ.');
     expect(authErrorMessage(new Error('boom'), 'fallback')).toBe('fallback');
+  });
+});
+
+describe('errorCodeMessage (codes arriving as ?error=)', () => {
+  it.each([
+    'OAUTH_STATE_INVALID', 'OAUTH_CANCELLED', 'OAUTH_PROVIDER_UNAVAILABLE', 'OAUTH_HANDOFF_INVALID',
+    'GITHUB_EMAIL_UNVERIFIED', 'EMAIL_DOMAIN_REJECTED', 'GITHUB_ACCOUNT_LINK_REQUIRED', 'GITHUB_IDENTITY_IN_USE',
+    'GITHUB_ALREADY_LINKED', 'GITHUB_NOT_LINKED', 'LAST_SIGN_IN_METHOD', 'REAUTHENTICATION_FAILED',
+    'PASSWORD_REAUTH_REQUIRED',
+  ])('has dedicated copy for %s', (code) => {
+    const message = errorCodeMessage(code);
+    expect(message).not.toBe(errorCodeMessage('SOMETHING_UNKNOWN'));
+    expect(message).not.toContain(code);
+  });
+
+  it('falls back to the generic message for an unknown code', () => {
+    expect(errorCodeMessage('SOMETHING_UNKNOWN')).toBe('Đã có lỗi xảy ra. Vui lòng thử lại.');
   });
 });

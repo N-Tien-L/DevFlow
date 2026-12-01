@@ -53,6 +53,11 @@ public class TestUserDirectory implements AuthApi {
     }
 
     @Override
+    public Optional<UUID> findUserIdByGitHubId(long githubUserId) {
+        return Optional.empty();
+    }
+
+    @Override
     public boolean isWorkspaceMember(UUID userId, UUID workspaceId) {
         throw new UnsupportedOperationException("The AI module checks membership through the event contract");
     }

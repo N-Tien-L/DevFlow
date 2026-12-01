@@ -15,6 +15,18 @@ export const AuthErrorCode = {
   RateLimitExceeded: 'RATE_LIMIT_EXCEEDED',
   ReauthenticationFailed: 'REAUTHENTICATION_FAILED',
   WorkspaceOwnershipTransferRequired: 'WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED',
+  OAuthStateInvalid: 'OAUTH_STATE_INVALID',
+  OAuthCancelled: 'OAUTH_CANCELLED',
+  OAuthProviderUnavailable: 'OAUTH_PROVIDER_UNAVAILABLE',
+  OAuthHandoffInvalid: 'OAUTH_HANDOFF_INVALID',
+  GitHubEmailUnverified: 'GITHUB_EMAIL_UNVERIFIED',
+  EmailDomainRejected: 'EMAIL_DOMAIN_REJECTED',
+  GitHubAccountLinkRequired: 'GITHUB_ACCOUNT_LINK_REQUIRED',
+  GitHubIdentityInUse: 'GITHUB_IDENTITY_IN_USE',
+  GitHubAlreadyLinked: 'GITHUB_ALREADY_LINKED',
+  GitHubNotLinked: 'GITHUB_NOT_LINKED',
+  LastSignInMethod: 'LAST_SIGN_IN_METHOD',
+  PasswordReauthRequired: 'PASSWORD_REAUTH_REQUIRED',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];

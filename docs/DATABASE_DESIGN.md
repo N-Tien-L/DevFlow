@@ -150,7 +150,7 @@ The complete Mermaid ERD source code with all attributes, data types, indexes, a
 
 ---
 
-## 3. Comprehensive Data Dictionary (16 Tables Across 5 Modules)
+## 3. Comprehensive Data Dictionary (Tables Across 5 Modules)
 
 ### 3.1. Module 1: Auth & Identity (`auth`)
 
@@ -161,7 +161,7 @@ Stores user accounts, credentials, and profile information.
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique user identifier |
 | `email` | `VARCHAR(255)` | UK, NOT NULL | Unique login email (`uq_users_email`) |
-| `password_hash`| `VARCHAR(255)` | NOT NULL | BCrypt hashed password (`$2a$10$...`) |
+| `password_hash`| `VARCHAR(255)` | NULL | BCrypt hashed password (`$2a$10$...`). NULL for accounts created through GitHub until the owner sets a password with forgot-password; password login then fails with the generic error *(V21 tentative, T-049)* |
 | `full_name` | `VARCHAR(255)` | NOT NULL | User's full display name |
 | `avatar_url` | `VARCHAR(512)` | NULL | Avatar URL hosted on CDN or Gravatar |
 | `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Account lifecycle: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Only `ACTIVE` accounts can log in. *(V3, T-004A)* |
@@ -183,8 +183,8 @@ Single-use, expiring tokens delivered by email. Only the SHA-256 digest is store
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Token record ID |
 | `user_id` | `UUID` | FK, NOT NULL | Internal FK referencing `users(id)` ON DELETE CASCADE |
-| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token (`uq_verification_tokens_hash`) |
-| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h) or `PASSWORD_RESET` (TTL 30 min, *T-008*) (`ck_verification_tokens_type`). Issuing a token invalidates the user's unused tokens of the same type |
+| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token; for `OAUTH_HANDOFF`, SHA-256 of `code + "." + binding`, so the code only works with the browser's handoff cookie (`uq_verification_tokens_hash`) |
+| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h), `PASSWORD_RESET` (TTL 30 min, *T-008*), `OAUTH_HANDOFF` (TTL 60 s, the single-use code the SPA trades for JWTs after GitHub sign-in) or `OAUTH_REAUTH` (TTL 5 min, the GitHub re-authentication grant for account deletion) (*T-049*) (`ck_verification_tokens_type`). Issuing an email token invalidates the user's unused tokens of the same type |
 | `expires_at` | `TIMESTAMPTZ` | NOT NULL | Expiry (default TTL 24h) |
 | `used_at` | `TIMESTAMPTZ` | NULL | Set when consumed or superseded by a resend; non-null tokens are rejected |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Issue timestamp |
@@ -274,6 +274,57 @@ Long-lived, revocable tokens used by AI coding agents (Cursor, Claude Code) on t
 
 ---
 
+#### Table `user_identities` *(V21 tentative, T-049)*
+Verified external sign-in identities. Provider-generic; only GitHub is accepted today. A user has at most one identity per provider and a provider account belongs to at most one user. GitHub access tokens are never stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Identity ID |
+| `user_id` | `UUID` | FK, NOT NULL | References `users(id)` ON DELETE CASCADE |
+| `provider` | `VARCHAR(16)` | NOT NULL | `GITHUB` (`ck_user_identities_provider`) |
+| `provider_user_id` | `VARCHAR(64)` | NOT NULL | GitHub's numeric account id, as text; never the login, which can change |
+| `provider_login` | `VARCHAR(64)` | NULL | Last GitHub login seen, shown in account settings |
+| `linked_at` | `TIMESTAMPTZ` | NOT NULL | When the identity was linked or created |
+| `last_sign_in_at` | `TIMESTAMPTZ` | NULL | Last GitHub round trip (sign-in, link or re-auth) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Constraints:** `uq_user_identities_provider_user UNIQUE (provider, provider_user_id)`; `uq_user_identities_user_provider UNIQUE (user_id, provider)`.
+- Read by Git & CI only through `AuthApi.findUserIdByGitHubId` (PR actor attribution).
+
+---
+
+#### Table `user_identity_emails` *(V21 tentative, T-049)*
+The verified emails GitHub reported at the identity's last round trip (normalised lower case), replaced as a whole each time. Used only to accept workspace invitations sent to any of them.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `identity_id` | `UUID` | PK, FK, NOT NULL | References `user_identities(id)` ON DELETE CASCADE |
+| `email` | `VARCHAR(255)` | PK, NOT NULL | Verified email |
+
+- **Constraints / indexes:** `pk_user_identity_emails PRIMARY KEY (identity_id, email)`. Lookups always start from the user's identity, so there is no index on `email` alone.
+
+---
+
+#### Table `oauth_flows` *(V21 tentative, T-049)*
+In-flight GitHub authorization requests. Single use and live for 10 minutes. Only SHA-256 digests of `state` and of the browser-binding cookie nonce are stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Flow ID |
+| `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 of the random `state` (`uq_oauth_flows_state_hash`) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 of the HttpOnly cookie nonce; the callback must present the same cookie (login CSRF protection) |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
+| `user_id` | `UUID` | FK, NULL | NULL exactly for `LOGIN` (`ck_oauth_flows_user`); references `users(id)` ON DELETE CASCADE |
+| `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub needs at code exchange; overwritten when the flow is consumed |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Creation + 10 minutes |
+| `consumed_at` | `TIMESTAMPTZ` | NULL | Set atomically by the callback; a consumed flow is never honoured again |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Indexes:** `idx_oauth_flows_expires_at` on `(expires_at)`; partial `idx_oauth_flows_user_id` on `(user_id) WHERE user_id IS NOT NULL` for the cascade from `users`.
+- **Retention:** the nightly auth cleanup job deletes flows that have expired or been consumed.
+
+---
+
 #### Table `account_deletion_audit` *(V12 tentative, T-009)*
 Records that an account was erased (GDPR right to erasure) without keeping who it was: no email, no name, no full IP.
 
@@ -286,7 +337,7 @@ Records that an account was erased (GDPR right to erasure) without keeping who i
 | `workspaces_deleted` | `INT` | NOT NULL, DEFAULT `0` | Sole-owned workspaces deleted with the account (`ck_account_deletion_audit_workspaces` >= 0) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
 
-- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password, refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens and personal access tokens cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
+- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password (or consumes a GitHub re-authentication grant for a password-less account, *T-049*), refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens, personal access tokens, GitHub identities and OAuth flows cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
 
 ---
 

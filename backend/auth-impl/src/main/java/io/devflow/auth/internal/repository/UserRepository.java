@@ -4,6 +4,8 @@ import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.UserStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -22,6 +24,8 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     Optional<UserEntity> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    List<UserEntity> findAllByEmailIn(Collection<String> emails);
 
     /**
      * The user's current token version; empty when the user does not exist.
@@ -44,6 +48,15 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM UserEntity u WHERE u.id = :id")
     int deleteAccount(@Param("id") UUID id);
+
+    /**
+     * Erases an account only while it is still unverified (T-049: a GitHub sign-in replacing a never-verified
+     * sign-up). Deletes nothing if the account was verified in the meantime.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM UserEntity u WHERE u.id = :id "
+            + "AND u.status = io.devflow.auth.internal.entity.UserStatus.PENDING_VERIFICATION")
+    int deletePendingAccount(@Param("id") UUID id);
 
     /**
      * Removes abandoned sign-ups (accounts never verified before the cutoff).

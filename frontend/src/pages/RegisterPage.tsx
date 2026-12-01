@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { register } from '../api/authApi';
 import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { authErrorMessage } from '../auth/authErrorMessage';
+import { returnToFromSearch } from '../auth/returnTo';
 import {
   EMAIL_MAX_LENGTH,
   FULL_NAME_MAX_LENGTH,
@@ -14,11 +15,13 @@ import {
 } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
+import { GitHubSignIn } from '../components/auth/GitHubSignIn';
 import { PasswordChecklist } from '../components/auth/PasswordChecklist';
 import { ResendVerification } from '../components/auth/ResendVerification';
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
+import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
 import { ApiError } from '../types/board';
 
@@ -189,6 +192,8 @@ export default function RegisterPage() {
   const [registered, setRegistered] = useState<RegisterResponse | null>(null);
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const location = useLocation();
+  const urlError = useUrlErrorMessage();
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -232,6 +237,8 @@ export default function RegisterPage() {
         </div>
       )}
     >
+      {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
+      <GitHubSignIn returnTo={returnToFromSearch(location.search)} />
       <RegisterForm key={formKey} onRegistered={setRegistered} />
     </AuthLayout>
   );

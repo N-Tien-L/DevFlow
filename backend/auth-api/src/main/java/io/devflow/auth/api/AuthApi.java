@@ -24,4 +24,10 @@ public interface AuthApi {
      * workspaces are not included. Used by the AI module to scope "my tasks" to the caller's own workspaces.
      */
     List<WorkspaceSummary> findWorkspacesForUser(UUID userId);
+
+    /**
+     * Resolves a numeric GitHub user id to the DevFlow user who linked and verified that GitHub account (T-049).
+     * Empty when no user has linked it. Read-only; used by Git &amp; CI to attribute PR events.
+     */
+    Optional<UUID> findUserIdByGitHubId(long githubUserId);
 }
