@@ -5,6 +5,12 @@ import { BrowserRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 
+const redirect = vi.hoisted(() => vi.fn());
+vi.mock('../auth/oauthUrl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/oauthUrl')>()),
+  redirectToProvider: redirect,
+}));
+
 // The real App is rendered so the route guards take part; its board page loads @dnd-kit, which needs
 // ResizeObserver as soon as it is imported. jsdom has none.
 vi.hoisted(() => {
@@ -30,14 +36,27 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
 }
 
-/** Answers the session check with the signed-in user and every DELETE /me with `onDelete`. */
-function stubServer(onDelete: (init?: RequestInit) => Response | Promise<Response>) {
+const PASSWORD_USER_METHODS = { hasPassword: true, github: null };
+const GITHUB_ONLY_METHODS = { hasPassword: false, github: { login: 'an-dev', linkedAt: '2026-01-01T00:00:00Z' } };
+
+/**
+ * Answers the session check with the signed-in user, every DELETE /me with `onDelete`, and the sign-in methods
+ * with `methods`. Other routes ("METHOD /path") come from `routes`.
+ */
+function stubServer(
+  onDelete: (init?: RequestInit) => Response | Promise<Response>,
+  { methods = PASSWORD_USER_METHODS, routes = {}, githubEnabled = true }: { methods?: object; routes?: Record<string, (init?: RequestInit) => Response | Promise<Response>>; githubEnabled?: boolean } = {},
+) {
   const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
     const method = (init?.method ?? 'GET').toUpperCase();
     if (String(input) === '/api/v1/auth/me' && method === 'GET') {
       return new Response(JSON.stringify(user), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (String(input) === '/api/v1/auth/me' && method === 'DELETE') return onDelete(init);
+    if (String(input) === '/api/v1/auth/me/sign-in-methods' && method === 'GET') return json(200, methods);
+    if (String(input) === '/api/v1/auth/providers' && method === 'GET') return json(200, { github: { enabled: githubEnabled } });
+    const route = routes[`${method} ${String(input)}`];
+    if (route) return route(init);
     throw new Error(`Unexpected request ${method} ${String(input)}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -49,9 +68,9 @@ const deleteCalls = (fetchMock: ReturnType<typeof stubServer>) =>
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
-async function mountAccountPage() {
+async function mountAccountPage(url = '/account') {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: 'access-token', refreshToken: 'refresh-token', user }));
-  window.history.replaceState(null, '', '/account');
+  window.history.replaceState(null, '', url);
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -106,6 +125,7 @@ afterEach(async () => {
   root = null;
   container?.remove();
   sessionStorage.clear();
+  redirect.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -213,5 +233,234 @@ describe('AccountPage', () => {
     await openDialog();
     expect(passwordInput()?.value).toBe('');
     expect(deleteCalls(fetchMock)).toHaveLength(0);
+  });
+});
+
+const AUTHORIZATION_URL = 'https://github.com/login/oauth/authorize?state=s';
+const callsTo = (fetchMock: ReturnType<typeof stubServer>, method: string, path: string) =>
+  fetchMock.mock.calls.filter(([input, init]) => String(input) === path && (init?.method ?? 'GET').toUpperCase() === method);
+const optionalButton = (label: string) => Array.from(container.querySelectorAll('button')).find((element) => element.textContent?.includes(label)) ?? null;
+const LINKED_WITH_PASSWORD = { hasPassword: true, github: { login: 'an-dev', linkedAt: '2026-01-01T00:00:00Z' } };
+
+describe('AccountPage connected accounts', () => {
+  it('offers to link GitHub and leaves for the authorization URL', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      routes: { 'POST /api/v1/auth/oauth/github/link': () => json(200, { authorizationUrl: AUTHORIZATION_URL }) },
+    });
+    await mountAccountPage();
+    expect(container.textContent).toContain('Chưa liên kết');
+
+    await act(async () => buttonNamed('Liên kết GitHub').click());
+    await settle();
+    expect(callsTo(fetchMock, 'POST', '/api/v1/auth/oauth/github/link')).toHaveLength(1);
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(AUTHORIZATION_URL);
+  });
+
+  it('keeps the link button busy while the browser leaves for GitHub', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      routes: { 'POST /api/v1/auth/oauth/github/link': () => json(200, { authorizationUrl: AUTHORIZATION_URL }) },
+    });
+    await mountAccountPage();
+    await act(async () => buttonNamed('Liên kết GitHub').click());
+    await settle();
+    expect((buttonNamed('Liên kết GitHub') as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => buttonNamed('Liên kết GitHub').click());
+    await settle();
+    expect(callsTo(fetchMock, 'POST', '/api/v1/auth/oauth/github/link')).toHaveLength(1);
+  });
+
+  it('offers no GitHub linking when GitHub sign-in is disabled', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { githubEnabled: false });
+    await mountAccountPage();
+    expect(optionalButton('Liên kết GitHub')).toBeNull();
+    expect(container.textContent).not.toContain('Tài khoản liên kết');
+  });
+
+  it('still shows and allows removing an existing link when GitHub sign-in is disabled', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { methods: LINKED_WITH_PASSWORD, githubEnabled: false });
+    await mountAccountPage();
+    expect(container.textContent).toContain('@an-dev');
+    expect((buttonNamed('Huỷ liên kết') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('shows why linking failed', async () => {
+    stubServer(() => new Response(null, { status: 204 }), {
+      routes: { 'POST /api/v1/auth/oauth/github/link': () => json(409, { status: 409, code: 'GITHUB_ALREADY_LINKED' }) },
+    });
+    await mountAccountPage();
+    await act(async () => buttonNamed('Liên kết GitHub').click());
+    await settle();
+    expect(container.textContent).toContain('đã liên kết với GitHub');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('asks for confirmation before unlinking, then signs out and says so on the login page', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      methods: LINKED_WITH_PASSWORD,
+      routes: { 'DELETE /api/v1/auth/identities/github': () => new Response(null, { status: 204 }) },
+    });
+    await mountAccountPage();
+    expect(container.textContent).toContain('@an-dev');
+
+    await act(async () => buttonNamed('Huỷ liên kết').click());
+    expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/identities/github')).toHaveLength(0);
+    expect(container.textContent).toContain('Huỷ liên kết GitHub?');
+
+    await act(async () => buttonNamed('Xác nhận huỷ liên kết').click());
+    await settle();
+    expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/identities/github')).toHaveLength(1);
+    // The server revoked every token: this tab drops its session and the login page explains.
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).toContain('Đã huỷ liên kết GitHub');
+  });
+
+  it('lets the user keep the link after opening the confirmation', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { methods: LINKED_WITH_PASSWORD });
+    await mountAccountPage();
+    await act(async () => buttonNamed('Huỷ liên kết').click());
+    await act(async () => buttonNamed('Giữ liên kết').click());
+    expect(container.textContent).not.toContain('Huỷ liên kết GitHub?');
+    expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/identities/github')).toHaveLength(0);
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('disables unlinking and explains why when there is no password', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { methods: GITHUB_ONLY_METHODS });
+    await mountAccountPage();
+    const button = buttonNamed('Huỷ liên kết') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(container.textContent).toContain('GitHub là cách đăng nhập duy nhất của bạn');
+  });
+
+  it('keeps the session and shows the message when the server refuses the unlink', async () => {
+    stubServer(() => new Response(null, { status: 204 }), {
+      methods: { hasPassword: true, github: { login: null, linkedAt: '2026-01-01T00:00:00Z' } },
+      routes: { 'DELETE /api/v1/auth/identities/github': () => json(409, { status: 409, code: 'LAST_SIGN_IN_METHOD' }) },
+    });
+    await mountAccountPage();
+    await act(async () => buttonNamed('Huỷ liên kết').click());
+    await act(async () => buttonNamed('Xác nhận huỷ liên kết').click());
+    await settle();
+    expect(container.textContent).toContain('cách đăng nhập duy nhất');
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
+    expect(window.location.pathname).toBe('/account');
+  });
+
+  it('confirms a successful link from ?linked=github and drops it from the URL', async () => {
+    stubServer(() => new Response(null, { status: 204 }));
+    await mountAccountPage('/account?linked=github');
+    expect(container.textContent).toContain('Đã liên kết tài khoản GitHub.');
+    expect(window.location.search).toBe('');
+  });
+
+  it('maps ?error= codes to messages and ignores unknown ones', async () => {
+    stubServer(() => new Response(null, { status: 204 }));
+    await mountAccountPage('/account?error=GITHUB_IDENTITY_IN_USE');
+    expect(container.textContent).toContain('đã được liên kết với một tài khoản DevFlow khác');
+    expect(window.location.search).toBe('');
+
+    await act(async () => root?.unmount());
+    container.remove();
+    await mountAccountPage('/account?error=WHATEVER_CODE');
+    expect(container.textContent).toContain('Đã có lỗi xảy ra. Vui lòng thử lại.');
+    expect(container.textContent).not.toContain('WHATEVER_CODE');
+  });
+});
+
+describe('AccountPage deletion without a password', () => {
+  it('offers "Confirm with GitHub" instead of a password field and starts the re-auth', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      methods: GITHUB_ONLY_METHODS,
+      routes: { 'POST /api/v1/auth/oauth/github/reauth': () => json(200, { authorizationUrl: AUTHORIZATION_URL }) },
+    });
+    await mountAccountPage();
+    await openDialog();
+
+    expect(passwordInput()).toBeNull();
+    expect(submitButton()).toBeNull();
+    await act(async () => buttonNamed('Confirm with GitHub').click());
+    await settle();
+    expect(callsTo(fetchMock, 'POST', '/api/v1/auth/oauth/github/reauth')).toHaveLength(1);
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(AUTHORIZATION_URL);
+    expect(deleteCalls(fetchMock)).toHaveLength(0);
+  });
+
+  it('shows the error when the re-auth cannot start', async () => {
+    stubServer(() => new Response(null, { status: 204 }), {
+      methods: GITHUB_ONLY_METHODS,
+      routes: { 'POST /api/v1/auth/oauth/github/reauth': () => json(404, { status: 404, code: 'GITHUB_NOT_LINKED' }) },
+    });
+    await mountAccountPage();
+    await openDialog();
+    await act(async () => buttonNamed('Confirm with GitHub').click());
+    await settle();
+    expect(dialog()?.textContent).toContain('chưa liên kết với GitHub');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('asks for the password when the account gained one before the GitHub re-auth started', async () => {
+    stubServer(() => new Response(null, { status: 204 }), {
+      methods: GITHUB_ONLY_METHODS,
+      routes: { 'POST /api/v1/auth/oauth/github/reauth': () => json(409, { status: 409, code: 'PASSWORD_REAUTH_REQUIRED' }) },
+    });
+    await mountAccountPage();
+    await openDialog();
+    await act(async () => buttonNamed('Confirm with GitHub').click());
+    await settle();
+    expect(dialog()?.textContent).toContain('Tài khoản của bạn đã có mật khẩu');
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('keeps the password flow for a user who has a password', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { methods: LINKED_WITH_PASSWORD });
+    await mountAccountPage();
+    await openDialog();
+    expect(passwordInput()).not.toBeNull();
+    expect(optionalButton('Confirm with GitHub')).toBeNull();
+  });
+
+  it('reopens the dialog confirmed after GitHub returns, clears the fragment and deletes with the token once', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { methods: GITHUB_ONLY_METHODS });
+    await mountAccountPage('/account#reauth=reauth-token-1');
+
+    expect(window.location.hash).toBe('');
+    expect(dialog()?.hasAttribute('open')).toBe(true);
+    expect(dialog()?.textContent).toContain('Đã xác nhận bằng GitHub');
+    expect(passwordInput()).toBeNull();
+    // Nothing is deleted until the user presses the button.
+    expect(deleteCalls(fetchMock)).toHaveLength(0);
+
+    await act(async () => submitButton()?.click());
+    await settle();
+    const calls = deleteCalls(fetchMock);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String((calls[0][1] as RequestInit).body))).toEqual({ reauthToken: 'reauth-token-1' });
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).toContain('Tài khoản của bạn đã được xoá vĩnh viễn.');
+  });
+
+  it('drops a rejected token and asks for a new GitHub confirmation', async () => {
+    const fetchMock = stubServer(
+      () => json(403, { status: 403, code: 'REAUTHENTICATION_FAILED' }),
+      { methods: GITHUB_ONLY_METHODS },
+    );
+    await mountAccountPage('/account#reauth=expired-token');
+    await act(async () => submitButton()?.click());
+    await settle();
+
+    expect(dialog()?.textContent).toContain('không thành công hoặc đã hết hạn');
+    expect(optionalButton('Confirm with GitHub')).not.toBeNull();
+    expect(submitButton()).toBeNull();
+    expect(deleteCalls(fetchMock)).toHaveLength(1);
+    expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
+  });
+
+  it('does not open the dialog for an empty fragment value', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { methods: GITHUB_ONLY_METHODS });
+    await mountAccountPage('/account#reauth=');
+    expect(dialog()).toBeNull();
+    expect(window.location.hash).toBe('');
   });
 });

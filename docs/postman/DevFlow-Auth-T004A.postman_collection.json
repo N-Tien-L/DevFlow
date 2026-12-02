@@ -1399,6 +1399,285 @@
           ]
         }
       ]
+    },
+    {
+      "name": "5. Đăng nhập GitHub (T-049)",
+      "description": "Cần GITHUB_OAUTH_ENABLED=true (docs/GITHUB_OAUTH_SETUP.md). Khi tắt cờ: /providers báo github.enabled=false và mọi /oauth/** trả 404. Bước callback cần trình duyệt thật vì GitHub redirect về /api/v1/auth/oauth/github/callback. Các request có Bearer dùng accessToken từ thư mục 1.",
+      "item": [
+        {
+          "name": "Providers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "providers"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Reports github.enabled', () => pm.expect(pm.response.json().github).to.have.property('enabled'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bắt đầu đăng nhập GitHub",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/oauth/github/authorize",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oauth",
+                "github",
+                "authorize"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const url = pm.response.json().authorizationUrl;",
+                  "pm.test('PKCE S256 + state + scopes', () => {",
+                  "  pm.expect(url).to.include('code_challenge_method=S256');",
+                  "  pm.expect(url).to.include('state=');",
+                  "  pm.expect(decodeURIComponent(url)).to.include('read:user user:email');",
+                  "});",
+                  "pm.test('Binding cookie is HttpOnly', () => pm.expect(pm.response.headers.get('Set-Cookie')).to.include('HttpOnly'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đổi handoff code bịa (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/oauth/exchange",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oauth",
+                "exchange"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"not-a-real-handoff-code\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Code OAUTH_HANDOFF_INVALID', () => pm.expect(pm.response.json().code).to.eql('OAUTH_HANDOFF_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Phương thức đăng nhập của tôi",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/sign-in-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sign-in-methods"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has hasPassword and github', () => { pm.expect(body).to.have.property('hasPassword'); pm.expect(body).to.have.property('github'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bắt đầu liên kết GitHub",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/oauth/github/link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oauth",
+                "github",
+                "link"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200 (or 409 when already linked)', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bắt đầu xác thực lại bằng GitHub (404/409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/oauth/github/reauth",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oauth",
+                "github",
+                "reauth"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// The collection's user has a password: 409 PASSWORD_REAUTH_REQUIRED, or 404 GITHUB_NOT_LINKED when no GitHub is linked.",
+                  "pm.test('Status 404 or 409', () => pm.expect(pm.response.code).to.be.oneOf([404, 409]));",
+                  "pm.test('Problem code', () => pm.expect(pm.response.json().code).to.be.oneOf(['GITHUB_NOT_LINKED', 'PASSWORD_REAUTH_REQUIRED']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Huỷ liên kết khi chưa liên kết (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/identities/github",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identities",
+                "github"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404 GITHUB_NOT_LINKED', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().code).to.eql('GITHUB_NOT_LINKED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign-in methods không có token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/sign-in-methods",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "sign-in-methods"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -57,7 +57,7 @@ Việc thu hẹp phạm vi vào riêng đối tượng lập trình viên là qu
 Tính năng được mô tả ở cấp độ giá trị sản phẩm, chia theo từng nhóm nghiệp vụ:
 
 ### 5.1 Các tính năng Quản lý Dự án Cốt lõi (Core PM - Baseline)
-- **Tài khoản & Workspace:** Quy trình đăng ký chuẩn sản xuất (validate client-side, phòng chống bot/CAPTCHA, làm sạch dữ liệu server-side, kiểm tra email trùng lặp & email rác/disposable, kiểm tra bản ghi DNS MX, quy trình xác thực email qua OTP/token, kích hoạt tài khoản), đăng nhập an toàn với JWT access/refresh token, quản lý hồ sơ (GET /me), tạo dự án/workspace, mời thành viên với phân quyền rõ ràng.
+- **Tài khoản & Workspace:** Quy trình đăng ký chuẩn sản xuất (validate client-side, phòng chống bot/CAPTCHA, làm sạch dữ liệu server-side, kiểm tra email trùng lặp & email rác/disposable, kiểm tra bản ghi DNS MX, quy trình xác thực email qua OTP/token, kích hoạt tài khoản), đăng nhập và đăng ký bằng "Continue with GitHub" cho developer (email GitHub đã xác minh, không cần OTP; tài khoản sẵn có chỉ liên kết từ phần cài đặt, email + mật khẩu vẫn giữ cho mọi người khác), đăng nhập an toàn với JWT access/refresh token, quản lý hồ sơ (GET /me), tạo dự án/workspace, mời thành viên với phân quyền rõ ràng.
 - **Bảng Kanban trực quan:** Tạo các cột trạng thái (To Do, In Progress, Done...), tạo/sửa/xóa thẻ, kéo thả mượt mà giữa các cột.
 - **Chi tiết Công việc (Task Details):** Người thực hiện (assignee), hạn hoàn thành (due date), nhãn mức độ ưu tiên, mô tả Markdown, bình luận.
 - **Lịch sử hoạt động:** Ghi nhận ai đã thay đổi nội dung gì và vào thời điểm nào.

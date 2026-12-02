@@ -4,13 +4,16 @@ import { Link, useLocation } from 'react-router-dom';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
+import { returnToFromSearch } from '../auth/returnTo';
 import { emailFromState, loginNoticeFromState } from '../auth/routerState';
 import { EMAIL_MAX_LENGTH, validateLogin, type FieldErrors } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
+import { GitHubSignIn } from '../components/auth/GitHubSignIn';
 import { ResendVerification } from '../components/auth/ResendVerification';
 import { LockIcon } from '../components/common/Icons';
 import { useCountdown } from '../hooks/useCountdown';
+import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import { ApiError } from '../types/board';
 
 type LoginField = 'email' | 'password';
@@ -27,6 +30,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const wait = useCountdown();
+  const urlError = useUrlErrorMessage();
   const inputs = useRef<Partial<Record<LoginField, HTMLInputElement | null>>>({});
 
   const clientErrors: FieldErrors<LoginField> = submitted ? validateLogin({ email, password }) : {};
@@ -87,6 +91,15 @@ export default function LoginPage() {
           Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục công việc.
         </FormAlert>
       )}
+
+      {sessionEnd === 'githubUnlinked' && (
+        <FormAlert tone="info" className="mb-5">
+          Đã huỷ liên kết GitHub. Mọi phiên đăng nhập cũ đã bị đăng xuất; hãy đăng nhập lại bằng mật khẩu.
+        </FormAlert>
+      )}
+      {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
+
+      <GitHubSignIn returnTo={returnToFromSearch(location.search)} />
 
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         <TextField

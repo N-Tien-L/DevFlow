@@ -92,4 +92,18 @@ class UserRepositoryTest {
         assertThat(saved.getCreatedAt()).isAfterOrEqualTo(beforeSave);
         assertThat(saved.getUpdatedAt()).isAfterOrEqualTo(beforeSave);
     }
+
+    @Test
+    @DisplayName("deletePendingAccount deletes an unverified account but never an active one (T-049)")
+    void deletePendingAccountSparesActiveAccounts() {
+        UserEntity pending = userRepository.saveAndFlush(new UserEntity("pending@devflow.io", "h", "P", null));
+        UserEntity active = new UserEntity("active@devflow.io", "h", "A", null);
+        active.activate(Instant.now());
+        active = userRepository.saveAndFlush(active);
+
+        assertThat(userRepository.deletePendingAccount(active.getId())).isZero();
+        assertThat(userRepository.deletePendingAccount(pending.getId())).isEqualTo(1);
+        assertThat(userRepository.findById(active.getId())).isPresent();
+        assertThat(userRepository.findById(pending.getId())).isEmpty();
+    }
 }

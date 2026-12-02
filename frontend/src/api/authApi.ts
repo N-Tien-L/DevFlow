@@ -1,6 +1,15 @@
 import { readJsonResponse } from './problemDetail';
 import { ApiError, type AuthResponse } from '../types/board';
-import type { MessageResponse, RegisterRequest, RegisterResponse } from '../types/auth';
+import type {
+  GitHubSessionIntent,
+  MessageResponse,
+  OAuthStartResponse,
+  ProvidersResponse,
+  RegisterRequest,
+  RegisterResponse,
+  SignInMethodsResponse,
+} from '../types/auth';
+import type { ApiRequest } from './boardApi';
 
 // Unauthenticated auth endpoints. They never carry a Bearer token; authenticated calls go through AuthProvider.request.
 
@@ -14,7 +23,7 @@ function cancelled(signal: AbortSignal) {
   return signal.reason ?? new DOMException('Request was cancelled.', 'AbortError');
 }
 
-async function postPublic<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+async function sendPublic<T>(method: 'GET' | 'POST', path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) throw cancelled(signal);
   const controller = new AbortController();
   let timedOut = false;
@@ -27,10 +36,12 @@ async function postPublic<T>(path: string, body: unknown, signal?: AbortSignal):
   // The timer and caller signal stay armed until the body is read: a server that sends headers and then
   // stalls must still time out, or login/refresh (and the single-flight refresh promise) would hang.
   try {
+    const headers: Record<string, string> = { Accept: 'application/json, application/problem+json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, application/problem+json' },
-      body: JSON.stringify(body),
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       signal: controller.signal,
     });
@@ -44,6 +55,10 @@ async function postPublic<T>(path: string, body: unknown, signal?: AbortSignal):
     clearTimeout(timeout);
     signal?.removeEventListener('abort', onCallerAbort);
   }
+}
+
+function postPublic<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return sendPublic<T>('POST', path, body, signal);
 }
 
 export function register(request: RegisterRequest, signal?: AbortSignal) {
@@ -90,4 +105,37 @@ export function login(email: string, password: string, signal?: AbortSignal) {
 
 export function refreshTokens(refreshToken: string, signal?: AbortSignal) {
   return postPublic<AuthResponse>('/api/v1/auth/refresh', { refreshToken }, signal);
+}
+
+// GitHub sign-in (T-049). Every /oauth/** endpoint answers 404 while the server flag is off.
+
+/** Which sign-in providers the server offers; `/providers` answers even when GitHub is disabled. */
+export function getProviders(signal?: AbortSignal) {
+  return sendPublic<ProvidersResponse>('GET', '/api/v1/auth/providers', undefined, signal);
+}
+
+/** Starts GitHub sign-in or sign-up. The response also sets the HttpOnly binding cookie for the callback. */
+export function startGitHub(signal?: AbortSignal) {
+  return postPublic<OAuthStartResponse>('/api/v1/auth/oauth/github/authorize', undefined, signal);
+}
+
+/** Trades the single-use handoff code from the callback fragment for a session (same body as a password login). */
+export function exchangeHandoff(code: string, signal?: AbortSignal) {
+  return postPublic<AuthResponse>('/api/v1/auth/oauth/exchange', { code }, signal);
+}
+
+// Signed-in calls take AuthProvider.request, which adds and renews the Bearer token.
+
+/** Starts linking GitHub (`link`) or re-confirming with it before account deletion (`reauth`). */
+export function startGitHubFlow(request: ApiRequest, intent: GitHubSessionIntent, signal?: AbortSignal) {
+  return request<OAuthStartResponse>(`/api/v1/auth/oauth/github/${intent}`, { method: 'POST', signal });
+}
+
+export function getSignInMethods(request: ApiRequest, signal?: AbortSignal) {
+  return request<SignInMethodsResponse>('/api/v1/auth/me/sign-in-methods', { signal });
+}
+
+/** 204. 409 `LAST_SIGN_IN_METHOD` without a password; 404 `GITHUB_NOT_LINKED`. Revokes every token of the user. */
+export function unlinkGitHub(request: ApiRequest, signal?: AbortSignal) {
+  return request<void>('/api/v1/auth/identities/github', { method: 'DELETE', signal });
 }

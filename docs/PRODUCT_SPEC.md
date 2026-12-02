@@ -50,7 +50,7 @@ Features are described at the product/value level (not implementation detail), g
 
 ### 5.1 Core PM Features (baseline, present in most PM tools)
 
-- **Accounts & workspaces** — Production-grade registration flow (client-side validation, CAPTCHA/bot detection, server-side sanitization, duplicate & disposable email check, DNS MX verification, email verification with OTP/token, account activation workflow), secure login with JWT access/refresh tokens, profile management (GET /me), create a project/workspace, invite members with role-based access.
+- **Accounts & workspaces** — Production-grade registration flow (client-side validation, CAPTCHA/bot detection, server-side sanitization, duplicate & disposable email check, DNS MX verification, email verification with OTP/token, account activation workflow), "Continue with GitHub" sign-in and sign-up for developers (verified GitHub email, no OTP; existing accounts are linked only from settings, email + password stays for everyone else), secure login with JWT access/refresh tokens, profile management (GET /me), create a project/workspace, invite members with role-based access.
 - **Trello-style board** — create status columns (to-do, in progress, done...), create/edit/delete cards, drag-and-drop between columns.
 - **Task details** — assignee, due date, labels/priority, description, comments.
 - **Activity history** — who changed what, and when.

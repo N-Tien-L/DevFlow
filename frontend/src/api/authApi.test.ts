@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../types/board';
-import { forgotPassword, login, register, resendVerification, resetPassword, verifyEmail } from './authApi';
+import {
+  exchangeHandoff,
+  forgotPassword,
+  getProviders,
+  getSignInMethods,
+  login,
+  register,
+  resendVerification,
+  resetPassword,
+  startGitHub,
+  startGitHubFlow,
+  unlinkGitHub,
+  verifyEmail,
+} from './authApi';
 import { AuthErrorCode, problemCode } from './problemDetail';
 
 function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -144,5 +157,91 @@ describe('public auth API', () => {
     const controller = new AbortController();
     controller.abort();
     await expect(verifyEmail('tok', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('GitHub sign-in API', () => {
+  it('reads the providers with a GET and no body', async () => {
+    const fetchMock = mockFetch(jsonResponse(200, { github: { enabled: true } }));
+    await expect(getProviders()).resolves.toEqual({ github: { enabled: true } });
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe('/api/v1/auth/providers');
+    expect(init?.method).toBe('GET');
+    expect(init?.body).toBeUndefined();
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+  });
+
+  it('starts sign-in with a bodiless POST and returns the authorization URL', async () => {
+    const fetchMock = mockFetch(jsonResponse(200, { authorizationUrl: 'https://github.com/login/oauth/authorize?x=1' }));
+    await expect(startGitHub()).resolves.toEqual({ authorizationUrl: 'https://github.com/login/oauth/authorize?x=1' });
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe('/api/v1/auth/oauth/github/authorize');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
+    expect(init?.credentials).toBe('same-origin');
+  });
+
+  it('surfaces the ProblemDetail code when the start is rate limited or the flag is off', async () => {
+    mockFetch(jsonResponse(429, { status: 429, code: 'RATE_LIMIT_EXCEEDED' }, { 'Retry-After': '12' }));
+    const limited = await startGitHub().catch((reason: unknown) => reason);
+    expect(limited).toBeInstanceOf(ApiError);
+    expect(problemCode(limited)).toBe(AuthErrorCode.RateLimitExceeded);
+    expect((limited as ApiError).problem?.retryAfterSeconds).toBe(12);
+
+    mockFetch(jsonResponse(404, { status: 404 }));
+    const off = await startGitHub().catch((reason: unknown) => reason);
+    expect((off as ApiError).status).toBe(404);
+  });
+
+  it('exchanges the handoff code and returns the session payload', async () => {
+    const auth = { accessToken: 'a', refreshToken: 'r', tokenType: 'Bearer', expiresIn: 900, user: { id: 'u1' } };
+    const fetchMock = mockFetch(jsonResponse(200, auth));
+    await expect(exchangeHandoff('handoff-code')).resolves.toEqual(auth);
+    expect(sentRequest(fetchMock)).toMatchObject({ path: '/api/v1/auth/oauth/exchange', body: { code: 'handoff-code' } });
+    // The SameSite=Strict handoff cookie must travel with the exchange.
+    expect(sentRequest(fetchMock).init.credentials).toBe('same-origin');
+  });
+
+  it('maps an invalid handoff to OAUTH_HANDOFF_INVALID', async () => {
+    mockFetch(jsonResponse(400, { status: 400, code: 'OAUTH_HANDOFF_INVALID' }));
+    const failure = await exchangeHandoff('used').catch((reason: unknown) => reason);
+    expect(problemCode(failure)).toBe(AuthErrorCode.OAuthHandoffInvalid);
+  });
+
+  it('aborts an exchange when the caller cancels', async () => {
+    mockFetch(jsonResponse(200, {}));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(exchangeHandoff('c', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('signed-in GitHub identity API', () => {
+  const request = vi.fn();
+  afterEach(() => request.mockReset());
+
+  it('reads sign-in methods through the authenticated request, passing the signal', async () => {
+    const methods = { hasPassword: false, github: { login: null, linkedAt: '2026-01-01T00:00:00Z' } };
+    request.mockResolvedValue(methods);
+    const controller = new AbortController();
+    await expect(getSignInMethods(request, controller.signal)).resolves.toEqual(methods);
+    expect(request).toHaveBeenCalledWith('/api/v1/auth/me/sign-in-methods', { signal: controller.signal });
+  });
+
+  it.each(['link', 'reauth'] as const)('starts the %s flow with a bodiless POST', async (intent) => {
+    request.mockResolvedValue({ authorizationUrl: 'https://github.com/x' });
+    const controller = new AbortController();
+    await startGitHubFlow(request, intent, controller.signal);
+    expect(request).toHaveBeenCalledWith(`/api/v1/auth/oauth/github/${intent}`, { method: 'POST', signal: controller.signal });
+  });
+
+  it('unlinks with DELETE and lets the ProblemDetail code through', async () => {
+    request.mockResolvedValueOnce(undefined);
+    await unlinkGitHub(request);
+    expect(request).toHaveBeenCalledWith('/api/v1/auth/identities/github', { method: 'DELETE', signal: undefined });
+
+    request.mockRejectedValueOnce(new ApiError('conflict', 409, { status: 409, code: 'LAST_SIGN_IN_METHOD' }));
+    const failure = await unlinkGitHub(request).catch((reason: unknown) => reason);
+    expect(problemCode(failure)).toBe(AuthErrorCode.LastSignInMethod);
   });
 });

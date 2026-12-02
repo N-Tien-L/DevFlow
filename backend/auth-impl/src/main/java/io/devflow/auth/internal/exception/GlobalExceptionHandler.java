@@ -154,6 +154,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.GONE).body(problem);
     }
 
+    @ExceptionHandler(AuthProblemException.class)
+    public ResponseEntity<ProblemDetail> handleAuthProblem(AuthProblemException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setTitle(ex.getStatus().getReasonPhrase());
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", ex.getCode());
+        problem.setProperty("timestamp", Instant.now().toString());
+
+        return ResponseEntity.status(ex.getStatus()).body(problem);
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ProblemDetail> handleConflict(
             ConflictException ex, HttpServletRequest request) {

@@ -18,6 +18,21 @@ public class AuthMetrics {
         this.registry = registryProvider.getIfAvailable(SimpleMeterRegistry::new);
     }
 
+    /**
+     * GitHub sign-in (T-049). {@code intent}: login | link | reauth | unlink; {@code outcome}: signed_in | created |
+     * linked | reauthenticated | link_required | email_unverified | email_domain_rejected | state_invalid |
+     * cancelled | provider_unavailable | identity_in_use | already_linked | reauthentication_failed |
+     * handoff_invalid | unlinked | last_sign_in_method
+     */
+    public void oauth(String intent, String outcome) {
+        registry.counter("devflow.auth.oauth", "intent", intent, "outcome", outcome).increment();
+    }
+
+    /** Duration of the GitHub calls of one OAuth callback (code exchange plus profile reads). */
+    public void githubOAuthLatency(long nanos) {
+        registry.timer("devflow.auth.oauth.github.latency").record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
     /** {@code result}: success | duplicate_email */
     public void registration(String result) {
         registry.counter("devflow.auth.registration", "result", result).increment();

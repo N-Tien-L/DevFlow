@@ -124,6 +124,21 @@ devflow:
     siteverify-url: ${TURNSTILE_SITEVERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
     connect-timeout: 2s
     read-timeout: 3s
+  # GitHub sign-in (T-049). Off by default; enabling it without GITHUB_OAUTH_CLIENT_ID and
+  # GITHUB_OAUTH_CLIENT_SECRET fails startup. The callback is FRONTEND_BASE_URL + /api/v1/auth/oauth/github/callback
+  # (the API is same-origin with the SPA). GitHub calls are not retried (single-use code); see docs/GITHUB_OAUTH_SETUP.md.
+  oauth:
+    github:
+      enabled: ${GITHUB_OAUTH_ENABLED:false}
+      client-id: ${GITHUB_OAUTH_CLIENT_ID:}
+      client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
+      connect-timeout: 2s
+      read-timeout: 5s
+      flow-ttl: 10m
+      handoff-ttl: 60s
+      reauth-ttl: 5m
+      # false only for plain-http local runs; production keeps both OAuth cookies (binding, handoff) Secure.
+      secure-cookie: ${GITHUB_OAUTH_SECURE_COOKIE:true}
   registration:
     email-domain:
       disposable-check-enabled: true
@@ -217,6 +232,10 @@ devflow:
       forgot-password: { capacity: 5, period: 15m }
       forgot-password-per-email: { capacity: 3, period: 1h }
       reset-password: { capacity: 10, period: 15m }
+      # GitHub sign-in (T-049), per IP: starting a flow, the callback and the handoff exchange.
+      oauth-start: { capacity: 10, period: 1m }
+      oauth-callback: { capacity: 20, period: 1m }
+      oauth-exchange: { capacity: 10, period: 1m }
   # Password reset (T-008). JWTs issued before a password change are rejected; each instance caches the
   # user's password_changed_at for session-check-cache-ttl, so other instances follow within that delay.
   password-reset:
@@ -281,6 +300,15 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 60s
         permitted-number-of-calls-in-half-open-state: 2
+      github-oauth:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        # A code GitHub refuses (expired, reused, wrong verifier) is the user's flow, not a GitHub outage.
+        ignore-exceptions:
+          - io.devflow.auth.internal.oauth.GitHubOAuthClient$CodeRejectedException
       turnstile:
         sliding-window-size: 20
         minimum-number-of-calls: 10
