@@ -4,7 +4,6 @@ import {
   utf8ByteLength,
   validateEmail,
   validateForgotPassword,
-  validateFullName,
   validateLogin,
   validateNewPassword,
   validatePasswordConfirmation,
@@ -79,14 +78,6 @@ describe('password reset forms', () => {
   });
 });
 
-describe('validateFullName', () => {
-  it('requires a trimmed name up to 255 chars', () => {
-    expect(validateFullName('  ')).toBeDefined();
-    expect(validateFullName('An Lê')).toBeUndefined();
-    expect(validateFullName('a'.repeat(256))).toMatch(/255/);
-  });
-});
-
 describe('validateWorkspaceName', () => {
   it('requires 1-100 characters after trimming', () => {
     expect(validateWorkspaceName('   ')).toBeDefined();
@@ -98,8 +89,8 @@ describe('validateWorkspaceName', () => {
 
 describe('form validators', () => {
   it('collects every registration error at once', () => {
-    expect(Object.keys(validateRegistration({ fullName: '', email: 'x', password: 'short' }))).toEqual(['fullName', 'email', 'password']);
-    expect(validateRegistration({ fullName: 'An', email: 'an@devflow.dev', password: 'Secret123' })).toEqual({});
+    expect(Object.keys(validateRegistration({ email: 'x', password: 'short' }))).toEqual(['email', 'password']);
+    expect(validateRegistration({ email: 'an@devflow.dev', password: 'Secret123' })).toEqual({});
   });
 
   it('does not apply new-password rules to login', () => {

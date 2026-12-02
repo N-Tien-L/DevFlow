@@ -51,11 +51,18 @@ afterEach(() => {
 describe('public auth API', () => {
   it('posts a normalised registration without an Authorization header', async () => {
     const fetchMock = mockFetch(jsonResponse(201, { email: 'a@b.dev', status: 'PENDING_VERIFICATION', message: 'ok' }));
-    await register({ email: '  A@B.dev ', password: 'Secret123', fullName: '  An Lê ', turnstileToken: 'tt' });
+    await register({ email: '  A@B.dev ', password: 'Secret123', turnstileToken: 'tt' });
     const { path, init, body } = sentRequest(fetchMock);
     expect(path).toBe('/api/v1/auth/register');
     expect(init.method).toBe('POST');
     expect(new Headers(init.headers).has('Authorization')).toBe(false);
+    expect(body).toEqual({ email: 'a@b.dev', password: 'Secret123', turnstileToken: 'tt' });
+  });
+
+  it('trims optional fullName when provided on registration', async () => {
+    const fetchMock = mockFetch(jsonResponse(201, { email: 'a@b.dev', status: 'PENDING_VERIFICATION', message: 'ok' }));
+    await register({ email: '  A@B.dev ', password: 'Secret123', fullName: '  An Lê ', turnstileToken: 'tt' });
+    const { body } = sentRequest(fetchMock);
     expect(body).toEqual({ email: 'a@b.dev', password: 'Secret123', fullName: 'An Lê', turnstileToken: 'tt' });
   });
 
