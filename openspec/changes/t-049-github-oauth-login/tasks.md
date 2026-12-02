@@ -129,7 +129,7 @@
 
 - [x] 10.1 Run `./gradlew check` (including `:verifyModuleBoundaries`) in `backend/` and confirm it passes.
 - [x] 10.2 Run `npm run lint`, `npm test` and `npm run build` in `frontend/` and confirm they pass with zero TypeScript errors.
-- [ ] 10.3 Manual end-to-end with a real GitHub OAuth App on localhost:
+- [x] 10.3 Manual end-to-end with a real GitHub OAuth App on localhost:
   - Sign up with GitHub.
   - Sign out and sign in again.
   - A collision with a password account shows the link-required message.

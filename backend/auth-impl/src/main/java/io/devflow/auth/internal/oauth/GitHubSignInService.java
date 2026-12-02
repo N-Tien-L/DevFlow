@@ -148,6 +148,10 @@ public class GitHubSignInService {
                 profile.login(), now);
         identity.refresh(profile.login(), profile.verifiedEmails(), now);
         identityRepository.saveAndFlush(identity);
+        if ((user.getAvatarUrl() == null || user.getAvatarUrl().isBlank())
+                && profile.avatarUrl() != null && !profile.avatarUrl().isBlank()) {
+            user.setAvatarUrl(profile.avatarUrl());
+        }
         log.info("User {} linked a GitHub account", userId);
     }
 

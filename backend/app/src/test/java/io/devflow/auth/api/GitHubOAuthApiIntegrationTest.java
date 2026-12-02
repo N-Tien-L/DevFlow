@@ -598,6 +598,27 @@ class GitHubOAuthApiIntegrationTest {
     }
 
     @Test
+    void linkBackfillsAvatarWhenMissingAndPreservesExistingAvatar() throws Exception {
+        UserEntity withoutAvatar = passwordUser("no-avatar@example.test");
+        stubGitHub(new GitHubProfile(4008, "no-avatar", null, "https://avatars.example/u/4008",
+                List.of("no-avatar@example.test"), "no-avatar@example.test"));
+        Started flow1 = start("/api/v1/auth/oauth/github/link", withoutAvatar);
+        assertThat(callback("good-code", flow1.state, flow1.binding)).isEqualTo(SPA + "/account?linked=github");
+        assertThat(userRepository.findById(withoutAvatar.getId()).orElseThrow().getAvatarUrl())
+                .isEqualTo("https://avatars.example/u/4008");
+
+        UserEntity withAvatar = passwordUser("has-avatar@example.test");
+        withAvatar.setAvatarUrl("https://cdn.example/custom.png");
+        userRepository.saveAndFlush(withAvatar);
+        stubGitHub(new GitHubProfile(4009, "has-avatar", null, "https://avatars.example/u/4009",
+                List.of("has-avatar@example.test"), "has-avatar@example.test"));
+        Started flow2 = start("/api/v1/auth/oauth/github/link", withAvatar);
+        assertThat(callback("good-code", flow2.state, flow2.binding)).isEqualTo(SPA + "/account?linked=github");
+        assertThat(userRepository.findById(withAvatar.getId()).orElseThrow().getAvatarUrl())
+                .isEqualTo("https://cdn.example/custom.png");
+    }
+
+    @Test
     void linkingAGitHubAccountOfAnotherUserIsRefused() throws Exception {
         stubGitHub(profile(4002, "owner-of-4002@example.test"));
         completeLogin();
