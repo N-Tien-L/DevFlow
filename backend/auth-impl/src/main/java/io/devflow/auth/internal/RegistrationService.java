@@ -108,13 +108,28 @@ public class RegistrationService {
         turnstileService.verify(request.turnstileToken(), clientIp);
 
         String email = InputSanitizer.normalizeEmail(request.email());
-        String fullName = InputSanitizer.sanitizeDisplayName(request.fullName());
-        if (fullName.isEmpty()) {
-            throw new InvalidFieldException("fullName", "Full name must contain visible characters");
-        }
+        String fullName = resolveFullName(request.fullName(), email);
         emailDomainValidator.validate(email);
 
         return transactionOperations.execute(status -> createPendingUser(email, fullName, request.password()));
+    }
+
+    private static String resolveFullName(String rawFullName, String normalizedEmail) {
+        if (rawFullName == null || rawFullName.isBlank()) {
+            return defaultDisplayName(normalizedEmail);
+        }
+        String sanitized = InputSanitizer.sanitizeDisplayName(rawFullName);
+        if (sanitized.isEmpty()) {
+            throw new InvalidFieldException("fullName", "Full name must contain visible characters");
+        }
+        return sanitized;
+    }
+
+    private static String defaultDisplayName(String normalizedEmail) {
+        int at = normalizedEmail.indexOf('@');
+        String localPart = at > 0 ? normalizedEmail.substring(0, at) : normalizedEmail;
+        String sanitized = InputSanitizer.sanitizeDisplayName(localPart);
+        return sanitized.isEmpty() ? normalizedEmail : sanitized;
     }
 
     private RegisterResponse createPendingUser(String email, String fullName, String password) {

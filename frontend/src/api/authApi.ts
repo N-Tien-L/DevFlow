@@ -62,10 +62,11 @@ function postPublic<T>(path: string, body: unknown, signal?: AbortSignal): Promi
 }
 
 export function register(request: RegisterRequest, signal?: AbortSignal) {
+  const fullName = request.fullName?.trim();
   return postPublic<RegisterResponse>('/api/v1/auth/register', {
     email: normaliseEmail(request.email),
     password: request.password,
-    fullName: request.fullName.trim(),
+    ...(fullName ? { fullName } : {}),
     turnstileToken: request.turnstileToken || null,
   }, signal);
 }

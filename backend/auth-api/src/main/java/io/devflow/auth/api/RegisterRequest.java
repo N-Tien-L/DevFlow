@@ -24,7 +24,7 @@ public record RegisterRequest(
                 message = "Password must contain at least one lowercase letter, one uppercase letter and one digit")
         String password,
 
-        @NotBlank(message = "Full name is required")
+        // Optional display name; when omitted or blank, the server derives a default from the email local-part.
         @Size(max = 255, message = "Full name must not exceed 255 characters")
         String fullName,
 
@@ -32,6 +32,10 @@ public record RegisterRequest(
         @Size(max = 2048, message = "Security check token is too long")
         String turnstileToken
 ) {
+
+    public RegisterRequest(String email, String password) {
+        this(email, password, null, null);
+    }
 
     public RegisterRequest(String email, String password, String fullName) {
         this(email, password, fullName, null);

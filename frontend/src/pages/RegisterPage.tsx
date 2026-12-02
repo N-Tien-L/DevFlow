@@ -7,7 +7,6 @@ import { authErrorMessage } from '../auth/authErrorMessage';
 import { returnToFromSearch } from '../auth/returnTo';
 import {
   EMAIL_MAX_LENGTH,
-  FULL_NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   validateRegistration,
   type FieldErrors,
@@ -27,8 +26,8 @@ import { ApiError } from '../types/board';
 
 type Values = Record<RegisterField, string>;
 
-const FIELD_ORDER: RegisterField[] = ['fullName', 'email', 'password'];
-const EMPTY: Values = { fullName: '', email: '', password: '' };
+const FIELD_ORDER: RegisterField[] = ['email', 'password'];
+const EMPTY: Values = { email: '', password: '' };
 
 interface FormFailure {
   message: string;
@@ -127,18 +126,6 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-      <TextField
-        label="Họ và tên"
-        placeholder="Nguyễn Minh An"
-        autoComplete="name"
-        maxLength={FULL_NAME_MAX_LENGTH}
-        value={values.fullName}
-        inputRef={bindRef('fullName')}
-        error={visibleError('fullName')}
-        onBlur={blur('fullName')}
-        onChange={(event) => update('fullName', event.target.value)}
-        required
-      />
       <TextField
         label="Email công việc"
         type="email"
