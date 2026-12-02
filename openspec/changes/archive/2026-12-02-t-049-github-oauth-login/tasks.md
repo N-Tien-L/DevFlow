@@ -139,7 +139,7 @@
 
   Record the results in the PR.
 - [x] 10.4 Run `openspec validate t-049-github-oauth-login --strict` and confirm it passes.
-- [ ] 10.5 Open a PR `[T-049] Add GitHub sign-in and verified GitHub identity linking` with `gh pr create --base develop`. Request Xuan's review for group 7, and move the Trello card to In Review with the PR link.
+- [x] 10.5 Open a PR `[T-049] Add GitHub sign-in and verified GitHub identity linking` with `gh pr create --base develop`. Request Xuan's review for group 7, and move the Trello card to In Review with the PR link.
 
 ## Workflow follow-up
 
