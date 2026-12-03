@@ -18,7 +18,7 @@ What the repo ships, and the one-time steps each developer runs on their machine
 
 ## One-time setup per machine
 
-Requirements: Node 22+, Java 17, Docker Desktop, Claude Code, `gh` logged in.
+Requirements: Node 22+, Java 21, Docker Desktop, Claude Code, `gh` logged in.
 
 Open a terminal at the repository root, run `claude`, and paste the prompt below.
 

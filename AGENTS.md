@@ -8,7 +8,7 @@
 
 **DevFlow** is an intelligent developer coordination platform designed for software teams. It integrates Kanban board management, Git commit/PR tracking, CI pipeline failure triage, automated AI risk assessment, and smart developer notifications into a single cohesive workspace.
 
-- **Backend:** Modular Monolith in Java 17, Spring Boot 3.4.5, Gradle multi-project build, PostgreSQL 17, Spring Event Bus.
+- **Backend:** Modular Monolith in Java 21, Spring Boot 3.4.5, Gradle multi-project build, PostgreSQL 17, Spring Event Bus.
 - **Frontend:** Single Page Application (SPA) in React 19, TypeScript 5.8, Vite 6, TailwindCSS 4, React Router 7.
 - **Infrastructure:** Docker Compose with PostgreSQL, Prometheus, and Grafana.
 
@@ -111,7 +111,7 @@ Enabled per project; Claude Code offers to install them on first run. Setup step
 ```bash
 # Verify architecture module boundaries and run all tests
 cd backend
-# (If on Windows and JAVA_HOME issue occurs: $env:JAVA_HOME = "C:\Program Files\Java\jdk-17")
+# (If on Windows and JAVA_HOME issue occurs: $env:JAVA_HOME = "<path to your JDK 21>")
 ./gradlew check
 
 # Run boundary verification task only

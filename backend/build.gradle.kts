@@ -18,8 +18,8 @@ subprojects {
 
     extensions.configure<JavaPluginExtension> {
         toolchain {
-            // Java 17: minimum for Spring Boot 3.x and matches the team's installed JDK.
-            languageVersion.set(JavaLanguageVersion.of(17))
+            // Java 21 LTS: virtual threads and current language features; Spring Boot 3.4 supports it fully.
+            languageVersion.set(JavaLanguageVersion.of(21))
         }
     }
 

@@ -2,7 +2,7 @@
 
 > **Project:** DevFlow — Intelligent Developer Coordination Platform for Software Teams  
 > **Course:** Service-Oriented Program Design  
-> **Architecture:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Architecture:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
 > **Version:** 1.0.0 (Milestone M1)  
 > **Cross-Reference:** [docs/DATABASE_DESIGN_VI.md](DATABASE_DESIGN_VI.md) (Vietnamese version) | [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 

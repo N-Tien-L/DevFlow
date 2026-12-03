@@ -16,7 +16,7 @@
 
 ## 1. Tổng quan & Chiến lược Triển khai
 
-DevFlow được xây dựng theo phong cách **Modular Monolith** trên nền Spring Boot 3.4.5 (Java 17) và React 19 (TypeScript, Vite, TailwindCSS v4). Để đảm bảo tiến độ và giảm thiểu rủi ro tích hợp, dự án áp dụng chiến lược **Phát triển Tăng dần theo Phân kỳ (Phased Incremental Delivery)**:
+DevFlow được xây dựng theo phong cách **Modular Monolith** trên nền Spring Boot 3.4.5 (Java 21) và React 19 (TypeScript, Vite, TailwindCSS v4). Để đảm bảo tiến độ và giảm thiểu rủi ro tích hợp, dự án áp dụng chiến lược **Phát triển Tăng dần theo Phân kỳ (Phased Incremental Delivery)**:
 
 1. **Tuân thủ ranh giới module tuyệt đối (Zero-Tolerance Boundary Violation):** Mỗi module nghiệp vụ chỉ giao tiếp qua In-process Event Bus (`DevFlowEvent`) hoặc public API contract (`-api`).
 2. **Ưu tiên MVP trước, Should-have sau:** Tập trung hoàn thiện luồng người dùng cốt lõi (Auth → Board → Git Integration → AI/MCP) trước khi mở rộng tính năng nâng cao.

@@ -7,7 +7,7 @@ This document defines the coding standards, patterns, and style conventions for 
 ## 1. Backend (Java / Spring Boot)
 
 ### 1.1 Technology Baseline
-- **Java:** Version 17 LTS
+- **Java:** Version 21 LTS
 - **Framework:** Spring Boot 3.4.5
 - **Build Tool:** Gradle with Kotlin DSL (`build.gradle.kts`)
 - **Database:** PostgreSQL 17 via Spring Data JPA / Hibernate
