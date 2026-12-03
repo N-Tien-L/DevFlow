@@ -88,7 +88,7 @@
 - [x] 9.3 Run `openspec validate t-037-deadline-risk-detection --strict`. Verify it passes.
 - [x] 9.4 Start the stack with `docker compose up` and seed a task due in 20h. Verify one notification shows in the bell after the scan, triggered by a short cron in `.env`.
 - [x] 9.5 Run `/code-review` on the diff and resolve its findings. Ask Xuan to review the `BoardApi` addition. *(Review completed & findings resolved; asking Xuan skipped by owner.)*
-- [ ] 9.6 Open the PR with `gh pr create --base develop`, titled `[T-037] Detect deadline risk and publish risk.deadline_flagged`. Verify CI is green.
+- [x] 9.6 Open the PR with `gh pr create --base develop`, titled `[T-037] Detect deadline risk and publish risk.deadline_flagged`. Verify CI is green. *(PR #57 merged as `8b6080a`.)*
 
 ## Workflow follow-up
 
