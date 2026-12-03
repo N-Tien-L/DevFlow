@@ -16,7 +16,7 @@
 
 ## 1. Execution Strategy & Architectural Ground Rules
 
-DevFlow is implemented as a **Modular Monolith** using Spring Boot 3.4.5 (Java 17) and React 19 (TypeScript, Vite, TailwindCSS v4). All contributors (humans and AI coding agents) must strictly adhere to:
+DevFlow is implemented as a **Modular Monolith** using Spring Boot 3.4.5 (Java 21) and React 19 (TypeScript, Vite, TailwindCSS v4). All contributors (humans and AI coding agents) must strictly adhere to:
 
 1. **Strict Module Boundary Isolation (Zero Tolerance):**
    - No inter-module `impl -> impl` package imports (`io.devflow.<module>.internal.*`).

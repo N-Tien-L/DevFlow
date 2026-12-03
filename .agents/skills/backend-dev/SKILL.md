@@ -1,6 +1,6 @@
 ---
 name: backend-dev
-description: DevFlow backend rules and commands (Java 17, Spring Boot 3.4 modular monolith, Gradle multi-project, PostgreSQL 17, Flyway). Use before adding or changing anything under backend/ - REST endpoints, JPA entities, Flyway migrations, cross-module DevFlowEvents, listeners, tests - or when running Gradle tasks. Covers module boundaries, the event patterns this codebase actually uses, migration numbering and the fast test commands. Generic Spring knowledge is assumed; this skill holds only what is specific to DevFlow.
+description: DevFlow backend rules and commands (Java 21, Spring Boot 3.4 modular monolith, Gradle multi-project, PostgreSQL 17, Flyway). Use before adding or changing anything under backend/ - REST endpoints, JPA entities, Flyway migrations, cross-module DevFlowEvents, listeners, tests - or when running Gradle tasks. Covers module boundaries, the event patterns this codebase actually uses, migration numbering and the fast test commands. Generic Spring knowledge is assumed; this skill holds only what is specific to DevFlow.
 ---
 
 # DevFlow backend
@@ -17,7 +17,7 @@ Read `docs/ARCHITECTURE.md` Sections 4 (event catalog), 5 (table ownership) and 
 | Full gate before a PR | `./gradlew check` (compile, all tests, boundaries; Testcontainers needs Docker running) |
 | Run locally | `./gradlew :app:bootRun` (needs `docker compose up -d db`) |
 
-Windows: if Gradle says `JAVA_HOME` is invalid, set `$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"`.
+Windows: if Gradle says `JAVA_HOME` is invalid, set `$env:JAVA_HOME = "<path to your JDK 21>"`.
 Failed test reports: `backend/<module>/build/reports/tests/test/index.html`.
 
 ## Module layout

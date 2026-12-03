@@ -2,7 +2,7 @@
 
 > **Dự án:** DevFlow — Nền tảng điều phối công việc kỹ thuật thông minh cho nhóm phần mềm  
 > **Môn học:** Thiết kế chương trình hướng dịch vụ (Service-Oriented Program Design)  
-> **Kiến trúc:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Kiến trúc:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
 > **Phiên bản:** 1.0.0 (Giai đoạn Milestone M1)  
 > **Tài liệu đối chiếu:** [docs/DATABASE_DESIGN.md](DATABASE_DESIGN.md) (English version) | [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md)
 
