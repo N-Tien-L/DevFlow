@@ -62,7 +62,7 @@ Follow the layout already used by the module you are changing; do not introduce 
 - All event classes are `final` classes implementing the `io.devflow.common.event.DevFlowEvent` interface.
 - Event type string must be declared in `io.devflow.common.event.EventTypes`.
 - Event naming format: `<domain>.<action_past_tense>` (e.g., `task.created`, `task.status_changed`, `git.pr_merged`, `ci.failure_detected`).
-- Listeners: `@TransactionalEventListener(phase = AFTER_COMMIT)` for side effects; plain `@EventListener` only for synchronous request/decision events (see `module-boundaries.md` Pattern C).
+- Listeners: `@TransactionalEventListener(phase = AFTER_COMMIT)` for side effects; plain `@EventListener` only for synchronous request/decision events (see `module-boundaries.md` Pattern C) and for cleanup that must join the publisher's transaction: `task.references_removed` (Board) and `workspace.deleted` (Auth), both published inside the deleting transaction (gitci and ai consume them with `@Transactional(propagation = MANDATORY)`).
 
 ---
 

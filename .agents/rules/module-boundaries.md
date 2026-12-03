@@ -44,7 +44,7 @@ The Gradle build strictly checks these dependency rules:
    - Entity references across modules must be stored as raw IDs (`UUID userId`, `UUID boardId`, `UUID taskId`).
 
 3. **Table Ownership:**
-   - Each module strictly owns its tables. The authoritative list is `docs/ARCHITECTURE.md` Section 5 and `docs/DATABASE_DESIGN.md`; check there (or the Flyway migrations) before touching a table.
+   - Each module strictly owns its tables. The authoritative list is `docs/ARCHITECTURE.md` Section 6 (Data layer) and `docs/DATABASE_DESIGN.md` Section 3; check there (or the Flyway migrations) before touching a table.
 
 ---
 
@@ -70,6 +70,7 @@ All inter-module interactions must follow one of these patterns:
   }
   ```
 
+- Cleanup of a deleted task or workspace joins the deleting transaction instead: `task.references_removed` (Board) and `workspace.deleted` (Auth) are consumed by a plain `@EventListener` with `@Transactional(propagation = MANDATORY)`, so the rows go (or stay) with the deletion.
 - Events whose loss would corrupt another module's state go through a durable outbox written in the same transaction (`GitDomainEventOutbox`, `CiFailureEventOutbox` in `gitci-impl`).
 
 ### Pattern B: Synchronous In-Process API (Read-only Queries)

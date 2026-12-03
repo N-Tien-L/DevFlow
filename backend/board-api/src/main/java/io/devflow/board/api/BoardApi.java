@@ -1,5 +1,6 @@
 package io.devflow.board.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,4 +21,14 @@ public interface BoardApi {
 
     /** Single task lookup, e.g. to attach a CI failure summary (PRODUCT_SPEC 5.2a). */
     Optional<TaskSummary> findTask(UUID taskId);
+
+    /**
+     * Open tasks due in {@code [from, to]} across all workspaces, for the AI deadline-risk scan (T-037,
+     * PRODUCT_SPEC 5.2b). Only tasks with an assignee, outside DONE columns and on boards that are not archived are
+     * returned, earliest due date first, at most {@code limit} of them.
+     *
+     * @throws IllegalArgumentException if a bound is {@code null}, {@code from} is after {@code to}, or
+     *                                  {@code limit} is outside 1..5000
+     */
+    List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit);
 }

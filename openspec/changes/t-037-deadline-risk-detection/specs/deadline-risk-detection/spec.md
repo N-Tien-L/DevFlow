@@ -11,6 +11,7 @@ The system SHALL periodically evaluate every task that meets all of these condit
 - It has a due date.
 - It has an assignee.
 - Its column is not in the DONE status category.
+- Its board is not archived.
 - Its due date falls between `now − overdue-lookback` (default 3 days) and `now + look-ahead` (default 7 days).
 
 It SHALL evaluate the most urgent tasks (earliest due date) first. It SHALL ignore all other tasks.
@@ -20,7 +21,7 @@ It SHALL evaluate the most urgent tasks (earliest due date) first. It SHALL igno
 - **THEN** the task is evaluated against the risk rules
 
 #### Scenario: Tasks outside the scope are ignored
-- **WHEN** a task is unassigned, has no due date, is in a DONE column, is due in 30 days, or has been overdue for 10 days
+- **WHEN** a task is unassigned, has no due date, is in a DONE column, is on an archived board, is due in 30 days, or has been overdue for 10 days
 - **THEN** the scan does not flag it
 
 #### Scenario: Scan disabled
@@ -63,6 +64,8 @@ A task SHALL be MEDIUM when it is due within 24 hours and in IN_PROGRESS or IN_R
 ### Requirement: LOW severity rule
 A task SHALL be LOW when it is due within 7 days, still in TODO, and the workspace's expected completions for that period are fewer than its open tasks due in that period. The expected completions are the trailing 14-day completions × 7/14.
 
+The open tasks counted SHALL be the workspace's assigned open tasks due between now and the look-ahead among the tasks read in the same scan run (at most the per-run task limit). This can undercount, which makes LOW less likely, never more likely.
+
 #### Scenario: Slow workspace pace
 - **WHEN** an assigned TODO task is due in 5 days, the workspace has 12 open tasks due within 7 days, and it completed 4 tasks in the last 14 days (expected 2 in the next 7)
 - **THEN** it is flagged LOW
@@ -82,8 +85,8 @@ The system SHALL compute a workspace's pace as the number of tasks that entered 
 - **WHEN** a workspace has no recorded completions in the trailing 14 days, for example right after deployment
 - **THEN** the pace-based LOW rule is skipped for its tasks (not enough data), while HIGH and MEDIUM still apply
 
-### Requirement: Each task is flagged at most once per severity and due date
-The system SHALL publish `risk.deadline_flagged` for a task only when its severity is higher than any severity already flagged for the same task and due date. A lower or equal severity SHALL not publish again. A changed due date SHALL be evaluated afresh, and concurrent scans SHALL publish at most once.
+### Requirement: Each task is flagged at most once per assignee, severity and due date
+The system SHALL publish `risk.deadline_flagged` for a task only when its severity is higher than any severity already flagged for the same task, due date and assignee. A lower or equal severity SHALL not publish again. A changed due date or a new assignee SHALL be evaluated afresh, and concurrent scans SHALL publish at most once.
 
 #### Scenario: Repeated scans
 - **WHEN** a task stays HIGH across ten hourly scans
@@ -100,6 +103,11 @@ The system SHALL publish `risk.deadline_flagged` for a task only when its severi
 #### Scenario: Due date moved
 - **WHEN** a task flagged HIGH gets a new due date and then matches MEDIUM for the new date
 - **THEN** one MEDIUM event is published for the new due date
+
+#### Scenario: Task reassigned
+- **WHEN** a task flagged HIGH for its assignee is reassigned to a teammate and still matches HIGH
+- **THEN** one HIGH event is published, so the teammate is alerted once
+- **AND** if it is later reassigned back to the first assignee, no event is published
 
 #### Scenario: Two scans race
 - **WHEN** two scans evaluate the same task at the same moment
@@ -123,7 +131,7 @@ Each flag SHALL publish `risk.deadline_flagged`, with the payload and delivery b
 The system SHALL stop a scan run once it reaches the per-run task limit (default 500) or the time budget (default 30 seconds), and leave the remaining tasks for the next run.
 
 Each run SHALL record:
-- its outcome (`success`, `partial`, `failure`)
+- its outcome (`success`, `partial`, `failure`, or `skipped` when the previous run is still going)
 - its duration
 - each flag published, by severity, as `devflow.ai.risk_flagged{severity}`
 
@@ -138,7 +146,7 @@ Logs SHALL carry no task titles or user data.
 - **THEN** the run publishes nothing, records outcome `failure` and is retried on the next schedule
 
 ### Requirement: Risk data follows task and workspace deletion
-The system SHALL delete its stored flags and pace records for deleted tasks and deleted workspaces. A deleted task SHALL never be flagged later.
+The system SHALL delete its stored flags and pace records for deleted tasks and deleted workspaces. A deleted task SHALL never be flagged later. A flag whose due date is older than the overdue lookback SHALL be deleted, because the scan never evaluates that task and due date again.
 
 #### Scenario: Task deleted
 - **WHEN** board removes a task that had been flagged
@@ -147,3 +155,7 @@ The system SHALL delete its stored flags and pace records for deleted tasks and 
 #### Scenario: Workspace deleted
 - **WHEN** a workspace is deleted
 - **THEN** all its pace records and flags are deleted
+
+#### Scenario: Expired flag purged
+- **WHEN** the daily purge runs and a flag's due date is more than 4 days in the past (the 3-day scan window plus a one-day margin)
+- **THEN** that flag is deleted, while flags with later due dates are kept

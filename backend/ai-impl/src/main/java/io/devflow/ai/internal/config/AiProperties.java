@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -69,6 +70,9 @@ public class AiProperties {
     @Valid
     private final Mcp mcp = new Mcp();
 
+    @Valid
+    private final Risk risk = new Risk();
+
     public Provider getProvider() {
         return provider;
     }
@@ -128,6 +132,166 @@ public class AiProperties {
 
     public CiSummary getCiSummary() {
         return ciSummary;
+    }
+
+    public Risk getRisk() {
+        return risk;
+    }
+
+    /**
+     * Deadline risk detection (T-037, design D2/D5). The scan runs on {@code devflow.ai.risk.cron} (UTC) and the
+     * completion-pace purge on {@code devflow.ai.risk.pace-purge-cron}; both are read by {@code @Scheduled}, and
+     * {@code "-"} turns a schedule off.
+     */
+    public static class Risk {
+
+        /** {@code AI_RISK_SCAN_ENABLED}: when false the scan does nothing and publishes nothing. */
+        private boolean enabled = true;
+
+        /** Scan schedule (Spring cron, UTC); documented here, read by the scan job's {@code @Scheduled}. */
+        @NotBlank
+        private String cron = "0 15 * * * *";
+
+        /** Completion-pace purge schedule (Spring cron, UTC). */
+        @NotBlank
+        private String pacePurgeCron = "0 40 3 * * *";
+
+        /** TODO tasks due within this are HIGH; IN_PROGRESS / IN_REVIEW tasks due within it are MEDIUM. */
+        @NotNull
+        private Duration highWithin = Duration.ofHours(24);
+
+        /** TODO tasks due within this are MEDIUM. */
+        @NotNull
+        private Duration mediumWithinTodo = Duration.ofHours(72);
+
+        /** Tasks due later than this are not evaluated; also the period of the pace-based LOW rule. */
+        @NotNull
+        private Duration lookAhead = Duration.ofDays(7);
+
+        /** Tasks overdue for longer than this are no longer evaluated. */
+        @NotNull
+        private Duration overdueLookback = Duration.ofDays(3);
+
+        /** Trailing period over which a workspace's completions are counted. */
+        @NotNull
+        private Duration paceWindow = Duration.ofDays(14);
+
+        /** Completion-pace rows older than this are purged. */
+        @NotNull
+        private Duration paceRetention = Duration.ofDays(30);
+
+        /** Most tasks one scan reads and evaluates; the rest wait for the next run. */
+        @Min(1)
+        @Max(1000)
+        private int maxTasksPerRun = 500;
+
+        /** A scan stops evaluating once it has run this long. */
+        @NotNull
+        private Duration timeBudget = Duration.ofSeconds(30);
+
+        /** Thresholds must be positive and nested: high-within &lt;= medium-within-todo &lt;= look-ahead. */
+        @AssertTrue(message = "devflow.ai.risk thresholds must be positive and nested")
+        public boolean isThresholdOrderValid() {
+            if (highWithin == null || mediumWithinTodo == null || lookAhead == null || overdueLookback == null
+                    || paceWindow == null || paceRetention == null || timeBudget == null) {
+                return true; // reported by @NotNull
+            }
+            return positive(highWithin) && positive(overdueLookback) && positive(timeBudget) && positive(paceWindow)
+                    && highWithin.compareTo(mediumWithinTodo) <= 0 && mediumWithinTodo.compareTo(lookAhead) <= 0
+                    && paceRetention.compareTo(paceWindow) >= 0;
+        }
+
+        private static boolean positive(Duration value) {
+            return !value.isNegative() && !value.isZero();
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getCron() {
+            return cron;
+        }
+
+        public void setCron(String cron) {
+            this.cron = cron;
+        }
+
+        public String getPacePurgeCron() {
+            return pacePurgeCron;
+        }
+
+        public void setPacePurgeCron(String pacePurgeCron) {
+            this.pacePurgeCron = pacePurgeCron;
+        }
+
+        public Duration getHighWithin() {
+            return highWithin;
+        }
+
+        public void setHighWithin(Duration highWithin) {
+            this.highWithin = highWithin;
+        }
+
+        public Duration getMediumWithinTodo() {
+            return mediumWithinTodo;
+        }
+
+        public void setMediumWithinTodo(Duration mediumWithinTodo) {
+            this.mediumWithinTodo = mediumWithinTodo;
+        }
+
+        public Duration getLookAhead() {
+            return lookAhead;
+        }
+
+        public void setLookAhead(Duration lookAhead) {
+            this.lookAhead = lookAhead;
+        }
+
+        public Duration getOverdueLookback() {
+            return overdueLookback;
+        }
+
+        public void setOverdueLookback(Duration overdueLookback) {
+            this.overdueLookback = overdueLookback;
+        }
+
+        public Duration getPaceWindow() {
+            return paceWindow;
+        }
+
+        public void setPaceWindow(Duration paceWindow) {
+            this.paceWindow = paceWindow;
+        }
+
+        public Duration getPaceRetention() {
+            return paceRetention;
+        }
+
+        public void setPaceRetention(Duration paceRetention) {
+            this.paceRetention = paceRetention;
+        }
+
+        public int getMaxTasksPerRun() {
+            return maxTasksPerRun;
+        }
+
+        public void setMaxTasksPerRun(int maxTasksPerRun) {
+            this.maxTasksPerRun = maxTasksPerRun;
+        }
+
+        public Duration getTimeBudget() {
+            return timeBudget;
+        }
+
+        public void setTimeBudget(Duration timeBudget) {
+            this.timeBudget = timeBudget;
+        }
     }
 
     /** Per-user token bucket shared by all AI features (each call consumes one token). */
