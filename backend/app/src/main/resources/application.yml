@@ -210,6 +210,22 @@ devflow:
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
       max-summary-words: 100
       max-output-tokens: 512
+    # Deadline risk detection (T-037): an hourly rules-only scan of open, assigned tasks due soon. Publishes
+    # risk.deadline_flagged once per task, assignee, severity and due date; Notification alerts the assignee.
+    # AI_RISK_SCAN_ENABLED=false stops the scan only; pace tracking and the daily purge keep running.
+    risk:
+      enabled: ${AI_RISK_SCAN_ENABLED:true}
+      cron: ${AI_RISK_SCAN_CRON:0 15 * * * *}
+      # Daily purge of old pace rows and expired flags.
+      pace-purge-cron: 0 40 3 * * *
+      high-within: 24h
+      medium-within-todo: 72h
+      look-ahead: 7d
+      overdue-lookback: 3d
+      pace-window: 14d
+      pace-retention: 30d
+      max-tasks-per-run: 500
+      time-budget: 30s
   # Token-bucket policies per client key (capacity requests per period).
   rate-limit:
     policies:

@@ -22,7 +22,7 @@ Acceptance criteria from the card:
 
 - **Periodic scan.** A scan in the AI module finds open tasks with a due date inside the look-ahead window. It assigns a severity using deterministic rules: time left, the task's status category, and the workspace's recent completion pace. It publishes `RiskDeadlineFlaggedEvent` for each newly flagged task.
 - **Completion pace.** The AI module tracks recent completions per workspace from `task.status_changed` events.
-- **De-duplication.** Each task is flagged once per severity and due date. A task may escalate to a higher severity, never de-escalate, and is re-evaluated when its due date changes.
+- **De-duplication.** Each task is flagged once per assignee, severity and due date. A task may escalate to a higher severity, never de-escalate, and is re-evaluated when its due date or assignee changes.
 - **Rules first, no LLM.** The `reason` text is a deterministic template. Notification does not display `reason` today, so an LLM-written reason would only add cost.
 - **Bounded run.** Each scan run is bounded in time and task count, and is observable through `devflow.ai.risk_flagged{severity}` and a scan timer and outcome counter.
 - **Cleanup.** The AI module's risk and pace data is deleted when tasks or workspaces are deleted.

@@ -2,6 +2,7 @@ package io.devflow.ai.internal;
 
 import io.devflow.ai.internal.ci.AiCiExecutor;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
+import io.devflow.ai.internal.risk.TaskCompletionTracker;
 import io.devflow.common.event.CiFailureDetectedEvent;
 import io.devflow.common.event.CiFailureSummarizedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
@@ -14,12 +15,15 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * AI service's subscriptions on the event bus (ARCHITECTURE.md Section 4).
  *
  * <p>Listens for {@code ci.failure_detected} and asynchronously summarizes the failure
- * off the webhook thread, then publishes {@code ci.failure_summarized}.
+ * off the webhook thread, then publishes {@code ci.failure_summarized}. Committed {@code task.status_changed}
+ * events feed the workspace completion pace used by the deadline-risk scan (T-037).
  */
 @Component
 public class AiEventListeners {
@@ -29,16 +33,19 @@ public class AiEventListeners {
     private final CiFailureSummarizerService ciFailureSummarizerService;
     private final ApplicationEventPublisher eventPublisher;
     private final AiCiExecutor aiExecutor;
+    private final TaskCompletionTracker completionTracker;
 
     public AiEventListeners(
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             CiFailureSummarizerService ciFailureSummarizerService,
             ApplicationEventPublisher eventPublisher,
-            AiCiExecutor aiExecutor) {
+            AiCiExecutor aiExecutor,
+            TaskCompletionTracker completionTracker) {
         this.meterRegistryProvider = meterRegistryProvider;
         this.ciFailureSummarizerService = ciFailureSummarizerService;
         this.eventPublisher = eventPublisher;
         this.aiExecutor = aiExecutor;
+        this.completionTracker = completionTracker;
     }
 
     @EventListener
@@ -70,11 +77,14 @@ public class AiEventListeners {
             log.info("[{}] eventId={} task={} board={} workspace={} column={} actor={}",
                     event.eventType(), event.eventId(), event.taskId(), event.boardId(), event.projectId(),
                     event.columnId(), event.actorId());
-            // TODO(PRODUCT_SPEC 5.2b): feed into deadline-risk tracking.
         });
     }
 
-    @EventListener
+    /**
+     * After the board move commits (Board itself publishes after commit, hence {@code fallbackExecution}), the
+     * completion pace is updated in its own transaction. A failed write is logged and counted, never propagated.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskStatusChangedEvent event) {
         consume(event.eventType(), event.eventId(), event.taskId(), () -> {
             log.info("[{}] eventId={} task={} board={} workspace={} {} -> {} category={} -> {} cause={} "
@@ -82,8 +92,7 @@ public class AiEventListeners {
                     event.eventType(), event.eventId(), event.taskId(), event.boardId(), event.workspaceId(),
                     event.sourceColumnId(), event.destinationColumnId(), event.oldStatusCategory(),
                     event.newStatusCategory(), event.cause(), event.correlationId(), event.actorId());
-            // TODO(PRODUCT_SPEC 5.2b): update completion pace; publish RiskDeadlineFlaggedEvent
-            //   when pace vs. plan indicates risk.
+            completionTracker.onStatusChanged(event);
         });
     }
 

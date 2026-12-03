@@ -38,7 +38,8 @@ All events implement the `DevFlowEvent` **interface** (`eventType()`, `occurredA
 1. **Fire-and-forget after commit** - the default. Listeners use `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` (add `fallbackExecution = true` when the publisher may run outside a transaction). Side effects such as mail run on a dedicated executor (see `auth.internal.support.AuthMailExecutor`).
 2. **Durable outbox** - Git and CI events must survive a crash between commit and delivery: `gitci.internal.GitDomainEventOutbox` and `CiFailureEventOutbox` write rows in the same transaction and a worker publishes them. Reuse this for any event whose loss would corrupt another module's state.
 3. **Synchronous request/decision** - when the caller needs an answer before writing (e.g. `WorkspaceMembershipCheckRequestedEvent`, `TaskReferencesResolveRequestedEvent`): the owning module's plain `@EventListener` records exactly one decision on the event, and the caller **fails closed** on PENDING or multiple decisions. Never make these listeners async.
-4. **Read-only query through `-api`**: inject `AuthApi`, `BoardApi`, `GitCiApi`, `NotificationApi` or `AiServiceApi` from the provider's `-api` project, never its implementation class.
+4. **Cleanup joining the deletion** - `task.references_removed` (Board) and `workspace.deleted` (Auth) are published inside the deleting transaction. Consumers that delete their own rows for the removed ids (gitci, ai) use a plain `@EventListener` with `@Transactional(propagation = MANDATORY)` and plain SQL, so the rows go or stay with the deletion.
+5. **Read-only query through `-api`**: inject `AuthApi`, `BoardApi`, `GitCiApi`, `NotificationApi` or `AiServiceApi` from the provider's `-api` project, never its implementation class.
 
 ## Data and migrations
 

@@ -618,6 +618,39 @@ Individual prompt and completion messages.
 
 ---
 
+#### Table `ai_task_completions` *(T-037)*
+Completion pace per workspace: one row per task currently in a DONE column, as observed from committed `task.status_changed` events. A move into DONE inserts the row or moves `completed_at` forward (never back); a move out of DONE deletes it. Both re-check Board's current state first, so handlers finishing out of order cannot leave a wrong row.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK, NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | When the task entered DONE (event time) |
+
+- **Indexes:** `idx_ai_task_completions_workspace_completed` on `(workspace_id, completed_at)` (pace count over the trailing 14 days).
+- **Retention:** rows older than 30 days are purged daily. Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+
+---
+
+#### Table `ai_deadline_risk_flags` *(T-037)*
+De-duplication of `risk.deadline_flagged`: the highest severity already published for a task, due date and assignee. The scan runs `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` and publishes only when a row was inserted or raised, so concurrent scans publish at most once and a severity never de-escalates.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Due date the flag was raised for; a new due date is evaluated afresh |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Soft Reference** pointing to `users.id` (Auth): the assignee the flag was raised for; a reassigned task alerts its new assignee |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` or `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 or 3; must match `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | When the current severity was published |
+
+- **Indexes:** `idx_ai_deadline_risk_flags_workspace` on `(workspace_id)` (workspace cleanup).
+- Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+- **Retention:** the daily purge deletes flags whose `due_date` is older than the scan's overdue lookback (3 days) plus a one-day margin; the scan never reads those tasks again, and the margin keeps flags a running scan may still evaluate. This also clears rows left by due-date changes, reassignments (including ids of later-deleted accounts) or by a scan that raced a deletion.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 #### Table `notifications`

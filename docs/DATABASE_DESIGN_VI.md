@@ -627,6 +627,39 @@ Các câu hỏi và câu trả lời trong phiên hội thoại AI.
 
 ---
 
+#### Bảng `ai_task_completions` *(T-037)*
+Tốc độ hoàn thành của từng workspace: một dòng cho mỗi task đang ở cột DONE, theo các sự kiện `task.status_changed` đã commit. Chuyển vào DONE thì chèn dòng hoặc đẩy `completed_at` về sau (không bao giờ lùi lại); chuyển ra khỏi DONE thì xoá dòng. Cả hai đều kiểm tra lại trạng thái hiện tại trên Board trước, nên các handler chạy xong lệch thứ tự không để lại dòng sai.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK, NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm task vào DONE (thời gian của sự kiện) |
+
+- **Chỉ mục:** `idx_ai_task_completions_workspace_completed` trên `(workspace_id, completed_at)` (đếm tốc độ trong 14 ngày gần nhất).
+- **Lưu giữ:** dòng cũ hơn 30 ngày bị purge hằng ngày. Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+
+---
+
+#### Bảng `ai_deadline_risk_flags` *(T-037)*
+Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho một task, hạn chót và người được giao. Lượt quét chạy `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` và chỉ publish khi có dòng được chèn hoặc nâng mức, nên các lượt quét đồng thời publish tối đa một lần và mức độ không bao giờ hạ xuống.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Hạn chót lúc gắn cờ; hạn chót mới được đánh giá lại từ đầu |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Tham chiếu mềm** tới `users.id` (Auth): người được giao lúc gắn cờ; task được giao lại sẽ báo cho người mới |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` hoặc `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 hoặc 3; phải khớp `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm publish mức độ hiện tại |
+
+- **Chỉ mục:** `idx_ai_deadline_risk_flags_workspace` trên `(workspace_id)` (dọn dữ liệu khi xoá workspace).
+- Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+- **Lưu giữ:** purge hằng ngày xoá cờ có `due_date` cũ hơn cửa sổ quá hạn của lượt quét (3 ngày) cộng một ngày dự phòng; lượt quét không đọc lại các task đó, còn khoảng dự phòng giữ lại cờ mà một lượt quét đang chạy có thể vẫn đánh giá. Việc này cũng dọn các dòng còn sót do đổi hạn chót, giao lại task (kể cả id của tài khoản đã xoá sau đó) hoặc do lượt quét chạy đua với thao tác xoá.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.

@@ -26,6 +26,10 @@ spring:
 devflow:
   ai:
     provider: deterministic
+    # T-037: no scheduled deadline-risk scan or pace purge during tests; tests call the jobs directly.
+    risk:
+      cron: "-"
+      pace-purge-cron: "-"
 
 logging:
   level:
