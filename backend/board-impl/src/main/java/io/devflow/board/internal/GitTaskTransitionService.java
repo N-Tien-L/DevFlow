@@ -107,9 +107,12 @@ public class GitTaskTransitionService {
 
     private String fingerprint(GitTaskTransition event) {
         try {
+            // The actor is attribution, not part of the Git event's identity: Git & CI resolves it at each publish
+            // attempt (T-049), so a retry may carry a different one. The constant null keeps fingerprints equal to
+            // receipts written before T-049, when actorId was always null.
             byte[] bytes = json.writeValueAsBytes(Arrays.asList(event.eventId(), event.repositoryId(),
                     event.workspaceId(), event.taskId(), event.eventType(), event.occurredAt().toString(),
-                    event.objectKey(), event.repo(), event.author(), event.actorId()));
+                    event.objectKey(), event.repo(), event.author(), null));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (JsonProcessingException | NoSuchAlgorithmException exception) {
             throw new IllegalStateException("Could not fingerprint Git event", exception);

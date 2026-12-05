@@ -61,6 +61,25 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
     Optional<TaskEntity> findTaskWithBoard(@Param("taskId") UUID taskId);
 
     /**
+     * Open, assigned tasks due in {@code [from, to]} on boards that are not archived, earliest first (T-037). The
+     * range predicate uses {@code idx_tasks_due_date}; the page size is the caller's limit.
+     */
+    @Query("""
+            select new io.devflow.board.internal.repository.TaskDeadlineRow(
+                task.id, board.workspaceId, task.assigneeId, task.dueDate, column.statusCategory)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.dueDate >= :from and task.dueDate <= :to
+              and task.assigneeId is not null
+              and column.statusCategory <> io.devflow.board.internal.entity.StatusCategory.DONE
+              and board.archived = false
+            order by task.dueDate asc, task.id asc
+            """)
+    List<TaskDeadlineRow> findOpenAssignedDueBetween(
+            @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
+
+    /**
      * Unassigns every task of a deleted user (T-009). Bumps the optimistic-lock version so a client still holding
      * the old assignee cannot write it back.
      */

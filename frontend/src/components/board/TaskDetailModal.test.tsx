@@ -72,6 +72,9 @@ describe('TaskDetailModal', () => {
       sessionEnd: null,
       signIn: vi.fn(),
       signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      completeOAuthLogin: vi.fn(),
+      endUnlinkedSession: vi.fn(),
       getValidAccessToken: vi.fn(),
       request: vi.fn(handler) as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });

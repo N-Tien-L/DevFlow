@@ -20,15 +20,14 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
-import io.devflow.gitci.api.CiFailureInfo;
-import io.devflow.gitci.api.GitCiApi;
+import io.devflow.common.event.CiFailureDetectedEvent;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @DisplayName("CiFailureSummarizerService Unit Tests")
@@ -41,12 +40,9 @@ class CiFailureSummarizerServiceTest {
     private CiSummaryValidator validator;
     private AiProperties properties;
     private AiMetrics metrics;
-    private GitCiApi gitCiApi;
-    private ObjectProvider<GitCiApi> gitCiApiProvider;
     private CiFailureSummarizerService service;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         repository = mock(CiSummaryRepository.class);
         chatGateway = mock(AiChatGateway.class);
@@ -55,9 +51,6 @@ class CiFailureSummarizerServiceTest {
         logFetcher = mock(CiLogFetcher.class);
         validator = new CiSummaryValidator(100);
         metrics = mock(AiMetrics.class);
-        gitCiApi = mock(GitCiApi.class);
-        gitCiApiProvider = mock(ObjectProvider.class);
-        when(gitCiApiProvider.getIfAvailable()).thenReturn(gitCiApi);
 
         service = new CiFailureSummarizerService(
                 repository,
@@ -66,8 +59,7 @@ class CiFailureSummarizerServiceTest {
                 logFetcher,
                 validator,
                 properties,
-                metrics,
-                gitCiApiProvider
+                metrics
         );
     }
 
@@ -101,6 +93,45 @@ class CiFailureSummarizerServiceTest {
         verify(metrics).ciSummary("success");
     }
 
+    private static CiFailureDetectedEvent detection(String pipelineId) {
+        return new CiFailureDetectedEvent(pipelineId, "ci-log:" + UUID.randomUUID(), "devflow/backend",
+                "a".repeat(40), Instant.parse("2026-11-28T08:00:00Z"), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "8001", 1);
+    }
+
+    @Test
+    void detectedFailureIsSummarizedFromTheStoredLogNotFromItsReference() {
+        CiFailureDetectedEvent event = detection("pipe-150");
+        String storedLog = "Error: AssertionError - expected status 200 but got 500 in OrderControllerTest";
+        String llmSummary = """
+                - The OrderControllerTest assertion failed.
+                - The endpoint returned 500 instead of 200.
+                - Fix the controller error and rerun the tests.
+                """.strip();
+        when(repository.findByPipelineId("pipe-150")).thenReturn(Optional.empty());
+        when(logFetcher.fetch(event)).thenReturn(storedLog);
+        when(chatGateway.completeText(eq(AiFeature.CI_SUMMARY), anyString(), anyString(), anyInt(), any()))
+                .thenReturn(new AiCompletion(llmSummary, "gpt-4o-mini", 120, 45));
+
+        var result = service.summarizeForEvent(event);
+
+        assertThat(result.newlyCreated()).isTrue();
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(chatGateway).completeText(eq(AiFeature.CI_SUMMARY), anyString(), prompt.capture(), anyInt(), any());
+        assertThat(prompt.getValue()).contains("OrderControllerTest").doesNotContain(event.rawLogReference());
+        verify(logFetcher, never()).fetch(anyString());
+    }
+
+    @Test
+    void replayedDetectionDoesNotReadTheStoredLogAgain() {
+        CiFailureDetectedEvent event = detection("pipe-160");
+        when(repository.findByPipelineId("pipe-160")).thenReturn(Optional.of(new CiSummaryEntity(
+                "pipe-160", "repo", "sha", "- One", CiSummarySource.LLM)));
+
+        assertThat(service.summarizeForEvent(event).newlyCreated()).isFalse();
+        verify(logFetcher, never()).fetch(any(CiFailureDetectedEvent.class));
+    }
+
     @Test
     void idempotentCallReturnsExistingSummaryWithoutInvokingLlm() {
         String pipelineId = "pipe-200";
@@ -129,7 +160,7 @@ class CiFailureSummarizerServiceTest {
                 .thenReturn(Optional.empty()) // First check: not found
                 .thenReturn(Optional.of(new CiSummaryEntity(pipelineId, "repo", "sha", llmSummary, CiSummarySource.LLM))); // After constraint violation
 
-        when(logFetcher.fetch(any())).thenReturn("some error log");
+        when(logFetcher.fetch(anyString())).thenReturn("some error log");
         when(chatGateway.completeText(any(), any(), any(), any(), any()))
                 .thenReturn(new AiCompletion(llmSummary, "gpt-4o-mini", 50, 30));
 
@@ -146,7 +177,7 @@ class CiFailureSummarizerServiceTest {
     void fallsBackToStandardSummaryWhenLlmThrows() {
         String pipelineId = "pipe-400";
         when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
-        when(logFetcher.fetch(any())).thenReturn("Fatal error occurred in runner");
+        when(logFetcher.fetch(anyString())).thenReturn("Fatal error occurred in runner");
         when(chatGateway.completeText(any(), any(), any(), any(), any()))
                 .thenThrow(new AiProviderUnavailableException(30, new RuntimeException("OpenAI connection timeout")));
 
@@ -164,32 +195,37 @@ class CiFailureSummarizerServiceTest {
     }
 
     @Test
-    void summarizeFromApiLooksUpGitCiApiAndSummarizes() {
-        String pipelineId = "pipe-500";
-        CiFailureInfo failureInfo = new CiFailureInfo(pipelineId, "my-repo", "commit-abc", "storage-url", Instant.now());
+    void summaryForAnEventRecordsItsWorkspace() {
+        String pipelineId = "pipe-ws";
+        UUID workspaceId = UUID.randomUUID();
         when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
-        when(gitCiApi.findFailure(pipelineId)).thenReturn(Optional.of(failureInfo));
-        when(logFetcher.fetch("storage-url")).thenReturn("Compiling...\nError on line 5");
-
-        String llmSummary = "- Failed compilation\n- In line 5\n- Fix syntax";
+        when(logFetcher.fetch("ref")).thenReturn("BUILD FAILED");
         when(chatGateway.completeText(any(), any(), any(), any(), any()))
-                .thenReturn(new AiCompletion(llmSummary, "gpt-4o-mini", 60, 20));
+                .thenReturn(new AiCompletion("- a\n- b\n- c", "gpt-4o-mini", 10, 5));
 
-        String result = service.summarizeFromApi(pipelineId);
+        service.summarizeForEvent(pipelineId, workspaceId, "123456789", 2, "ref", "repo", "sha");
 
-        assertThat(result).isEqualTo(llmSummary);
-        verify(gitCiApi).findFailure(pipelineId);
+        ArgumentCaptor<CiSummaryEntity> captor = ArgumentCaptor.forClass(CiSummaryEntity.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getWorkspaceId()).isEqualTo(workspaceId);
+        assertThat(captor.getValue().getProviderRunId()).isEqualTo("123456789");
+        assertThat(captor.getValue().getRunAttempt()).isEqualTo(2);
     }
 
     @Test
-    void summarizeFromApiReturnsNotFoundWhenFailureInfoIsEmpty() {
-        String pipelineId = "unknown-pipe";
-        when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
-        when(gitCiApi.findFailure(pipelineId)).thenReturn(Optional.empty());
+    void summaryForADetectedFailureRecordsItsWorkspaceAndRun() {
+        CiFailureDetectedEvent event = detection("pipe-ws-event");
+        when(repository.findByPipelineId("pipe-ws-event")).thenReturn(Optional.empty());
+        when(logFetcher.fetch(event)).thenReturn("BUILD FAILED");
+        when(chatGateway.completeText(any(), any(), any(), any(), any()))
+                .thenReturn(new AiCompletion("- a\n- b\n- c", "gpt-4o-mini", 10, 5));
 
-        String result = service.summarizeFromApi(pipelineId);
+        service.summarizeForEvent(event);
 
-        assertThat(result).contains("CI failure not found for pipeline unknown-pipe");
-        verify(repository, never()).save(any());
+        ArgumentCaptor<CiSummaryEntity> captor = ArgumentCaptor.forClass(CiSummaryEntity.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getWorkspaceId()).isEqualTo(event.workspaceId());
+        assertThat(captor.getValue().getProviderRunId()).isEqualTo("8001");
+        assertThat(captor.getValue().getRunAttempt()).isEqualTo(1);
     }
 }

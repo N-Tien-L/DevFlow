@@ -36,6 +36,10 @@ public class RateLimitProperties {
     // Account deletion & ownership transfer (T-009), per user. Also caps password guessing via re-authentication.
     public static final String ACCOUNT_DELETE = "account-delete";
     public static final String WORKSPACE_TRANSFER = "workspace-transfer";
+    // GitHub sign-in (T-049), per IP: starting a flow (authorize, link, reauth), the callback and the exchange.
+    public static final String OAUTH_START = "oauth-start";
+    public static final String OAUTH_CALLBACK = "oauth-callback";
+    public static final String OAUTH_EXCHANGE = "oauth-exchange";
 
     private final Map<String, Policy> policies = new LinkedHashMap<>(Map.ofEntries(
             Map.entry(LOGIN, new Policy(5, Duration.ofMinutes(1))),
@@ -55,7 +59,10 @@ public class RateLimitProperties {
             Map.entry(FORGOT_PASSWORD_PER_EMAIL, new Policy(3, Duration.ofHours(1))),
             Map.entry(RESET_PASSWORD, new Policy(10, Duration.ofMinutes(15))),
             Map.entry(ACCOUNT_DELETE, new Policy(5, Duration.ofMinutes(15))),
-            Map.entry(WORKSPACE_TRANSFER, new Policy(10, Duration.ofHours(1)))
+            Map.entry(WORKSPACE_TRANSFER, new Policy(10, Duration.ofHours(1))),
+            Map.entry(OAUTH_START, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(OAUTH_CALLBACK, new Policy(20, Duration.ofMinutes(1))),
+            Map.entry(OAUTH_EXCHANGE, new Policy(10, Duration.ofMinutes(1)))
     ));
 
     public Map<String, Policy> getPolicies() {

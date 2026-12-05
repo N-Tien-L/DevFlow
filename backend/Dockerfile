@@ -1,11 +1,11 @@
 # -- build stage --
-FROM gradle:8.14-jdk17 AS build
+FROM gradle:8.14-jdk21 AS build
 WORKDIR /home/gradle/project
 COPY . .
 RUN gradle :app:bootJar --no-daemon
 
 # -- runtime stage --
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /home/gradle/project/app/build/libs/app.jar app.jar

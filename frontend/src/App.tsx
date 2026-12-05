@@ -5,9 +5,11 @@ import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from '
 import ChatPanel from './components/ChatPanel';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
+import AccountPage from './pages/AccountPage';
 import BoardPage from './pages/BoardPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import GitHubCallbackPage from './pages/GitHubCallbackPage';
 import InvitationAcceptPage from './pages/InvitationAcceptPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -20,8 +22,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!ready) return <CenteredMessage message="Đang kiểm tra phiên đăng nhập…" />;
   if (!user) {
-    // An explicit sign-out starts fresh; an expired session or a deep link comes back to where the user was.
-    const returnTo = sessionEnd === 'signedOut' ? null : `${location.pathname}${location.search}${location.hash}`;
+    // An explicit sign-out or an erased account starts fresh; an expired session or a deep link comes back to
+    // where the user was.
+    const fresh = sessionEnd === 'signedOut' || sessionEnd === 'accountDeleted' || sessionEnd === 'githubUnlinked';
+    // No hash: a fragment can hold a secret (`#reauth=`), and returnTo lands in a query string and sessionStorage.
+    const returnTo = fresh ? null : `${location.pathname}${location.search}`;
     return <Navigate to={loginPathWithReturnTo(returnTo)} replace />;
   }
   return children;
@@ -58,6 +63,8 @@ function AuthenticatedApp() {
       <Routes>
         <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
         <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+        {/* Not behind GuestOnly: the handoff code in the fragment is consumed here, whoever is signed in. */}
+        <Route path="/oauth/github/callback" element={<GitHubCallbackPage />} />
         <Route path="/verify-email" element={<EmailVerificationPage />} />
         {/* Open to signed-in users too: someone may want to reset from an emailed link while still signed in
             somewhere. A successful reset signs this tab out (the server has already revoked every session). */}
@@ -68,6 +75,7 @@ function AuthenticatedApp() {
         <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
         <Route path="/workspaces" element={<RequireAuth><WorkspaceSelectionPage /></RequireAuth>} />
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
+        <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />

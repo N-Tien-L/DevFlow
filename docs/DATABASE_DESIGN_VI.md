@@ -2,9 +2,9 @@
 
 > **Dự án:** DevFlow — Nền tảng điều phối công việc kỹ thuật thông minh cho nhóm phần mềm  
 > **Môn học:** Thiết kế chương trình hướng dịch vụ (Service-Oriented Program Design)  
-> **Kiến trúc:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Kiến trúc:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
 > **Phiên bản:** 1.0.0 (Giai đoạn Milestone M1)  
-> **Tài liệu đối chiếu:** [docs/DATABASE_DESIGN.md](file:///docs/DATABASE_DESIGN.md) (English version) | [docs/ARCHITECTURE_VI.md](file:///docs/ARCHITECTURE_VI.md)
+> **Tài liệu đối chiếu:** [docs/DATABASE_DESIGN.md](DATABASE_DESIGN.md) (English version) | [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md)
 
 ---
 
@@ -146,11 +146,11 @@ graph TD
 
 ### 2.2. Chi Tiết Thực Thể & Thuộc Tính (Detailed ERD)
 Mã nguồn Mermaid chi tiết của 16 bảng với đầy đủ thuộc tính, kiểu dữ liệu PostgreSQL, các chỉ mục và quan hệ khóa ngoại nội bộ được lưu độc lập tại:  
-👉 **[docs/diagrams/database-erd.mmd](file:///docs/diagrams/database-erd.mmd)**
+👉 **[docs/diagrams/database-erd.mmd](diagrams/database-erd.mmd)**
 
 ---
 
-## 3. Data Dictionary Chi Tiết (16 Bảng Thuộc 5 Module)
+## 3. Data Dictionary Chi Tiết (Các Bảng Thuộc 5 Module)
 
 ### 3.1. Module 1: Auth & Identity (`auth`)
 
@@ -163,7 +163,7 @@ Lưu trữ thông tin tài khoản và định danh cá nhân của người dù
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính định danh tài khoản người dùng |
 | `email` | `VARCHAR(255)` | UK, NOT NULL | Email đăng nhập duy nhất (`uq_users_email`) |
-| `password_hash`| `VARCHAR(255)` | NOT NULL | Mật khẩu băm (BCrypt định dạng `$2a$10$...`) |
+| `password_hash`| `VARCHAR(255)` | NULL | Mật khẩu băm (BCrypt định dạng `$2a$10$...`). NULL với tài khoản tạo qua GitHub cho tới khi chủ tài khoản đặt mật khẩu bằng quên mật khẩu; khi đó đăng nhập bằng mật khẩu trả lỗi chung *(V21 tạm, T-049)* |
 | `full_name` | `VARCHAR(255)` | NOT NULL | Họ và tên hiển thị của kỹ sư |
 | `avatar_url` | `VARCHAR(512)` | NULL | Đường dẫn ảnh đại diện (CDN hoặc gravatar) |
 | `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Trạng thái tài khoản: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Chỉ `ACTIVE` mới đăng nhập được. *(V3, T-004A)* |
@@ -185,8 +185,8 @@ Token dùng một lần, có hạn, gửi qua email. Chỉ lưu digest SHA-256; 
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
 | `user_id` | `UUID` | FK, NOT NULL | FK nội bộ tới `users(id)` ON DELETE CASCADE |
-| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 dạng hex của token ngẫu nhiên 256-bit (`uq_verification_tokens_hash`) |
-| `type` | `VARCHAR(32)` | NOT NULL | Mục đích: `EMAIL_VERIFICATION` (hạn 24h) hoặc `PASSWORD_RESET` (hạn 30 phút, *T-008*) (`ck_verification_tokens_type`). Phát token mới sẽ vô hiệu các token chưa dùng cùng loại của user |
+| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 dạng hex của token ngẫu nhiên 256-bit; với `OAUTH_HANDOFF` là SHA-256 của `code + "." + binding`, nên mã chỉ dùng được cùng cookie handoff của trình duyệt (`uq_verification_tokens_hash`) |
+| `type` | `VARCHAR(32)` | NOT NULL | Mục đích: `EMAIL_VERIFICATION` (hạn 24h), `PASSWORD_RESET` (hạn 30 phút, *T-008*), `OAUTH_HANDOFF` (hạn 60 giây, mã dùng một lần để SPA đổi lấy JWT sau khi đăng nhập GitHub) hoặc `OAUTH_REAUTH` (hạn 5 phút, quyền xác thực lại bằng GitHub để xoá tài khoản) (*T-049*) (`ck_verification_tokens_type`). Phát token email mới sẽ vô hiệu các token chưa dùng cùng loại của user |
 | `expires_at` | `TIMESTAMPTZ` | NOT NULL | Hạn dùng (mặc định 24h) |
 | `used_at` | `TIMESTAMPTZ` | NULL | Gán khi token được dùng hoặc bị thay bởi lần gửi lại; token đã gán bị từ chối |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm phát hành |
@@ -277,6 +277,57 @@ Token cá nhân dài hạn, thu hồi được, cho coding agent (Cursor, Claude
 
 ---
 
+#### Bảng `user_identities` *(V21 tạm, T-049)*
+Danh tính đăng nhập bên ngoài đã xác minh. Thiết kế chung cho nhiều provider, hiện chỉ nhận GitHub. Mỗi user có tối đa một danh tính cho mỗi provider và mỗi tài khoản provider thuộc tối đa một user. Không bao giờ lưu access token của GitHub.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
+| `user_id` | `UUID` | FK, NOT NULL | Tham chiếu `users(id)` ON DELETE CASCADE |
+| `provider` | `VARCHAR(16)` | NOT NULL | `GITHUB` (`ck_user_identities_provider`) |
+| `provider_user_id` | `VARCHAR(64)` | NOT NULL | Id số của tài khoản GitHub (dạng chuỗi); không dùng login vì login có thể đổi |
+| `provider_login` | `VARCHAR(64)` | NULL | Login GitHub gần nhất, hiển thị trong cài đặt tài khoản |
+| `linked_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm liên kết hoặc tạo |
+| `last_sign_in_at` | `TIMESTAMPTZ` | NULL | Lần khứ hồi GitHub gần nhất (đăng nhập, liên kết hoặc xác thực lại) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
+
+- **Ràng buộc:** `uq_user_identities_provider_user UNIQUE (provider, provider_user_id)`; `uq_user_identities_user_provider UNIQUE (user_id, provider)`.
+- Git & CI chỉ đọc qua `AuthApi.findUserIdByGitHubId` (gán người thực hiện cho sự kiện PR).
+
+---
+
+#### Bảng `user_identity_emails` *(V21 tạm, T-049)*
+Các email đã xác minh mà GitHub trả về ở lần khứ hồi gần nhất (chữ thường), thay toàn bộ mỗi lần. Chỉ dùng để chấp nhận lời mời workspace gửi tới một trong các email này.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `identity_id` | `UUID` | PK, FK, NOT NULL | Tham chiếu `user_identities(id)` ON DELETE CASCADE |
+| `email` | `VARCHAR(255)` | PK, NOT NULL | Email đã xác minh |
+
+- **Ràng buộc / chỉ mục:** `pk_user_identity_emails PRIMARY KEY (identity_id, email)`. Mọi truy vấn đều đi từ identity của user nên không có chỉ mục riêng trên `email`.
+
+---
+
+#### Bảng `oauth_flows` *(V21 tạm, T-049)*
+Các yêu cầu ủy quyền GitHub đang diễn ra. Dùng một lần và sống 10 phút. Chỉ lưu digest SHA-256 của `state` và của nonce trong cookie ràng buộc trình duyệt.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
+| `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 của `state` ngẫu nhiên (`uq_oauth_flows_state_hash`) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 của nonce trong cookie HttpOnly; callback phải gửi đúng cookie này (chống login CSRF) |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
+| `user_id` | `UUID` | FK, NULL | NULL đúng khi `LOGIN` (`ck_oauth_flows_user`); tham chiếu `users(id)` ON DELETE CASCADE |
+| `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub cần khi đổi code; bị ghi đè khi flow được dùng |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo + 10 phút |
+| `consumed_at` | `TIMESTAMPTZ` | NULL | Callback gán nguyên tử; flow đã dùng không bao giờ được chấp nhận lại |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
+
+- **Chỉ mục:** `idx_oauth_flows_expires_at` trên `(expires_at)`; partial `idx_oauth_flows_user_id` trên `(user_id) WHERE user_id IS NOT NULL` cho cascade từ `users`.
+- **Lưu trữ:** job dọn dẹp auth hằng đêm xoá các flow đã hết hạn hoặc đã dùng.
+
+---
+
 #### Bảng `account_deletion_audit` *(V12 tạm, T-009)*
 Ghi nhận một tài khoản đã bị xoá (quyền được xoá dữ liệu theo GDPR) mà không giữ danh tính: không email, không họ tên, không IP đầy đủ.
 
@@ -289,7 +340,7 @@ Ghi nhận một tài khoản đã bị xoá (quyền được xoá dữ liệu 
 | `workspaces_deleted` | `INT` | NOT NULL, DEFAULT `0` | Số workspace chỉ có mình user bị xoá cùng (`ck_account_deletion_audit_workspaces` >= 0) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
 
-- **Luồng xoá:** `DELETE /api/v1/auth/me` kiểm tra lại mật khẩu, từ chối (409) khi user còn sở hữu workspace có thành viên khác, xoá các workspace chỉ có mình user, các lời mời gửi tới email của user và dòng `users` (membership, verification token, personal access token bị xoá theo cascade; `invited_by` / `accepted_by` của lời mời thành NULL), rồi publish `workspace.deleted` / `user.account_deleted` ngay trong transaction; Board ghi job dọn dữ liệu bền vững từ các event này (`board_account_cleanup_jobs`, ARCHITECTURE_VI.md mục 4).
+- **Luồng xoá:** `DELETE /api/v1/auth/me` kiểm tra lại mật khẩu (hoặc dùng quyền xác thực lại bằng GitHub với tài khoản không có mật khẩu, *T-049*), từ chối (409) khi user còn sở hữu workspace có thành viên khác, xoá các workspace chỉ có mình user, các lời mời gửi tới email của user và dòng `users` (membership, verification token, personal access token, danh tính GitHub và OAuth flow bị xoá theo cascade; `invited_by` / `accepted_by` của lời mời thành NULL), rồi publish `workspace.deleted` / `user.account_deleted` ngay trong transaction; Board ghi job dọn dữ liệu bền vững từ các event này (`board_account_cleanup_jobs`, ARCHITECTURE_VI.md mục 4).
 
 ---
 
@@ -576,6 +627,39 @@ Các câu hỏi và câu trả lời trong phiên hội thoại AI.
 
 ---
 
+#### Bảng `ai_task_completions` *(T-037)*
+Tốc độ hoàn thành của từng workspace: một dòng cho mỗi task đang ở cột DONE, theo các sự kiện `task.status_changed` đã commit. Chuyển vào DONE thì chèn dòng hoặc đẩy `completed_at` về sau (không bao giờ lùi lại); chuyển ra khỏi DONE thì xoá dòng. Cả hai đều kiểm tra lại trạng thái hiện tại trên Board trước, nên các handler chạy xong lệch thứ tự không để lại dòng sai.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK, NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm task vào DONE (thời gian của sự kiện) |
+
+- **Chỉ mục:** `idx_ai_task_completions_workspace_completed` trên `(workspace_id, completed_at)` (đếm tốc độ trong 14 ngày gần nhất).
+- **Lưu giữ:** dòng cũ hơn 30 ngày bị purge hằng ngày. Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+
+---
+
+#### Bảng `ai_deadline_risk_flags` *(T-037)*
+Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho một task, hạn chót và người được giao. Lượt quét chạy `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` và chỉ publish khi có dòng được chèn hoặc nâng mức, nên các lượt quét đồng thời publish tối đa một lần và mức độ không bao giờ hạ xuống.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Hạn chót lúc gắn cờ; hạn chót mới được đánh giá lại từ đầu |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Tham chiếu mềm** tới `users.id` (Auth): người được giao lúc gắn cờ; task được giao lại sẽ báo cho người mới |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` hoặc `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 hoặc 3; phải khớp `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm publish mức độ hiện tại |
+
+- **Chỉ mục:** `idx_ai_deadline_risk_flags_workspace` trên `(workspace_id)` (dọn dữ liệu khi xoá workspace).
+- Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+- **Lưu giữ:** purge hằng ngày xoá cờ có `due_date` cũ hơn cửa sổ quá hạn của lượt quét (3 ngày) cộng một ngày dự phòng; lượt quét không đọc lại các task đó, còn khoảng dự phòng giữ lại cờ mà một lượt quét đang chạy có thể vẫn đánh giá. Việc này cũng dọn các dòng còn sót do đổi hạn chót, giao lại task (kể cả id của tài khoản đã xoá sau đó) hoặc do lượt quét chạy đua với thao tác xoá.
+
+---
+
 ### 3.5. Module 5: Notification (`notification`)
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.
@@ -660,7 +744,7 @@ Nguyên tắc tối thượng: **Tuyệt đối không JOIN trực tiếp giữa
 
 V3–V5 đã được triển khai cho board audit, task audit và task version. Git/CI dùng V6; AI/Notification phải chọn version còn trống tiếp theo khi triển khai.
 
-Để đảm bảo việc triển khai không làm gián đoạn hệ thống và tuân thủ lộ trình 5 giai đoạn tại [docs/IMPLEMENTATION_PLAN_VI.md](file:///docs/IMPLEMENTATION_PLAN_VI.md):
+Để đảm bảo việc triển khai không làm gián đoạn hệ thống và tuân thủ lộ trình 5 giai đoạn tại [docs/IMPLEMENTATION_PLAN_VI.md](IMPLEMENTATION_PLAN_VI.md):
 
 ```
 ┌─────────────────────────────────────────────────────────────┐

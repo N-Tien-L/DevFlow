@@ -2,6 +2,7 @@ package io.devflow.auth.internal.verification;
 
 import io.devflow.auth.internal.entity.UserStatus;
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
+import io.devflow.auth.internal.repository.OAuthFlowRepository;
 import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Nightly purge of stale verification tokens, abandoned (never verified) sign-ups, expired or revoked
- * workspace invitations and expired or revoked personal access tokens. All deletes are idempotent, so running on several instances at once is harmless.
+ * workspace invitations, expired or revoked personal access tokens and expired or consumed OAuth flows. All deletes are idempotent, so running on several instances at once is harmless.
  */
 @Component
 public class VerificationCleanupJob {
@@ -32,6 +33,7 @@ public class VerificationCleanupJob {
     private final VerificationProperties properties;
     private final WorkspaceProperties workspaceProperties;
     private final PersonalAccessTokenProperties accessTokenProperties;
+    private final OAuthFlowRepository oauthFlowRepository;
     private final AuthMetrics metrics;
     private final Clock clock;
 
@@ -43,6 +45,7 @@ public class VerificationCleanupJob {
             VerificationProperties properties,
             WorkspaceProperties workspaceProperties,
             PersonalAccessTokenProperties accessTokenProperties,
+            OAuthFlowRepository oauthFlowRepository,
             AuthMetrics metrics,
             Clock clock) {
         this.tokenRepository = tokenRepository;
@@ -52,6 +55,7 @@ public class VerificationCleanupJob {
         this.properties = properties;
         this.workspaceProperties = workspaceProperties;
         this.accessTokenProperties = accessTokenProperties;
+        this.oauthFlowRepository = oauthFlowRepository;
         this.metrics = metrics;
         this.clock = clock;
     }
@@ -66,14 +70,18 @@ public class VerificationCleanupJob {
         int invitations = invitationRepository.deleteStaleInvitations(
                 now.minus(workspaceProperties.getInvitationRetention()));
         int accessTokens = accessTokenRepository.deleteStaleTokens(now.minus(accessTokenProperties.getRetention()));
+        // OAuth flows live 10 minutes and are useless once expired or consumed: nothing to keep them for.
+        int oauthFlows = oauthFlowRepository.deleteStaleFlows(now);
 
         metrics.purged("verification_token", tokens);
         metrics.purged("unverified_user", users);
         metrics.purged("workspace_invitation", invitations);
         metrics.purged("personal_access_token", accessTokens);
-        if (tokens > 0 || users > 0 || invitations > 0 || accessTokens > 0) {
-            log.info("Auth cleanup removed {} stale tokens, {} unverified accounts, {} stale invitations and "
-                    + "{} stale access tokens", tokens, users, invitations, accessTokens);
+        metrics.purged("oauth_flow", oauthFlows);
+        if (tokens > 0 || users > 0 || invitations > 0 || accessTokens > 0 || oauthFlows > 0) {
+            log.info("Auth cleanup removed {} stale tokens, {} unverified accounts, {} stale invitations, "
+                    + "{} stale access tokens and {} stale OAuth flows", tokens, users, invitations, accessTokens,
+                    oauthFlows);
         }
     }
 }

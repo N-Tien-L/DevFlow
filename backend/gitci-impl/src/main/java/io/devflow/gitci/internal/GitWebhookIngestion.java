@@ -29,7 +29,8 @@ import org.springframework.stereotype.Component;
 final class GitWebhookIngestion {
     record Commit(String sha, String message, Instant timestamp, String author, GitReferenceSourcePolicy.References references) { }
     record PullRequest(int number, String title, String head, String base, String status, Instant updatedAt,
-                       String fingerprint, String action, Instant occurredAt, GitReferenceSourcePolicy.References references) { }
+                       String fingerprint, String action, Instant occurredAt, GitReferenceSourcePolicy.References references,
+                       Long senderGithubId) { }
     record Plan(List<Commit> commits, PullRequest pr, String ignoredReason) {
         Plan { commits = List.copyOf(commits); }
     }
@@ -121,7 +122,8 @@ final class GitWebhookIngestion {
                 : status.equals("MERGED") ? optionalTimestamp(pr, "merged_at", updated) : updated;
         String fingerprint = fingerprint(title, head, base, status);
         return new Plan(List.of(), new PullRequest(number.intValue(), title, head, base, status, updated,
-                fingerprint, action, occurredAt, policy.select(title, head, GitReferenceSourcePolicy.Source.TITLE)), null);
+                fingerprint, action, occurredAt, policy.select(title, head, GitReferenceSourcePolicy.Source.TITLE),
+                senderGithubId(root)), null);
     }
 
     void persist(UUID repository, UUID workspace, String repositoryUrl, Plan plan) {
@@ -185,7 +187,7 @@ final class GitWebhookIngestion {
                 for (UUID task : tasks) {
                     commitLinks.add(new CommitLink(id, task, commit.references().source().name(),
                             new GitDomainEventOutbox.Pending(repository, task, EventTypes.GIT_COMMIT_LINKED,
-                                    commit.sha(), repoName, null, commit.author(), commit.timestamp())));
+                                    commit.sha(), repoName, null, commit.author(), commit.timestamp(), null)));
                 }
             }
             if (!commitLinks.isEmpty()) {
@@ -216,7 +218,7 @@ final class GitWebhookIngestion {
                         : pr.action().equals("closed") && pr.status().equals("MERGED") && !"MERGED".equals(previousStatus)
                         ? EventTypes.GIT_PR_MERGED : null;
                 if (type != null) for (UUID task : tasks) pending.add(new GitDomainEventOutbox.Pending(repository, task, type,
-                        Integer.toString(pr.number()), repoName, url, null, pr.occurredAt()));
+                        Integer.toString(pr.number()), repoName, url, null, pr.occurredAt(), pr.senderGithubId()));
             }
             outbox.enqueue(pending);
         } finally { metrics.timer("devflow.gitci.persist.duration").record(System.nanoTime() - start, java.util.concurrent.TimeUnit.NANOSECONDS); }
@@ -238,6 +240,13 @@ final class GitWebhookIngestion {
     }
     private static List<UUID> eligible(GitReferenceSourcePolicy.References references, Map<String, Resolution> resolved) {
         return references.keys().stream().map(resolved::get).filter(r -> r.outcome() == Outcome.ELIGIBLE).map(Resolution::taskId).toList();
+    }
+    /** Numeric GitHub id of a human webhook sender; bots, a missing sender or a malformed id yield null and never reject the delivery. */
+    private static Long senderGithubId(JsonNode root) {
+        JsonNode sender = root.path("sender");
+        if (!sender.isObject() || !sender.path("type").isTextual() || !"User".equals(sender.path("type").textValue())) return null;
+        JsonNode id = sender.path("id");
+        return id.isIntegralNumber() && id.canConvertToLong() && id.longValue() > 0 ? id.longValue() : null;
     }
     private static String author(JsonNode value) {
         if (!value.isTextual()) return null;

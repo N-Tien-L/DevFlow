@@ -1,3 +1,8 @@
+plugins {
+    // Lets Gradle download the JDK 21 toolchain on machines that do not have it installed.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 rootProject.name = "devflow-backend"
 
 // Module layout — enforces ARCHITECTURE.md Section 10 module boundaries at build time.

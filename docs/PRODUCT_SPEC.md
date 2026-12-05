@@ -1,11 +1,11 @@
 # DevFlow — Product & Feature Specification
 
-> 🌐 **Language:** **English** (Authoritative Agent Product Specification) | [Bản Tiếng Việt (Dành cho Developer)](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/PRODUCT_SPEC_VI.md)
+> 🌐 **Language:** **English** (Authoritative Agent Product Specification) | [Bản Tiếng Việt (Dành cho Developer)](PRODUCT_SPEC_VI.md)
 >
 > **Purpose of this document**
 > This is the source-of-truth product spec for DevFlow. It exists so that both human contributors and AI coding agents (Cursor, Claude Code, etc.) share the same understanding of *what* the product is and *why* each feature exists, before any architecture or tech-stack decisions are made.
 >
-> **Status:** Idea & feature scope is locked. Architecture and tech stack are decided in [docs/ARCHITECTURE.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE.md) (or [docs/ARCHITECTURE_VI.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE_VI.md)).
+> **Status:** Idea & feature scope is locked. Architecture and tech stack are decided in [docs/ARCHITECTURE.md](ARCHITECTURE.md) (or [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md)).
 
 ---
 
@@ -50,7 +50,7 @@ Features are described at the product/value level (not implementation detail), g
 
 ### 5.1 Core PM Features (baseline, present in most PM tools)
 
-- **Accounts & workspaces** — Production-grade registration flow (client-side validation, CAPTCHA/bot detection, server-side sanitization, duplicate & disposable email check, DNS MX verification, email verification with OTP/token, account activation workflow), secure login with JWT access/refresh tokens, profile management (GET /me), create a project/workspace, invite members with role-based access.
+- **Accounts & workspaces** — Production-grade registration flow (client-side validation, CAPTCHA/bot detection, server-side sanitization, duplicate & disposable email check, DNS MX verification, email verification with OTP/token, account activation workflow), "Continue with GitHub" sign-in and sign-up for developers (verified GitHub email, no OTP; existing accounts are linked only from settings, email + password stays for everyone else), secure login with JWT access/refresh tokens, profile management (GET /me), create a project/workspace, invite members with role-based access.
 - **Trello-style board** — create status columns (to-do, in progress, done...), create/edit/delete cards, drag-and-drop between columns.
 - **Task details** — assignee, due date, labels/priority, description, comments.
 - **Activity history** — who changed what, and when.
@@ -82,6 +82,13 @@ This is where DevFlow differentiates itself, built around three pillars: (1) rea
 - **"What am I working on" queries** — a developer can ask, from inside the editor, "what's my current task, when's it due, anything I should know."
 - **In-editor CI/CD failure lookup** — right after a push fails CI, ask the coding agent "is this failure related to what I just changed" without opening a separate dashboard.
 - **Thin adapter, not a new system** — this exposes the same underlying AI Service capabilities used by the chat assistant; it is not a separate AI system.
+- **Extension (not yet designed): agent-driven CI auto-fix** — when CI fails, DevFlow hands the failure to an AI coding agent, which proposes a fix as a pull request without waiting for anyone to ask. Today the MCP server is pull-only: an agent sees a failure only when a developer asks. Any future design must keep these constraints:
+  - The agent only opens a pull request for human review and never pushes directly.
+  - Triggers are deduplicated and capped, so a fix that fails CI cannot start an endless, costly loop.
+  - CI logs are untrusted input: they can carry prompt injection or secrets.
+  - The agent needs a scoped token, not a full personal access token.
+
+  This item is deferred because it needs its own security design, not because it needs more data.
 
 #### d) Team-Size-Aware Behavior
 - **Solo dev:** focus on avoiding fragmentation — e.g. flag when too many tasks are open at once.
@@ -117,6 +124,7 @@ Legend: **MVP** = required for first shippable version · **Should-have** = add 
 | MCP server for AI coding agents | Query project info from inside the editor | Should-have |
 | Repeated-failure clustering | Reduces noise, surfaces real issues | Should-have |
 | AI-assisted project setup | Faster project kickoff | Later |
+| Agent-driven CI auto-fix (extension, Section 5.2c) | CI failures get a proposed fix PR without anyone asking | Later |
 | Effort estimation from history/code complexity | Better estimates over time | Later |
 | Cross-team dependency detection | Useful once multiple teams/modules exist | Later |
 | Automatic daily activity digest | Reduces standup overhead | Later |

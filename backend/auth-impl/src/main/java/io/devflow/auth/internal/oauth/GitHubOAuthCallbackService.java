@@ -1,0 +1,142 @@
+package io.devflow.auth.internal.oauth;
+
+import io.devflow.auth.internal.entity.OAuthIntent;
+import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.verification.VerificationProperties;
+import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriComponentsBuilder;
+
+/**
+ * Handles {@code GET /api/v1/auth/oauth/github/callback} (T-049) and decides where the browser goes next.
+ *
+ * <p>Order: validate the state format, consume the flow (single use, binding cookie), honour a GitHub error, validate
+ * the code, call GitHub (outside any transaction), then apply the intent in its own transaction. Every outcome is a
+ * redirect to a fixed SPA path on {@code FRONTEND_BASE_URL}; JWTs never appear in a URL. Logs carry the user id,
+ * intent and outcome only.
+ */
+@Service
+public class GitHubOAuthCallbackService {
+
+    private static final Logger log = LoggerFactory.getLogger(GitHubOAuthCallbackService.class);
+    private static final Pattern CODE = Pattern.compile("^[A-Za-z0-9_-]{1,256}$");
+
+    private final OAuthFlowService flowService;
+    private final GitHubOAuthClient client;
+    private final GitHubSignInService signInService;
+    private final VerificationProperties verificationProperties;
+    private final AuthMetrics metrics;
+    private final VerificationTokenGenerator generator;
+
+    /**
+     * Where to send the browser, and for a successful LOGIN the raw handoff-binding nonce the controller puts in an
+     * HttpOnly cookie (null otherwise).
+     */
+    public record CallbackResult(String location, String handoffBinding) {
+        @Override
+        public String toString() {
+            return "CallbackResult[location=***, handoffBinding=***]";
+        }
+    }
+
+    public GitHubOAuthCallbackService(OAuthFlowService flowService, GitHubOAuthClient client,
+                                      GitHubSignInService signInService,
+                                      VerificationProperties verificationProperties, AuthMetrics metrics,
+                                      VerificationTokenGenerator generator) {
+        this.flowService = flowService;
+        this.client = client;
+        this.signInService = signInService;
+        this.verificationProperties = verificationProperties;
+        this.metrics = metrics;
+        this.generator = generator;
+    }
+
+    /**
+     * @return the absolute SPA URL to redirect the browser to, plus the handoff binding for a successful LOGIN
+     */
+    public CallbackResult handle(String code, String state, String error, String bindingNonce) {
+        OAuthIntent intent = flowService.peekIntent(state);
+        OAuthFlowService.ConsumedFlow flow;
+        try {
+            flow = flowService.consume(state, bindingNonce);
+        } catch (OAuthFailure failure) {
+            return new CallbackResult(fail(intent, failure, null), null);
+        }
+        intent = flow.intent();
+
+        try {
+            if (error != null) {
+                throw "access_denied".equals(error)
+                        ? new OAuthFailure(OAuthFailure.CANCELLED, "cancelled")
+                        : OAuthFailure.stateInvalid();
+            }
+            if (code == null || !CODE.matcher(code).matches()) {
+                throw OAuthFailure.stateInvalid();
+            }
+            GitHubProfile profile = client.authenticate(code, flow.codeVerifier(), flowService.redirectUri());
+            return switch (intent) {
+                case LOGIN -> login(profile);
+                case LINK -> new CallbackResult(link(flow, profile), null);
+                case REAUTH -> new CallbackResult(reauth(flow, profile), null);
+            };
+        } catch (OAuthFailure failure) {
+            return new CallbackResult(fail(intent, failure, flow.userId()), null);
+        }
+    }
+
+    private CallbackResult login(GitHubProfile profile) {
+        String binding = generator.generateRawToken();
+        GitHubSignInService.SignInResult result;
+        try {
+            result = signInService.signIn(profile, binding);
+        } catch (DataIntegrityViolationException race) {
+            // A concurrent first sign-in with the same GitHub account or email won the unique constraint: resolve
+            // again, which now finds the identity (or refuses the email). A second race gives up.
+            try {
+                result = signInService.signIn(profile, binding);
+            } catch (DataIntegrityViolationException again) {
+                throw OAuthFailure.stateInvalid();
+            }
+        }
+        record(OAuthIntent.LOGIN, result.outcome(), result.userId());
+        return new CallbackResult(
+                spa("/oauth/github/callback").fragment("code=" + result.handoffCode()).build().toUriString(), binding);
+    }
+
+    private String link(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
+        try {
+            signInService.link(flow.userId(), profile);
+        } catch (DataIntegrityViolationException race) {
+            throw new OAuthFailure(OAuthFailure.IDENTITY_IN_USE, "identity_in_use");
+        }
+        record(OAuthIntent.LINK, "linked", flow.userId());
+        return spa("/account").queryParam("linked", "github").build().toUriString();
+    }
+
+    private String reauth(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
+        String grant = signInService.reauthenticate(flow.userId(), profile);
+        record(OAuthIntent.REAUTH, "reauthenticated", flow.userId());
+        return spa("/account").fragment("reauth=" + grant).build().toUriString();
+    }
+
+    private String fail(OAuthIntent intent, OAuthFailure failure, Object userId) {
+        record(intent, failure.getOutcome(), userId);
+        String page = intent == OAuthIntent.LOGIN ? "/login" : "/account";
+        return spa(page).queryParam("error", failure.getCode()).build().toUriString();
+    }
+
+    private void record(OAuthIntent intent, String outcome, Object userId) {
+        String intentTag = intent.name().toLowerCase(Locale.ROOT);
+        metrics.oauth(intentTag, outcome);
+        log.info("GitHub OAuth {} finished: outcome={}, user={}", intentTag, outcome, userId == null ? "-" : userId);
+    }
+
+    private UriComponentsBuilder spa(String path) {
+        return UriComponentsBuilder.fromUriString(verificationProperties.getFrontendBaseUrl()).path(path);
+    }
+}

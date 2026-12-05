@@ -12,6 +12,7 @@ import {
   PlusIcon,
   RefreshIcon,
   SearchIcon,
+  UserIcon,
 } from '../components/common/Icons';
 import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceSummary } from '../types/board';
@@ -84,14 +85,23 @@ export default function WorkspaceSelectionPage() {
       footer={(
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link className={linkClass} to="/workspaces/new">Tạo workspace mới cho nhóm</Link>
-          <button
-            type="button"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-            onClick={signOut}
-          >
-            <LogOutIcon className="size-4" />
-            <span>Đăng xuất</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1">
+            <Link
+              to="/account"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <UserIcon className="size-4" />
+              <span>Tài khoản</span>
+            </Link>
+            <button
+              type="button"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              onClick={signOut}
+            >
+              <LogOutIcon className="size-4" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
         </div>
       )}
     >

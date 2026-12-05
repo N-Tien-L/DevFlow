@@ -41,7 +41,10 @@ public final class EventTypes {
     /** Published by Auth after commit. Consumed by Board. Carries no PII. */
     public static final String USER_ACCOUNT_DELETED = "user.account_deleted";
 
-    /** Published by Auth after commit. Consumed by Board. */
+    /**
+     * Published by Auth inside the deletion transaction. Consumed by Board (durable cleanup job), and by Git &amp; CI
+     * and AI, which delete their rows for the workspace synchronously inside that transaction.
+     */
     public static final String WORKSPACE_DELETED = "workspace.deleted";
 
     private EventTypes() {

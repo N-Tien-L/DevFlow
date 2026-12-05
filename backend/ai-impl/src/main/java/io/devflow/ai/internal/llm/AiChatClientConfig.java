@@ -10,6 +10,7 @@ import io.github.resilience4j.retry.RetryConfig;
 import io.github.resilience4j.retry.RetryRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import java.net.http.HttpClient;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -26,10 +27,11 @@ import org.springframework.retry.support.RetryTemplate;
 import org.springframework.web.client.RestClient;
 
 /**
- * Wires the single shared {@link ChatClient} (T-030). Exactly one {@link ChatModel} bean exists: OpenAI
- * when a model and {@code OPENAI_API_KEY} are configured, otherwise {@link DeterministicChatModel}.
+ * Wires the single shared {@link ChatClient} (T-030). Exactly one {@link ChatModel} bean exists: the
+ * provider selected by {@code AI_PROVIDER} (OpenAI, or Gemini through its OpenAI-compatible endpoint) when
+ * its API key is configured, otherwise {@link DeterministicChatModel}.
  *
- * <p>The OpenAI model is built here instead of by Spring AI's auto-config (disabled with
+ * <p>The provider model is built here instead of by Spring AI's auto-config (disabled with
  * {@code spring.ai.model.chat=none}) so that: HTTP calls get explicit connect/read timeouts; Spring AI's
  * built-in retry (10 attempts, logs response bodies) is replaced by one Resilience4j retry + circuit
  * breaker in {@link AiChatGateway}; and error messages never carry provider response bodies.
@@ -45,9 +47,15 @@ public class AiChatClientConfig {
     @Bean
     AiProviderInfo aiProviderInfo(AiProperties properties) {
         AiProviderInfo info = AiProviderInfo.resolve(properties);
+        if (info.isDeterministic() && properties.isRequireProvider()) {
+            // Never include the key: only which setting is wrong.
+            throw new IllegalStateException("AI_REQUIRE_PROVIDER=true but the chat provider is unusable (AI_PROVIDER="
+                    + properties.getProvider().name().toLowerCase(Locale.ROOT) + ", reason="
+                    + info.fallbackReason() + "). Set AI_PROVIDER to gemini or openai and its API key.");
+        }
         if (info.isDeterministic()) {
-            log.warn("AI chat provider: deterministic fallback (reason={}). Set AI_MODEL_CHAT and OPENAI_API_KEY "
-                    + "to enable the LLM.", info.fallbackReason());
+            log.warn("AI chat provider: deterministic fallback (reason={}). Set AI_PROVIDER=gemini|openai and that "
+                    + "provider's API key to enable the LLM.", info.fallbackReason());
         } else {
             log.info("AI chat provider: {} model={}", info.provider(), info.model());
         }
@@ -62,12 +70,13 @@ public class AiChatClientConfig {
         if (info.isDeterministic()) {
             return new DeterministicChatModel(deterministicResponders.orderedStream().toList());
         }
-        AiProperties.OpenAi openai = properties.getOpenai();
+        AiProperties.ProviderEndpoint endpoint = properties.endpoint(properties.getProvider());
         OpenAiApi api = OpenAiApi.builder()
-                .baseUrl(openai.getBaseUrl())
-                .apiKey(openai.getApiKey())
+                .baseUrl(trimTrailingSlash(endpoint.getBaseUrl()))
+                .completionsPath(leadingSlash(endpoint.getCompletionsPath()))
+                .apiKey(endpoint.getApiKey())
                 .restClientBuilder(restClientBuilder.getIfAvailable(RestClient::builder)
-                        .requestFactory(requestFactory(openai)))
+                        .requestFactory(requestFactory(endpoint)))
                 .responseErrorHandler(new ProviderResponseErrorHandler())
                 .build();
         OpenAiChatOptions options = OpenAiChatOptions.builder()
@@ -114,10 +123,24 @@ public class AiChatClientConfig {
         return new AiResilience(retry, circuitBreaker);
     }
 
-    private static JdkClientHttpRequestFactory requestFactory(AiProperties.OpenAi openai) {
+    private static JdkClientHttpRequestFactory requestFactory(AiProperties.ProviderEndpoint endpoint) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(openai.getConnectTimeout()).build());
-        factory.setReadTimeout(openai.getReadTimeout());
+                HttpClient.newBuilder().connectTimeout(endpoint.getConnectTimeout()).build());
+        factory.setReadTimeout(endpoint.getReadTimeout());
         return factory;
+    }
+
+    /** Base URL and path are joined as-is, so normalise the slash between them. */
+    static String trimTrailingSlash(String baseUrl) {
+        String trimmed = baseUrl.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    static String leadingSlash(String path) {
+        String trimmed = path.trim();
+        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
     }
 }

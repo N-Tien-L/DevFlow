@@ -1,5 +1,6 @@
 package io.devflow.auth.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,4 +18,16 @@ public interface AuthApi {
 
     /** Checks workspace membership — the building block of permission checks. */
     boolean isWorkspaceMember(UUID userId, UUID workspaceId);
+
+    /**
+     * Lists the workspaces the user is a member of (read-only, bounded by the user's membership count). Deleted
+     * workspaces are not included. Used by the AI module to scope "my tasks" to the caller's own workspaces.
+     */
+    List<WorkspaceSummary> findWorkspacesForUser(UUID userId);
+
+    /**
+     * Resolves a numeric GitHub user id to the DevFlow user who linked and verified that GitHub account (T-049).
+     * Empty when no user has linked it. Read-only; used by Git &amp; CI to attribute PR events.
+     */
+    Optional<UUID> findUserIdByGitHubId(long githubUserId);
 }
