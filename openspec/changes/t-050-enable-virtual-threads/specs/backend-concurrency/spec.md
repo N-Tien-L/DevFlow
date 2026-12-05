@@ -43,9 +43,39 @@ When verifying a valid access token or personal access token requires the databa
 - **WHEN** an MCP or API client presents a PAT while the pool is exhausted
 - **THEN** the response is 503 `AUTHENTICATION_UNAVAILABLE` with `Retry-After`
 
+#### Scenario: Token refresh during exhaustion
+- **WHEN** the SPA posts a valid refresh token to `/api/v1/auth/refresh` while the pool is exhausted
+- **THEN** the response is 503 `DATABASE_BUSY` with `Retry-After`, never 401 or 500, and the SPA keeps its session
+
 #### Scenario: Invalid token is still rejected
 - **WHEN** a request presents an expired or badly signed JWT while the database is healthy or exhausted
 - **THEN** the response to a protected endpoint is 401
+
+#### Scenario: Password reset while a revocation lookup is in flight
+- **WHEN** a request's revocation lookup has read a user's old token version, and a password reset on the same instance evicts that user's cached version before the lookup stores its result
+- **THEN** the old version is not cached, and the next request with a token carrying the old version gets 401
+
+### Requirement: No pooled connection is held across an outbound call on a request path
+A request SHALL NOT hold a pooled database connection while it waits on an outbound network call, such as bot-challenge verification, a DNS lookup, an OAuth exchange or an AI provider call. The outbound call SHALL complete before the request's transaction opens, or run in no transaction.
+
+#### Scenario: Slow bot-challenge verification on forgot-password
+- **WHEN** a forgot-password request waits on Turnstile verification
+- **THEN** no transaction is active during the verification, and the reset token is issued in a transaction that opens afterwards
+
+### Requirement: Clients back off under overload
+When an automatic retry follows a 503 or 429, the web client SHALL wait at least the server's `Retry-After`. Consecutive failures SHALL grow the wait exponentially up to a cap, and every wait SHALL add random jitter so that clients that failed together do not retry together. Only idempotent reads SHALL be retried automatically; a failed mutation is reported to the user instead.
+
+#### Scenario: Many open board tabs hit DATABASE_BUSY
+- **WHEN** several open board tabs get 503 `DATABASE_BUSY` with `Retry-After: 2` on the same sync request
+- **THEN** each tab waits at least 2 seconds, the tabs retry at different moments, and each further failure waits longer, up to the cap
+
+#### Scenario: Retry-After longer than the back-off
+- **WHEN** the server answers 503 with a `Retry-After` longer than the current back-off step
+- **THEN** the client waits at least the full `Retry-After`
+
+#### Scenario: Mutation during overload
+- **WHEN** a task move or other mutation gets 503
+- **THEN** the client does not resend it automatically and reports the failure to the user
 
 ### Requirement: Deliberately bounded work stays bounded
 Work that DevFlow bounds on purpose SHALL keep its limits however requests are served. This covers concurrent AI chat streams, CI-failure summarisation, CI log fetching, deadline-risk scans, transactional email and outbound GitHub DNS lookups. When a bound is reached, the backend SHALL refuse or drop the work exactly as it does today, never queueing it without limit.
@@ -73,12 +103,24 @@ Scheduled background jobs SHALL be triggered by one dedicated scheduler that is 
 - **WHEN** a fixed-delay job is still running when its next interval would begin
 - **THEN** the next run starts only after the current run finishes
 
+#### Scenario: Container stop while a job runs
+- **WHEN** the backend container is stopped while a scheduled run is in progress
+- **THEN** the run gets the configured await period to finish before the process is killed
+
+#### Scenario: Container stop with open MCP streams
+- **WHEN** the backend is stopped while MCP clients hold open SSE streams
+- **THEN** the streams are completed before the HTTP drain starts, so the stop is not held for the drain timeout
+
 ### Requirement: Realtime frames are processed apart from heartbeats
-STOMP frames received from and sent to clients SHALL be processed on their own bounded pools, separate from the heartbeat scheduler and from scheduled jobs. A burst of frames SHALL NOT delay heartbeats. Frame order per session is not guaranteed; clients reassemble ordered streams by sequence number, as they do today.
+STOMP frames received from and sent to clients SHALL be processed on their own bounded pools, separate from the heartbeat scheduler and from scheduled jobs. A burst of frames SHALL NOT delay heartbeats. Frame order per session is not guaranteed; clients reassemble ordered streams by sequence number, as they do today. Subscriptions are identified by session and subscription id, so reordered frames for different subscriptions cannot remove one another.
 
 #### Scenario: Burst of inbound frames
 - **WHEN** a client sends a burst of frames while other sessions are idle
 - **THEN** heartbeats to the idle sessions continue on schedule, and no session is closed for missing heartbeats
+
+#### Scenario: Quick resubscribe
+- **WHEN** a client unsubscribes from a board topic and immediately subscribes again with a new subscription id
+- **THEN** the new subscription receives the board's frames, whichever of the two frames the server handles first
 
 #### Scenario: Slow subscriber
 - **WHEN** a subscriber cannot accept frames within the configured send time limit
@@ -96,7 +138,7 @@ Each request SHALL see only its own authenticated identity and correlation id, h
 - **THEN** every response to A describes A and every response to B describes B
 
 ### Requirement: Concurrency health is observable
-The backend SHALL expose, through `/actuator/prometheus`, the live thread count, the database pool's active, idle and pending connections, the HTTP request latency, and a count of database-busy rejections. Actuator endpoints other than health, info and prometheus SHALL stay unexposed.
+The backend SHALL expose, through `/actuator/prometheus`, the live thread count, the database pool's active, idle and pending connections, the HTTP request latency, and a count of database-busy rejections. Actuator endpoints SHALL be served only on an internal management port that is not published or proxied; the public API port SHALL serve none of them. On the management port, endpoints other than health, info and prometheus SHALL stay unexposed.
 
 #### Scenario: Operator inspects saturation
 - **WHEN** Prometheus scrapes `/actuator/prometheus` during load
@@ -105,3 +147,7 @@ The backend SHALL expose, through `/actuator/prometheus`, the live thread count,
 #### Scenario: Non-exposed actuator endpoint
 - **WHEN** a client requests `/actuator/threaddump` or `/actuator/env`
 - **THEN** the backend responds 404 and reveals no thread or configuration data
+
+#### Scenario: Actuator through the public port
+- **WHEN** a client requests `/actuator/health` or `/actuator/prometheus` on the public API port or through the web frontend
+- **THEN** no metrics or health details are returned, while Prometheus and the container healthcheck still read them on the management port

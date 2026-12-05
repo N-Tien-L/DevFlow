@@ -1,5 +1,6 @@
 package io.devflow.auth.internal.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
@@ -38,7 +39,7 @@ class JwtAuthenticationFilterTest {
 
         tokenProvider = new JwtTokenProvider(jwtProperties);
         sessionRevocationService = mock(SessionRevocationService.class);
-        filter = new JwtAuthenticationFilter(tokenProvider, sessionRevocationService);
+        filter = new JwtAuthenticationFilter(tokenProvider, sessionRevocationService, new ObjectMapper());
         filterChain = mock(FilterChain.class);
 
         SecurityContextHolder.clearContext();
@@ -68,6 +69,25 @@ class JwtAuthenticationFilterTest {
 
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verifyNoInteractions(sessionRevocationService);
+    }
+
+    @Test
+    @DisplayName("A failed revocation lookup answers 503 without authenticating or continuing the chain")
+    void revocationLookupFailureAnswers503() throws ServletException, IOException {
+        String token = tokenProvider.generateAccessToken(testUserId, testEmail);
+        when(sessionRevocationService.isRevoked(eq(testUserId), anyInt()))
+                .thenThrow(new org.springframework.jdbc.CannotGetJdbcConnectionException("pool exhausted"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("30");
+        assertThat(response.getContentAsString()).contains("AUTHENTICATION_UNAVAILABLE").doesNotContain("pool");
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verifyNoInteractions(filterChain);
     }
 
     @AfterEach

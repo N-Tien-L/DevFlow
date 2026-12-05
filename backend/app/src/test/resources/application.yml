@@ -1,11 +1,19 @@
 # Test-only overrides: in-memory H2 so the smoke test runs without a live PostgreSQL
 # (local builds, CI). Production/dev still use PostgreSQL per application.yml.
 spring:
+  # Mirrors the main application.yml (shadowed here): Tomcat on virtual threads (T-050).
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
   datasource:
     url: jdbc:h2:mem:devflow-test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
     driver-class-name: org.h2.Driver
     username: sa
     password:
+    # Mirrors the main application.yml (it is shadowed here); ConcurrencySettingsTest keeps the two in sync.
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
     hibernate:
       ddl-auto: create-drop
@@ -21,7 +29,17 @@ spring:
         name: devflow
         version: 0.0.1-SNAPSHOT
 
+# Mirrors the main application.yml (shadowed here) so tests see the production actuator exposure (T-050).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
 devflow:
+  # T-050: do not wait for running jobs when a test context closes.
+  scheduling:
+    await-termination-seconds: 0
   gitci:
     outbox:
       worker-enabled: false

@@ -37,3 +37,9 @@ dependencies {
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName.set("app.jar")
 }
+
+tasks.named<Test>("test") {
+    // T-050: VirtualThreadPinningExtension reads JFR stacks; the default depth (64) can cut off DevFlow frames that
+    // sit below deep Spring/Hibernate call chains.
+    jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
+}

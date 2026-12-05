@@ -1,0 +1,40 @@
+# CI-equivalent test runs in containers, so the host's JDK and Node versions do not matter.
+# Same toolchains as .github/workflows/ci.yml: JDK 21 for the backend, Node 22 for the frontend.
+#
+#   docker compose -f docker-compose.test.yml run --rm backend-check
+#   docker compose -f docker-compose.test.yml run --rm frontend-check
+#
+# backend-check runs Testcontainers through the host's Docker socket; the containers it starts are siblings, reached
+# through host.docker.internal. Gradle caches and node_modules live in named volumes, so the host's own caches and
+# node_modules (built for the host OS) are never touched. Build outputs are written to the usual */build folders.
+services:
+  backend-check:
+    image: eclipse-temurin:21-jdk
+    working_dir: /workspace/backend
+    # The wrapper jar directly, not ./gradlew: a Windows checkout may give the script CRLF line endings.
+    command: ["java", "-classpath", "gradle/wrapper/gradle-wrapper.jar", "org.gradle.wrapper.GradleWrapperMain",
+              "check", ":verifyModuleBoundaries", "--console=plain", "--no-daemon",
+              "--project-cache-dir", "/gradle-project-cache"]
+    environment:
+      GRADLE_USER_HOME: /gradle-home
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend:/workspace/backend
+      - gradle-home:/gradle-home
+      - gradle-project-cache:/gradle-project-cache
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  frontend-check:
+    image: node:22
+    working_dir: /workspace/frontend
+    command: ["sh", "-c", "npm ci && npm run lint && npm test && npm run build"]
+    volumes:
+      - ./frontend:/workspace/frontend
+      - frontend-node-modules:/workspace/frontend/node_modules
+
+volumes:
+  gradle-home:
+  gradle-project-cache:
+  frontend-node-modules:

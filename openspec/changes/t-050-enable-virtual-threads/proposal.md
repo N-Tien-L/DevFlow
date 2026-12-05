@@ -28,13 +28,23 @@ This change fixes those first, then turns the flag on, then measures the effect.
 
 - **Virtual threads:** enable `spring.threads.virtual.enabled=true`. In `:app` this switches Tomcat request handling only. Boot's `applicationTaskExecutor` does not exist here (`@EnableWebSocketMessageBroker` registers `Executor` beans), so MVC async and MCP SSE stay as they are today, deliberately.
 - **Job scheduler:** declare an explicit `taskScheduler` bean on platform threads, named `devflow-scheduling-`, with pool size 1 by default. Jobs keep today's serial execution.
-  - Side effect: the STOMP channels stop borrowing the heartbeat thread and use the 4–8 thread pools `WebSocketConfig` already configures. That restores the intended design, which deliberately does not force frame order.
+  - Side effect: the STOMP channels stop borrowing the heartbeat thread and use the 4–8 thread pools `WebSocketConfig` already configures. That restores the intended design, which deliberately does not force frame order. Subscriptions are keyed by session and subscription id, so reordered SUBSCRIBE/UNSUBSCRIBE frames cannot drop a live subscription.
+  - The compose backend gets a stop grace period long enough for the HTTP drain and the scheduler's shutdown wait.
   - `WebSocketConfig` gets an explicit `@Qualifier` for the heartbeat scheduler.
 - **Database pool:** set the Hikari pool size and connection timeout explicitly, with deployment guidance for small managed PostgreSQL tiers.
 - **503 mapping:** add an app-level exception resolver that maps uncaught pool exhaustion to 503 `DATABASE_BUSY` with `Retry-After`. Module-specific 503 codes that already exist stay as they are.
 - **JWT authentication** (auth-impl):
   - When the session-revocation lookup cannot reach the database, `JwtAuthenticationFilter` answers 503 `AUTHENTICATION_UNAVAILABLE` with `Retry-After`, the same as the PAT filter, instead of silently leaving the request unauthenticated (401).
   - `SessionRevocationService` loads cache misses outside the cache's map lock, so a JDBC call never pins a carrier.
+- **Overload back-pressure** (design D9), so the pool limit keeps working as instances and services multiply:
+  - The web client treats `Retry-After` as a floor. Automatic board-sync retries add exponential back-off and random jitter, so open tabs do not retry in lockstep against a saturated pool.
+  - Forgot-password verifies Turnstile before opening its transaction, so a slow Siteverify call no longer holds a pooled connection. An audit of every outbound call site found no other case.
+  - `docs/ARCHITECTURE.md` §7 gets the connection-budget rules for more instances and extracted services: per-instance budget, PgBouncer, a database per service.
+- **Operational exposure and shutdown** (design D10, D2):
+  - Actuator moves to an internal management port (8081) that is never published or proxied. The public port and nginx serve no `/actuator` path, so metrics and outage health details stay private.
+  - Open MCP SSE streams are completed before the HTTP drain, so a stop no longer waits 30 s for them.
+  - Sign-out-everywhere closes STOMP sockets off the transaction's thread.
+  - `docker-compose.test.yml` runs the CI gates in containers (JDK 21, Node 22), whatever the host has installed.
 - **Pinning detection:** a JFR-based check in the `app` integration tests that fails on `jdk.VirtualThreadPinned` events with `io.devflow` frames.
 - **Measurement (separate PR):** a Grafana dashboard, a `loadtest` profile with a WireMock AI-provider stub, a k6 script, and before/after evidence produced by toggling the flag.
 - No changes to API contracts for successful responses, to events, or to the schema.
@@ -52,8 +62,9 @@ This change fixes those first, then turns the flag on, then measures the effect.
 | Module | Owner (AGENTS.md §1.1) | Impact |
 |---|---|---|
 | `app` | shared (change led by Tien Lam) | Threading and Hikari settings, explicit `taskScheduler`, `@Qualifier` in `WebSocketConfig`, `DatabaseBusyExceptionResolver`, JFR pinning check, Grafana dashboard, `loadtest` profile |
-| `auth` | Tien Lam | `JwtAuthenticationFilter` 503 on revocation-lookup failure; `SessionRevocationService` lock-free cache load |
-| `gitci`, `board` | Xuan Le | No code change. Their jobs move to the named scheduler, and STOMP board sync moves to the configured channel pools. Xuan reviews both, plus the board realtime tests. |
+| `auth` | Tien Lam | `JwtAuthenticationFilter` 503 on revocation-lookup failure; `SessionRevocationService` lock-free cache load; `PasswordResetService` verifies Turnstile outside its transaction |
+| `gitci`, `board` | Xuan Le | `board-impl`: every `BoardSubscriptionRegistry` mutation is now `synchronized`, because concurrent inbound frames could lose a quick resubscribe (design D2 amendment). Otherwise no code change: their jobs move to the named scheduler, and STOMP board sync moves to the configured channel pools. Xuan reviews both, plus the registry fix and the board realtime tests. |
+| `frontend` (board page) | Xuan Le (board) | `BoardPage` sync retry uses the shared `retryDelayMs` helper (Retry-After floor, back-off, jitter). Xuan reviews it with the board realtime part. |
 | `ai`, `notification` | Tien Lam | No code change. Chat and notification STOMP frames move to the configured channel pools; the existing STOMP integration tests cover this. |
 
 ## Out of scope
@@ -69,8 +80,10 @@ This change fixes those first, then turns the flag on, then measures the effect.
 
 - **Code:**
   - `app`: `application.yml`, a new `SchedulingConfiguration`, `WebSocketConfig` (qualifier only), and a new `DatabaseBusyExceptionResolver`.
-  - `auth-impl`: `JwtAuthenticationFilter` and `SessionRevocationService`.
-  - Tests in `app` and `auth-impl`.
+  - `auth-impl`: `JwtAuthenticationFilter`, `SessionRevocationService` and `PasswordResetService`.
+  - `board-impl`: `BoardSubscriptionRegistry` (thread safety).
+  - `frontend`: a new `src/api/retryDelay.ts` and its use in `BoardPage`.
+  - Tests in `app`, `auth-impl`, `board-impl` and `frontend`.
 - **Infra (measurement PR):** `infra/grafana/provisioning/dashboards/`, `loadtest/`, `application-loadtest.yml`, and WireMock in a compose override.
 - **Runtime behaviour:**
   - HTTP concurrency is bounded by Hikari and Tomcat's connection limit rather than by 200 threads.

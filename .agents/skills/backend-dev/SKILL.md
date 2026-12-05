@@ -16,6 +16,7 @@ Read `docs/ARCHITECTURE.md` Sections 4 (event catalog), 5 (table ownership) and 
 | One test class / method | `./gradlew :app:test --tests 'io.devflow.auth.api.PersonalAccessTokenApiIntegrationTest'` (append `.methodName` for one method) |
 | Full gate before a PR | `./gradlew check` (compile, all tests, boundaries; Testcontainers needs Docker running) |
 | Run locally | `./gradlew :app:bootRun` (needs `docker compose up -d db`) |
+| Full gate in a container (host JDK does not matter) | `docker compose -f docker-compose.test.yml run --rm backend-check` from the repo root |
 
 Windows: if Gradle says `JAVA_HOME` is invalid, set `$env:JAVA_HOME = "<path to your JDK 21>"`.
 Failed test reports: `backend/<module>/build/reports/tests/test/index.html`.
@@ -62,6 +63,16 @@ All events implement the `DevFlowEvent` **interface** (`eventType()`, `occurredA
 - Every mutation checks workspace membership or ownership (IDOR) and goes through the module's rate limiter (`BoardRateLimiter`, `NotificationRateLimiter`, `AiRateLimiter`).
 - Metrics use Micrometer (`AiMetrics`, `BoardApiMetricsInterceptor`); each module exposes a health controller.
 - External calls (GitHub, LLM, mail) need explicit timeouts, retries and a circuit breaker (Resilience4j); see `ai.internal.llm.AiResilience` and `gitci.internal.GitHubActionsReadClient`.
+
+## Threads and concurrency (T-050)
+
+- **Tomcat runs on virtual threads** (`spring.threads.virtual.enabled`, env `SPRING_THREADS_VIRTUAL_ENABLED`, default true). Rollback: set it to `false` and restart; nothing else depends on it.
+- **The flag changes nothing else.** There is no `applicationTaskExecutor`: `@EnableWebSocketMessageBroker` registers `Executor` beans, so Boot's executor backs off and MVC async / MCP SSE keep their defaults. Do not declare one: it would also become the STOMP channel executor.
+- **Bounded pools stay on platform threads on purpose** (their limits are back-pressure): `ChatStreamService`, `AiCiExecutor`, `AuthMailExecutor`, `ai-risk-scan`, `ci-log-fetch`, the GitHub DNS/deadline pools and the STOMP heartbeat scheduler. Give new slow work its own bounded pool, not an unbounded virtual executor.
+- **No blocking I/O while holding a monitor** (`synchronized`, or a lock-holding callback such as Caffeine's `Cache.get(key, loader)` / `ConcurrentHashMap.compute`): on Java 21 it pins the carrier. Load outside the lock, then cache the result. If the cache is also invalidated (evict), a plain `put` can re-cache a stale load over the eviction: guard the write as `SessionRevocationService` does (an eviction counter checked inside `asMap().compute`, no I/O in the lambda). `VirtualThreadPinningExtension` fails any `app` test class whose run pins a carrier for 20 ms or more in `io.devflow` code; shorter pins (a fast local query) slip through, so cover a new lock-plus-I/O path with a unit test that blocks inside the load, like `SessionRevocationServiceTest`.
+- **Scheduled jobs** fire from the `taskScheduler` bean (`devflow-scheduling-N`, platform threads, `devflow.scheduling.pool-size` default 1, so jobs run one at a time). Inject the STOMP heartbeat scheduler by `@Qualifier("webSocketHeartbeatScheduler")`; there are two `ThreadPoolTaskScheduler` beans.
+- **Database pool** (`DB_POOL_SIZE` 20, `DB_CONNECTION_TIMEOUT_MS` 5000) is the concurrency limit. Pool exhaustion that reaches MVC becomes 503 `DATABASE_BUSY` with `Retry-After` (`DatabaseBusyExceptionResolver`, ahead of the module advices); keep a module's own 503 code by throwing it without the cause.
+- **No outbound call inside a transaction.** A Turnstile, DNS, OAuth, GitHub or LLM call made inside `@Transactional` holds a pooled connection for the whole upstream wait, so a few slow answers starve every endpoint. Call out first, then open the transaction with `TransactionOperations` (see `RegistrationService.register`, `PasswordResetService.forgotPassword`). `spring.jpa.open-in-view` stays `false`.
 
 ## Done means
 

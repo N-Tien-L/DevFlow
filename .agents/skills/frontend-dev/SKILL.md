@@ -16,6 +16,7 @@ description: DevFlow frontend rules and commands (React 19, TypeScript 5.8, Vite
 | Type-check and build (the CI gate) | `npm run build` |
 
 CI runs `npm ci && npm run lint && npm test && npm run build`. Run all four before a PR.
+The same four steps run on Node 22 (as CI) in a container with `docker compose -f docker-compose.test.yml run --rm frontend-check` from the repo root, which keeps its own `node_modules` volume. Use it when the host Node differs: Node 25+ ships a global `localStorage` that hides jsdom's and fails storage tests.
 
 ## Layout (actual)
 

@@ -82,6 +82,37 @@ class BoardStompAuthorizationInterceptorTest {
         assertThat(subscriptionRegistry.activeSubscriptionCount()).isZero();
     }
 
+    /**
+     * T-050: inbound frames run on several channel threads, so a quick resubscribe (UNSUBSCRIBE sub-0, SUBSCRIBE
+     * sub-1) can be handled in either order. Subscriptions are keyed by session and subscription id, so the late
+     * UNSUBSCRIBE of the old id cannot remove the new subscription.
+     */
+    @Test
+    void aLateUnsubscribeOfTheOldIdKeepsTheNewSubscription() {
+        UUID userId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID boardId = UUID.randomUUID();
+        when(boardRepository.findWorkspaceIdByBoardId(boardId)).thenReturn(Optional.of(workspaceId));
+        when(permissionService.isMember(userId, workspaceId)).thenReturn(true);
+        AuthenticatedSession identity = new AuthenticatedSession(userId, Instant.now().plusSeconds(60));
+
+        interceptor.preSend(subscribeMessage("session-1", "sub-0", boardId.toString(), identity), null);
+        interceptor.preSend(subscribeMessage("session-1", "sub-1", boardId.toString(), identity), null);
+        interceptor.preSend(unsubscribeMessage("session-1", "sub-0"), null);
+
+        assertThat(subscriptionRegistry.find("session-1", "sub-0")).isNull();
+        assertThat(subscriptionRegistry.find("session-1", "sub-1").boardId()).isEqualTo(boardId);
+        assertThat(subscriptionRegistry.activeSubscriptionCount()).isEqualTo(1);
+    }
+
+    private static Message<byte[]> unsubscribeMessage(String sessionId, String subscriptionId) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
+        accessor.setSessionId(sessionId);
+        accessor.setSubscriptionId(subscriptionId);
+        accessor.setLeaveMutable(true);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
     private static Message<byte[]> subscribeMessage(
             String sessionId, String subscriptionId, String destination, AuthenticatedSession identity) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);

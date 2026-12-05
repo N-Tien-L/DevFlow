@@ -8,7 +8,13 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
-/** Tracks server-authorized topic subscriptions by the trusted STOMP session identifiers. */
+/**
+ * Tracks server-authorized topic subscriptions by the trusted STOMP session identifiers.
+ *
+ * <p>Every mutation is {@code synchronized}: inbound STOMP frames run on several channel threads (T-050), so a quick
+ * resubscribe can register {@code sub-1} while {@code sub-0} is being removed. Without the shared lock, removing the
+ * session's last subscription could drop the session entry that the new subscription was just added to.
+ */
 @Component
 public class BoardSubscriptionRegistry {
 
@@ -44,7 +50,7 @@ public class BoardSubscriptionRegistry {
         return session == null ? null : session.identity;
     }
 
-    public void unregister(String sessionId, String subscriptionId) {
+    public synchronized void unregister(String sessionId, String subscriptionId) {
         if (sessionId == null || subscriptionId == null) {
             return;
         }
@@ -71,11 +77,11 @@ public class BoardSubscriptionRegistry {
     }
 
     @EventListener
-    public void onDisconnect(SessionDisconnectEvent event) {
+    public synchronized void onDisconnect(SessionDisconnectEvent event) {
         sessions.remove(event.getSessionId());
     }
 
-    public void onDisconnect(StompHeaderAccessor accessor) {
+    public synchronized void onDisconnect(StompHeaderAccessor accessor) {
         String sessionId = accessor.getSessionId();
         if (sessionId != null) {
             sessions.remove(sessionId);

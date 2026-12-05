@@ -70,6 +70,17 @@ Add `@Qualifier("webSocketHeartbeatScheduler")` to `WebSocketConfig`'s construct
 - *Self-overlap:* `ThreadPoolTaskScheduler` schedules the next fixed-delay or cron run only after the current one finishes *(review: verified in source)*.
 - *Side effect, which we want:* with two `AsyncTaskExecutor` beans, Boot no longer routes the STOMP channels to the heartbeat thread, so `WebSocketConfig`'s 4–8 thread channel pools take effect. Frame order was already deliberately not guaranteed, and chat reassembles by `seq`. The board sync and notification STOMP tests have to stay green, and Xuan reviews board realtime.
 - *Alternative:* leave the fallback alone. Rejected: it is invisible, it is interrupted at shutdown ("Interrupted during connection acquisition" in test logs), and it leaves STOMP on one thread.
+- *Amended during implementation (review): the inbound channel keeps 4–8 threads; capping it at 1 was considered and rejected.*
+  - Capping it at 1 would restore develop's accidental one-frame-at-a-time order. But inbound frames do database work: CONNECT runs the revocation lookup, and SUBSCRIBE to a board runs `findWorkspaceIdByBoardId` plus the membership check. On one thread, every frame on the instance would queue behind any one of them, for up to the 5 s connection timeout when the pool is busy.
+  - The feared reorder (a late UNSUBSCRIBE removing a newer SUBSCRIBE) cannot happen. `@stomp/stompjs` gives every subscription a fresh id (`sub-N`), and Spring's broker registry and `BoardSubscriptionRegistry` both key on (session, subscription id).
+  - Concurrent frames need a thread-safe registry, which develop's single thread had hidden. `BoardSubscriptionRegistry.register` was `synchronized` but `unregister` and `onDisconnect` were not. Removing a session's last subscription could therefore drop the session entry a racing `register` had just added `sub-1` to: the broker kept delivering, but the outbound interceptor found no registration and dropped every board frame. All mutations now share the lock, and `BoardSubscriptionRegistryConcurrencyTest` races the two.
+  - Three harmless reorders remain:
+    - `/app/chat/cancel` can overtake its `/app/chat`. The cancel is then a no-op, and the user can cancel again.
+    - A SUBSCRIBE can be overtaken by the UNSUBSCRIBE of the same id. That subscription then lives until the session closes; the client ignores its frames.
+    - A SUBSCRIBE can overtake the UNSUBSCRIBE that frees a slot. At the cap (10 per session, 25 per user) it is then rejected with `RATE_LIMITED`. A board page holds one board subscription per session, so the cap is far away.
+  - If ordering ever matters, the scalable fix is per-session ordering (an executor keyed by session id), not one global thread. Spring's `setPreserveReceiveOrder` is that, but it breaks multi-session user destinations in 6.2 (see `WebSocketConfig`).
+- *Container stop:* the compose backend sets `stop_grace_period: 65s`. Docker's default of 10 s would kill the JVM during Boot's graceful HTTP drain (up to 30 s per lifecycle phase) or during the scheduler's 30 s await, which run one after the other.
+  - *Measured on the compose stack:* with two MCP `/sse` streams open, `docker compose stop backend` took 33 s. The HTTP drain waited the full 30 s for the streams and then gave up; the JVM exited on SIGTERM (143), not SIGKILL. Under the 10 s default it would have been killed mid-drain. Open SSE streams made every stop wait out the phase timeout, so `McpSseShutdown` (a `SmartLifecycle` one phase above Boot's graceful-shutdown phase) now completes them first through the transport's `closeGracefully()`; MCP clients reconnect after the restart.
 
 ### D3. Explicit Hikari pool
 Set `spring.datasource.hikari.maximum-pool-size: ${DB_POOL_SIZE:20}` and `connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}`.
@@ -99,7 +110,8 @@ In `JwtAuthenticationFilter`, call `sessionRevocationService.isRevoked(...)` ins
 - Log with `LogMasking.describeFailure` only, with no token data.
 
 ### D6. `SessionRevocationService` loads outside the map lock
-Replace `tokenVersions.get(userId, loader)` with the pattern already used in `EmailDomainValidator`: `getIfPresent(userId)`; on a miss, `userRepository.findTokenVersion(userId)` outside the lock; then `put`. Concurrent cold misses for the same user may run duplicate lookups, which is harmless and bounded by request concurrency. `evict` is unchanged.
+Replace `tokenVersions.get(userId, loader)` with the pattern already used in `EmailDomainValidator`: `getIfPresent(userId)`; on a miss, `userRepository.findTokenVersion(userId)` outside the lock; then cache the result. Concurrent cold misses for the same user may run duplicate lookups, which is harmless and bounded by request concurrency.
+- *Amended during implementation (review finding):* a plain `put` lets a lookup that read the old version re-cache it after a password reset's `evict` on the same instance, which `Cache.get(loader)` prevented by holding the bin lock. So `evict` increments an eviction counter before it invalidates, and the miss path caches through `asMap().compute(...)` (no I/O inside) only when the counter has not changed since before the lookup. A test evicts during a load and asserts the next check sees the new version.
 
 ### D7. Pinning detection with `jdk.jfr.Recording`
 Add a JUnit 5 extension in the `app` integration tests:
@@ -127,6 +139,40 @@ Add a JUnit 5 extension in the `app` integration tests:
 
 **Runs:** on the same machine and build, run with `SPRING_THREADS_VIRTUAL_ENABLED=false` and then `true`. Evidence goes to `openspec/changes/t-050-enable-virtual-threads/evidence/`. The flag is the only variable: the scheduler and STOMP changes from PR 1 are present in both runs.
 
+### D9. Overload back-pressure, designed for more instances and services
+Virtual threads remove the 200-thread ceiling, so the Hikari pool becomes the real limit on concurrent work. The design therefore treats overload as a contract between server and clients that keeps working as instances and, later, extracted services multiply. Three tiers, in order:
+
+**Now (PR 1):**
+1. *Fail fast, then shed load* (D3, D4). A request waits at most `DB_CONNECTION_TIMEOUT_MS` for a connection, then gets 503 `DATABASE_BUSY`. A bounded wait is better than an unbounded queue: the request ends, and the client knows the failure is temporary.
+2. *`Retry-After` is a floor, never the whole answer.* Every automatic client retry waits `max(Retry-After, min(30 s, 2 s · 2^attempt))`, plus up to 50 % random jitter on top (`frontend/src/api/retryDelay.ts`).
+   - Before this change, `BoardPage` replaced its exponential back-off with the server's value. Under `DATABASE_BUSY` every open board tab would then retry every 2 s, in step, against an already saturated pool: a self-inflicted thundering herd.
+   - Only idempotent reads retry automatically. `AuthProvider.request` never retries a mutation, and a 5xx from `/auth/refresh` keeps the session.
+   - STOMP reconnects already back off exponentially, up to 30 s, from a jittered 0.8–1.2 s start. Each client keeps its own phase, so a backend restart does not bring every socket back at once.
+3. *Hold connections only for database work.* An outbound call made inside a transaction holds a pooled connection for the whole upstream wait, so a few slow upstream answers can starve every endpoint.
+   - `spring.jpa.open-in-view` is already `false`.
+   - The audit of every outbound call site (Siteverify, MX DNS, GitHub OAuth and API, the LLM calls, CI log fetch, SMTP) found one violation. Forgot-password called Turnstile Siteverify (2 s connect plus 3 s read timeout) inside its `@Transactional` method. It now verifies first and then opens the transaction through `TransactionOperations`, the pattern registration already uses.
+   - The same audit found a smaller case: password reset, account deletion and GitHub unlink closed the user's STOMP sockets inside an after-commit callback, which runs before the connection is released, so a stalled client could hold it. `StompSessionCloser` now does the close on a small bounded platform pool (caller-runs when saturated). The revocation entry is still evicted synchronously, so frames on a socket that is still closing are refused.
+
+**PR 2 (measurement):** tune `DB_POOL_SIZE` and `DB_CONNECTION_TIMEOUT_MS` from the load-test data. Alert when Hikari pending stays above zero, or when `devflow.http.database_busy` rises; that is the early signal that a tier-3 step is due.
+
+**Later, when instances or services multiply (documented in `docs/ARCHITECTURE.md` §7, not built here):**
+- *Connection budget.* Sum over every instance of every service: `instances × DB_POOL_SIZE + reserve ≤ max_connections`. The reserve covers Flyway, admin sessions and replication. Size each pool from Little's law: connections ≈ peak throughput × mean connection hold time.
+- *PgBouncer in transaction mode* when that sum stops fitting, for example under autoscaling or after extracting services. Flyway must keep a direct connection, because it uses session advisory locks. Prepared statements need PgBouncer 1.21+ with `max_prepared_statements`, or `prepareThreshold=0`.
+- *A database per extracted service* (ARCHITECTURE §8), so one service's saturation cannot spill into another's pool.
+- *Read replicas or caching* for the read-heavy board listing.
+- *Adaptive concurrency limits and circuit breakers* on service-to-service calls once those calls cross the network.
+
+*Alternatives considered:*
+- A global in-flight request limiter in front of all endpoints. Rejected: it reinstates the thread cap that virtual threads remove, and slow AI calls would hold permits that board reads need. Per-resource bulkheads (the Hikari pool, the chat stream limit, the bounded executors) protect each resource instead.
+- Server-side jitter in `Retry-After`. Rejected: a header with a random value is harder to test and to reason about. Jitter belongs in the client, which knows its own attempt count.
+- Adding PgBouncer to compose now. Rejected for PR 1: at 2 instances × 20 connections against `max_connections` 100 it solves no current problem, and it changes Flyway and prepared-statement behaviour.
+
+### D10. Actuator on an internal management port
+`management.server.port: ${MANAGEMENT_PORT:8081}`. The public API port serves no `/actuator` path, nginx answers `/actuator` with 404, and Prometheus and the container healthchecks (Dockerfile and compose) use 8081 inside the private network.
+- *Why:* the live outage test showed two exposures on the public side. nginx proxied all of `/actuator/`, so `/actuator/prometheus` was readable without login. And with `show-details: always`, health named the failing component and exception class (`CannotGetJdbcConnectionException`) during the database outage. A separate port fixes both and keeps full health details for operators.
+- *Tests:* the `app` test yml keeps actuator on the server port, so the existing actuator assertions are unchanged. `ManagementPortIntegrationTest` starts with `management.server.port=0` and asserts that the server port serves no actuator path while the management port serves health and metrics only.
+- *Alternative:* `show-details: when-authorized` plus an nginx allow-list. Rejected: the backend's own public port would still serve metrics wherever it is deployed, and every new actuator path would need another rule.
+
 ### Events, schema, security, resilience
 
 - **Events:** no new or changed `DevFlowEvent`. The outbox and after-commit patterns are unchanged.
@@ -146,8 +192,8 @@ Add a JUnit 5 extension in the `app` integration tests:
 ## Risks / Trade-offs
 
 - **[Risk] Another library or DevFlow code path pins under load.** → The D7 gate in CI and the load-test trace catch it. Rollback is `SPRING_THREADS_VIRTUAL_ENABLED=false`.
-- **[Risk] Moving STOMP from 1 to 4–8 threads exposes ordering assumptions in board sync or notifications.** → Run the existing STOMP integration tests (`ChatStompIntegrationTest`, board sync and notification tests) in PR 1, and get Xuan's review. If ordering breaks, cap the channel pools at 1 explicitly in `WebSocketConfig` as a stopgap and file a follow-up.
-- **[Risk] Overload moves from "slow" to "503 after 5 s".** → This is intended. The frontend already parses `ProblemDetail`, and the values are tuned from the measurements.
+- **[Risk] Moving STOMP from 1 to 4–8 threads exposes ordering assumptions in board sync or notifications.** → Run the existing STOMP integration tests (`ChatStompIntegrationTest`, board sync and notification tests) in PR 1, and get Xuan's review. Subscription ids make the SUBSCRIBE/UNSUBSCRIBE case safe (D2 amendment). If another ordering assumption breaks, add per-session ordering rather than one global inbound thread, which would queue every frame behind database-backed authorization.
+- **[Risk] Overload moves from "slow" to "503 after 5 s".** → This is intended. The frontend already parses `ProblemDetail`, client retries back off with jitter (D9), and the values are tuned from the measurements.
 - **[Risk] D5 makes a database outage visible as 503 on every JWT request with a cold cache.** → This is correct behaviour (fail closed without logging users out). The 30 s cache TTL keeps warm users working through short blips.
 - **[Risk] Graceful scheduler shutdown slows test context teardown.** → The await is 0 in the test yml. Compare suite time to the 7.5-minute baseline.
 - **[Trade-off] The measured gain may be small at DevFlow's traffic.** → The evidence reports it honestly. The explicit limits, the 503/401 fixes and the STOMP pool fix are worth having on their own.

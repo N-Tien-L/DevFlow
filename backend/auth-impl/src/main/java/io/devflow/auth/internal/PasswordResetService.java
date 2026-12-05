@@ -18,7 +18,7 @@ import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.SessionRevocationService;
-import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
@@ -34,6 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -62,10 +63,11 @@ public class PasswordResetService {
     private final RateLimiterService rateLimiterService;
     private final TurnstileService turnstileService;
     private final SessionRevocationService sessionRevocationService;
-    private final StompSessionRegistry stompSessionRegistry;
+    private final StompSessionCloser stompSessionCloser;
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
+    private final TransactionOperations transactionOperations;
 
     public PasswordResetService(
             UserRepository userRepository,
@@ -77,10 +79,11 @@ public class PasswordResetService {
             RateLimiterService rateLimiterService,
             TurnstileService turnstileService,
             SessionRevocationService sessionRevocationService,
-            StompSessionRegistry stompSessionRegistry,
+            StompSessionCloser stompSessionCloser,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
-            Clock clock) {
+            Clock clock,
+            TransactionOperations transactionOperations) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.accessTokenRepository = accessTokenRepository;
@@ -90,22 +93,28 @@ public class PasswordResetService {
         this.rateLimiterService = rateLimiterService;
         this.turnstileService = turnstileService;
         this.sessionRevocationService = sessionRevocationService;
-        this.stompSessionRegistry = stompSessionRegistry;
+        this.stompSessionCloser = stompSessionCloser;
         this.eventPublisher = eventPublisher;
         this.metrics = metrics;
         this.clock = clock;
+        this.transactionOperations = transactionOperations;
     }
 
     /**
      * Emails a reset link when the address belongs to an active account. The response, and the work done on the
      * request thread, are the same either way: the email itself is sent asynchronously after commit.
      *
+     * <p>The Siteverify call (up to its connect plus read timeout) runs before the transaction opens, as on
+     * registration, so no pooled database connection is held while waiting on Cloudflare.
+     *
      * @param clientIp caller IP as resolved by the servlet container, forwarded to Turnstile Siteverify
      */
-    @Transactional
     public MessageResponse forgotPassword(ForgotPasswordRequest request, String clientIp) {
         turnstileService.verify(request.turnstileToken(), clientIp);
+        return transactionOperations.execute(status -> issueResetToken(request));
+    }
 
+    private MessageResponse issueResetToken(ForgotPasswordRequest request) {
         String email = InputSanitizer.normalizeEmail(request.email());
         // Per-address limit on top of the per-IP interceptor: stops mail-bombing one inbox from many IPs.
         rateLimiterService.checkRateLimit(RateLimitProperties.FORGOT_PASSWORD_PER_EMAIL, email);
@@ -198,10 +207,8 @@ public class PasswordResetService {
             @Override
             public void afterCommit() {
                 sessionRevocationService.evict(userId);
-                int closed = stompSessionRegistry.closeSessions(userId);
-                if (closed > 0) {
-                    log.info("Closed {} open STOMP sessions of user {} after password reset", closed, userId);
-                }
+                // Off this thread: the transaction releases its connection only after this callback returns.
+                stompSessionCloser.closeSessions(userId, "password reset");
             }
         });
     }
