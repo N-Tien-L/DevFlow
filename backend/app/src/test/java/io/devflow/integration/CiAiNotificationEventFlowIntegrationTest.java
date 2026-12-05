@@ -87,6 +87,8 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
             assertThat(snippet).doesNotContain(GITHUB_PAT_CANARY, SIGNED_URL_CANARY, EMAIL_CANARY);
 
             // Step 2: CiFailureEventOutbox publishes CiFailureDetectedEvent -> real AiEventListeners + AiCiExecutor.
+            // CiLogFetcher resolves the stored ci-log:<uuid> reference through CiFailureLogReadRequestedEvent (PR #50).
+            double logReadsBefore = metrics.counter("devflow.gitci.ci.log.reads", "outcome", "READY").count();
             dispatchCiOutbox();
 
             assertThat(jdbc.queryForObject(
@@ -98,13 +100,22 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
                     () -> countRows("ai_ci_summaries") == 1,
                     "Expected real AiEventListeners to persist a CI summary into ai_ci_summaries");
 
+            assertThat(metrics.counter("devflow.gitci.ci.log.reads", "outcome", "READY").count())
+                    .isEqualTo(logReadsBefore + 1);
+
             Map<String, Object> summaryRow = jdbc.queryForMap(
                     "SELECT * FROM ai_ci_summaries WHERE pipeline_id = ?", internalPipelineId.toString());
             String summaryMarkdown = (String) summaryRow.get("summary_markdown");
             assertThat(summaryRow.get("source")).isEqualTo("LLM");
             assertThat(summaryRow.get("commit_sha")).isEqualTo(sha);
+            assertThat(summaryRow.get("workspace_id")).isEqualTo(fx.wsA());
+            assertThat(summaryRow.get("provider_run_id")).isEqualTo("8001");
+            assertThat(summaryRow.get("run_attempt")).isEqualTo(1);
             assertThat(summaryMarkdown).isNotBlank();
             assertThat(summaryMarkdown.lines().filter(l -> l.startsWith("- ")).count()).isEqualTo(3);
+            // Note: with devflow.ai.chat.model=none (DeterministicChatModel), summary_markdown is a fixed
+            // deterministic 3-bullet response. Secret/PII non-leakage on the real log text is enforced and
+            // verified on GitCI's stored raw_log_snippet above and in the application log appender below.
             assertThat(summaryMarkdown).doesNotContain(GITHUB_PAT_CANARY, SIGNED_URL_CANARY, SECRET_CI_CURRENT);
 
             // Verify real CiFailureSummarizedEvent was emitted by AiEventListeners (currently relatedTaskId=null per T-031).
@@ -113,7 +124,8 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
                             .anyMatch(e -> internalPipelineId.toString().equals(e.pipelineId())),
                     "Expected CiFailureSummarizedEvent to be published on the in-process bus");
 
-            // CI-03: Replaying the exact same CiFailureDetectedEvent is strictly idempotent in ai_ci_summaries.
+            // CI-03: Replaying the exact same CiFailureDetectedEvent is strictly idempotent in ai_ci_summaries
+            // and must not re-read the stored CI log.
             CiFailureDetectedEvent detected = recorded.stream(CiFailureDetectedEvent.class)
                     .filter(e -> internalPipelineId.toString().equals(e.pipelineId()))
                     .findFirst().orElseThrow();
@@ -130,6 +142,8 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
                     "Expected replay of CiFailureDetectedEvent to finish on AiCiExecutor");
 
             assertThat(countRows("ai_ci_summaries")).isEqualTo(1);
+            assertThat(metrics.counter("devflow.gitci.ci.log.reads", "outcome", "READY").count())
+                    .isEqualTo(logReadsBefore + 1);
             assertThat(recorded.stream(CiFailureSummarizedEvent.class)
                     .filter(e -> internalPipelineId.toString().equals(e.pipelineId())).count())
                     .isEqualTo(summarizedCountBeforeReplay);
@@ -227,6 +241,12 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
         events.publishEvent(outsiderRead);
         assertThat(outsiderRead.response().status()).isEqualTo(Status.DENIED);
 
+        // Drain async AiCiExecutor task triggered by dispatchCiOutbox() BEFORE mutating log expiry
+        // so the async reader cannot race with the expiry update below.
+        awaitCondition(Duration.ofSeconds(10),
+                () -> countRows("ai_ci_summaries") == 1,
+                "Expected async AiCiExecutor task from ci04 to finish cleanly before expiry test");
+
         // (e) Expired log -> EXPIRED (keep log_expires_at > log_ready_at to satisfy ck_ci_log_ready)
         jdbc.update("""
                 UPDATE ci_failures
@@ -237,11 +257,6 @@ class CiAiNotificationEventFlowIntegrationTest extends CiMultiModuleTestBase {
         var expiredRead = CiFailureLogReadRequestedEvent.forDetection(UUID.randomUUID(), detected, 4096);
         events.publishEvent(expiredRead);
         assertThat(expiredRead.response().status()).isEqualTo(Status.EXPIRED);
-
-        // Drain async AiCiExecutor task triggered by dispatchCiOutbox() so it cannot race with subsequent tests.
-        awaitCondition(Duration.ofSeconds(10),
-                () -> countRows("ai_ci_summaries") == 1,
-                "Expected async AiCiExecutor task from ci04 to finish cleanly before teardown");
     }
 
     @Test

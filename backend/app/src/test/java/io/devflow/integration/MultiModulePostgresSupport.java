@@ -171,11 +171,14 @@ public abstract class MultiModulePostgresSupport {
         MDC.clear();
         jdbc.update("DELETE FROM repositories");
         jdbc.update("DELETE FROM ai_ci_summaries");
+        jdbc.update("DELETE FROM ai_deadline_risk_flags");
+        jdbc.update("DELETE FROM ai_task_completions");
         jdbc.update("DELETE FROM notifications");
         jdbc.update("DELETE FROM board_git_event_receipts");
         jdbc.update("DELETE FROM board_audit_events");
         jdbc.update("DELETE FROM board_account_cleanup_jobs");
         jdbc.update("DELETE FROM account_deletion_audit");
+        jdbc.update("DELETE FROM oauth_flows");
         jdbc.update("DELETE FROM boards");
         jdbc.update("DELETE FROM board_task_key_counters");
         jdbc.update("DELETE FROM workspace_members");
@@ -461,23 +464,28 @@ public abstract class MultiModulePostgresSupport {
             connectHeaders.add("Authorization", bearer(userId, tokenVersion));
             WebSocketHttpHeaders handshake = new WebSocketHttpHeaders();
             handshake.setOrigin("http://localhost:5173");
-            this.session = client.connectAsync(
-                    URI.create("ws://localhost:" + port + "/ws"),
-                    handshake,
-                    connectHeaders,
-                    new StompSessionHandlerAdapter() {
-                        @Override
-                        public void handleException(
-                                StompSession s, StompCommand command, StompHeaders headers,
-                                byte[] payload, Throwable exception) {
-                            errorOrDisconnect.countDown();
-                        }
+            try {
+                this.session = client.connectAsync(
+                        URI.create("ws://localhost:" + port + "/ws"),
+                        handshake,
+                        connectHeaders,
+                        new StompSessionHandlerAdapter() {
+                            @Override
+                            public void handleException(
+                                    StompSession s, StompCommand command, StompHeaders headers,
+                                    byte[] payload, Throwable exception) {
+                                errorOrDisconnect.countDown();
+                            }
 
-                        @Override
-                        public void handleTransportError(StompSession s, Throwable exception) {
-                            errorOrDisconnect.countDown();
-                        }
-                    }).get(5, TimeUnit.SECONDS);
+                            @Override
+                            public void handleTransportError(StompSession s, Throwable exception) {
+                                errorOrDisconnect.countDown();
+                            }
+                        }).get(5, TimeUnit.SECONDS);
+            } catch (Exception ex) {
+                client.stop();
+                throw ex;
+            }
         }
 
         public void subscribeBoard(UUID boardId) throws InterruptedException {

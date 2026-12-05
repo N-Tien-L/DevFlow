@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.messaging.simp.stomp.ConnectionLostException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MvcResult;
@@ -584,11 +586,11 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
     }
 
     @Test
-    void neg10_gitPrEventIgnoresAmbientSecurityContextAndCleanWorkerDeliversGitStatusNotification() {
+    void neg10_gitPrAndGitStatusEventsIgnoreAmbientSecurityContextAndDeliverNotifications() {
         // Put Assignee A into SecurityContextHolder to prove GitPrOpenedEvent never misattributes actor.
-        AuthenticatedActor actor = fx::assigneeA;
+        AuthenticatedActor actorA = fx::assigneeA;
         SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
+                UsernamePasswordAuthenticationToken.authenticated(actorA, null, List.of()));
         try {
             events.publishEvent(new GitPrOpenedEvent(
                     fx.taskA1(), "https://github.com/devflow-test/app-a/pull/77", "devflow-test/app-a",
@@ -601,14 +603,22 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
             SecurityContextHolder.clearContext();
         }
 
-        // With clean SecurityContext (real outbox worker thread), GIT TaskStatusChangedEvent delivers cleanly.
-        events.publishEvent(new TaskStatusChangedEvent(
-                fx.taskA2(), "To Do", "In Progress", TaskStatusChangedEvent.StatusChangeCause.GIT,
-                fx.boardA(), fx.wsA(), fx.colsA().get("TODO"), fx.colsA().get("IN_PROGRESS"),
-                "TODO", "IN_PROGRESS", UUID.randomUUID(), UUID.randomUUID(), null, BASE_TIME));
-        assertThat(notificationRows(fx.assigneeA2()))
-                .extracting(r -> r.get("type"))
-                .containsExactly(EventTypes.TASK_STATUS_CHANGED);
+        // Put Assignee A2 into SecurityContextHolder to verify GIT TaskStatusChangedEvent also ignores
+        // the ambient principal (PR #49 fix in NotificationEventListeners).
+        AuthenticatedActor actorA2 = fx::assigneeA2;
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(actorA2, null, List.of()));
+        try {
+            events.publishEvent(new TaskStatusChangedEvent(
+                    fx.taskA2(), "To Do", "In Progress", TaskStatusChangedEvent.StatusChangeCause.GIT,
+                    fx.boardA(), fx.wsA(), fx.colsA().get("TODO"), fx.colsA().get("IN_PROGRESS"),
+                    "TODO", "IN_PROGRESS", UUID.randomUUID(), UUID.randomUUID(), null, BASE_TIME));
+            assertThat(notificationRows(fx.assigneeA2()))
+                    .extracting(r -> r.get("type"))
+                    .containsExactly(EventTypes.TASK_STATUS_CHANGED);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -640,7 +650,9 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
             try (var ignored = connectStomp(revokedSessionUser, 0)) {
                 // Should never connect with revoked token version.
             }
-        }).isInstanceOf(Exception.class);
+        })
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(ConnectionLostException.class);
     }
 
     @Test
@@ -875,15 +887,15 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
         double failBefore = metrics.counter("devflow.task.events.consume",
                 "eventType", EventTypes.TASK_STATUS_CHANGED, "consumer", "notification", "outcome", "failure").count();
 
-        jdbc.execute("""
-                CREATE FUNCTION t041_notif_fail() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RAISE EXCEPTION 'synthetic notification outage'; END $$
-                """);
-        jdbc.execute("""
-                CREATE TRIGGER t041_notif_fail BEFORE INSERT ON notifications
-                FOR EACH ROW EXECUTE FUNCTION t041_notif_fail()
-                """);
         try {
+            jdbc.execute("""
+                    CREATE FUNCTION t041_notif_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'synthetic notification outage'; END $$
+                    """);
+            jdbc.execute("""
+                    CREATE TRIGGER t041_notif_fail BEFORE INSERT ON notifications
+                    FOR EACH ROW EXECUTE FUNCTION t041_notif_fail()
+                    """);
             assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "push", UUID.randomUUID().toString(),
                     pushPayload(Long.parseLong(REMOTE_REPO_A), "feature/T-001", hexSha('9', 91),
                             "feat: T-001 survive notif outage", BASE_TIME, "dev-xuan")).statusCode()).isEqualTo(204);
@@ -920,15 +932,15 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
         Map<String, Object> payload = pushPayload(Long.parseLong(REMOTE_REPO_A_ALT), "feature/T-001",
                 hexSha('a', 901), "feat: T-001 rollback test", BASE_TIME, "dev-xuan");
 
-        jdbc.execute("""
-                CREATE FUNCTION t041_outbox_fail() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RAISE EXCEPTION 'synthetic outbox insert failure'; END $$
-                """);
-        jdbc.execute("""
-                CREATE TRIGGER t041_outbox_fail BEFORE INSERT ON git_domain_event_outbox
-                FOR EACH ROW EXECUTE FUNCTION t041_outbox_fail()
-                """);
         try {
+            jdbc.execute("""
+                    CREATE FUNCTION t041_outbox_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RAISE EXCEPTION 'synthetic outbox insert failure'; END $$
+                    """);
+            jdbc.execute("""
+                    CREATE TRIGGER t041_outbox_fail BEFORE INSERT ON git_domain_event_outbox
+                    FOR EACH ROW EXECUTE FUNCTION t041_outbox_fail()
+                    """);
             var failed = sendSignedWebhook(REPO_WS_A_ALT, SECRET_A_ALT_CURRENT, "push", deliveryId, payload);
             assertProblemResponse(failed, 503, "WEBHOOK_UNAVAILABLE");
 

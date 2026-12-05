@@ -61,7 +61,7 @@ class LifecycleAndManualEventFlowIntegrationTest extends MultiModulePostgresSupp
         try (var assigneeSocket = connectStomp(fx.assigneeA())) {
             assigneeSocket.subscribeNotifications();
 
-            // Clear column TODO down to 2 items so max-per-column=3 allows creating 1 more task in TODO.
+            // Clear column TODO down to 2 items (max-per-column=5) to leave room for creating and reordering tasks in TODO.
             jdbc.update("DELETE FROM tasks WHERE id IN (?, ?)", fx.taskUnassigned(), fx.taskRevoked());
 
             MvcResult created = mvc.perform(post("/api/v1/columns/" + fx.colsA().get("TODO") + "/tasks")
