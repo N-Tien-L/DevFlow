@@ -65,6 +65,38 @@ management:
   endpoint:
     health:
       show-details: always
+  metrics:
+    distribution:
+      slo:
+        # Cumulative Prometheus histogram buckets (_bucket) for P50/P95/P99 via histogram_quantile,
+        # including an exact 200ms boundary aligned with DevFlow's CRUD P95 < 200ms target (T-042).
+        "[http.server.requests]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
+          - 10s
+        "[devflow.board.api.duration]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
   health:
     # An SMTP outage must not mark the whole backend unhealthy (container restarts would not help);
     # delivery failures are tracked by devflow.auth.verification_email{result="failed"} instead.
