@@ -388,10 +388,22 @@ public abstract class MultiModulePostgresSupport {
     protected static Map<String, Object> prPayload(
             long remoteRepoId, String action, int number, String title, String headBranch, String baseBranch,
             String state, boolean merged, Instant updatedAt) {
+        return prPayload(remoteRepoId, action, number, title, headBranch, null, baseBranch, state, merged, updatedAt);
+    }
+
+    protected static Map<String, Object> prPayload(
+            long remoteRepoId, String action, int number, String title, String headBranch, String headSha,
+            String baseBranch, String state, boolean merged, Instant updatedAt) {
+        Map<String, Object> head = new LinkedHashMap<>();
+        head.put("ref", headBranch);
+        head.put("repo", Map.of("id", remoteRepoId));
+        if (headSha != null) {
+            head.put("sha", headSha);
+        }
         Map<String, Object> pr = new LinkedHashMap<>();
         pr.put("number", number);
         pr.put("title", title);
-        pr.put("head", Map.of("ref", headBranch, "repo", Map.of("id", remoteRepoId)));
+        pr.put("head", head);
         pr.put("base", Map.of("ref", baseBranch, "repo", Map.of("id", remoteRepoId)));
         pr.put("state", state);
         pr.put("merged", merged);

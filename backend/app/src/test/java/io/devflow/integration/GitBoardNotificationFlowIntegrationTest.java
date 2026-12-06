@@ -47,7 +47,7 @@ import org.springframework.test.web.servlet.MvcResult;
  * across {@code gitci}, {@code board}, {@code auth}, {@code notification}, and {@code ai}
  * on real PostgreSQL 17 + Flyway + real HTTP/HMAC + real dual-channel STOMP WebSockets.
  *
- * <p>Covers test suites 1 ({@code E2E-01..06, E2E-08..09, E2E-11..12}), 2 ({@code NEG-01..12}),
+ * <p>Covers test suites 1 ({@code E2E-01..06, E2E-08..12}), 2 ({@code NEG-01..12}),
  * 3 ({@code IDEM-01..10}), and operational checks ({@code ARCH-05, ARCH-06}).
  */
 @AutoConfigureMockMvc
@@ -339,6 +339,137 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
         assertThat(countRows("git_domain_event_outbox")).isEqualTo(outboxAfterOpen);
         assertThat(taskRow(fx.taskA1()).get("column_id")).isEqualTo(fx.colsA().get("IN_REVIEW"));
         assertThat(notificationRows(fx.assigneeA())).hasSize(notifsAfterOpen);
+    }
+
+    @Test
+    void e2e10_gitActivityChangesEmitBoardCardUpdatedGitActivityAcrossCommitNoopPrEditAndCiRun() throws Exception {
+        String sha1 = hexSha('a', 1001);
+        String sha2 = hexSha('a', 1002);
+
+        double commitActivityBefore = metrics.counter("devflow.board.git.activity.events",
+                "kind", "COMMIT_LINKED", "outcome", "broadcast").count();
+        double prActivityBefore = metrics.counter("devflow.board.git.activity.events",
+                "kind", "PR_UPDATED", "outcome", "broadcast").count();
+        double ciActivityBefore = metrics.counter("devflow.board.git.activity.events",
+                "kind", "CI_UPDATED", "outcome", "broadcast").count();
+
+        try (var assigneeSocket = connectStomp(fx.assigneeA());
+             var collabSocket = connectStomp(fx.collabA());
+             var outsiderSocket = connectStomp(fx.assigneeB())) {
+            assigneeSocket.subscribeBoard(fx.boardA());
+            assigneeSocket.subscribeNotifications();
+            collabSocket.subscribeBoard(fx.boardA());
+            outsiderSocket.subscribeNotifications();
+
+            // Baseline: Push #1 transitions T-001 TODO -> IN_PROGRESS (CARD_MOVED + 1 personal notification).
+            assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "push", UUID.randomUUID().toString(),
+                    pushPayload(Long.parseLong(REMOTE_REPO_A), "feature/T-001", sha1,
+                            "feat: T-001 initial commit", BASE_TIME, "dev-xuan")).statusCode()).isEqualTo(204);
+            gitOutbox.dispatch();
+
+            for (var socket : List.of(assigneeSocket, collabSocket)) {
+                Map<?, ?> moved = socket.pollBoardFrame(Duration.ofSeconds(5));
+                assertThat(moved).isNotNull();
+                assertThat(moved.get("type")).isEqualTo("CARD_MOVED");
+            }
+            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofSeconds(5))).isNotNull();
+            assertThat(notificationRows(fx.assigneeA())).hasSize(1);
+
+            // E2E-10a: Push #2 while already IN_PROGRESS (NOOP transition) -> CARD_UPDATED(gitActivity), 0 extra notifs.
+            assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "push", UUID.randomUUID().toString(),
+                    pushPayload(Long.parseLong(REMOTE_REPO_A), "feature/T-001", sha2,
+                            "fix: T-001 follow-up commit", BASE_TIME.plusSeconds(30), "dev-xuan")).statusCode())
+                    .isEqualTo(204);
+            gitOutbox.dispatch();
+
+            for (var socket : List.of(assigneeSocket, collabSocket)) {
+                Map<?, ?> frame = socket.pollBoardFrame(Duration.ofSeconds(5));
+                assertThat(frame).isNotNull();
+                assertThat(frame.get("type")).isEqualTo("CARD_UPDATED");
+                assertThat(frame.get("actorId")).isNull();
+                Map<?, ?> data = (Map<?, ?>) frame.get("data");
+                assertThat(data.get("taskId")).isEqualTo(fx.taskA1().toString());
+                assertThat(data.get("changedFields")).isEqualTo(List.of("gitActivity"));
+            }
+            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofMillis(300))).isNull();
+            assertThat(notificationRows(fx.assigneeA())).hasSize(1);
+            assertThat(metrics.counter("devflow.board.git.activity.events",
+                    "kind", "COMMIT_LINKED", "outcome", "broadcast").count())
+                    .isEqualTo(commitActivityBefore + 1);
+
+            // Open PR #51 with head_sha=sha2 -> moves IN_PROGRESS -> IN_REVIEW (drain transition frames & notifications).
+            assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "pull_request", UUID.randomUUID().toString(),
+                    prPayload(Long.parseLong(REMOTE_REPO_A), "opened", 51, "T-001: Wire E2E-10",
+                            "feature/T-001", sha2, "develop", "open", false, BASE_TIME.plusSeconds(60))).statusCode())
+                    .isEqualTo(204);
+            gitOutbox.dispatch();
+
+            for (var socket : List.of(assigneeSocket, collabSocket)) {
+                Map<?, ?> moved = socket.pollBoardFrame(Duration.ofSeconds(5));
+                assertThat(moved).isNotNull();
+                assertThat(moved.get("type")).isEqualTo("CARD_MOVED");
+            }
+            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofSeconds(5))).isNotNull();
+            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofSeconds(5))).isNotNull();
+            int notifCountAfterPrOpen = notificationRows(fx.assigneeA()).size();
+            assertThat(notifCountAfterPrOpen).isEqualTo(3);
+
+            // E2E-10b: Non-transition PR edit emits TaskGitActivityChangedEvent(PR_UPDATED) -> CARD_UPDATED(gitActivity).
+            assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "pull_request", UUID.randomUUID().toString(),
+                    prPayload(Long.parseLong(REMOTE_REPO_A), "edited", 51, "T-001: Wire E2E-10 (refined)",
+                            "feature/T-001", sha2, "develop", "open", false, BASE_TIME.plusSeconds(90))).statusCode())
+                    .isEqualTo(204);
+
+            for (var socket : List.of(assigneeSocket, collabSocket)) {
+                Map<?, ?> frame = socket.pollBoardFrame(Duration.ofSeconds(5));
+                assertThat(frame).isNotNull();
+                assertThat(frame.get("type")).isEqualTo("CARD_UPDATED");
+                assertThat(frame.get("actorId")).isNull();
+                Map<?, ?> data = (Map<?, ?>) frame.get("data");
+                assertThat(data.get("taskId")).isEqualTo(fx.taskA1().toString());
+                assertThat(data.get("changedFields")).isEqualTo(List.of("gitActivity"));
+            }
+            assertThat(notificationRows(fx.assigneeA())).hasSize(notifCountAfterPrOpen);
+            assertThat(metrics.counter("devflow.board.git.activity.events",
+                    "kind", "PR_UPDATED", "outcome", "broadcast").count())
+                    .isEqualTo(prActivityBefore + 1);
+
+            // E2E-10c: workflow_run(completed/failure) emits TaskGitActivityChangedEvent(CI_UPDATED) -> CARD_UPDATED(gitActivity).
+            assertThat(sendSignedWebhook(REPO_WS_A, SECRET_A_CURRENT, "workflow_run", UUID.randomUUID().toString(),
+                    workflowRunPayload(Long.parseLong(REMOTE_REPO_A), "completed", 5101L, 1, sha2, "feature/T-001",
+                            "completed", "failure", BASE_TIME.plusSeconds(100), BASE_TIME.plusSeconds(120))).statusCode())
+                    .isEqualTo(204);
+
+            for (var socket : List.of(assigneeSocket, collabSocket)) {
+                Map<?, ?> frame = socket.pollBoardFrame(Duration.ofSeconds(5));
+                assertThat(frame).isNotNull();
+                assertThat(frame.get("type")).isEqualTo("CARD_UPDATED");
+                assertThat(frame.get("actorId")).isNull();
+                Map<?, ?> data = (Map<?, ?>) frame.get("data");
+                assertThat(data.get("taskId")).isEqualTo(fx.taskA1().toString());
+                assertThat(data.get("changedFields")).isEqualTo(List.of("gitActivity"));
+            }
+            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofMillis(300))).isNull();
+            assertThat(outsiderSocket.pollNotificationFrame(Duration.ofMillis(300))).isNull();
+            assertThat(notificationRows(fx.assigneeA())).hasSize(notifCountAfterPrOpen);
+            assertThat(metrics.counter("devflow.board.git.activity.events",
+                    "kind", "CI_UPDATED", "outcome", "broadcast").count())
+                    .isEqualTo(ciActivityBefore + 1);
+
+            // Oracle 1 (GitCI Read API): Task summary immediately reflects all 2 commits, PR #51, and FAILED CI on sha2.
+            mvc.perform(get("/api/v1/gitci/workspaces/{ws}/task-summaries", fx.wsA())
+                            .param("taskIds", fx.taskA1().toString())
+                            .header("Authorization", bearer(fx.assigneeA())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andExpect(jsonPath("$.items[0].taskId").value(fx.taskA1().toString()))
+                    .andExpect(jsonPath("$.items[0].commitCount").value(2))
+                    .andExpect(jsonPath("$.items[0].primaryPr.prNumber").value(51))
+                    .andExpect(jsonPath("$.items[0].primaryPr.status").value("OPEN"))
+                    .andExpect(jsonPath("$.items[0].ci.status").value("FAILED"))
+                    .andExpect(jsonPath("$.items[0].ci.commitSha").value(sha2))
+                    .andExpect(jsonPath("$.items[0].ci.staleForLatestCommit").value(false));
+        }
     }
 
     @Test
