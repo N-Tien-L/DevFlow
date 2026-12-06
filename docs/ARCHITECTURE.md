@@ -99,6 +99,7 @@ Modules publish and subscribe to typed events. This table is the contract; treat
 | `task.status_changed` | Board (manual or Git-triggered transition) | Notification, AI service | taskId, boardId, workspaceId, sourceColumnId, destinationColumnId, oldStatus/newStatus (column names), oldStatusCategory/newStatusCategory, cause (manual / git), eventId, correlationId, actorId (nullable for system automation), occurredAt |
 | `git.commit_linked` | Git & CI | Board | task id, commit sha, repo (owner/name), optional validated GitHub author username, occurredAt (provider commit timestamp) |
 | `git.pr_opened` / `git.pr_merged` | Git & CI | Board, Notification | task id, PR url, repo, occurredAt, actorId (nullable DevFlow user UUID for the opener/merger) |
+| `git.task_activity_changed` | Git & CI (after commit, T-026) | Board | eventId, workspaceId, repositoryId, bounded batch of at most 100 taskIds, kind (`COMMIT_LINKED` / `PR_UPDATED` / `CI_UPDATED`), occurredAt; best-effort signal triggering Board STOMP `CARD_UPDATED` (`changedFields=["gitActivity"]`) without acquiring Board write locks |
 | `ci.failure_detected` | Git & CI | AI service | Stable event ID, internal pipeline attempt UUID, repository and workspace IDs, provider run/attempt, commit SHA, provider time, opaque sanitized log reference |
 | `ci.failure_log_read_requested` | AI service | Git & CI | Synchronous request with persisted event provenance or current workspace membership, returning one bounded sanitized excerpt or a status |
 | `ci.failure_summarized` | AI service | Board, Notification | pipeline id, summary text, related task id (if resolved) |
@@ -124,13 +125,17 @@ Board owns `board_git_event_receipts` and `tasks.last_manual_status_changed_at`.
 
 **CI failure ingestion and durable events (T-025):** V19 stores completed workflow attempts independently. A failed attempt and its log-fetch job commit with the authenticated receipt. Fetching and redaction run outside the database transaction. A READY excerpt and its CI outbox event commit together. The publisher delivers at least once using the stable event ID. The typed log lookup verifies the stored detection provenance or checks workspace membership through Auth. Legacy constructors preserve source compatibility and cannot grant log access. See the [T-025 runbook](xuan/15_tiep_nhan_loi_ci_operations.md).
 
+**Task Git & CI badges and realtime activity signals (T-026):** V24 adds validated `pull_requests.head_sha` and `head_sha_updated_at` so CI runs triggered on a PR head commit correlate accurately to linked tasks without matching mutable branch names or letting metadata-only PR edits supersede newer commits. Non-transition PR updates, CI completions, and skipped/WIP-full Board transitions emit best-effort `git.task_activity_changed` after commit; `BoardGitActivityRealtimeListener` maps workspace-scoped task IDs to STOMP `CARD_UPDATED` frames (`changedFields=["gitActivity"]`) so clients refresh only affected badge summaries.
+
 **Task event delivery:** Board captures task state as an immutable event snapshot and publishes `task.created` / `task.status_changed` after the database transaction commits. Reordering a task within the same column does not change its status and does not emit `task.status_changed`. Spring's event bus is in-process and synchronous; delivery is not durable across process failure, does not guarantee FIFO across concurrent commits, and has no automatic retry. Use a transactional outbox and idempotent consumers in a separately scoped change before these events trigger side effects that must not be lost.
 
 ## 5. API layer
 
 Three access paths, all backed by the same underlying modules — no duplicated business logic per client type:
 
-- **REST API** — CRUD for boards/tasks/auth, consumed by the web client.
+- **REST API** — CRUD for boards/tasks/auth, consumed by the web client. Also exposes workspace-scoped Git & CI read endpoints backed strictly by GitCI tables (T-026):
+  - `GET /api/v1/gitci/workspaces/{workspaceId}/task-summaries?taskIds=...` (batched up to 50 distinct task UUIDs per call; returns commit/PR/CI badge summaries with canonical GitHub URL allowlisting and per-actor rate limiting).
+  - `GET /api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` (bounded commit, PR, and latest-attempt CI run breakdown for the task detail modal).
 - **Chat WebSocket gateway** — real-time chat + live board sync, consumed by the web client's chat box. Calls into AI service the same way MCP does.
 - **MCP server** — thin adapter exposing AI service's query/analysis capabilities to AI coding agents (Cursor, Claude Code). Implements the same underlying function calls as the chat gateway; it does not reimplement AI logic.
   - **Transport and auth:** SSE (`GET /sse`, `POST /mcp/message`), personal access tokens only (T-038). Each tool runs as the token's owner, and each session is bound to the user who opened it (T-035).

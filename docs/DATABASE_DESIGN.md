@@ -519,6 +519,8 @@ Pull request status and review tracking.
 | `title` | `VARCHAR(255)` | NOT NULL | PR title |
 | `source_branch`| `VARCHAR(255)` | NOT NULL | Head branch name (e.g. `feature/T-002`) |
 | `target_branch`| `VARCHAR(255)` | NOT NULL | Base branch name (e.g. `main`) |
+| `head_sha` | `VARCHAR(64)` | NULL | Validated lowercase 40-char SHA-1 or 64-char SHA-256 of the PR head commit (V24, T-026); non-zero check constraint `ck_pull_requests_head_sha` |
+| `head_sha_updated_at` | `TIMESTAMPTZ` | NULL | Provider timestamp when `head_sha` was first stored or advanced (V24, T-026); unchanged by metadata-only edits |
 | `status` | `VARCHAR(50)` | NOT NULL | Status: `OPEN`, `MERGED`, `CLOSED` |
 | `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board) |
 | `pr_url` | `VARCHAR(512)` | NOT NULL | Direct web link to PR |
@@ -526,10 +528,11 @@ Pull request status and review tracking.
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last status update timestamp |
 
-- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`.
+- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`, `ck_pull_requests_head_sha`.
 - **Indexes:**
   - `idx_pull_requests_task_id` on `(task_id)`.
   - `idx_pull_requests_repo_status` on `(repository_id, status)`.
+  - `idx_pull_requests_repo_head_sha` partial index on `(repository_id, head_sha) WHERE head_sha IS NOT NULL` (V24).
 
 ---
 
