@@ -27,6 +27,7 @@ import {
   PriorityBadge,
   StatusCategoryBadge,
 } from '../common/UiPrimitives';
+import { TaskActivityHistorySection } from './TaskActivityHistorySection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 
 type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; dueLocal: string };
@@ -917,6 +918,12 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     refreshVersion={gitActivityRefreshVersion}
+                  />
+
+                  <TaskActivityHistorySection
+                    taskId={task.id}
+                    membersById={membersById}
+                    refreshKey={`${task.version}:${comments.length}:${gitActivityRefreshVersion}`}
                   />
 
                   {isArchived && (

@@ -11,11 +11,13 @@ import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
 import { BoardColumnView } from '../components/board/BoardColumnView';
+import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArchiveIcon,
+  BarChartIcon,
   FilterIcon,
   GitBranchIcon,
   InfoIcon,
@@ -105,6 +107,8 @@ export default function BoardPage() {
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
   const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
 
   const gitSummaries = useBoardGitSummaries({
@@ -434,6 +438,7 @@ export default function BoardPage() {
               incompleteSnapshot = true;
             } else if (scopes.full || scopes.refreshColumns.size > 0) {
               incompleteSnapshot = false;
+              setInsightsRefreshVersion((version) => version + 1);
             }
             failure = undefined;
             break;
@@ -1153,9 +1158,37 @@ export default function BoardPage() {
                   <span className="tabular-nums hidden rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-semibold text-slate-600 shadow-2xs sm:inline-flex">
                     {board.columns.length} cột · {boardMetrics.totalLoaded} công việc
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setInsightsOpen((open) => !open)}
+                    aria-expanded={insightsOpen}
+                    aria-controls="board-insights-panel-region"
+                    className={clsx(
+                      'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                      insightsOpen
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+                    )}
+                  >
+                    <BarChartIcon className="size-3.5" />
+                    <span>Tiến độ &amp; Hoạt động</span>
+                  </button>
                 </div>
               )}
             </section>
+
+            {insightsOpen && (
+              <div id="board-insights-panel-region">
+                <BoardInsightsPanel
+                  boardId={board.id}
+                  boardName={board.name}
+                  membersById={membersById}
+                  refreshVersion={insightsRefreshVersion}
+                  onSelectTask={(taskId) => openTaskModal(taskId)}
+                  onClose={() => setInsightsOpen(false)}
+                />
+              </div>
+            )}
 
             {/* Compact Responsive Filter Toolbar */}
             <section
