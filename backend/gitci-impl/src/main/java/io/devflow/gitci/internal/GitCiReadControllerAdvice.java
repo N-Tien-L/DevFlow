@@ -23,9 +23,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-/** RFC 7807 ProblemDetail advice strictly scoped to GitCiReadController. */
+/** RFC 7807 ProblemDetail advice strictly scoped to authenticated GitCI controllers. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = GitCiReadController.class)
+@RestControllerAdvice(assignableTypes = {GitCiReadController.class, GitOutboxOpsController.class})
 class GitCiReadControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(GitCiReadControllerAdvice.class);

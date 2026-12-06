@@ -13,7 +13,7 @@ Event được giao ít nhất một lần khi phục hồi. Crash sau gọi bus
 3. Sau khi mọi instance đều có producer mới, đặt `GIT_OUTBOX_WORKER_ENABLED=true`, khởi động lại instance để áp cấu hình. Poll mặc định mỗi 1.000 ms (`GIT_OUTBOX_POLL_INTERVAL_MS`). Dừng worker bằng false và restart, ingest vẫn ghi hàng đợi. Không xóa queue để khắc phục sự cố.
 4. Kiểm tra backlog giảm, không có FAILED chưa xử lý, Notification ghi đúng recipient. Chỉ công bố tính năng sau khi toàn bộ instance nhận webhook đã dùng bản mới.
 
-Worker claim 50 row/lượt bằng `FOR UPDATE SKIP LOCKED`, lease 60 giây, token fencing. Tám lần thử; delay ngẫu nhiên từ `2^(attempt-1)` đến gấp đôi giá trị đó (giới hạn hàm backoff 300 giây). Claim hết lease nhận lại; claim hết retry budget chuyển FAILED. Worker cũ không được ghi đè token mới. Kiểm tra row/token trước publish giảm phát dữ liệu đã xóa, nhưng consumer vẫn cần bỏ qua task biến mất trong cửa sổ race.
+Worker claim tối đa 10 row/lượt (`devflow.gitci.outbox.batch-size`, mặc định `10`) bằng `FOR UPDATE SKIP LOCKED`, lease 120 giây (`devflow.gitci.outbox.lease-seconds`, luôn kiểm chứng `>= batchSize * 6s` theo T-047), gia hạn lease theo `claim_token` trước khi phát từng row để các row cuối batch không bao giờ bị hết hạn giữa chừng. Tám lần thử; delay ngẫu nhiên từ `2^(attempt-1)` đến gấp đôi giá trị đó (giới hạn hàm backoff 300 giây). Claim hết lease nhận lại; claim hết retry budget chuyển FAILED. Worker cũ không được ghi đè token mới. Kiểm tra row/token trước publish giảm phát dữ liệu đã xóa, nhưng consumer vẫn cần bỏ qua task biến mất trong cửa sổ race.
 
 ## Theo dõi
 
@@ -38,24 +38,22 @@ SELECT id,event_type,attempts,next_attempt_at,lease_until FROM git_domain_event_
 WHERE status='FAILED' ORDER BY created_at LIMIT 50;
 ```
 
-## Xử lý FAILED và redelivery
+## Xử lý FAILED và redelivery (T-047)
 
-1. Dùng log nội bộ và metric xác định lỗi DB hoặc listener; log không ghi exception message hay payload Git. Sửa nguyên nhân trước khi requeue.
-2. Dùng `GitDomainEventOutbox.requeue(UUID)` từ tooling nội bộ, hoặc lệnh SQL có điều kiện dưới đây bằng tài khoản vận hành. Không có endpoint HTTP công khai. Truyền ID chính xác, không update toàn queue.
-3. Requeue giữ nguyên repo/task/type/key/author/occurred_at. Sau phục hồi, xác nhận row PUBLISHED và consumer thành công. Lỗi consumer bị tự bắt cần kiểm tra/replay có mục tiêu theo quy trình của consumer; không coi PUBLISHED là chứng cứ mọi side effect đã hoàn tất.
+1. Dùng log nội bộ và metric (`devflow.gitci.outbox.depth{status="FAILED"}`, `devflow.gitci.outbox.failed.aged`) xác định lỗi DB hoặc listener; log không ghi exception message hay payload Git. Sửa nguyên nhân trước khi requeue.
+2. Dùng các endpoint vận hành đã xác thực quyền `OWNER`/`ADMIN` workspace (có rate limit Bucket4j và audit log `AUDIT gitci.outbox.requeue`):
+   - `GET /api/v1/gitci/workspaces/{workspaceId}/outbox/failed?page=0&size=20&repositoryId=...&eventType=...`
+   - `POST /api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue`
+   - `POST /api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` (lọc theo `repositoryId`, `eventType`, `limit` 1..100)
+3. Requeue giữ nguyên repo/task/type/key/author/occurred_at và đặt lại `status='PENDING', attempts=0`. Sau phục hồi, xác nhận row `PUBLISHED` và consumer thành công. Lỗi consumer bị tự bắt cần kiểm tra/replay có mục tiêu theo quy trình của consumer; không coi `PUBLISHED` là chứng cứ mọi side effect đã hoàn tất.
 
-```sql
-UPDATE git_domain_event_outbox
-SET status='PENDING', attempts=0, next_attempt_at=CURRENT_TIMESTAMP
-WHERE id='<outbox UUID cần khôi phục>'::uuid AND status='FAILED'
-RETURNING id,status;
-```
+## Retention và cleanup (T-047)
 
-Webhook trả 503 trước commit chưa có outbox bền vững: GitHub repo → Settings → Webhooks → chọn webhook → Recent Deliveries → chọn delivery → Redeliver. Kiểm tra mã HTTP và số sự kiện trước/sau; không dán secret hoặc raw delivery chứa dữ liệu riêng tư vào báo cáo. [GitHub: redelivery](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks).
-
-## Retention và cleanup
-
-Dọn tối đa 1.000 PUBLISHED quá 7 ngày mỗi ngày 04:15 UTC. Không purge PENDING/PROCESSING/FAILED theo tuổi. Task/board deletion phát `task.references_removed`, GitCI xóa outbox trong cùng transaction; rollback giữ dữ liệu. Repo/workspace deletion cascade từ repositories. Không dùng cleanup retention để sửa lỗi delivery. Sau retention, commit uniqueness và terminal PR vẫn chặn phát bù lịch sử.
+Chạy mỗi ngày 04:15 UTC (`clean()`):
+1. Dọn tối đa 1.000 row `PUBLISHED` quá 7 ngày (`published-retention-days`).
+2. **Cảnh báo trước khi xóa:** Đếm các row `FAILED` quá 1 ngày (`failed-alert-after-days`) và phát gauge `devflow.gitci.outbox.failed.aged`, counter `devflow.gitci.outbox.events{type="all",outcome="failed_alert"}` cùng log `WARN`.
+3. **Xóa sau thời hạn lưu giữ:** Dọn tối đa 1.000 row `FAILED` quá 30 ngày (`failed-retention-days`, luôn ràng buộc `failedRetentionDays > failedAlertAfterDays`) và ghi counter `outcome="purged_failed"`.
+Task/board deletion phát `task.references_removed`, GitCI xóa outbox trong cùng transaction; rollback giữ dữ liệu. Repo/workspace deletion cascade từ repositories. Không dùng cleanup retention để sửa lỗi delivery. Sau retention, commit uniqueness và terminal PR vẫn chặn phát bù lịch sử.
 
 ## Thông tin cần để nghiệm thu GitHub staging (REL-03/04)
 

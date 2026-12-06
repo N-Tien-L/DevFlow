@@ -140,6 +140,17 @@ devflow:
       # Pause delivery without stopping durable enqueue from authenticated webhooks.
       worker-enabled: ${GIT_OUTBOX_WORKER_ENABLED:true}
       poll-interval-ms: ${GIT_OUTBOX_POLL_INTERVAL_MS:1000}
+      # T-047 lease budget: lease-seconds must be >= batch-size * 6s (Board consumer budget).
+      batch-size: ${GIT_OUTBOX_BATCH_SIZE:10}
+      lease-seconds: ${GIT_OUTBOX_LEASE_SECONDS:120}
+      published-retention-days: ${GIT_OUTBOX_PUBLISHED_RETENTION_DAYS:7}
+      # T-047 FAILED retention: alert first (1d), then purge after retention window (30d).
+      failed-alert-after-days: ${GIT_OUTBOX_FAILED_ALERT_AFTER_DAYS:1}
+      failed-retention-days: ${GIT_OUTBOX_FAILED_RETENTION_DAYS:30}
+      ops:
+        rate-limit:
+          capacity: ${GIT_OUTBOX_OPS_RATE_LIMIT_CAPACITY:30}
+          refill-seconds: ${GIT_OUTBOX_OPS_RATE_LIMIT_REFILL_SECONDS:60}
       cleanup-cron: "0 15 4 * * *"
   websocket:
     # Explicit browser origins are required in production. Comma-separated origins are supported.
