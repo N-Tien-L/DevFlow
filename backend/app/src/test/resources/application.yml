@@ -16,7 +16,9 @@ spring:
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      # Use `create` (not `create-drop`): app tests share the in-memory H2 DB across >32 cached contexts and
+      # @DirtiesContext classes; `create-drop` drops all tables when any evicted/dirty context closes.
+      ddl-auto: create
   flyway:
     enabled: false
   ai:

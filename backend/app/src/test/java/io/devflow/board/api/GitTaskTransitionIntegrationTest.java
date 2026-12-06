@@ -537,10 +537,10 @@ class GitTaskTransitionIntegrationTest {
             taskIds.add(task(c,0));
         }
         for(UUID id:taskIds) jdbc.update("INSERT INTO git_domain_event_outbox(id,repository_id,workspace_id,task_id,event_type,git_object_key,repo,occurred_at) VALUES (?,?,?,?,'git.commit_linked',?,'test/repo',?)",UUID.randomUUID(),REPO,workspace,id,"a".repeat(40),Timestamp.from(TIME));
-        var claimed=outbox.claim(); assertThat(claimed).hasSize(50);
         var durations=new ArrayList<Long>(); var crudDurations=new ArrayList<Long>();
         var pool=Executors.newSingleThreadExecutor(); String token=bearer(member);
         long batchStarted=System.nanoTime();
+        int totalClaimed=0;
         try {
             var reads=pool.submit(()->{
                 for(int i=0;i<50;i++) {
@@ -549,9 +549,16 @@ class GitTaskTransitionIntegrationTest {
                 }
                 return true;
             });
-            for(var row:claimed) { long start=System.nanoTime(); outbox.publish(row); durations.add(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)); }
+            // T-047 reduced claim batch size to 10 (with 120s lease) so late rows never starve mid-batch;
+            // drain all 50 deliveries across bounded batches while concurrent CRUD stays responsive.
+            for (List<GitDomainEventOutbox.Entry> batch = outbox.claim(); !batch.isEmpty(); batch = outbox.claim()) {
+                assertThat(batch.size()).isLessThanOrEqualTo(10);
+                totalClaimed += batch.size();
+                for(var row:batch) { long start=System.nanoTime(); outbox.publish(row); durations.add(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)); }
+            }
             assertThat(reads.get(20,TimeUnit.SECONDS)).isTrue();
         } finally { pool.shutdownNow(); }
+        assertThat(totalClaimed).isEqualTo(50);
         long batchMs=TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-batchStarted);
         Collections.sort(durations); Collections.sort(crudDurations);
         System.out.printf("T024_LOAD_50 batch_ms=%d transition_p95_ms=%d transition_p99_ms=%d crud_p95_ms=%d crud_p99_ms=%d%n",batchMs,durations.get(47),durations.get(49),crudDurations.get(47),crudDurations.get(49));

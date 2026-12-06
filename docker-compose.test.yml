@@ -21,7 +21,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - ./backend:/workspace/backend
+      - .:/workspace
       - gradle-home:/gradle-home
       - gradle-project-cache:/gradle-project-cache
       - /var/run/docker.sock:/var/run/docker.sock

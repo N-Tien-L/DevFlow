@@ -82,16 +82,16 @@ The work ships as **PR 1 (core, groups 1–5)** and **PR 2 (measurement, groups 
 
 - [x] 5.1 Run `./gradlew check :verifyModuleBoundaries` in `backend/` and confirm all tests pass and the boundaries are green.
 - [x] 5.2 Run `npm run lint`, `npm test` and `npm run build` in `frontend/` and confirm they pass. This covers the 3b.3 retry change and checks that `ProblemDetail` parsing still handles the new 503 bodies.
-- [ ] 5.3 Run `docker compose build backend` and `docker compose up`, then smoke-test: login, board load with realtime sync across two browser sessions, AI chat, a scheduled-job log line on `devflow-scheduling-1`, and the STOMP heartbeat.
+- [x] 5.3 Run `docker compose build backend` and `docker compose up`, then smoke-test: login, board load with realtime sync across two browser sessions, AI chat, a scheduled-job log line on `devflow-scheduling-1`, and the STOMP heartbeat.
 - [ ] 5.4 Run `openspec validate t-050-enable-virtual-threads --strict`, then open PR 1 against `develop` (`gh pr create --base develop`), with Xuan Le reviewing the scheduler/STOMP/board part. Verify CI is green.
 
 ## 5b. Follow-ups folded into PR 1 (D2, D9, D10)
 
-- [ ] 5b.1 Move actuator to `management.server.port: ${MANAGEMENT_PORT:8081}`. Point the Prometheus target and the Dockerfile and compose healthchecks at 8081, and make nginx answer `/actuator` with 404. Add `ManagementPortIntegrationTest`. Verify the test passes, and on the compose stack verify that `:3000/actuator/prometheus` and `:8080/actuator/health` return no data while Prometheus shows the target up.
-- [ ] 5b.2 Add `McpSseShutdown`, which closes MCP SSE streams one lifecycle phase before Boot's graceful shutdown, with a unit test. Verify on the compose stack that `docker compose stop backend` with an open `/sse` stream takes seconds, not 30 s.
-- [ ] 5b.3 Add `StompSessionCloser` and use it from password reset, account deletion and GitHub unlink, so sockets close after the connection is released. Make the API tests wait for the close. Verify the auth API tests pass.
-- [ ] 5b.4 Add tests for the spec scenarios that had none: a 503 mutation is not resent (`AuthProvider.test.tsx`), and a running job finishes before the scheduler shuts down (`SchedulingShutdownTest`).
-- [ ] 5b.5 Add `docker-compose.test.yml` with `backend-check` (JDK 21, Testcontainers through the Docker socket) and `frontend-check` (Node 22), and document both commands in the backend-dev and frontend-dev skills. Verify both run green.
+- [x] 5b.1 Move actuator to `management.server.port: ${MANAGEMENT_PORT:8081}`. Point the Prometheus target and the Dockerfile and compose healthchecks at 8081, and make nginx answer `/actuator` with 404. Add `ManagementPortIntegrationTest`. Verify the test passes, and on the compose stack verify that `:3000/actuator/prometheus` and `:8080/actuator/health` return no data while Prometheus shows the target up.
+- [x] 5b.2 Add `McpSseShutdown`, which closes MCP SSE streams one lifecycle phase before Boot's graceful shutdown, with a unit test. Verify on the compose stack that `docker compose stop backend` with an open `/sse` stream takes seconds, not 30 s.
+- [x] 5b.3 Add `StompSessionCloser` and use it from password reset, account deletion and GitHub unlink, so sockets close after the connection is released. Make the API tests wait for the close. Verify the auth API tests pass.
+- [x] 5b.4 Add tests for the spec scenarios that had none: a 503 mutation is not resent (`AuthProvider.test.tsx`), and a running job finishes before the scheduler shuts down (`SchedulingShutdownTest`).
+- [x] 5b.5 Add `docker-compose.test.yml` with `backend-check` (JDK 21, Testcontainers through the Docker socket) and `frontend-check` (Node 22), and document both commands in the backend-dev and frontend-dev skills. Verify both run green.
 
 ## 6. Measurement tooling (D8, PR 2)
 

@@ -65,9 +65,17 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  # Resolve the client IP from X-Forwarded-For only when the request comes through a trusted
-  # (internal) proxy, so rate limits cannot be bypassed with a spoofed header.
+  # Resolve the client IP from forwarded headers only when the request arrives from a trusted
+  # internal proxy, so internet clients cannot spoof X-Forwarded-For to bypass per-IP rate limits (T-046).
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      remote-ip-header: ${TOMCAT_REMOTE_IP_HEADER:X-Forwarded-For}
+      protocol-header: ${TOMCAT_PROTOCOL_HEADER:X-Forwarded-Proto}
+      # Matches loopback (127/8, ::1), RFC 1918 private networks (10/8, 172.16/12, 192.168/16),
+      # link-local (169.254/16), and RFC 6598 CGNAT / PaaS internal mesh (100.64/10).
+      # Public internet peers are never matched, so spoofed headers from untrusted peers are ignored.
+      internal-proxies: '${TOMCAT_INTERNAL_PROXIES:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|100\.6[4-9]\.\d{1,3}\.\d{1,3}|100\.[7-9]\d\.\d{1,3}\.\d{1,3}|100\.1[0-1]\d\.\d{1,3}\.\d{1,3}|100\.12[0-7]\.\d{1,3}\.\d{1,3}|172\.1[6-9]\.\d{1,3}\.\d{1,3}|172\.2[0-9]\.\d{1,3}\.\d{1,3}|172\.3[0-1]\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1}'
 
 # Observability per ARCHITECTURE.md Section 9: Prometheus scrapes /actuator/prometheus.
 # Actuator runs on its own internal port (T-050): the public port 8080 serves no actuator endpoint, so metrics and
@@ -83,6 +91,38 @@ management:
   endpoint:
     health:
       show-details: always
+  metrics:
+    distribution:
+      slo:
+        # Cumulative Prometheus histogram buckets (_bucket) for P50/P95/P99 via histogram_quantile,
+        # including an exact 200ms boundary aligned with DevFlow's CRUD P95 < 200ms target (T-042).
+        "[http.server.requests]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
+          - 10s
+        "[devflow.board.api.duration]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
   health:
     # An SMTP outage must not mark the whole backend unhealthy (container restarts would not help);
     # delivery failures are tracked by devflow.auth.verification_email{result="failed"} instead.
@@ -113,6 +153,10 @@ devflow:
       # Enable only after V17, producer/consumer rollout and board-category preflight.
       auto-transition-enabled: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:false}
   gitci:
+    read:
+      rate-limit:
+        capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
+        refill-seconds: ${GITCI_READ_RATE_LIMIT_REFILL_SECONDS:60}
     ci:
       fetch-enabled: ${CI_LOG_FETCH_ENABLED:false}
       publish-enabled: ${CI_FAILURE_PUBLISH_ENABLED:false}
@@ -121,6 +165,17 @@ devflow:
       # Pause delivery without stopping durable enqueue from authenticated webhooks.
       worker-enabled: ${GIT_OUTBOX_WORKER_ENABLED:true}
       poll-interval-ms: ${GIT_OUTBOX_POLL_INTERVAL_MS:1000}
+      # T-047 lease budget: lease-seconds must be >= batch-size * 6s (Board consumer budget).
+      batch-size: ${GIT_OUTBOX_BATCH_SIZE:10}
+      lease-seconds: ${GIT_OUTBOX_LEASE_SECONDS:120}
+      published-retention-days: ${GIT_OUTBOX_PUBLISHED_RETENTION_DAYS:7}
+      # T-047 FAILED retention: alert first (1d), then purge after retention window (30d).
+      failed-alert-after-days: ${GIT_OUTBOX_FAILED_ALERT_AFTER_DAYS:1}
+      failed-retention-days: ${GIT_OUTBOX_FAILED_RETENTION_DAYS:30}
+      ops:
+        rate-limit:
+          capacity: ${GIT_OUTBOX_OPS_RATE_LIMIT_CAPACITY:30}
+          refill-seconds: ${GIT_OUTBOX_OPS_RATE_LIMIT_REFILL_SECONDS:60}
       cleanup-cron: "0 15 4 * * *"
   websocket:
     # Explicit browser origins are required in production. Comma-separated origins are supported.

@@ -89,6 +89,9 @@ describe('TaskDetailModal', () => {
           page: 0, size: 20, totalElements: 1, totalPages: 1,
         };
       }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
       if (path.includes('/members')) {
         return {
           items: [{ userId: 'user-2', fullName: 'Tiến Lâm', avatarUrl: null }],
@@ -124,6 +127,9 @@ describe('TaskDetailModal', () => {
       }
       if (path.includes('/comments')) {
         return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
       }
       if (path.includes('/members')) {
         return { items: [{ userId: 'user-2', fullName: 'Tiến Lâm', avatarUrl: null }], page: 0, size: 20, totalElements: 1, totalPages: 1 };

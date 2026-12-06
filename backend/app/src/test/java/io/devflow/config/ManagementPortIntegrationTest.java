@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalManagementPort;
@@ -21,6 +22,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
  * during a database outage) never reach clients; Prometheus and the container healthcheck use the management port.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = "management.server.port=0")
+// Boot disables metrics export in tests unless asked; the management-port scrape is part of what is tested here.
+@AutoConfigureObservability(tracing = false)
 @DisplayName("Actuator is served only on the internal management port")
 class ManagementPortIntegrationTest {
 

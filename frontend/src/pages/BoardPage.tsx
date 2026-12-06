@@ -7,15 +7,19 @@ import clsx from 'clsx';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
 import { getBoard, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
+import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
 import { BoardColumnView } from '../components/board/BoardColumnView';
+import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
   ArchiveIcon,
+  BarChartIcon,
   FilterIcon,
+  GitBranchIcon,
   InfoIcon,
   KanbanIcon,
   LayoutGridIcon,
@@ -103,7 +107,23 @@ export default function BoardPage() {
   const [connectionStatus, setConnectionStatus] = useState<BoardConnectionStatus>('idle');
   const [taskDetailRefreshVersion, setTaskDetailRefreshVersion] = useState(0);
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
+  const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
+  const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
+
+  const gitSummaries = useBoardGitSummaries({
+    request,
+    workspaceId,
+    boardId,
+    sessionGeneration,
+    enabled: authReady && Boolean(user),
+  });
+  const refreshAllGitSummaries = gitSummaries.refreshAll;
+  const refreshSubsetGitSummaries = gitSummaries.refreshSubset;
+  const refreshSubsetGitSummariesRef = useRef(refreshSubsetGitSummaries);
+  refreshSubsetGitSummariesRef.current = refreshSubsetGitSummaries;
 
   const modalReturnFocusRef = useRef<HTMLElement | null>(null);
   const generationRef = useRef(0);
@@ -167,6 +187,9 @@ export default function BoardPage() {
       const pageStart = replace ? 0 : (boardRef.current?.columns.find((column) => column.id === columnId)?.loadedPages ?? 0);
       const result = await fetchEveryTaskPage(request, columnId, pageStart, signal);
       if (signal?.aborted || generation !== generationRef.current || columnLoadSequenceRef.current.get(columnId) !== sequence) return false;
+      const existingIds = !replace
+        ? new Set((boardRef.current?.columns.find((column) => column.id === columnId)?.tasks ?? []).map((task) => task.id))
+        : null;
       updateColumn(columnId, (column) => ({
         ...column,
         tasks: replace ? result.tasks : [...new Map([...column.tasks, ...result.tasks].map((task) => [task.id, task])).values()].sort((left, right) => left.position - right.position),
@@ -177,6 +200,10 @@ export default function BoardPage() {
         loading: false,
         error: null,
       }), generation);
+      if (!replace && existingIds) {
+        const newlyPagedIds = result.tasks.map((task) => task.id).filter((id) => !existingIds.has(id));
+        if (newlyPagedIds.length > 0) refreshSubsetGitSummariesRef.current(newlyPagedIds, { debounced: false });
+      }
       if (!result.complete) setNotice(`Lượt tải cột dừng ở giới hạn ${MAX_PAGES_PER_COLUMN} trang. Dùng nút tải tiếp để xem toàn bộ.`);
       else if (connectionStatusRef.current === 'connected' && boardRef.current?.columns.every((column) => column.id === columnId || column.complete)) setNotice(null);
       return result.complete;
@@ -335,11 +362,18 @@ export default function BoardPage() {
         if (previous) return { ...previous, ...column };
         return { ...column, tasks: [], totalElements: 0, totalPages: 1, loadedPages: 0, complete: false, loading: false, error: null };
       });
+      const previousTaskIdKey = [...new Set((current?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort().join(',');
+      const nextTaskIdKey = [...new Set(nextColumns.flatMap((column) => column.tasks.map((task) => task.id)))].sort().join(',');
       setBoard({ ...response, columns: nextColumns });
       setLoading(false);
       setWorkspaceId(response.workspaceId);
       setBoards((items) => items.map((item) => item.id === response.id ? { ...item, name: response.name, description: response.description, archived: response.archived, updatedAt: response.updatedAt } : item));
       setSelectedTaskDeleted(false);
+      // Only trigger a full board GitCI summary reload when the set of loaded task IDs actually changes,
+      // preventing routine moves/edits from burning every viewer's GitCI rate-limit budget.
+      if (previousTaskIdKey !== nextTaskIdKey) {
+        setGitFullRefreshVersion((version) => version + 1);
+      }
       return nextColumns.every((column) => column.complete) ? 'current' : 'partial';
     } finally {
       if (reconciliationControllerRef.current === controller) reconciliationControllerRef.current = null;
@@ -393,7 +427,9 @@ export default function BoardPage() {
           iterations += 1;
           lastSyncBatchStartedAtRef.current = Date.now();
           try {
-            if (scopes.refreshTaskDetail && selectedTaskIdRef.current) setTaskDetailRefreshVersion((version) => version + 1);
+            if (scopes.refreshTaskDetail && selectedTaskIdRef.current) {
+              setTaskDetailRefreshVersion((version) => version + 1);
+            }
             if (scopes.refreshComments && selectedTaskIdRef.current) setCommentsRefreshVersion((version) => version + 1);
             const result = scopes.full || scopes.refreshColumns.size > 0
               ? await reconcileBoardSnapshot(scopes)
@@ -404,6 +440,7 @@ export default function BoardPage() {
               incompleteSnapshot = true;
             } else if (scopes.full || scopes.refreshColumns.size > 0) {
               incompleteSnapshot = false;
+              setInsightsRefreshVersion((version) => version + 1);
             }
             failure = undefined;
             break;
@@ -502,6 +539,34 @@ export default function BoardPage() {
       } : current);
     }
 
+    const gitActivityOnly =
+      message.type === 'CARD_UPDATED' &&
+      message.data.changedFields.length > 0 &&
+      message.data.changedFields.every((field) => field === 'gitActivity');
+    if (gitActivityOnly) {
+      const affectedTaskIds = message.data.taskId
+        ? [message.data.taskId]
+        : (boardRef.current?.columns ?? [])
+            .filter((column) =>
+              message.data.affectedColumnIds.length === 0 ||
+              message.data.affectedColumnIds.includes(column.id),
+            )
+            .flatMap((column) => column.tasks.map((task) => task.id));
+      if (affectedTaskIds.length > 0) refreshSubsetGitSummaries(affectedTaskIds, { debounced: true });
+      if (selectedTaskId && (!message.data.taskId || message.data.taskId === selectedTaskId)) {
+        setGitActivityRefreshVersion((version) => version + 1);
+      }
+      return;
+    }
+
+    if (message.type === 'CARD_MOVED' && message.data.taskId) {
+      // Refresh Git summaries only for the moved task (e.g. Git auto-transition moves) rather than the whole board.
+      refreshSubsetGitSummaries([message.data.taskId], { debounced: true });
+      if (message.actorId === null && selectedTaskId && message.data.taskId === selectedTaskId) {
+        setGitActivityRefreshVersion((version) => version + 1);
+      }
+    }
+
     const scopes = emptyBoardSyncScopes();
     scopes.full = refresh.has('BOARD') || refresh.has('COLUMNS') || message.type.startsWith('COLUMN_');
     if (refresh.has('TASK_LISTS')) {
@@ -512,7 +577,7 @@ export default function BoardPage() {
     scopes.refreshTaskDetail = refresh.has('TASK_DETAIL') && selectedTaskMatches;
     scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
     scheduleBoardSync(scopes);
-  }, [navigate, request, scheduleBoardSync, selectedTaskId]);
+  }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
 
   const handleConnectionStatus = useCallback((status: BoardConnectionStatus) => {
     connectionStatusRef.current = status;
@@ -528,8 +593,9 @@ export default function BoardPage() {
   }, []);
 
   const handleConnected = useCallback(() => {
-    // Events missed while disconnected may include the open task's detail or comments.
+    // Events missed while disconnected may include the open task's detail, comments, or Git activity.
     const modalOpen = Boolean(selectedTaskIdRef.current);
+    if (modalOpen) setGitActivityRefreshVersion((version) => version + 1);
     scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen });
     if (connectionResyncTimerRef.current !== undefined) window.clearTimeout(connectionResyncTimerRef.current);
     connectionResyncTimerRef.current = window.setTimeout(() => {
@@ -797,6 +863,25 @@ export default function BoardPage() {
       requestAnimationFrame(() => returnTarget.focus());
     }
   }, []);
+
+  const loadedBoardTaskIds = useMemo(
+    () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort(),
+    [board],
+  );
+  const loadedBoardTaskIdsRef = useRef<string[]>([]);
+  loadedBoardTaskIdsRef.current = loadedBoardTaskIds;
+  const loadedBoardId = board?.id ?? '';
+  const initialColumnsStillLoading = Boolean(board?.columns.some((column) => column.loading && column.tasks.length === 0));
+  const lastGitFullFetchKeyRef = useRef('');
+
+  useEffect(() => {
+    if (!authReady || !user || !workspaceId || !boardId || loadedBoardId !== boardId) return;
+    if (initialColumnsStillLoading) return;
+    const fetchKey = `${workspaceId}:${boardId}:${sessionGeneration}:${gitFullRefreshVersion}`;
+    if (lastGitFullFetchKeyRef.current === fetchKey) return;
+    lastGitFullFetchKeyRef.current = fetchKey;
+    refreshAllGitSummaries(loadedBoardTaskIdsRef.current);
+  }, [authReady, boardId, gitFullRefreshVersion, initialColumnsStillLoading, loadedBoardId, refreshAllGitSummaries, sessionGeneration, user, workspaceId]);
 
   const activeColumns = useMemo(() => {
     const term = filterText.trim().toLocaleLowerCase();
@@ -1075,9 +1160,37 @@ export default function BoardPage() {
                   <span className="tabular-nums hidden rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-semibold text-slate-600 shadow-2xs sm:inline-flex">
                     {board.columns.length} cột · {boardMetrics.totalLoaded} công việc
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setInsightsOpen((open) => !open)}
+                    aria-expanded={insightsOpen}
+                    aria-controls="board-insights-panel-region"
+                    className={clsx(
+                      'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                      insightsOpen
+                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+                    )}
+                  >
+                    <BarChartIcon className="size-3.5" />
+                    <span>Tiến độ &amp; Hoạt động</span>
+                  </button>
                 </div>
               )}
             </section>
+
+            {insightsOpen && (
+              <div id="board-insights-panel-region">
+                <BoardInsightsPanel
+                  boardId={board.id}
+                  boardName={board.name}
+                  membersById={membersById}
+                  refreshVersion={insightsRefreshVersion}
+                  onSelectTask={(taskId) => openTaskModal(taskId)}
+                  onClose={() => setInsightsOpen(false)}
+                />
+              </div>
+            )}
 
             {/* Compact Responsive Filter Toolbar */}
             <section
@@ -1265,6 +1378,33 @@ export default function BoardPage() {
               </div>
             )}
 
+            {/* Non-blocking Git/CI degraded-mode banner (never locks Kanban DnD or editing) */}
+            {gitSummaries.error && (
+              <div
+                className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs text-slate-700 shadow-2xs sm:mb-4"
+                role="status"
+                aria-live="polite"
+                data-testid="gitci-degraded-banner"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <GitBranchIcon className="size-3.5 shrink-0 text-amber-600" />
+                  <span className="min-w-0 leading-5">
+                    {gitSummaries.error}
+                    {gitSummaries.stale ? ' Đang giữ dữ liệu Git/CI gần nhất.' : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={gitSummaries.loading}
+                  onClick={() => refreshAllGitSummaries(loadedBoardTaskIds)}
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200 transition hover:bg-indigo-50 hover:text-indigo-700 hover:ring-indigo-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+                >
+                  <RefreshIcon className="size-3.5" />
+                  <span>Thử tải lại Git/CI</span>
+                </button>
+              </div>
+            )}
+
             {/* Screen-reader live region for healthy connection state & drag announcements */}
             <p className="sr-only" role="status" aria-live="polite">
               {connectionStatus === 'connected' && !syncBlocked ? 'Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.' : ''}
@@ -1290,6 +1430,7 @@ export default function BoardPage() {
                       visibleTasks={visibleTasks}
                       availableColumns={board.columns}
                       membersById={membersById}
+                      gitSummariesByTaskId={gitSummaries.summariesByTaskId}
                       currentUserId={user?.id}
                       index={columnIndex}
                       activeFilters={filtersActive}
@@ -1327,6 +1468,7 @@ export default function BoardPage() {
                   canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
+                  gitActivityRefreshVersion={gitActivityRefreshVersion}
                   remoteDeleted={selectedTaskDeleted}
                   onClose={closeTaskModal}
                   onSaved={handleTaskSaved}
