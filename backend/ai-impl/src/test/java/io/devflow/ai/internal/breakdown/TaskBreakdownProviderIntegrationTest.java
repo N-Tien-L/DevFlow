@@ -42,7 +42,8 @@ import org.springframework.test.web.servlet.ResultActions;
  * or invalid answer, and a clean 502 (never partial data) when the retry also fails.
  */
 @SpringBootTest(classes = TestAiApplication.class, properties = {
-        "devflow.ai.chat.model=gpt-test-model",
+        "devflow.ai.provider=openai",
+        "devflow.ai.openai.model=gpt-test-model",
         "devflow.ai.openai.api-key=sk-test-not-real",
         "devflow.ai.openai.read-timeout=2s",
         "devflow.ai.resilience.initial-backoff=10ms",

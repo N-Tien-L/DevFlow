@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { register } from '../api/authApi';
 import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { authErrorMessage } from '../auth/authErrorMessage';
+import { returnToFromSearch } from '../auth/returnTo';
 import {
   EMAIL_MAX_LENGTH,
-  FULL_NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   validateRegistration,
   type FieldErrors,
@@ -14,18 +14,20 @@ import {
 } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
+import { GitHubSignIn } from '../components/auth/GitHubSignIn';
 import { PasswordChecklist } from '../components/auth/PasswordChecklist';
 import { ResendVerification } from '../components/auth/ResendVerification';
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
+import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
 import { ApiError } from '../types/board';
 
 type Values = Record<RegisterField, string>;
 
-const FIELD_ORDER: RegisterField[] = ['fullName', 'email', 'password'];
-const EMPTY: Values = { fullName: '', email: '', password: '' };
+const FIELD_ORDER: RegisterField[] = ['email', 'password'];
+const EMPTY: Values = { email: '', password: '' };
 
 interface FormFailure {
   message: string;
@@ -125,18 +127,6 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
   return (
     <form className="space-y-4" onSubmit={handleSubmit} noValidate>
       <TextField
-        label="Họ và tên"
-        placeholder="Nguyễn Minh An"
-        autoComplete="name"
-        maxLength={FULL_NAME_MAX_LENGTH}
-        value={values.fullName}
-        inputRef={bindRef('fullName')}
-        error={visibleError('fullName')}
-        onBlur={blur('fullName')}
-        onChange={(event) => update('fullName', event.target.value)}
-        required
-      />
-      <TextField
         label="Email công việc"
         type="email"
         placeholder="an.nguyen@congty.vn"
@@ -189,6 +179,8 @@ export default function RegisterPage() {
   const [registered, setRegistered] = useState<RegisterResponse | null>(null);
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const location = useLocation();
+  const urlError = useUrlErrorMessage();
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -232,6 +224,8 @@ export default function RegisterPage() {
         </div>
       )}
     >
+      {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
+      <GitHubSignIn returnTo={returnToFromSearch(location.search)} />
       <RegisterForm key={formKey} onRegistered={setRegistered} />
     </AuthLayout>
   );

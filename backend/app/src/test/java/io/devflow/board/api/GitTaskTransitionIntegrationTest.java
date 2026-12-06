@@ -231,6 +231,16 @@ class GitTaskTransitionIntegrationTest {
         assertThat(count("board_git_event_receipts")).isEqualTo(1); assertThat(count("board_audit_events")).isEqualTo(1);
     }
 
+    @Test void redeliveryWithANewlyResolvedActorIsADuplicateNotAConflict() {
+        // T-049: Git & CI resolves actorId at each publish attempt, so a retried outbox row may carry an actor the
+        // first attempt did not (lookup failed, or the sender linked GitHub in between). It is the same Git event.
+        UUID id=UUID.randomUUID();
+        events.publishEvent(new GitPrMergedEvent(task,"https://github.com/test/repo/pull/1","test/repo",null,TIME,id,REPO,workspace));
+        events.publishEvent(new GitPrMergedEvent(task,"https://github.com/test/repo/pull/1","test/repo",UUID.randomUUID(),TIME,id,REPO,workspace));
+        assertThat(row().get("column_id")).isEqualTo(columns.get("DONE"));
+        assertThat(count("board_git_event_receipts")).isEqualTo(1); assertThat(count("board_audit_events")).isEqualTo(1);
+    }
+
     @Test void auditFailureRollsBackPositionsReceiptAndAfterCommitSignals() {
         task(columns.get("TODO"),1); task(columns.get("IN_PROGRESS"),0);
         var before=row();

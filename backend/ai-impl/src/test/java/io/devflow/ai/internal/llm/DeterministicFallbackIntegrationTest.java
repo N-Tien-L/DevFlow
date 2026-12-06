@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * answer through the same shared ChatClient.
  */
 @SpringBootTest(classes = TestAiApplication.class, properties = {
-        "devflow.ai.chat.model=gpt-4o-mini",
+        "devflow.ai.provider=openai",
         "devflow.ai.openai.api-key=",
         "devflow.ai.chat.max-prompt-chars=100"
 })

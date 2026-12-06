@@ -135,16 +135,27 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
     : '';
 
   const ciMeta = ci ? CI_STATUS_META[ci.status] : null;
-  const ciLabel = ci && ciMeta
+  const ciBaseLabel = ci && ciMeta
     ? ci.status === 'FAILED' && ci.failedRunCount > 1
       ? `${ciMeta.label} (${ci.failedRunCount})`
       : ciMeta.label
     : '';
+  const ciIsStale = Boolean(ci?.staleForLatestCommit);
+  const ciLabel = ci && ciMeta
+    ? ciIsStale && ci.status !== 'STALE'
+      ? `${ciBaseLabel} · cũ`
+      : ciBaseLabel
+    : '';
+  const ciBadgeClassName = ci && ciMeta
+    ? ciIsStale
+      ? 'bg-slate-100/90 text-slate-600 ring-slate-300/90 border border-dashed border-slate-300 opacity-85 hover:bg-slate-200/80'
+      : ciMeta.className
+    : '';
   const ciTitle = ci && ciMeta
-    ? `${ciLabel} · Run #${ci.runId} (lần ${ci.runAttempt}) · ${ci.commitSha.slice(0, 7)} (${ci.repositoryName})${ci.staleForLatestCommit ? ' · Kết quả của commit trước; commit mới nhất chưa có CI' : ''}`
+    ? `${ciBaseLabel} · Run #${ci.runId} (lần ${ci.runAttempt}) · ${ci.commitSha.slice(0, 7)} (${ci.repositoryName})${ciIsStale ? ' · Kết quả của commit trước; commit mới nhất chưa có CI' : ''}`
     : '';
   const ciAria = ci && ciMeta
-    ? `${ciLabel} trên ${ci.repositoryName}${ciUrl ? ' — mở chi tiết trên GitHub Actions trong tab mới' : ''}`
+    ? `${ciLabel} trên ${ci.repositoryName}${ciIsStale ? ' (kết quả của commit trước; commit mới nhất chưa có CI)' : ''}${ciUrl ? ' — mở chi tiết trên GitHub Actions trong tab mới' : ''}`
     : '';
 
   return (
@@ -231,7 +242,8 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             title={ciTitle}
             aria-label={ciAria}
             data-ci-status={ci.status}
-            className={clsx(BADGE_BASE, ciMeta.className)}
+            data-ci-stale={ciIsStale ? 'true' : 'false'}
+            className={clsx(BADGE_BASE, ciBadgeClassName)}
           >
             <CiStatusIcon kind={ciMeta.kind} />
             <span className="truncate">{ciLabel}</span>
@@ -241,7 +253,8 @@ export function TaskGitBadges({ summary }: { summary?: TaskGitSummary }) {
             title={ciTitle}
             aria-label={ciAria}
             data-ci-status={ci.status}
-            className={clsx(BADGE_BASE, ciMeta.className)}
+            data-ci-stale={ciIsStale ? 'true' : 'false'}
+            className={clsx(BADGE_BASE, ciBadgeClassName)}
           >
             <CiStatusIcon kind={ciMeta.kind} />
             <span className="truncate">{ciLabel}</span>

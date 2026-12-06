@@ -141,7 +141,7 @@ final class CiWorkflowIngestion {
                     JOIN pull_requests pr ON pr.id = pl.pull_request_id
                     WHERE pr.repository_id = ? AND pr.head_sha = ?
                 ) matched
-                LIMIT 100
+                ORDER BY task_id
                 """, UUID.class, repository, sha, repository, sha);
         if (!linked.isEmpty()) {
             GitWebhookIngestion.publishActivityAfterCommit(

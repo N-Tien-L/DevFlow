@@ -79,7 +79,16 @@ public class GitActivityEventListener {
                 activityRealtime.broadcastForTasks(event.workspaceId(), Set.of(event.taskId()), kind, event.eventId());
             }
         } catch (RuntimeException exception) {
-            if (exception instanceof GitTransitionException rejected) reason = rejected.reason();
+            if (exception instanceof GitTransitionException rejected) {
+                reason = rejected.reason();
+                if ("TARGET_FULL".equals(reason) && activityRealtime != null
+                        && event.workspaceId() != null && event.taskId() != null) {
+                    String kind = EventTypes.GIT_COMMIT_LINKED.equals(eventType)
+                            ? ActivityKind.COMMIT_LINKED.name()
+                            : ActivityKind.PR_UPDATED.name();
+                    activityRealtime.broadcastForTasks(event.workspaceId(), Set.of(event.taskId()), kind, event.eventId());
+                }
+            }
             throw exception;
         } finally {
             log.info("Board Git transition eventId={} taskId={} type={} outcome={} reason={}",

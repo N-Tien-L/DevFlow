@@ -1,13 +1,17 @@
 package io.devflow.board.internal;
 
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.TaskRepository;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class BoardService implements BoardApi {
+
+    /** Upper bound on one deadline-candidate read, whatever the caller asks for. */
+    static final int MAX_DEADLINE_CANDIDATES = 5000;
 
     private final TaskRepository taskRepository;
 
@@ -32,6 +39,24 @@ public class BoardService implements BoardApi {
     @Override
     public Optional<TaskSummary> findTask(UUID taskId) {
         return taskRepository.findTaskWithBoard(taskId).map(this::toSummary);
+    }
+
+    /** A stuck candidate read fails after this long instead of holding the caller (the AI scan thread). */
+    static final int DEADLINE_CANDIDATES_TIMEOUT_SECONDS = 10;
+
+    @Override
+    @Transactional(readOnly = true, timeout = DEADLINE_CANDIDATES_TIMEOUT_SECONDS)
+    public List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit) {
+        if (from == null || to == null || from.isAfter(to)) {
+            throw new IllegalArgumentException("A valid due-date range is required");
+        }
+        if (limit < 1 || limit > MAX_DEADLINE_CANDIDATES) {
+            throw new IllegalArgumentException("limit must be between 1 and " + MAX_DEADLINE_CANDIDATES);
+        }
+        return taskRepository.findOpenAssignedDueBetween(from, to, PageRequest.of(0, limit)).stream()
+                .map(row -> new TaskDeadlineCandidate(row.taskId(), row.workspaceId(), row.assigneeId(),
+                        row.dueDate(), ColumnStatusCategory.valueOf(row.statusCategory().name())))
+                .toList();
     }
 
     private TaskSummary toSummary(TaskEntity task) {

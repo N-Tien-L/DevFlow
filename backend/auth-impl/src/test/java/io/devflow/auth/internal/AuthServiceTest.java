@@ -12,6 +12,8 @@ import io.devflow.auth.internal.entity.WorkspaceRole;
 import io.devflow.auth.internal.exception.AccountNotVerifiedException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
+import io.devflow.auth.internal.entity.IdentityProvider;
+import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
@@ -63,6 +65,9 @@ class AuthServiceTest {
     @Mock
     private AuthMetrics metrics;
 
+    @Mock
+    private UserIdentityRepository identityRepository;
+
     private AuthService authService;
 
     private final UUID userId = UUID.randomUUID();
@@ -80,7 +85,8 @@ class AuthServiceTest {
                 passwordEncoder,
                 jwtTokenProvider,
                 jwtProperties,
-                metrics);
+                metrics,
+                identityRepository);
     }
 
     /** New accounts start as PENDING_VERIFICATION. */
@@ -157,6 +163,25 @@ class AuthServiceTest {
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(AccountNotVerifiedException.class);
             verify(metrics).loginBlocked("unverified");
+            verifyNoInteractions(jwtTokenProvider);
+        }
+
+        @Test
+        @DisplayName("Password login on a GitHub-only account is the generic error, after a dummy BCrypt match")
+        void login_passwordlessAccount_throwsBadCredentialsAfterDummyMatch() {
+            LoginRequest request = new LoginRequest(email, rawPassword);
+            UserEntity user = new UserEntity(email, null, fullName);
+            user.activate(Instant.now());
+
+            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$dummy");
+
+            assertThatThrownBy(() -> authService.login(request))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessage("Invalid email or password");
+            // Same BCrypt cost as a real check, so timing does not reveal that the account has no password.
+            verify(passwordEncoder).matches(rawPassword, "$2a$10$dummy");
+            verify(passwordEncoder, never()).matches(any(), isNull());
             verifyNoInteractions(jwtTokenProvider);
         }
 
@@ -325,6 +350,79 @@ class AuthServiceTest {
     @Nested
     @DisplayName("AuthApi Contract Implementation")
     class AuthApiContractTests {
+
+        @Test
+        @DisplayName("findUserIdByGitHubId returns the user who linked that GitHub account")
+        void findUserIdByGitHubId_linked() {
+            when(identityRepository.findUserIdByProviderAndProviderUserId(IdentityProvider.GITHUB, "4242"))
+                    .thenReturn(Optional.of(userId));
+
+            assertThat(authService.findUserIdByGitHubId(4242L)).contains(userId);
+        }
+
+        @Test
+        @DisplayName("findUserIdByGitHubId is empty for an unknown GitHub account")
+        void findUserIdByGitHubId_unknown() {
+            when(identityRepository.findUserIdByProviderAndProviderUserId(IdentityProvider.GITHUB, "7"))
+                    .thenReturn(Optional.empty());
+
+            assertThat(authService.findUserIdByGitHubId(7L)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("findUserIdByGitHubId never queries for a non-positive id")
+        void findUserIdByGitHubId_nonPositive() {
+            assertThat(authService.findUserIdByGitHubId(0L)).isEmpty();
+            assertThat(authService.findUserIdByGitHubId(-5L)).isEmpty();
+            verifyNoInteractions(identityRepository);
+        }
+
+        @Test
+        @DisplayName("findWorkspacesForUser lists only the caller's memberships, with id and name")
+        void findWorkspacesForUser_onlyCallersMemberships() {
+            UserEntity user = createTestUser();
+            WorkspaceEntity engineering = workspace("Engineering", user);
+            WorkspaceEntity design = workspace("Design", user);
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of(
+                    new WorkspaceMemberEntity(engineering, user, WorkspaceRole.OWNER),
+                    new WorkspaceMemberEntity(design, user, WorkspaceRole.MEMBER)));
+
+            List<WorkspaceSummary> workspaces = authService.findWorkspacesForUser(userId);
+
+            assertThat(workspaces).extracting(WorkspaceSummary::id)
+                    .containsExactly(engineering.getId(), design.getId());
+            assertThat(workspaces).extracting(WorkspaceSummary::name).containsExactly("Engineering", "Design");
+            verify(workspaceMemberRepository).findAllByUserId(userId);
+        }
+
+        @Test
+        @DisplayName("findWorkspacesForUser excludes a membership whose workspace was deleted")
+        void findWorkspacesForUser_excludesDeletedWorkspace() {
+            UserEntity user = createTestUser();
+            WorkspaceEntity live = workspace("Live", user);
+            WorkspaceMemberEntity orphan = new WorkspaceMemberEntity(workspace("Gone", user), user,
+                    WorkspaceRole.MEMBER);
+            ReflectionTestUtils.setField(orphan, "workspace", null);
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of(
+                    new WorkspaceMemberEntity(live, user, WorkspaceRole.MEMBER), orphan));
+
+            assertThat(authService.findWorkspacesForUser(userId)).extracting(WorkspaceSummary::id)
+                    .containsExactly(live.getId());
+        }
+
+        @Test
+        @DisplayName("findWorkspacesForUser returns an empty list for a user without memberships")
+        void findWorkspacesForUser_none() {
+            when(workspaceMemberRepository.findAllByUserId(userId)).thenReturn(List.of());
+
+            assertThat(authService.findWorkspacesForUser(userId)).isEmpty();
+        }
+
+        private WorkspaceEntity workspace(String name, UserEntity owner) {
+            WorkspaceEntity workspace = new WorkspaceEntity(name, name.toLowerCase(), owner);
+            ReflectionTestUtils.setField(workspace, "id", UUID.randomUUID());
+            return workspace;
+        }
 
         @Test
         @DisplayName("findUser should return UserSummary when user found")

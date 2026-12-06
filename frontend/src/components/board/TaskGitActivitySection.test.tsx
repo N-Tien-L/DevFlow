@@ -119,7 +119,10 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       sessionGeneration: 1,
       sessionEnd: null,
       signIn: vi.fn(),
+      completeOAuthLogin: vi.fn(),
       signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      endUnlinkedSession: vi.fn(),
       getValidAccessToken: vi.fn(),
       request: vi.fn(handler) as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });
@@ -219,5 +222,40 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
     expect(container?.querySelector('[data-testid="task-git-activity-section"]')?.textContent).toContain('CI đạt');
     expect(titleInput.value).toBe('Bản nháp tiêu đề chưa lưu');
     if (commentBox) expect(commentBox.value).toBe('Bình luận đang gõ dở');
+  });
+
+  it('passes AbortSignal on manual reload and displays retryAfterSeconds on 429', async () => {
+    const signals: Array<AbortSignal | undefined> = [];
+    let attempt = 0;
+    mockAuth(async (_path, init) => {
+      signals.push(init?.signal ?? undefined);
+      attempt += 1;
+      if (attempt === 1) {
+        throw new ApiError('Rate limited', 429, { status: 429, detail: 'Slow down', retryAfterSeconds: 18 });
+      }
+      return new Promise(() => undefined);
+    });
+
+    await act(async () => {
+      root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />);
+    });
+    await settle();
+
+    expect(container?.querySelector('[role="alert"]')?.textContent).toContain('18 giây');
+
+    const retryBtn = Array.from(container?.querySelectorAll('button') ?? []).find((b) => b.textContent?.includes('Thử tải lại'));
+    await act(async () => {
+      retryBtn?.click();
+    });
+    expect(signals).toHaveLength(2);
+    expect(signals[1]).toBeInstanceOf(AbortSignal);
+    expect(signals[1]?.aborted).toBe(false);
+
+    // Unmounting aborts the manual reload request cleanly
+    act(() => {
+      root?.unmount();
+      root = null;
+    });
+    expect(signals[1]?.aborted).toBe(true);
   });
 });

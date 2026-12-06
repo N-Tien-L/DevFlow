@@ -93,6 +93,25 @@ describe('parseProblemDetail', () => {
   it('assigns RATE_LIMIT_EXCEEDED to a 429 without a code', () => {
     expect(parseProblemDetail({ status: 429, retryAfterSeconds: 5 }, 429).code).toBe(AuthErrorCode.RateLimitExceeded);
   });
+
+  it('keeps the workspaces that block an account deletion and drops malformed entries', () => {
+    const problem = parseProblemDetail({
+      status: 409,
+      code: 'WORKSPACE_OWNERSHIP_TRANSFER_REQUIRED',
+      workspaces: [
+        { id: 'w1', name: 'Team A', otherMembers: 2 },
+        { id: '', name: 'No id', otherMembers: 1 },
+        { id: 3, name: 'Numeric id', otherMembers: 1 },
+        { id: 'w4', name: 'Count as text', otherMembers: '2' },
+        { id: 'w5', name: 'Negative count', otherMembers: -1 },
+        null,
+      ],
+    }, 409);
+    expect(problem.code).toBe(AuthErrorCode.WorkspaceOwnershipTransferRequired);
+    expect(problem.workspaces).toEqual([{ id: 'w1', name: 'Team A', otherMembers: 2 }]);
+    expect(parseProblemDetail({ status: 409, workspaces: 'w1' }, 409).workspaces).toBeUndefined();
+    expect(parseProblemDetail({ status: 409, workspaces: [] }, 409).workspaces).toBeUndefined();
+  });
 });
 
 describe('readJsonResponse', () => {

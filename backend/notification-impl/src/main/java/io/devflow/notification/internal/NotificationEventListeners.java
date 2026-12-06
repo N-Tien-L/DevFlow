@@ -83,7 +83,9 @@ public class NotificationEventListeners {
             UUID recipient = summary.assigneeId();
             // Webhooks/background Git events must use their producer-supplied identity,
             // never whichever request principal happens to publish them.
-            boolean gitEvent = event instanceof GitPrOpenedEvent || event instanceof GitPrMergedEvent;
+            boolean gitEvent = event instanceof GitPrOpenedEvent || event instanceof GitPrMergedEvent
+                    || event instanceof TaskStatusChangedEvent status
+                            && status.cause() == TaskStatusChangedEvent.StatusChangeCause.GIT;
             UUID actor = actorId == null && !gitEvent ? currentActor() : actorId;
             if (recipient == null || recipient.equals(actor)
                     || !auth.isWorkspaceMember(recipient, summary.projectId())) { return; }

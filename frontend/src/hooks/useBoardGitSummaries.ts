@@ -36,7 +36,8 @@ export interface UseBoardGitSummariesResult {
 
 /**
  * Manages board-scoped Git & CI badge summaries with strict context-generation guards,
- * AbortController cancellation, debounced subset refreshes for realtime STOMP signals,
+ * per-task monotonic sequence ordering (preventing older full refreshes or overlapping subset
+ * fetches from dropping or regressing newer updates), debounced realtime subset refreshes,
  * and degraded-mode isolation so GitCI read failures never block Kanban interactions.
  */
 export function useBoardGitSummaries({
@@ -58,18 +59,27 @@ export function useBoardGitSummaries({
   const [stale, setStale] = useState(false);
 
   const contextGenerationRef = useRef(0);
+  const requestSeqRef = useRef(0);
+  const taskWriteSeqRef = useRef(new Map<string, number>());
   const fullControllerRef = useRef<AbortController | null>(null);
-  const subsetControllerRef = useRef<AbortController | null>(null);
+  const activeControllersRef = useRef(new Set<AbortController>());
   const subsetTimerRef = useRef<number | undefined>(undefined);
   const pendingSubsetRef = useRef(new Set<string>());
   const hasLoadedOnceRef = useRef(false);
 
+  const abortAllRequests = useCallback(() => {
+    fullControllerRef.current = null;
+    for (const controller of activeControllersRef.current) {
+      controller.abort();
+    }
+    activeControllersRef.current.clear();
+  }, []);
+
   useEffect(() => {
     contextGenerationRef.current += 1;
-    fullControllerRef.current?.abort();
-    subsetControllerRef.current?.abort();
-    fullControllerRef.current = null;
-    subsetControllerRef.current = null;
+    requestSeqRef.current = 0;
+    taskWriteSeqRef.current.clear();
+    abortAllRequests();
     if (subsetTimerRef.current !== undefined) {
       window.clearTimeout(subsetTimerRef.current);
       subsetTimerRef.current = undefined;
@@ -80,26 +90,45 @@ export function useBoardGitSummaries({
     setLoading(false);
     setError(null);
     setStale(false);
-  }, [boardId, enabled, sessionGeneration, workspaceId]);
+  }, [abortAllRequests, boardId, enabled, sessionGeneration, workspaceId]);
 
   const executeFetch = useCallback(async (taskIds: readonly string[], mode: 'replace' | 'merge') => {
     if (!enabled || !workspaceId || !boardId) return;
     const uniqueIds = [...new Set(taskIds.filter((id) => id.trim().length > 0))];
     const generation = contextGenerationRef.current;
+    const seq = ++requestSeqRef.current;
 
     if (uniqueIds.length === 0) {
       if (mode === 'replace') {
-        setSummariesByTaskId(new Map());
+        fullControllerRef.current?.abort();
+        fullControllerRef.current = null;
+        setSummariesByTaskId((current) => {
+          const next = new Map<string, TaskGitSummary>();
+          for (const [id, existing] of current) {
+            if ((taskWriteSeqRef.current.get(id) ?? 0) > seq) next.set(id, existing);
+          }
+          for (const [id, lastWrite] of taskWriteSeqRef.current) {
+            if (lastWrite <= seq) taskWriteSeqRef.current.delete(id);
+          }
+          return next;
+        });
         setError(null);
         setStale(false);
       }
       return;
     }
 
-    const controllerRef = mode === 'replace' ? fullControllerRef : subsetControllerRef;
-    controllerRef.current?.abort();
+    // A newer full refresh supersedes any older in-flight full refresh, while overlapping subset
+    // refreshes run concurrently without aborting each other (stale responses are filtered per task
+    // by monotonic request sequence).
+    if (mode === 'replace' && fullControllerRef.current) {
+      fullControllerRef.current.abort();
+      activeControllersRef.current.delete(fullControllerRef.current);
+      fullControllerRef.current = null;
+    }
     const controller = new AbortController();
-    controllerRef.current = controller;
+    activeControllersRef.current.add(controller);
+    if (mode === 'replace') fullControllerRef.current = controller;
 
     if (mode === 'replace') setLoading(true);
     try {
@@ -107,9 +136,30 @@ export function useBoardGitSummaries({
       if (controller.signal.aborted || generation !== contextGenerationRef.current) return;
       hasLoadedOnceRef.current = true;
       setSummariesByTaskId((current) => {
-        if (mode === 'replace') return fetched;
+        if (mode === 'replace') {
+          const idSet = new Set(uniqueIds);
+          const next = new Map<string, TaskGitSummary>();
+          // Preserve entries already written by a newer subset request started after this full refresh.
+          for (const [id, existing] of current) {
+            if ((taskWriteSeqRef.current.get(id) ?? 0) > seq && idSet.has(id)) {
+              next.set(id, existing);
+            }
+          }
+          for (const id of uniqueIds) {
+            if ((taskWriteSeqRef.current.get(id) ?? 0) > seq) continue;
+            taskWriteSeqRef.current.set(id, seq);
+            const item = fetched.get(id);
+            if (item) next.set(id, item);
+          }
+          for (const [id, lastWrite] of taskWriteSeqRef.current) {
+            if (!idSet.has(id) && lastWrite <= seq) taskWriteSeqRef.current.delete(id);
+          }
+          return next;
+        }
         const next = new Map(current);
         for (const id of uniqueIds) {
+          if ((taskWriteSeqRef.current.get(id) ?? 0) > seq) continue;
+          taskWriteSeqRef.current.set(id, seq);
           const item = fetched.get(id);
           if (item) next.set(id, item);
           else next.delete(id);
@@ -121,6 +171,7 @@ export function useBoardGitSummaries({
     } catch (reason) {
       if (controller.signal.aborted || generation !== contextGenerationRef.current || isAbortError(reason)) return;
       if (reason instanceof ApiError && (reason.status === 401 || reason.status === 403 || reason.status === 404)) {
+        taskWriteSeqRef.current.clear();
         setSummariesByTaskId(new Map());
         setStale(false);
         setError(formatGitSummaryError(reason));
@@ -129,8 +180,11 @@ export function useBoardGitSummaries({
       setError(formatGitSummaryError(reason));
       if (hasLoadedOnceRef.current) setStale(true);
     } finally {
-      if (controllerRef.current === controller) controllerRef.current = null;
-      if (mode === 'replace' && generation === contextGenerationRef.current) setLoading(false);
+      activeControllersRef.current.delete(controller);
+      if (mode === 'replace' && fullControllerRef.current === controller) {
+        fullControllerRef.current = null;
+        if (generation === contextGenerationRef.current) setLoading(false);
+      }
     }
   }, [boardId, enabled, request, workspaceId]);
 
@@ -166,10 +220,9 @@ export function useBoardGitSummaries({
   }, [boardId, enabled, executeFetch, workspaceId]);
 
   useEffect(() => () => {
-    fullControllerRef.current?.abort();
-    subsetControllerRef.current?.abort();
+    abortAllRequests();
     if (subsetTimerRef.current !== undefined) window.clearTimeout(subsetTimerRef.current);
-  }, []);
+  }, [abortAllRequests]);
 
   return { summariesByTaskId, loading, error, stale, refreshAll, refreshSubset };
 }

@@ -356,12 +356,18 @@ export default function BoardPage() {
         if (previous) return { ...previous, ...column };
         return { ...column, tasks: [], totalElements: 0, totalPages: 1, loadedPages: 0, complete: false, loading: false, error: null };
       });
+      const previousTaskIdKey = [...new Set((current?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort().join(',');
+      const nextTaskIdKey = [...new Set(nextColumns.flatMap((column) => column.tasks.map((task) => task.id)))].sort().join(',');
       setBoard({ ...response, columns: nextColumns });
       setLoading(false);
       setWorkspaceId(response.workspaceId);
       setBoards((items) => items.map((item) => item.id === response.id ? { ...item, name: response.name, description: response.description, archived: response.archived, updatedAt: response.updatedAt } : item));
       setSelectedTaskDeleted(false);
-      setGitFullRefreshVersion((version) => version + 1);
+      // Only trigger a full board GitCI summary reload when the set of loaded task IDs actually changes,
+      // preventing routine moves/edits from burning every viewer's GitCI rate-limit budget.
+      if (previousTaskIdKey !== nextTaskIdKey) {
+        setGitFullRefreshVersion((version) => version + 1);
+      }
       return nextColumns.every((column) => column.complete) ? 'current' : 'partial';
     } finally {
       if (reconciliationControllerRef.current === controller) reconciliationControllerRef.current = null;
@@ -417,7 +423,6 @@ export default function BoardPage() {
           try {
             if (scopes.refreshTaskDetail && selectedTaskIdRef.current) {
               setTaskDetailRefreshVersion((version) => version + 1);
-              setGitActivityRefreshVersion((version) => version + 1);
             }
             if (scopes.refreshComments && selectedTaskIdRef.current) setCommentsRefreshVersion((version) => version + 1);
             const result = scopes.full || scopes.refreshColumns.size > 0
@@ -547,6 +552,14 @@ export default function BoardPage() {
       return;
     }
 
+    if (message.type === 'CARD_MOVED' && message.data.taskId) {
+      // Refresh Git summaries only for the moved task (e.g. Git auto-transition moves) rather than the whole board.
+      refreshSubsetGitSummaries([message.data.taskId], { debounced: true });
+      if (message.actorId === null && selectedTaskId && message.data.taskId === selectedTaskId) {
+        setGitActivityRefreshVersion((version) => version + 1);
+      }
+    }
+
     const scopes = emptyBoardSyncScopes();
     scopes.full = refresh.has('BOARD') || refresh.has('COLUMNS') || message.type.startsWith('COLUMN_');
     if (refresh.has('TASK_LISTS')) {
@@ -573,8 +586,9 @@ export default function BoardPage() {
   }, []);
 
   const handleConnected = useCallback(() => {
-    // Events missed while disconnected may include the open task's detail or comments.
+    // Events missed while disconnected may include the open task's detail, comments, or Git activity.
     const modalOpen = Boolean(selectedTaskIdRef.current);
+    if (modalOpen) setGitActivityRefreshVersion((version) => version + 1);
     scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen });
     if (connectionResyncTimerRef.current !== undefined) window.clearTimeout(connectionResyncTimerRef.current);
     connectionResyncTimerRef.current = window.setTimeout(() => {

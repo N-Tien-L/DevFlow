@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { PropsWithChildren } from 'react';
 import { login, refreshTokens } from '../api/authApi';
 import { readJsonResponse } from '../api/problemDetail';
-import { ApiError, type UserSummary } from '../types/board';
+import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
 
 interface Session {
   accessToken: string;
@@ -10,8 +10,12 @@ interface Session {
   user: UserSummary;
 }
 
-/** Why the last session ended: `expired` when the server rejected the refresh token, `signedOut` when the user chose to. */
-export type SessionEnd = 'expired' | 'signedOut' | null;
+/**
+ * Why the last session ended: `expired` when the server rejected the refresh token, `signedOut` when the user
+ * chose to, `accountDeleted` after the user erased their account, `githubUnlinked` after they unlinked GitHub
+ * (the server revoked every token).
+ */
+export type SessionEnd = 'expired' | 'signedOut' | 'accountDeleted' | 'githubUnlinked' | null;
 
 interface AuthContextValue {
   user: UserSummary | null;
@@ -19,7 +23,13 @@ interface AuthContextValue {
   sessionGeneration: number;
   sessionEnd: SessionEnd;
   signIn(email: string, password: string): Promise<void>;
+  /** Stores the session a GitHub sign-in produced (the exchanged handoff), exactly like a password sign-in. */
+  completeOAuthLogin(payload: AuthResponse): void;
   signOut(): void;
+  /** Drops the session of an account the server has just erased; the login page then says so. */
+  endDeletedAccountSession(): void;
+  /** Drops the session after GitHub was unlinked, which revoked every token; the login page then says so. */
+  endUnlinkedSession(): void;
   getValidAccessToken(options?: { minValidityMs?: number; signal?: AbortSignal }): Promise<string>;
   request<T>(path: string, init?: RequestInit): Promise<T>;
 }
@@ -168,7 +178,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     applySession({ accessToken: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user }, true);
   }, [applySession]);
 
+  const completeOAuthLogin = useCallback((payload: AuthResponse) => {
+    applySession({ accessToken: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user }, true);
+  }, [applySession]);
+
   const signOut = useCallback(() => applySession(null, true, 'signedOut'), [applySession]);
+  const endDeletedAccountSession = useCallback(() => applySession(null, true, 'accountDeleted'), [applySession]);
+  const endUnlinkedSession = useCallback(() => applySession(null, true, 'githubUnlinked'), [applySession]);
 
   const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
     let current = sessionRef.current;
@@ -232,7 +248,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return retried.value;
   }, [refreshSession]);
 
-  const value = useMemo(() => ({ user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, signOut, getValidAccessToken, request }), [session, ready, sessionGeneration, sessionEnd, signIn, signOut, getValidAccessToken, request]);
+  const value = useMemo(() => ({ user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin, signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request }), [session, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin, signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

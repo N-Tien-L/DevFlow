@@ -29,26 +29,36 @@ public class GitDomainEventOutbox {
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher publisher;
     private final MeterRegistry metrics;
+    private final GitActorResolver actors;
     private final TransactionTemplate transactions;
     private final TransactionTemplate outsideTransaction;
     private final boolean workerEnabled;
 
     public record Entry(UUID id, UUID taskId, String type, String key, String repo, String url,
-                        String author, Instant occurredAt, UUID token, int attempts, UUID repositoryId, UUID workspaceId) {
-        DevFlowEvent event() {
+                        String author, Instant occurredAt, UUID token, int attempts, UUID repositoryId, UUID workspaceId,
+                        Long actorGithubId) {
+        /** The sender id stays on the row; events only ever receive the resolved DevFlow user id (or null). */
+        DevFlowEvent event(UUID actorId) {
             return switch (type) {
                 case EventTypes.GIT_COMMIT_LINKED -> new GitCommitLinkedEvent(taskId, key, repo, author, occurredAt, id, repositoryId, workspaceId);
-                case EventTypes.GIT_PR_OPENED -> new GitPrOpenedEvent(taskId, url, repo, null, occurredAt, id, repositoryId, workspaceId);
-                case EventTypes.GIT_PR_MERGED -> new GitPrMergedEvent(taskId, url, repo, null, occurredAt, id, repositoryId, workspaceId);
+                case EventTypes.GIT_PR_OPENED -> new GitPrOpenedEvent(taskId, url, repo, actorId, occurredAt, id, repositoryId, workspaceId);
+                case EventTypes.GIT_PR_MERGED -> new GitPrMergedEvent(taskId, url, repo, actorId, occurredAt, id, repositoryId, workspaceId);
                 default -> throw new IllegalStateException("Unsupported Git event type");
             };
         }
     }
 
+    /** Without an actor resolver every PR event is published with a null actor, as before T-049. */
     public GitDomainEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager,
-            ApplicationEventPublisher publisher, MeterRegistry metrics,
+            ApplicationEventPublisher publisher, MeterRegistry metrics, boolean workerEnabled) {
+        this(jdbc, manager, publisher, metrics, null, workerEnabled);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    GitDomainEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager,
+            ApplicationEventPublisher publisher, MeterRegistry metrics, GitActorResolver actors,
             @Value("${devflow.gitci.outbox.worker-enabled:true}") boolean workerEnabled) {
-        this.jdbc = jdbc; this.publisher = publisher; this.metrics = metrics; this.workerEnabled = workerEnabled;
+        this.jdbc = jdbc; this.publisher = publisher; this.metrics = metrics; this.actors = actors; this.workerEnabled = workerEnabled;
         transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transactions.setTimeout(6);
@@ -62,7 +72,7 @@ public class GitDomainEventOutbox {
     }
 
     record Pending(UUID repository, UUID task, String type, String key, String repo,
-                   String url, String author, Instant occurredAt) { }
+                   String url, String author, Instant occurredAt, Long actorGithubId) { }
 
     /** Must join the webhook transaction; metrics count committed inserts only. */
     void enqueue(List<Pending> pending) {
@@ -70,12 +80,12 @@ public class GitDomainEventOutbox {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Git outbox requires a transaction");
         int[][] counts = jdbc.batchUpdate("""
-                INSERT INTO git_domain_event_outbox(id,repository_id,task_id,event_type,git_object_key,repo,pr_url,author,occurred_at,workspace_id)
-                SELECT ?,?,?,?,?,?,?,?,?,workspace_id FROM repositories WHERE id=? ON CONFLICT(repository_id,event_type,git_object_key,task_id) DO NOTHING
+                INSERT INTO git_domain_event_outbox(id,repository_id,task_id,event_type,git_object_key,repo,pr_url,author,occurred_at,actor_github_id,workspace_id)
+                SELECT ?,?,?,?,?,?,?,?,?,?,workspace_id FROM repositories WHERE id=? ON CONFLICT(repository_id,event_type,git_object_key,task_id) DO NOTHING
                 """, pending, 200, (ps, row) -> {
             ps.setObject(1, UUID.randomUUID()); ps.setObject(2, row.repository()); ps.setObject(3, row.task());
             ps.setString(4, row.type()); ps.setString(5, row.key()); ps.setString(6, row.repo());
-            ps.setString(7, row.url()); ps.setString(8, row.author()); ps.setTimestamp(9, Timestamp.from(row.occurredAt())); ps.setObject(10, row.repository());
+            ps.setString(7, row.url()); ps.setString(8, row.author()); ps.setTimestamp(9, Timestamp.from(row.occurredAt())); ps.setObject(10, row.actorGithubId(), java.sql.Types.BIGINT); ps.setObject(11, row.repository());
         });
         var inserted = new java.util.HashMap<String, Integer>();
         int index = 0;
@@ -104,7 +114,8 @@ public class GitDomainEventOutbox {
     /** Also usable by internal operational tooling/tests while scheduled polling is paused. */
     public void dispatch() {
         outsideTransaction.executeWithoutResult(ignored -> {
-            for (Entry entry : claim()) publish(entry);
+            var cache = new GitActorResolver.Cache();
+            for (Entry entry : claim()) publish(entry, cache);
         });
     }
 
@@ -130,15 +141,18 @@ public class GitDomainEventOutbox {
                     """, (rs, n) -> new Entry(rs.getObject("id", UUID.class), rs.getObject("task_id", UUID.class),
                     rs.getString("event_type"), rs.getString("git_object_key"), rs.getString("repo"), rs.getString("pr_url"),
                     rs.getString("author"), rs.getTimestamp("occurred_at").toInstant(), rs.getObject("claim_token", UUID.class),
-                    rs.getInt("attempts"), rs.getObject("repository_id", UUID.class), rs.getObject("workspace_id", UUID.class)), UUID.randomUUID(), BATCH_SIZE);
+                    rs.getInt("attempts"), rs.getObject("repository_id", UUID.class), rs.getObject("workspace_id", UUID.class),
+                    (Long) rs.getObject("actor_github_id")), UUID.randomUUID(), BATCH_SIZE);
         });
     }
 
-    public void publish(Entry entry) {
-        outsideTransaction.executeWithoutResult(ignored -> publishOutsideTransaction(entry));
+    public void publish(Entry entry) { publish(entry, new GitActorResolver.Cache()); }
+
+    private void publish(Entry entry, GitActorResolver.Cache cache) {
+        outsideTransaction.executeWithoutResult(ignored -> publishOutsideTransaction(entry, cache));
     }
 
-    private void publishOutsideTransaction(Entry entry) {
+    private void publishOutsideTransaction(Entry entry, GitActorResolver.Cache cache) {
         Integer owned = jdbc.queryForObject("""
                 SELECT count(*) FROM git_domain_event_outbox WHERE id=? AND status='PROCESSING'
                     AND claim_token=? AND lease_until>CURRENT_TIMESTAMP
@@ -152,7 +166,9 @@ public class GitDomainEventOutbox {
         if (renewed == 0) return; // Lease expired before renewal; do not publish stale claims.
         long start = System.nanoTime();
         try {
-            publisher.publishEvent(entry.event());
+            // Resolved here, outside any transaction and after the lease check; it never throws and never blocks the event.
+            publisher.publishEvent(entry.event(actors == null ? null
+                    : actors.resolve(entry.type(), entry.actorGithubId(), entry.workspaceId(), cache)));
             int changed = jdbc.update("""
                     UPDATE git_domain_event_outbox SET status='PUBLISHED',published_at=CURRENT_TIMESTAMP,
                         claim_token=NULL,lease_until=NULL WHERE id=? AND status='PROCESSING' AND claim_token=?

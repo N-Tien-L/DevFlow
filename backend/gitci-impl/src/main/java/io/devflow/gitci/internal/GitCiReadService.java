@@ -19,9 +19,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +32,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Authenticated, workspace-scoped read service serving Git &amp; CI summaries and activity
@@ -46,129 +49,159 @@ class GitCiReadService {
     private final ApplicationEventPublisher events;
     private final GitCiReadRateLimiter rateLimiter;
     private final MeterRegistry metrics;
+    private final TransactionTemplate readTx;
 
     GitCiReadService(
             JdbcTemplate jdbc,
             ApplicationEventPublisher events,
             GitCiReadRateLimiter rateLimiter,
             MeterRegistry metrics) {
+        this(jdbc, events, rateLimiter, metrics, null);
+    }
+
+    @Autowired
+    GitCiReadService(
+            JdbcTemplate jdbc,
+            ApplicationEventPublisher events,
+            GitCiReadRateLimiter rateLimiter,
+            MeterRegistry metrics,
+            PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.events = events;
         this.rateLimiter = rateLimiter;
         this.metrics = metrics;
+        if (txManager != null) {
+            TransactionTemplate template = new TransactionTemplate(txManager);
+            template.setReadOnly(true);
+            this.readTx = template;
+        } else {
+            this.readTx = null;
+        }
     }
 
-    @Transactional(readOnly = true)
+    private <T> T inReadOnlyTx(Supplier<T> work) {
+        if (readTx == null) {
+            return work.get();
+        }
+        return readTx.execute(status -> work.get());
+    }
+
     TaskGitSummaryBatchResponse getTaskSummaries(UUID workspaceId, List<UUID> taskIds) {
         long start = System.nanoTime();
         String outcome = "error";
         int status = 500;
+        String previousMdcUser = MDC.get("userId");
         try {
+            // Authenticate, rate-limit, and verify membership BEFORE opening a read-only DB transaction.
             UUID actorId = requireAuthorizedMember(workspaceId);
             metrics.summary("devflow.gitci.read.batch.size").record(taskIds.size());
-            jdbc.execute("SET LOCAL statement_timeout = '3s'");
 
-            MapSqlParameterSource params = new MapSqlParameterSource()
-                    .addValue("workspaceId", workspaceId)
-                    .addValue("taskIds", taskIds);
+            List<TaskGitSummary> items = inReadOnlyTx(() -> {
+                jdbc.execute("SET LOCAL statement_timeout = '3s'");
 
-            // Query 1: commit counts and latest commit per task (authoritative V16 links)
-            Map<UUID, CommitAggregate> commitsByTask = new HashMap<>();
-            namedJdbc.query("""
-                    WITH ranked AS (
-                        SELECT l.task_id, c.sha, c.message, c.committed_at, r.name AS repo_name, r.repository_url,
-                               COUNT(*) OVER (PARTITION BY l.task_id) AS commit_count,
-                               ROW_NUMBER() OVER (
-                                   PARTITION BY l.task_id
-                                   ORDER BY c.committed_at DESC, c.created_at DESC, c.id DESC
-                               ) AS rn
-                        FROM git_commit_task_links l
-                        JOIN git_commits c ON c.id = l.commit_id
-                        JOIN repositories r ON r.id = c.repository_id
-                        WHERE r.workspace_id = :workspaceId AND l.task_id IN (:taskIds)
-                    )
-                    SELECT task_id, commit_count, sha, message, committed_at, repo_name, repository_url
-                    FROM ranked
-                    WHERE rn = 1
-                    """, params, rs -> {
-                UUID taskId = rs.getObject("task_id", UUID.class);
-                String sha = rs.getString("sha");
-                String repoUrl = rs.getString("repository_url");
-                TaskGitCommitSummary latest = new TaskGitCommitSummary(
-                        sha,
-                        GitHubUrlBuilder.shortSha(sha),
-                        GitHubUrlBuilder.messagePreview(rs.getString("message")),
-                        GitHubUrlBuilder.commitUrl(repoUrl, sha),
-                        instant(rs.getTimestamp("committed_at")),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
-                commitsByTask.put(taskId, new CommitAggregate(rs.getInt("commit_count"), latest));
-            });
+                MapSqlParameterSource params = new MapSqlParameterSource()
+                        .addValue("workspaceId", workspaceId)
+                        .addValue("taskIds", taskIds);
 
-            // Query 2: PR counts and deterministic primary PR (OPEN > MERGED > CLOSED)
-            Map<UUID, PrAggregate> prsByTask = new HashMap<>();
-            namedJdbc.query("""
-                    WITH ranked AS (
-                        SELECT pl.task_id, pr.pr_number, pr.title, pr.status, pr.source_branch,
-                               COALESCE(pr.provider_updated_at, pr.updated_at) AS effective_updated_at,
-                               r.name AS repo_name, r.repository_url,
-                               COUNT(*) OVER (PARTITION BY pl.task_id) AS pr_count,
-                               COUNT(*) FILTER (WHERE pr.status = 'OPEN') OVER (PARTITION BY pl.task_id) AS open_pr_count,
-                               ROW_NUMBER() OVER (
-                                   PARTITION BY pl.task_id
-                                   ORDER BY CASE pr.status
-                                                WHEN 'OPEN' THEN 1
-                                                WHEN 'MERGED' THEN 2
-                                                WHEN 'CLOSED' THEN 3
-                                                ELSE 4
-                                            END ASC,
-                                            COALESCE(pr.provider_updated_at, pr.updated_at) DESC,
-                                            pr.pr_number DESC,
-                                            pr.id DESC
-                               ) AS rn
-                        FROM git_pull_request_task_links pl
-                        JOIN pull_requests pr ON pr.id = pl.pull_request_id
-                        JOIN repositories r ON r.id = pr.repository_id
-                        WHERE r.workspace_id = :workspaceId AND pl.task_id IN (:taskIds)
-                    )
-                    SELECT task_id, pr_count, open_pr_count, pr_number, title, status,
-                           source_branch, effective_updated_at, repo_name, repository_url
-                    FROM ranked
-                    WHERE rn = 1
-                    """, params, rs -> {
-                UUID taskId = rs.getObject("task_id", UUID.class);
-                int prNumber = rs.getInt("pr_number");
-                TaskGitPrSummary primary = new TaskGitPrSummary(
-                        prNumber,
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("title"), 255),
-                        rs.getString("status"),
-                        GitHubUrlBuilder.pullRequestUrl(rs.getString("repository_url"), prNumber),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("source_branch"), 255),
-                        instant(rs.getTimestamp("effective_updated_at")),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
-                prsByTask.put(taskId, new PrAggregate(rs.getInt("pr_count"), rs.getInt("open_pr_count"), primary));
-            });
+                // Query 1: commit counts and latest commit per task (authoritative V16 links)
+                Map<UUID, CommitAggregate> commitsByTask = new HashMap<>();
+                namedJdbc.query("""
+                        WITH ranked AS (
+                            SELECT l.task_id, c.sha, c.message, c.committed_at, r.name AS repo_name, r.repository_url,
+                                   COUNT(*) OVER (PARTITION BY l.task_id) AS commit_count,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY l.task_id
+                                       ORDER BY c.committed_at DESC, c.created_at DESC, c.id DESC
+                                   ) AS rn
+                            FROM git_commit_task_links l
+                            JOIN git_commits c ON c.id = l.commit_id
+                            JOIN repositories r ON r.id = c.repository_id
+                            WHERE r.workspace_id = :workspaceId AND l.task_id IN (:taskIds)
+                        )
+                        SELECT task_id, commit_count, sha, message, committed_at, repo_name, repository_url
+                        FROM ranked
+                        WHERE rn = 1
+                        """, params, rs -> {
+                    UUID taskId = rs.getObject("task_id", UUID.class);
+                    String sha = rs.getString("sha");
+                    String repoUrl = rs.getString("repository_url");
+                    TaskGitCommitSummary latest = new TaskGitCommitSummary(
+                            sha,
+                            GitHubUrlBuilder.shortSha(sha),
+                            GitHubUrlBuilder.messagePreview(rs.getString("message")),
+                            GitHubUrlBuilder.commitUrl(repoUrl, sha),
+                            instant(rs.getTimestamp("committed_at")),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
+                    commitsByTask.put(taskId, new CommitAggregate(rs.getInt("commit_count"), latest));
+                });
 
-            // Query 3: latest-attempt CI runs joined strictly by (repository_id, commit_sha)
-            Map<UUID, List<CiCandidateRow>> ciByTask = queryCiCandidates(workspaceId, taskIds);
+                // Query 2: PR counts and deterministic primary PR (OPEN > MERGED > CLOSED)
+                Map<UUID, PrAggregate> prsByTask = new HashMap<>();
+                namedJdbc.query("""
+                        WITH ranked AS (
+                            SELECT pl.task_id, pr.pr_number, pr.title, pr.status, pr.source_branch,
+                                   COALESCE(pr.provider_updated_at, pr.updated_at) AS effective_updated_at,
+                                   r.name AS repo_name, r.repository_url,
+                                   COUNT(*) OVER (PARTITION BY pl.task_id) AS pr_count,
+                                   COUNT(*) FILTER (WHERE pr.status = 'OPEN') OVER (PARTITION BY pl.task_id) AS open_pr_count,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY pl.task_id
+                                       ORDER BY CASE pr.status
+                                                    WHEN 'OPEN' THEN 1
+                                                    WHEN 'MERGED' THEN 2
+                                                    WHEN 'CLOSED' THEN 3
+                                                    ELSE 4
+                                                END ASC,
+                                                COALESCE(pr.provider_updated_at, pr.updated_at) DESC,
+                                                pr.pr_number DESC,
+                                                pr.id DESC
+                                   ) AS rn
+                            FROM git_pull_request_task_links pl
+                            JOIN pull_requests pr ON pr.id = pl.pull_request_id
+                            JOIN repositories r ON r.id = pr.repository_id
+                            WHERE r.workspace_id = :workspaceId AND pl.task_id IN (:taskIds)
+                        )
+                        SELECT task_id, pr_count, open_pr_count, pr_number, title, status,
+                               source_branch, effective_updated_at, repo_name, repository_url
+                        FROM ranked
+                        WHERE rn = 1
+                        """, params, rs -> {
+                    UUID taskId = rs.getObject("task_id", UUID.class);
+                    int prNumber = rs.getInt("pr_number");
+                    TaskGitPrSummary primary = new TaskGitPrSummary(
+                            prNumber,
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("title"), 255),
+                            rs.getString("status"),
+                            GitHubUrlBuilder.pullRequestUrl(rs.getString("repository_url"), prNumber),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("source_branch"), 255),
+                            instant(rs.getTimestamp("effective_updated_at")),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
+                    prsByTask.put(taskId, new PrAggregate(rs.getInt("pr_count"), rs.getInt("open_pr_count"), primary));
+                });
 
-            List<TaskGitSummary> items = new ArrayList<>();
-            for (UUID taskId : taskIds) {
-                CommitAggregate commitAgg = commitsByTask.get(taskId);
-                PrAggregate prAgg = prsByTask.get(taskId);
-                TaskGitCiSummary ci = GitCiSummaryAggregator.aggregateCi(ciByTask.get(taskId));
-                TaskGitSummary summary = GitCiSummaryAggregator.combine(
-                        taskId,
-                        commitAgg != null ? commitAgg.count() : 0,
-                        commitAgg != null ? commitAgg.latest() : null,
-                        prAgg != null ? prAgg.count() : 0,
-                        prAgg != null ? prAgg.openCount() : 0,
-                        prAgg != null ? prAgg.primary() : null,
-                        ci);
-                if (summary != null) {
-                    items.add(summary);
+                // Query 3: latest-attempt CI runs joined strictly by (repository_id, commit_sha)
+                Map<UUID, List<CiCandidateRow>> ciByTask = queryCiCandidates(workspaceId, taskIds);
+
+                List<TaskGitSummary> assembled = new ArrayList<>();
+                for (UUID taskId : taskIds) {
+                    CommitAggregate commitAgg = commitsByTask.get(taskId);
+                    PrAggregate prAgg = prsByTask.get(taskId);
+                    TaskGitCiSummary ci = GitCiSummaryAggregator.aggregateCi(ciByTask.get(taskId));
+                    TaskGitSummary summary = GitCiSummaryAggregator.combine(
+                            taskId,
+                            commitAgg != null ? commitAgg.count() : 0,
+                            commitAgg != null ? commitAgg.latest() : null,
+                            prAgg != null ? prAgg.count() : 0,
+                            prAgg != null ? prAgg.openCount() : 0,
+                            prAgg != null ? prAgg.primary() : null,
+                            ci);
+                    if (summary != null) {
+                        assembled.add(summary);
+                    }
                 }
-            }
+                return assembled;
+            });
 
             outcome = "success";
             status = 200;
@@ -185,113 +218,120 @@ class GitCiReadService {
             log.warn("GitCI batch read database error exceptionType={}", ex.getClass().getSimpleName());
             throw GitCiReadException.unavailable();
         } finally {
+            restoreMdcUser(previousMdcUser);
             recordMetrics("task_summaries", outcome, status, start);
         }
     }
 
-    @Transactional(readOnly = true)
     TaskGitActivityResponse getTaskActivity(
             UUID workspaceId, UUID taskId, int commitsLimit, int prsLimit, int ciRunsLimit) {
         long start = System.nanoTime();
         String outcome = "error";
         int status = 500;
+        String previousMdcUser = MDC.get("userId");
         try {
+            // Authenticate, rate-limit, and verify membership BEFORE opening a read-only DB transaction.
             requireAuthorizedMember(workspaceId);
-            jdbc.execute("SET LOCAL statement_timeout = '3s'");
 
-            MapSqlParameterSource baseParams = new MapSqlParameterSource()
-                    .addValue("workspaceId", workspaceId)
-                    .addValue("taskId", taskId);
+            TaskGitActivityResponse response = inReadOnlyTx(() -> {
+                jdbc.execute("SET LOCAL statement_timeout = '3s'");
 
-            Integer totalCommitsObj = namedJdbc.queryForObject("""
-                    SELECT COUNT(*)
-                    FROM git_commit_task_links l
-                    JOIN git_commits c ON c.id = l.commit_id
-                    JOIN repositories r ON r.id = c.repository_id
-                    WHERE r.workspace_id = :workspaceId AND l.task_id = :taskId
-                    """, baseParams, Integer.class);
-            int totalCommits = totalCommitsObj != null ? totalCommitsObj : 0;
+                MapSqlParameterSource baseParams = new MapSqlParameterSource()
+                        .addValue("workspaceId", workspaceId)
+                        .addValue("taskId", taskId);
 
-            List<TaskGitCommitSummary> commits = totalCommits == 0 ? List.of() : namedJdbc.query("""
-                    SELECT c.sha, c.message, c.committed_at, r.name AS repo_name, r.repository_url
-                    FROM git_commit_task_links l
-                    JOIN git_commits c ON c.id = l.commit_id
-                    JOIN repositories r ON r.id = c.repository_id
-                    WHERE r.workspace_id = :workspaceId AND l.task_id = :taskId
-                    ORDER BY c.committed_at DESC, c.created_at DESC, c.id DESC
-                    LIMIT :limit
-                    """, new MapSqlParameterSource(baseParams.getValues()).addValue("limit", commitsLimit), (rs, n) -> {
-                String sha = rs.getString("sha");
-                return new TaskGitCommitSummary(
-                        sha,
-                        GitHubUrlBuilder.shortSha(sha),
-                        GitHubUrlBuilder.messagePreview(rs.getString("message")),
-                        GitHubUrlBuilder.commitUrl(rs.getString("repository_url"), sha),
-                        instant(rs.getTimestamp("committed_at")),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
+                Integer totalCommitsObj = namedJdbc.queryForObject("""
+                        SELECT COUNT(*)
+                        FROM git_commit_task_links l
+                        JOIN git_commits c ON c.id = l.commit_id
+                        JOIN repositories r ON r.id = c.repository_id
+                        WHERE r.workspace_id = :workspaceId AND l.task_id = :taskId
+                        """, baseParams, Integer.class);
+                int totalCommits = totalCommitsObj != null ? totalCommitsObj : 0;
+
+                List<TaskGitCommitSummary> commits = totalCommits == 0 ? List.of() : namedJdbc.query("""
+                        SELECT c.sha, c.message, c.committed_at, r.name AS repo_name, r.repository_url
+                        FROM git_commit_task_links l
+                        JOIN git_commits c ON c.id = l.commit_id
+                        JOIN repositories r ON r.id = c.repository_id
+                        WHERE r.workspace_id = :workspaceId AND l.task_id = :taskId
+                        ORDER BY c.committed_at DESC, c.created_at DESC, c.id DESC
+                        LIMIT :limit
+                        """, new MapSqlParameterSource(baseParams.getValues()).addValue("limit", commitsLimit), (rs, n) -> {
+                    String sha = rs.getString("sha");
+                    return new TaskGitCommitSummary(
+                            sha,
+                            GitHubUrlBuilder.shortSha(sha),
+                            GitHubUrlBuilder.messagePreview(rs.getString("message")),
+                            GitHubUrlBuilder.commitUrl(rs.getString("repository_url"), sha),
+                            instant(rs.getTimestamp("committed_at")),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
+                });
+
+                int[] prTotals = namedJdbc.query("""
+                        SELECT COUNT(*) AS total_prs,
+                               COUNT(*) FILTER (WHERE pr.status = 'OPEN') AS open_prs
+                        FROM git_pull_request_task_links pl
+                        JOIN pull_requests pr ON pr.id = pl.pull_request_id
+                        JOIN repositories r ON r.id = pr.repository_id
+                        WHERE r.workspace_id = :workspaceId AND pl.task_id = :taskId
+                        """, baseParams, rs -> rs.next()
+                        ? new int[] {rs.getInt("total_prs"), rs.getInt("open_prs")}
+                        : new int[] {0, 0});
+                int totalPrs = prTotals != null ? prTotals[0] : 0;
+                int openPrs = prTotals != null ? prTotals[1] : 0;
+
+                List<TaskGitPrSummary> pullRequests = totalPrs == 0 ? List.of() : namedJdbc.query("""
+                        SELECT pr.pr_number, pr.title, pr.status, pr.source_branch,
+                               COALESCE(pr.provider_updated_at, pr.updated_at) AS effective_updated_at,
+                               r.name AS repo_name, r.repository_url
+                        FROM git_pull_request_task_links pl
+                        JOIN pull_requests pr ON pr.id = pl.pull_request_id
+                        JOIN repositories r ON r.id = pr.repository_id
+                        WHERE r.workspace_id = :workspaceId AND pl.task_id = :taskId
+                        ORDER BY CASE pr.status
+                                     WHEN 'OPEN' THEN 1
+                                     WHEN 'MERGED' THEN 2
+                                     WHEN 'CLOSED' THEN 3
+                                     ELSE 4
+                                 END ASC,
+                                 COALESCE(pr.provider_updated_at, pr.updated_at) DESC,
+                                 pr.pr_number DESC,
+                                 pr.id DESC
+                        LIMIT :limit
+                        """, new MapSqlParameterSource(baseParams.getValues()).addValue("limit", prsLimit), (rs, n) -> {
+                    int prNumber = rs.getInt("pr_number");
+                    return new TaskGitPrSummary(
+                            prNumber,
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("title"), 255),
+                            rs.getString("status"),
+                            GitHubUrlBuilder.pullRequestUrl(rs.getString("repository_url"), prNumber),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("source_branch"), 255),
+                            instant(rs.getTimestamp("effective_updated_at")),
+                            GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
+                });
+
+                List<CiCandidateRow> ciCandidates = queryCiCandidates(workspaceId, List.of(taskId)).getOrDefault(taskId, List.of());
+                TaskGitCiSummary ciSummary = GitCiSummaryAggregator.aggregateCi(ciCandidates);
+                int totalCiRuns = GitCiSummaryAggregator.countDistinctRuns(ciCandidates);
+                List<TaskGitCiRunItem> ciRuns = GitCiSummaryAggregator.toActivityCiRuns(ciCandidates, ciRunsLimit);
+
+                TaskGitSummary summary = GitCiSummaryAggregator.combine(
+                        taskId,
+                        totalCommits,
+                        commits.isEmpty() ? null : commits.get(0),
+                        totalPrs,
+                        openPrs,
+                        pullRequests.isEmpty() ? null : pullRequests.get(0),
+                        ciSummary);
+
+                return new TaskGitActivityResponse(
+                        workspaceId, taskId, summary, totalCommits, commits, totalPrs, pullRequests, totalCiRuns, ciRuns);
             });
-
-            int[] prTotals = namedJdbc.query("""
-                    SELECT COUNT(*) AS total_prs,
-                           COUNT(*) FILTER (WHERE pr.status = 'OPEN') AS open_prs
-                    FROM git_pull_request_task_links pl
-                    JOIN pull_requests pr ON pr.id = pl.pull_request_id
-                    JOIN repositories r ON r.id = pr.repository_id
-                    WHERE r.workspace_id = :workspaceId AND pl.task_id = :taskId
-                    """, baseParams, rs -> rs.next()
-                    ? new int[] {rs.getInt("total_prs"), rs.getInt("open_prs")}
-                    : new int[] {0, 0});
-            int totalPrs = prTotals != null ? prTotals[0] : 0;
-            int openPrs = prTotals != null ? prTotals[1] : 0;
-
-            List<TaskGitPrSummary> pullRequests = totalPrs == 0 ? List.of() : namedJdbc.query("""
-                    SELECT pr.pr_number, pr.title, pr.status, pr.source_branch,
-                           COALESCE(pr.provider_updated_at, pr.updated_at) AS effective_updated_at,
-                           r.name AS repo_name, r.repository_url
-                    FROM git_pull_request_task_links pl
-                    JOIN pull_requests pr ON pr.id = pl.pull_request_id
-                    JOIN repositories r ON r.id = pr.repository_id
-                    WHERE r.workspace_id = :workspaceId AND pl.task_id = :taskId
-                    ORDER BY CASE pr.status
-                                 WHEN 'OPEN' THEN 1
-                                 WHEN 'MERGED' THEN 2
-                                 WHEN 'CLOSED' THEN 3
-                                 ELSE 4
-                             END ASC,
-                             COALESCE(pr.provider_updated_at, pr.updated_at) DESC,
-                             pr.pr_number DESC,
-                             pr.id DESC
-                    LIMIT :limit
-                    """, new MapSqlParameterSource(baseParams.getValues()).addValue("limit", prsLimit), (rs, n) -> {
-                int prNumber = rs.getInt("pr_number");
-                return new TaskGitPrSummary(
-                        prNumber,
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("title"), 255),
-                        rs.getString("status"),
-                        GitHubUrlBuilder.pullRequestUrl(rs.getString("repository_url"), prNumber),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("source_branch"), 255),
-                        instant(rs.getTimestamp("effective_updated_at")),
-                        GitHubUrlBuilder.sanitizeInlineText(rs.getString("repo_name"), 255));
-            });
-
-            List<CiCandidateRow> ciCandidates = queryCiCandidates(workspaceId, List.of(taskId)).getOrDefault(taskId, List.of());
-            TaskGitCiSummary ciSummary = GitCiSummaryAggregator.aggregateCi(ciCandidates);
-            int totalCiRuns = GitCiSummaryAggregator.countDistinctRuns(ciCandidates);
-            List<TaskGitCiRunItem> ciRuns = GitCiSummaryAggregator.toActivityCiRuns(ciCandidates, ciRunsLimit);
-
-            TaskGitSummary summary = GitCiSummaryAggregator.combine(
-                    taskId,
-                    totalCommits,
-                    commits.isEmpty() ? null : commits.get(0),
-                    totalPrs,
-                    openPrs,
-                    pullRequests.isEmpty() ? null : pullRequests.get(0),
-                    ciSummary);
 
             outcome = "success";
             status = 200;
-            return new TaskGitActivityResponse(
-                    workspaceId, taskId, summary, totalCommits, commits, totalPrs, pullRequests, totalCiRuns, ciRuns);
+            return response;
         } catch (GitCiReadException ex) {
             outcome = outcomeFor(ex);
             status = ex.status().value();
@@ -302,6 +342,7 @@ class GitCiReadService {
             log.warn("GitCI task activity read database error exceptionType={}", ex.getClass().getSimpleName());
             throw GitCiReadException.unavailable();
         } finally {
+            restoreMdcUser(previousMdcUser);
             recordMetrics("task_activity", outcome, status, start);
         }
     }
@@ -329,12 +370,14 @@ class GitCiReadService {
                         WHERE r.workspace_id = :workspaceId AND l.task_id IN (:taskIds)
                         UNION ALL
                         SELECT pl.task_id, pr.repository_id, pr.head_sha AS sha,
-                               COALESCE(pr.provider_updated_at, pr.updated_at) AS sha_time,
-                               pr.created_at AS sha_created_at,
+                               COALESCE(pc.committed_at, pr.head_sha_updated_at, pr.created_at) AS sha_time,
+                               COALESCE(pc.created_at, pr.created_at) AS sha_created_at,
                                r.name AS repo_name, r.repository_url
                         FROM git_pull_request_task_links pl
                         JOIN pull_requests pr ON pr.id = pl.pull_request_id
                         JOIN repositories r ON r.id = pr.repository_id
+                        LEFT JOIN git_commits pc
+                          ON pc.repository_id = pr.repository_id AND pc.sha = pr.head_sha
                         WHERE r.workspace_id = :workspaceId AND pl.task_id IN (:taskIds)
                           AND pr.head_sha IS NOT NULL
                     ) raw_shas
@@ -442,6 +485,14 @@ class GitCiReadService {
             }
         }
         return UUID.randomUUID();
+    }
+
+    private static void restoreMdcUser(String previousMdcUser) {
+        if (previousMdcUser == null) {
+            MDC.remove("userId");
+        } else {
+            MDC.put("userId", previousMdcUser);
+        }
     }
 
     private static Instant instant(Timestamp value) {

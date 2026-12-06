@@ -2,9 +2,9 @@
 
 > **Project:** DevFlow — Intelligent Developer Coordination Platform for Software Teams  
 > **Course:** Service-Oriented Program Design  
-> **Architecture:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Architecture:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
 > **Version:** 1.0.0 (Milestone M1)  
-> **Cross-Reference:** [docs/DATABASE_DESIGN_VI.md](file:///docs/DATABASE_DESIGN_VI.md) (Vietnamese version) | [docs/ARCHITECTURE.md](file:///docs/ARCHITECTURE.md)
+> **Cross-Reference:** [docs/DATABASE_DESIGN_VI.md](DATABASE_DESIGN_VI.md) (Vietnamese version) | [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -146,11 +146,11 @@ graph TD
 
 ### 2.2. Detailed Schema & Attributes (Mermaid Code)
 The complete Mermaid ERD source code with all attributes, data types, indexes, and constraints is maintained at:  
-👉 **[docs/diagrams/database-erd.mmd](file:///docs/diagrams/database-erd.mmd)**
+👉 **[docs/diagrams/database-erd.mmd](diagrams/database-erd.mmd)**
 
 ---
 
-## 3. Comprehensive Data Dictionary (16 Tables Across 5 Modules)
+## 3. Comprehensive Data Dictionary (Tables Across 5 Modules)
 
 ### 3.1. Module 1: Auth & Identity (`auth`)
 
@@ -161,7 +161,7 @@ Stores user accounts, credentials, and profile information.
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique user identifier |
 | `email` | `VARCHAR(255)` | UK, NOT NULL | Unique login email (`uq_users_email`) |
-| `password_hash`| `VARCHAR(255)` | NOT NULL | BCrypt hashed password (`$2a$10$...`) |
+| `password_hash`| `VARCHAR(255)` | NULL | BCrypt hashed password (`$2a$10$...`). NULL for accounts created through GitHub until the owner sets a password with forgot-password; password login then fails with the generic error *(V21 tentative, T-049)* |
 | `full_name` | `VARCHAR(255)` | NOT NULL | User's full display name |
 | `avatar_url` | `VARCHAR(512)` | NULL | Avatar URL hosted on CDN or Gravatar |
 | `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Account lifecycle: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Only `ACTIVE` accounts can log in. *(V3, T-004A)* |
@@ -183,8 +183,8 @@ Single-use, expiring tokens delivered by email. Only the SHA-256 digest is store
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Token record ID |
 | `user_id` | `UUID` | FK, NOT NULL | Internal FK referencing `users(id)` ON DELETE CASCADE |
-| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token (`uq_verification_tokens_hash`) |
-| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h) or `PASSWORD_RESET` (TTL 30 min, *T-008*) (`ck_verification_tokens_type`). Issuing a token invalidates the user's unused tokens of the same type |
+| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token; for `OAUTH_HANDOFF`, SHA-256 of `code + "." + binding`, so the code only works with the browser's handoff cookie (`uq_verification_tokens_hash`) |
+| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h), `PASSWORD_RESET` (TTL 30 min, *T-008*), `OAUTH_HANDOFF` (TTL 60 s, the single-use code the SPA trades for JWTs after GitHub sign-in) or `OAUTH_REAUTH` (TTL 5 min, the GitHub re-authentication grant for account deletion) (*T-049*) (`ck_verification_tokens_type`). Issuing an email token invalidates the user's unused tokens of the same type |
 | `expires_at` | `TIMESTAMPTZ` | NOT NULL | Expiry (default TTL 24h) |
 | `used_at` | `TIMESTAMPTZ` | NULL | Set when consumed or superseded by a resend; non-null tokens are rejected |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Issue timestamp |
@@ -274,6 +274,57 @@ Long-lived, revocable tokens used by AI coding agents (Cursor, Claude Code) on t
 
 ---
 
+#### Table `user_identities` *(V21 tentative, T-049)*
+Verified external sign-in identities. Provider-generic; only GitHub is accepted today. A user has at most one identity per provider and a provider account belongs to at most one user. GitHub access tokens are never stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Identity ID |
+| `user_id` | `UUID` | FK, NOT NULL | References `users(id)` ON DELETE CASCADE |
+| `provider` | `VARCHAR(16)` | NOT NULL | `GITHUB` (`ck_user_identities_provider`) |
+| `provider_user_id` | `VARCHAR(64)` | NOT NULL | GitHub's numeric account id, as text; never the login, which can change |
+| `provider_login` | `VARCHAR(64)` | NULL | Last GitHub login seen, shown in account settings |
+| `linked_at` | `TIMESTAMPTZ` | NOT NULL | When the identity was linked or created |
+| `last_sign_in_at` | `TIMESTAMPTZ` | NULL | Last GitHub round trip (sign-in, link or re-auth) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Constraints:** `uq_user_identities_provider_user UNIQUE (provider, provider_user_id)`; `uq_user_identities_user_provider UNIQUE (user_id, provider)`.
+- Read by Git & CI only through `AuthApi.findUserIdByGitHubId` (PR actor attribution).
+
+---
+
+#### Table `user_identity_emails` *(V21 tentative, T-049)*
+The verified emails GitHub reported at the identity's last round trip (normalised lower case), replaced as a whole each time. Used only to accept workspace invitations sent to any of them.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `identity_id` | `UUID` | PK, FK, NOT NULL | References `user_identities(id)` ON DELETE CASCADE |
+| `email` | `VARCHAR(255)` | PK, NOT NULL | Verified email |
+
+- **Constraints / indexes:** `pk_user_identity_emails PRIMARY KEY (identity_id, email)`. Lookups always start from the user's identity, so there is no index on `email` alone.
+
+---
+
+#### Table `oauth_flows` *(V21 tentative, T-049)*
+In-flight GitHub authorization requests. Single use and live for 10 minutes. Only SHA-256 digests of `state` and of the browser-binding cookie nonce are stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Flow ID |
+| `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 of the random `state` (`uq_oauth_flows_state_hash`) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 of the HttpOnly cookie nonce; the callback must present the same cookie (login CSRF protection) |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
+| `user_id` | `UUID` | FK, NULL | NULL exactly for `LOGIN` (`ck_oauth_flows_user`); references `users(id)` ON DELETE CASCADE |
+| `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub needs at code exchange; overwritten when the flow is consumed |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Creation + 10 minutes |
+| `consumed_at` | `TIMESTAMPTZ` | NULL | Set atomically by the callback; a consumed flow is never honoured again |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Indexes:** `idx_oauth_flows_expires_at` on `(expires_at)`; partial `idx_oauth_flows_user_id` on `(user_id) WHERE user_id IS NOT NULL` for the cascade from `users`.
+- **Retention:** the nightly auth cleanup job deletes flows that have expired or been consumed.
+
+---
+
 #### Table `account_deletion_audit` *(V12 tentative, T-009)*
 Records that an account was erased (GDPR right to erasure) without keeping who it was: no email, no name, no full IP.
 
@@ -286,7 +337,7 @@ Records that an account was erased (GDPR right to erasure) without keeping who i
 | `workspaces_deleted` | `INT` | NOT NULL, DEFAULT `0` | Sole-owned workspaces deleted with the account (`ck_account_deletion_audit_workspaces` >= 0) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
 
-- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password, refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens and personal access tokens cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
+- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password (or consumes a GitHub re-authentication grant for a password-less account, *T-049*), refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens, personal access tokens, GitHub identities and OAuth flows cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
 
 ---
 
@@ -468,6 +519,8 @@ Pull request status and review tracking.
 | `title` | `VARCHAR(255)` | NOT NULL | PR title |
 | `source_branch`| `VARCHAR(255)` | NOT NULL | Head branch name (e.g. `feature/T-002`) |
 | `target_branch`| `VARCHAR(255)` | NOT NULL | Base branch name (e.g. `main`) |
+| `head_sha` | `VARCHAR(64)` | NULL | Validated lowercase 40-char SHA-1 or 64-char SHA-256 of the PR head commit (V24, T-026); non-zero check constraint `ck_pull_requests_head_sha` |
+| `head_sha_updated_at` | `TIMESTAMPTZ` | NULL | Provider timestamp when `head_sha` was first stored or advanced (V24, T-026); unchanged by metadata-only edits |
 | `status` | `VARCHAR(50)` | NOT NULL | Status: `OPEN`, `MERGED`, `CLOSED` |
 | `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board) |
 | `pr_url` | `VARCHAR(512)` | NOT NULL | Direct web link to PR |
@@ -475,10 +528,11 @@ Pull request status and review tracking.
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last status update timestamp |
 
-- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`.
+- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`, `ck_pull_requests_head_sha`.
 - **Indexes:**
   - `idx_pull_requests_task_id` on `(task_id)`.
   - `idx_pull_requests_repo_status` on `(repository_id, status)`.
+  - `idx_pull_requests_repo_head_sha` partial index on `(repository_id, head_sha) WHERE head_sha IS NOT NULL` (V24).
 
 ---
 
@@ -564,6 +618,39 @@ Individual prompt and completion messages.
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Message timestamp |
 
 - **Indexes:** `idx_ai_messages_conv_created` on `(conversation_id, created_at ASC)`.
+
+---
+
+#### Table `ai_task_completions` *(T-037)*
+Completion pace per workspace: one row per task currently in a DONE column, as observed from committed `task.status_changed` events. A move into DONE inserts the row or moves `completed_at` forward (never back); a move out of DONE deletes it. Both re-check Board's current state first, so handlers finishing out of order cannot leave a wrong row.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK, NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | When the task entered DONE (event time) |
+
+- **Indexes:** `idx_ai_task_completions_workspace_completed` on `(workspace_id, completed_at)` (pace count over the trailing 14 days).
+- **Retention:** rows older than 30 days are purged daily. Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+
+---
+
+#### Table `ai_deadline_risk_flags` *(T-037)*
+De-duplication of `risk.deadline_flagged`: the highest severity already published for a task, due date and assignee. The scan runs `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` and publishes only when a row was inserted or raised, so concurrent scans publish at most once and a severity never de-escalates.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Due date the flag was raised for; a new due date is evaluated afresh |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Soft Reference** pointing to `users.id` (Auth): the assignee the flag was raised for; a reassigned task alerts its new assignee |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` or `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 or 3; must match `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | When the current severity was published |
+
+- **Indexes:** `idx_ai_deadline_risk_flags_workspace` on `(workspace_id)` (workspace cleanup).
+- Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+- **Retention:** the daily purge deletes flags whose `due_date` is older than the scan's overdue lookback (3 days) plus a one-day margin; the scan never reads those tasks again, and the margin keeps flags a running scan may still evaluate. This also clears rows left by due-date changes, reassignments (including ids of later-deleted accounts) or by a scan that raced a deletion.
 
 ---
 

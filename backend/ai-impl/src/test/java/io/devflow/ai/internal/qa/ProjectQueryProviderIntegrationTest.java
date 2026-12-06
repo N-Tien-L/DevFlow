@@ -45,7 +45,8 @@ import org.springframework.test.web.servlet.ResultActions;
  * empty answers handled as unusable output rather than provider failures.
  */
 @SpringBootTest(classes = TestAiApplication.class, properties = {
-        "devflow.ai.chat.model=gpt-test-model",
+        "devflow.ai.provider=openai",
+        "devflow.ai.openai.model=gpt-test-model",
         "devflow.ai.openai.api-key=sk-test-not-real",
         "devflow.ai.openai.read-timeout=2s",
         "devflow.ai.resilience.initial-backoff=10ms",

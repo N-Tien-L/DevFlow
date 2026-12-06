@@ -9,12 +9,12 @@ import io.devflow.ai.internal.llm.AiFeature;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
-import io.devflow.gitci.api.CiFailureInfo;
-import io.devflow.gitci.api.GitCiApi;
+import io.devflow.common.event.CiFailureDetectedEvent;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -50,7 +50,6 @@ public class CiFailureSummarizerService {
     private final CiSummaryValidator validator;
     private final AiProperties properties;
     private final AiMetrics metrics;
-    private final ObjectProvider<GitCiApi> gitCiApiProvider;
 
     public CiFailureSummarizerService(
             CiSummaryRepository repository,
@@ -59,8 +58,7 @@ public class CiFailureSummarizerService {
             CiLogFetcher logFetcher,
             CiSummaryValidator validator,
             AiProperties properties,
-            AiMetrics metrics,
-            ObjectProvider<GitCiApi> gitCiApiProvider) {
+            AiMetrics metrics) {
         this.repository = repository;
         this.chatGateway = chatGateway;
         this.sanitizer = sanitizer;
@@ -68,7 +66,6 @@ public class CiFailureSummarizerService {
         this.validator = validator;
         this.properties = properties;
         this.metrics = metrics;
-        this.gitCiApiProvider = gitCiApiProvider;
     }
 
     /**
@@ -88,13 +85,36 @@ public class CiFailureSummarizerService {
      * @return 3-bullet markdown summary
      */
     public String summarize(String pipelineId, String rawLogReference, String repo, String commitSha) {
-        return summarizeForEvent(pipelineId, rawLogReference, repo, commitSha).summaryMarkdown();
+        return summarizeForEvent(pipelineId, null, null, null, rawLogReference, repo, commitSha).summaryMarkdown();
     }
 
     /**
      * Summarizes a CI pipeline failure log and reports whether a new summary row was created.
+     *
+     * @param workspaceId   workspace the failure was detected in (from {@code CiFailureDetectedEvent}); stored so
+     *                      MCP lookups can be scoped to it. {@code null} only for legacy events.
+     * @param providerRunId the CI provider's run id (what agents know), or {@code null} for legacy events
+     * @param runAttempt    attempt number of that run, or {@code null}
      */
-    public CiSummaryResult summarizeForEvent(String pipelineId, String rawLogReference, String repo, String commitSha) {
+    public CiSummaryResult summarizeForEvent(String pipelineId, UUID workspaceId, String providerRunId,
+            Integer runAttempt, String rawLogReference, String repo, String commitSha) {
+        return summarizeWith(pipelineId, workspaceId, providerRunId, runAttempt, repo, commitSha,
+                () -> logFetcher.fetch(rawLogReference));
+    }
+
+    /**
+     * Summarizes a detected CI failure, reading a stored log through the Git &amp; CI module with the
+     * detection as provenance, and reports whether a new summary row was created.
+     */
+    public CiSummaryResult summarizeForEvent(CiFailureDetectedEvent detection) {
+        String providerRunId = detection.providerRunId();
+        return summarizeWith(detection.pipelineId(), detection.workspaceId(), providerRunId,
+                providerRunId == null ? null : detection.runAttempt(), detection.repo(), detection.commitSha(),
+                () -> logFetcher.fetch(detection));
+    }
+
+    private CiSummaryResult summarizeWith(String pipelineId, UUID workspaceId, String providerRunId,
+            Integer runAttempt, String repo, String commitSha, Supplier<String> rawLogSource) {
         if (!StringUtils.hasText(pipelineId)) {
             throw new IllegalArgumentException("pipelineId must not be blank");
         }
@@ -107,8 +127,8 @@ public class CiFailureSummarizerService {
             return new CiSummaryResult(existing.get().getSummaryMarkdown(), false);
         }
 
-        // 2. Fetch raw log
-        String rawLog = logFetcher.fetch(rawLogReference);
+        // 2. Fetch raw log (only after the idempotency check, so replays never re-read it)
+        String rawLog = rawLogSource.get();
 
         // 3. Redact secrets
         String sanitized = sanitizer.sanitize(rawLog);
@@ -142,49 +162,15 @@ public class CiFailureSummarizerService {
         }
 
         // 6. Persist summary with concurrency protection
-        return persistSummary(pipelineId, repo, commitSha, summaryMarkdown, source, metricResult);
+        CiSummaryEntity entity = new CiSummaryEntity(pipelineId, workspaceId, providerRunId, runAttempt, repo,
+                commitSha, summaryMarkdown, source);
+        return persistSummary(entity, metricResult);
     }
 
-    /**
-     * Look up CI failure details via {@link GitCiApi} and summarize.
-     */
-    public String summarizeFromApi(String pipelineId) {
-        if (!StringUtils.hasText(pipelineId)) {
-            throw new IllegalArgumentException("pipelineId must not be blank");
-        }
-
-        Optional<CiSummaryEntity> existing = repository.findByPipelineId(pipelineId);
-        if (existing.isPresent()) {
-            return existing.get().getSummaryMarkdown();
-        }
-
-        GitCiApi gitCiApi = gitCiApiProvider.getIfAvailable();
-        if (gitCiApi == null) {
-            log.warn("GitCiApi is not available to look up pipelineId={}", pipelineId);
-            return summarize(pipelineId, "", null, null);
-        }
-
-        Optional<CiFailureInfo> failure;
+    private CiSummaryResult persistSummary(CiSummaryEntity entity, String metricResult) {
+        String pipelineId = entity.getPipelineId();
+        String summaryMarkdown = entity.getSummaryMarkdown();
         try {
-            failure = gitCiApi.findFailure(pipelineId);
-        } catch (Exception e) {
-            log.warn("GitCiApi.findFailure failed for pipelineId={}: {}", pipelineId, e.getMessage());
-            failure = Optional.empty();
-        }
-
-        if (failure.isEmpty()) {
-            log.warn("No CI failure found via GitCiApi for pipelineId={}", pipelineId);
-            return "CI failure not found for pipeline " + pipelineId + ".";
-        }
-
-        CiFailureInfo info = failure.get();
-        return summarize(info.pipelineId(), info.rawLogReference(), info.repo(), info.commitSha());
-    }
-
-    private CiSummaryResult persistSummary(String pipelineId, String repo, String commitSha,
-            String summaryMarkdown, CiSummarySource source, String metricResult) {
-        try {
-            CiSummaryEntity entity = new CiSummaryEntity(pipelineId, repo, commitSha, summaryMarkdown, source);
             repository.save(entity);
             metrics.ciSummary(metricResult);
             return new CiSummaryResult(summaryMarkdown, true);

@@ -60,6 +60,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CiFailureWorkerAndContractIntegrationTest {
+    // Generous upper bound for latches and worker futures: slow shared CI runners need well over 8s,
+    // and it stays below the 60s fetch lease so a waiting worker never loses its claim.
+    private static final long CONCURRENCY_WAIT_SECONDS = 30;
     private static final UUID REPOSITORY = UUID.fromString("3d291192-72d4-432b-b3d9-2f4477101f11");
     private static final UUID REPOSITORY_B = UUID.fromString("4e3a22a3-83e5-443c-c4ea-305588212022");
     private static final String SHA = "c".repeat(40);
@@ -310,7 +313,7 @@ class CiFailureWorkerAndContractIntegrationTest {
             UUID token = jdbc.queryForObject("SELECT claim_token FROM ci_log_fetch_jobs WHERE pipeline_id=?", UUID.class, pid);
             tokens.put(pid, token);
             bothFetching.countDown();
-            if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("latch timeout");
+            if (!release.await(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS)) throw new IllegalStateException("latch timeout");
             return archive("Error: concurrent worker result for " + target.runId());
         });
 
@@ -318,7 +321,7 @@ class CiFailureWorkerAndContractIntegrationTest {
         try {
             var w1 = pool.submit(fetch::runOne);
             var w2 = pool.submit(fetch::runOne);
-            assertThat(bothFetching.await(8, TimeUnit.SECONDS)).isTrue();
+            assertThat(bothFetching.await(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
             assertThat(tokens).hasSize(2);
             assertThat(tokens.get(p1)).isNotEqualTo(tokens.get(p2));
 
@@ -337,8 +340,8 @@ class CiFailureWorkerAndContractIntegrationTest {
             }
 
             release.countDown();
-            w1.get(8, TimeUnit.SECONDS);
-            w2.get(8, TimeUnit.SECONDS);
+            w1.get(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS);
+            w2.get(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS);
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -364,19 +367,19 @@ class CiFailureWorkerAndContractIntegrationTest {
         when(github.fetch(any(), anyLong()))
                 .thenAnswer(call -> {
                     entered.countDown();
-                    if (!failNow.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
+                    if (!failNow.await(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
                     throw new FetchFailure(Kind.DENIED, "ACTIONS_READ_DENIED");
                 })
                 .thenReturn(archive("Error: fresh owner succeeded"));
         var single = Executors.newSingleThreadExecutor();
         try {
             var staleWorker = single.submit(fetch::runOne);
-            assertThat(entered.await(8, TimeUnit.SECONDS)).isTrue();
+            assertThat(entered.await(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS)).isTrue();
             jdbc.update("UPDATE ci_log_fetch_jobs SET lease_until=now() - interval '1 second' WHERE pipeline_id=?", pStaleFail);
             fetch.runOne();
             assertThat(logStatus(pStaleFail)).isEqualTo("READY");
             failNow.countDown();
-            staleWorker.get(8, TimeUnit.SECONDS);
+            staleWorker.get(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS);
             // Fresh owner's READY state and DONE job must remain untouched
             assertThat(logStatus(pStaleFail)).isEqualTo("READY");
             assertThat(jobMap(pStaleFail)).containsEntry("status", "DONE");

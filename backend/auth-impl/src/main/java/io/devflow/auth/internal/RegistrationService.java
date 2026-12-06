@@ -35,6 +35,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Registration and email verification workflow (T-004A), guarded by anti-abuse checks (T-004B).
@@ -64,6 +65,7 @@ public class RegistrationService {
     private final TurnstileService turnstileService;
     private final EmailDomainValidator emailDomainValidator;
     private final Clock clock;
+    private final TransactionOperations transactionOperations;
 
     public RegistrationService(
             UserRepository userRepository,
@@ -76,7 +78,8 @@ public class RegistrationService {
             AuthMetrics metrics,
             TurnstileService turnstileService,
             EmailDomainValidator emailDomainValidator,
-            Clock clock) {
+            Clock clock,
+            TransactionOperations transactionOperations) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -88,6 +91,7 @@ public class RegistrationService {
         this.turnstileService = turnstileService;
         this.emailDomainValidator = emailDomainValidator;
         this.clock = clock;
+        this.transactionOperations = transactionOperations;
     }
 
     /**
@@ -98,17 +102,37 @@ public class RegistrationService {
      *
      * @param clientIp caller IP as resolved by the servlet container, forwarded to Siteverify
      */
-    @Transactional
     public RegisterResponse register(RegisterRequest request, String clientIp) {
+        // Outbound I/O (Siteverify HTTP call, MX DNS lookup) runs before the transaction opens so no
+        // database connection is held while waiting on the network.
         turnstileService.verify(request.turnstileToken(), clientIp);
 
         String email = InputSanitizer.normalizeEmail(request.email());
-        String fullName = InputSanitizer.sanitizeDisplayName(request.fullName());
-        if (fullName.isEmpty()) {
-            throw new InvalidFieldException("fullName", "Full name must contain visible characters");
-        }
+        String fullName = resolveFullName(request.fullName(), email);
         emailDomainValidator.validate(email);
 
+        return transactionOperations.execute(status -> createPendingUser(email, fullName, request.password()));
+    }
+
+    private static String resolveFullName(String rawFullName, String normalizedEmail) {
+        if (rawFullName == null || rawFullName.isBlank()) {
+            return defaultDisplayName(normalizedEmail);
+        }
+        String sanitized = InputSanitizer.sanitizeDisplayName(rawFullName);
+        if (sanitized.isEmpty()) {
+            throw new InvalidFieldException("fullName", "Full name must contain visible characters");
+        }
+        return sanitized;
+    }
+
+    private static String defaultDisplayName(String normalizedEmail) {
+        int at = normalizedEmail.indexOf('@');
+        String localPart = at > 0 ? normalizedEmail.substring(0, at) : normalizedEmail;
+        String sanitized = InputSanitizer.sanitizeDisplayName(localPart);
+        return sanitized.isEmpty() ? normalizedEmail : sanitized;
+    }
+
+    private RegisterResponse createPendingUser(String email, String fullName, String password) {
         if (userRepository.existsByEmail(email)) {
             metrics.registration("duplicate_email");
             throw new EmailAlreadyExistsException();
@@ -117,7 +141,7 @@ public class RegistrationService {
         UserEntity user;
         try {
             user = userRepository.saveAndFlush(
-                    new UserEntity(email, passwordEncoder.encode(request.password()), fullName));
+                    new UserEntity(email, passwordEncoder.encode(password), fullName));
         } catch (DataIntegrityViolationException e) {
             // Concurrent registration of the same email won the unique constraint race.
             metrics.registration("duplicate_email");

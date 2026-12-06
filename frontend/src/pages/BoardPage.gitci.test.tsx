@@ -162,7 +162,10 @@ describe('BoardPage Git & CI integration', () => {
       sessionGeneration: 1,
       sessionEnd: null,
       signIn: vi.fn(),
+      completeOAuthLogin: vi.fn(),
       signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      endUnlinkedSession: vi.fn(),
       getValidAccessToken: vi.fn(async () => 'token'),
       request: request as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });
@@ -253,5 +256,68 @@ describe('BoardPage Git & CI integration', () => {
     expect(banner).not.toBeNull();
     expect(banner?.textContent).toContain('Bảng Kanban vẫn hoạt động bình thường');
     expect(banner?.querySelector('button')?.textContent).toContain('Thử tải lại');
+  });
+
+  it('avoids full board GitCI refetch on routine CARD_UPDATED and refreshes only affected task subset on CARD_MOVED', async () => {
+    const { summaryFetchCalls } = setupAuthMock();
+
+    await renderBoard();
+    await settle();
+    await settle();
+    expect(summaryFetchCalls).toHaveLength(1);
+
+    // Routine title edit (CARD_UPDATED without gitActivity) -> ZERO extra GitCI summary fetch
+    await act(async () => {
+      capturedOnMessage?.({
+        schemaVersion: 1,
+        eventId: 'evt-title-edit-1',
+        type: 'CARD_UPDATED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-11-27T09:11:00Z',
+        correlationId: 'corr-2',
+        actorId: 'user-2',
+        data: {
+          taskId: TASK_1,
+          columnId: COL_ID,
+          sourceColumnId: null,
+          destinationColumnId: null,
+          fromPosition: null,
+          toPosition: null,
+          affectedColumnIds: [COL_ID],
+          changedFields: ['title'],
+          refresh: ['TASK_LISTS', 'TASK_DETAIL'],
+        },
+      });
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+    expect(summaryFetchCalls).toHaveLength(1);
+
+    // CARD_MOVED -> refreshes ONLY the moved task subset (not both TASK_1 and TASK_2)
+    await act(async () => {
+      capturedOnMessage?.({
+        schemaVersion: 1,
+        eventId: 'evt-move-1',
+        type: 'CARD_MOVED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-11-27T09:12:00Z',
+        correlationId: 'corr-3',
+        actorId: null,
+        data: {
+          taskId: TASK_1,
+          columnId: COL_ID,
+          sourceColumnId: COL_ID,
+          destinationColumnId: COL_ID,
+          fromPosition: 0,
+          toPosition: 1,
+          affectedColumnIds: [COL_ID],
+          changedFields: ['columnId'],
+          refresh: ['TASK_LISTS'],
+        },
+      });
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+    expect(summaryFetchCalls).toHaveLength(2);
+    expect(summaryFetchCalls[1]).toContain(TASK_1);
+    expect(summaryFetchCalls[1]).not.toContain(TASK_2);
   });
 });

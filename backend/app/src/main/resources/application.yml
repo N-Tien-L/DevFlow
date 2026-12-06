@@ -65,6 +65,38 @@ management:
   endpoint:
     health:
       show-details: always
+  metrics:
+    distribution:
+      slo:
+        # Cumulative Prometheus histogram buckets (_bucket) for P50/P95/P99 via histogram_quantile,
+        # including an exact 200ms boundary aligned with DevFlow's CRUD P95 < 200ms target (T-042).
+        "[http.server.requests]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
+          - 10s
+        "[devflow.board.api.duration]":
+          - 5ms
+          - 10ms
+          - 25ms
+          - 50ms
+          - 100ms
+          - 150ms
+          - 200ms
+          - 300ms
+          - 500ms
+          - 1s
+          - 2s
+          - 5s
   health:
     # An SMTP outage must not mark the whole backend unhealthy (container restarts would not help);
     # delivery failures are tracked by devflow.auth.verification_email{result="failed"} instead.
@@ -118,15 +150,31 @@ devflow:
     token-retention: 7d
     unverified-account-retention: 7d
     purge-cron: "0 0 3 * * *"
-  # Cloudflare Turnstile on the public registration form (T-004B). Off by default so local runs need
-  # no Cloudflare account; production MUST set TURNSTILE_ENABLED=true and TURNSTILE_SECRET_KEY
-  # (startup fails if enabled without a secret). Siteverify calls are not retried (single-use tokens).
+  # Cloudflare Turnstile on the public registration form (T-004B). On by default (fail closed): startup
+  # fails without TURNSTILE_SECRET_KEY. Local runs without a Cloudflare account must opt out explicitly
+  # with TURNSTILE_ENABLED=false (docker-compose.yml and .env.example already do).
+  # Siteverify calls are not retried (single-use tokens).
   turnstile:
-    enabled: ${TURNSTILE_ENABLED:false}
+    enabled: ${TURNSTILE_ENABLED:true}
     secret-key: ${TURNSTILE_SECRET_KEY:}
     siteverify-url: ${TURNSTILE_SITEVERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
     connect-timeout: 2s
     read-timeout: 3s
+  # GitHub sign-in (T-049). Off by default; enabling it without GITHUB_OAUTH_CLIENT_ID and
+  # GITHUB_OAUTH_CLIENT_SECRET fails startup. The callback is FRONTEND_BASE_URL + /api/v1/auth/oauth/github/callback
+  # (the API is same-origin with the SPA). GitHub calls are not retried (single-use code); see docs/GITHUB_OAUTH_SETUP.md.
+  oauth:
+    github:
+      enabled: ${GITHUB_OAUTH_ENABLED:false}
+      client-id: ${GITHUB_OAUTH_CLIENT_ID:}
+      client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
+      connect-timeout: 2s
+      read-timeout: 5s
+      flow-ttl: 10m
+      handoff-ttl: 60s
+      reauth-ttl: 5m
+      # false only for plain-http local runs; production keeps both OAuth cookies (binding, handoff) Secure.
+      secure-cookie: ${GITHUB_OAUTH_SECURE_COOKIE:true}
   registration:
     email-domain:
       disposable-check-enabled: true
@@ -135,18 +183,36 @@ devflow:
       mx-check-enabled: ${REGISTRATION_MX_CHECK_ENABLED:true}
       mx-lookup-timeout: 2s
       mx-cache-ttl: 1h
-  # LLM client (T-030). AI_MODEL_CHAT=none or an empty OPENAI_API_KEY selects the deterministic
-  # fallback model, so the app boots and CI runs without a key. Retry covers only transient failures
-  # (timeouts, 408/429/5xx); worst case per call is max-attempts x read-timeout plus backoff.
+  # LLM client (T-030). AI_PROVIDER picks the provider: deterministic (default, offline), gemini or
+  # openai. Each provider keeps its own key and model, so switching environments changes one variable
+  # (ARCHITECTURE.md 9.3). A selected provider without a key falls back to the deterministic model;
+  # AI_REQUIRE_PROVIDER=true makes startup fail instead (set it in production). Retry covers only
+  # transient failures (timeouts, 408/429/5xx); worst case per call is max-attempts x read-timeout plus backoff.
   ai:
+    provider: ${AI_PROVIDER:deterministic}
+    require-provider: ${AI_REQUIRE_PROVIDER:false}
     chat:
-      model: ${AI_MODEL_CHAT:gpt-4o-mini}
       max-tokens: ${AI_MAX_TOKENS:1024}
       temperature: 0.2
       max-prompt-chars: 16000
+      # STOMP chat (T-034): pacing between streamed chunks, and how many answers may run at once.
+      stream-delay-ms: 20
+      max-streams-per-user: 2
+      max-concurrent-streams: 32
     openai:
       api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      completions-path: /v1/chat/completions
+      connect-timeout: 5s
+      read-timeout: 20s
+    # Gemini through its OpenAI-compatible endpoint (same client as OpenAI). Free-tier prompts are used
+    # by Google to improve its products and may be read by reviewers: use it with demo data only.
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
+      completions-path: /v1beta/openai/chat/completions
       connect-timeout: 5s
       read-timeout: 20s
     resilience:
@@ -180,6 +246,22 @@ devflow:
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
       max-summary-words: 100
       max-output-tokens: 512
+    # Deadline risk detection (T-037): an hourly rules-only scan of open, assigned tasks due soon. Publishes
+    # risk.deadline_flagged once per task, assignee, severity and due date; Notification alerts the assignee.
+    # AI_RISK_SCAN_ENABLED=false stops the scan only; pace tracking and the daily purge keep running.
+    risk:
+      enabled: ${AI_RISK_SCAN_ENABLED:true}
+      cron: ${AI_RISK_SCAN_CRON:0 15 * * * *}
+      # Daily purge of old pace rows and expired flags.
+      pace-purge-cron: 0 40 3 * * *
+      high-within: 24h
+      medium-within-todo: 72h
+      look-ahead: 7d
+      overdue-lookback: 3d
+      pace-window: 14d
+      pace-retention: 30d
+      max-tasks-per-run: 500
+      time-budget: 30s
   # Token-bucket policies per client key (capacity requests per period).
   rate-limit:
     policies:
@@ -202,6 +284,10 @@ devflow:
       forgot-password: { capacity: 5, period: 15m }
       forgot-password-per-email: { capacity: 3, period: 1h }
       reset-password: { capacity: 10, period: 15m }
+      # GitHub sign-in (T-049), per IP: starting a flow, the callback and the handoff exchange.
+      oauth-start: { capacity: 10, period: 1m }
+      oauth-callback: { capacity: 20, period: 1m }
+      oauth-exchange: { capacity: 10, period: 1m }
   # Password reset (T-008). JWTs issued before a password change are rejected; each instance caches the
   # user's password_changed_at for session-check-cache-ttl, so other instances follow within that delay.
   password-reset:
@@ -266,6 +352,15 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 60s
         permitted-number-of-calls-in-half-open-state: 2
+      github-oauth:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        # A code GitHub refuses (expired, reused, wrong verifier) is the user's flow, not a GitHub outage.
+        ignore-exceptions:
+          - io.devflow.auth.internal.oauth.GitHubOAuthClient$CodeRejectedException
       turnstile:
         sliding-window-size: 20
         minimum-number-of-calls: 10

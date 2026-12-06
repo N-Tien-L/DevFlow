@@ -171,6 +171,8 @@ public class PasswordResetService {
         user.changePassword(passwordEncoder.encode(request.newPassword()), now);
         userRepository.saveAndFlush(user);
         tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.PASSWORD_RESET, now);
+        // A GitHub sign-in handoff issued before the reset must not mint sessions after it (T-049).
+        tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_HANDOFF, now);
         int revokedAccessTokens = accessTokenRepository.revokeAllForUser(userId, now);
         signOutEverywhereAfterCommit(userId);
         eventPublisher.publishEvent(new PasswordChangedEmailRequestedEvent(

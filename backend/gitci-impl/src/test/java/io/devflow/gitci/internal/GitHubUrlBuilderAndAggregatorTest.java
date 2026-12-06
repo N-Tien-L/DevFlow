@@ -149,6 +149,19 @@ class GitHubUrlBuilderAndAggregatorTest {
         assertThat(summary.url()).isEqualTo("https://github.com/devflow/api/actions/runs/502/attempts/1");
     }
 
+    @Test
+    void numericPipelineIdTieBreakerRanks1000Above999() {
+        CiCandidateRow run999 = candidate(REPO_A, "devflow/api", "https://github.com/devflow/api",
+                SHA_1, T0, false, "999", 1, "FAILED", "failure", T0.plusSeconds(60));
+        CiCandidateRow run1000 = candidate(REPO_A, "devflow/api", "https://github.com/devflow/api",
+                SHA_1, T0, false, "1000", 1, "FAILED", "failure", T0.plusSeconds(60));
+
+        TaskGitCiSummary summary = GitCiSummaryAggregator.aggregateCi(List.of(run999, run1000));
+        assertThat(summary).isNotNull();
+        assertThat(summary.runId()).isEqualTo("1000");
+        assertThat(summary.failedRunCount()).isEqualTo(2);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "FAILED,1",

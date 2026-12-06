@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { fetchTaskGitActivity } from '../../api/gitciApi';
 import { useAuth } from '../../auth/AuthProvider';
+import { ApiError } from '../../types/board';
 import { isSafeGitHubUrl, type TaskGitActivityResponse } from '../../types/gitci';
 import {
   AlertCircleIcon,
@@ -32,27 +33,45 @@ export function TaskGitActivitySection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const sequenceRef = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     const seq = ++sequenceRef.current;
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTaskGitActivity(request, workspaceId, taskId, signal);
-      if (signal?.aborted || seq !== sequenceRef.current) return;
+      const data = await fetchTaskGitActivity(request, workspaceId, taskId, controller.signal);
+      if (controller.signal.aborted || seq !== sequenceRef.current) return;
       setActivity(data);
-    } catch {
-      if (signal?.aborted || seq !== sequenceRef.current) return;
-      setError('Không tải được danh sách hoạt động Git/CI.');
+    } catch (reason) {
+      if (
+        controller.signal.aborted ||
+        seq !== sequenceRef.current ||
+        (reason instanceof DOMException && reason.name === 'AbortError') ||
+        (reason instanceof Error && reason.name === 'AbortError')
+      ) {
+        return;
+      }
+      if (reason instanceof ApiError && reason.status === 429) {
+        setError(`Tải hoạt động Git/CI bị giới hạn tốc độ. Thử lại sau ${reason.problem?.retryAfterSeconds ?? 5} giây.`);
+      } else {
+        setError('Không tải được danh sách hoạt động Git/CI.');
+      }
     } finally {
-      if (!signal?.aborted && seq === sequenceRef.current) setLoading(false);
+      if (controllerRef.current === controller) controllerRef.current = null;
+      if (!controller.signal.aborted && seq === sequenceRef.current) setLoading(false);
     }
   }, [request, taskId, workspaceId]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
+    void load();
+    return () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
   }, [load, refreshVersion]);
 
   const hasData = Boolean(

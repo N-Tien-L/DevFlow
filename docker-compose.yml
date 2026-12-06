@@ -21,8 +21,14 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/devflow
       SPRING_DATASOURCE_USERNAME: devflow
       SPRING_DATASOURCE_PASSWORD: devflow
+      AI_PROVIDER: ${AI_PROVIDER:-deterministic}
+      AI_REQUIRE_PROVIDER: ${AI_REQUIRE_PROVIDER:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      AI_MODEL_CHAT: ${AI_MODEL_CHAT:-none}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      AI_RISK_SCAN_ENABLED: ${AI_RISK_SCAN_ENABLED:-true}
+      AI_RISK_SCAN_CRON: ${AI_RISK_SCAN_CRON:-0 15 * * * *}
       GIT_OUTBOX_WORKER_ENABLED: ${GIT_OUTBOX_WORKER_ENABLED:-true}
       GIT_OUTBOX_POLL_INTERVAL_MS: ${GIT_OUTBOX_POLL_INTERVAL_MS:-1000}
       BOARD_GIT_AUTO_TRANSITION_ENABLED: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:-false}
@@ -31,6 +37,10 @@ services:
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
       TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      GITHUB_OAUTH_ENABLED: ${GITHUB_OAUTH_ENABLED:-false}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      GITHUB_OAUTH_SECURE_COOKIE: ${GITHUB_OAUTH_SECURE_COOKIE:-true}
       REGISTRATION_EXTRA_BLOCKED_DOMAINS: ${REGISTRATION_EXTRA_BLOCKED_DOMAINS:-}
       REGISTRATION_MX_CHECK_ENABLED: ${REGISTRATION_MX_CHECK_ENABLED:-true}
     ports:
@@ -63,24 +73,38 @@ services:
   prometheus:
     image: prom/prometheus:v2.54.1
     volumes:
-      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "9090:9090"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   grafana:
     image: grafana/grafana:11.2.2
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/devflow-system-overview.json
     volumes:
-      - ./infra/grafana/provisioning:/etc/grafana/provisioning
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "3001:3000"
     depends_on:
-      - prometheus
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   pgdata:

@@ -561,12 +561,14 @@ class GitCiReadApiAndRealtimeIntegrationTest {
                         WHERE r.workspace_id = '%s'::uuid AND l.task_id IN (%s)
                         UNION ALL
                         SELECT pl.task_id, pr.repository_id, pr.head_sha AS sha,
-                               COALESCE(pr.provider_updated_at, pr.updated_at) AS sha_time,
-                               pr.created_at AS sha_created_at,
+                               COALESCE(pc.committed_at, pr.head_sha_updated_at, pr.created_at) AS sha_time,
+                               COALESCE(pc.created_at, pr.created_at) AS sha_created_at,
                                r.name AS repo_name, r.repository_url
                         FROM git_pull_request_task_links pl
                         JOIN pull_requests pr ON pr.id = pl.pull_request_id
                         JOIN repositories r ON r.id = pr.repository_id
+                        LEFT JOIN git_commits pc
+                          ON pc.repository_id = pr.repository_id AND pc.sha = pr.head_sha
                         WHERE r.workspace_id = '%s'::uuid AND pl.task_id IN (%s)
                           AND pr.head_sha IS NOT NULL
                     ) raw_shas
@@ -628,6 +630,58 @@ class GitCiReadApiAndRealtimeIntegrationTest {
         System.out.printf("T-026 batch(50) latency ms: min=%.2f p50=%.2f p95=%.2f max=%.2f%n",
                 latenciesMs.get(0), p50, p95, latenciesMs.get(latenciesMs.size() - 1));
         assertThat(p95).isLessThan(200.0);
+    }
+
+    @Test
+    void editingOldPrAfterNewerDirectCommitNeverLetsStalePrHeadOverrideCiSelection() throws Exception {
+        String oldPrHeadX = "1".repeat(40);
+        String newerCommitY = "2".repeat(40);
+
+        // 1. PR #80 opened at T0 with head SHA X (not in git_commits), and CI on X fails.
+        assertThat(sendPr(REPO_FE, 1001, 80, "opened", false, "T-001 old PR", "feat/T-001", oldPrHeadX, T0))
+                .isEqualTo(204);
+        assertThat(sendWorkflow(REPO_FE, 1001, 8801L, 1, oldPrHeadX, "failure", T0.plusSeconds(30)))
+                .isEqualTo(204);
+
+        // 2. Direct commit Y is pushed later at T0 + 10m and passes CI.
+        assertThat(sendPush(REPO_FE, 1001, "main", List.of(Map.of(
+                "id", newerCommitY,
+                "message", "fix: T-001 newer commit passes",
+                "timestamp", T0.plusSeconds(600).toString(),
+                "author", Map.of("username", "xuan")))))
+                .isEqualTo(204);
+        assertThat(sendWorkflow(REPO_FE, 1001, 8802L, 1, newerCommitY, "success", T0.plusSeconds(630)))
+                .isEqualTo(204);
+
+        // 3. Old PR #80 is edited at T0 + 20m (same head SHA X, newer provider updated_at).
+        assertThat(sendPr(REPO_FE, 1001, 80, "edited", false, "T-001 old PR renamed", "feat/T-001", oldPrHeadX,
+                T0.plusSeconds(1200)))
+                .isEqualTo(204);
+
+        // Commit Y must still win CI selection with staleForLatestCommit=false.
+        mvc.perform(get("/api/v1/gitci/workspaces/{ws}/task-summaries", wsA)
+                        .param("taskIds", task1.toString())
+                        .header("Authorization", bearer(userA1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].ci.commitSha").value(newerCommitY))
+                .andExpect(jsonPath("$.items[0].ci.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.items[0].ci.staleForLatestCommit").value(false));
+    }
+
+    @Test
+    void sameSecondPrSynchronizeAdvancesHeadShaWithoutConflict() throws Exception {
+        String shaOne = "3".repeat(40);
+        String shaTwo = "4".repeat(40);
+
+        assertThat(sendPr(REPO_FE, 1001, 81, "opened", false, "T-001 rapid sync", "feat/T-001-sync", shaOne, T0))
+                .isEqualTo(204);
+        assertThat(sendPr(REPO_FE, 1001, 81, "synchronize", false, "T-001 rapid sync", "feat/T-001-sync", shaTwo, T0))
+                .isEqualTo(204);
+
+        String storedHeadSha = jdbc.queryForObject(
+                "SELECT head_sha FROM pull_requests WHERE repository_id=? AND pr_number=81",
+                String.class, REPO_FE);
+        assertThat(storedHeadSha).isEqualTo(shaTwo);
     }
 
     private UUID createUser() {

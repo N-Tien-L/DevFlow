@@ -8,12 +8,14 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.api.WorkspaceMemberPageResponse;
 import io.devflow.auth.api.WorkspaceMemberSummary;
+import io.devflow.auth.internal.entity.IdentityProvider;
 import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.AccountNotVerifiedException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
+import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
@@ -50,6 +52,12 @@ public class AuthService implements AuthApi {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtProperties jwtProperties;
     private final AuthMetrics metrics;
+    private final UserIdentityRepository identityRepository;
+    /**
+     * A real BCrypt hash of a random value, matched against when an account has no password, so that the response
+     * time does not reveal whether a password is set.
+     */
+    private volatile String dummyPasswordHash;
 
     public AuthService(
             UserRepository userRepository,
@@ -58,7 +66,8 @@ public class AuthService implements AuthApi {
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwtTokenProvider,
             JwtProperties jwtProperties,
-            AuthMetrics metrics) {
+            AuthMetrics metrics,
+            UserIdentityRepository identityRepository) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -66,6 +75,7 @@ public class AuthService implements AuthApi {
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtProperties = jwtProperties;
         this.metrics = metrics;
+        this.identityRepository = identityRepository;
     }
 
     /**
@@ -78,7 +88,13 @@ public class AuthService implements AuthApi {
         UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        // Accounts created through GitHub have no password (T-049): same generic error, same BCrypt cost.
+        String passwordHash = user.getPasswordHash();
+        if (passwordHash == null) {
+            passwordEncoder.matches(request.password(), dummyPasswordHash());
+            throw new BadCredentialsException("Invalid email or password");
+        }
+        if (!passwordEncoder.matches(request.password(), passwordHash)) {
             throw new BadCredentialsException("Invalid email or password");
         }
 
@@ -179,9 +195,42 @@ public class AuthService implements AuthApi {
         return workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId);
     }
 
+    @Override
+    public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) {
+        return getUserWorkspaces(userId);
+    }
+
+    /**
+     * Called by Git &amp; CI while publishing outbox rows outside any transaction: the short timeout keeps a stuck
+     * lookup well inside the outbox lease, so the row is not reclaimed and published twice.
+     */
+    @Override
+    @Transactional(readOnly = true, timeout = 3)
+    public Optional<UUID> findUserIdByGitHubId(long githubUserId) {
+        if (githubUserId <= 0) {
+            return Optional.empty();
+        }
+        return identityRepository.findUserIdByProviderAndProviderUserId(
+                IdentityProvider.GITHUB, Long.toString(githubUserId));
+    }
+
     // --- Helper Methods ---
 
-    private AuthResponse createAuthResponse(UserEntity user) {
+    private String dummyPasswordHash() {
+        String hash = dummyPasswordHash;
+        if (hash == null) {
+            // Racing threads may each compute one; any of them is equally good.
+            hash = passwordEncoder.encode(UUID.randomUUID().toString());
+            dummyPasswordHash = hash;
+        }
+        return hash;
+    }
+
+    /**
+     * Mints DevFlow access and refresh tokens for a user. Also used after GitHub sign-in (handoff exchange), so
+     * both paths return the same response shape.
+     */
+    AuthResponse createAuthResponse(UserEntity user) {
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(),
                 user.getTokenVersion());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId(), user.getEmail(),

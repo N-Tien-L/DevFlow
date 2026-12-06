@@ -174,4 +174,82 @@ describe('useBoardGitSummaries', () => {
     expect(latest.summariesByTaskId.size).toBe(0);
     expect(latest.stale).toBe(false);
   });
+
+  it('keeps both batches when two un-debounced refreshSubset requests overlap', async () => {
+    const resolvers = new Map<string, (value: unknown) => void>();
+    const request = vi.fn((path: string, init?: RequestInit) => new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      resolvers.set(path, resolve);
+    })) as unknown as ApiRequest;
+
+    await act(async () => {
+      root?.render(<Harness request={request} workspaceId={WS_A} boardId={BOARD_A} sessionGeneration={1} enabled />);
+    });
+
+    await act(async () => {
+      latest.refreshSubset([TASK_1], { debounced: false });
+      latest.refreshSubset([TASK_2], { debounced: false });
+    });
+
+    expect(request).toHaveBeenCalledTimes(2);
+    const paths = [...resolvers.keys()];
+    const path1 = paths.find((p) => p.includes(TASK_1))!;
+    const path2 = paths.find((p) => p.includes(TASK_2))!;
+
+    // Resolve batch #2 first, then batch #1 -> neither is lost
+    await act(async () => {
+      resolvers.get(path2)?.(summaryPayload(WS_A, TASK_2, 2));
+      await Promise.resolve();
+    });
+    expect(latest.summariesByTaskId.get(TASK_2)?.commitCount).toBe(2);
+
+    await act(async () => {
+      resolvers.get(path1)?.(summaryPayload(WS_A, TASK_1, 3));
+      await Promise.resolve();
+    });
+    expect(latest.summariesByTaskId.get(TASK_1)?.commitCount).toBe(3);
+    expect(latest.summariesByTaskId.get(TASK_2)?.commitCount).toBe(2);
+  });
+
+  it('prevents an older refreshAll response from overwriting a newer subset update', async () => {
+    let resolveFull!: (value: unknown) => void;
+    let resolveSubset!: (value: unknown) => void;
+    let call = 0;
+    const request = vi.fn(() => new Promise((resolve) => {
+      call += 1;
+      if (call === 1) resolveFull = resolve;
+      else resolveSubset = resolve;
+    })) as unknown as ApiRequest;
+
+    await act(async () => {
+      root?.render(<Harness request={request} workspaceId={WS_A} boardId={BOARD_A} sessionGeneration={1} enabled />);
+    });
+
+    await act(async () => {
+      latest.refreshAll([TASK_1, TASK_2]);
+      latest.refreshSubset([TASK_1], { debounced: false });
+    });
+
+    // Newer subset resolves first with commitCount=5
+    await act(async () => {
+      resolveSubset(summaryPayload(WS_A, TASK_1, 5));
+      await Promise.resolve();
+    });
+    expect(latest.summariesByTaskId.get(TASK_1)?.commitCount).toBe(5);
+
+    // Older full refresh resolves later with commitCount=4 for TASK_1 and 1 for TASK_2
+    await act(async () => {
+      resolveFull({
+        workspaceId: WS_A,
+        items: [
+          ...summaryPayload(WS_A, TASK_1, 4).items,
+          ...summaryPayload(WS_A, TASK_2, 1).items,
+        ],
+      });
+      await Promise.resolve();
+    });
+    // TASK_1 keeps newer 5; TASK_2 picks up 1 from full refresh
+    expect(latest.summariesByTaskId.get(TASK_1)?.commitCount).toBe(5);
+    expect(latest.summariesByTaskId.get(TASK_2)?.commitCount).toBe(1);
+  });
 });

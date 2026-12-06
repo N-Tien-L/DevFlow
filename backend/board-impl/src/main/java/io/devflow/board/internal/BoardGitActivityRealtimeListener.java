@@ -128,7 +128,7 @@ class BoardGitActivityRealtimeListener {
 
     private void recordMetric(String kind, String outcome) {
         try {
-            metrics.counter("devflow.gitci.activity.events", "kind", kind, "outcome", outcome).increment();
+            metrics.counter("devflow.board.git.activity.events", "kind", kind, "outcome", outcome).increment();
         } catch (RuntimeException ignored) {
             // Observability failure must never interfere with best-effort notification.
         }

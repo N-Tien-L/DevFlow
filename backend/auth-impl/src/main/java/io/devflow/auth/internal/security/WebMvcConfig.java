@@ -24,10 +24,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
         register(registry, RateLimitProperties.RESEND_VERIFICATION, "/api/v1/auth/resend-verification");
         register(registry, RateLimitProperties.FORGOT_PASSWORD, "/api/v1/auth/forgot-password");
         register(registry, RateLimitProperties.RESET_PASSWORD, "/api/v1/auth/reset-password");
+        register(registry, RateLimitProperties.OAUTH_START, "/api/v1/auth/oauth/github/authorize",
+                "/api/v1/auth/oauth/github/link", "/api/v1/auth/oauth/github/reauth");
+        register(registry, RateLimitProperties.OAUTH_CALLBACK, "/api/v1/auth/oauth/github/callback");
+        register(registry, RateLimitProperties.OAUTH_EXCHANGE, "/api/v1/auth/oauth/exchange");
     }
 
-    private void register(InterceptorRegistry registry, String policyName, String path) {
+    private void register(InterceptorRegistry registry, String policyName, String... paths) {
         registry.addInterceptor(new RateLimitingInterceptor(rateLimiterService, policyName))
-                .addPathPatterns(path);
+                .addPathPatterns(paths);
     }
 }

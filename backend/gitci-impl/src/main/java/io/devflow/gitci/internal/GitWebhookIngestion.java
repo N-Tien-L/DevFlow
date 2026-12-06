@@ -36,7 +36,8 @@ final class GitWebhookIngestion {
     private static final Logger log = LoggerFactory.getLogger(GitWebhookIngestion.class);
     record Commit(String sha, String message, Instant timestamp, String author, GitReferenceSourcePolicy.References references) { }
     record PullRequest(int number, String title, String head, String base, String headSha, String status, Instant updatedAt,
-                       String fingerprint, String action, Instant occurredAt, GitReferenceSourcePolicy.References references) { }
+                       String fingerprint, String action, Instant occurredAt, GitReferenceSourcePolicy.References references,
+                       Long senderGithubId) { }
     record Plan(List<Commit> commits, PullRequest pr, String ignoredReason) {
         Plan { commits = List.copyOf(commits); }
     }
@@ -127,11 +128,12 @@ final class GitWebhookIngestion {
         Instant updated = timestamp(text(pr, "updated_at"));
         Instant occurredAt = action.equals("opened") ? optionalTimestamp(pr, "created_at", updated)
                 : status.equals("MERGED") ? optionalTimestamp(pr, "merged_at", updated) : updated;
-        String fingerprint = headSha == null
-                ? fingerprint(title, head, base, status)
-                : fingerprint(title, head, base, status, headSha);
+        // Keep headSha out of source_fingerprint so two rapid synchronize pushes within GitHub's
+        // 1-second updated_at precision advance head_sha instead of throwing 409 GIT_PR_VERSION_CONFLICT.
+        String fingerprint = fingerprint(title, head, base, status);
         return new Plan(List.of(), new PullRequest(number.intValue(), title, head, base, headSha, status, updated,
-                fingerprint, action, occurredAt, policy.select(title, head, GitReferenceSourcePolicy.Source.TITLE)), null);
+                fingerprint, action, occurredAt, policy.select(title, head, GitReferenceSourcePolicy.Source.TITLE),
+                senderGithubId(root)), null);
     }
 
     void persist(UUID repository, UUID workspace, String repositoryUrl, Plan plan) {
@@ -158,18 +160,20 @@ final class GitWebhookIngestion {
             UUID previousPr = null;
             String previousStatus = null;
             if (pr != null) {
-                var previous = jdbc.query("SELECT id,provider_updated_at,source_fingerprint,status FROM pull_requests WHERE repository_id=? AND pr_number=?",
-                        (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getTimestamp(2), rs.getString(3), rs.getString(4)}, repository, pr.number());
+                var previous = jdbc.query("SELECT id,provider_updated_at,source_fingerprint,status,head_sha FROM pull_requests WHERE repository_id=? AND pr_number=?",
+                        (rs, n) -> new Object[] {rs.getObject(1, UUID.class), rs.getTimestamp(2), rs.getString(3), rs.getString(4), rs.getString(5)}, repository, pr.number());
                 if (!previous.isEmpty()) {
                     previousPr = (UUID) previous.get(0)[0];
                     previousStatus = (String) previous.get(0)[3];
+                    String previousHeadSha = (String) previous.get(0)[4];
                     Timestamp version = (Timestamp) previous.get(0)[1];
                     if (version == null) throw new WebhookFailure(409, "GIT_PR_VERSION_REQUIRED");
                     int ordering = pr.updatedAt().compareTo(version.toInstant());
                     if (ordering < 0) pr = null;
                     else if (ordering == 0) {
                         if (!pr.fingerprint().equals(previous.get(0)[2])) throw new WebhookFailure(409, "GIT_PR_VERSION_CONFLICT");
-                        pr = null;
+                        boolean headShaChanged = pr.headSha() != null && !pr.headSha().equals(previousHeadSha);
+                        if (!headShaChanged) pr = null;
                     }
                     if (pr != null && "MERGED".equals(previousStatus) && !"MERGED".equals(pr.status())) {
                         metrics.counter("devflow.gitci.ingestion.ignored", "reason", "merged_terminal").increment();
@@ -195,7 +199,7 @@ final class GitWebhookIngestion {
                 for (UUID task : tasks) {
                     commitLinks.add(new CommitLink(id, task, commit.references().source().name(),
                             new GitDomainEventOutbox.Pending(repository, task, EventTypes.GIT_COMMIT_LINKED,
-                                    commit.sha(), repoName, null, commit.author(), commit.timestamp())));
+                                    commit.sha(), repoName, null, commit.author(), commit.timestamp(), null)));
                 }
             }
             if (!commitLinks.isEmpty()) {
@@ -214,11 +218,16 @@ final class GitWebhookIngestion {
                 UUID id = previousPr == null ? UUID.randomUUID() : previousPr;
                 var tasks = eligible(pr.references(), resolved);
                 String url = repoBase + "/pull/" + pr.number();
-                jdbc.update("INSERT INTO pull_requests(id,repository_id,pr_number,title,source_branch,target_branch,head_sha,status,task_id,pr_url,provider_updated_at,source_fingerprint) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(repository_id,pr_number) DO UPDATE SET title=EXCLUDED.title,source_branch=EXCLUDED.source_branch,"
-                        + "target_branch=EXCLUDED.target_branch,head_sha=COALESCE(EXCLUDED.head_sha,pull_requests.head_sha),status=EXCLUDED.status,task_id=EXCLUDED.task_id,pr_url=EXCLUDED.pr_url,"
+                Timestamp headShaUpdatedAt = pr.headSha() == null ? null : Timestamp.from(pr.updatedAt());
+                jdbc.update("INSERT INTO pull_requests(id,repository_id,pr_number,title,source_branch,target_branch,head_sha,head_sha_updated_at,status,task_id,pr_url,provider_updated_at,source_fingerprint) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(repository_id,pr_number) DO UPDATE SET title=EXCLUDED.title,source_branch=EXCLUDED.source_branch,"
+                        + "target_branch=EXCLUDED.target_branch,head_sha=COALESCE(EXCLUDED.head_sha,pull_requests.head_sha),"
+                        + "head_sha_updated_at=CASE WHEN EXCLUDED.head_sha IS NULL THEN pull_requests.head_sha_updated_at "
+                        + "WHEN pull_requests.head_sha IS DISTINCT FROM EXCLUDED.head_sha THEN EXCLUDED.head_sha_updated_at "
+                        + "ELSE COALESCE(pull_requests.head_sha_updated_at,EXCLUDED.head_sha_updated_at) END,"
+                        + "status=EXCLUDED.status,task_id=EXCLUDED.task_id,pr_url=EXCLUDED.pr_url,"
                         + "provider_updated_at=EXCLUDED.provider_updated_at,source_fingerprint=EXCLUDED.source_fingerprint,updated_at=CURRENT_TIMESTAMP",
-                        id, repository, pr.number(), pr.title(), pr.head(), pr.base(), pr.headSha(), pr.status(), mirror(tasks), url,
+                        id, repository, pr.number(), pr.title(), pr.head(), pr.base(), pr.headSha(), headShaUpdatedAt, pr.status(), mirror(tasks), url,
                         Timestamp.from(pr.updatedAt()), pr.fingerprint());
                 List<UUID> previousTasks = previousPr == null ? List.of() : jdbc.queryForList(
                         "SELECT task_id FROM git_pull_request_task_links WHERE pull_request_id=?",
@@ -231,7 +240,7 @@ final class GitWebhookIngestion {
                         ? EventTypes.GIT_PR_MERGED : null;
                 if (type != null) {
                     for (UUID task : tasks) pending.add(new GitDomainEventOutbox.Pending(repository, task, type,
-                            Integer.toString(pr.number()), repoName, url, null, pr.occurredAt()));
+                            Integer.toString(pr.number()), repoName, url, null, pr.occurredAt(), pr.senderGithubId()));
                     // Notify tasks that were previously linked to this PR but unlinked in this update.
                     Set<UUID> currentSet = Set.copyOf(tasks);
                     for (UUID prev : previousTasks) if (!currentSet.contains(prev)) nonTransitionPrTasks.add(prev);
@@ -263,6 +272,13 @@ final class GitWebhookIngestion {
     }
     private static List<UUID> eligible(GitReferenceSourcePolicy.References references, Map<String, Resolution> resolved) {
         return references.keys().stream().map(resolved::get).filter(r -> r.outcome() == Outcome.ELIGIBLE).map(Resolution::taskId).toList();
+    }
+    /** Numeric GitHub id of a human webhook sender; bots, a missing sender or a malformed id yield null and never reject the delivery. */
+    private static Long senderGithubId(JsonNode root) {
+        JsonNode sender = root.path("sender");
+        if (!sender.isObject() || !sender.path("type").isTextual() || !"User".equals(sender.path("type").textValue())) return null;
+        JsonNode id = sender.path("id");
+        return id.isIntegralNumber() && id.canConvertToLong() && id.longValue() > 0 ? id.longValue() : null;
     }
     private static String author(JsonNode value) {
         if (!value.isTextual()) return null;

@@ -54,10 +54,21 @@ final class GitCiSummaryAggregator {
         if (severity != 0) return severity;
         int time = right.effectiveCiTime().compareTo(left.effectiveCiTime());
         if (time != 0) return time;
-        int runId = right.pipelineId().compareTo(left.pipelineId());
+        int runId = comparePipelineIdsDesc(left.pipelineId(), right.pipelineId());
         if (runId != 0) return runId;
         return Integer.compare(right.runAttempt(), left.runAttempt());
     };
+
+    private static int comparePipelineIdsDesc(String left, String right) {
+        if (Objects.equals(left, right)) return 0;
+        if (left == null) return 1;
+        if (right == null) return -1;
+        try {
+            return Long.compare(Long.parseLong(right), Long.parseLong(left));
+        } catch (NumberFormatException ignored) {
+            return right.compareTo(left);
+        }
+    }
 
     private GitCiSummaryAggregator() {
     }

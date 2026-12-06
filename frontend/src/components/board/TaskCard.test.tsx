@@ -259,7 +259,12 @@ describe('TaskCard & TaskGitBadges', () => {
     const links = badgeRow?.querySelectorAll('a') ?? [];
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute('data-ci-status')).toBe('FAILED');
+    expect(links[0].getAttribute('data-ci-stale')).toBe('true');
+    expect(links[0].textContent).toContain('· cũ');
+    expect(links[0].className).toContain('border-dashed');
+    expect(links[0].className).not.toContain('bg-rose-50');
     expect(links[0].getAttribute('title')).toContain('commit mới nhất chưa có CI');
+    expect(links[0].getAttribute('aria-label')).toContain('commit mới nhất chưa có CI');
 
     // No executable <img> or <script> injected into DOM
     expect(container?.querySelector('img[src="x"]')).toBeNull();
