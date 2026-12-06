@@ -38,6 +38,16 @@ final class GitCiReadException extends RuntimeException {
                 "The requested workspace does not exist or is not accessible.", null);
     }
 
+    static GitCiReadException workspaceAdminRequired() {
+        return new GitCiReadException(HttpStatus.FORBIDDEN, "WORKSPACE_ADMIN_REQUIRED",
+                "Workspace OWNER or ADMIN role is required for Git outbox operations.", null);
+    }
+
+    static GitCiReadException outboxEventNotFound() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "OUTBOX_EVENT_NOT_FOUND",
+                "No FAILED outbox event matching the requested ID was found in this workspace.", null);
+    }
+
     static GitCiReadException validationFailed(String message) {
         return new GitCiReadException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", message, null);
     }
