@@ -152,7 +152,8 @@ Single shared PostgreSQL database for the MVP. Each module owns its own tables c
 
 ## 7. Deployment & infrastructure
 
-- **Local / dev:** Docker Compose — backend, frontend, PostgreSQL, Prometheus, Grafana as services in one `docker-compose.yml`.
+- **Local / dev:** Docker Compose — backend, frontend, PostgreSQL, Prometheus, Grafana as services in one `docker-compose.yml`. `frontend/nginx.conf` sets `X-Real-IP`, `X-Forwarded-For` (`$proxy_add_x_forwarded_for`), and `X-Forwarded-Proto` (`$scheme`) on `/api/`, `/api/v1/gitci/webhook/github`, `/api/v1/auth/oauth/github/callback`, `/ws`, `/sse`, and `/mcp/`.
+- **Client IP trust boundary (T-046):** `server.forward-headers-strategy=native` activates Tomcat `RemoteIpValve`, configured with `server.tomcat.remoteip.internal-proxies` matching only loopback, RFC 1918 private networks, link-local, and RFC 6598 PaaS internal meshes (`100.64.0.0/10`). Untrusted public peers cannot spoof `X-Forwarded-For` to bypass per-IP rate limits (`WebhookQuota`, `RateLimitingInterceptor`, `PersonalAccessTokenAuthenticationFilter`). For Cloudflare + PaaS deployments, keep `X-Forwarded-For` behind the platform proxy or set `TOMCAT_REMOTE_IP_HEADER=CF-Connecting-IP` only when direct internet access to the origin is blocked.
 - **Production:** deploy the single backend service + frontend to a simple PaaS (e.g. Render, Railway, Fly.io) with a managed PostgreSQL add-on. This satisfies the course requirement of a real, deployable, publicly reachable application without taking on Kubernetes-level operational overhead that a modular monolith doesn't need.
 - **Observability:** Prometheus + Grafana run as an ordinary Compose service scraping the backend's metrics endpoint — no Kubernetes dependency required for monitoring.
 

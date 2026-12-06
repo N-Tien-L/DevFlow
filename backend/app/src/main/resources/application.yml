@@ -52,9 +52,17 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  # Resolve the client IP from X-Forwarded-For only when the request comes through a trusted
-  # (internal) proxy, so rate limits cannot be bypassed with a spoofed header.
+  # Resolve the client IP from forwarded headers only when the request arrives from a trusted
+  # internal proxy, so internet clients cannot spoof X-Forwarded-For to bypass per-IP rate limits (T-046).
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+  tomcat:
+    remoteip:
+      remote-ip-header: ${TOMCAT_REMOTE_IP_HEADER:X-Forwarded-For}
+      protocol-header: ${TOMCAT_PROTOCOL_HEADER:X-Forwarded-Proto}
+      # Matches loopback (127/8, ::1), RFC 1918 private networks (10/8, 172.16/12, 192.168/16),
+      # link-local (169.254/16), and RFC 6598 CGNAT / PaaS internal mesh (100.64/10).
+      # Public internet peers are never matched, so spoofed headers from untrusted peers are ignored.
+      internal-proxies: '${TOMCAT_INTERNAL_PROXIES:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|100\.6[4-9]\.\d{1,3}\.\d{1,3}|100\.[7-9]\d\.\d{1,3}\.\d{1,3}|100\.1[0-1]\d\.\d{1,3}\.\d{1,3}|100\.12[0-7]\.\d{1,3}\.\d{1,3}|172\.1[6-9]\.\d{1,3}\.\d{1,3}|172\.2[0-9]\.\d{1,3}\.\d{1,3}|172\.3[0-1]\.\d{1,3}\.\d{1,3}|0:0:0:0:0:0:0:1|::1}'
 
 # Observability per ARCHITECTURE.md Section 9: Prometheus scrapes /actuator/prometheus.
 management:
