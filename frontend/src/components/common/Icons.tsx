@@ -389,3 +389,20 @@ export function GitHubIcon({ className, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function BarChartIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 19.5h16M7 16V10M12 16V5M17 16v-3" />
+    </svg>
+  );
+}
+
+export function HistoryIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v5h5M12 7v5l3 2" />
+    </svg>
+  );
+}

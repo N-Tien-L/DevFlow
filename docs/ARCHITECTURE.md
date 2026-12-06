@@ -133,9 +133,11 @@ Board owns `board_git_event_receipts` and `tasks.last_manual_status_changed_at`.
 
 Three access paths, all backed by the same underlying modules — no duplicated business logic per client type:
 
-- **REST API** — CRUD for boards/tasks/auth, consumed by the web client. Also exposes workspace-scoped Git & CI read endpoints backed strictly by GitCI tables (T-026):
+- **REST API** — CRUD for boards/tasks/auth, consumed by the web client. Also exposes workspace-scoped Git & CI read endpoints backed strictly by GitCI tables (T-026) and Board analytics/history read endpoints backed strictly by Board tables (T-052):
   - `GET /api/v1/gitci/workspaces/{workspaceId}/task-summaries?taskIds=...` (batched up to 50 distinct task UUIDs per call; returns commit/PR/CI badge summaries with canonical GitHub URL allowlisting and per-actor rate limiting).
   - `GET /api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` (bounded commit, PR, and latest-attempt CI run breakdown for the task detail modal).
+  - `GET /api/v1/boards/{boardId}/progress?days=14` (board-wide completion rate, status/priority/column counts, overdue/unassigned totals, and daily created/completed/Git-automation series for `7..90` UTC days; read-only transaction after membership check and dedicated per-actor rate limit).
+  - `GET /api/v1/boards/{boardId}/activity?page=0&size=20` and `GET /api/v1/tasks/{taskId}/activity?page=0&size=15` (paginated privacy-safe activity history backed by `board_audit_events`, supporting `MANUAL`, `GIT`, and GDPR `DeletedUser.ID` actors while omitting `client_ip` and `correlation_id`).
 - **Chat WebSocket gateway** — real-time chat + live board sync, consumed by the web client's chat box. Calls into AI service the same way MCP does.
 - **MCP server** — thin adapter exposing AI service's query/analysis capabilities to AI coding agents (Cursor, Claude Code). Implements the same underlying function calls as the chat gateway; it does not reimplement AI logic.
   - **Transport and auth:** SSE (`GET /sse`, `POST /mcp/message`), personal access tokens only (T-038). Each tool runs as the token's owner, and each session is bound to the user who opened it (T-035).

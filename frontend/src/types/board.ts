@@ -130,6 +130,70 @@ export interface BoardState extends Omit<BoardResponse, 'columns'> {
   columns: BoardColumn[];
 }
 
+export interface BoardActivityItem {
+  id: string;
+  action: string;
+  resourceType: 'BOARD' | 'COLUMN' | 'TASK' | string;
+  resourceId: string;
+  resourceLabel: string | null;
+  actorId: string | null;
+  cause: 'MANUAL' | 'GIT' | string;
+  changedFields: string[];
+  sourceColumnId: string | null;
+  sourceColumnName: string | null;
+  destinationColumnId: string | null;
+  destinationColumnName: string | null;
+  createdAt: string;
+}
+
+export interface BoardActivityPageResponse {
+  items: BoardActivityItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface BoardProgressColumnMetric {
+  columnId: string;
+  name: string;
+  statusCategory: ColumnStatusCategory;
+  taskCount: number;
+}
+
+export interface BoardProgressPriorityMetric {
+  priority: TaskPriority;
+  totalCount: number;
+  doneCount: number;
+  pendingCount: number;
+}
+
+export interface BoardProgressDayPoint {
+  date: string;
+  createdCount: number;
+  completedCount: number;
+  gitAutoMovesCount: number;
+}
+
+export interface BoardProgressResponse {
+  boardId: string;
+  workspaceId: string;
+  generatedAt: string;
+  windowDays: number;
+  totalTasks: number;
+  doneTasks: number;
+  pendingTasks: number;
+  todoTasks: number;
+  inProgressTasks: number;
+  inReviewTasks: number;
+  overdueTasks: number;
+  unassignedTasks: number;
+  completionRatePercent: number;
+  columns: BoardProgressColumnMetric[];
+  priorities: BoardProgressPriorityMetric[];
+  dailySeries: BoardProgressDayPoint[];
+}
+
 export interface ProblemDetail {
   type?: string;
   title?: string;

@@ -174,9 +174,12 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       if (path === `/api/v1/tasks/${TASK_ID}`) return baseTask;
       if (path.includes('/comments')) return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
       if (path.includes('/members')) return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
-      if (path.includes('/activity')) {
+      if (path.includes('/gitci/') && path.includes('/activity')) {
         activityCalls += 1;
         return sampleActivity(activityCalls === 1 ? 'FAILED' : 'SUCCESS');
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
       }
       throw new Error(`Unexpected ${path}`);
     });

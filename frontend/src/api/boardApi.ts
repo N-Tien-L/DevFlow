@@ -1,5 +1,7 @@
 import type {
+  BoardActivityPageResponse,
   BoardPageResponse,
+  BoardProgressResponse,
   BoardResponse,
   ColumnResponse,
   TaskPageResponse,
@@ -111,4 +113,39 @@ export function createTask(
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export function getBoardProgress(
+  request: ApiRequest,
+  boardId: string,
+  days = 14,
+  signal?: AbortSignal,
+) {
+  return request<BoardProgressResponse>(`/api/v1/boards/${boardId}/progress?days=${days}`, { signal });
+}
+
+export function listBoardActivity(
+  request: ApiRequest,
+  boardId: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+) {
+  return request<BoardActivityPageResponse>(
+    `/api/v1/boards/${boardId}/activity?page=${page}&size=${size}`,
+    { signal },
+  );
+}
+
+export function listTaskActivity(
+  request: ApiRequest,
+  taskId: string,
+  page = 0,
+  size = 15,
+  signal?: AbortSignal,
+) {
+  return request<BoardActivityPageResponse>(
+    `/api/v1/tasks/${taskId}/activity?page=${page}&size=${size}`,
+    { signal },
+  );
 }
