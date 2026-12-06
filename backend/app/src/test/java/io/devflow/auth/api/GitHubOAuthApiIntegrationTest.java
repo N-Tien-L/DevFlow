@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -649,7 +650,9 @@ class GitHubOAuthApiIntegrationTest {
         withIp(delete("/api/v1/auth/identities/github").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
                 .andExpect(status().isNoContent());
 
-        verify(socket).close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
+        // Closed asynchronously (StompSessionCloser), after the transaction released its connection.
+        verify(socket, timeout(5000))
+                .close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
 
         assertThat(identityRepository.findByUserIdAndProvider(user.getId(), IdentityProvider.GITHUB)).isEmpty();
         withIp(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))

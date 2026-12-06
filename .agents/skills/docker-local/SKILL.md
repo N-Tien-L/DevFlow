@@ -14,7 +14,7 @@ This skill provides instructions, commands, and troubleshooting techniques for m
 | Service | Container Image / Build | Port Mapping | Healthcheck / Access |
 |---|---|---|---|
 | **`db`** | `postgres:17-alpine` | `5432:5432` | `pg_isready -U devflow` |
-| **`backend`** | `./backend/Dockerfile` | `8080:8080` | `http://localhost:8080/actuator/health` |
+| **`backend`** | `./backend/Dockerfile` | `8080:8080` (8081, actuator, is not published) | `docker compose exec backend curl -s localhost:8081/actuator/health` |
 | **`frontend`** | `./frontend/Dockerfile` | `3000:80` | `http://localhost:3000` |
 | **`prometheus`** | `prom/prometheus:v2.54.1` | `9090:9090` | `http://localhost:9090` |
 | **`grafana`** | `grafana/grafana:11.2.2` | `3001:3000` | `http://localhost:3001` (admin / admin) |
@@ -105,7 +105,7 @@ docker compose exec -T db psql -U devflow -d devflow < backup.sql
 
 ## 5. Metrics & Monitoring Access
 
-- **Prometheus UI:** Navigate to [http://localhost:9090](http://localhost:9090). Check targets under `Status -> Targets` to ensure the Spring Boot actuator scrape target (`backend:8080/actuator/prometheus`) is `UP`.
+- **Prometheus UI:** Navigate to [http://localhost:9090](http://localhost:9090). Check targets under `Status -> Targets` to ensure the Spring Boot actuator scrape target (`backend:8081/actuator/prometheus`, the internal management port) is `UP`.
 - **Grafana Dashboards:** Navigate to [http://localhost:3001](http://localhost:3001) (Credentials: `admin` / `admin`). Provisioned datasource points directly to Prometheus.
 
 ---

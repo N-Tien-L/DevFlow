@@ -14,7 +14,7 @@ import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.SessionRevocationService;
-import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import java.time.Clock;
 import java.util.UUID;
@@ -43,7 +43,7 @@ public class GitHubIdentityService {
     private final UserIdentityRepository identityRepository;
     private final OAuthFlowService flowService;
     private final SessionRevocationService sessionRevocationService;
-    private final StompSessionRegistry stompSessionRegistry;
+    private final StompSessionCloser stompSessionCloser;
     private final AuthMetrics metrics;
     private final PersonalAccessTokenRepository accessTokenRepository;
     private final VerificationTokenRepository tokenRepository;
@@ -51,14 +51,14 @@ public class GitHubIdentityService {
 
     public GitHubIdentityService(UserRepository userRepository, UserIdentityRepository identityRepository,
                                  OAuthFlowService flowService, SessionRevocationService sessionRevocationService,
-                                 StompSessionRegistry stompSessionRegistry, AuthMetrics metrics,
+                                 StompSessionCloser stompSessionCloser, AuthMetrics metrics,
                                  PersonalAccessTokenRepository accessTokenRepository,
                                  VerificationTokenRepository tokenRepository, Clock clock) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
         this.flowService = flowService;
         this.sessionRevocationService = sessionRevocationService;
-        this.stompSessionRegistry = stompSessionRegistry;
+        this.stompSessionCloser = stompSessionCloser;
         this.metrics = metrics;
         this.accessTokenRepository = accessTokenRepository;
         this.tokenRepository = tokenRepository;
@@ -155,10 +155,8 @@ public class GitHubIdentityService {
             @Override
             public void afterCommit() {
                 sessionRevocationService.evict(userId);
-                int closed = stompSessionRegistry.closeSessions(userId);
-                if (closed > 0) {
-                    log.info("Closed {} open STOMP sessions after user {} unlinked GitHub", closed, userId);
-                }
+                // Off this thread: the transaction releases its connection only after this callback returns.
+                stompSessionCloser.closeSessions(userId, "GitHub unlink");
             }
         });
     }

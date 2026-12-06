@@ -16,7 +16,7 @@ import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.SessionRevocationService;
-import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.common.event.UserAccountDeletedEvent;
@@ -63,7 +63,7 @@ public class AccountDeletionService {
     private final PasswordEncoder passwordEncoder;
     private final RateLimiterService rateLimiterService;
     private final SessionRevocationService sessionRevocationService;
-    private final StompSessionRegistry stompSessionRegistry;
+    private final StompSessionCloser stompSessionCloser;
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
@@ -78,7 +78,7 @@ public class AccountDeletionService {
             PasswordEncoder passwordEncoder,
             RateLimiterService rateLimiterService,
             SessionRevocationService sessionRevocationService,
-            StompSessionRegistry stompSessionRegistry,
+            StompSessionCloser stompSessionCloser,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
             Clock clock,
@@ -91,7 +91,7 @@ public class AccountDeletionService {
         this.passwordEncoder = passwordEncoder;
         this.rateLimiterService = rateLimiterService;
         this.sessionRevocationService = sessionRevocationService;
-        this.stompSessionRegistry = stompSessionRegistry;
+        this.stompSessionCloser = stompSessionCloser;
         this.eventPublisher = eventPublisher;
         this.metrics = metrics;
         this.clock = clock;
@@ -174,10 +174,8 @@ public class AccountDeletionService {
             @Override
             public void afterCommit() {
                 sessionRevocationService.evict(userId);
-                int closed = stompSessionRegistry.closeSessions(userId);
-                if (closed > 0) {
-                    log.info("Closed {} open STOMP sessions of deleted user {}", closed, userId);
-                }
+                // Off this thread: the transaction releases its connection only after this callback returns.
+                stompSessionCloser.closeSessions(userId, "account deletion");
             }
         });
     }

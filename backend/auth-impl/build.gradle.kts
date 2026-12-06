@@ -26,3 +26,8 @@ dependencies {
     testImplementation("org.springframework.security:spring-security-test")
     testRuntimeOnly("com.h2database:h2")
 }
+
+tasks.named<Test>("test") {
+    // T-050: SessionRevocationServiceTest reads JFR stacks; keep its frame visible below Caffeine/Mockito frames.
+    jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
+}

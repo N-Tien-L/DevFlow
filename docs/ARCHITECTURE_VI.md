@@ -156,7 +156,7 @@ Một cơ sở dữ liệu **PostgreSQL** dùng chung duy nhất cho MVP. Tuy nh
 
 - **Môi trường Local / Dev:** Sử dụng **Docker Compose** — chạy đồng thời backend, frontend, PostgreSQL, Prometheus, Grafana trong một file `docker-compose.yml`.
 - **Môi trường Production:** Deploy backend service + frontend lên các nền tảng PaaS tinh gọn (như Render, Railway, hoặc Fly.io) đi kèm PostgreSQL managed addon. Điều này thỏa mãn yêu cầu của môn học về một ứng dụng thực tế có thể truy cập từ Internet mà không phát sinh chi phí vận hành phức tạp của Kubernetes.
-- **Khả năng Giám sát (Observability):** Prometheus + Grafana chạy như các service Compose thông thường, scrape dữ liệu trực tiếp từ endpoint Actuator của Spring Boot.
+- **Khả năng Giám sát (Observability):** Prometheus + Grafana chạy như các service Compose thông thường, scrape dữ liệu trực tiếp từ endpoint Actuator của Spring Boot. Actuator chạy trên một management port nội bộ riêng (`MANAGEMENT_PORT`, mặc định 8081), không publish và không proxy: port API public và nginx không phục vụ đường `/actuator` nào, nên metrics và chi tiết health (vốn nêu tên thành phần lỗi khi có sự cố) chỉ nằm trong mạng nội bộ (T-050).
 
 *Ghi chú về Kubernetes:* Nhóm đã có kinh nghiệm thực tế với K8s nhưng chủ động không sử dụng ở đồ án này. Kubernetes sinh ra để điều phối *nhiều microservices độc lập cần scale riêng biệt*, việc áp dụng K8s cho một hệ thống Modular Monolith chỉ làm tăng diện tích vận hành mà không mang lại lợi ích tương xứng cho đồ án 1 học kỳ.
 
@@ -238,7 +238,7 @@ Module AI tạo một `ChatModel` duy nhất khi khởi động, do biến `AI_P
 | `GEMINI_BASE_URL`, `OPENAI_BASE_URL` | host công khai của provider | Chỉ ghi đè khi dùng proxy hoặc stub. |
 | `AI_MAX_TOKENS` | `1024` | Giới hạn token đầu ra, dùng chung cho cả hai provider. |
 
-Khi không bật `AI_REQUIRE_PROVIDER=true`, thiếu key sẽ rơi về model deterministic và chỉ ghi log cảnh báo. Sau mỗi lần deploy, kiểm tra `/actuator/health`: `components.aiProvider.details.provider` phải là `openai`. Lỗi 429 từ provider (kể cả hết quota free theo ngày của Gemini, `RESOURCE_EXHAUSTED`) được coi là tạm thời và được retry, nên nếu lặp lại thì circuit breaker mở và health báo `DEGRADED` cho tới khi gọi thành công trở lại.
+Khi không bật `AI_REQUIRE_PROVIDER=true`, thiếu key sẽ rơi về model deterministic và chỉ ghi log cảnh báo. Sau mỗi lần deploy, kiểm tra `/actuator/health` trên management port nội bộ (8081, ví dụ `docker compose exec backend curl -s localhost:8081/actuator/health`): `components.aiProvider.details.provider` phải là `openai`. Lỗi 429 từ provider (kể cả hết quota free theo ngày của Gemini, `RESOURCE_EXHAUSTED`) được coi là tạm thời và được retry, nên nếu lặp lại thì circuit breaker mở và health báo `DEGRADED` cho tới khi gọi thành công trở lại.
 
 ---
 
