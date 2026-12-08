@@ -1,0 +1,33 @@
+
+         /\      Grafana   /‾‾/  
+    /\  /  \     |\  __   /  /   
+   /  \/    \    | |/ /  /   ‾‾\ 
+  /          \   |   (  |  (‾)  |
+ / __________ \  |_|\_\  \_____/ 
+
+     execution: local
+        script: /scripts/virtual-threads.js
+        output: -
+
+     scenarios: (100.00%) 4 scenarios, 370 max VUs, 2m35s max duration (incl. graceful stop):
+              * board_reads: 20.00 iterations/s for 1m0s (maxVUs: 20-100, exec: boardReads, gracefulStop: 5s)
+              * ai_breakdown: 300 looping VUs for 1m0s (exec: aiBreakdown, startTime: 1m5s, gracefulStop: 30s)
+              * board_probe: 5.00 iterations/s for 56s (maxVUs: 10-50, exec: boardProbe, startTime: 1m7s, gracefulStop: 5s)
+              * health_probe: 2.00 iterations/s for 56s (maxVUs: 5-20, exec: healthProbe, startTime: 1m7s, gracefulStop: 5s)
+
+
+board_reads    [   2% ] 000/020 VUs  0m01.0s/1m0s  20.00 iters/s
+
+=== DevFlow T-050 Virtual Threads Load Test Summary ===
+Scenario       : all
+Targets        : BASE_URL=http://backend:8080  MANAGEMENT_URL=http://backend:8081
+Workload       : board_reads=20 req/s (60s), ai_breakdown=300 VUs (60s)
+Requests       : total=10595 (83.94/s)  checks=10595 passed / 0 failed
+Error rates    : http_req_failed=0.00%  http_503_rate=0.00%
+Latencies:
+  health_probe_duration     avg=    1.76ms  p50=    1.58ms  p95=    2.32ms  p99=    3.54ms  max=   15.01ms
+  board_read_duration       avg=    4.05ms  p50=    3.27ms  p95=    7.04ms  p99=    9.86ms  max=  181.79ms
+  board_baseline_duration   avg=    4.33ms  p50=    3.43ms  p95=    7.36ms  p99=    9.88ms  max=  181.79ms
+  board_probe_duration      avg=    2.85ms  p50=    2.37ms  p95=    4.00ms  p99=    7.95ms  max=   52.77ms
+  ai_breakdown_duration     avg= 2022.81ms  p50= 2004.24ms  p95= 2062.03ms  p99= 2529.70ms  max= 2608.46ms
+=======================================================

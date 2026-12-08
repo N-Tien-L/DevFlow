@@ -83,7 +83,7 @@ The work ships as **PR 1 (core, groups 1–5)** and **PR 2 (measurement, groups 
 - [x] 5.1 Run `./gradlew check :verifyModuleBoundaries` in `backend/` and confirm all tests pass and the boundaries are green.
 - [x] 5.2 Run `npm run lint`, `npm test` and `npm run build` in `frontend/` and confirm they pass. This covers the 3b.3 retry change and checks that `ProblemDetail` parsing still handles the new 503 bodies.
 - [x] 5.3 Run `docker compose build backend` and `docker compose up`, then smoke-test: login, board load with realtime sync across two browser sessions, AI chat, a scheduled-job log line on `devflow-scheduling-1`, and the STOMP heartbeat.
-- [ ] 5.4 Run `openspec validate t-050-enable-virtual-threads --strict`, then open PR 1 against `develop` (`gh pr create --base develop`), with Xuan Le reviewing the scheduler/STOMP/board part. Verify CI is green.
+- [x] 5.4 Run `openspec validate t-050-enable-virtual-threads --strict`, then open PR 1 against `develop` (`gh pr create --base develop`), with Xuan Le reviewing the scheduler/STOMP/board part. Verify CI is green.
 
 ## 5b. Follow-ups folded into PR 1 (D2, D9, D10)
 
@@ -95,11 +95,11 @@ The work ships as **PR 1 (core, groups 1–5)** and **PR 2 (measurement, groups 
 
 ## 6. Measurement tooling (D8, PR 2)
 
-- [ ] 6.1 Add `infra/grafana/provisioning/dashboards/devflow-jvm.json` plus its provider file, with panels for live threads, Hikari active/idle/pending, `http.server.requests` p95, 5xx rate and `devflow.http.database_busy`. Add Prometheus alert rules for Hikari pending above zero for 1 minute and for a rising `devflow.http.database_busy` rate (D9). Verify `docker compose up` shows the dashboard with live data and Prometheus loads the rules.
-- [ ] 6.2 Add `application-loadtest.yml` (`devflow.ai.provider: openai`, `require-provider: true`, the stub key, a model id, the WireMock base URL, `devflow.ai.rate-limit.capacity: 10000`). Add `loadtest/docker-compose.loadtest.yml` with WireMock (`--async-response-enabled=true --async-response-threads=400 --container-threads=400`) and a chat-completions stub with a 2 s delay whose content passes `TaskBreakdownValidator`. Verify:
+- [x] 6.1 Add `infra/grafana/provisioning/dashboards/devflow-jvm.json` plus its provider file, with panels for live threads, Hikari active/idle/pending, `http.server.requests` p95, 5xx rate and `devflow.http.database_busy`. Add Prometheus alert rules for Hikari pending above zero for 1 minute and for a rising `devflow.http.database_busy` rate (D9). Verify `docker compose up` shows the dashboard with live data and Prometheus loads the rules.
+- [x] 6.2 Add `application-loadtest.yml` (`devflow.ai.provider: openai`, `require-provider: true`, the stub key, a model id, the WireMock base URL, `devflow.ai.rate-limit.capacity: 10000`). Add `loadtest/docker-compose.loadtest.yml` with WireMock (`--async-response-enabled=true --async-response-threads=400 --container-threads=400`) and a chat-completions stub with a 2 s delay whose content passes `TaskBreakdownValidator`. Verify:
   - An H2 test confirms the profile is not active by default and the default rate limit is unchanged.
   - One manual `task-breakdown` call under the profile takes about 2 s and returns provider `openai`.
-- [ ] 6.3 Write `loadtest/k6/virtual-threads.js`:
+- [x] 6.3 Write `loadtest/k6/virtual-threads.js`:
   - (a) Constant-arrival `GET /api/v1/workspaces/{WORKSPACE_ID}/boards`.
   - (b) 300 VUs calling `POST /api/v1/ai/task-breakdown`, with parallel probes of `/actuator/health` and the board listing.
   - Env vars: `BASE_URL`, tokens, `WORKSPACE_ID`.
@@ -108,9 +108,9 @@ The work ships as **PR 1 (core, groups 1–5)** and **PR 2 (measurement, groups 
 
 ## 7. Measure and record (PR 2)
 
-- [ ] 7.1 Run the k6 script with `SPRING_THREADS_VIRTUAL_ENABLED=false`, then `true`, on the same machine and build, with `-Djdk.tracePinnedThreads=short` on the second run. Save the summaries and dashboard screenshots to `evidence/flag-off/` and `evidence/flag-on/`. Verify each summary lists p95, error rate, peak live threads, peak Hikari pending and health-probe latency, and that the pinning trace has no `io.devflow` frames.
-- [ ] 7.2 Write `evidence/RESULTS.md` comparing the two runs, with an honest conclusion. Adjust the `DB_POOL_SIZE` / `DB_CONNECTION_TIMEOUT_MS` defaults only if the data supports it. Verify the defaults in `application.yml` match the conclusion.
-- [ ] 7.3 Run `openspec validate t-050-enable-virtual-threads --strict` and `./gradlew check`, then open PR 2 against `develop`. Verify CI is green.
+- [x] 7.1 Run the k6 script with `SPRING_THREADS_VIRTUAL_ENABLED=false`, then `true`, on the same machine and build, with `-Djdk.tracePinnedThreads=short` on the second run. Save the summaries and dashboard screenshots to `evidence/flag-off/` and `evidence/flag-on/`. Verify each summary lists p95, error rate, peak live threads, peak Hikari pending and health-probe latency, and that the pinning trace has no `io.devflow` frames.
+- [x] 7.2 Write `evidence/RESULTS.md` comparing the two runs, with an honest conclusion. Adjust the `DB_POOL_SIZE` / `DB_CONNECTION_TIMEOUT_MS` defaults only if the data supports it. Verify the defaults in `application.yml` match the conclusion.
+- [x] 7.3 Run `openspec validate t-050-enable-virtual-threads --strict` and `./gradlew check`, then open PR 2 against `develop`. Verify CI is green.
 
 ## Workflow follow-up
 
