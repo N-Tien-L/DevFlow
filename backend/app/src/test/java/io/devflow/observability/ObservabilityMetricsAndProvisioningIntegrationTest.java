@@ -163,7 +163,7 @@ class ObservabilityMetricsAndProvisioningIntegrationTest {
         assertThat(prometheusYaml)
                 .contains("job_name: devflow-backend")
                 .contains("metrics_path: /actuator/prometheus")
-                .contains("backend:8080");
+                .contains("backend:8081");
 
         String datasourceYaml = Files.readString(datasourceCfg, StandardCharsets.UTF_8);
         assertThat(datasourceYaml)

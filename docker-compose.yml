@@ -21,6 +21,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/devflow
       SPRING_DATASOURCE_USERNAME: devflow
       SPRING_DATASOURCE_PASSWORD: devflow
+      SPRING_THREADS_VIRTUAL_ENABLED: ${SPRING_THREADS_VIRTUAL_ENABLED:-true}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
+      DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-5000}
       AI_PROVIDER: ${AI_PROVIDER:-deterministic}
       AI_REQUIRE_PROVIDER: ${AI_REQUIRE_PROVIDER:-false}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -32,6 +35,8 @@ services:
       GIT_OUTBOX_WORKER_ENABLED: ${GIT_OUTBOX_WORKER_ENABLED:-true}
       GIT_OUTBOX_POLL_INTERVAL_MS: ${GIT_OUTBOX_POLL_INTERVAL_MS:-1000}
       BOARD_GIT_AUTO_TRANSITION_ENABLED: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:-false}
+      SCHEDULING_POOL_SIZE: ${SCHEDULING_POOL_SIZE:-1}
+      SCHEDULING_AWAIT_TERMINATION_SECONDS: ${SCHEDULING_AWAIT_TERMINATION_SECONDS:-30}
       MAIL_HOST: ${MAIL_HOST:-mailpit}
       MAIL_PORT: ${MAIL_PORT:-1025}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
@@ -54,10 +59,14 @@ services:
       mailpit:
         condition: service_started
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
       interval: 15s
       timeout: 5s
       retries: 5
+    # Docker sends SIGKILL 10 s after SIGTERM by default. Shutdown first drains in-flight HTTP requests (Boot's
+    # graceful shutdown, up to 30 s per phase), then gives running @Scheduled jobs up to
+    # SCHEDULING_AWAIT_TERMINATION_SECONDS (30 s), so allow both plus JVM teardown (T-050).
+    stop_grace_period: 65s
 
   # Local SMTP sink for transactional email (T-004A). Inbox UI: http://localhost:8025
   mailpit:

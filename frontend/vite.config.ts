@@ -16,7 +16,7 @@ export default defineConfig({
       '/ws': { target: 'ws://localhost:8080', ws: true },
       '/sse': 'http://localhost:8080',
       '/mcp': 'http://localhost:8080',
-      '/actuator': 'http://localhost:8080',
+      // No /actuator: it lives on the backend's internal management port (8081) and is never proxied (T-050).
     },
   },
 });

@@ -161,6 +161,22 @@ describe('AuthProvider', () => {
       expect(await outcome).toMatchObject({ status: 0, uncertain: true });
     });
 
+    it('does not resend a mutation that gets 503 DATABASE_BUSY, and reports it as possibly applied', async () => {
+      // T-050 (spec "Clients back off under overload"): only idempotent reads retry automatically.
+      const calls = routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/tasks/t1/move': () => new Response(
+          JSON.stringify({ status: 503, code: 'DATABASE_BUSY', retryAfterSeconds: 2 }),
+          { status: 503, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '2' } },
+        ),
+      });
+      await mount();
+
+      const outcome = await auth.request('/api/v1/tasks/t1/move', { method: 'PATCH', body: '{}' }).catch((error: unknown) => error);
+      expect(outcome).toMatchObject({ status: 503, uncertain: true, problem: { code: 'DATABASE_BUSY', retryAfterSeconds: 2 } });
+      expect(calls('/api/v1/tasks/t1/move')).toBe(1);
+    });
+
     it('honours a caller abort that arrives after the headers', async () => {
       routeFetch({ '/api/v1/auth/me': () => json(200, user), '/api/v1/boards/b1': stalledBody });
       await mount();

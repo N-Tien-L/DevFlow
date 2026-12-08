@@ -38,6 +38,8 @@ import {
 } from '../components/common/UiPrimitives';
 import { emptyBoardSyncScopes, fetchBoardSnapshot, fetchEveryTaskPage, hasBoardSyncWork, mapWithConcurrency, MAX_PAGES_PER_COLUMN, mergeBoardSyncScopes, type BoardSyncScopes } from '../board/boardSyncCoordinator';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
+import { retryAfterSeconds } from '../api/problemDetail';
+import { retryDelayMs } from '../api/retryDelay';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
 import { ApiError, type BoardColumn, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
 
@@ -467,8 +469,8 @@ export default function BoardPage() {
         if (terminal) return;
         if (failure !== undefined) {
           const attempt = retryAttemptRef.current++;
-          const retryAfter = failure instanceof ApiError ? failure.problem?.retryAfterSeconds : undefined;
-          const delay = retryAfter ? retryAfter * 1_000 : Math.min(30_000, 2_000 * 2 ** Math.min(attempt, 4));
+          // Retry-After is a floor: exponential back-off with jitter still applies, so open tabs do not retry in lockstep.
+          const delay = retryDelayMs(attempt, retryAfterSeconds(failure));
           setSyncBlocked(true);
           syncBlockedRef.current = true;
           setNotice(`${errorMessage(failure)} Đang thử đồng bộ lại.`);
