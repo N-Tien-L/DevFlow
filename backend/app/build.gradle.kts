@@ -39,6 +39,8 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 }
 
 tasks.named<Test>("test") {
+    // :app:test caches up to 32 Spring Boot integration contexts; Gradle's 512m default heap OOMs on CI.
+    maxHeapSize = "1536m"
     // T-050: VirtualThreadPinningExtension reads JFR stacks; the default depth (64) can cut off DevFlow frames that
     // sit below deep Spring/Hibernate call chains.
     jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
