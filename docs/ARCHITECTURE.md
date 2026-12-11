@@ -57,6 +57,9 @@ graph TD
 
     REST --> AUTH
     REST --> BOARD
+    REST --> GITMOD
+    REST --> AI
+    REST --> NOTIF
     WS --> AI
     MCP --> AI
 
@@ -70,6 +73,7 @@ graph TD
     BOARD --> DB
     GITMOD --> DB
     AI --> DB
+    NOTIF --> DB
 ```
 
 All three client types (web app, AI coding agent, Git/CI provider) enter through the API layer. No client and no module reaches into another module's internals — everything crosses the event bus.
@@ -133,12 +137,19 @@ Board owns `board_git_event_receipts` and `tasks.last_manual_status_changed_at`.
 
 Three access paths, all backed by the same underlying modules — no duplicated business logic per client type:
 
-- **REST API** — CRUD for boards/tasks/auth, consumed by the web client. Also exposes workspace-scoped Git & CI read endpoints backed strictly by GitCI tables (T-026) and Board analytics/history read endpoints backed strictly by Board tables (T-052):
-  - `GET /api/v1/gitci/workspaces/{workspaceId}/task-summaries?taskIds=...` (batched up to 50 distinct task UUIDs per call; returns commit/PR/CI badge summaries with canonical GitHub URL allowlisting and per-actor rate limiting).
-  - `GET /api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` (bounded commit, PR, and latest-attempt CI run breakdown for the task detail modal).
-  - `GET /api/v1/boards/{boardId}/progress?days=14` (board-wide completion rate, status/priority/column counts, overdue/unassigned totals, and daily created/completed/Git-automation series for `7..90` UTC days; read-only transaction after membership check and dedicated per-actor rate limit).
-  - `GET /api/v1/boards/{boardId}/activity?page=0&size=20` and `GET /api/v1/tasks/{taskId}/activity?page=0&size=15` (paginated privacy-safe activity history backed by `board_audit_events`, supporting `MANUAL`, `GIT`, and GDPR `DeletedUser.ID` actors while omitting `client_ip` and `correlation_id`).
-- **Chat WebSocket gateway** — real-time chat + live board sync, consumed by the web client's chat box. Calls into AI service the same way MCP does.
+- **REST API** — CRUD and domain operations consumed by the web client and Git/CI webhooks:
+  - **Auth (`/api/v1/auth`):** `POST /register`, `/verify-email`, `/resend-verification`, `/forgot-password`, `/reset-password`, `/login`, `/refresh`; `GET`/`DELETE /me`; `GET`/`POST /workspaces`, `GET /workspaces/{workspaceId}/members`, `POST /workspaces/{workspaceId}/transfer-ownership`; invitations (`POST`/`GET`/`DELETE /workspaces/{workspaceId}/invitations`, `POST /invitations/accept`); personal access tokens (`POST`/`GET`/`DELETE /tokens`); optional GitHub OAuth when `GITHUB_OAUTH_ENABLED=true` (`GET /providers`, `POST /oauth/github/{authorize,link,reauth}`, `GET /oauth/github/callback`, `POST /oauth/exchange`, `GET /me/sign-in-methods`, `DELETE /identities/github`).
+  - **Board (`/api/v1`):** boards (`POST /boards`, `GET /workspaces/{workspaceId}/boards`, `GET`/`PATCH`/`DELETE /boards/{boardId}`), columns (`POST`/`GET /boards/{boardId}/columns`, `GET`/`PATCH`/`DELETE /columns/{columnId}`, `PATCH /columns/{columnId}/reorder`), tasks & comments (`POST`/`GET /columns/{columnId}/tasks`, `GET`/`PUT`/`DELETE /tasks/{taskId}`, `PATCH /tasks/{taskId}/move`, `GET`/`POST /tasks/{taskId}/comments`), plus analytics/history read endpoints backed strictly by Board tables (T-052):
+    - `GET /api/v1/boards/{boardId}/progress?days=14` (board-wide completion rate, status/priority/column counts, overdue/unassigned totals, and daily created/completed/Git-automation series for `7..90` UTC days; read-only transaction after membership check and dedicated per-actor rate limit).
+    - `GET /api/v1/boards/{boardId}/activity?page=0&size=20` and `GET /api/v1/tasks/{taskId}/activity?page=0&size=15` (paginated privacy-safe activity history backed by `board_audit_events`, supporting `MANUAL`, `GIT`, and GDPR `DeletedUser.ID` actors while omitting `client_ip` and `correlation_id`).
+    - **HTTP concurrency:** `PUT /api/v1/tasks/{taskId}` requires `If-Match: "task-{id}-v{version}"` (optimistic locking on `tasks.version`). A missing header returns `428 Precondition Required` (`PRECONDITION_REQUIRED`), and a mismatched ETag returns `412 Precondition Failed` (`TASK_CHANGED`). `PATCH /api/v1/tasks/{taskId}/move` uses Board-level locking; lock or data contention returns `409 Conflict` (`BOARD_BUSY` or `DATA_CONFLICT`).
+  - **Git & CI (`/api/v1/gitci`):** inbound GitHub webhook (`POST /api/v1/gitci/webhook/github`), workspace-admin outbox ops (`GET /workspaces/{workspaceId}/outbox/failed`, `POST .../failed/{eventId}/requeue`, `POST .../failed/requeue`), and workspace-scoped read endpoints backed strictly by GitCI tables (T-026):
+    - `GET /api/v1/gitci/workspaces/{workspaceId}/task-summaries?taskIds=...` (batched up to 50 distinct task UUIDs per call; returns commit/PR/CI badge summaries with canonical GitHub URL allowlisting and per-actor rate limiting).
+    - `GET /api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` (bounded commit, PR, and latest-attempt CI run breakdown for the task detail modal).
+    - *Legacy note:* `POST /api/v1/gitci/webhooks/git` and `POST /api/v1/gitci/webhooks/ci` remain unimplemented stubs (`501 Not Implemented`) and are not part of the active API contract.
+  - **Notification (`/api/v1/notifications`):** `GET /`, `GET /unread-count`, `PATCH /{id}/read`, `POST /read-all`.
+  - **AI (`/api/v1/ai`):** `POST /task-breakdown`, `POST /project-query`.
+- **Chat & Realtime WebSocket gateway (STOMP)** — real-time AI chat (`/app/chat`, `/app/chat/cancel` → `/user/queue/chat`), live board sync (`/topic/boards/{boardId}`), and user notifications (`/user/queue/notifications`). Calls into AI service the same way MCP does.
 - **MCP server** — thin adapter exposing AI service's query/analysis capabilities to AI coding agents (Cursor, Claude Code). Implements the same underlying function calls as the chat gateway; it does not reimplement AI logic.
   - **Transport and auth:** SSE (`GET /sse`, `POST /mcp/message`), personal access tokens only (T-038). Each tool runs as the token's owner, and each session is bound to the user who opened it (T-035).
   - **Tools:** `queryProject(projectId, question)` (project Q&A), `lookupCiFailure(workspaceId, pipelineId)` (stored CI failure summary of that workspace) and `getMyTasks(workspaceId?)` (the caller's open assigned tasks). Tools that take a workspace id check membership first.
@@ -176,19 +187,19 @@ Because the module never had a direct dependency on another module's internals, 
 
 ## 9. Tech stack
 
-**Backend language: Java.** Chosen deliberately over the earlier Node.js draft — the team is standardizing on Java/Spring for career-relevant SWE experience. This does not change the architecture in Section 1–8: Spring Boot fits the modular-monolith style well (module boundaries via package structure + dependency injection, in-process pub/sub via `ApplicationEventPublisher`).
+**Backend language: Java 21 LTS.** Chosen deliberately over the earlier Node.js draft — the team is standardizing on Java/Spring for career-relevant SWE experience. This does not change the architecture in Section 1–8: Spring Boot fits the modular-monolith style well (module boundaries via Gradle subprojects + dependency injection, in-process pub/sub via `ApplicationEventPublisher`).
 
 | Concern | Choice | Why |
 |---|---|---|
-| Backend framework | **Spring Boot 3.x** | Industry-standard Java backend; one framework covers REST, WebSocket, DI, security, observability |
-| Database | PostgreSQL, via **Spring Data JPA** (Hibernate) | Already familiar to the team |
+| Backend runtime & framework | **Java 21 LTS, Spring Boot 3.4.5** | Industry-standard Java backend with virtual threads; one framework covers REST, WebSocket, DI, security, observability |
+| Database | **PostgreSQL 17**, via **Spring Data JPA** (Hibernate) & Flyway | Already familiar to the team; strong relational integrity and transactional DDL migrations |
 | REST API | Spring Web (MVC) | Built into Spring Boot |
-| Chat WebSocket | Spring WebSocket (STOMP or raw) | Built into Spring Boot, no extra dependency |
+| Chat WebSocket | Spring WebSocket (STOMP) | Built into Spring Boot, no extra dependency |
 | In-process event bus | Spring `ApplicationEventPublisher` / `@EventListener` | Built-in Spring pub/sub — matches the in-process event bus design in Section 4 exactly; swappable for a real broker per Section 8 without changing publisher/subscriber code |
-| MCP server | Official MCP Java SDK (`modelcontextprotocol/java-sdk`, GA 2.0.0, built with Spring AI) via **Spring AI MCP Server Starter** | Official SDK, drops directly into Spring Boot |
-| LLM calls (AI service module) | **Spring AI** | Same ecosystem as the MCP starter; provider-agnostic interface |
+| MCP server | Official MCP Java SDK via **Spring AI 1.0.0** (`spring-ai-starter-mcp-server-webmvc`) | Official SDK, drops directly into Spring Boot |
+| LLM calls (AI service module) | **Spring AI 1.0.0** (`spring-ai-starter-model-openai`) | Same ecosystem as the MCP starter; provider-agnostic interface (OpenAI & Gemini OpenAI-compatible endpoint) |
 | Auth | **Spring Security** | Standard for Spring apps; keeps auth logic inside the Auth module, not delegated to a third party (see Section 9.1) |
-| Frontend | **React + TypeScript + Vite**, TailwindCSS | Team already knows React/Tailwind (see `PRODUCT_SPEC.md` origin). Vite, not Next.js — DevFlow is an authenticated internal tool with no SEO/SSR need, so a plain SPA build is simpler and avoids framework overhead Next.js exists for |
+| Frontend | **React 19 + TypeScript 5.8 + Vite 6**, TailwindCSS 4, React Router 7 | Team already knows React/Tailwind (see `PRODUCT_SPEC.md` origin). Vite, not Next.js — DevFlow is an authenticated internal tool with no SEO/SSR need, so a plain SPA build is simpler and avoids framework overhead Next.js exists for |
 | Local/dev infra | Docker Compose | Matches Section 7 |
 | Production hosting | Render / Railway / Fly.io (pick one) | Simple git-push deploy, managed Postgres available |
 | Monitoring | Prometheus + Grafana, via **Spring Boot Actuator + Micrometer** | Actuator exposes a Prometheus-format metrics endpoint with minimal setup |
@@ -211,9 +222,9 @@ To satisfy the Quality Standards & NFRs defined in `PRODUCT_SPEC.md` Section 8, 
 | **Bot Detection / CAPTCHA** | Cloudflare Turnstile token validation on public mutation endpoints (registration, password reset); verified server-side against Cloudflare Siteverify API. |
 | **Session Revocation (T-008)** | Every access and refresh JWT carries `users.token_version` (claim `tv`); a password reset increments it, so all earlier tokens fail the REST filter, `/refresh` and STOMP CONNECT. After commit the reset also closes the user's open STOMP sockets, and every SUBSCRIBE / SEND re-checks the version. **Single-instance scope:** the socket registry and the version cache (Caffeine, 30 s TTL) are per instance; with several instances, sockets on another instance keep their existing subscriptions until the access token expires, and new SUBSCRIBE / SEND are refused within the cache TTL. Cross-instance close needs a shared channel (e.g. Redis pub/sub). |
 | **GitHub Sign-in (T-049)** | Optional, behind `GITHUB_OAUTH_ENABLED` (default off: the SPA hides the button and every `/api/v1/auth/oauth/**` endpoint answers 404). Hand-rolled OAuth 2.0 authorization-code flow with PKCE (S256), not `oauth2Login()`, so the chain stays stateless: `POST /oauth/github/{authorize,link,reauth}` stores an `oauth_flows` row (SHA-256 of `state` and of an HttpOnly `SameSite=Lax` binding-cookie nonce, PKCE verifier, intent, 10-minute expiry) and returns the GitHub URL; `GET /oauth/github/callback` consumes the row atomically once, requires the same cookie (login CSRF), exchanges the code, reads `/user` and `/user/emails` and discards the GitHub token (2 s / 5 s timeouts, 64 KiB cap, `github-oauth` circuit breaker, no retry). The SPA gets a 60-second single-use handoff code in the URL fragment and trades it at `POST /oauth/exchange` for the usual JWTs; the code is bound to an HttpOnly `SameSite=Strict` cookie set on the callback response, so a handoff link opened in another browser is refused (no session swap), and no JWT ever appears in a URL. A first sign-in creates an `ACTIVE` password-less account from GitHub's primary verified email; a verified email matching an existing active account is refused with `GITHUB_ACCOUNT_LINK_REQUIRED` (never linked silently). Linking happens only from an authenticated session; unlinking needs a password, bumps `token_version` and revokes personal access tokens. Invitations also match the identity's verified emails. **Re-auth limitation:** only an account without a password may use GitHub re-authentication (accounts with a password must re-enter it); account deletion for a password-less user accepts a 5-minute single-use grant from a fresh GitHub round trip with the linked account (`prompt=select_account`); GitHub has no forced-login parameter, so this proves control of the linked GitHub account in this browser, not a fresh secret entry. Setup: `docs/GITHUB_OAUTH_SETUP.md`. |
-| **Structured Logging** | Logback with Logstash JSON Encoder producing standard JSON logs; MDC (Mapped Diagnostic Context) filter injecting `correlationId`, `userId`, and `clientIp`. |
+| **Structured Logging** | Default Spring Boot Logback with MDC (Mapped Diagnostic Context) propagating `correlationId`, `userId`, and `clientIp` across HTTP filters, async executors, and scheduled jobs. Structured JSON log encoding is a target enhancement (not yet implemented). |
 | **Circuit Breaker & Retry** | Resilience4j (`resilience4j-spring-boot3`) wrapping external network dependencies (Spring AI LLM providers, Git host APIs, email provider) with circuit breakers, timeouts, and exponential backoff retries. |
-| **Audit Logging** | Domain-level `@AuditLog` annotation + Spring AOP aspect intercepting state mutations, persisting actor, timestamp, action, and diff payload to an `audit_events` table. |
+| **Audit Logging** | Module-scoped durable audit tables: `BoardAuditService` persists board/column/task mutations (including `MOVE` with `MANUAL` / `GIT` cause, `source_event_id`, `changed_fields`, `correlation_id`, `client_ip`) into `board_audit_events`; GDPR account erasure records anonymized events into `account_deletion_audit`. There is no generic AOP audit aspect or shared audit table. |
 | **Caching Layer** | Spring Cache abstraction (`@Cacheable`, `@CacheEvict`) backed by Caffeine for single-instance, ready for Spring Data Redis in clustered deployment. |
 
 ### 9.3 LLM provider per environment
