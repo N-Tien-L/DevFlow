@@ -1,36 +1,120 @@
 erDiagram
     %% ==========================================
-    %% DEVFLOW - COMPLETE SYSTEM DATABASE ERD
+    %% DEVFLOW - COMPLETE SYSTEM DATABASE ERD (V1-V24, 35 tables)
     %% Modular Monolith / Service-Oriented Architecture
     %% ==========================================
 
     %% ==========================================
-    %% 1. AUTH MODULE (Identity, Workspaces, Roles)
+    %% 1. AUTH MODULE (10 tables)
     %% ==========================================
     users {
         uuid id PK "gen_random_uuid()"
         varchar email UK "255, NOT NULL"
-        varchar password_hash "255, NOT NULL"
+        varchar password_hash "255, NULL (V21 GitHub)"
         varchar full_name "255, NOT NULL"
         varchar avatar_url "512, NULL"
-        timestamptz created_at "DEFAULT CURRENT_TIMESTAMP"
-        timestamptz updated_at "DEFAULT CURRENT_TIMESTAMP"
+        varchar status "32, PENDING_VERIFICATION | ACTIVE (V7)"
+        timestamptz email_verified_at "NULL (V7)"
+        int token_version "DEFAULT 0 (V10)"
+        timestamptz password_changed_at "NULL (V10)"
+        timestamptz created_at
+        timestamptz updated_at
     }
 
     workspaces {
         uuid id PK "gen_random_uuid()"
         varchar name "255, NOT NULL"
         varchar slug UK "100, NOT NULL"
-        uuid owner_id FK "users.id (Hard FK nội bộ Auth)"
+        uuid owner_id FK "users.id ON DELETE RESTRICT"
         timestamptz created_at
         timestamptz updated_at
     }
 
     workspace_members {
         uuid id PK "gen_random_uuid()"
-        uuid workspace_id FK "workspaces.id (Hard FK)"
-        uuid user_id FK "users.id (Hard FK)"
-        varchar role "50, NOT NULL [OWNER, ADMIN, MEMBER]"
+        uuid workspace_id FK "workspaces.id ON DELETE CASCADE"
+        uuid user_id FK "users.id ON DELETE CASCADE"
+        varchar role "50 [OWNER, ADMIN, MEMBER]"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    verification_tokens {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "users.id ON DELETE CASCADE"
+        varchar token_hash UK "64, SHA-256 hex"
+        varchar type "32 [EMAIL_VERIFICATION, PASSWORD_RESET, OAUTH_HANDOFF, OAUTH_REAUTH]"
+        timestamptz expires_at "NOT NULL"
+        timestamptz used_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    workspace_invitations {
+        uuid id PK "gen_random_uuid()"
+        uuid workspace_id FK "workspaces.id ON DELETE CASCADE"
+        varchar email "254, lowercase"
+        varchar role "16 [ADMIN, MEMBER]"
+        varchar token_hash UK "64, SHA-256 hex"
+        varchar status "16 [PENDING, ACCEPTED, REVOKED]"
+        uuid invited_by FK "users.id ON DELETE SET NULL"
+        timestamptz expires_at "NOT NULL"
+        timestamptz accepted_at "NULL"
+        uuid accepted_by FK "users.id ON DELETE SET NULL"
+        timestamptz revoked_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    personal_access_tokens {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "users.id ON DELETE CASCADE"
+        varchar name "100, NOT NULL"
+        varchar token_prefix UK "16, dfp_ + 12 hex"
+        varchar token_hash UK "64, SHA-256 hex"
+        timestamptz expires_at "NULL"
+        timestamptz last_used_at "NULL"
+        timestamptz revoked_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    user_identities {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id FK "users.id ON DELETE CASCADE"
+        varchar provider "16 [GITHUB]"
+        varchar provider_user_id "64, NOT NULL"
+        varchar provider_login "64, NULL"
+        timestamptz linked_at "NOT NULL"
+        timestamptz last_sign_in_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    user_identity_emails {
+        uuid identity_id PK,FK "user_identities.id ON DELETE CASCADE"
+        varchar email PK "255, lowercase"
+    }
+
+    oauth_flows {
+        uuid id PK "gen_random_uuid()"
+        varchar state_hash UK "64, SHA-256 hex"
+        varchar binding_hash "64, SHA-256 hex"
+        varchar intent "16 [LOGIN, LINK, REAUTH]"
+        uuid user_id FK "users.id ON DELETE CASCADE, NULL for LOGIN"
+        varchar code_verifier "128, PKCE verifier"
+        timestamptz expires_at "NOT NULL"
+        timestamptz consumed_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    account_deletion_audit {
+        uuid id PK "gen_random_uuid()"
+        uuid user_id UK "Erased account UUID (no FK)"
+        timestamptz deleted_at "NOT NULL"
+        varchar client_ip_masked "45, /24 or /48"
+        int workspaces_deleted "DEFAULT 0"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -38,9 +122,15 @@ erDiagram
     users ||--o{ workspaces : "owns"
     workspaces ||--|{ workspace_members : "has"
     users ||--|{ workspace_members : "joins"
+    users ||--o{ verification_tokens : "issues"
+    workspaces ||--o{ workspace_invitations : "invites"
+    users ||--o{ personal_access_tokens : "creates"
+    users ||--o{ user_identities : "links"
+    user_identities ||--o{ user_identity_emails : "verifies"
+    users ||--o{ oauth_flows : "initiates"
 
     %% ==========================================
-    %% 2. BOARD MODULE (Kanban, Tasks, Comments)
+    %% 2. BOARD MODULE (10 tables)
     %% ==========================================
     boards {
         uuid id PK "gen_random_uuid()"
@@ -54,9 +144,9 @@ erDiagram
 
     columns {
         uuid id PK "gen_random_uuid()"
-        uuid board_id FK "boards.id (Hard FK)"
+        uuid board_id FK "boards.id ON DELETE CASCADE"
         varchar name "100, NOT NULL"
-        int position "NOT NULL"
+        int position "NOT NULL, >= 0"
         varchar status_category "50 [TODO, IN_PROGRESS, IN_REVIEW, DONE]"
         timestamptz created_at
         timestamptz updated_at
@@ -64,20 +154,24 @@ erDiagram
 
     tasks {
         uuid id PK "gen_random_uuid()"
-        uuid column_id FK "columns.id (Hard FK)"
+        uuid column_id FK "columns.id ON DELETE CASCADE"
         varchar title "255, NOT NULL"
-        text description "NULL (Markdown supported)"
-        int position "NOT NULL"
+        text description "NULL"
+        int position "NOT NULL, >= 0"
         varchar priority "50 [LOW, MEDIUM, HIGH, URGENT]"
         uuid assignee_id "Soft Ref -> users"
         timestamptz due_date "NULL"
+        bigint version "DEFAULT 0 (V5)"
+        uuid key_workspace_id "NOT NULL, immutable (V15)"
+        int task_number "1..9999, UNIQUE(key_workspace_id,task_number) (V15)"
+        timestamptz last_manual_status_changed_at "NULL (V18)"
         timestamptz created_at
         timestamptz updated_at
     }
 
     task_comments {
         uuid id PK "gen_random_uuid()"
-        uuid task_id FK "tasks.id (Hard FK)"
+        uuid task_id FK "tasks.id ON DELETE CASCADE"
         uuid author_id "Soft Ref -> users"
         text content "NOT NULL"
         timestamptz created_at
@@ -86,14 +180,61 @@ erDiagram
 
     task_tags {
         uuid id PK "gen_random_uuid()"
-        uuid board_id FK "boards.id (Hard FK)"
+        uuid board_id FK "boards.id ON DELETE CASCADE"
         varchar name "50, NOT NULL"
         varchar color "20, NOT NULL"
     }
 
     task_tag_mappings {
-        uuid task_id FK "tasks.id (Hard FK)"
-        uuid tag_id FK "task_tags.id (Hard FK)"
+        uuid task_id PK,FK "tasks.id ON DELETE CASCADE"
+        uuid tag_id PK,FK "task_tags.id ON DELETE CASCADE"
+    }
+
+    board_audit_events {
+        uuid id PK "gen_random_uuid()"
+        uuid actor_id "Soft Ref -> users; NULL for GIT (V18)"
+        varchar action "32 [CREATE, UPDATE, ARCHIVE, RESTORE, DELETE, REORDER, MOVE]"
+        varchar resource_type "16 [BOARD, COLUMN, TASK]"
+        uuid resource_id "NOT NULL"
+        uuid workspace_id "Soft Ref -> workspaces"
+        uuid correlation_id "NOT NULL"
+        varchar client_ip "45, NULL"
+        text changed_fields "NOT NULL"
+        uuid source_column_id "NULL; required for TASK MOVE (V4)"
+        uuid destination_column_id "NULL; required for TASK MOVE (V4)"
+        varchar cause "16 [MANUAL, GIT] (V18)"
+        uuid source_event_id "NULL; required for GIT (V18)"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    board_account_cleanup_jobs {
+        uuid id PK "gen_random_uuid()"
+        varchar kind "16 [USER, WORKSPACE]"
+        uuid subject_id "Soft Ref; UNIQUE(kind,subject_id)"
+        uuid lock_user_id "Advisory lock key"
+        int attempts "DEFAULT 0"
+        timestamptz next_attempt_at "NOT NULL"
+        varchar last_error "100, NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    board_task_key_counters {
+        uuid workspace_id PK "Soft Ref -> workspaces"
+        int last_number "1..9999 (V15)"
+    }
+
+    board_git_event_receipts {
+        uuid event_id PK "git_domain_event_outbox.id"
+        uuid task_id FK "tasks.id ON DELETE CASCADE"
+        uuid repository_id "Soft Ref -> repositories"
+        uuid workspace_id "Soft Ref -> workspaces"
+        varchar event_type "32 [git.commit_linked, git.pr_opened, git.pr_merged]"
+        varchar fingerprint "64, NOT NULL"
+        varchar outcome "32 [APPLIED, NOOP, STALE_MANUAL, ARCHIVED, SKIPPED_*]"
+        timestamptz received_at "NOT NULL"
+        timestamptz processed_at "NOT NULL"
     }
 
     boards ||--|{ columns : "contains"
@@ -102,9 +243,10 @@ erDiagram
     boards ||--o{ task_tags : "manages"
     tasks ||--o{ task_tag_mappings : "tagged_with"
     task_tags ||--o{ task_tag_mappings : "applies_to"
+    tasks ||--o{ board_git_event_receipts : "records_git_receipt"
 
     %% ==========================================
-    %% 3. GIT & CI MODULE (VCS, Pipelines, Triage)
+    %% 3. GIT & CI MODULE (11 tables)
     %% ==========================================
     repositories {
         uuid id PK "gen_random_uuid()"
@@ -113,19 +255,19 @@ erDiagram
         varchar remote_repo_id "100, NOT NULL"
         varchar name "255, NOT NULL"
         varchar repository_url "2048, NOT NULL"
-        varchar webhook_secret_ref "255, NOT NULL; external key reference"
+        varchar webhook_secret_ref "255, NOT NULL"
         timestamptz created_at
         timestamptz updated_at
     }
 
     git_commits {
         uuid id PK "gen_random_uuid()"
-        uuid repository_id FK "repositories.id (Hard FK)"
-        varchar sha "40/64 lowercase hex; UNIQUE(repository_id,sha)"
-        text message "NOT NULL; <=65536 bytes"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
+        varchar sha "64, UNIQUE(repository_id,sha)"
+        text message "NOT NULL, <=65536 bytes"
         varchar author_name "255, NULL"
         varchar author_email "255, NULL"
-        uuid task_id "Soft Ref -> tasks"
+        uuid task_id "Soft Ref mirror -> tasks (V16)"
         timestamptz committed_at "NOT NULL"
         timestamptz created_at
         timestamptz updated_at
@@ -133,13 +275,16 @@ erDiagram
 
     pull_requests {
         uuid id PK "gen_random_uuid()"
-        uuid repository_id FK "repositories.id (Hard FK)"
-        int pr_number "NOT NULL"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
+        int pr_number "NOT NULL, > 0"
         varchar title "255, NOT NULL"
         varchar source_branch "255, NOT NULL"
         varchar target_branch "255, NOT NULL"
+        varchar head_sha "64, NULL (V24)"
+        timestamptz head_sha_updated_at "NULL (V24)"
         varchar status "50 [OPEN, MERGED, CLOSED]"
-        uuid task_id "Soft Ref -> tasks"
+        uuid task_id "Soft Ref mirror -> tasks (V16)"
+        varchar source_fingerprint "64, NULL (V16)"
         varchar pr_url "512, NOT NULL"
         timestamptz provider_updated_at
         timestamptz created_at
@@ -148,14 +293,15 @@ erDiagram
 
     ci_pipelines {
         uuid id PK "gen_random_uuid()"
-        uuid repository_id FK "repositories.id (Hard FK)"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
         varchar pipeline_id "100, NOT NULL"
-        int run_attempt "positive; DEFAULT 1; UNIQUE(repository_id,pipeline_id,run_attempt)"
+        int run_attempt "DEFAULT 1, UNIQUE(repository_id,pipeline_id,run_attempt)"
         varchar commit_sha "64, NOT NULL"
-        varchar branch "255, NOT NULL"
-        varchar status "50; normalized status incl. canceled/skipped/unknown"
+        varchar branch "255, NULL (V19)"
+        varchar status "50, normalized status"
         varchar provider_status "50, NULL"
         varchar provider_conclusion "50, NULL"
+        boolean failure_event_enqueued "DEFAULT FALSE (V19)"
         timestamptz started_at
         timestamptz finished_at
         timestamptz provider_updated_at
@@ -165,59 +311,166 @@ erDiagram
 
     ci_failures {
         uuid id PK "gen_random_uuid()"
-        uuid pipeline_id FK "ci_pipelines.id (Hard FK)"
-        varchar failure_key "200, NOT NULL; UNIQUE(pipeline_id,failure_key)"
+        uuid pipeline_id FK "ci_pipelines.id ON DELETE CASCADE"
+        varchar failure_key "200, UNIQUE(pipeline_id,failure_key)"
         varchar stage_name "100, NOT NULL"
         varchar job_name "100, NOT NULL"
-        text error_summary "NULL; <=8192 bytes"
-        text raw_log_snippet "NULL; <=16384 bytes; redacted before writing"
+        text error_summary "NULL, <=8192 bytes"
+        text raw_log_snippet "NULL, <=16384 bytes"
         varchar raw_log_reference "2048, NULL"
-        text ai_summary "NULL; <=16384 bytes; GitCI-owned projection"
+        text ai_summary "NULL, <=16384 bytes"
         uuid related_task_id "Soft Ref -> tasks"
+        varchar log_status "24, DEFAULT LEGACY (V19)"
+        varchar log_error_code "48, NULL (V19)"
+        timestamptz log_ready_at "NULL (V19)"
+        timestamptz log_expires_at "NULL (V19)"
+        boolean log_truncated "DEFAULT FALSE (V19)"
+        int log_bytes "NULL (V19)"
+        varchar log_digest "64, NULL (V19)"
+        uuid log_event_id UK "NULL (V19)"
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    github_webhook_receipts {
+        uuid id PK "gen_random_uuid()"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
+        varchar delivery_id "128, UNIQUE(repository_id,delivery_id)"
+        varchar payload_sha256 "64, UNIQUE(repository_id,payload_sha256)"
+        varchar event_name "64, NOT NULL"
+        varchar status "16 [PROCESSING, COMPLETED]"
+        timestamptz completed_at "NULL"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    git_commit_task_links {
+        uuid commit_id PK,FK "git_commits.id ON DELETE CASCADE"
+        uuid task_id PK "Soft Ref -> tasks"
+        varchar source_kind "16 [MESSAGE, BRANCH, LEGACY]"
+        timestamptz created_at
+    }
+
+    git_pull_request_task_links {
+        uuid pull_request_id PK,FK "pull_requests.id ON DELETE CASCADE"
+        uuid task_id PK "Soft Ref -> tasks"
+        varchar source_kind "16 [TITLE, BRANCH, LEGACY]"
+        timestamptz created_at
+    }
+
+    git_domain_event_outbox {
+        uuid id PK "Stable eventId"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
+        uuid workspace_id "Soft Ref -> workspaces (V18)"
+        uuid task_id "Soft Ref -> tasks"
+        varchar event_type "32 [git.commit_linked, git.pr_opened, git.pr_merged]"
+        varchar git_object_key "64, NOT NULL"
+        varchar repo "512, NOT NULL"
+        varchar pr_url "1024, NULL"
+        varchar author "39, NULL"
+        bigint actor_github_id "NULL (V22)"
+        timestamptz occurred_at "NOT NULL"
+        varchar status "16 [PENDING, PROCESSING, PUBLISHED, FAILED]"
+        int attempts "DEFAULT 0"
+        timestamptz next_attempt_at "NOT NULL"
+        uuid claim_token "NULL"
+        timestamptz lease_until "NULL"
+        timestamptz created_at
+        timestamptz published_at "NULL"
+    }
+
+    ci_log_fetch_jobs {
+        uuid pipeline_id PK,FK "ci_failures(pipeline_id,id) ON DELETE CASCADE"
+        uuid failure_id FK "ci_failures(pipeline_id,id)"
+        varchar status "16 [PENDING, PROCESSING, DONE, FAILED]"
+        int attempts "0..8"
+        int not_found_attempts "0..3"
+        timestamptz next_attempt_at "NOT NULL"
+        uuid claim_token "NULL"
+        timestamptz lease_until "NULL"
+        varchar error_code "48, NULL"
+        timestamptz created_at
+    }
+
+    ci_failure_event_outbox {
+        uuid id PK "Stable eventId"
+        uuid pipeline_id UK,FK "ci_failures(pipeline_id,id) ON DELETE CASCADE"
+        uuid failure_id FK "ci_failures(pipeline_id,id)"
+        uuid repository_id FK "repositories.id ON DELETE CASCADE"
+        uuid workspace_id "Soft Ref -> workspaces"
+        varchar provider_run_id "100, NOT NULL"
+        int run_attempt "NOT NULL, > 0"
+        varchar repo "255, NOT NULL"
+        varchar commit_sha "64, NOT NULL"
+        timestamptz occurred_at "NOT NULL"
+        varchar status "16 [PENDING, PROCESSING, PUBLISHED, FAILED]"
+        int attempts "0..8"
+        timestamptz next_attempt_at "NOT NULL"
+        uuid claim_token "NULL"
+        timestamptz lease_until "NULL"
+        timestamptz published_at "NULL"
+        timestamptz created_at
     }
 
     repositories ||--o{ git_commits : "receives"
     repositories ||--o{ pull_requests : "tracks"
     repositories ||--o{ ci_pipelines : "executes"
     ci_pipelines ||--o{ ci_failures : "captures"
+    repositories ||--o{ github_webhook_receipts : "deduplicates"
+    git_commits ||--o{ git_commit_task_links : "links"
+    pull_requests ||--o{ git_pull_request_task_links : "links"
+    repositories ||--o{ git_domain_event_outbox : "queues_git_events"
+    ci_failures ||--o| ci_log_fetch_jobs : "fetches_log"
+    ci_failures ||--o| ci_failure_event_outbox : "queues_ci_event"
+    repositories ||--o{ ci_failure_event_outbox : "scopes_ci_event"
 
     %% ==========================================
-    %% 4. AI MODULE (Conversations, Messages)
+    %% 4. AI MODULE (3 tables)
     %% ==========================================
-    ai_conversations {
+    ai_ci_summaries {
         uuid id PK "gen_random_uuid()"
-        uuid workspace_id "Soft Ref -> workspaces"
-        uuid user_id "Soft Ref -> users"
-        varchar title "255, NOT NULL"
+        varchar pipeline_id UK "255, NOT NULL"
+        varchar repo "255, NULL"
+        varchar commit_sha "64, NULL"
+        text summary_markdown "NOT NULL"
+        varchar source "20 [LLM, FALLBACK]"
+        uuid workspace_id "Soft Ref -> workspaces (V20)"
+        varchar provider_run_id "255, NULL (V20)"
+        int run_attempt "NULL (V20)"
         timestamptz created_at
         timestamptz updated_at
     }
 
-    ai_messages {
-        uuid id PK "gen_random_uuid()"
-        uuid conversation_id FK "ai_conversations.id (Hard FK)"
-        varchar sender_type "50 [USER, ASSISTANT, SYSTEM]"
-        text content "NOT NULL"
-        int tokens_used "DEFAULT 0"
-        timestamptz created_at
+    ai_task_completions {
+        uuid task_id PK "Soft Ref -> tasks (V23)"
+        uuid workspace_id "Soft Ref -> workspaces"
+        timestamptz completed_at "NOT NULL"
     }
 
-    ai_conversations ||--|{ ai_messages : "contains"
+    ai_deadline_risk_flags {
+        uuid task_id PK "Soft Ref -> tasks (V23)"
+        timestamptz due_date PK "NOT NULL"
+        uuid assignee_id PK "Soft Ref -> users"
+        uuid workspace_id "Soft Ref -> workspaces"
+        varchar severity "10 [LOW, MEDIUM, HIGH]"
+        smallint severity_rank "1..3"
+        timestamptz flagged_at "NOT NULL"
+    }
 
     %% ==========================================
-    %% 5. NOTIFICATION MODULE (In-App Alerts)
+    %% 5. NOTIFICATION MODULE (1 table)
     %% ==========================================
     notifications {
         uuid id PK "gen_random_uuid()"
-        uuid recipient_id "Soft Ref -> users"
-        uuid workspace_id "Soft Ref -> workspaces"
+        uuid event_id "NOT NULL; UNIQUE(event_id,recipient_id)"
+        uuid recipient_id FK "users.id ON DELETE CASCADE (V11)"
+        uuid workspace_id "Soft Ref -> workspaces, NULL"
+        varchar type "64, source event type"
         varchar title "255, NOT NULL"
-        text content "NOT NULL"
-        varchar type "50 [TASK_ASSIGNED, CI_FAILED, RISK_ALERT, SYSTEM]"
-        varchar reference_type "50 [TASK, PIPELINE]"
-        uuid reference_id "Soft Ref -> tasks or pipelines"
-        boolean is_read "DEFAULT FALSE"
+        varchar content "4000, NOT NULL"
+        uuid reference_id "Soft Ref -> tasks or ci_pipelines"
         timestamptz created_at
+        timestamptz read_at "NULL"
     }
+
+    users ||--o{ notifications : "receives_cascade_v11"
