@@ -152,10 +152,10 @@ function PersonalAccessTokenManager() {
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Token thô chỉ hiển thị một lần sau khi tạo. Không lưu token trong dự án hoặc `.mcp.json` đã commit.</p>
       {error && <div className="mt-3"><FormAlert tone="error">{error}</FormAlert></div>}
 
-      <form onSubmit={create} className="mt-3 grid gap-2 sm:grid-cols-[1fr_150px_auto]">
+      <form onSubmit={create} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
         <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} placeholder="Tên token"
-          className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-950" />
-        <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-950" />
+        <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
           <option value="30">30 ngày</option><option value="90">90 ngày</option><option value="365">365 ngày</option><option value="never">Không hết hạn</option>
         </select>
         <button disabled={busy} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Tạo token</button>
