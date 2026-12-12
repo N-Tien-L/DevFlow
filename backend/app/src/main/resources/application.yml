@@ -319,6 +319,7 @@ devflow:
       workspace-invite: { capacity: 20, period: 1h }
       invitation-accept: { capacity: 10, period: 1m }
       workspace-invitation-manage: { capacity: 60, period: 1m }
+      workspace-member-manage: { capacity: 60, period: 1m }
       # Personal access tokens (T-038): management per user, MCP usage per token, failed attempts per IP.
       pat-create: { capacity: 10, period: 1h }
       pat-manage: { capacity: 60, period: 1m }

@@ -26,6 +26,8 @@ Add authenticated role-update and member-removal operations under the existing w
 
 No new `DevFlowEvent` is required: these are Auth-owned synchronous REST operations, and no other module currently owns a row that must be atomically changed by role mutation or removal. Board and notification realtime authorization already rechecks current membership. If implementation finds a durable cross-module cleanup obligation, stop and revise this design rather than importing another implementation.
 
+When a workspace member is removed, an existing task assigned to that member remains editable if a full PUT retains the same assignee ID. `TaskManagementService.replaceTask` validates membership only for a new or changed assignee, preserving existing cards without allowing new assignments to former members.
+
 ### Frontend surfaces and errors
 
 Add workspace member/invitation management to the existing workspace navigation, using `/api/v1/auth/workspaces/{id}/members`, the existing invitation list/create/revoke and transfer routes, and the new role/remove routes. Derive controls from the caller's workspace role, but treat the server as authoritative: role changes can race, and every endpoint repeats the permission check. Use the existing confirmation dialog patterns before invitation revoke, member removal, or transfer. On `ProblemDetail`, retain the form and roster, show the stable safe message/code, and refresh after success.

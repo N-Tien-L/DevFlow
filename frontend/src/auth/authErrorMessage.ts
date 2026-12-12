@@ -66,6 +66,57 @@ export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
   return fallback;
 }
 
+/** Safe status- and code-aware messages for workspace administration, not account registration. */
+export function workspaceManagementErrorMessage(reason: unknown, fallback = FALLBACK): string {
+  if (!(reason instanceof ApiError)) return fallback;
+  const code = reason.problem?.code;
+  if (code === AuthErrorCode.RateLimitExceeded || reason.status === 429) {
+    return 'Bạn thực hiện quá nhiều thao tác. Vui lòng đợi rồi thử lại.';
+  }
+  if (reason.status === 0) return 'Không kết nối được máy chủ. Dữ liệu hiện tại vẫn được giữ; vui lòng thử lại.';
+  if (reason.status === 401) return authErrorMessage(reason, fallback);
+  if (reason.status === 403 || code === 'WORKSPACE_PERMISSION_DENIED') {
+    return 'Bạn không còn quyền thực hiện thao tác này. Hãy tải lại quyền thành viên.';
+  }
+  if (reason.status === 404) return 'Workspace hoặc mục cần quản lý không còn tồn tại.';
+  if (reason.status === 409) {
+    switch (code) {
+      case 'INVITATION_ALREADY_PENDING':
+        return 'Địa chỉ email này đã có lời mời đang chờ.';
+      case 'INVITATION_LIMIT_REACHED':
+        return 'Workspace đã đạt giới hạn lời mời đang chờ. Hãy thu hồi hoặc chờ một lời mời hết hạn rồi thử lại.';
+      case 'WORKSPACE_OWNER_ROLE_IMMUTABLE':
+        return 'Không thể đổi vai trò owner. Hãy chuyển quyền sở hữu trước.';
+      case 'WORKSPACE_OWNER_REMOVAL_FORBIDDEN':
+        return 'Không thể xoá owner khỏi workspace.';
+      default:
+        return 'Dữ liệu workspace vừa thay đổi. Hãy tải lại rồi thử lại.';
+    }
+  }
+  if (reason.status === 400 && reason.problem?.errors) return 'Vui lòng kiểm tra lại thông tin đã nhập.';
+  if (reason.status >= 500) return 'Máy chủ đang gặp sự cố. Dữ liệu hiện tại vẫn được giữ; vui lòng thử lại sau.';
+  return fallback;
+}
+
+/** Safe status- and code-aware messages for PAT lifecycle operations. */
+export function personalAccessTokenErrorMessage(reason: unknown, fallback = FALLBACK): string {
+  if (!(reason instanceof ApiError)) return fallback;
+  if (reason.problem?.code === AuthErrorCode.RateLimitExceeded || reason.status === 429) {
+    return 'Bạn thực hiện quá nhiều thao tác token. Vui lòng đợi rồi thử lại.';
+  }
+  if (reason.status === 0) return 'Không kết nối được máy chủ. Hãy thử lại; token mới chỉ hiện sau phản hồi thành công.';
+  if (reason.status === 401) return authErrorMessage(reason, fallback);
+  if (reason.status === 403) return 'Phiên này không được phép quản lý personal access token.';
+  if (reason.status === 404) return 'Token không còn tồn tại hoặc không thuộc tài khoản hiện tại.';
+  if (reason.status === 409 && reason.problem?.code === 'TOKEN_LIMIT_REACHED') {
+    return 'Đã đạt giới hạn token đang hoạt động. Hãy thu hồi token cũ rồi thử lại.';
+  }
+  if (reason.status === 409) return 'Trạng thái token vừa thay đổi. Hãy tải lại danh sách rồi thử lại.';
+  if (reason.status === 400 && reason.problem?.errors) return 'Vui lòng kiểm tra tên và thời hạn token.';
+  if (reason.status >= 500) return 'Máy chủ đang gặp sự cố. Danh sách token hiện tại được giữ nguyên.';
+  return fallback;
+}
+
 /**
  * Message for an error code that arrives as `?error=<CODE>` after a redirect (no response to wrap).
  * Unknown codes get the generic message, so a crafted link cannot put arbitrary text on the page.

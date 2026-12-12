@@ -10,6 +10,7 @@ import { FormAlert, linkClass } from '../components/auth/FormControls';
 import { LogOutIcon } from '../components/common/Icons';
 import { Avatar } from '../components/common/UiPrimitives';
 import { useSignInMethods } from '../hooks/useSignInMethods';
+import { PersonalAccessTokenSection } from '../components/account/PersonalAccessTokenSection';
 
 /** The signed-in user's account: who is signed in, and the way out of DevFlow (account erasure, T-009). */
 export default function AccountPage() {
@@ -86,6 +87,7 @@ export default function AccountPage() {
         </section>
 
         <ConnectedAccounts methods={signInMethods} onReload={reloadSignInMethods} onUnlinked={endUnlinkedSession} />
+        <PersonalAccessTokenSection />
 
         <section
           aria-labelledby="account-delete-heading"

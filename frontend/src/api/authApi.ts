@@ -8,6 +8,9 @@ import type {
   RegisterRequest,
   RegisterResponse,
   SignInMethodsResponse,
+  WorkspaceInvitationSummary,
+  PersonalAccessTokenSummary,
+  CreatedPersonalAccessTokenResponse,
 } from '../types/auth';
 import type { ApiRequest } from './boardApi';
 
@@ -139,4 +142,84 @@ export function getSignInMethods(request: ApiRequest, signal?: AbortSignal) {
 /** 204. 409 `LAST_SIGN_IN_METHOD` without a password; 404 `GITHUB_NOT_LINKED`. Revokes every token of the user. */
 export function unlinkGitHub(request: ApiRequest, signal?: AbortSignal) {
   return request<void>('/api/v1/auth/identities/github', { method: 'DELETE', signal });
+}
+
+export function listWorkspaceInvitations(request: ApiRequest, workspaceId: string, signal?: AbortSignal) {
+  return request<WorkspaceInvitationSummary[]>(`/api/v1/auth/workspaces/${workspaceId}/invitations`, { signal });
+}
+
+export function createWorkspaceInvitation(
+  request: ApiRequest,
+  workspaceId: string,
+  email: string,
+  role: 'MEMBER' | 'ADMIN',
+  signal?: AbortSignal,
+) {
+  return request<WorkspaceInvitationSummary>(`/api/v1/auth/workspaces/${workspaceId}/invitations`, {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim(), role }),
+    signal,
+  });
+}
+
+export function revokeWorkspaceInvitation(request: ApiRequest, workspaceId: string, invitationId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/auth/workspaces/${workspaceId}/invitations/${invitationId}`, {
+    method: 'DELETE',
+    signal,
+  });
+}
+
+export function updateWorkspaceMemberRole(
+  request: ApiRequest,
+  workspaceId: string,
+  memberId: string,
+  role: 'MEMBER' | 'ADMIN',
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/auth/workspaces/${workspaceId}/members/${memberId}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+    signal,
+  });
+}
+
+export function removeWorkspaceMember(request: ApiRequest, workspaceId: string, memberId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/auth/workspaces/${workspaceId}/members/${memberId}`, {
+    method: 'DELETE',
+    signal,
+  });
+}
+
+export function transferWorkspaceOwnership(
+  request: ApiRequest,
+  workspaceId: string,
+  newOwnerId: string,
+  signal?: AbortSignal,
+) {
+  return request<unknown>(`/api/v1/auth/workspaces/${workspaceId}/transfer-ownership`, {
+    method: 'POST',
+    body: JSON.stringify({ newOwnerId }),
+    signal,
+  });
+}
+
+export function listPersonalAccessTokens(request: ApiRequest, signal?: AbortSignal) {
+  return request<PersonalAccessTokenSummary[]>('/api/v1/auth/tokens', { signal });
+}
+
+export function createPersonalAccessToken(
+  request: ApiRequest,
+  name: string,
+  expiresInDays: number | null,
+  signal?: AbortSignal,
+) {
+  return request<CreatedPersonalAccessTokenResponse>('/api/v1/auth/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name: name.trim(), ...(expiresInDays === null ? {} : { expiresInDays }) }),
+    signal,
+  });
+}
+
+export function revokePersonalAccessToken(request: ApiRequest, tokenId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/auth/tokens/${tokenId}`, { method: 'DELETE', signal });
 }

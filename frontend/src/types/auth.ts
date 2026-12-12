@@ -33,3 +33,33 @@ export interface SignInMethodsResponse {
 
 /** Intents that start from a signed-in session; sign-in itself needs none. */
 export type GitHubSessionIntent = 'link' | 'reauth';
+
+export interface WorkspaceInvitationSummary {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: 'OWNER' | 'ADMIN' | 'MEMBER';
+  status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+  invitedBy: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface PersonalAccessTokenSummary {
+  id: string;
+  name: string;
+  tokenPrefix: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  expired: boolean;
+}
+
+export interface CreatedPersonalAccessTokenResponse {
+  id: string;
+  name: string;
+  token: string;
+  tokenPrefix: string;
+  expiresAt: string | null;
+  createdAt: string;
+}

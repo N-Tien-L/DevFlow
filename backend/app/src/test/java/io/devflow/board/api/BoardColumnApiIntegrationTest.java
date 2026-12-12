@@ -723,6 +723,52 @@ class BoardColumnApiIntegrationTest {
     }
 
     @Test
+    void removedAssigneeCanRemainOnAnEditedTaskButCannotBeAssignedToAnother() throws Exception {
+        UUID formerMemberId = UUID.randomUUID();
+        insertUser(formerMemberId, "former-member");
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspaceId, formerMemberId);
+        UUID boardId = createBoard("Former assignee board", memberId);
+        UUID columnId = createColumn(boardId, "To do", "TODO");
+        MvcResult assignedResult = mockMvc.perform(post("/api/v1/columns/{columnId}/tasks", columnId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("title", "Keep assignment", "assigneeId", formerMemberId))))
+                .andExpect(status().isCreated()).andReturn();
+        UUID assignedTaskId = UUID.fromString(objectMapper.readTree(assignedResult.getResponse()
+                .getContentAsString()).get("id").asText());
+        UUID unassignedTaskId = createTask(columnId, "New assignment", memberId);
+
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{workspaceId}/members/{memberId}",
+                        workspaceId, formerMemberId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isNoContent());
+
+        Map<String, Object> replacement = new java.util.LinkedHashMap<>();
+        replacement.put("title", "Edited after removal");
+        replacement.put("description", null);
+        replacement.put("priority", "MEDIUM");
+        replacement.put("assigneeId", formerMemberId);
+        replacement.put("dueDate", null);
+        mockMvc.perform(put("/api/v1/tasks/{taskId}", assignedTaskId)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", taskEtag(assignedTaskId, 0))
+                        .contentType("application/json").content(json(replacement)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Edited after removal"))
+                .andExpect(jsonPath("$.assigneeId").value(formerMemberId.toString()));
+
+        replacement.put("title", "Must reject new assignment");
+        mockMvc.perform(put("/api/v1/tasks/{taskId}", unassignedTaskId)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", taskEtag(unassignedTaskId, 0))
+                        .contentType("application/json").content(json(replacement)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ASSIGNEE"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT assignee_id FROM tasks WHERE id = ?", UUID.class, unassignedTaskId)).isNull();
+    }
+
+    @Test
     void deletesTaskGraphAndReindexesWithoutDeletingSharedTags() throws Exception {
         UUID boardId = createBoard("Task delete board", memberId);
         UUID columnId = createColumn(boardId, "To do", "TODO");

@@ -24,6 +24,7 @@ public class RateLimitProperties {
     public static final String WORKSPACE_INVITE = "workspace-invite";
     public static final String INVITATION_ACCEPT = "invitation-accept";
     public static final String WORKSPACE_INVITATION_MANAGE = "workspace-invitation-manage";
+    public static final String WORKSPACE_MEMBER_MANAGE = "workspace-member-manage";
     // Personal access tokens (T-038): management per user, MCP usage per token, failed attempts per IP.
     public static final String PAT_CREATE = "pat-create";
     public static final String PAT_MANAGE = "pat-manage";
@@ -51,6 +52,7 @@ public class RateLimitProperties {
             Map.entry(WORKSPACE_INVITE, new Policy(20, Duration.ofHours(1))),
             Map.entry(INVITATION_ACCEPT, new Policy(10, Duration.ofMinutes(1))),
             Map.entry(WORKSPACE_INVITATION_MANAGE, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(WORKSPACE_MEMBER_MANAGE, new Policy(60, Duration.ofMinutes(1))),
             Map.entry(PAT_CREATE, new Policy(10, Duration.ofHours(1))),
             Map.entry(PAT_MANAGE, new Policy(60, Duration.ofMinutes(1))),
             Map.entry(PAT_USE, new Policy(300, Duration.ofMinutes(1))),

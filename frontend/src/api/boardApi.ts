@@ -17,8 +17,8 @@ import type {
 
 export type ApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
-export function listWorkspaces(request: ApiRequest) {
-  return request<WorkspaceSummary[]>('/api/v1/auth/workspaces');
+export function listWorkspaces(request: ApiRequest, signal?: AbortSignal) {
+  return request<WorkspaceSummary[]>('/api/v1/auth/workspaces', { signal });
 }
 
 /** Joins the workspace behind an invitation token; an existing member keeps their role (still 200). */
@@ -172,9 +172,15 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
   });
 }
 
-export function listWorkspaceMembers(request: ApiRequest, workspaceId: string, query = '', page = 0) {
+export function listWorkspaceMembers(
+  request: ApiRequest,
+  workspaceId: string,
+  query = '',
+  page = 0,
+  signal?: AbortSignal,
+) {
   const params = new URLSearchParams({ q: query, page: String(page), size: '20' });
-  return request<WorkspaceMemberPage>(`/api/v1/auth/workspaces/${workspaceId}/members?${params}`);
+  return request<WorkspaceMemberPage>(`/api/v1/auth/workspaces/${workspaceId}/members?${params}`, { signal });
 }
 
 export function listTaskComments(request: ApiRequest, taskId: string, page = 0, signal?: AbortSignal) {
