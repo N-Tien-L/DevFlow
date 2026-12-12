@@ -16,6 +16,7 @@ import LoginPage from './pages/LoginPage';
 import MyTasksPage from './pages/MyTasksPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import RepositoryConnectionsPage from './pages/RepositoryConnectionsPage';
 import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
 import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
@@ -82,6 +83,7 @@ function AuthenticatedApp() {
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/repositories" element={<RequireAuth><RepositoryConnectionsPage /></RequireAuth>} />
         <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>

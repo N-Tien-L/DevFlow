@@ -61,4 +61,34 @@ final class GitCiReadException extends RuntimeException {
         return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",
                 "Git & CI read service is temporarily unavailable.", null);
     }
+
+    static GitCiReadException repositoryNotFound() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "REPOSITORY_NOT_FOUND",
+                "The requested repository connection does not exist or is not accessible.", null);
+    }
+
+    static GitCiReadException repositoryAlreadyConnected() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "REPOSITORY_ALREADY_CONNECTED",
+                "This GitHub repository is already connected.", null);
+    }
+
+    static GitCiReadException repositorySecretNotManaged() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "REPOSITORY_SECRET_NOT_MANAGED",
+                "This legacy connection uses deployment-managed secrets and cannot be rotated here.", null);
+    }
+
+    static GitCiReadException boardNotFound() {
+        return new GitCiReadException(HttpStatus.BAD_REQUEST, "BOARD_NOT_IN_WORKSPACE",
+                "The selected board does not belong to the requested workspace.", null);
+    }
+
+    static GitCiReadException callbackUnavailable() {
+        return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "CALLBACK_URL_UNAVAILABLE",
+                "Repository onboarding is unavailable until a public callback URL is configured.", null);
+    }
+
+    static GitCiReadException secretStorageUnavailable() {
+        return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "SECRET_STORAGE_UNAVAILABLE",
+                "Repository secret storage is temporarily unavailable.", null);
+    }
 }

@@ -307,3 +307,108 @@ export function parseTaskGitActivity(
     ciRuns: raw.ciRuns.map(parseCiRunItem).filter((r): r is TaskGitCiRunItem => r !== null),
   };
 }
+
+export const GITHUB_CONNECTION_STATUSES = ['PENDING', 'VERIFIED', 'DEGRADED', 'VERIFIED_LEGACY'] as const;
+export type GitHubConnectionStatus = typeof GITHUB_CONNECTION_STATUSES[number];
+
+export interface GitHubRepositoryConnection {
+  id: string;
+  workspaceId: string;
+  boardId: string | null;
+  repository: string;
+  repositoryUrl: string;
+  callbackUrl: string | null;
+  status: GitHubConnectionStatus;
+  verified: boolean;
+  managedSecret: boolean;
+  lastDeliveryAt: string | null;
+  recentFailureCount: number;
+  previousSecretValidUntil: string | null;
+}
+
+export interface CreatedGitHubRepository {
+  repository: GitHubRepositoryConnection;
+  webhookSecret: string;
+}
+
+export interface RotatedGitHubRepositorySecret {
+  repository: GitHubRepositoryConnection;
+  webhookSecret: string;
+  previousSecretValidUntil: string | null;
+}
+
+function isConnectionStatus(value: unknown): value is GitHubConnectionStatus {
+  return typeof value === 'string' && GITHUB_CONNECTION_STATUSES.includes(value as GitHubConnectionStatus);
+}
+
+/** Server-supplied callback URLs only ever point at the GitCI webhook route. */
+export function isSafeCallbackUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return false;
+  try {
+    const parsed = new URL(raw);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+      && parsed.username === '' && parsed.password === ''
+      && parsed.pathname === '/api/v1/gitci/webhook/github'
+      && parsed.searchParams.getAll('repositoryId').length === 1;
+  } catch {
+    return false;
+  }
+}
+
+function parseConnection(raw: unknown): GitHubRepositoryConnection | null {
+  if (!isRecord(raw)) return null;
+  if (
+    typeof raw.id !== 'string' || !UUID_RE.test(raw.id) ||
+    typeof raw.workspaceId !== 'string' || !UUID_RE.test(raw.workspaceId) ||
+    (raw.boardId !== null && typeof raw.boardId !== 'string') ||
+    typeof raw.repository !== 'string' || raw.repository.length === 0 || raw.repository.length > 140 ||
+    typeof raw.repositoryUrl !== 'string' || !raw.repositoryUrl.startsWith('https://github.com/') ||
+    !isConnectionStatus(raw.status) ||
+    typeof raw.verified !== 'boolean' ||
+    typeof raw.managedSecret !== 'boolean' ||
+    !isNonNegativeInt(raw.recentFailureCount) ||
+    (raw.lastDeliveryAt !== null && typeof raw.lastDeliveryAt !== 'string') ||
+    (raw.previousSecretValidUntil !== null && typeof raw.previousSecretValidUntil !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    id: raw.id,
+    workspaceId: raw.workspaceId,
+    boardId: typeof raw.boardId === 'string' ? raw.boardId : null,
+    repository: raw.repository,
+    repositoryUrl: raw.repositoryUrl,
+    callbackUrl: isSafeCallbackUrl(raw.callbackUrl) ? raw.callbackUrl : null,
+    status: raw.status,
+    verified: raw.verified,
+    managedSecret: raw.managedSecret,
+    lastDeliveryAt: typeof raw.lastDeliveryAt === 'string' ? raw.lastDeliveryAt : null,
+    recentFailureCount: raw.recentFailureCount,
+    previousSecretValidUntil: typeof raw.previousSecretValidUntil === 'string' ? raw.previousSecretValidUntil : null,
+  };
+}
+
+export function parseGitHubRepositoryList(raw: unknown): GitHubRepositoryConnection[] {
+  if (!isRecord(raw) || !Array.isArray(raw.repositories)) return [];
+  return raw.repositories.map(parseConnection).filter((row): row is GitHubRepositoryConnection => row !== null);
+}
+
+export function parseCreatedGitHubRepository(raw: unknown): CreatedGitHubRepository | null {
+  if (!isRecord(raw)) return null;
+  const repository = parseConnection(raw.repository);
+  const secret = raw.webhookSecret;
+  if (!repository || typeof secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(secret)) return null;
+  return { repository, webhookSecret: secret };
+}
+
+export function parseRotatedGitHubRepositorySecret(raw: unknown): RotatedGitHubRepositorySecret | null {
+  if (!isRecord(raw)) return null;
+  const repository = parseConnection(raw.repository);
+  const secret = raw.webhookSecret;
+  if (!repository || typeof secret !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(secret)) return null;
+  return {
+    repository,
+    webhookSecret: secret,
+    previousSecretValidUntil: typeof raw.previousSecretValidUntil === 'string' ? raw.previousSecretValidUntil : null,
+  };
+}

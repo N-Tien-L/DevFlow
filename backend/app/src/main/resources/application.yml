@@ -162,6 +162,18 @@ devflow:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
         refill-seconds: ${GITCI_READ_RATE_LIMIT_REFILL_SECONDS:60}
+    # T-058 self-serve repository connections. The encryption key is a base64-encoded 256-bit
+    # deployment secret; when absent, legacy property-backed webhooks keep working but new
+    # registration/rotation fail closed. public-base-url must be the externally reachable HTTPS
+    # origin (http://localhost is accepted for local development only).
+    repository-secrets:
+      key: ${GITCI_REPOSITORY_SECRET_KEY:}
+      current-key-version: ${GITCI_REPOSITORY_SECRET_KEY_VERSION:1}
+      retention-days: ${GITCI_REPOSITORY_SECRET_RETENTION_DAYS:30}
+      cleanup-cron: "0 30 4 * * *"
+    repository-onboarding:
+      public-base-url: ${GITCI_PUBLIC_BASE_URL:}
+      previous-secret-overlap-hours: ${GITCI_PREVIOUS_SECRET_OVERLAP_HOURS:24}
     ci:
       fetch-enabled: ${CI_LOG_FETCH_ENABLED:false}
       publish-enabled: ${CI_FAILURE_PUBLISH_ENABLED:false}

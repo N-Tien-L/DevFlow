@@ -4,6 +4,8 @@ dependencies {
     api(project(":gitci-api"))
     // T-049: read-only AuthApi.findUserIdByGitHubId / isWorkspaceMember to attribute PR events (Pattern B).
     implementation(project(":auth-api"))
+    // T-058: read-only BoardApi.findBoard to prove a connection's board belongs to the workspace (Pattern B).
+    implementation(project(":board-api"))
     // Other modules' -api projects may be added here when a synchronous call is truly
     // needed. NEVER depend on another module's -impl (verified by :verifyModuleBoundaries).
 
