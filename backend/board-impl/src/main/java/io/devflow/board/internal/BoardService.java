@@ -1,10 +1,12 @@
 package io.devflow.board.internal;
 
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
 import io.devflow.board.internal.entity.TaskEntity;
+import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -24,9 +26,11 @@ public class BoardService implements BoardApi {
     static final int MAX_DEADLINE_CANDIDATES = 5000;
 
     private final TaskRepository taskRepository;
+    private final BoardRepository boardRepository;
 
-    public BoardService(TaskRepository taskRepository) {
+    public BoardService(TaskRepository taskRepository, BoardRepository boardRepository) {
         this.taskRepository = taskRepository;
+        this.boardRepository = boardRepository;
     }
 
     @Override
@@ -39,6 +43,19 @@ public class BoardService implements BoardApi {
     @Override
     public Optional<TaskSummary> findTask(UUID taskId) {
         return taskRepository.findTaskWithBoard(taskId).map(this::toSummary);
+    }
+
+    @Override
+    public Optional<BoardSummary> findBoard(UUID boardId) {
+        if (boardId == null) return Optional.empty();
+        return boardRepository.findById(boardId).map(board -> new BoardSummary(
+                board.getId(),
+                board.getWorkspaceId(),
+                board.getName(),
+                board.getDescription(),
+                board.isArchived(),
+                board.getCreatedAt(),
+                board.getUpdatedAt()));
     }
 
     /** A stuck candidate read fails after this long instead of holding the caller (the AI scan thread). */

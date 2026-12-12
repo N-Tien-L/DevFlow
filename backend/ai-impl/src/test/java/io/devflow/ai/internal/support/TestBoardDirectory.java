@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.support;
 
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
 import java.time.Instant;
@@ -54,5 +55,10 @@ public class TestBoardDirectory implements BoardApi {
     public Optional<TaskSummary> findTask(UUID taskId) {
         return tasksByProject.values().stream().flatMap(List::stream)
                 .filter(task -> task.taskId().equals(taskId)).findFirst();
+    }
+
+    @Override
+    public Optional<BoardSummary> findBoard(UUID boardId) {
+        return Optional.empty();
     }
 }

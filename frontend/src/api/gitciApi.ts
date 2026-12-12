@@ -1,8 +1,14 @@
 import type { ApiRequest } from './boardApi';
 import { mapWithConcurrency } from '../board/boardSyncCoordinator';
 import {
+  parseCreatedGitHubRepository,
+  parseGitHubRepositoryList,
+  parseRotatedGitHubRepositorySecret,
   parseTaskGitActivity,
   parseTaskGitSummaryBatch,
+  type CreatedGitHubRepository,
+  type GitHubRepositoryConnection,
+  type RotatedGitHubRepositorySecret,
   type TaskGitActivityResponse,
   type TaskGitSummary,
 } from '../types/gitci';
@@ -62,4 +68,53 @@ export async function fetchTaskGitActivity(
     { signal },
   );
   return parseTaskGitActivity(raw, workspaceId, taskId);
+}
+
+/** Registers a self-serve GitHub connection; the response carries the one-time secret. */
+export async function registerGitHubRepository(
+  request: ApiRequest,
+  workspaceId: string,
+  input: { repository: string; boardId: string },
+  signal?: AbortSignal,
+): Promise<CreatedGitHubRepository> {
+  const raw = await request<unknown>(
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ repository: input.repository.trim(), boardId: input.boardId }),
+      signal,
+    },
+  );
+  const parsed = parseCreatedGitHubRepository(raw);
+  if (!parsed) throw new Error('The server returned an invalid repository connection.');
+  return parsed;
+}
+
+/** Secret-free connection list with status and recent delivery health. */
+export async function fetchGitHubRepositories(
+  request: ApiRequest,
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<GitHubRepositoryConnection[]> {
+  const raw = await request<unknown>(
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories`,
+    { signal },
+  );
+  return parseGitHubRepositoryList(raw);
+}
+
+/** Rotates the connection secret; the previous secret remains valid for a bounded overlap. */
+export async function rotateGitHubRepositorySecret(
+  request: ApiRequest,
+  workspaceId: string,
+  repositoryId: string,
+  signal?: AbortSignal,
+): Promise<RotatedGitHubRepositorySecret> {
+  const raw = await request<unknown>(
+    `/api/v1/gitci/workspaces/${encodeURIComponent(workspaceId)}/repositories/${encodeURIComponent(repositoryId)}/rotate-secret`,
+    { method: 'POST', signal },
+  );
+  const parsed = parseRotatedGitHubRepositorySecret(raw);
+  if (!parsed) throw new Error('The server returned an invalid rotated secret.');
+  return parsed;
 }
