@@ -22,4 +22,4 @@
 - [x] 4.1 Run `./gradlew check` from `backend/` (including `:verifyModuleBoundaries`); verify all Board, Notification, and app tests pass.
 - [x] 4.2 Run `npm run lint`, `npm test`, and `npm run build` from `frontend/`; verify all three pass.
 - [x] 4.3 Run `openspec validate t-056-comment-notifications-and-mentions`; verify the change validates cleanly.
-- [ ] 4.4 Open the reviewed PR against `develop` with the project PR template and verify CI is green.
+- [x] 4.4 Open the reviewed PR against `develop` with the project PR template and verify CI is green.
