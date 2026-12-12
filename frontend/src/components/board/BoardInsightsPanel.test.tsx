@@ -67,6 +67,8 @@ const sampleActivity: BoardActivityPageResponse = {
       sourceColumnName: 'In Progress',
       destinationColumnId: 'c3',
       destinationColumnName: 'In Review',
+      commentId: null,
+      commentOperation: null,
       createdAt: '2026-12-06T07:55:00Z',
     },
     {
@@ -82,6 +84,8 @@ const sampleActivity: BoardActivityPageResponse = {
       sourceColumnName: null,
       destinationColumnId: null,
       destinationColumnName: null,
+      commentId: null,
+      commentOperation: null,
       createdAt: '2026-12-06T07:40:00Z',
     },
     {
@@ -97,6 +101,8 @@ const sampleActivity: BoardActivityPageResponse = {
       sourceColumnName: null,
       destinationColumnId: null,
       destinationColumnName: null,
+      commentId: null,
+      commentOperation: null,
       createdAt: '2026-12-06T07:30:00Z',
     },
   ],

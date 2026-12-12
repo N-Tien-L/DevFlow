@@ -288,6 +288,8 @@ class AccountDeletionApiIntegrationTest {
                 + "VALUES (?, ?, ?, 0, 5)", teammateMentionId, team.commentId(), teammate.id());
         UUID teammateTask = task(team.columnId(), teammate.id());
         UUID teammateComment = comment(teammateTask, teammate.id(), "Teammate note");
+        jdbc.update("UPDATE tasks SET is_archived=true, archived_at=now(), archived_by=? WHERE id=?",
+                user.id(), teammateTask);
         UUID teammateAudit = audit(teamWorkspace, team.boardId(), teammate.id(), "198.51.100.9");
         long taskVersion = jdbc.queryForObject("SELECT version FROM tasks WHERE id = ?", Long.class, team.taskId());
         // Invitations addressed to the user's email, and one the user sent.
@@ -345,9 +347,13 @@ class AccountDeletionApiIntegrationTest {
         assertThat((Long) task.get("version")).isEqualTo(taskVersion + 1);
         assertThat(jdbc.queryForObject("SELECT assignee_id FROM tasks WHERE id = ?", UUID.class, teammateTask))
                 .isEqualTo(teammate.id());
-        Map<String, Object> comment = jdbc.queryForMap("SELECT author_id, content FROM task_comments WHERE id = ?",
+        assertThat(jdbc.queryForMap("SELECT is_archived,archived_at,archived_by,version FROM tasks WHERE id=?",
+                teammateTask)).containsEntry("is_archived", true).containsEntry("archived_by", null)
+                .containsEntry("version", 1L).hasEntrySatisfying("archived_at", value -> assertThat(value).isNotNull());
+        Map<String, Object> comment = jdbc.queryForMap("SELECT author_id, content, version FROM task_comments WHERE id = ?",
                 team.commentId());
         assertThat(comment.get("author_id")).isEqualTo(DeletedUser.ID);
+        assertThat(comment.get("version")).isEqualTo(1L);
         assertThat(comment.get("content")).isEqualTo("Comment by " + user.id());
         assertThat(jdbc.queryForObject("SELECT author_id FROM task_comments WHERE id = ?", UUID.class,
                 teammateComment)).isEqualTo(teammate.id());

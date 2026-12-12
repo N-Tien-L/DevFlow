@@ -11,7 +11,9 @@ public record TaskCommentResponse(
         String content,
         List<TaskCommentMention> mentions,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Instant editedAt,
+        long version) {
 
     public TaskCommentResponse {
         mentions = mentions == null ? List.of() : List.copyOf(mentions);

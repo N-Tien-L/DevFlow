@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
-import { createTaskComment, deleteTask, getTaskDetail, listTaskComments, listWorkspaceMembers, updateTaskDetail } from '../../api/boardApi';
+import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, setTaskArchived, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskPriority, type WorkspaceMember } from '../../types/board';
+import { ApiError, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
+  ArchiveIcon,
   CalendarIcon,
   CheckCircleIcon,
   EditPencilIcon,
@@ -77,6 +78,64 @@ function sameSavedValues(task: TaskDetail, draft: Draft) {
   return task.title === draft.title.trim() && task.description === (draft.description || null) && task.priority === draft.priority && task.assigneeId === (draft.assigneeId || null) && task.dueDate === dueDate;
 }
 
+function commentTimestamp(comment: TaskComment) {
+  // The server sorts by the full Instant, which can have more precision than Date.
+  return comment.createdAt.replace(/(?:\.(\d+))?Z$/, (_suffix, fraction: string | undefined) =>
+    `.${(fraction ?? '').padEnd(9, '0')}Z`);
+}
+
+function compareComments(left: TaskComment, right: TaskComment) {
+  return commentTimestamp(left).localeCompare(commentTimestamp(right)) || left.id.localeCompare(right.id);
+}
+
+async function findOffPageComment(
+  comment: TaskComment, firstPage: number, totalPages: number, readPage: (page: number) => Promise<TaskCommentPage>,
+) {
+  let low = firstPage;
+  let high = totalPages - 1;
+  while (low <= high) {
+    const page = low + Math.floor((high - low) / 2);
+    const { items } = await readPage(page);
+    if (!items.length || compareComments(comment, items[0]) < 0) {
+      high = page - 1;
+    } else if (compareComments(comment, items[items.length - 1]) > 0) {
+      low = page + 1;
+    } else {
+      return items.find((item) => item.id === comment.id);
+    }
+  }
+}
+
+async function readCommentWindow(
+  pageCount: number,
+  sent: Iterable<TaskComment>,
+  fetchPage: (page: number) => Promise<TaskCommentPage>,
+  isCurrent: () => boolean,
+) {
+  const reads = new Map<number, Promise<TaskCommentPage>>();
+  const readPage = (page: number) => {
+    const current = reads.get(page);
+    if (current) return current;
+    const next = fetchPage(page);
+    reads.set(page, next);
+    return next;
+  };
+  const pages = await Promise.all(Array.from({ length: pageCount }, (_, page) => readPage(page)));
+  if (!isCurrent()) return null;
+  const totalPages = pages[0]?.totalPages ?? 0;
+  const latest = new Map(pages.flatMap((page) => page.items).map((comment) => [comment.id, comment]));
+  const confirmed = new Map<string, TaskComment>();
+  let missing = false;
+  for (const comment of sent) {
+    if (latest.has(comment.id)) continue;
+    const current = await findOffPageComment(comment, pageCount, totalPages, readPage);
+    if (!isCurrent()) return null;
+    if (current) confirmed.set(current.id, current);
+    else missing = true;
+  }
+  return { latest, confirmed, totalPages, missing };
+}
+
 interface TaskDetailModalProps {
   taskId: string;
   canEdit: boolean;
@@ -84,6 +143,8 @@ interface TaskDetailModalProps {
   commentsRefreshVersion?: number;
   gitActivityRefreshVersion?: number;
   remoteDeleted?: boolean;
+  workspaceRole?: WorkspaceSummary['role'];
+  onArchiveChanged?(task: TaskDetail): void;
   onClose(): void;
   onSaved(task: TaskDetail): void;
   onDeleted?(taskId: string): void;
@@ -96,11 +157,13 @@ export function TaskDetailModal({
   commentsRefreshVersion = 0,
   gitActivityRefreshVersion = 0,
   remoteDeleted = false,
+  workspaceRole,
+  onArchiveChanged,
   onClose,
   onSaved,
   onDeleted,
 }: TaskDetailModalProps) {
-  const { request } = useAuth();
+  const { request, user } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentsListRef = useRef<HTMLUListElement>(null);
@@ -126,6 +189,14 @@ export function TaskDetailModal({
   const [commentTotalPages, setCommentTotalPages] = useState(0);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [commentEdit, setCommentEdit] = useState<{ base: TaskComment; draft: string } | null>(null);
+  const [commentToDelete, setCommentToDelete] = useState<TaskComment | null>(null);
+  const [commentActionBusy, setCommentActionBusy] = useState(false);
+  const [commentActionError, setCommentActionError] = useState<string | null>(null);
+  const commentWait = useCountdown();
+  const [archiving, setArchiving] = useState(false);
+  const archiveWait = useCountdown();
+  const actionControllerRef = useRef<AbortController | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [draftMentions, setDraftMentions] = useState<DraftMention[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -144,8 +215,9 @@ export function TaskDetailModal({
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
   const taskRef = useRef(task);
   const draftRef = useRef(draft);
-  const commentsRef = useRef(comments);
   const commentPageRef = useRef(commentPage);
+  // Successful sends can land beyond the oldest-first pages the viewer has opened.
+  const confirmedSendsRef = useRef(new Map<string, TaskComment>());
   const savingRef = useRef(false);
   const sendingCommentRef = useRef(false);
   const pendingDetailRefreshRef = useRef(false);
@@ -155,17 +227,21 @@ export function TaskDetailModal({
 
   taskRef.current = task;
   draftRef.current = draft;
-  commentsRef.current = comments;
   commentPageRef.current = commentPage;
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty;
-  const isArchived = !canEdit || remoteDeleted || remoteUnavailable;
+  const hasUnsaved = dirty || commentDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
+  const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
+  const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
+  const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
+  const moderator = workspaceRole === 'ADMIN' || workspaceRole === 'OWNER';
   const timezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
   const membersById = useMemo(() => new Map(members.map((member) => [member.userId, member])), [members]);
   const detailRefreshKey = detailRefreshVersion + localDetailRefreshVersion;
   const commentsRefreshKey = commentsRefreshVersion + localCommentsRefreshVersion;
+
+  useEffect(() => () => actionControllerRef.current?.abort(), [taskId]);
 
   const loadTask = useCallback(async (signal?: AbortSignal) => {
     const sequence = ++detailRequestSequenceRef.current;
@@ -226,6 +302,7 @@ export function TaskDetailModal({
   useEffect(() => {
     const controller = new AbortController();
     void loadTask(controller.signal);
+    confirmedSendsRef.current.clear();
     setComments([]);
     setCommentPage(0);
     setCommentTotalPages(0);
@@ -347,7 +424,7 @@ export function TaskDetailModal({
   }, [hasUnsaved]);
 
   const requestClose = useCallback(() => {
-    if (saving || sendingComment || deleting) return;
+    if (saving || sendingComment || deleting || archiving || commentActionBusy) return;
     if (confirmDelete) {
       setConfirmDelete(false);
       return;
@@ -359,7 +436,7 @@ export function TaskDetailModal({
     if (hasUnsaved) { setConfirmClose(true); return; }
     dialogRef.current?.close?.();
     onClose();
-  }, [confirmClose, confirmDelete, hasUnsaved, onClose, saving, sendingComment, deleting]);
+  }, [archiving, commentActionBusy, confirmClose, confirmDelete, hasUnsaved, onClose, saving, sendingComment, deleting]);
 
   const loadMoreMembers = async () => {
     if (!task || membersLoading || memberPage + 1 >= memberTotalPages) return;
@@ -375,14 +452,17 @@ export function TaskDetailModal({
   };
 
   const loadMoreComments = async () => {
-    if (commentsLoading || remoteDeleted || remoteUnavailable || commentPage + 1 >= commentTotalPages) return;
+    if (commentsLoading || sendingCommentRef.current || remoteDeleted || remoteUnavailable
+        || commentPage + 1 >= commentTotalPages) return;
     const sequence = ++commentsRequestSequenceRef.current;
     setCommentsLoading(true);
     try {
       const nextPage = commentPage + 1;
       const result = await listTaskComments(request, taskId, nextPage);
       if (sequence !== commentsRequestSequenceRef.current) return;
-      setComments((current) => [...current, ...result.items.filter((item) => !current.some((entry) => entry.id === item.id))]);
+      for (const item of result.items) confirmedSendsRef.current.delete(item.id);
+      setComments((current) => [...new Map([...current, ...result.items].map((item) => [item.id, item])).values()]
+        .sort(compareComments));
       setCommentPage(nextPage);
       setCommentTotalPages(result.totalPages);
     } catch (reason) { if (sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason)); }
@@ -391,7 +471,7 @@ export function TaskDetailModal({
 
   const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!task || !draft || !dirty || saving || deleting || !canEdit || remoteDeleted || remoteUnavailable) return;
+    if (!task || !draft || !dirty || saving || deleting || isArchived || archiving) return;
     const title = draft.title.trim();
     if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
       setError('Tiêu đề phải có 1–255 ký tự; mô tả tối đa 10.000 ký tự.');
@@ -442,7 +522,7 @@ export function TaskDetailModal({
   };
 
   const handleDeleteConfirm = async () => {
-    if (!task || deleting || deleteWait.active) return;
+    if (!task || isArchived || archiving || deleting || deleteWait.active) return;
     const targetTaskId = task.id;
     setDeleting(true);
     setError(null);
@@ -554,12 +634,20 @@ export function TaskDetailModal({
 
   const sendComment = async () => {
     const { content, mentions } = serializeMentions(commentDraft, draftMentions);
-    if (!content || [...content].length > 5_000 || sendingComment || !canEdit || remoteDeleted || remoteUnavailable) return;
+    if (!content || [...content].length > 5_000 || sendingCommentRef.current || !canEdit || isArchived || archiving
+      || remoteDeleted || remoteUnavailable) return;
+    commentsRequestSequenceRef.current += 1;
+    setCommentsLoading(false);
+    pendingCommentsRefreshRef.current = false;
     sendingCommentRef.current = true;
     setSendingComment(true); setCommentsError(null); setCommentNotice(null);
     try {
       const saved = await createTaskComment(request, taskId, content, mentions);
-      if (!remoteDeleted && !remoteUnavailable) setComments((current) => [...current.filter((comment) => comment.id !== saved.id), saved].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)));
+      if (!remoteDeleted && !remoteUnavailable) {
+        confirmedSendsRef.current.set(saved.id, saved);
+        setComments((current) => [...current.filter((comment) => comment.id !== saved.id), saved].sort(compareComments));
+        pendingCommentsRefreshRef.current = true;
+      }
       setCommentDraft(''); setDraftMentions([]); setMentionQuery(null); setCommentNotice('Đã gửi bình luận.');
     } catch (reason) {
       setCommentsError(errorText(reason));
@@ -588,16 +676,24 @@ export function TaskDetailModal({
     const pageCount = Math.max(1, commentPageRef.current + 1);
     setCommentsLoading(true); setCommentsError(null);
     try {
-      const results = await Promise.all(Array.from({ length: pageCount }, (_, page) => listTaskComments(request, taskId, page, signal)));
-      if (signal?.aborted || sequence !== commentsRequestSequenceRef.current) return;
-      const latestPages = results.flatMap((result) => result.items);
-      const merged = [...new Map([...commentsRef.current, ...latestPages].map((comment) => [comment.id, comment])).values()]
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+      const readPage = (page: number) => listTaskComments(request, taskId, page, signal);
+      const isCurrent = () => !signal?.aborted && sequence === commentsRequestSequenceRef.current;
+      const sent = [...confirmedSendsRef.current.values()];
+      let snapshot = await readCommentWindow(pageCount, sent, readPage, isCurrent);
+      if (!snapshot || !isCurrent()) return;
+      if (snapshot.missing) {
+        // A deletion can shift a sent comment into pages read before the later lookup.
+        // Retry the complete comment window once with uncached reads before dropping a missing ID.
+        snapshot = await readCommentWindow(pageCount, sent, readPage, isCurrent);
+        if (!snapshot || !isCurrent()) return;
+      }
+      const { latest, confirmed, totalPages } = snapshot;
+      confirmedSendsRef.current = confirmed;
+      const merged = [...latest.values(), ...confirmed.values()].sort(compareComments);
       const scrollTop = commentsListRef.current?.scrollTop ?? 0;
       setComments(merged);
-      setCommentPage(Math.min(pageCount - 1, Math.max(0, results[0]?.totalPages ?? 1) - 1));
-      setCommentTotalPages(results[0]?.totalPages ?? 0);
-      setCommentNotice(null);
+      setCommentPage(Math.min(pageCount - 1, Math.max(0, totalPages - 1)));
+      setCommentTotalPages(totalPages);
       requestAnimationFrame(() => { if (commentsListRef.current) commentsListRef.current.scrollTop = scrollTop; });
     } catch (reason) { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsError(errorText(reason)); }
     finally { if (!signal?.aborted && sequence === commentsRequestSequenceRef.current) setCommentsLoading(false); }
@@ -613,6 +709,77 @@ export function TaskDetailModal({
     void refreshComments(controller.signal);
     return () => controller.abort();
   }, [commentsRefreshKey, refreshComments, remoteDeleted, remoteUnavailable]);
+
+  const archiveTask = async () => {
+    if (!task || isArchived || hasUnsaved || remoteTask || actionControllerRef.current || archiveWait.active) return;
+    const controller = new AbortController();
+    actionControllerRef.current = controller;
+    setArchiving(true);
+    setError(null);
+    try {
+      const archivedTask = await setTaskArchived(request, task, true, controller.signal);
+      if (!controller.signal.aborted) {
+        setTask(archivedTask);
+        setDraft(draftFrom(archivedTask));
+        onArchiveChanged?.(archivedTask);
+      }
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setError(errorText(reason));
+      if (reason instanceof ApiError) {
+        if (reason.status === 429) archiveWait.start(retryAfterSeconds(reason) ?? 5);
+        if ([404, 409, 412].includes(reason.status) || reason.uncertain) {
+          setLocalDetailRefreshVersion((value) => value + 1);
+        }
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        actionControllerRef.current = null;
+        setArchiving(false);
+      }
+    }
+  };
+
+  const changeComment = async (comment: TaskComment, content?: string) => {
+    if (isArchived || archiving || sendingComment || actionControllerRef.current || commentWait.active) return;
+    const controller = new AbortController();
+    actionControllerRef.current = controller;
+    setCommentActionBusy(true);
+    setCommentActionError(null);
+    // Fence any earlier thread response before applying the mutation result.
+    commentsRequestSequenceRef.current += 1;
+    setCommentsLoading(false);
+    sendingCommentRef.current = true;
+    try {
+      if (content === undefined) {
+        await deleteTaskComment(request, comment, controller.signal);
+        if (controller.signal.aborted) return;
+        setCommentToDelete(null);
+        confirmedSendsRef.current.delete(comment.id);
+        setComments((items) => items.filter((item) => item.id !== comment.id));
+      } else {
+        const saved = await editTaskComment(request, comment, content, controller.signal);
+        if (controller.signal.aborted) return;
+        setCommentEdit(null);
+        setComments((items) => items.map((item) => item.id === saved.id ? saved : item));
+      }
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setCommentActionError(reason instanceof ApiError && reason.status === 412
+        ? 'Bình luận đã thay đổi. Xem phiên bản mới trước khi thử lại.'
+        : errorText(reason));
+      if (reason instanceof ApiError && reason.status === 429) commentWait.start(retryAfterSeconds(reason) ?? 5);
+      if (content === undefined) setCommentToDelete(null);
+    } finally {
+      if (!controller.signal.aborted) {
+        sendingCommentRef.current = false;
+        pendingCommentsRefreshRef.current = false;
+        actionControllerRef.current = null;
+        setCommentActionBusy(false);
+        setLocalCommentsRefreshVersion((value) => value + 1);
+      }
+    }
+  };
 
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
@@ -641,6 +808,7 @@ export function TaskDetailModal({
               )}
               {task && <StatusCategoryBadge category={task.statusCategory} />}
               {draft && <PriorityBadge priority={draft.priority} />}
+              {(task?.archived || remoteTask?.archived) && <Badge tone="warning">Đã lưu trữ</Badge>}
               {isArchived && (
                 <Badge tone="warning">
                   <LockIcon className="size-3" />
@@ -910,11 +1078,78 @@ export function TaskDetailModal({
                                       : <span key={index}>{segment.text}</span>
                                   ))}
                                 </p>
+                                {comment.editedAt && (
+                                  <time className="text-xs text-slate-500" dateTime={comment.editedAt}>Đã chỉnh sửa</time>
+                                )}
+                                {!isArchived && (
+                                  <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+                                    {user?.id === comment.authorId && (
+                                      <button type="button" className="text-indigo-700 hover:underline"
+                                        disabled={commentActionBusy || commentEdit !== null}
+                                        onClick={() => {
+                                          setCommentActionError(null);
+                                          setCommentEdit({ base: comment, draft: comment.content });
+                                        }}>
+                                        Sửa bình luận
+                                      </button>
+                                    )}
+                                    {(moderator || user?.id === comment.authorId) && (
+                                      <button type="button" className="text-rose-700 hover:underline"
+                                        disabled={commentActionBusy || commentToDelete !== null || commentEdit !== null}
+                                        onClick={() => {
+                                          setCommentActionError(null);
+                                          setCommentToDelete(comment);
+                                        }}>
+                                        Xóa bình luận
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </li>
                           );
                         })}
                       </ul>
+                    )}
+
+                    {commentActionError && <p className="mt-2 text-xs text-rose-700" role="alert">{commentActionError}</p>}
+                    {commentEdit && (
+                      <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3">
+                        {commentVersionChanged && (
+                          <div role="status" className="text-sm text-slate-700">
+                            {latestEditedComment ? (
+                              <>
+                                <p className="whitespace-pre-wrap break-words">Phiên bản mới: {latestEditedComment.content}</p>
+                                <button type="button" className="font-semibold text-indigo-700"
+                                  onClick={() => setCommentEdit({ ...commentEdit, base: latestEditedComment })}>
+                                  Dùng phiên bản mới để lưu bản nháp
+                                </button>
+                              </>
+                            ) : <p>Bình luận không còn trong danh sách. Bạn vẫn có thể sao chép bản nháp.</p>}
+                          </div>
+                        )}
+                        <textarea aria-label="Nội dung chỉnh sửa" className="w-full rounded-lg border border-slate-300 p-2 text-sm"
+                          value={commentEdit.draft} disabled={commentActionBusy}
+                          onChange={(event) => setCommentEdit({ ...commentEdit, draft: event.target.value })} />
+                        <div className="flex flex-wrap gap-3 text-sm font-semibold">
+                          <button type="button" className="text-indigo-700 disabled:opacity-50"
+                            disabled={isArchived || commentActionBusy || commentWait.active || commentVersionChanged
+                              || !commentEdit.draft.trim() || [...commentEdit.draft.trim()].length > 5_000}
+                            onClick={() => void changeComment(commentEdit.base, commentEdit.draft.trim())}>
+                            Lưu bình luận
+                          </button>
+                          <button type="button" disabled={commentActionBusy} onClick={() => { setCommentEdit(null); setCommentActionError(null); }}>Hủy sửa</button>
+                        </div>
+                      </div>
+                    )}
+                    {commentToDelete && !isArchived && (
+                      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 p-3 text-sm">
+                        <span>Xóa vĩnh viễn bình luận này?</span>
+                        <button type="button" className="font-semibold text-rose-700 disabled:opacity-50"
+                          disabled={commentActionBusy || commentWait.active}
+                          onClick={() => void changeComment(commentToDelete)}>Xác nhận xóa bình luận</button>
+                        <button type="button" disabled={commentActionBusy} onClick={() => setCommentToDelete(null)}>Hủy</button>
+                      </div>
                     )}
 
                     {commentPage + 1 < commentTotalPages && (
@@ -1163,7 +1398,7 @@ export function TaskDetailModal({
                   <TaskActivityHistorySection
                     taskId={task.id}
                     membersById={membersById}
-                    refreshKey={`${task.version}:${comments.length}:${gitActivityRefreshVersion}`}
+                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}`}
                   />
 
                   {isArchived && (
@@ -1206,12 +1441,20 @@ export function TaskDetailModal({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!isArchived && onArchiveChanged && (
+                  <button type="button" onClick={() => void archiveTask()}
+                    disabled={hasUnsaved || !!remoteTask || saving || deleting || archiving || archiveWait.active}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
+                    <ArchiveIcon className="size-4" />
+                    {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
+                  </button>
+                )}
                 {!isArchived && (
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    disabled={saving || deleting || deleteWait.active}
+                    disabled={saving || deleting || archiving || commentActionBusy || deleteWait.active}
                     aria-label="Xóa công việc"
                     className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -1229,7 +1472,7 @@ export function TaskDetailModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={isArchived || !dirty || saving || deleting}
+                  disabled={isArchived || !dirty || saving || deleting || archiving}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving && <LoadingSpinner className="size-4 text-white" />}

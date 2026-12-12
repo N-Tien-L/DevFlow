@@ -9,6 +9,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +32,27 @@ public class CommentEntity extends BaseEntity {
 
     @OneToMany(mappedBy = "comment", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CommentMentionEntity> mentions = new ArrayList<>();
+
+    @Column(name = "edited_at")
+    private Instant editedAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("0")
+    private long version;
+
+    public Instant getEditedAt() {
+        return editedAt;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void edit(String content, Instant timestamp) {
+        this.content = content;
+        this.editedAt = timestamp;
+    }
 
     protected CommentEntity() {
         // Required by JPA.

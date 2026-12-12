@@ -16,6 +16,10 @@ public interface CommentMentionRepository extends JpaRepository<CommentMentionEn
 
     List<CommentMentionEntity> findAllByComment_IdIn(Collection<UUID> commentIds);
 
+    @Modifying(flushAutomatically = true)
+    @Query("delete from CommentMentionEntity mention where mention.comment.id = :commentId")
+    int deleteByCommentId(@Param("commentId") UUID commentId);
+
     /** Removes a deleted user's mention references (T-009/T-056); comments and their text stay with the workspace. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from CommentMentionEntity mention where mention.userId = :userId")
