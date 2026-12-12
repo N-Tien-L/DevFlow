@@ -6,6 +6,7 @@ import type { BoardSummary, UserSummary, WorkspaceSummary } from '../../types/bo
 import {
   ArchiveIcon,
   BrandMark,
+  CalendarIcon,
   ChevronDownIcon,
   LayoutGridIcon,
   LogOutIcon,
@@ -325,6 +326,15 @@ export function BoardTopBar({
                     >
                       <LayoutGridIcon className="size-4 text-slate-500" />
                       <span>Tất cả workspace</span>
+                    </Link>
+                    <Link
+                      to="/my-tasks"
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                    >
+                      <CalendarIcon className="size-4 text-indigo-600" />
+                      <span>Công việc của tôi</span>
                     </Link>
                     {workspaceId && onCreateBoard && (
                       <button

@@ -6,6 +6,8 @@ import type {
   BoardResponse,
   ColumnResponse,
   ColumnStatusCategory,
+  MyTaskPageResponse,
+  MyTasksQuery,
   TaskPageResponse,
   TaskDetail,
   TaskListItem,
@@ -14,6 +16,7 @@ import type {
   TaskComment,
   WorkspaceMemberPage,
   WorkspaceSummary,
+  WorkspaceTaskSearchPageResponse,
 } from '../types/board';
 
 export type ApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -276,4 +279,37 @@ export function listTaskActivity(
     `/api/v1/tasks/${taskId}/activity?page=${page}&size=${size}`,
     { signal },
   );
+}
+
+export function searchWorkspaceTasks(
+  request: ApiRequest,
+  workspaceId: string,
+  query: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    q: query.trim(),
+    page: String(page),
+    size: String(size),
+  });
+  return request<WorkspaceTaskSearchPageResponse>(
+    `/api/v1/workspaces/${workspaceId}/tasks/search?${params.toString()}`,
+    { signal },
+  );
+}
+
+export function listMyTasks(request: ApiRequest, query: MyTasksQuery = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (query.workspaceId) params.set('workspaceId', query.workspaceId);
+  if (query.priority) params.set('priority', query.priority);
+  if (query.status) params.set('status', query.status);
+  if (query.dueFrom) params.set('dueFrom', query.dueFrom);
+  if (query.dueTo) params.set('dueTo', query.dueTo);
+  params.set('sort', query.sort ?? 'dueDate');
+  params.set('direction', query.direction ?? 'asc');
+  params.set('page', String(query.page ?? 0));
+  params.set('size', String(query.size ?? 20));
+  return request<MyTaskPageResponse>(`/api/v1/tasks/me?${params.toString()}`, { signal });
 }

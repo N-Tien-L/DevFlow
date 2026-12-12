@@ -72,9 +72,19 @@ public final class BoardApiException extends RuntimeException {
                 "Workspace access could not be verified. Please try again.", null);
     }
 
+    public static BoardApiException discoveryUnavailable() {
+        return new BoardApiException(HttpStatus.SERVICE_UNAVAILABLE, "DISCOVERY_UNAVAILABLE",
+                "Task discovery is temporarily unavailable. Please try again.", null);
+    }
+
     public static BoardApiException rateLimited(long retryAfterSeconds) {
         return new BoardApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED",
                 "Too many board changes. Please try again later.", retryAfterSeconds);
+    }
+
+    public static BoardApiException discoveryRateLimited(long retryAfterSeconds) {
+        return new BoardApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED",
+                "Too many search requests. Please try again later.", retryAfterSeconds);
     }
 
     public HttpStatus status() {

@@ -118,6 +118,60 @@ export interface TaskPageResponse {
   totalPages: number;
 }
 
+export interface WorkspaceTaskSearchItem {
+  taskId: string;
+  workspaceId: string;
+  boardId: string;
+  boardName: string;
+  taskKey: string;
+  title: string;
+  status: ColumnStatusCategory;
+  priority: TaskPriority;
+  dueDate: string | null;
+}
+
+export interface WorkspaceTaskSearchPageResponse {
+  items: WorkspaceTaskSearchItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface MyTaskItem {
+  taskId: string;
+  taskKey: string;
+  title: string;
+  columnId: string;
+  boardId: string;
+  boardName: string;
+  workspaceId: string;
+  workspaceName: string | null;
+  status: ColumnStatusCategory;
+  priority: TaskPriority;
+  dueDate: string | null;
+}
+
+export interface MyTaskPageResponse {
+  items: MyTaskItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface MyTasksQuery {
+  workspaceId?: string;
+  priority?: TaskPriority;
+  status?: ColumnStatusCategory;
+  dueFrom?: string;
+  dueTo?: string;
+  sort?: 'dueDate' | 'priority' | 'status';
+  direction?: 'asc' | 'desc';
+  page?: number;
+  size?: number;
+}
+
 export interface BoardResponse {
   id: string;
   workspaceId: string;

@@ -12,6 +12,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.transaction.TransactionTimedOutException;
 
 /** RFC 7807 errors scoped to Board controllers; takes precedence over Auth's fallback advice. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -38,7 +41,8 @@ public class BoardApiControllerAdvice {
     @ExceptionHandler(BoardApiException.class)
     public ResponseEntity<ProblemDetail> handleBoardException(BoardApiException exception, HttpServletRequest request) {
         ProblemDetail problem = problem(exception.status(), exception.code(), exception.getMessage(), request);
-        ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.status());
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(exception.status())
+                .cacheControl(CacheControl.noStore().cachePrivate());
         if (exception.retryAfterSeconds() != null) {
             response.header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()));
             problem.setProperty("retryAfterSeconds", exception.retryAfterSeconds());
@@ -105,6 +109,13 @@ public class BoardApiControllerAdvice {
                 "The board is being updated. Refresh the board and try again.", request);
     }
 
+    @ExceptionHandler({QueryTimeoutException.class, TransactionTimedOutException.class})
+    public ResponseEntity<ProblemDetail> handleDiscoveryTimeout(Exception exception, HttpServletRequest request) {
+        log.warn("Board read timed out; correlationId={}", BoardRequestContext.correlationId());
+        return response(HttpStatus.SERVICE_UNAVAILABLE, "DISCOVERY_UNAVAILABLE",
+                "Task discovery is temporarily unavailable. Please try again.", request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception exception, HttpServletRequest request) {
         if (exception instanceof ErrorResponse error) {
@@ -118,7 +129,8 @@ public class BoardApiControllerAdvice {
 
     private static ResponseEntity<ProblemDetail> response(
             HttpStatus status, String code, String detail, HttpServletRequest request) {
-        return ResponseEntity.status(status).body(problem(status, code, detail, request));
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate())
+                .body(problem(status, code, detail, request));
     }
 
     private static ProblemDetail problem(
@@ -150,7 +162,8 @@ public class BoardApiControllerAdvice {
             default -> status.is4xxClientError() ? "The request is invalid."
                     : "An unexpected internal error occurred. Please try again later.";
         };
-        return ResponseEntity.status(status).headers(error.getHeaders()).body(
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore().cachePrivate())
+                .headers(error.getHeaders()).body(
                 problem(status, known == null ? "REQUEST_FAILED" : known.name(), detail, request));
     }
 }

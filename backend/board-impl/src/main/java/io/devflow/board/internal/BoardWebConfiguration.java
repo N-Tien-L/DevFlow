@@ -17,6 +17,6 @@ public class BoardWebConfiguration implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(metricsInterceptor)
                 .addPathPatterns("/api/v1/boards/**", "/api/v1/columns/**", "/api/v1/tasks/**",
-                        "/api/v1/workspaces/*/boards");
+                        "/api/v1/workspaces/*/boards", "/api/v1/workspaces/*/tasks/search");
     }
 }
