@@ -2,9 +2,9 @@
 
 > **Project:** DevFlow — Intelligent Developer Coordination Platform for Software Teams  
 > **Course:** Service-Oriented Program Design  
-> **Architecture:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
-> **Version:** 1.0.0 (Milestone M1)  
-> **Cross-Reference:** [docs/DATABASE_DESIGN_VI.md](file:///docs/DATABASE_DESIGN_VI.md) (Vietnamese version) | [docs/ARCHITECTURE.md](file:///docs/ARCHITECTURE.md)
+> **Architecture:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Schema Baseline:** Flyway `V1`–`V24` (35 tables across 5 modules)
+> **Cross-Reference:** [docs/DATABASE_DESIGN_VI.md](DATABASE_DESIGN_VI.md) (Vietnamese version) | [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
 ---
 
@@ -20,8 +20,8 @@
 
 To optimize operational overhead and maintain lean infrastructure during the MVP phase, DevFlow runs on a single shared **PostgreSQL 17** database. However, in terms of logical data modeling, DevFlow strictly enforces the **Logical Database-per-Module** pattern:
 - Every business module exclusively owns its tables.
-- Cross-module physical foreign keys (`FOREIGN KEY ... REFERENCES`) are strictly forbidden.
-- All inter-module relationships are normalized into **Soft References via UUID** coupled with **Public API Interfaces** and **Domain Event Bus** for data synchronization.
+- Cross-module physical foreign keys (`FOREIGN KEY ... REFERENCES`) are forbidden by default (with one explicit GDPR cascade exception in `V11`: `notifications.recipient_id` references `users(id) ON DELETE CASCADE`).
+- All other inter-module relationships are normalized into **Soft References via UUID** coupled with **Public API Interfaces** and **Domain Event Bus** for data synchronization.
 
 ---
 
@@ -69,76 +69,108 @@ In traditional monolith applications, engineers often rely on database-level har
 
 ## 2. System Entity-Relationship Diagram (ERD)
 
-The complete DevFlow platform comprises **16 tables** distributed across the 5 modules:
+The complete DevFlow platform comprises **35 tables** (`V1`–`V24`) distributed across the 5 modules (Auth: 10, Board: 10, Git & CI: 11, AI: 3, Notification: 1):
 
 ### 2.1. High-Level Domain Boundary Diagram
 
-The diagram below highlights module data ownership and soft UUID reference links across service boundaries:
+The diagram below highlights module data ownership, intra-module hard FKs, and cross-module soft UUID reference links:
 
 ```mermaid
 graph TD
-    subgraph AuthDomain["1. Auth Module (Identity & RBAC)"]
+    subgraph AuthDomain["1. Auth Module (10 tables)"]
         USERS["users"]
         WORKSPACES["workspaces"]
         MEMBERS["workspace_members"]
+        VTOKENS["verification_tokens"]
+        INVITES["workspace_invitations"]
+        PATS["personal_access_tokens"]
+        UIDS["user_identities"]
+        UEMAILS["user_identity_emails"]
+        OFLOWS["oauth_flows"]
+        DEL_AUDIT["account_deletion_audit"]
     end
 
-    subgraph BoardDomain["2. Board Module (Kanban Core)"]
+    subgraph BoardDomain["2. Board Module (10 tables)"]
         BOARDS["boards"]
         COLUMNS["columns"]
         TASKS["tasks"]
         COMMENTS["task_comments"]
         TAGS["task_tags"]
         TAG_MAPS["task_tag_mappings"]
+        BOARD_AUDIT["board_audit_events"]
+        CLEANUP_JOBS["board_account_cleanup_jobs"]
+        KEY_COUNTERS["board_task_key_counters"]
+        GIT_RECEIPTS["board_git_event_receipts"]
     end
 
-    subgraph GitCiDomain["3. Git & CI Module (VCS & Triage)"]
+    subgraph GitCiDomain["3. Git & CI Module (11 tables)"]
         REPOS["repositories"]
         COMMITS["git_commits"]
         PRS["pull_requests"]
         PIPELINES["ci_pipelines"]
         FAILURES["ci_failures"]
+        WH_RECEIPTS["github_webhook_receipts"]
+        COMMIT_LINKS["git_commit_task_links"]
+        PR_LINKS["git_pull_request_task_links"]
+        GIT_OUTBOX["git_domain_event_outbox"]
+        CI_LOG_JOBS["ci_log_fetch_jobs"]
+        CI_OUTBOX["ci_failure_event_outbox"]
     end
 
-    subgraph AiDomain["4. AI Engine (Context & Risk)"]
-        CONVERSATIONS["ai_conversations"]
-        MESSAGES["ai_messages"]
+    subgraph AiDomain["4. AI Engine (3 tables)"]
+        AI_CI["ai_ci_summaries"]
+        AI_COMP["ai_task_completions"]
+        AI_RISK["ai_deadline_risk_flags"]
     end
 
-    subgraph NotifDomain["5. Notification Module (In-App Alerts)"]
+    subgraph NotifDomain["5. Notification Module (1 table)"]
         NOTIFS["notifications"]
     end
 
-    %% Internal Hard FKs
+    %% Auth Internal Hard FKs
     WORKSPACES -->|"Hard FK: owner_id"| USERS
     MEMBERS -->|"Hard FK: workspace_id"| WORKSPACES
     MEMBERS -->|"Hard FK: user_id"| USERS
+    VTOKENS -->|"Hard FK: user_id"| USERS
+    INVITES -->|"Hard FK: workspace_id"| WORKSPACES
+    PATS -->|"Hard FK: user_id"| USERS
+    UIDS -->|"Hard FK: user_id"| USERS
+    UEMAILS -->|"Hard FK: identity_id"| UIDS
+    OFLOWS -->|"Hard FK: user_id"| USERS
 
+    %% Board Internal Hard FKs
     COLUMNS -->|"Hard FK: board_id"| BOARDS
     TASKS -->|"Hard FK: column_id"| COLUMNS
     COMMENTS -->|"Hard FK: task_id"| TASKS
     TAGS -->|"Hard FK: board_id"| BOARDS
     TAG_MAPS -->|"Hard FK: task_id"| TASKS
     TAG_MAPS -->|"Hard FK: tag_id"| TAGS
+    GIT_RECEIPTS -->|"Hard FK: task_id"| TASKS
 
+    %% Git & CI Internal Hard FKs
     COMMITS -->|"Hard FK: repository_id"| REPOS
     PRS -->|"Hard FK: repository_id"| REPOS
     PIPELINES -->|"Hard FK: repository_id"| REPOS
     FAILURES -->|"Hard FK: pipeline_id"| PIPELINES
+    WH_RECEIPTS -->|"Hard FK: repository_id"| REPOS
+    COMMIT_LINKS -->|"Hard FK: commit_id"| COMMITS
+    PR_LINKS -->|"Hard FK: pull_request_id"| PRS
+    GIT_OUTBOX -->|"Hard FK: repository_id"| REPOS
+    CI_LOG_JOBS -->|"Hard FK: pipeline_id, failure_id"| FAILURES
+    CI_OUTBOX -->|"Hard FK: pipeline_id, failure_id"| FAILURES
 
-    MESSAGES -->|"Hard FK: conversation_id"| CONVERSATIONS
-
-    %% Cross-module Soft References (UUID)
+    %% Cross-module References
     BOARDS -.->|"Soft Ref: workspace_id"| WORKSPACES
     TASKS -.->|"Soft Ref: assignee_id"| USERS
     COMMENTS -.->|"Soft Ref: author_id"| USERS
     REPOS -.->|"Soft Ref: workspace_id"| WORKSPACES
-    COMMITS -.->|"Soft Ref: task_id"| TASKS
-    PRS -.->|"Soft Ref: task_id"| TASKS
+    COMMIT_LINKS -.->|"Soft Ref: task_id"| TASKS
+    PR_LINKS -.->|"Soft Ref: task_id"| TASKS
     FAILURES -.->|"Soft Ref: related_task_id"| TASKS
-    CONVERSATIONS -.->|"Soft Ref: user_id"| USERS
-    CONVERSATIONS -.->|"Soft Ref: workspace_id"| WORKSPACES
-    NOTIFS -.->|"Soft Ref: recipient_id"| USERS
+    AI_CI -.->|"Soft Ref: workspace_id"| WORKSPACES
+    AI_COMP -.->|"Soft Ref: task_id"| TASKS
+    AI_RISK -.->|"Soft Ref: task_id"| TASKS
+    NOTIFS -->|"FK CASCADE (V11): recipient_id"| USERS
     NOTIFS -.->|"Soft Ref: workspace_id"| WORKSPACES
 ```
 
@@ -146,11 +178,11 @@ graph TD
 
 ### 2.2. Detailed Schema & Attributes (Mermaid Code)
 The complete Mermaid ERD source code with all attributes, data types, indexes, and constraints is maintained at:  
-👉 **[docs/diagrams/database-erd.mmd](file:///docs/diagrams/database-erd.mmd)**
+👉 **[docs/diagrams/database-erd.mmd](diagrams/database-erd.mmd)**
 
 ---
 
-## 3. Comprehensive Data Dictionary (16 Tables Across 5 Modules)
+## 3. Comprehensive Data Dictionary (Tables Across 5 Modules)
 
 ### 3.1. Module 1: Auth & Identity (`auth`)
 
@@ -161,30 +193,30 @@ Stores user accounts, credentials, and profile information.
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Unique user identifier |
 | `email` | `VARCHAR(255)` | UK, NOT NULL | Unique login email (`uq_users_email`) |
-| `password_hash`| `VARCHAR(255)` | NOT NULL | BCrypt hashed password (`$2a$10$...`) |
+| `password_hash`| `VARCHAR(255)` | NULL | BCrypt hashed password (`$2a$10$...`). NULL for accounts created through GitHub until the owner sets a password with forgot-password; password login then fails with the generic error *(V21, T-049)* |
 | `full_name` | `VARCHAR(255)` | NOT NULL | User's full display name |
 | `avatar_url` | `VARCHAR(512)` | NULL | Avatar URL hosted on CDN or Gravatar |
-| `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Account lifecycle: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Only `ACTIVE` accounts can log in. *(V3, T-004A)* |
-| `email_verified_at` | `TIMESTAMPTZ` | NULL | When the email address was confirmed *(V3, T-004A)* |
-| `password_changed_at` | `TIMESTAMPTZ` | NULL | Last password change (reset), informational *(V10 tentative, T-008)* |
-| `token_version` | `INTEGER` | NOT NULL, DEFAULT `0`, CHECK `>= 0` | Embedded in every access and refresh JWT (claim `tv`); a password reset increments it, so every earlier token is rejected regardless of issue time (`ck_users_token_version`, *V10 tentative, T-008*) |
+| `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Account lifecycle: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Only `ACTIVE` accounts can log in. *(V7, T-004A)* |
+| `email_verified_at` | `TIMESTAMPTZ` | NULL | When the email address was confirmed *(V7, T-004A)* |
+| `password_changed_at` | `TIMESTAMPTZ` | NULL | Last password change (reset), informational *(V10, T-008)* |
+| `token_version` | `INTEGER` | NOT NULL, DEFAULT `0`, CHECK `>= 0` | Embedded in every access and refresh JWT (claim `tv`); a password reset increments it, so every earlier token is rejected regardless of issue time (`ck_users_token_version`, *V10, T-008*) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Account creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last profile update timestamp |
 
 - **Indexes:** `idx_users_email` on `(email)` (B-Tree, fast login lookup); `idx_users_status_created_at` on `(status, created_at)` (purge of abandoned sign-ups).
-- **Migration note:** accounts that existed before V3 were backfilled as `ACTIVE`.
+- **Migration note:** accounts that existed before V7 were backfilled as `ACTIVE`.
 
 ---
 
-#### Table `verification_tokens` *(V3, T-004A)*
+#### Table `verification_tokens` *(V7, V10, V21)*
 Single-use, expiring tokens delivered by email. Only the SHA-256 digest is stored; the raw token exists solely in the emailed link.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Token record ID |
 | `user_id` | `UUID` | FK, NOT NULL | Internal FK referencing `users(id)` ON DELETE CASCADE |
-| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token (`uq_verification_tokens_hash`) |
-| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h) or `PASSWORD_RESET` (TTL 30 min, *T-008*) (`ck_verification_tokens_type`). Issuing a token invalidates the user's unused tokens of the same type |
+| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | Hex SHA-256 of the 256-bit raw token; for `OAUTH_HANDOFF`, SHA-256 of `code + "." + binding`, so the code only works with the browser's handoff cookie (`uq_verification_tokens_hash`) |
+| `type` | `VARCHAR(32)` | NOT NULL | Purpose: `EMAIL_VERIFICATION` (TTL 24h), `PASSWORD_RESET` (TTL 30 min, *T-008*), `OAUTH_HANDOFF` (TTL 60 s, the single-use code the SPA trades for JWTs after GitHub sign-in) or `OAUTH_REAUTH` (TTL 5 min, the GitHub re-authentication grant for account deletion) (*T-049*) (`ck_verification_tokens_type`). Issuing an email token invalidates the user's unused tokens of the same type |
 | `expires_at` | `TIMESTAMPTZ` | NOT NULL | Expiry (default TTL 24h) |
 | `used_at` | `TIMESTAMPTZ` | NULL | Set when consumed or superseded by a resend; non-null tokens are rejected |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Issue timestamp |
@@ -232,7 +264,7 @@ Association table managing workspace memberships and assigned roles.
 
 ---
 
-#### Table `workspace_invitations` *(V8 tentative, T-007)*
+#### Table `workspace_invitations` *(V8, T-007)*
 Single-use, expiring invitations to join a workspace. Only the SHA-256 digest of the token is stored; the raw token exists solely in the emailed link.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
@@ -254,7 +286,7 @@ Single-use, expiring invitations to join a workspace. Only the SHA-256 digest of
 
 ---
 
-#### Table `personal_access_tokens` *(V9 tentative, T-038)*
+#### Table `personal_access_tokens` *(V9, T-038)*
 Long-lived, revocable tokens used by AI coding agents (Cursor, Claude Code) on the MCP endpoints (`/sse`, `/mcp/**`) only. The raw token (`dfp_` + 12 hex lookup key + 43-char secret) is shown once at creation; only its SHA-256 digest is stored.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
@@ -274,7 +306,58 @@ Long-lived, revocable tokens used by AI coding agents (Cursor, Claude Code) on t
 
 ---
 
-#### Table `account_deletion_audit` *(V12 tentative, T-009)*
+#### Table `user_identities` *(V21, T-049)*
+Verified external sign-in identities. Provider-generic; only GitHub is accepted today. A user has at most one identity per provider and a provider account belongs to at most one user. GitHub access tokens are never stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Identity ID |
+| `user_id` | `UUID` | FK, NOT NULL | References `users(id)` ON DELETE CASCADE |
+| `provider` | `VARCHAR(16)` | NOT NULL | `GITHUB` (`ck_user_identities_provider`) |
+| `provider_user_id` | `VARCHAR(64)` | NOT NULL | GitHub's numeric account id, as text; never the login, which can change |
+| `provider_login` | `VARCHAR(64)` | NULL | Last GitHub login seen, shown in account settings |
+| `linked_at` | `TIMESTAMPTZ` | NOT NULL | When the identity was linked or created |
+| `last_sign_in_at` | `TIMESTAMPTZ` | NULL | Last GitHub round trip (sign-in, link or re-auth) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Constraints:** `uq_user_identities_provider_user UNIQUE (provider, provider_user_id)`; `uq_user_identities_user_provider UNIQUE (user_id, provider)`.
+- Read by Git & CI only through `AuthApi.findUserIdByGitHubId` (PR actor attribution).
+
+---
+
+#### Table `user_identity_emails` *(V21, T-049)*
+The verified emails GitHub reported at the identity's last round trip (normalised lower case), replaced as a whole each time. Used only to accept workspace invitations sent to any of them.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `identity_id` | `UUID` | PK, FK, NOT NULL | References `user_identities(id)` ON DELETE CASCADE |
+| `email` | `VARCHAR(255)` | PK, NOT NULL | Verified email |
+
+- **Constraints / indexes:** `pk_user_identity_emails PRIMARY KEY (identity_id, email)`. Lookups always start from the user's identity, so there is no index on `email` alone.
+
+---
+
+#### Table `oauth_flows` *(V21, T-049)*
+In-flight GitHub authorization requests. Single use and live for 10 minutes. Only SHA-256 digests of `state` and of the browser-binding cookie nonce are stored.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Flow ID |
+| `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 of the random `state` (`uq_oauth_flows_state_hash`) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 of the HttpOnly cookie nonce; the callback must present the same cookie (login CSRF protection) |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
+| `user_id` | `UUID` | FK, NULL | NULL exactly for `LOGIN` (`ck_oauth_flows_user`); references `users(id)` ON DELETE CASCADE |
+| `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub needs at code exchange; overwritten when the flow is consumed |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Creation + 10 minutes |
+| `consumed_at` | `TIMESTAMPTZ` | NULL | Set atomically by the callback; a consumed flow is never honoured again |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Indexes:** `idx_oauth_flows_expires_at` on `(expires_at)`; partial `idx_oauth_flows_user_id` on `(user_id) WHERE user_id IS NOT NULL` for the cascade from `users`.
+- **Retention:** the nightly auth cleanup job deletes flows that have expired or been consumed.
+
+---
+
+#### Table `account_deletion_audit` *(V12, T-009)*
 Records that an account was erased (GDPR right to erasure) without keeping who it was: no email, no name, no full IP.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
@@ -286,7 +369,7 @@ Records that an account was erased (GDPR right to erasure) without keeping who i
 | `workspaces_deleted` | `INT` | NOT NULL, DEFAULT `0` | Sole-owned workspaces deleted with the account (`ck_account_deletion_audit_workspaces` >= 0) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
 
-- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password, refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens and personal access tokens cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
+- **Erasure flow:** `DELETE /api/v1/auth/me` re-checks the password (or consumes a GitHub re-authentication grant for a password-less account, *T-049*), refuses (409) while the user owns a workspace with other members, deletes sole-owned workspaces, invitations addressed to the user's email and the `users` row (memberships, verification tokens, personal access tokens, GitHub identities and OAuth flows cascade; invitation `invited_by` / `accepted_by` become NULL), then publishes `workspace.deleted` / `user.account_deleted` inside the transaction; Board records durable cleanup jobs from them (`board_account_cleanup_jobs`, ARCHITECTURE.md Section 4).
 
 ---
 
@@ -339,9 +422,14 @@ Work items / tickets managed within Kanban columns.
 | `priority` | `VARCHAR(50)` | NOT NULL, DEFAULT `'MEDIUM'` | Priority level: `LOW`, `MEDIUM`, `HIGH`, `URGENT` |
 | `assignee_id` | `UUID` | NULL | **Soft Reference** pointing to `users.id` (Auth) |
 | `due_date` | `TIMESTAMPTZ` | NULL | Target deadline timestamp |
+| `version` | `BIGINT` | NOT NULL, DEFAULT `0` | Optimistic lock counter for `PUT /api/v1/tasks/{taskId}` ETag (`If-Match`) *(V5, T-017)* |
+| `key_workspace_id` | `UUID` | NOT NULL | Immutable workspace namespace for human-readable task keys; assigned/guarded by `board_task_key` trigger *(V15, T-022)* |
+| `task_number` | `INT` | NOT NULL, CHECK `1..9999` | Monotonic per-workspace task number rendered as `T-001`..`T-9999` (`ck_tasks_number`, `uq_tasks_workspace_number`, *V15*) |
+| `last_manual_status_changed_at` | `TIMESTAMPTZ` | NULL | Watermark for manual column changes; prevents stale Git events from overriding newer manual transitions *(V18, T-024)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last modification timestamp |
 
+- **Constraints & Triggers:** `uq_tasks_workspace_number UNIQUE (key_workspace_id, task_number)`, `ck_tasks_number CHECK (task_number BETWEEN 1 AND 9999)`, `board_task_key` trigger (allocates immutable `(key_workspace_id, task_number)` atomically on insert; `boards` and `columns` carry `board_key_parent` / `column_key_parent` triggers preventing cross-workspace moves).
 - **Indexes:**
   - `idx_tasks_column_position` on `(column_id, position)`.
   - `idx_tasks_assignee` on `(assignee_id)`.
@@ -392,7 +480,61 @@ Many-to-many link between tasks and tags.
 
 ---
 
-#### Table `board_account_cleanup_jobs` *(V12 tentative, T-009)*
+#### Table `board_audit_events` *(V3, V4, V18)*
+Durable, privacy-conscious audit trail written by `BoardAuditService` for Board, Column, and Task mutations (including manual moves and Git-triggered automated moves). Also powers paginated activity history endpoints (`T-052`).
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Audit record ID |
+| `actor_id` | `UUID` | NULL | **Soft Reference** to `users.id` (Auth); required when `cause = 'MANUAL'`, NULL when `cause = 'GIT'`; replaced by `DeletedUser.ID` on GDPR erasure |
+| `action` | `VARCHAR(32)` | NOT NULL | `CREATE`, `UPDATE`, `ARCHIVE`, `RESTORE`, `DELETE`, `REORDER`, `MOVE` (`ck_board_audit_action`) |
+| `resource_type` | `VARCHAR(16)` | NOT NULL | `BOARD`, `COLUMN`, `TASK` (`ck_board_audit_resource_type`) |
+| `resource_id` | `UUID` | NOT NULL | Target board, column, or task UUID |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
+| `correlation_id` | `UUID` | NOT NULL | Request or event correlation ID (omitted from public activity API responses) |
+| `client_ip` | `VARCHAR(45)` | NULL | Client IP address for security audit (omitted from public activity API responses) |
+| `changed_fields` | `TEXT` | NOT NULL | JSON summary of mutated field names / metadata |
+| `source_column_id` | `UUID` | NULL | Soft UUID of source column; non-null iff `action = 'MOVE' AND resource_type = 'TASK'` (`ck_board_audit_task_move_columns`) *(V4)* |
+| `destination_column_id` | `UUID` | NULL | Soft UUID of destination column; non-null iff `action = 'MOVE' AND resource_type = 'TASK'` (`ck_board_audit_task_move_columns`) *(V4)* |
+| `cause` | `VARCHAR(16)` | NOT NULL, DEFAULT `'MANUAL'` | `MANUAL` or `GIT` (`ck_board_audit_cause_actor`) *(V18)* |
+| `source_event_id` | `UUID` | NULL | Git domain event UUID; required when `cause = 'GIT'`, NULL when `cause = 'MANUAL'` *(V18)* |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Audit timestamps |
+
+- **Constraints:** `ck_board_audit_cause_actor` enforces `(cause = 'MANUAL' AND actor_id IS NOT NULL AND source_event_id IS NULL) OR (cause = 'GIT' AND action = 'MOVE' AND resource_type = 'TASK' AND actor_id IS NULL AND source_event_id IS NOT NULL)`.
+- **Indexes:** `idx_board_audit_workspace_created` on `(workspace_id, created_at DESC)`; `idx_board_audit_resource_created` on `(resource_type, resource_id, created_at DESC)`.
+
+---
+
+#### Table `board_task_key_counters` *(V15, T-022)*
+Per-workspace monotonic counter backing human-readable task keys (`T-001`..`T-9999`). Retains namespace tombstones so deleted task numbers are never recycled.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `workspace_id` | `UUID` | PK, NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
+| `last_number` | `INT` | NOT NULL, CHECK `1..9999` | Highest allocated task number for the workspace |
+
+---
+
+#### Table `board_git_event_receipts` *(V18, T-024)*
+Idempotency receipt ledger for Git-driven automatic task transitions. Prevents replay even after manual task reopen and detects conflicting payloads for the same `event_id`.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `event_id` | `UUID` | PK, NOT NULL | Stable event UUID from `git_domain_event_outbox.id` |
+| `task_id` | `UUID` | FK, NOT NULL | Internal FK referencing `tasks(id)` ON DELETE CASCADE |
+| `repository_id` | `UUID` | NOT NULL | **Soft Reference** to `repositories.id` (GitCI) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
+| `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
+| `fingerprint` | `VARCHAR(64)` | NOT NULL | Canonical payload digest for conflict detection |
+| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS` |
+| `received_at` | `TIMESTAMPTZ` | NOT NULL | Event occurrence/receipt timestamp |
+| `processed_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Processing commit timestamp |
+
+- **Indexes:** `idx_board_git_receipt_task` on `(task_id)`.
+
+---
+
+#### Table `board_account_cleanup_jobs` *(V12, T-009)*
 Durable Board cleanup still to do after an account or workspace deletion. Board writes the row from its `user.account_deleted` / `workspace.deleted` listener inside Auth's deletion transaction, so the work commits or rolls back with the deletion; it deletes the row in the transaction that performs the cleanup.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
@@ -413,7 +555,7 @@ Durable Board cleanup still to do after an account or workspace deletion. Board 
 
 ### 3.3. Module 3: Git & CI Integration (`gitci`)
 
-**Implemented schema contract (T-020):** [V6__gitci_schema.sql](../backend/app/src/main/resources/db/migration/V6__gitci_schema.sql). V3-V5 are Board migrations; the former V3 Git/CI allocation is obsolete. All five tables have UUID primary keys and `created_at`/`updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`. Writers must update `updated_at`; there is no update trigger. Required names/identifiers are nonblank. SHA values are canonical lowercase 40/64 hex characters, excluding all-zero sentinels. Workspace/task references remain soft UUIDs, not authorization checks.
+**Implemented schema contract (`V6`, `V13`, `V16`–`V19`, `V22`, `V24`):** 11 tables owned by `gitci`. Core tables have UUID primary keys and `created_at`/`updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`. Writers update `updated_at`; there is no update trigger. Required names/identifiers are nonblank. SHA values are canonical lowercase 40/64 hex characters, excluding all-zero sentinels. Workspace/task references remain soft UUIDs, not authorization checks.
 
 #### Table `repositories`
 VCS repositories linked to a workspace.
@@ -445,7 +587,7 @@ Commit records synced via webhook deliveries.
 | `message` | `TEXT` | NOT NULL | Empty allowed; at most 65,536 UTF-8 bytes |
 | `author_name` | `VARCHAR(255)` | NULL | Missing/anonymized author allowed; nonblank when supplied |
 | `author_email`| `VARCHAR(255)` | NULL | Unverified Git metadata; nonblank when supplied |
-| `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board); compatibility mirror populated only when there is exactly one association (`git_commit_task_links` is authoritative, *V16*) |
 | `committed_at`| `TIMESTAMPTZ` | NOT NULL | Timestamp recorded on developer machine |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Ingestion timestamp |
 
@@ -468,17 +610,21 @@ Pull request status and review tracking.
 | `title` | `VARCHAR(255)` | NOT NULL | PR title |
 | `source_branch`| `VARCHAR(255)` | NOT NULL | Head branch name (e.g. `feature/T-002`) |
 | `target_branch`| `VARCHAR(255)` | NOT NULL | Base branch name (e.g. `main`) |
+| `head_sha` | `VARCHAR(64)` | NULL | Validated lowercase 40-char SHA-1 or 64-char SHA-256 of the PR head commit (V24, T-026); non-zero check constraint `ck_pull_requests_head_sha` |
+| `head_sha_updated_at` | `TIMESTAMPTZ` | NULL | Provider timestamp when `head_sha` was first stored or advanced (V24, T-026); unchanged by metadata-only edits |
 | `status` | `VARCHAR(50)` | NOT NULL | Status: `OPEN`, `MERGED`, `CLOSED` |
-| `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `task_id` | `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board); compatibility mirror populated only when there is exactly one association (`git_pull_request_task_links` is authoritative, *V16*) |
+| `source_fingerprint` | `VARCHAR(64)` | NULL | Digest of PR title/branch inputs for idempotent task-link resolution *(V16)* |
 | `pr_url` | `VARCHAR(512)` | NOT NULL | Direct web link to PR |
 | `provider_updated_at` | `TIMESTAMPTZ` | NULL | Source version time for future stale-event handling |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last status update timestamp |
 
-- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`.
+- **Constraints:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`, `ck_pull_requests_head_sha`.
 - **Indexes:**
   - `idx_pull_requests_task_id` on `(task_id)`.
   - `idx_pull_requests_repo_status` on `(repository_id, status)`.
+  - `idx_pull_requests_repo_head_sha` partial index on `(repository_id, head_sha) WHERE head_sha IS NOT NULL` (V24).
 
 ---
 
@@ -492,9 +638,10 @@ Continuous integration test suite executions.
 | `pipeline_id` | `VARCHAR(100)` | NOT NULL | External CI runner ID (GitHub Actions Run ID) |
 | `run_attempt` | `INT` | NOT NULL, DEFAULT 1, CHECK > 0 | One row per run attempt; unique with repository and external run ID |
 | `commit_sha` | `VARCHAR(64)` | NOT NULL | Target commit hash |
-| `branch` | `VARCHAR(255)` | NOT NULL | Git branch trigger |
+| `branch` | `VARCHAR(255)` | NULL | Git branch trigger; nullable from V19 (`ck_ci_pipelines_branch` rejects blank strings) |
 | `status` | `VARCHAR(50)` | NOT NULL | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`, `SKIPPED`, `TIMED_OUT`, `ACTION_REQUIRED`, `NEUTRAL`, `STALE`, `UNKNOWN` |
 | `provider_status`, `provider_conclusion` | `VARCHAR(50)` each | NULL | Preserve original provider state independently of normalized status |
+| `failure_event_enqueued` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Guard flag ensuring at most one CI failure outbox entry per attempt *(V19, T-025)* |
 | `started_at` | `TIMESTAMPTZ` | NULL | Execution start timestamp |
 | `finished_at` | `TIMESTAMPTZ` | NULL | Execution completion timestamp |
 | `provider_updated_at` | `TIMESTAMPTZ` | NULL | Source version time |
@@ -523,71 +670,219 @@ Detailed breakdown of failed test stages and jobs for AI root-cause analysis.
 | `raw_log_reference` | `VARCHAR(2048)` | NULL | Opaque log storage reference, not a persisted expiring signed URL |
 | `ai_summary` | `TEXT` | NULL | At most 16,384 bytes; GitCI-owned projection populated through domain events, not cross-module SQL |
 | `related_task_id`| `UUID` | NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `log_status` | `VARCHAR(24)` | NOT NULL, DEFAULT `'LEGACY'` | Log ingestion lifecycle: `LEGACY`, `PENDING`, `FETCHING`, `READY`, `RETRY_WAIT`, `FAILED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `EXPIRED` (`ck_ci_log_status`, *V19*) |
+| `log_error_code` | `VARCHAR(48)` | NULL | Uppercase machine error code when log fetch fails (`ck_ci_log_error_code`, *V19*) |
+| `log_ready_at` / `log_expires_at` | `TIMESTAMPTZ` | NULL | When the redacted log excerpt became ready and when it expires (`log_expires_at > log_ready_at` when `READY`, *V19*) |
+| `log_truncated` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | True when raw provider log exceeded the bounded excerpt cap *(V19)* |
+| `log_bytes` | `INTEGER` | NULL | Exact UTF-8 byte length of `raw_log_snippet` when `READY` *(V19)* |
+| `log_digest` | `VARCHAR(64)` | NULL | SHA-256 hex digest of the redacted snippet when `READY` *(V19)* |
+| `log_event_id` | `UUID` | UK, NULL | Stable event UUID tying the `READY` log excerpt to `ci.failure_detected` provenance *(V19)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Ingestion timestamp |
 
-- **Indexes:**
-  - `uq_ci_failures_pipeline_key UNIQUE(pipeline_id, failure_key)` also supports pipeline lookup.
+- **Constraints & Indexes:**
+  - `uq_ci_failures_pipeline_key UNIQUE(pipeline_id, failure_key)` and `uq_ci_failure_attempt_id UNIQUE(pipeline_id, id)` *(V19)*.
+  - `ck_ci_log_ready` enforces full snippet/reference/digest/expiry invariants whenever `log_status = 'READY'`.
   - `idx_ci_failures_related_task` on `(related_task_id)`.
+  - `idx_ci_log_expiry` partial index on `(log_expires_at, id) WHERE log_status = 'READY'` *(V19)*.
 
-`updated_at` uses the common audit definition. Unique keys prevent duplicate rows, not duplicate business events. API permissions, webhook authentication/routing, stale updates, idempotent side effects, redaction, object-log retention and cross-module cleanup belong to later integration tickets. No FK cascades from Auth/Board; consumers must validate workspace scope before using soft references.
+---
+
+#### Table `github_webhook_receipts` *(V13, T-021)*
+Metadata-only idempotency ledger for authenticated GitHub webhook deliveries. Payloads, signatures, and secrets are never persisted.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Receipt ID |
+| `repository_id` | `UUID` | FK, NOT NULL | Internal FK referencing `repositories(id)` ON DELETE CASCADE |
+| `delivery_id` | `VARCHAR(128)` | NOT NULL | GitHub `X-GitHub-Delivery` header (`uq_github_receipt_delivery` with `repository_id`) |
+| `payload_sha256` | `VARCHAR(64)` | NOT NULL | SHA-256 hex digest of raw body (`uq_github_receipt_payload` with `repository_id`) |
+| `event_name` | `VARCHAR(64)` | NOT NULL | Normalized GitHub event name (e.g. `push`, `pull_request`, `workflow_run`) |
+| `status` | `VARCHAR(16)` | NOT NULL | `PROCESSING` (`completed_at IS NULL`) or `COMPLETED` (`completed_at IS NOT NULL`) (`ck_github_receipt_status`) |
+| `completed_at` | `TIMESTAMPTZ` | NULL | Set when processing finishes |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Audit timestamps |
+
+- **Indexes:** `idx_github_receipt_created_at` on `(created_at)`.
+
+---
+
+#### Table `git_commit_task_links` *(V16, T-022)*
+Authoritative many-to-many association between Git commits and Board tasks.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `commit_id` | `UUID` | PK (1/2), FK, NOT NULL | Internal FK referencing `git_commits(id)` ON DELETE CASCADE |
+| `task_id` | `UUID` | PK (2/2), NOT NULL | **Soft Reference** to `tasks.id` (Board) |
+| `source_kind` | `VARCHAR(16)` | NOT NULL | Provenance: `MESSAGE`, `BRANCH`, `LEGACY` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Link creation timestamp |
+
+- **Indexes:** `idx_git_commit_links_task` on `(task_id)`.
+
+---
+
+#### Table `git_pull_request_task_links` *(V16, T-022)*
+Authoritative many-to-many association between pull requests and Board tasks.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `pull_request_id` | `UUID` | PK (1/2), FK, NOT NULL | Internal FK referencing `pull_requests(id)` ON DELETE CASCADE |
+| `task_id` | `UUID` | PK (2/2), NOT NULL | **Soft Reference** to `tasks.id` (Board) |
+| `source_kind` | `VARCHAR(16)` | NOT NULL | Provenance: `TITLE`, `BRANCH`, `LEGACY` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Link creation timestamp |
+
+- **Indexes:** `idx_git_pr_links_task` on `(task_id)`.
+
+---
+
+#### Table `git_domain_event_outbox` *(V17, V18, V22)*
+Transactional outbox for durable at-least-once publishing of `git.commit_linked`, `git.pr_opened`, and `git.pr_merged` events.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL | Stable `eventId` published on the event bus |
+| `repository_id` | `UUID` | FK, NOT NULL | Internal FK referencing `repositories(id)` ON DELETE CASCADE |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** snapshot of tenant workspace *(V18)* |
+| `task_id` | `UUID` | NOT NULL | **Soft Reference** to `tasks.id` (Board) |
+| `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
+| `git_object_key` | `VARCHAR(64)` | NOT NULL | Commit SHA or PR key (`uq_git_domain_event UNIQUE (repository_id, event_type, git_object_key, task_id)`) |
+| `repo` | `VARCHAR(512)` | NOT NULL | Canonical `owner/name` repository identifier |
+| `pr_url` | `VARCHAR(1024)` | NULL | Required for PR events; NULL for `git.commit_linked` |
+| `author` | `VARCHAR(39)` | NULL | Validated GitHub username for commit events; NULL for PR events |
+| `actor_github_id` | `BIGINT` | NULL | Webhook `sender.id` (human `User` only) for PR events; resolved via `AuthApi` at publish time, never exposed externally *(V22, T-049)* |
+| `occurred_at` | `TIMESTAMPTZ` | NOT NULL | Provider event timestamp |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `PUBLISHED`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Delivery attempt counter (`>= 0`) |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Next eligible poll time |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Worker lease fencing; both non-null iff `status = 'PROCESSING'` |
+| `created_at` / `published_at` | `TIMESTAMPTZ` | `created_at` NOT NULL | `published_at` non-null iff `status = 'PUBLISHED'` |
+
+- **Indexes:** partial indexes `ix_git_outbox_pending`, `ix_git_outbox_lease`, `ix_git_outbox_published`, `ix_git_outbox_claim_token` *(V18)*, and `ix_git_outbox_task` on `(task_id)`.
+
+---
+
+#### Table `ci_log_fetch_jobs` *(V19, T-025)*
+Background job queue for downloading and redacting GitHub Actions failure logs outside the webhook database transaction.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `pipeline_id` | `UUID` | PK, FK, NOT NULL | Internal FK `(pipeline_id, failure_id)` referencing `ci_failures(pipeline_id, id)` ON DELETE CASCADE |
+| `failure_id` | `UUID` | FK, NOT NULL | Paired with `pipeline_id` in composite FK to `ci_failures` |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `DONE`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Retry count (`0..8`) |
+| `not_found_attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Bounded 404 retry count (`0..3`) for eventual log availability |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Next eligible poll time |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Worker lease fencing; both non-null iff `status = 'PROCESSING'` |
+| `error_code` | `VARCHAR(48)` | NULL | Last machine error code (`^[A-Z0-9_]+$`) |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Enqueue timestamp |
+
+- **Indexes:** partial indexes `idx_ci_log_fetch_pending`, `idx_ci_log_fetch_leases`, `idx_ci_log_fetch_active`.
+
+---
+
+#### Table `ci_failure_event_outbox` *(V19, T-025)*
+Transactional outbox committed atomically with a `READY` redacted CI log excerpt to deliver `ci.failure_detected` at least once to the AI module.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Stable `eventId` for `ci.failure_detected` |
+| `pipeline_id` | `UUID` | UK, FK, NOT NULL | Composite FK `(pipeline_id, failure_id)` referencing `ci_failures(pipeline_id, id)` ON DELETE CASCADE |
+| `failure_id` | `UUID` | FK, NOT NULL | Target `ci_failures.id` |
+| `repository_id` | `UUID` | FK, NOT NULL | Internal FK referencing `repositories(id)` ON DELETE CASCADE |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** to `workspaces.id` (Auth) |
+| `provider_run_id` | `VARCHAR(100)` | NOT NULL | Numeric provider run ID (`^[1-9][0-9]*$`) |
+| `run_attempt` | `INTEGER` | NOT NULL, CHECK `> 0` | Provider run attempt number |
+| `repo` | `VARCHAR(255)` | NOT NULL | Repository `owner/name` |
+| `commit_sha` | `VARCHAR(64)` | NOT NULL | Validated 40/64 lowercase hex SHA |
+| `occurred_at` | `TIMESTAMPTZ` | NOT NULL | Failure occurrence timestamp |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `PUBLISHED`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Retry count (`0..8`) |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Next eligible poll time |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Worker lease fencing; both non-null iff `status = 'PROCESSING'` |
+| `published_at` / `created_at` | `TIMESTAMPTZ` | `created_at` NOT NULL | `published_at` non-null iff `status = 'PUBLISHED'` |
+
+- **Indexes:** partial indexes `idx_ci_event_pending`, `idx_ci_event_leases`, `idx_ci_event_published`, `idx_ci_event_active`.
 
 ---
 
 ### 3.4. Module 4: AI Engine (`ai`)
 
-#### Table `ai_conversations`
-Chat sessions between developers and AI context agent.
+> **Scope note:** Persistent per-user chat conversation history is deferred to **Future / Phase 2 (not yet implemented in MVP)**. Chat Q&A currently runs statelessly over STOMP `/app/chat` → `/user/queue/chat` and REST `/api/v1/ai/project-query`.
+
+#### Table `ai_ci_summaries` *(V14, V20 — T-031, T-035)*
+Stores summarized CI failure logs for idempotency and workspace-scoped MCP `lookupCiFailure` retrieval.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|
-| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Conversation session identifier |
-| `workspace_id`| `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
-| `user_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `users.id` (Auth) |
-| `title` | `VARCHAR(255)` | NOT NULL | Descriptive conversation title |
-| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Session start timestamp |
-| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last interaction timestamp |
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Summary record ID |
+| `pipeline_id` | `VARCHAR(255)` | UK, NOT NULL | Internal GitCI pipeline attempt ID (`UNIQUE`) |
+| `repo` | `VARCHAR(255)` | NULL | Repository `owner/name` |
+| `commit_sha` | `VARCHAR(64)` | NULL | Target commit SHA |
+| `summary_markdown` | `TEXT` | NOT NULL | LLM or fallback Markdown root-cause summary |
+| `source` | `VARCHAR(20)` | NOT NULL, DEFAULT `'LLM'` | Generation source: `LLM` or `FALLBACK` (`ck_ai_ci_summaries_source`) |
+| `workspace_id` | `UUID` | NULL | **Soft Reference** to `workspaces.id` (Auth); required for MCP serving *(V20)* |
+| `provider_run_id` | `VARCHAR(255)` | NULL | External CI provider run ID (e.g. GitHub Actions run ID) *(V20)* |
+| `run_attempt` | `INT` | NULL | External CI run attempt number *(V20)* |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Audit timestamps |
 
-- **Indexes:** `idx_ai_conversations_user` on `(workspace_id, user_id)`.
+- **Indexes:** `UNIQUE(pipeline_id)`; `idx_ai_ci_summaries_workspace_run` on `(workspace_id, provider_run_id, run_attempt DESC, created_at DESC)` *(V20)*.
 
 ---
 
-#### Table `ai_messages`
-Individual prompt and completion messages.
+#### Table `ai_task_completions` *(V23, T-037)*
+Completion pace per workspace: one row per task currently in a DONE column, as observed from committed `task.status_changed` events. A move into DONE inserts the row or moves `completed_at` forward (never back); a move out of DONE deletes it. Both re-check Board's current state first, so handlers finishing out of order cannot leave a wrong row.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|
-| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Message identifier |
-| `conversation_id`| `UUID` | FK, NOT NULL | Internal FK referencing `ai_conversations(id)` ON DELETE CASCADE |
-| `sender_type` | `VARCHAR(50)` | NOT NULL | Sender: `USER`, `ASSISTANT`, `SYSTEM` |
-| `content` | `TEXT` | NOT NULL | Text content / Markdown / Code block |
-| `tokens_used` | `INT` | NOT NULL, DEFAULT 0 | LLM token usage tracking |
-| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Message timestamp |
+| `task_id` | `UUID` | PK, NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | When the task entered DONE (event time) |
 
-- **Indexes:** `idx_ai_messages_conv_created` on `(conversation_id, created_at ASC)`.
+- **Indexes:** `idx_ai_task_completions_workspace_completed` on `(workspace_id, completed_at)` (pace count over the trailing 14 days).
+- **Retention:** rows older than 30 days are purged daily. Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+
+---
+
+#### Table `ai_deadline_risk_flags` *(V23, T-037)*
+De-duplication of `risk.deadline_flagged`: the highest severity already published for a task, due date and assignee. The scan runs `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` and publishes only when a row was inserted or raised, so concurrent scans publish at most once and a severity never de-escalates.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Soft Reference** pointing to `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Due date the flag was raised for; a new due date is evaluated afresh |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Soft Reference** pointing to `users.id` (Auth): the assignee the flag was raised for; a reassigned task alerts its new assignee |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` or `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 or 3; must match `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | When the current severity was published |
+
+- **Indexes:** `idx_ai_deadline_risk_flags_workspace` on `(workspace_id)` (workspace cleanup).
+- Rows are deleted with their task (`task.references_removed`) and workspace (`workspace.deleted`), both inside the deleting transaction.
+- **Retention:** the daily purge deletes flags whose `due_date` is older than the scan's overdue lookback (3 days) plus a one-day margin; the scan never reads those tasks again, and the margin keeps flags a running scan may still evaluate. This also clears rows left by due-date changes, reassignments (including ids of later-deleted accounts) or by a scan that raced a deletion.
 
 ---
 
 ### 3.5. Module 5: Notification (`notification`)
 
-#### Table `notifications`
-In-app alerts and activity notifications dispatched to developers.
+#### Table `notifications` *(V11, T-040A)*
+In-app alerts and activity notifications dispatched to developers (persisted and pushed over STOMP `/user/queue/notifications`).
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Notification identifier |
-| `recipient_id`| `UUID` | NOT NULL | **Soft Reference** pointing to `users.id` (Auth) |
-| `workspace_id`| `UUID` | NOT NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
-| `title` | `VARCHAR(255)` | NOT NULL | Short alert title |
-| `content` | `TEXT` | NOT NULL | Detailed message body |
-| `type` | `VARCHAR(50)` | NOT NULL | Alert type: `TASK_ASSIGNED`, `CI_FAILED`, `RISK_ALERT`, `SYSTEM` |
-| `reference_type`| `VARCHAR(50)`| NULL | Target domain entity type: `TASK`, `PIPELINE` |
-| `reference_id` | `UUID` | NULL | **Soft Reference** pointing to target task/pipeline |
-| `is_read` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Read / unread status flag |
+| `event_id` | `UUID` | NOT NULL | Stable domain event UUID for idempotent delivery (`uq_notifications_event_recipient` with `recipient_id`) |
+| `recipient_id` | `UUID` | FK, NOT NULL | References `users(id) ON DELETE CASCADE` (explicit GDPR erasure cascade exception in `V11`) |
+| `workspace_id` | `UUID` | NULL | **Soft Reference** pointing to `workspaces.id` (Auth) |
+| `type` | `VARCHAR(64)` | NOT NULL | Source event type (e.g. `task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`) |
+| `title` | `VARCHAR(255)` | NOT NULL | Short non-blank alert title (`CHECK (length(trim(title)) > 0)`) |
+| `content` | `VARCHAR(4000)` | NOT NULL | Detailed message body |
+| `reference_id` | `UUID` | NULL | **Soft Reference** pointing to target task or pipeline UUID |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Dispatch timestamp |
+| `read_at` | `TIMESTAMPTZ` | NULL | Read timestamp; `NULL` indicates unread |
 
+- **Constraints:** `uq_notifications_event_recipient UNIQUE (event_id, recipient_id)`.
 - **Indexes:**
-  - `idx_notifications_recipient_unread` on `(recipient_id, is_read)`.
-  - `idx_notifications_recipient_created` on `(recipient_id, created_at DESC)`.
+  - `idx_notifications_recipient_read_created` on `(recipient_id, read_at, created_at DESC, id DESC)`.
+  - `idx_notifications_recipient_created` on `(recipient_id, created_at DESC, id DESC)`.
+  - `idx_notifications_retention` on `(created_at, id)`.
 
 ---
 
@@ -595,19 +890,20 @@ In-app alerts and activity notifications dispatched to developers.
 
 Golden Rule: **Zero direct SQL JOINs across module boundaries in Spring Data repositories.** Data composition is achieved via **Public API Interfaces** or **Spring Application Events**.
 
-| Source Table | Foreign Key Field | Target Entity (Module) | Reference Type | Integrity Mechanism & Event Protocol |
+| Source Table | Reference Field | Target Entity (Module) | Reference Type | Integrity Mechanism & Event Protocol |
 |---|---|---|---|---|
-| `boards` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Board Service calls `AuthApi.isWorkspaceMember(userId, workspaceId)` before create/update operations. |
-| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | Task response assembly invokes `AuthApi.findUserSummary(assigneeId)` to enrich profile data without reading `users`. |
-| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | When a user leaves a workspace, Auth fires `user.removed_from_workspace`. Board listener clears assignment (`assignee_id = NULL`). |
-| `task_comments`| `author_id` | `users` (Auth) | **Soft UUID** | Comment author presentation resolved via `AuthApi.findUserSummary(authorId)`. |
-| `repositories`| `workspace_id` | `workspaces` (Auth) | **Soft UUID** | A typed request/decision event must validate integration administrator permissions under the active AGENTS contract; not implemented by the schema. |
-| `git_commits` | `task_id` | `tasks` (Board) | **Soft UUID** | T-022 resolves a ticket in repository/workspace scope through a typed event contract; T-023 publishes `git.commit_linked`. No direct Board table/API call under active AGENTS. |
-| `pull_requests`| `task_id` | `tasks` (Board) | **Soft UUID** | On merge, GitCI fires `git.pr_merged`. Board listens and automatically transitions task to `status_category = 'DONE'`. |
-| `ci_failures` | `related_task_id`| `tasks` (Board) | **Soft UUID** | GitCI validates and persists links/projections through typed events; AI never writes GitCI-owned tables directly. |
-| `ai_conversations`| `user_id` / `workspace_id` | `users` / `workspaces` (Auth) | **Soft UUID** | Authenticated via Bearer JWT at the HTTP security gateway layer before reaching AI controllers. |
-| `notifications`| `recipient_id`| `users` (Auth) | **Soft UUID** | Notification listener consumes domain events (`board.task_assigned`, `ci.failure_detected`) and writes alerts. |
-| `notifications`| `reference_id`| `tasks` / `ci_pipelines` | **Soft UUID** | Web client uses this UUID to deep-link directly to task modal or CI run inspection view. |
+| `boards` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Board checks membership synchronously via `workspace.membership_check_requested` event / `AuthApi.isWorkspaceMember`. |
+| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | Profile enrichment calls `AuthApi.findUser(assigneeId)`. On account deletion (`user.account_deleted`), `board_account_cleanup_jobs` sets `assignee_id = NULL`. |
+| `task_comments` | `author_id` | `users` (Auth) | **Soft UUID** | Author display resolved via `AuthApi.findUser(authorId)`; anonymized to `DeletedUser.ID` on `user.account_deleted`. |
+| `board_audit_events` | `actor_id` / `workspace_id` | `users` / `workspaces` (Auth) | **Soft UUID** | `actor_id` anonymized to `DeletedUser.ID` on `user.account_deleted`; workspace audit rows deleted on `workspace.deleted`. |
+| `board_git_event_receipts` | `repository_id` / `workspace_id` | `repositories` (GitCI) / `workspaces` (Auth) | **Soft UUID** | Written atomically when Board consumes `git.commit_linked`, `git.pr_opened`, `git.pr_merged`. |
+| `repositories` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Deleted synchronously inside `workspace.deleted` transaction (cascading Git rows, links, receipts, outbox). |
+| `git_commit_task_links` / `git_pull_request_task_links` | `task_id` | `tasks` (Board) | **Soft UUID** | Resolved synchronously via `task.references_resolve_requested`; cleaned up synchronously on `task.references_removed`. |
+| `ci_failures` | `related_task_id` | `tasks` (Board) | **Soft UUID** | GitCI updates projections via `ci.failure_summarized`; AI never writes GitCI-owned tables directly. |
+| `ai_ci_summaries` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Populated from `ci.failure_detected`; MCP `lookupCiFailure` checks workspace membership before serving. |
+| `ai_task_completions` / `ai_deadline_risk_flags` | `task_id` / `workspace_id` / `assignee_id` | `tasks` (Board) / `workspaces`, `users` (Auth) | **Soft UUID** | Cleaned synchronously on `task.references_removed` and `workspace.deleted`; daily purge removes expired rows. |
+| `notifications` | `recipient_id` | `users` (Auth) | **FK CASCADE (V11)** | Explicit GDPR cascade exception; Notification consumes `task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`. |
+| `notifications` | `workspace_id` / `reference_id` | `workspaces` (Auth) / `tasks`, `ci_pipelines` | **Soft UUID** | Used for workspace scoping and client deep-linking to task modals or CI failure details. |
 
 ---
 
@@ -615,103 +911,74 @@ Golden Rule: **Zero direct SQL JOINs across module boundaries in Spring Data rep
 
 To ensure sub-100ms response times without physical relational joins across boundaries:
 
-### 5.1. Unique Indexes
-- `users(email)`: Rapid authentication lookup.
-- `workspaces(slug)`: Clean workspace URL routing.
-- `workspace_members(workspace_id, user_id)`: Prevents duplicate membership records.
-- `repositories(workspace_id, provider, remote_repo_id)`: Workspace-scoped integration identity.
-- `git_commits(repository_id, sha)`: Repository-scoped commit identity; does not guarantee exactly-once webhook processing.
-- `pull_requests(repository_id, pr_number)`: Repository-scoped PR uniqueness.
-- `ci_pipelines(repository_id, pipeline_id, run_attempt)`: Run-attempt identity.
-- `ci_failures(pipeline_id, failure_key)`: Per-attempt failure identity and parent lookup.
+### 5.1. Unique & Partial Unique Indexes
+- `users(email)`, `workspaces(slug)`, `workspace_members(workspace_id, user_id)`: Auth identity and membership uniqueness.
+- `verification_tokens(token_hash)` and partial `uq_verification_tokens_open_password_reset`: Single-use token lookup and one open reset link per user.
+- `workspace_invitations(token_hash)` and partial `uq_workspace_invitations_open`: One pending invitation per `(workspace_id, email)`.
+- `personal_access_tokens(token_prefix)` & `(token_hash)`: Fast constant-time PAT lookup.
+- `user_identities(provider, provider_user_id)` & `(user_id, provider)`: 1:1 provider-account binding.
+- `tasks(key_workspace_id, task_number)`: Workspace-scoped human-readable task keys (`T-001`..`T-9999`).
+- `repositories(workspace_id, provider, remote_repo_id)`, `git_commits(repository_id, sha)`, `pull_requests(repository_id, pr_number)`, `ci_pipelines(repository_id, pipeline_id, run_attempt)`, `ci_failures(pipeline_id, failure_key)`: Git & CI idempotency keys.
+- `github_webhook_receipts(repository_id, delivery_id)` & `(repository_id, payload_sha256)`: Webhook deduplication.
+- `notifications(event_id, recipient_id)`: Idempotent notification delivery.
 
-### 5.2. Internal Parent-Child Hierarchy Indexes
-- `columns(board_id, position)`: Loads ordered Kanban columns in a single index scan.
-- `tasks(column_id, position)`: Optimized for drag-and-drop position reordering.
-- `task_comments(task_id, created_at ASC)`: Sequential timeline rendering of task discussions.
-- `ci_pipelines(repository_id, status)`: Fast triage of failing builds (`status = 'FAILED'`).
-- `ci_failures(pipeline_id)`: Quick retrieval of all failures under a pipeline run.
+### 5.2. Hierarchy, Activity & Outbox Polling Indexes
+- `columns(board_id, position)` & `tasks(column_id, position)`: Ordered Kanban rendering and drag-and-drop reordering.
+- `task_comments(task_id, created_at ASC)`: Sequential task discussion timeline.
+- `board_audit_events(workspace_id, created_at DESC)` & `(resource_type, resource_id, created_at DESC)`: Paginated board/task activity feeds (`T-052`).
+- `pull_requests(repository_id, head_sha) WHERE head_sha IS NOT NULL`: Accurate CI-to-PR head commit correlation (`V24`).
+- `ci_pipelines(repository_id, status)` & `(repository_id, commit_sha)`: CI status triage and commit correlation.
+- Partial outbox/job polling indexes on `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox`, and `board_account_cleanup_jobs`: Keep `FOR UPDATE SKIP LOCKED` scans small regardless of historical `PUBLISHED` volume.
 
-### 5.3. Soft Reference Foreign Key Indexes
-- `tasks(assignee_id)`: Quick lookup of all tasks assigned to a specific developer.
-- `git_commits(task_id)` & `pull_requests(task_id)`: Instant retrieval of code activities linked to a ticket.
-- `notifications(recipient_id, is_read)`: Instant computation of unread notification counter badge.
-
----
-
-## 6. Flyway Database Migration Roadmap
-
-```
-Phase 1 (M1): V1__init_schema.sql (Auth & Foundation)
-  ├── users
-  ├── workspaces
-  └── workspace_members
-        │
-        ▼
-Phase 2 (M2): V2__board_schema.sql (Kanban Core)
-  ├── boards
-  ├── columns
-  ├── tasks
-  ├── task_comments
-  ├── task_tags
-  └── task_tag_mappings
-        │
-        ▼
-V3-V5: Board audit, task audit and optimistic task version (already allocated)
-        │
-        ▼
-Phase 3 (M3): V6__gitci_schema.sql (Git & CI Integration)
-  ├── repositories
-  ├── git_commits
-  ├── pull_requests
-  ├── ci_pipelines
-  └── ci_failures
-        │
-        ▼
-V7__auth_email_verification.sql (T-004A, Auth hardening; runs after Board V3-V5 and Git/CI V6)
-  ├── users.status, users.email_verified_at
-  └── verification_tokens
-        │
-        ▼
-Phase 4 (M4): next unused version (V8+) for AI & Notification (not yet allocated)
-  ├── ai_conversations
-  ├── ai_messages
-  └── notifications
-```
-
-> **Version numbers are claimed in merge order.** `V3` was taken by the auth email-verification migration (T-004A), so the Git/CI and AI/Notification scripts shift to `V4` and `V5`. Before adding a migration, check `db/migration` on `develop` for the next free number.
-
-1. **Phase 1 (Milestone M1 — Completed):**
-   - Script: `backend/app/src/main/resources/db/migration/V1__init_schema.sql`
-   - Tables: `users`, `workspaces`, `workspace_members`.
-   - Status: **Verified and 100% compliant with this architecture specification.**
-2. **Phase 2 (Milestone M2 — Sprint 2 & 3):**
-   - Script: `V2__board_schema.sql`
-   - Tables: 6 Board module tables.
-   - Requirement: `tasks.assignee_id` MUST be declared as `UUID NULL` without `REFERENCES users(id)`.
-3. **Phase 3 (Milestone M3 — Sprint 4):**
-   - Script: `V6__gitci_schema.sql` (historical T-020 title says V3; V3-V5 must remain immutable).
-   - Tables: 5 Git/CI module tables.
-   - Requirement: `git_commits.task_id` and `pull_requests.task_id` MUST be declared as `UUID NULL`.
-   - Auth hardening (T-004A): `V7__auth_email_verification.sql` adds `users.status`, `users.email_verified_at` and `verification_tokens`.
-   - Workspace invitations (T-007): `V8__auth_workspace_invitations.sql` adds `workspace_invitations`.
-   - MCP personal access tokens (T-038): `V9__auth_personal_access_tokens.sql` adds `personal_access_tokens`.
-   - Password reset (T-008): `V10__auth_password_reset_token_type.sql` (number tentative, assigned at merge) allows `verification_tokens.type = 'PASSWORD_RESET'`, adds `uq_verification_tokens_open_password_reset`, `users.token_version` and `users.password_changed_at`.
-   - Account deletion (T-009): `V12__account_deletion.sql` (number tentative, assigned at merge) adds `account_deletion_audit` (auth) and `board_account_cleanup_jobs` (board).
-4. **Phase 4 (Milestone M4 — Sprint 5):**
-   - Script: allocate the next unused version (V8+) when implementing AI/Notification; do not reuse V4-V7.
-   - Tables: 2 AI module tables and 1 Notification module table.
+### 5.3. Soft Reference & Read-Path Indexes
+- `tasks(assignee_id)` & `tasks(due_date)`: Assignee lookup and hourly deadline-risk scanning.
+- `git_commit_task_links(task_id)`, `git_pull_request_task_links(task_id)`, `ci_failures(related_task_id)`: Batched task Git/CI summaries (`T-026`).
+- `ai_ci_summaries(workspace_id, provider_run_id, run_attempt DESC, created_at DESC)`: MCP `lookupCiFailure` lookup (`V20`).
+- `ai_task_completions(workspace_id, completed_at)` & `ai_deadline_risk_flags(workspace_id)`: Workspace pace calculation and cleanup (`V23`).
+- `notifications(recipient_id, read_at, created_at DESC, id DESC)`: Unread count and cursor/paginated notification inbox (`V11`).
 
 ---
 
-## 7. Consistency Audit Report (`V1__init_schema.sql` vs Architecture)
+## 6. Flyway Database Migration History (`V1`–`V24`)
 
-| Audit Item | Implemented in `V1__init_schema.sql` | Database Architecture Specification | Result |
+All migrations live in `backend/app/src/main/resources/db/migration/` and are immutable once merged to `develop`. Version numbers are claimed in merge order (`V<max on origin/develop + 1>__<snake_case>.sql`).
+
+| Version | Script | Module(s) | Summary of Changes |
 |---|---|---|---|
-| Extension Setup | `CREATE EXTENSION IF NOT EXISTS "pgcrypto";` | Required for `gen_random_uuid()` | **100% Match** |
-| `users` Table | 7 columns: PK `id UUID`, UK `email`, `password_hash`, `full_name`, `avatar_url`, `created_at`, `updated_at` | Identical schema | **100% Match** |
-| `workspaces` Foreign Key | `owner_id UUID REFERENCES users(id) ON DELETE RESTRICT` | Internal intra-module Hard FK | **100% Match** |
-| `workspace_members` Structure | Internal FK `workspace_id` CASCADE, `user_id` CASCADE, UK `(workspace_id, user_id)` | Identical schema | **100% Match** |
-| Auth Indexes | `idx_users_email`, `idx_workspaces_slug`, `idx_workspaces_owner_id`, `idx_workspace_members_workspace`, `idx_workspace_members_user` | All required indexes present | **100% Match** |
+| `V1` | `V1__init_schema.sql` | Auth | `pgcrypto`, `users`, `workspaces`, `workspace_members` |
+| `V2` | `V2__board_schema.sql` | Board | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings` |
+| `V3` | `V3__board_audit_events.sql` | Board | `board_audit_events` for Board & Column mutations |
+| `V4` | `V4__task_audit_events.sql` | Board | Extends `board_audit_events` for `TASK`, `MOVE`, `source_column_id`, `destination_column_id` |
+| `V5` | `V5__task_version_for_optimistic_updates.sql` | Board | Adds `tasks.version` for ETag (`If-Match`) optimistic locking |
+| `V6` | `V6__gitci_schema.sql` | GitCI | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures` |
+| `V7` | `V7__auth_email_verification.sql` | Auth | `users.status`, `users.email_verified_at`, `verification_tokens` |
+| `V8` | `V8__auth_workspace_invitations.sql` | Auth | `workspace_invitations` |
+| `V9` | `V9__auth_personal_access_tokens.sql` | Auth | `personal_access_tokens` (MCP auth) |
+| `V10` | `V10__auth_password_reset_token_type.sql` | Auth | `PASSWORD_RESET` token type, `users.token_version`, `users.password_changed_at` |
+| `V11` | `V11__notification_schema.sql` | Notification | `notifications` (with `event_id`, `read_at`, recipient FK `ON DELETE CASCADE`) |
+| `V12` | `V12__account_deletion.sql` | Auth, Board | `account_deletion_audit`, `board_account_cleanup_jobs` |
+| `V13` | `V13__github_webhook_receipts.sql` | GitCI | `github_webhook_receipts` |
+| `V14` | `V14__ai_ci_summaries.sql` | AI | `ai_ci_summaries` |
+| `V15` | `V15__board_task_keys.sql` | Board | `board_task_key_counters`, `tasks.key_workspace_id`, `tasks.task_number`, immutability triggers |
+| `V16` | `V16__git_task_associations.sql` | GitCI | `git_commit_task_links`, `git_pull_request_task_links`, `pull_requests.source_fingerprint` |
+| `V17` | `V17__git_domain_event_outbox.sql` | GitCI | `git_domain_event_outbox` |
+| `V18` | `V18__git_task_transitions.sql` | GitCI, Board | `git_domain_event_outbox.workspace_id`, `tasks.last_manual_status_changed_at`, `board_git_event_receipts`, `board_audit_events.cause` & `source_event_id` |
+| `V19` | `V19__ci_failure_ingestion.sql` | GitCI | Nullable `ci_pipelines.branch`, `failure_event_enqueued`, `ci_failures.log_*`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` |
+| `V20` | `V20__ai_ci_summaries_workspace.sql` | AI | `ai_ci_summaries.workspace_id`, `provider_run_id`, `run_attempt` |
+| `V21` | `V21__auth_github_identity.sql` | Auth | Nullable `users.password_hash`, `user_identities`, `user_identity_emails`, `oauth_flows`, `OAUTH_HANDOFF`/`OAUTH_REAUTH` token types |
+| `V22` | `V22__gitci_outbox_actor_github_id.sql` | GitCI | `git_domain_event_outbox.actor_github_id` |
+| `V23` | `V23__ai_deadline_risk.sql` | AI | `ai_task_completions`, `ai_deadline_risk_flags` |
+| `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
 
-**Conclusion:** The initial Flyway migration script `V1__init_schema.sql` perfectly adheres to this database architecture specification.
+---
+
+## 7. Consistency Audit Summary (`V1`–`V24` Ground Truth)
+
+| Module | Applied Migrations | Owned Tables | Count |
+|---|---|---|---|
+| **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
+| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
+| **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
+| **Notification** | `V11` | `notifications` | 1 |
+| **Total** | **`V1`–`V24`** | **All tables verified against Flyway migrations** | **35** |

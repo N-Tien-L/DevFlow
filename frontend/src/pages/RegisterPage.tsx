@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { register } from '../api/authApi';
 import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { authErrorMessage } from '../auth/authErrorMessage';
+import { returnToFromSearch } from '../auth/returnTo';
 import {
   EMAIL_MAX_LENGTH,
-  FULL_NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   validateRegistration,
   type FieldErrors,
@@ -14,18 +14,20 @@ import {
 } from '../auth/validation';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, PasswordField, SecondaryButton, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
+import { GitHubSignIn } from '../components/auth/GitHubSignIn';
 import { PasswordChecklist } from '../components/auth/PasswordChecklist';
 import { ResendVerification } from '../components/auth/ResendVerification';
 import { TurnstileField } from '../components/auth/TurnstileField';
 import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
+import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
 import { ApiError } from '../types/board';
 
 type Values = Record<RegisterField, string>;
 
-const FIELD_ORDER: RegisterField[] = ['fullName', 'email', 'password'];
-const EMPTY: Values = { fullName: '', email: '', password: '' };
+const FIELD_ORDER: RegisterField[] = ['email', 'password'];
+const EMPTY: Values = { email: '', password: '' };
 
 interface FormFailure {
   message: string;
@@ -123,21 +125,11 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
   const blur = (field: RegisterField) => () => setTouched((current) => ({ ...current, [field]: true }));
 
   return (
-    <form className="space-y-5" onSubmit={handleSubmit} noValidate>
+    <form className="space-y-4" onSubmit={handleSubmit} noValidate>
       <TextField
-        label="Họ và tên"
-        autoComplete="name"
-        maxLength={FULL_NAME_MAX_LENGTH}
-        value={values.fullName}
-        inputRef={bindRef('fullName')}
-        error={visibleError('fullName')}
-        onBlur={blur('fullName')}
-        onChange={(event) => update('fullName', event.target.value)}
-        required
-      />
-      <TextField
-        label="Email"
+        label="Email công việc"
         type="email"
+        placeholder="an.nguyen@congty.vn"
         inputMode="email"
         autoComplete="email"
         autoCapitalize="none"
@@ -152,6 +144,7 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       />
       <PasswordField
         label="Mật khẩu"
+        placeholder="Tạo mật khẩu mạnh"
         autoComplete="new-password"
         maxLength={PASSWORD_MAX_LENGTH}
         value={values.password}
@@ -186,6 +179,8 @@ export default function RegisterPage() {
   const [registered, setRegistered] = useState<RegisterResponse | null>(null);
   const [formKey, setFormKey] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const location = useLocation();
+  const urlError = useUrlErrorMessage();
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -196,11 +191,18 @@ export default function RegisterPage() {
       <AuthLayout
         headingRef={headingRef}
         title="Kiểm tra hộp thư"
-        description={<>Chúng tôi đã gửi liên kết xác minh tới <strong className="break-all font-semibold text-slate-800 dark:text-slate-100">{registered.email}</strong>. Mở liên kết để kích hoạt tài khoản, sau đó đăng nhập.</>}
-        footer={<>Đã xác minh? <Link className={linkClass} to="/login" state={{ email: registered.email }}>Đăng nhập</Link></>}
+        description={<>Chúng tôi đã gửi liên kết xác minh tới <strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>. Mở liên kết để kích hoạt tài khoản, sau đó đăng nhập.</>}
+        footer={(
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>Đã xác minh email?</span>
+            <Link className={linkClass} to="/login" state={{ email: registered.email }}>Đăng nhập ngay</Link>
+          </div>
+        )}
       >
         <div className="space-y-4">
-          <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">Không thấy email? Hãy kiểm tra thư mục spam hoặc gửi lại. Liên kết có thời hạn và chỉ dùng được một lần.</p>
+          <FormAlert tone="info">
+            Không thấy email? Hãy kiểm tra thư mục spam hoặc nhấn gửi lại bên dưới. Liên kết có thời hạn và chỉ dùng được một lần.
+          </FormAlert>
           <ResendVerification email={registered.email} />
           <SecondaryButton className="w-full" onClick={() => { setRegistered(null); setFormKey((value) => value + 1); }}>
             Dùng email khác
@@ -214,9 +216,16 @@ export default function RegisterPage() {
     <AuthLayout
       headingRef={headingRef}
       title="Tạo tài khoản"
-      description="Bắt đầu điều phối công việc của nhóm trên DevFlow."
-      footer={<>Đã có tài khoản? <Link className={linkClass} to="/login">Đăng nhập</Link></>}
+      description="Bắt đầu điều phối công việc của nhóm phát triển trên DevFlow."
+      footer={(
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>Đã có tài khoản?</span>
+          <Link className={linkClass} to="/login">Đăng nhập</Link>
+        </div>
+      )}
     >
+      {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
+      <GitHubSignIn returnTo={returnToFromSearch(location.search)} />
       <RegisterForm key={formKey} onRegistered={setRegistered} />
     </AuthLayout>
   );

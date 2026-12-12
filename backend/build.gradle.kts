@@ -18,14 +18,15 @@ subprojects {
 
     extensions.configure<JavaPluginExtension> {
         toolchain {
-            // Java 17: minimum for Spring Boot 3.x and matches the team's installed JDK.
-            languageVersion.set(JavaLanguageVersion.of(17))
+            // Java 21 LTS: virtual threads and current language features; Spring Boot 3.4 supports it fully.
+            languageVersion.set(JavaLanguageVersion.of(21))
         }
     }
 
     // Spring 6.1+ resolves unnamed @PathVariable/@RequestParam arguments only from -parameters
     // metadata. The Boot plugin adds it for :app alone, so every module needs it explicitly.
     tasks.withType<JavaCompile> {
+        options.encoding = "UTF-8"
         options.compilerArgs.add("-parameters")
     }
 
@@ -65,6 +66,18 @@ val verifyModuleBoundaries by tasks.registering {
                 config.dependencies.withType(org.gradle.api.artifacts.ProjectDependency::class.java)
                     .forEach { dep ->
                         val target = dep.dependencyProject.path
+                        if (module.path == ":common") {
+                            throw IllegalArgumentException(
+                                "Module boundary violation: ':common' must not depend on '$target' " +
+                                    "(ARCHITECTURE.md Section 10)."
+                            )
+                        }
+                        if (module.name.endsWith("-api")) {
+                            require(target == ":common") {
+                                "Module boundary violation: '${module.path}' may only depend on ':common', " +
+                                    "but depends on '$target' (ARCHITECTURE.md Section 10)."
+                            }
+                        }
                         require(target !in implPaths) {
                             "Module boundary violation: '${module.path}' depends on '$target'. " +
                                 "Depend on its -api project instead (ARCHITECTURE.md Section 10)."

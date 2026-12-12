@@ -39,7 +39,8 @@ import org.springframework.test.web.servlet.MockMvc;
  * an RFC 7807 503 without provider details. Never contacts the real OpenAI API.
  */
 @SpringBootTest(classes = TestAiApplication.class, properties = {
-        "devflow.ai.chat.model=gpt-test-model",
+        "devflow.ai.provider=openai",
+        "devflow.ai.openai.model=gpt-test-model",
         "devflow.ai.chat.max-tokens=256",
         "devflow.ai.openai.api-key=sk-test-not-real",
         "devflow.ai.openai.read-timeout=1s",

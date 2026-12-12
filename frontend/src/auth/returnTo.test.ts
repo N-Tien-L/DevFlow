@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch, sanitizeReturnTo } from './returnTo';
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch, sanitizeReturnTo, storeOAuthReturnTo, takeOAuthReturnTo } from './returnTo';
 
 describe('sanitizeReturnTo', () => {
   it.each([
     '/boards',
-    '/boards/123?tab=activity#task-9',
+    '/boards/123?tab=activity',
     '/boards/a%20b',
   ])('accepts internal path %s', (path) => {
     expect(sanitizeReturnTo(path)).toBe(path);
@@ -48,13 +49,42 @@ describe('loginPathWithReturnTo', () => {
 
 describe('returnToFromSearch', () => {
   it('round-trips the route built by loginPathWithReturnTo', () => {
-    const search = loginPathWithReturnTo('/boards/1?x=2#c').split('?').slice(1).join('?');
-    expect(returnToFromSearch(`?${search}`)).toBe('/boards/1?x=2#c');
+    const search = loginPathWithReturnTo('/boards/1?x=2').split('?').slice(1).join('?');
+    expect(returnToFromSearch(`?${search}`)).toBe('/boards/1?x=2');
+  });
+
+  it('drops the fragment, which can carry a single-use secret', () => {
+    expect(sanitizeReturnTo('/account#reauth=secret')).toBe('/account');
+    expect(sanitizeReturnTo('/oauth/github/callback#code=secret')).toBe('/oauth/github/callback');
+    expect(loginPathWithReturnTo('/account#reauth=secret')).toBe('/login?returnTo=%2Faccount');
   });
 
   it('falls back to the default route for unsafe values', () => {
     expect(returnToFromSearch('?returnTo=%2F%2Fevil.example')).toBe(DEFAULT_AFTER_LOGIN);
     expect(returnToFromSearch('?returnTo=%2F%5Cevil.example')).toBe(DEFAULT_AFTER_LOGIN);
     expect(returnToFromSearch('')).toBe(DEFAULT_AFTER_LOGIN);
+  });
+});
+
+describe('OAuth return-to storage', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('hands the stored destination to the callback once', () => {
+    storeOAuthReturnTo('/boards/42?tab=activity');
+    expect(takeOAuthReturnTo()).toBe('/boards/42?tab=activity');
+    expect(takeOAuthReturnTo()).toBe(DEFAULT_AFTER_LOGIN);
+  });
+
+  it('never stores an unsafe destination and clears an older one', () => {
+    storeOAuthReturnTo('/boards');
+    storeOAuthReturnTo('//evil.example');
+    expect(takeOAuthReturnTo()).toBe(DEFAULT_AFTER_LOGIN);
+    storeOAuthReturnTo('https://evil.example');
+    expect(takeOAuthReturnTo()).toBe(DEFAULT_AFTER_LOGIN);
+  });
+
+  it('re-validates what it reads, in case storage was tampered with', () => {
+    sessionStorage.setItem('devflow.oauth.returnTo', '//evil.example');
+    expect(takeOAuthReturnTo()).toBe(DEFAULT_AFTER_LOGIN);
   });
 });

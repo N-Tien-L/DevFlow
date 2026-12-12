@@ -6,13 +6,12 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 72;
 /** BCrypt reads at most 72 bytes; the server checks the UTF-8 length on top of the character count. */
 export const PASSWORD_MAX_BYTES = 72;
-export const FULL_NAME_MAX_LENGTH = 255;
 export const WORKSPACE_NAME_MAX_LENGTH = 100;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const utf8 = new TextEncoder();
 
-export type RegisterField = 'fullName' | 'email' | 'password';
+export type RegisterField = 'email' | 'password';
 export type FieldErrors<F extends string> = Partial<Record<F, string>>;
 
 export interface PasswordRules {
@@ -64,13 +63,6 @@ export function validatePasswordConfirmation(password: string, confirmation: str
   return undefined;
 }
 
-export function validateFullName(value: string): string | undefined {
-  const name = value.trim();
-  if (!name) return 'Vui lòng nhập họ và tên.';
-  if (name.length > FULL_NAME_MAX_LENGTH) return `Họ và tên không được dài quá ${FULL_NAME_MAX_LENGTH} ký tự.`;
-  return undefined;
-}
-
 export function validateWorkspaceName(value: string): string | undefined {
   const name = value.trim();
   if (!name) return 'Vui lòng nhập tên workspace.';
@@ -80,10 +72,8 @@ export function validateWorkspaceName(value: string): string | undefined {
 
 export function validateRegistration(values: Record<RegisterField, string>): FieldErrors<RegisterField> {
   const errors: FieldErrors<RegisterField> = {};
-  const fullName = validateFullName(values.fullName);
   const email = validateEmail(values.email);
   const password = validateNewPassword(values.password);
-  if (fullName) errors.fullName = fullName;
   if (email) errors.email = email;
   if (password) errors.password = password;
   return errors;

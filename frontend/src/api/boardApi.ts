@@ -1,9 +1,12 @@
 import type {
+  BoardActivityPageResponse,
   BoardPageResponse,
+  BoardProgressResponse,
   BoardResponse,
   ColumnResponse,
   TaskPageResponse,
   TaskDetail,
+  TaskListItem,
   TaskCommentPage,
   TaskComment,
   WorkspaceMemberPage,
@@ -95,4 +98,54 @@ export function createTaskComment(request: ApiRequest, taskId: string, content: 
     method: 'POST',
     body: JSON.stringify({ content }),
   });
+}
+
+export function createTask(
+  request: ApiRequest,
+  columnId: string,
+  input: {
+    title: string;
+    description?: string | null;
+    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  }
+) {
+  return request<TaskListItem>(`/api/v1/columns/${columnId}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function getBoardProgress(
+  request: ApiRequest,
+  boardId: string,
+  days = 14,
+  signal?: AbortSignal,
+) {
+  return request<BoardProgressResponse>(`/api/v1/boards/${boardId}/progress?days=${days}`, { signal });
+}
+
+export function listBoardActivity(
+  request: ApiRequest,
+  boardId: string,
+  page = 0,
+  size = 20,
+  signal?: AbortSignal,
+) {
+  return request<BoardActivityPageResponse>(
+    `/api/v1/boards/${boardId}/activity?page=${page}&size=${size}`,
+    { signal },
+  );
+}
+
+export function listTaskActivity(
+  request: ApiRequest,
+  taskId: string,
+  page = 0,
+  size = 15,
+  signal?: AbortSignal,
+) {
+  return request<BoardActivityPageResponse>(
+    `/api/v1/tasks/${taskId}/activity?page=${page}&size=${size}`,
+    { signal },
+  );
 }

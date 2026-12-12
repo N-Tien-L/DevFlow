@@ -3,6 +3,7 @@ package io.devflow.auth.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -185,7 +186,8 @@ class AccountDeletionApiIntegrationTest {
         deleteAccount(access, Map.of())
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.errors.password").exists());
+                // T-049: the request needs exactly one of password and reauthToken.
+                .andExpect(jsonPath("$.errors.exactlyOneCredential").exists());
         // 73 UTF-8 bytes: refused by validation instead of reaching BCrypt.
         deleteAccount(access, Map.of("password", "Aa1" + "é".repeat(35)))
                 .andExpect(status().isBadRequest());
@@ -309,7 +311,9 @@ class AccountDeletionApiIntegrationTest {
                         .content(json(Map.of("refreshToken", refresh))))
                 .andExpect(status().isUnauthorized());
         mcpProbe(pat).andExpect(status().isUnauthorized());
-        verify(socket).close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
+        // Closed asynchronously (StompSessionCloser), after the transaction released its connection.
+        verify(socket, timeout(5000))
+                .close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
 
         // No email or name left anywhere in the database.
         assertThat(columnsContaining(user.email())).isEmpty();

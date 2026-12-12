@@ -38,6 +38,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -104,7 +105,8 @@ class RegistrationServiceTest {
                 metrics,
                 turnstileService,
                 emailDomainValidator,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                TransactionOperations.withoutTransaction());
     }
 
     private UserEntity pendingUser() {
@@ -185,6 +187,24 @@ class RegistrationServiceTest {
             assertThatThrownBy(() -> service.register(new RegisterRequest(email, "StrongP4ssword", "Alex"), CLIENT_IP))
                     .isInstanceOf(EmailAlreadyExistsException.class);
             verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        @DisplayName("Derives the display name from the email local-part when fullName is omitted or blank")
+        void register_omittedFullName_derivesFromEmail() {
+            when(userRepository.existsByEmail(email)).thenReturn(false);
+            when(passwordEncoder.encode("StrongP4ssword")).thenReturn("$2a$10$hash");
+            when(userRepository.saveAndFlush(any(UserEntity.class))).thenAnswer(inv -> {
+                UserEntity saved = inv.getArgument(0);
+                ReflectionTestUtils.setField(saved, "id", userId);
+                return saved;
+            });
+
+            service.register(new RegisterRequest("  New.User@DevFlow.io ", "StrongP4ssword"), CLIENT_IP);
+
+            ArgumentCaptor<UserEntity> userCaptor = ArgumentCaptor.forClass(UserEntity.class);
+            verify(userRepository).saveAndFlush(userCaptor.capture());
+            assertThat(userCaptor.getValue().getFullName()).isEqualTo("new.user");
         }
 
         @Test

@@ -6,5 +6,9 @@ package io.devflow.auth.internal.entity;
  */
 public enum VerificationTokenType {
     EMAIL_VERIFICATION,
-    PASSWORD_RESET
+    PASSWORD_RESET,
+    /** Single-use code the SPA trades for DevFlow JWTs after GitHub sign-in (60 s, T-049). */
+    OAUTH_HANDOFF,
+    /** Single-use grant proving a fresh GitHub round trip with the linked account (5 min, T-049). */
+    OAUTH_REAUTH
 }

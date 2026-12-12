@@ -30,6 +30,11 @@ public final class AiApiException extends RuntimeException {
         return new AiApiException(HttpStatus.BAD_REQUEST, code, detail, null);
     }
 
+    /** Nothing matches; {@code detail} must be fixed text (it is shown to clients and MCP agents). */
+    public static AiApiException notFound(String code, String detail) {
+        return new AiApiException(HttpStatus.NOT_FOUND, code, detail, null);
+    }
+
     public static AiApiException rateLimited(long retryAfterSeconds) {
         return new AiApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMITED",
                 "Too many AI requests. Please wait before trying again.", retryAfterSeconds);

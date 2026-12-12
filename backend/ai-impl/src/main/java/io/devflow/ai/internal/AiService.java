@@ -1,10 +1,15 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.api.CiFailureSummary;
+import io.devflow.ai.api.MyTasks;
 import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
+import io.devflow.ai.internal.ci.CiFailureSummarizerService;
+import io.devflow.ai.internal.ci.CiSummaryLookupService;
 import io.devflow.ai.internal.qa.ProjectQueryService;
+import io.devflow.ai.internal.tasks.MyTasksService;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -13,27 +18,29 @@ import org.springframework.stereotype.Service;
  * Q&amp;A, and CI/CD failure summarization. Task breakdown (T-032) lives in
  * {@link TaskBreakdownService}: a proposal only, never written to the board. Project Q&amp;A (T-033) lives in
  * {@link ProjectQueryService}: membership first, then answers grounded in Board data read through
- * {@code BoardApi} (never Board's internals — Section 10). Consumed by the
- * chat WebSocket gateway ({@link ChatGatewayController}) and the MCP server ({@link McpToolConfig}) — both are
- * thin adapters and must contain no AI logic of their own.
- *
- * <p>TODO(PRODUCT_SPEC Section 5.2): call the LLM through
- * {@link io.devflow.ai.internal.llm.AiChatGateway} (shared {@code ChatClient} with timeouts, retry,
- * circuit breaker and metrics; deterministic fallback when no provider is configured) and implement:
- * <ul>
- *   <li>{@link #summarizeCiFailure} — fetch the failure via {@code GitCiApi}, summarize,
- *       then publish {@code CiFailureSummarizedEvent}</li>
- * </ul>
+ * {@code BoardApi} (never Board's internals — Section 10). CI failure summarization (T-031) lives in
+ * {@link CiFailureSummarizerService}: redacts secrets, summarizes to 3 bullets under 100 words, and publishes
+ * {@code CiFailureSummarizedEvent}; stored summaries are read back per workspace by {@link CiSummaryLookupService}
+ * (T-035), and "what am I working on" by {@link MyTasksService} (T-035). Consumed by the chat WebSocket gateway ({@link ChatGatewayController})
+ * and the MCP server ({@link McpToolConfig}) — both are thin adapters and must contain no AI logic of their own.
  */
 @Service
 public class AiService implements AiServiceApi {
 
     private final TaskBreakdownService taskBreakdownService;
     private final ProjectQueryService projectQueryService;
+    private final CiSummaryLookupService ciSummaryLookupService;
+    private final MyTasksService myTasksService;
 
-    public AiService(TaskBreakdownService taskBreakdownService, ProjectQueryService projectQueryService) {
+    public AiService(
+            TaskBreakdownService taskBreakdownService,
+            ProjectQueryService projectQueryService,
+            CiSummaryLookupService ciSummaryLookupService,
+            MyTasksService myTasksService) {
         this.taskBreakdownService = taskBreakdownService;
         this.projectQueryService = projectQueryService;
+        this.ciSummaryLookupService = ciSummaryLookupService;
+        this.myTasksService = myTasksService;
     }
 
     @Override
@@ -47,8 +54,12 @@ public class AiService implements AiServiceApi {
     }
 
     @Override
-    public String summarizeCiFailure(String pipelineId) {
-        // TODO(PRODUCT_SPEC 5.2a): fetch log via GitCiApi and summarize with the LLM.
-        return "CI failure summarization is not implemented yet (pipeline " + pipelineId + ").";
+    public CiFailureSummary lookupCiFailureSummary(UUID userId, UUID workspaceId, String pipelineId) {
+        return ciSummaryLookupService.lookup(userId, workspaceId, pipelineId);
+    }
+
+    @Override
+    public MyTasks getMyTasks(UUID userId, UUID workspaceId) {
+        return myTasksService.list(userId, workspaceId);
     }
 }

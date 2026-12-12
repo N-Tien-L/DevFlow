@@ -207,7 +207,9 @@ class PasswordResetApiIntegrationTest {
         reset(token, NEW_PASSWORD)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").exists());
-        verify(socket).close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
+        // Closed asynchronously (StompSessionCloser), after the transaction released its connection.
+        verify(socket, timeout(5000))
+                .close(argThat(closeStatus -> closeStatus.getCode() == CloseStatus.POLICY_VIOLATION.getCode()));
 
         login(user.email(), OLD_PASSWORD).andExpect(status().isUnauthorized());
         JsonNode fresh = readJson(login(user.email(), NEW_PASSWORD).andExpect(status().isOk()));

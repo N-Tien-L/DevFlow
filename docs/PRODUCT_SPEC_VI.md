@@ -1,11 +1,11 @@
 # DevFlow — Đặc tả Sản phẩm & Tính năng (Product & Feature Specification)
 
-> 🌐 **Ngôn ngữ:** **Tiếng Việt** (Dành cho Developer đọc & theo dõi) | [English Version (Best Practices for AI Agents)](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/PRODUCT_SPEC.md)
+> 🌐 **Ngôn ngữ:** **Tiếng Việt** (Dành cho Developer đọc & theo dõi) | [English Version (Best Practices for AI Agents)](PRODUCT_SPEC.md)
 >
 > **Mục đích tài liệu:**  
 > Đây là tài liệu đặc tả sản phẩm gốc (source-of-truth product spec) của DevFlow. Tài liệu này nhằm giúp cả thành viên phát triển lẫn các AI coding agent (Cursor, Claude Code, Antigravity...) có cùng một cách hiểu thống nhất về sản phẩm làm *cái gì* và *tại sao* mỗi tính năng lại tồn tại, trước khi đưa ra các quyết định kiến trúc hoặc lựa chọn công nghệ.
 >
-> **Trạng thái:** Ý tưởng và phạm vi tính năng đã được chốt cố định. Chi tiết về kiến trúc kỹ thuật và tech stack vui lòng tham khảo [docs/ARCHITECTURE_VI.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE_VI.md) hoặc [docs/ARCHITECTURE.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE.md).
+> **Trạng thái:** Ý tưởng và phạm vi tính năng đã được chốt cố định. Chi tiết về kiến trúc kỹ thuật và tech stack vui lòng tham khảo [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md) hoặc [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -57,7 +57,7 @@ Việc thu hẹp phạm vi vào riêng đối tượng lập trình viên là qu
 Tính năng được mô tả ở cấp độ giá trị sản phẩm, chia theo từng nhóm nghiệp vụ:
 
 ### 5.1 Các tính năng Quản lý Dự án Cốt lõi (Core PM - Baseline)
-- **Tài khoản & Workspace:** Quy trình đăng ký chuẩn sản xuất (validate client-side, phòng chống bot/CAPTCHA, làm sạch dữ liệu server-side, kiểm tra email trùng lặp & email rác/disposable, kiểm tra bản ghi DNS MX, quy trình xác thực email qua OTP/token, kích hoạt tài khoản), đăng nhập an toàn với JWT access/refresh token, quản lý hồ sơ (GET /me), tạo dự án/workspace, mời thành viên với phân quyền rõ ràng.
+- **Tài khoản & Workspace:** Quy trình đăng ký chuẩn sản xuất (validate client-side, phòng chống bot/CAPTCHA, làm sạch dữ liệu server-side, kiểm tra email trùng lặp & email rác/disposable, kiểm tra bản ghi DNS MX, quy trình xác thực email qua OTP/token, kích hoạt tài khoản), đăng nhập và đăng ký bằng "Continue with GitHub" cho developer (email GitHub đã xác minh, không cần OTP; tài khoản sẵn có chỉ liên kết từ phần cài đặt, email + mật khẩu vẫn giữ cho mọi người khác), đăng nhập an toàn với JWT access/refresh token, quản lý hồ sơ (GET /me), tạo dự án/workspace, mời thành viên với phân quyền rõ ràng.
 - **Bảng Kanban trực quan:** Tạo các cột trạng thái (To Do, In Progress, Done...), tạo/sửa/xóa thẻ, kéo thả mượt mà giữa các cột.
 - **Chi tiết Công việc (Task Details):** Người thực hiện (assignee), hạn hoàn thành (due date), nhãn mức độ ưu tiên, mô tả Markdown, bình luận.
 - **Lịch sử hoạt động:** Ghi nhận ai đã thay đổi nội dung gì và vào thời điểm nào.
@@ -86,6 +86,13 @@ Xoay quanh 3 trụ cột: (1) Tích hợp Git & CI/CD thực tế, (2) Trợ lý
 - **Câu lệnh ngữ cảnh:** Lập trình viên có thể hỏi trong IDE: *"Task hiện tại của tôi là gì, hạn chót khi nào, có lưu ý gì về kiến trúc không?"*.
 - **Tra cứu lỗi CI trong editor:** Ngay sau khi push code bị fail CI, hỏi ngay coding agent *"Lỗi CI vừa rồi có liên quan đến đoạn code tôi vừa sửa không?"*.
 - **Cùng một bộ não AI:** MCP Server chỉ là adapter mỏng gọi vào cùng các hàm nội bộ của AI Service như Chat Web, không bị phân mảnh logic.
+- **Mở rộng (chưa thiết kế): Agent tự sửa lỗi CI:** Khi CI fail, DevFlow chuyển lỗi cho một AI coding agent để agent đề xuất bản sửa dưới dạng pull request, không cần ai hỏi. Hiện tại MCP Server chỉ phục vụ theo kiểu được hỏi: agent chỉ biết có lỗi khi lập trình viên hỏi. Khi thiết kế sau này, bắt buộc giữ các ràng buộc sau:
+  - Agent chỉ mở pull request để người review, không bao giờ push thẳng.
+  - Trigger phải được chống trùng và giới hạn số lần, để bản sửa bị fail CI không kích hoạt vòng lặp tốn chi phí.
+  - Log CI là dữ liệu không tin cậy: có thể chứa prompt injection hoặc secret.
+  - Agent cần token có phạm vi giới hạn, không dùng personal access token toàn quyền.
+
+  Tính năng này tạm hoãn vì cần thiết kế bảo mật riêng, không phải vì thiếu dữ liệu.
 
 ---
 
@@ -119,6 +126,7 @@ Xoay quanh 3 trụ cột: (1) Tích hợp Git & CI/CD thực tế, (2) Trợ lý
 | MCP Server cho AI Coding Agents | Truy vấn thông tin dự án ngay trong IDE | Should-have |
 | Gom nhóm lỗi CI lặp lại | Giảm nhiễu log | Should-have |
 | Khởi tạo dự án tự động bằng AI | Khởi động dự án nhanh | Later |
+| Agent tự sửa lỗi CI (mở rộng, Mục 5.2c) | Lỗi CI có sẵn PR đề xuất sửa mà không cần ai hỏi | Later |
 | Ước lượng độ phức tạp từ lịch sử code | Cần nhiều dữ liệu lịch sử | Later |
 | Phát hiện phụ thuộc chéo nhiều team | Cần quy mô nhiều team hoạt động lâu dài | Later |
 
@@ -164,7 +172,7 @@ DevFlow vận hành theo định hướng một ứng dụng SaaS thực tế ch
 
 ## 10. Lưu ý Dành cho Lập trình viên & AI Coding Agents
 
-- Không tự ý suy đoán kiến trúc, công nghệ từ tài liệu này — mọi quyết định kiến trúc kỹ thuật nằm tại [docs/ARCHITECTURE_VI.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE_VI.md) hoặc [docs/ARCHITECTURE.md](file:///c:/Users/Tien/university/ServiceOrientedProgramDesign/DevFlow/docs/ARCHITECTURE.md).
+- Không tự ý suy đoán kiến trúc, công nghệ từ tài liệu này — mọi quyết định kiến trúc kỹ thuật nằm tại [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md) hoặc [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 - AI Service là **một bộ não duy nhất** phục vụ cả Chat UI lẫn MCP Server — tránh duplicate logic ở 2 nơi.
 - Mọi tính năng đánh dấu **Later** đều nằm ngoài phạm vi thực thi trừ khi có chỉ đạo mới.
 - Tuân thủ nghiêm ngặt các Tiêu chuẩn Chất lượng & Yêu cầu Phi chức năng đã quy định tại Mục 8. Tuyệt đối không chấp nhận các bản cài đặt chỉ dừng lại ở mức "chạy được ở kịch bản lý tưởng" (happy-path).

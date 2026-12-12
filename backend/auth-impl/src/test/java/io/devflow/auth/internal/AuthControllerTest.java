@@ -183,9 +183,23 @@ class AuthControllerTest {
         }
 
         @Test
+        @DisplayName("Valid registration without fullName derives display name from email local-part")
+        void register_withoutFullName_returns201AndDerivesDisplayName() throws Exception {
+            RegisterRequest request = new RegisterRequest("Alex.Mercer@DevFlow.io", STRONG_PASSWORD);
+
+            postJson("/api/v1/auth/register", request)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.email", is("alex.mercer@devflow.io")))
+                    .andExpect(jsonPath("$.status", is("PENDING_VERIFICATION")));
+
+            UserEntity saved = userRepository.findByEmail("alex.mercer@devflow.io").orElseThrow();
+            assertThat(saved.getFullName()).isEqualTo("alex.mercer");
+        }
+
+        @Test
         @DisplayName("TC-03 & TC-04 & TC-05: Validation failure returns 400 Bad Request ProblemDetail with field errors")
         void register_invalidInputs_returns400WithErrors() throws Exception {
-            RegisterRequest request = new RegisterRequest("invalid-email", "short", "");
+            RegisterRequest request = new RegisterRequest("invalid-email", "short", "a".repeat(256));
 
             postJson("/api/v1/auth/register", request)
                     .andExpect(status().isBadRequest())

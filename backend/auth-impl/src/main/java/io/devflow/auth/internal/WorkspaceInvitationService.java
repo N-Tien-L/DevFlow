@@ -16,6 +16,8 @@ import io.devflow.auth.internal.exception.InvitationExpiredException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
 import io.devflow.auth.internal.exception.ConflictException;
 import io.devflow.auth.internal.exception.WorkspacePermissionDeniedException;
+import io.devflow.auth.internal.entity.IdentityProvider;
+import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
@@ -63,6 +65,7 @@ public class WorkspaceInvitationService {
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
+    private final UserIdentityRepository identityRepository;
 
     public WorkspaceInvitationService(
             UserRepository userRepository,
@@ -74,7 +77,8 @@ public class WorkspaceInvitationService {
             RateLimiterService rateLimiterService,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
-            Clock clock) {
+            Clock clock,
+            UserIdentityRepository identityRepository) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -85,6 +89,7 @@ public class WorkspaceInvitationService {
         this.eventPublisher = eventPublisher;
         this.metrics = metrics;
         this.clock = clock;
+        this.identityRepository = identityRepository;
     }
 
     /**
@@ -202,7 +207,7 @@ public class WorkspaceInvitationService {
         // Lock order users -> workspaces -> invitation/member rows, as in account deletion (T-009): the reverse
         // could deadlock with the owner deleting their account, or with this user deleting theirs.
         UserEntity user = userRepository.findByIdForUpdate(actorId).orElseThrow(InvalidInvitationException::new);
-        if (!user.getEmail().equalsIgnoreCase(invitation.getEmail())) {
+        if (!invitedEmailBelongsTo(user, invitation.getEmail())) {
             metrics.workspaceInvitationAccept("email_mismatch");
             throw new InvitationEmailMismatchException();
         }
@@ -260,5 +265,18 @@ public class WorkspaceInvitationService {
         return new WorkspaceInvitationSummary(invitation.getId(), workspaceId, invitation.getEmail(),
                 invitation.getRole().name(), invitation.getStatus().name(), invitation.getInvitedBy(),
                 invitation.getExpiresAt(), invitation.getCreatedAt());
+    }
+
+    /**
+     * The invitation is addressed to this user when its email is the account email or, since T-049, one of the
+     * verified emails of the user's linked GitHub identity as last read from GitHub.
+     */
+    private boolean invitedEmailBelongsTo(UserEntity user, String invitedEmail) {
+        if (user.getEmail().equalsIgnoreCase(invitedEmail)) {
+            return true;
+        }
+        String normalized = InputSanitizer.normalizeEmail(invitedEmail);
+        return normalized != null
+                && identityRepository.hasVerifiedEmail(user.getId(), IdentityProvider.GITHUB, normalized);
     }
 }

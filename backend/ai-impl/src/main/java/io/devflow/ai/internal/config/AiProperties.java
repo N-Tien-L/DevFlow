@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -8,6 +9,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
@@ -15,20 +18,39 @@ import org.springframework.validation.annotation.Validated;
 /**
  * LLM client settings for the AI service module (T-030). Bound to prefix {@code devflow.ai}.
  *
- * <p>The chat model name comes from {@code AI_MODEL_CHAT}; {@code none} (or a missing
- * {@code OPENAI_API_KEY}) selects the deterministic fallback model so the app boots and CI
- * runs without a provider key.
+ * <p>{@code AI_PROVIDER} selects the chat provider: {@code deterministic} (default, offline), {@code gemini}
+ * or {@code openai}. Each provider keeps its own key, model and endpoint, so switching environments
+ * changes one variable. A selected provider without a key falls back to the deterministic model unless
+ * {@code AI_REQUIRE_PROVIDER=true}, which makes startup fail instead.
  */
 @Component
 @Validated
 @ConfigurationProperties(prefix = "devflow.ai")
 public class AiProperties {
 
+    /** Chat providers the AI module can build a {@code ChatModel} for. */
+    public enum Provider {
+        DETERMINISTIC, GEMINI, OPENAI
+    }
+
+    /** Selected chat provider; an unknown value fails binding at startup. */
+    @NotNull
+    private Provider provider = Provider.DETERMINISTIC;
+
+    /** When true, startup fails if the selected provider cannot be used (deterministic included). */
+    private boolean requireProvider;
+
     @Valid
     private final Chat chat = new Chat();
 
     @Valid
-    private final OpenAi openai = new OpenAi();
+    private final ProviderEndpoint openai = new ProviderEndpoint(
+            "https://api.openai.com", "/v1/chat/completions", "gpt-4o-mini");
+
+    @Valid
+    private final ProviderEndpoint gemini = new ProviderEndpoint(
+            "https://generativelanguage.googleapis.com", "/v1beta/openai/chat/completions",
+            "gemini-3.5-flash-lite");
 
     @Valid
     private final Resilience resilience = new Resilience();
@@ -42,12 +64,50 @@ public class AiProperties {
     @Valid
     private final Qa qa = new Qa();
 
+    @Valid
+    private final CiSummary ciSummary = new CiSummary();
+
+    @Valid
+    private final Mcp mcp = new Mcp();
+
+    @Valid
+    private final Risk risk = new Risk();
+
+    public Provider getProvider() {
+        return provider;
+    }
+
+    public void setProvider(Provider provider) {
+        this.provider = provider;
+    }
+
+    public boolean isRequireProvider() {
+        return requireProvider;
+    }
+
+    public void setRequireProvider(boolean requireProvider) {
+        this.requireProvider = requireProvider;
+    }
+
     public Chat getChat() {
         return chat;
     }
 
-    public OpenAi getOpenai() {
+    public ProviderEndpoint getOpenai() {
         return openai;
+    }
+
+    public ProviderEndpoint getGemini() {
+        return gemini;
+    }
+
+    /** Endpoint settings of a remote provider; {@code null} for {@link Provider#DETERMINISTIC}. */
+    public ProviderEndpoint endpoint(Provider selected) {
+        return switch (selected) {
+            case OPENAI -> openai;
+            case GEMINI -> gemini;
+            case DETERMINISTIC -> null;
+        };
     }
 
     public Resilience getResilience() {
@@ -64,6 +124,174 @@ public class AiProperties {
 
     public Qa getQa() {
         return qa;
+    }
+
+    public Mcp getMcp() {
+        return mcp;
+    }
+
+    public CiSummary getCiSummary() {
+        return ciSummary;
+    }
+
+    public Risk getRisk() {
+        return risk;
+    }
+
+    /**
+     * Deadline risk detection (T-037, design D2/D5). The scan runs on {@code devflow.ai.risk.cron} (UTC) and the
+     * completion-pace purge on {@code devflow.ai.risk.pace-purge-cron}; both are read by {@code @Scheduled}, and
+     * {@code "-"} turns a schedule off.
+     */
+    public static class Risk {
+
+        /** {@code AI_RISK_SCAN_ENABLED}: when false the scan does nothing and publishes nothing. */
+        private boolean enabled = true;
+
+        /** Scan schedule (Spring cron, UTC); documented here, read by the scan job's {@code @Scheduled}. */
+        @NotBlank
+        private String cron = "0 15 * * * *";
+
+        /** Completion-pace purge schedule (Spring cron, UTC). */
+        @NotBlank
+        private String pacePurgeCron = "0 40 3 * * *";
+
+        /** TODO tasks due within this are HIGH; IN_PROGRESS / IN_REVIEW tasks due within it are MEDIUM. */
+        @NotNull
+        private Duration highWithin = Duration.ofHours(24);
+
+        /** TODO tasks due within this are MEDIUM. */
+        @NotNull
+        private Duration mediumWithinTodo = Duration.ofHours(72);
+
+        /** Tasks due later than this are not evaluated; also the period of the pace-based LOW rule. */
+        @NotNull
+        private Duration lookAhead = Duration.ofDays(7);
+
+        /** Tasks overdue for longer than this are no longer evaluated. */
+        @NotNull
+        private Duration overdueLookback = Duration.ofDays(3);
+
+        /** Trailing period over which a workspace's completions are counted. */
+        @NotNull
+        private Duration paceWindow = Duration.ofDays(14);
+
+        /** Completion-pace rows older than this are purged. */
+        @NotNull
+        private Duration paceRetention = Duration.ofDays(30);
+
+        /** Most tasks one scan reads and evaluates; the rest wait for the next run. */
+        @Min(1)
+        @Max(1000)
+        private int maxTasksPerRun = 500;
+
+        /** A scan stops evaluating once it has run this long. */
+        @NotNull
+        private Duration timeBudget = Duration.ofSeconds(30);
+
+        /** Thresholds must be positive and nested: high-within &lt;= medium-within-todo &lt;= look-ahead. */
+        @AssertTrue(message = "devflow.ai.risk thresholds must be positive and nested")
+        public boolean isThresholdOrderValid() {
+            if (highWithin == null || mediumWithinTodo == null || lookAhead == null || overdueLookback == null
+                    || paceWindow == null || paceRetention == null || timeBudget == null) {
+                return true; // reported by @NotNull
+            }
+            return positive(highWithin) && positive(overdueLookback) && positive(timeBudget) && positive(paceWindow)
+                    && highWithin.compareTo(mediumWithinTodo) <= 0 && mediumWithinTodo.compareTo(lookAhead) <= 0
+                    && paceRetention.compareTo(paceWindow) >= 0;
+        }
+
+        private static boolean positive(Duration value) {
+            return !value.isNegative() && !value.isZero();
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getCron() {
+            return cron;
+        }
+
+        public void setCron(String cron) {
+            this.cron = cron;
+        }
+
+        public String getPacePurgeCron() {
+            return pacePurgeCron;
+        }
+
+        public void setPacePurgeCron(String pacePurgeCron) {
+            this.pacePurgeCron = pacePurgeCron;
+        }
+
+        public Duration getHighWithin() {
+            return highWithin;
+        }
+
+        public void setHighWithin(Duration highWithin) {
+            this.highWithin = highWithin;
+        }
+
+        public Duration getMediumWithinTodo() {
+            return mediumWithinTodo;
+        }
+
+        public void setMediumWithinTodo(Duration mediumWithinTodo) {
+            this.mediumWithinTodo = mediumWithinTodo;
+        }
+
+        public Duration getLookAhead() {
+            return lookAhead;
+        }
+
+        public void setLookAhead(Duration lookAhead) {
+            this.lookAhead = lookAhead;
+        }
+
+        public Duration getOverdueLookback() {
+            return overdueLookback;
+        }
+
+        public void setOverdueLookback(Duration overdueLookback) {
+            this.overdueLookback = overdueLookback;
+        }
+
+        public Duration getPaceWindow() {
+            return paceWindow;
+        }
+
+        public void setPaceWindow(Duration paceWindow) {
+            this.paceWindow = paceWindow;
+        }
+
+        public Duration getPaceRetention() {
+            return paceRetention;
+        }
+
+        public void setPaceRetention(Duration paceRetention) {
+            this.paceRetention = paceRetention;
+        }
+
+        public int getMaxTasksPerRun() {
+            return maxTasksPerRun;
+        }
+
+        public void setMaxTasksPerRun(int maxTasksPerRun) {
+            this.maxTasksPerRun = maxTasksPerRun;
+        }
+
+        public Duration getTimeBudget() {
+            return timeBudget;
+        }
+
+        public void setTimeBudget(Duration timeBudget) {
+            this.timeBudget = timeBudget;
+        }
     }
 
     /** Per-user token bucket shared by all AI features (each call consumes one token). */
@@ -119,6 +347,117 @@ public class AiProperties {
 
         public void setMaxOutputAttempts(int maxOutputAttempts) {
             this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
+    /** MCP server for AI coding agents (T-035). */
+    public static class Mcp {
+
+        /** Upper bound on open MCP sessions overall; when reached, new streams are refused with 503. */
+        @Min(1)
+        @Max(1_000_000)
+        private long maxSessions = 10_000;
+
+        /** Open MCP sessions per user; opening one more closes the binding of that user's oldest session. */
+        @Min(1)
+        @Max(1_000)
+        private int maxSessionsPerUser = 20;
+
+        /** A session binding with no message for this long is forgotten; its owner must reconnect. */
+        @NotNull
+        private Duration sessionIdleTtl = Duration.ofDays(7);
+
+        public long getMaxSessions() {
+            return maxSessions;
+        }
+
+        public void setMaxSessions(long maxSessions) {
+            this.maxSessions = maxSessions;
+        }
+
+        public int getMaxSessionsPerUser() {
+            return maxSessionsPerUser;
+        }
+
+        public void setMaxSessionsPerUser(int maxSessionsPerUser) {
+            this.maxSessionsPerUser = maxSessionsPerUser;
+        }
+
+        public Duration getSessionIdleTtl() {
+            return sessionIdleTtl;
+        }
+
+        public void setSessionIdleTtl(Duration sessionIdleTtl) {
+            this.sessionIdleTtl = sessionIdleTtl;
+        }
+    }
+
+    /** CI failure log summarization (T-031). */
+    public static class CiSummary {
+
+        /** Maximum raw CI log window in KB around errors sent to LLM. */
+        @Min(1)
+        @Max(1024)
+        private int maxLogSizeKb = 32;
+
+        /** Upper bound on word count for CI failure summary. */
+        @Min(10)
+        @Max(500)
+        private int maxSummaryWords = 100;
+
+        /** Completion token budget for CI summary. */
+        @Min(64)
+        @Max(4096)
+        private int maxOutputTokens = 512;
+
+        /** Additional regex patterns to redact sensitive secrets from CI logs. */
+        private List<String> secretPatterns = new ArrayList<>();
+
+        /** HTTPS hostnames allowed when fetching external CI logs (SSRF protection). */
+        private List<String> allowedLogHosts = new ArrayList<>(List.of(
+                "api.github.com",
+                "pipelines.actions.githubusercontent.com",
+                "objects.githubusercontent.com"
+        ));
+
+        public int getMaxLogSizeKb() {
+            return maxLogSizeKb;
+        }
+
+        public void setMaxLogSizeKb(int maxLogSizeKb) {
+            this.maxLogSizeKb = maxLogSizeKb;
+        }
+
+        public int getMaxSummaryWords() {
+            return maxSummaryWords;
+        }
+
+        public void setMaxSummaryWords(int maxSummaryWords) {
+            this.maxSummaryWords = maxSummaryWords;
+        }
+
+        public int getMaxOutputTokens() {
+            return maxOutputTokens;
+        }
+
+        public void setMaxOutputTokens(int maxOutputTokens) {
+            this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public List<String> getSecretPatterns() {
+            return secretPatterns;
+        }
+
+        public void setSecretPatterns(List<String> secretPatterns) {
+            this.secretPatterns = secretPatterns != null ? new ArrayList<>(secretPatterns) : new ArrayList<>();
+        }
+
+        public List<String> getAllowedLogHosts() {
+            return allowedLogHosts;
+        }
+
+        public void setAllowedLogHosts(List<String> allowedLogHosts) {
+            this.allowedLogHosts = allowedLogHosts != null ? new ArrayList<>(allowedLogHosts) : new ArrayList<>();
         }
     }
 
@@ -208,9 +547,6 @@ public class AiProperties {
 
     public static class Chat {
 
-        /** Provider model id, or {@code none} to force the deterministic fallback. */
-        private String model = "gpt-4o-mini";
-
         /** Upper bound on completion tokens per call (cost and latency guard). */
         @Min(1)
         @Max(16384)
@@ -225,13 +561,20 @@ public class AiProperties {
         @Max(500_000)
         private int maxPromptChars = 16_000;
 
-        public String getModel() {
-            return model;
-        }
+        /** Artificial delay in milliseconds between emitted chunks; set to 0 in tests for fast execution. */
+        @Min(0)
+        @Max(1000)
+        private long streamDelayMs = 20;
 
-        public void setModel(String model) {
-            this.model = model;
-        }
+        /** Chat streams one user may have running at the same time over STOMP (T-034). */
+        @Min(1)
+        @Max(20)
+        private int maxStreamsPerUser = 2;
+
+        /** Chat streams the whole instance runs at once; bounds the chat worker threads (T-034). */
+        @Min(1)
+        @Max(500)
+        private int maxConcurrentStreams = 32;
 
         public int getMaxTokens() {
             return maxTokens;
@@ -256,22 +599,79 @@ public class AiProperties {
         public void setMaxPromptChars(int maxPromptChars) {
             this.maxPromptChars = maxPromptChars;
         }
+
+        public long getStreamDelayMs() {
+            return streamDelayMs;
+        }
+
+        public void setStreamDelayMs(long streamDelayMs) {
+            this.streamDelayMs = streamDelayMs;
+        }
+
+        public int getMaxStreamsPerUser() {
+            return maxStreamsPerUser;
+        }
+
+        public void setMaxStreamsPerUser(int maxStreamsPerUser) {
+            this.maxStreamsPerUser = maxStreamsPerUser;
+        }
+
+        public int getMaxConcurrentStreams() {
+            return maxConcurrentStreams;
+        }
+
+        public void setMaxConcurrentStreams(int maxConcurrentStreams) {
+            this.maxConcurrentStreams = maxConcurrentStreams;
+        }
     }
 
-    public static class OpenAi {
+    /**
+     * An OpenAI-compatible chat completions endpoint. OpenAI and Gemini (its OpenAI compatibility
+     * layer) differ only in these values, so both use the same Spring AI client.
+     */
+    public static class ProviderEndpoint {
 
         /** Secret; never logged. Blank selects the deterministic fallback. */
         private String apiKey = "";
 
-        /** OpenAI or an OpenAI-compatible endpoint (tests point this at a local stub). */
+        /** Scheme and host of the provider (tests point this at a local stub). */
         @NotBlank
-        private String baseUrl = "https://api.openai.com";
+        private String baseUrl;
+
+        /** Chat completions path appended to {@link #baseUrl}. */
+        @NotBlank
+        private String completionsPath;
+
+        /** Model id sent to the provider; blank selects the deterministic fallback. */
+        private String model;
 
         @NotNull
         private Duration connectTimeout = Duration.ofSeconds(5);
 
         @NotNull
         private Duration readTimeout = Duration.ofSeconds(20);
+
+        public ProviderEndpoint(String baseUrl, String completionsPath, String model) {
+            this.baseUrl = baseUrl;
+            this.completionsPath = completionsPath;
+            this.model = model;
+        }
+
+        public String getCompletionsPath() {
+            return completionsPath;
+        }
+
+        public void setCompletionsPath(String completionsPath) {
+            this.completionsPath = completionsPath;
+        }
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
 
         public String getApiKey() {
             return apiKey;

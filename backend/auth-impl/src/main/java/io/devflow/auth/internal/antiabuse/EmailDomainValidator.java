@@ -85,6 +85,20 @@ public class EmailDomainValidator {
         }
     }
 
+    /**
+     * Disposable-domain check only, without the MX lookup: for addresses whose mailbox a provider already proved,
+     * such as a GitHub-verified email (T-049).
+     *
+     * @param normalizedEmail trimmed, lower-cased address
+     */
+    public boolean isDisposable(String normalizedEmail) {
+        boolean blocked = properties.isDisposableCheckEnabled() && isBlocked(asciiDomain(normalizedEmail));
+        if (blocked) {
+            metrics.antiAbuse("disposable_email", "rejected");
+        }
+        return blocked;
+    }
+
     boolean isBlocked(String asciiDomain) {
         // Match the domain and every parent, so "x.mailinator.com" is caught by "mailinator.com".
         String candidate = asciiDomain;

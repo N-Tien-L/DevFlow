@@ -1,7 +1,9 @@
 package io.devflow.ai.internal.support;
 
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +43,11 @@ public class TestBoardDirectory implements BoardApi {
             throw failure;
         }
         return tasksByProject.getOrDefault(projectId, List.of());
+    }
+
+    @Override
+    public List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit) {
+        return List.of();
     }
 
     @Override

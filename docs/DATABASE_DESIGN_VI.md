@@ -2,9 +2,9 @@
 
 > **Dự án:** DevFlow — Nền tảng điều phối công việc kỹ thuật thông minh cho nhóm phần mềm  
 > **Môn học:** Thiết kế chương trình hướng dịch vụ (Service-Oriented Program Design)  
-> **Kiến trúc:** Modular Monolith (Java 17, Spring Boot 3.4.5, PostgreSQL 17)  
-> **Phiên bản:** 1.0.0 (Giai đoạn Milestone M1)  
-> **Tài liệu đối chiếu:** [docs/DATABASE_DESIGN.md](file:///docs/DATABASE_DESIGN.md) (English version) | [docs/ARCHITECTURE_VI.md](file:///docs/ARCHITECTURE_VI.md)
+> **Kiến trúc:** Modular Monolith (Java 21, Spring Boot 3.4.5, PostgreSQL 17)  
+> **Schema hiện hành:** Flyway `V1`–`V24` (35 bảng thuộc 5 module)
+> **Tài liệu đối chiếu:** [docs/DATABASE_DESIGN.md](DATABASE_DESIGN.md) (English version) | [docs/ARCHITECTURE_VI.md](ARCHITECTURE_VI.md)
 
 ---
 
@@ -20,8 +20,8 @@ Hệ thống **DevFlow** tích hợp 5 phân hệ nghiệp vụ cốt lõi:
 
 Nhằm tối ưu hóa chi phí vận hành, giảm tải hạ tầng cục bộ và duy trì tính tinh gọn trong giai đoạn đầu, hệ thống sử dụng một cụm **PostgreSQL 17** duy nhất. Tuy nhiên, về mặt thiết kế logic, DevFlow tuân thủ nghiêm ngặt nguyên lý **Database-per-Module**:
 - Mỗi module độc quyền sở hữu tập bảng của riêng mình.
-- Tuyệt đối cấm các liên kết khóa ngoại vật lý (`FOREIGN KEY ... REFERENCES`) bắc cầu giữa hai module khác nhau.
-- Mọi quan hệ liên phân hệ được chuẩn hóa thành **Tham chiếu mềm qua UUID (Soft Reference)** kết hợp với **Public API Interface** và **Domain Event Bus** để đồng bộ dữ liệu.
+- Các liên kết khóa ngoại vật lý (`FOREIGN KEY ... REFERENCES`) bắc cầu giữa hai module khác nhau mặc định bị cấm (có đúng một ngoại lệ xóa theo GDPR trong `V11`: `notifications.recipient_id` tham chiếu `users(id) ON DELETE CASCADE`).
+- Mọi quan hệ liên phân hệ còn lại được chuẩn hóa thành **Tham chiếu mềm qua UUID (Soft Reference)** kết hợp với **Public API Interface** và **Domain Event Bus** để đồng bộ dữ liệu.
 
 ---
 
@@ -69,88 +69,120 @@ Trong các hệ thống Monolith truyền thống, lập trình viên thường 
 
 ## 2. Sơ Đồ Thực Thể - Quan Hệ Toàn Hệ Thống (System ERD)
 
-Toàn bộ hệ thống DevFlow bao gồm **16 bảng** được phân bổ về 5 module nghiệp vụ:
+Toàn bộ hệ thống DevFlow bao gồm **35 bảng** (`V1`–`V24`) được phân bổ về 5 module nghiệp vụ (Auth: 10, Board: 10, Git & CI: 11, AI: 3, Notification: 1):
 
 ### 2.1. Sơ Đồ Ranh Giới Tổng Thể (High-Level Domain ERD)
 
-Sơ đồ mô tả quyền sở hữu bảng của từng module và các kênh tham chiếu mềm (Soft Reference UUID) xuyên qua ranh giới dịch vụ:
+Sơ đồ mô tả quyền sở hữu bảng của từng module, các khóa ngoại vật lý nội bộ và các kênh tham chiếu mềm (Soft Reference UUID) xuyên qua ranh giới dịch vụ:
 
 ```mermaid
 graph TD
-    subgraph AuthDomain["1. Auth Module (Identity & RBAC)"]
+    subgraph AuthDomain["1. Auth Module (10 bảng)"]
         USERS["users"]
         WORKSPACES["workspaces"]
         MEMBERS["workspace_members"]
+        VTOKENS["verification_tokens"]
+        INVITES["workspace_invitations"]
+        PATS["personal_access_tokens"]
+        UIDS["user_identities"]
+        UEMAILS["user_identity_emails"]
+        OFLOWS["oauth_flows"]
+        DEL_AUDIT["account_deletion_audit"]
     end
 
-    subgraph BoardDomain["2. Board Module (Kanban Core)"]
+    subgraph BoardDomain["2. Board Module (10 bảng)"]
         BOARDS["boards"]
         COLUMNS["columns"]
         TASKS["tasks"]
         COMMENTS["task_comments"]
         TAGS["task_tags"]
         TAG_MAPS["task_tag_mappings"]
+        BOARD_AUDIT["board_audit_events"]
+        CLEANUP_JOBS["board_account_cleanup_jobs"]
+        KEY_COUNTERS["board_task_key_counters"]
+        GIT_RECEIPTS["board_git_event_receipts"]
     end
 
-    subgraph GitCiDomain["3. Git & CI Module (VCS & Triage)"]
+    subgraph GitCiDomain["3. Git & CI Module (11 bảng)"]
         REPOS["repositories"]
         COMMITS["git_commits"]
         PRS["pull_requests"]
         PIPELINES["ci_pipelines"]
         FAILURES["ci_failures"]
+        WH_RECEIPTS["github_webhook_receipts"]
+        COMMIT_LINKS["git_commit_task_links"]
+        PR_LINKS["git_pull_request_task_links"]
+        GIT_OUTBOX["git_domain_event_outbox"]
+        CI_LOG_JOBS["ci_log_fetch_jobs"]
+        CI_OUTBOX["ci_failure_event_outbox"]
     end
 
-    subgraph AiDomain["4. AI Engine (Context & Risk)"]
-        CONVERSATIONS["ai_conversations"]
-        MESSAGES["ai_messages"]
+    subgraph AiDomain["4. AI Engine (3 bảng)"]
+        AI_CI["ai_ci_summaries"]
+        AI_COMP["ai_task_completions"]
+        AI_RISK["ai_deadline_risk_flags"]
     end
 
-    subgraph NotifDomain["5. Notification Module (In-App Alerts)"]
+    subgraph NotifDomain["5. Notification Module (1 bảng)"]
         NOTIFS["notifications"]
     end
 
-    %% Internal Hard FKs
+    %% Auth Internal Hard FKs
     WORKSPACES -->|"Hard FK: owner_id"| USERS
     MEMBERS -->|"Hard FK: workspace_id"| WORKSPACES
     MEMBERS -->|"Hard FK: user_id"| USERS
+    VTOKENS -->|"Hard FK: user_id"| USERS
+    INVITES -->|"Hard FK: workspace_id"| WORKSPACES
+    PATS -->|"Hard FK: user_id"| USERS
+    UIDS -->|"Hard FK: user_id"| USERS
+    UEMAILS -->|"Hard FK: identity_id"| UIDS
+    OFLOWS -->|"Hard FK: user_id"| USERS
 
+    %% Board Internal Hard FKs
     COLUMNS -->|"Hard FK: board_id"| BOARDS
     TASKS -->|"Hard FK: column_id"| COLUMNS
     COMMENTS -->|"Hard FK: task_id"| TASKS
     TAGS -->|"Hard FK: board_id"| BOARDS
     TAG_MAPS -->|"Hard FK: task_id"| TASKS
     TAG_MAPS -->|"Hard FK: tag_id"| TAGS
+    GIT_RECEIPTS -->|"Hard FK: task_id"| TASKS
 
+    %% Git & CI Internal Hard FKs
     COMMITS -->|"Hard FK: repository_id"| REPOS
     PRS -->|"Hard FK: repository_id"| REPOS
     PIPELINES -->|"Hard FK: repository_id"| REPOS
     FAILURES -->|"Hard FK: pipeline_id"| PIPELINES
+    WH_RECEIPTS -->|"Hard FK: repository_id"| REPOS
+    COMMIT_LINKS -->|"Hard FK: commit_id"| COMMITS
+    PR_LINKS -->|"Hard FK: pull_request_id"| PRS
+    GIT_OUTBOX -->|"Hard FK: repository_id"| REPOS
+    CI_LOG_JOBS -->|"Hard FK: pipeline_id, failure_id"| FAILURES
+    CI_OUTBOX -->|"Hard FK: pipeline_id, failure_id"| FAILURES
 
-    MESSAGES -->|"Hard FK: conversation_id"| CONVERSATIONS
-
-    %% Cross-module Soft References (UUID)
+    %% Cross-module References
     BOARDS -.->|"Soft Ref: workspace_id"| WORKSPACES
     TASKS -.->|"Soft Ref: assignee_id"| USERS
     COMMENTS -.->|"Soft Ref: author_id"| USERS
     REPOS -.->|"Soft Ref: workspace_id"| WORKSPACES
-    COMMITS -.->|"Soft Ref: task_id"| TASKS
-    PRS -.->|"Soft Ref: task_id"| TASKS
+    COMMIT_LINKS -.->|"Soft Ref: task_id"| TASKS
+    PR_LINKS -.->|"Soft Ref: task_id"| TASKS
     FAILURES -.->|"Soft Ref: related_task_id"| TASKS
-    CONVERSATIONS -.->|"Soft Ref: user_id"| USERS
-    CONVERSATIONS -.->|"Soft Ref: workspace_id"| WORKSPACES
-    NOTIFS -.->|"Soft Ref: recipient_id"| USERS
+    AI_CI -.->|"Soft Ref: workspace_id"| WORKSPACES
+    AI_COMP -.->|"Soft Ref: task_id"| TASKS
+    AI_RISK -.->|"Soft Ref: task_id"| TASKS
+    NOTIFS -->|"FK CASCADE (V11): recipient_id"| USERS
     NOTIFS -.->|"Soft Ref: workspace_id"| WORKSPACES
 ```
 
 ---
 
 ### 2.2. Chi Tiết Thực Thể & Thuộc Tính (Detailed ERD)
-Mã nguồn Mermaid chi tiết của 16 bảng với đầy đủ thuộc tính, kiểu dữ liệu PostgreSQL, các chỉ mục và quan hệ khóa ngoại nội bộ được lưu độc lập tại:  
-👉 **[docs/diagrams/database-erd.mmd](file:///docs/diagrams/database-erd.mmd)**
+Mã nguồn Mermaid chi tiết của 35 bảng với đầy đủ thuộc tính, kiểu dữ liệu PostgreSQL, các chỉ mục và quan hệ khóa ngoại nội bộ được lưu độc lập tại:
+👉 **[docs/diagrams/database-erd.mmd](diagrams/database-erd.mmd)**
 
 ---
 
-## 3. Data Dictionary Chi Tiết (16 Bảng Thuộc 5 Module)
+## 3. Data Dictionary Chi Tiết (Các Bảng Thuộc 5 Module)
 
 ### 3.1. Module 1: Auth & Identity (`auth`)
 
@@ -163,30 +195,30 @@ Lưu trữ thông tin tài khoản và định danh cá nhân của người dù
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính định danh tài khoản người dùng |
 | `email` | `VARCHAR(255)` | UK, NOT NULL | Email đăng nhập duy nhất (`uq_users_email`) |
-| `password_hash`| `VARCHAR(255)` | NOT NULL | Mật khẩu băm (BCrypt định dạng `$2a$10$...`) |
+| `password_hash`| `VARCHAR(255)` | NULL | Mật khẩu băm (BCrypt định dạng `$2a$10$...`). NULL với tài khoản tạo qua GitHub cho tới khi chủ tài khoản đặt mật khẩu bằng quên mật khẩu; khi đó đăng nhập bằng mật khẩu trả lỗi chung *(V21, T-049)* |
 | `full_name` | `VARCHAR(255)` | NOT NULL | Họ và tên hiển thị của kỹ sư |
 | `avatar_url` | `VARCHAR(512)` | NULL | Đường dẫn ảnh đại diện (CDN hoặc gravatar) |
-| `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Trạng thái tài khoản: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Chỉ `ACTIVE` mới đăng nhập được. *(V3, T-004A)* |
-| `email_verified_at` | `TIMESTAMPTZ` | NULL | Thời điểm xác thực email *(V3, T-004A)* |
-| `password_changed_at` | `TIMESTAMPTZ` | NULL | Lần đổi mật khẩu gần nhất (reset), chỉ để tham khảo *(V10 tạm, T-008)* |
-| `token_version` | `INTEGER` | NOT NULL, DEFAULT `0`, CHECK `>= 0` | Nhúng vào mọi JWT access/refresh (claim `tv`); reset mật khẩu tăng giá trị này nên mọi token cũ bị từ chối, không phụ thuộc thời điểm phát hành (`ck_users_token_version`, *V10 tạm, T-008*) |
+| `status` | `VARCHAR(32)` | NOT NULL, DEFAULT `'PENDING_VERIFICATION'` | Trạng thái tài khoản: `PENDING_VERIFICATION`, `ACTIVE` (`ck_users_status`). Chỉ `ACTIVE` mới đăng nhập được. *(V7, T-004A)* |
+| `email_verified_at` | `TIMESTAMPTZ` | NULL | Thời điểm xác thực email *(V7, T-004A)* |
+| `password_changed_at` | `TIMESTAMPTZ` | NULL | Lần đổi mật khẩu gần nhất (reset), chỉ để tham khảo *(V10, T-008)* |
+| `token_version` | `INTEGER` | NOT NULL, DEFAULT `0`, CHECK `>= 0` | Nhúng vào mọi JWT access/refresh (claim `tv`); reset mật khẩu tăng giá trị này nên mọi token cũ bị từ chối, không phụ thuộc thời điểm phát hành (`ck_users_token_version`, *V10, T-008*) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo tài khoản |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm cập nhật thông tin gần nhất |
 
 - **Chỉ mục:** `idx_users_email` trên `(email)` (B-tree, phục vụ tra cứu đăng nhập tức thì); `idx_users_status_created_at` trên `(status, created_at)` (dọn tài khoản đăng ký bỏ dở).
-- **Ghi chú migration:** các tài khoản tồn tại trước V3 được backfill thành `ACTIVE`.
+- **Ghi chú migration:** các tài khoản tồn tại trước V7 được backfill thành `ACTIVE`.
 
 ---
 
-#### Bảng `verification_tokens` *(V3, T-004A)*
+#### Bảng `verification_tokens` *(V7, V10, V21)*
 Token dùng một lần, có hạn, gửi qua email. Chỉ lưu digest SHA-256; token gốc chỉ nằm trong link email.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
 | `user_id` | `UUID` | FK, NOT NULL | FK nội bộ tới `users(id)` ON DELETE CASCADE |
-| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 dạng hex của token ngẫu nhiên 256-bit (`uq_verification_tokens_hash`) |
-| `type` | `VARCHAR(32)` | NOT NULL | Mục đích: `EMAIL_VERIFICATION` (hạn 24h) hoặc `PASSWORD_RESET` (hạn 30 phút, *T-008*) (`ck_verification_tokens_type`). Phát token mới sẽ vô hiệu các token chưa dùng cùng loại của user |
+| `token_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 dạng hex của token ngẫu nhiên 256-bit; với `OAUTH_HANDOFF` là SHA-256 của `code + "." + binding`, nên mã chỉ dùng được cùng cookie handoff của trình duyệt (`uq_verification_tokens_hash`) |
+| `type` | `VARCHAR(32)` | NOT NULL | Mục đích: `EMAIL_VERIFICATION` (hạn 24h), `PASSWORD_RESET` (hạn 30 phút, *T-008*), `OAUTH_HANDOFF` (hạn 60 giây, mã dùng một lần để SPA đổi lấy JWT sau khi đăng nhập GitHub) hoặc `OAUTH_REAUTH` (hạn 5 phút, quyền xác thực lại bằng GitHub để xoá tài khoản) (*T-049*) (`ck_verification_tokens_type`). Phát token email mới sẽ vô hiệu các token chưa dùng cùng loại của user |
 | `expires_at` | `TIMESTAMPTZ` | NOT NULL | Hạn dùng (mặc định 24h) |
 | `used_at` | `TIMESTAMPTZ` | NULL | Gán khi token được dùng hoặc bị thay bởi lần gửi lại; token đã gán bị từ chối |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm phát hành |
@@ -235,7 +267,7 @@ Bảng liên kết quản lý thành viên và quyền hạn trong workspace.
 
 ---
 
-#### Bảng `workspace_invitations` *(V8 tạm, T-007)*
+#### Bảng `workspace_invitations` *(V8, T-007)*
 Lời mời tham gia workspace, dùng một lần và có hạn. Chỉ lưu SHA-256 của token; token gốc chỉ nằm trong link gửi qua email.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
@@ -257,7 +289,7 @@ Lời mời tham gia workspace, dùng một lần và có hạn. Chỉ lưu SHA-
 
 ---
 
-#### Bảng `personal_access_tokens` *(V9 tạm, T-038)*
+#### Bảng `personal_access_tokens` *(V9, T-038)*
 Token cá nhân dài hạn, thu hồi được, cho coding agent (Cursor, Claude Code) dùng **chỉ** trên endpoint MCP (`/sse`, `/mcp/**`). Token gốc (`dfp_` + 12 hex khoá tra cứu + 43 ký tự bí mật) chỉ hiển thị một lần khi tạo; DB chỉ lưu SHA-256.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
@@ -277,7 +309,58 @@ Token cá nhân dài hạn, thu hồi được, cho coding agent (Cursor, Claude
 
 ---
 
-#### Bảng `account_deletion_audit` *(V12 tạm, T-009)*
+#### Bảng `user_identities` *(V21, T-049)*
+Danh tính đăng nhập bên ngoài đã xác minh. Thiết kế chung cho nhiều provider, hiện chỉ nhận GitHub. Mỗi user có tối đa một danh tính cho mỗi provider và mỗi tài khoản provider thuộc tối đa một user. Không bao giờ lưu access token của GitHub.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
+| `user_id` | `UUID` | FK, NOT NULL | Tham chiếu `users(id)` ON DELETE CASCADE |
+| `provider` | `VARCHAR(16)` | NOT NULL | `GITHUB` (`ck_user_identities_provider`) |
+| `provider_user_id` | `VARCHAR(64)` | NOT NULL | Id số của tài khoản GitHub (dạng chuỗi); không dùng login vì login có thể đổi |
+| `provider_login` | `VARCHAR(64)` | NULL | Login GitHub gần nhất, hiển thị trong cài đặt tài khoản |
+| `linked_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm liên kết hoặc tạo |
+| `last_sign_in_at` | `TIMESTAMPTZ` | NULL | Lần khứ hồi GitHub gần nhất (đăng nhập, liên kết hoặc xác thực lại) |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
+
+- **Ràng buộc:** `uq_user_identities_provider_user UNIQUE (provider, provider_user_id)`; `uq_user_identities_user_provider UNIQUE (user_id, provider)`.
+- Git & CI chỉ đọc qua `AuthApi.findUserIdByGitHubId` (gán người thực hiện cho sự kiện PR).
+
+---
+
+#### Bảng `user_identity_emails` *(V21, T-049)*
+Các email đã xác minh mà GitHub trả về ở lần khứ hồi gần nhất (chữ thường), thay toàn bộ mỗi lần. Chỉ dùng để chấp nhận lời mời workspace gửi tới một trong các email này.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `identity_id` | `UUID` | PK, FK, NOT NULL | Tham chiếu `user_identities(id)` ON DELETE CASCADE |
+| `email` | `VARCHAR(255)` | PK, NOT NULL | Email đã xác minh |
+
+- **Ràng buộc / chỉ mục:** `pk_user_identity_emails PRIMARY KEY (identity_id, email)`. Mọi truy vấn đều đi từ identity của user nên không có chỉ mục riêng trên `email`.
+
+---
+
+#### Bảng `oauth_flows` *(V21, T-049)*
+Các yêu cầu ủy quyền GitHub đang diễn ra. Dùng một lần và sống 10 phút. Chỉ lưu digest SHA-256 của `state` và của nonce trong cookie ràng buộc trình duyệt.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính |
+| `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 của `state` ngẫu nhiên (`uq_oauth_flows_state_hash`) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 của nonce trong cookie HttpOnly; callback phải gửi đúng cookie này (chống login CSRF) |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
+| `user_id` | `UUID` | FK, NULL | NULL đúng khi `LOGIN` (`ck_oauth_flows_user`); tham chiếu `users(id)` ON DELETE CASCADE |
+| `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub cần khi đổi code; bị ghi đè khi flow được dùng |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo + 10 phút |
+| `consumed_at` | `TIMESTAMPTZ` | NULL | Callback gán nguyên tử; flow đã dùng không bao giờ được chấp nhận lại |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
+
+- **Chỉ mục:** `idx_oauth_flows_expires_at` trên `(expires_at)`; partial `idx_oauth_flows_user_id` trên `(user_id) WHERE user_id IS NOT NULL` cho cascade từ `users`.
+- **Lưu trữ:** job dọn dẹp auth hằng đêm xoá các flow đã hết hạn hoặc đã dùng.
+
+---
+
+#### Bảng `account_deletion_audit` *(V12, T-009)*
 Ghi nhận một tài khoản đã bị xoá (quyền được xoá dữ liệu theo GDPR) mà không giữ danh tính: không email, không họ tên, không IP đầy đủ.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
@@ -289,7 +372,7 @@ Ghi nhận một tài khoản đã bị xoá (quyền được xoá dữ liệu 
 | `workspaces_deleted` | `INT` | NOT NULL, DEFAULT `0` | Số workspace chỉ có mình user bị xoá cùng (`ck_account_deletion_audit_workspaces` >= 0) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo / cập nhật |
 
-- **Luồng xoá:** `DELETE /api/v1/auth/me` kiểm tra lại mật khẩu, từ chối (409) khi user còn sở hữu workspace có thành viên khác, xoá các workspace chỉ có mình user, các lời mời gửi tới email của user và dòng `users` (membership, verification token, personal access token bị xoá theo cascade; `invited_by` / `accepted_by` của lời mời thành NULL), rồi publish `workspace.deleted` / `user.account_deleted` ngay trong transaction; Board ghi job dọn dữ liệu bền vững từ các event này (`board_account_cleanup_jobs`, ARCHITECTURE_VI.md mục 4).
+- **Luồng xoá:** `DELETE /api/v1/auth/me` kiểm tra lại mật khẩu (hoặc dùng quyền xác thực lại bằng GitHub với tài khoản không có mật khẩu, *T-049*), từ chối (409) khi user còn sở hữu workspace có thành viên khác, xoá các workspace chỉ có mình user, các lời mời gửi tới email của user và dòng `users` (membership, verification token, personal access token, danh tính GitHub và OAuth flow bị xoá theo cascade; `invited_by` / `accepted_by` của lời mời thành NULL), rồi publish `workspace.deleted` / `user.account_deleted` ngay trong transaction; Board ghi job dọn dữ liệu bền vững từ các event này (`board_account_cleanup_jobs`, ARCHITECTURE_VI.md mục 4).
 
 ---
 
@@ -344,9 +427,14 @@ Thẻ công việc (Task / Ticket) lưu thông tin nhiệm vụ của lập trì
 | `priority` | `VARCHAR(50)` | NOT NULL, DEFAULT `'MEDIUM'` | Mức độ ưu tiên: `LOW`, `MEDIUM`, `HIGH`, `URGENT` |
 | `assignee_id` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Module Auth) |
 | `due_date` | `TIMESTAMPTZ` | NULL | Hạn chót hoàn thành (deadline) |
+| `version` | `BIGINT` | NOT NULL, DEFAULT `0` | Bộ đếm khóa lạc quan cho ETag (`If-Match`) của `PUT /api/v1/tasks/{taskId}` *(V5, T-017)* |
+| `key_workspace_id` | `UUID` | NOT NULL | Không gian tên workspace bất biến cho khóa task; gán và bảo vệ bởi trigger `board_task_key` *(V15, T-022)* |
+| `task_number` | `INT` | NOT NULL, CHECK `1..9999` | Số thứ tự tăng đơn điệu theo workspace, hiển thị `T-001`..`T-9999` (`ck_tasks_number`, `uq_tasks_workspace_number`, *V15*) |
+| `last_manual_status_changed_at` | `TIMESTAMPTZ` | NULL | Mốc đổi cột thủ công; chặn sự kiện Git cũ ghi đè thao tác thủ công mới hơn *(V18, T-024)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo task |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm cập nhật task |
 
+- **Ràng buộc & Trigger:** `uq_tasks_workspace_number UNIQUE (key_workspace_id, task_number)`, `ck_tasks_number CHECK (task_number BETWEEN 1 AND 9999)`, trigger `board_task_key` (cấp phát nguyên tử `(key_workspace_id, task_number)` bất biến khi insert; `boards` và `columns` có trigger `board_key_parent` / `column_key_parent` chặn di chuyển xuyên workspace).
 - **Chỉ mục:**
   - `idx_tasks_column_position` trên `(column_id, position)` (tối ưu hóa kéo thả Kanban DnD).
   - `idx_tasks_assignee` trên `(assignee_id)` (tìm nhanh các task được giao cho một cá nhân).
@@ -397,7 +485,61 @@ Bảng trung gian thiết lập quan hệ Nhiều - Nhiều (N:M) giữa Task v�
 
 ---
 
-#### Bảng `board_account_cleanup_jobs` *(V12 tạm, T-009)*
+#### Bảng `board_audit_events` *(V3, V4, V18)*
+Nhật ký kiểm toán bền vững do `BoardAuditService` ghi nhận cho các thay đổi Board, Column và Task (bao gồm chuyển thẻ thủ công và tự động theo Git). Đồng thời phục vụ các endpoint lịch sử hoạt động phân trang (`T-052`).
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính bản ghi kiểm toán |
+| `actor_id` | `UUID` | NULL | **Soft Reference** trỏ tới `users.id` (Auth); bắt buộc khi `cause = 'MANUAL'`, NULL khi `cause = 'GIT'`; thay bằng `DeletedUser.ID` khi xóa tài khoản GDPR |
+| `action` | `VARCHAR(32)` | NOT NULL | `CREATE`, `UPDATE`, `ARCHIVE`, `RESTORE`, `DELETE`, `REORDER`, `MOVE` (`ck_board_audit_action`) |
+| `resource_type` | `VARCHAR(16)` | NOT NULL | `BOARD`, `COLUMN`, `TASK` (`ck_board_audit_resource_type`) |
+| `resource_id` | `UUID` | NOT NULL | UUID của board, column hoặc task đích |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
+| `correlation_id` | `UUID` | NOT NULL | Correlation ID của request hoặc sự kiện (ẩn khỏi response API lịch sử công khai) |
+| `client_ip` | `VARCHAR(45)` | NULL | Địa chỉ IP client cho kiểm toán bảo mật (ẩn khỏi response API lịch sử công khai) |
+| `changed_fields` | `TEXT` | NOT NULL | Chuỗi JSON tóm tắt các trường/metadata đã thay đổi |
+| `source_column_id` | `UUID` | NULL | UUID mềm cột nguồn; khác NULL khi và chỉ khi `action = 'MOVE' AND resource_type = 'TASK'` (`ck_board_audit_task_move_columns`) *(V4)* |
+| `destination_column_id` | `UUID` | NULL | UUID mềm cột đích; khác NULL khi và chỉ khi `action = 'MOVE' AND resource_type = 'TASK'` (`ck_board_audit_task_move_columns`) *(V4)* |
+| `cause` | `VARCHAR(16)` | NOT NULL, DEFAULT `'MANUAL'` | `MANUAL` hoặc `GIT` (`ck_board_audit_cause_actor`) *(V18)* |
+| `source_event_id` | `UUID` | NULL | UUID sự kiện Git nguồn; bắt buộc khi `cause = 'GIT'`, NULL khi `cause = 'MANUAL'` *(V18)* |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo / cập nhật |
+
+- **Ràng buộc:** `ck_board_audit_cause_actor` bảo đảm `(cause = 'MANUAL' AND actor_id IS NOT NULL AND source_event_id IS NULL) OR (cause = 'GIT' AND action = 'MOVE' AND resource_type = 'TASK' AND actor_id IS NULL AND source_event_id IS NOT NULL)`.
+- **Chỉ mục:** `idx_board_audit_workspace_created` trên `(workspace_id, created_at DESC)`; `idx_board_audit_resource_created` trên `(resource_type, resource_id, created_at DESC)`.
+
+---
+
+#### Bảng `board_task_key_counters` *(V15, T-022)*
+Bộ đếm tăng đơn điệu theo workspace cho khóa task đọc được (`T-001`..`T-9999`). Giữ tombstone không gian tên để số của task đã xóa không bao giờ bị cấp lại.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `workspace_id` | `UUID` | PK, NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
+| `last_number` | `INT` | NOT NULL, CHECK `1..9999` | Số task cao nhất đã cấp phát cho workspace |
+
+---
+
+#### Bảng `board_git_event_receipts` *(V18, T-024)*
+Sổ receipt chống trùng lặp cho cơ chế tự động chuyển trạng thái task theo sự kiện Git. Ngăn phát lại ngay cả sau khi người dùng mở lại task thủ công và phát hiện xung đột payload cho cùng `event_id`.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `event_id` | `UUID` | PK, NOT NULL | UUID sự kiện ổn định từ `git_domain_event_outbox.id` |
+| `task_id` | `UUID` | FK, NOT NULL | Khóa ngoại nội bộ `tasks(id)` ON DELETE CASCADE |
+| `repository_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `repositories.id` (GitCI) |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
+| `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
+| `fingerprint` | `VARCHAR(64)` | NOT NULL | Digest chuẩn hóa của payload để phát hiện xung đột |
+| `outcome` | `VARCHAR(32)` | NOT NULL | `APPLIED`, `NOOP`, `STALE_MANUAL`, `ARCHIVED`, `SKIPPED_TARGET_MISSING`, `SKIPPED_TARGET_AMBIGUOUS` |
+| `received_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm phát sinh/nhận sự kiện |
+| `processed_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm commit xử lý |
+
+- **Chỉ mục:** `idx_board_git_receipt_task` trên `(task_id)`.
+
+---
+
+#### Bảng `board_account_cleanup_jobs` *(V12, T-009)*
 Công việc dọn dữ liệu Board còn phải làm sau khi xoá tài khoản hoặc workspace. Board ghi dòng này từ listener `user.account_deleted` / `workspace.deleted` ngay trong transaction xoá của Auth, nên việc dọn commit hoặc rollback cùng việc xoá; Board xoá dòng trong chính transaction thực hiện việc dọn.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả & Ràng buộc |
@@ -418,7 +560,7 @@ Công việc dọn dữ liệu Board còn phải làm sau khi xoá tài khoản 
 
 ### 3.3. Module 3: Git & CI Integration (`gitci`)
 
-**Schema đã triển khai theo T-020:** [V6__gitci_schema.sql](../backend/app/src/main/resources/db/migration/V6__gitci_schema.sql). V3–V5 đã dùng cho Board; tên V3 Git/CI trong kế hoạch cũ không còn là version triển khai. Cả năm bảng có UUID PK và `created_at`/`updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`. Writer cập nhật `updated_at`, không có trigger. Tên/định danh bắt buộc không được chỉ chứa dấu cách; SHA lowercase hex dài 40/64, không toàn số 0. UUID workspace/task là tham chiếu mềm, không chứng minh quyền truy cập.
+**Schema đã triển khai (`V6`, `V13`, `V16`–`V19`, `V22`, `V24`):** 11 bảng thuộc sở hữu `gitci`. Các bảng lõi có UUID PK và `created_at`/`updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`. Writer cập nhật `updated_at`, không có trigger. Tên/định danh bắt buộc không được chỉ chứa dấu cách; SHA lowercase hex dài 40/64, không toàn số 0. UUID workspace/task là tham chiếu mềm, không chứng minh quyền truy cập.
 
 Lưu trữ thông tin tích hợp kho mã nguồn VCS, nhật ký commit, yêu cầu kéo (Pull Request), và lịch sử kiểm thử tự động (CI Pipelines).
 
@@ -452,7 +594,7 @@ Nhật ký các commit được đồng bộ từ Webhook.
 | `message` | `TEXT` | NOT NULL | Cho phép rỗng; tối đa 65.536 byte UTF-8 |
 | `author_name` | `VARCHAR(255)` | NULL | Cho phép thiếu/ẩn danh; không rỗng nếu được cung cấp |
 | `author_email`| `VARCHAR(255)` | NULL | Metadata Git chưa xác thực; không rỗng nếu được cung cấp |
-| `task_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` (Module Board) |
+| `task_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` (Module Board); cột phản chiếu tương thích chỉ điền khi có đúng một liên kết (`git_commit_task_links` là nguồn chính, *V16*) |
 | `committed_at`| `TIMESTAMPTZ` | NOT NULL | Thời điểm commit được tạo trên máy tính lập trình viên |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm hệ thống nhận webhook |
 
@@ -475,17 +617,21 @@ Theo dõi các yêu cầu kéo mã nguồn (PR) trên Git.
 | `title` | `VARCHAR(255)` | NOT NULL | Tiêu đề PR |
 | `source_branch`| `VARCHAR(255)` | NOT NULL | Nhánh nguồn (ví dụ: `feature/T-002-entities`) |
 | `target_branch`| `VARCHAR(255)` | NOT NULL | Nhánh đích (ví dụ: `main`, `develop`) |
+| `head_sha` | `VARCHAR(64)` | NULL | Mã SHA-1 (40 ký tự) hoặc SHA-256 (64 ký tự) lowercase đã xác thực của commit đầu PR (`ck_pull_requests_head_sha`, *V24, T-026*) |
+| `head_sha_updated_at` | `TIMESTAMPTZ` | NULL | Thời điểm phía provider khi `head_sha` được ghi nhận hoặc cập nhật tiến lên; không đổi khi chỉ sửa metadata PR (*V24, T-026*) |
 | `status` | `VARCHAR(50)` | NOT NULL | Trạng thái: `OPEN`, `MERGED`, `CLOSED` |
-| `task_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` (Module Board) |
+| `task_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` (Module Board); cột phản chiếu tương thích chỉ điền khi có đúng một liên kết (`git_pull_request_task_links` là nguồn chính, *V16*) |
+| `source_fingerprint` | `VARCHAR(64)` | NULL | Digest đầu vào tiêu đề/nhánh PR cho việc phân giải liên kết task idempotent (*V16*) |
 | `pr_url` | `VARCHAR(512)` | NOT NULL | Đường dẫn web trực tiếp tới PR |
 | `provider_updated_at` | `TIMESTAMPTZ` | NULL | Thời điểm phiên bản nguồn để ingestion chống cập nhật cũ |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm mở PR |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm cập nhật trạng thái PR |
 
-- **Ràng buộc:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`.
+- **Ràng buộc:** `uq_pr_repo_number UNIQUE (repository_id, pr_number)`, `ck_pull_requests_head_sha`.
 - **Chỉ mục:**
   - `idx_pull_requests_task_id` trên `(task_id)`.
   - `idx_pull_requests_repo_status` trên `(repository_id, status)`.
+  - `idx_pull_requests_repo_head_sha` chỉ mục một phần trên `(repository_id, head_sha) WHERE head_sha IS NOT NULL` *(V24)*.
 
 ---
 
@@ -499,9 +645,10 @@ Lịch sử các lần chạy kiểm thử và build tự động của CI/CD.
 | `pipeline_id` | `VARCHAR(100)` | NOT NULL | ID đợt chạy phía máy chủ CI (ví dụ GitHub Run ID) |
 | `run_attempt` | `INT` | NOT NULL, DEFAULT 1, CHECK > 0 | Một hàng cho một attempt, unique cùng repository và external run ID |
 | `commit_sha` | `VARCHAR(64)` | NOT NULL | Mã commit được đem đi build |
-| `branch` | `VARCHAR(255)` | NOT NULL | Nhánh git được kích hoạt build |
+| `branch` | `VARCHAR(255)` | NULL | Nhánh git kích hoạt build; cho phép NULL từ V19 (`ck_ci_pipelines_branch` chặn chuỗi trắng) |
 | `status` | `VARCHAR(50)` | NOT NULL | `PENDING`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`, `SKIPPED`, `TIMED_OUT`, `ACTION_REQUIRED`, `NEUTRAL`, `STALE`, `UNKNOWN` |
 | `provider_status`, `provider_conclusion` | Mỗi cột `VARCHAR(50)` | NULL | Giá trị trạng thái/kết luận gốc của provider |
+| `failure_event_enqueued` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Cờ bảo đảm mỗi attempt chỉ tạo tối đa một dòng outbox lỗi CI *(V19, T-025)* |
 | `started_at` | `TIMESTAMPTZ` | NULL | Thời điểm bắt đầu chạy kiểm thử |
 | `finished_at` | `TIMESTAMPTZ` | NULL | Thời điểm kết thúc chạy kiểm thử |
 | `provider_updated_at` | `TIMESTAMPTZ` | NULL | Thời điểm phiên bản nguồn |
@@ -530,49 +677,195 @@ Chi tiết các lỗi gãy build của pipeline cần AI phân tích và khắc 
 | `raw_log_reference` | `VARCHAR(2048)` | NULL | Tham chiếu log opaque, không lưu signed URL hết hạn dài hạn |
 | `ai_summary` | `TEXT` | NULL | Tối đa 16.384 byte; projection do GitCI cập nhật qua event, AI không UPDATE bảng chéo module |
 | `related_task_id`| `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` (Module Board) |
+| `log_status` | `VARCHAR(24)` | NOT NULL, DEFAULT `'LEGACY'` | Vòng đời tải log: `LEGACY`, `PENDING`, `FETCHING`, `READY`, `RETRY_WAIT`, `FAILED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `EXPIRED` (`ck_ci_log_status`, *V19*) |
+| `log_error_code` | `VARCHAR(48)` | NULL | Mã lỗi viết hoa khi tải log thất bại (`ck_ci_log_error_code`, *V19*) |
+| `log_ready_at` / `log_expires_at` | `TIMESTAMPTZ` | NULL | Thời điểm đoạn log đã che bí mật sẵn sàng và hết hạn (`log_expires_at > log_ready_at` khi `READY`, *V19*) |
+| `log_truncated` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | `true` khi log gốc vượt ngưỡng trích đoạn tối đa *(V19)* |
+| `log_bytes` | `INTEGER` | NULL | Số byte UTF-8 chính xác của `raw_log_snippet` khi `READY` *(V19)* |
+| `log_digest` | `VARCHAR(64)` | NULL | SHA-256 hex của đoạn log đã lọc khi `READY` *(V19)* |
+| `log_event_id` | `UUID` | UK, NULL | UUID sự kiện ổn định gắn đoạn log `READY` với provenance của `ci.failure_detected` *(V19)* |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm ghi nhận |
 
-- **Chỉ mục:**
-  - `uq_ci_failures_pipeline_key UNIQUE(pipeline_id, failure_key)` đồng thời hỗ trợ lookup theo pipeline.
+- **Ràng buộc & Chỉ mục:**
+  - `uq_ci_failures_pipeline_key UNIQUE(pipeline_id, failure_key)` và `uq_ci_failure_attempt_id UNIQUE(pipeline_id, id)` *(V19)*.
+  - `ck_ci_log_ready` bảo đảm đủ snippet/reference/digest/hạn dùng khi `log_status = 'READY'`.
   - `idx_ci_failures_related_task` trên `(related_task_id)`.
+  - `idx_ci_log_expiry` chỉ mục một phần trên `(log_expires_at, id) WHERE log_status = 'READY'` *(V19)*.
 
-`updated_at` theo quy ước chung. Unique chỉ chống hàng trùng, không bảo đảm side effect/event chỉ chạy một lần. Xác thực webhook, tenant routing, stale updates, redaction, retention blob và cleanup khi xóa user/workspace được bàn giao ticket tích hợp; không suy ra các cơ chế này đã có từ schema. Không cascade xuyên Auth/Board.
+---
+
+#### Bảng `github_webhook_receipts` *(V13, T-021)*
+Sổ receipt chỉ lưu metadata để chống trùng lặp các lượt gửi webhook GitHub đã xác thực. Không bao giờ lưu payload, chữ ký hay bí mật.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính receipt |
+| `repository_id` | `UUID` | FK, NOT NULL | Khóa ngoại nội bộ `repositories(id)` ON DELETE CASCADE |
+| `delivery_id` | `VARCHAR(128)` | NOT NULL | Header `X-GitHub-Delivery` (`uq_github_receipt_delivery` cùng `repository_id`) |
+| `payload_sha256` | `VARCHAR(64)` | NOT NULL | SHA-256 hex của body gốc (`uq_github_receipt_payload` cùng `repository_id`) |
+| `event_name` | `VARCHAR(64)` | NOT NULL | Tên sự kiện GitHub chuẩn hóa (`push`, `pull_request`, `workflow_run`...) |
+| `status` | `VARCHAR(16)` | NOT NULL | `PROCESSING` (`completed_at IS NULL`) hoặc `COMPLETED` (`completed_at IS NOT NULL`) (`ck_github_receipt_status`) |
+| `completed_at` | `TIMESTAMPTZ` | NULL | Thời điểm hoàn tất xử lý |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo / cập nhật |
+
+- **Chỉ mục:** `idx_github_receipt_created_at` trên `(created_at)`.
+
+---
+
+#### Bảng `git_commit_task_links` *(V16, T-022)*
+Bảng liên kết N:M chính thức giữa Git commit và Board task.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `commit_id` | `UUID` | PK (1/2), FK, NOT NULL | Khóa ngoại nội bộ `git_commits(id)` ON DELETE CASCADE |
+| `task_id` | `UUID` | PK (2/2), NOT NULL | **Soft Reference** trỏ tới `tasks.id` (Board) |
+| `source_kind` | `VARCHAR(16)` | NOT NULL | Nguồn phát hiện: `MESSAGE`, `BRANCH`, `LEGACY` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo liên kết |
+
+- **Chỉ mục:** `idx_git_commit_links_task` trên `(task_id)`.
+
+---
+
+#### Bảng `git_pull_request_task_links` *(V16, T-022)*
+Bảng liên kết N:M chính thức giữa Pull Request và Board task.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `pull_request_id` | `UUID` | PK (1/2), FK, NOT NULL | Khóa ngoại nội bộ `pull_requests(id)` ON DELETE CASCADE |
+| `task_id` | `UUID` | PK (2/2), NOT NULL | **Soft Reference** trỏ tới `tasks.id` (Board) |
+| `source_kind` | `VARCHAR(16)` | NOT NULL | Nguồn phát hiện: `TITLE`, `BRANCH`, `LEGACY` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo liên kết |
+
+- **Chỉ mục:** `idx_git_pr_links_task` trên `(task_id)`.
+
+---
+
+#### Bảng `git_domain_event_outbox` *(V17, V18, V22)*
+Transactional outbox bảo đảm phát sự kiện bền vững at-least-once cho `git.commit_linked`, `git.pr_opened` và `git.pr_merged`.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL | `eventId` ổn định phát lên event bus |
+| `repository_id` | `UUID` | FK, NOT NULL | Khóa ngoại nội bộ `repositories(id)` ON DELETE CASCADE |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** snapshot workspace tại thời điểm ghi *(V18)* |
+| `task_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `tasks.id` (Board) |
+| `event_type` | `VARCHAR(32)` | NOT NULL | `git.commit_linked`, `git.pr_opened`, `git.pr_merged` |
+| `git_object_key` | `VARCHAR(64)` | NOT NULL | Commit SHA hoặc khóa PR (`uq_git_domain_event UNIQUE (repository_id, event_type, git_object_key, task_id)`) |
+| `repo` | `VARCHAR(512)` | NOT NULL | Định danh chuẩn `owner/name` |
+| `pr_url` | `VARCHAR(1024)` | NULL | Bắt buộc cho PR event; NULL với `git.commit_linked` |
+| `author` | `VARCHAR(39)` | NULL | Username GitHub hợp lệ cho commit event; NULL với PR event |
+| `actor_github_id` | `BIGINT` | NULL | `sender.id` của webhook (chỉ `User`) cho PR event; phân giải qua `AuthApi` lúc publish, không lộ ra ngoài *(V22, T-049)* |
+| `occurred_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm sự kiện từ provider |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `PUBLISHED`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Số lần thử phát (`>= 0`) |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm kế tiếp được phép claim |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Rào chắn lease worker; khác NULL khi và chỉ khi `status = 'PROCESSING'` |
+| `created_at` / `published_at` | `TIMESTAMPTZ` | `created_at` NOT NULL | `published_at` khác NULL khi và chỉ khi `status = 'PUBLISHED'` |
+
+- **Chỉ mục:** partial index `ix_git_outbox_pending`, `ix_git_outbox_lease`, `ix_git_outbox_published`, `ix_git_outbox_claim_token` *(V18)* và `ix_git_outbox_task` trên `(task_id)`.
+
+---
+
+#### Bảng `ci_log_fetch_jobs` *(V19, T-025)*
+Hàng đợi job nền tải và che bí mật log lỗi GitHub Actions ngoài transaction DB của webhook.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `pipeline_id` | `UUID` | PK, FK, NOT NULL | Khóa ngoại ghép `(pipeline_id, failure_id)` tới `ci_failures(pipeline_id, id)` ON DELETE CASCADE |
+| `failure_id` | `UUID` | FK, NOT NULL | Ghép cùng `pipeline_id` tham chiếu `ci_failures` |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `DONE`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Số lần thử (`0..8`) |
+| `not_found_attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Số lần thử gặp 404 giới hạn (`0..3`) khi log chưa sẵn sàng |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm kế tiếp được phép chạy |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Lease worker; khác NULL khi và chỉ khi `status = 'PROCESSING'` |
+| `error_code` | `VARCHAR(48)` | NULL | Mã lỗi gần nhất (`^[A-Z0-9_]+$`) |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm đưa vào hàng đợi |
+
+- **Chỉ mục:** partial index `idx_ci_log_fetch_pending`, `idx_ci_log_fetch_leases`, `idx_ci_log_fetch_active`.
+
+---
+
+#### Bảng `ci_failure_event_outbox` *(V19, T-025)*
+Transactional outbox commit nguyên tử cùng đoạn log CI `READY` để phát `ci.failure_detected` at-least-once tới module AI.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | `eventId` ổn định cho `ci.failure_detected` |
+| `pipeline_id` | `UUID` | UK, FK, NOT NULL | Khóa ngoại ghép `(pipeline_id, failure_id)` tới `ci_failures(pipeline_id, id)` ON DELETE CASCADE |
+| `failure_id` | `UUID` | FK, NOT NULL | `ci_failures.id` đích |
+| `repository_id` | `UUID` | FK, NOT NULL | Khóa ngoại nội bộ `repositories(id)` ON DELETE CASCADE |
+| `workspace_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Auth) |
+| `provider_run_id` | `VARCHAR(100)` | NOT NULL | ID lượt chạy số nguyên phía provider (`^[1-9][0-9]*$`) |
+| `run_attempt` | `INTEGER` | NOT NULL, CHECK `> 0` | Số thứ tự lần chạy lại phía provider |
+| `repo` | `VARCHAR(255)` | NOT NULL | Kho mã nguồn `owner/name` |
+| `commit_sha` | `VARCHAR(64)` | NOT NULL | SHA 40/64 hex lowercase đã xác thực |
+| `occurred_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm xảy ra lỗi |
+| `status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'` | `PENDING`, `PROCESSING`, `PUBLISHED`, `FAILED` |
+| `attempts` | `INTEGER` | NOT NULL, DEFAULT `0` | Số lần thử (`0..8`) |
+| `next_attempt_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm kế tiếp được phép claim |
+| `claim_token` / `lease_until` | `UUID` / `TIMESTAMPTZ` | NULL | Lease worker; khác NULL khi và chỉ khi `status = 'PROCESSING'` |
+| `published_at` / `created_at` | `TIMESTAMPTZ` | `created_at` NOT NULL | `published_at` khác NULL khi và chỉ khi `status = 'PUBLISHED'` |
+
+- **Chỉ mục:** partial index `idx_ci_event_pending`, `idx_ci_event_leases`, `idx_ci_event_published`, `idx_ci_event_active`.
 
 ---
 
 ### 3.4. Module 4: AI Engine (`ai`)
 
-Quản lý lịch sử hội thoại của trợ lý ảo và các ngữ cảnh trao đổi tóm tắt nguyên nhân lỗi.
+Quản lý bản tóm tắt lỗi CI, dữ liệu tốc độ hoàn thành và cờ cảnh báo rủi ro deadline.
 
-#### Bảng `ai_conversations`
-Phiên trao đổi giữa người dùng và trợ lý AI trong một workspace.
+> **Ghi chú phạm vi:** Lưu trữ lịch sử hội thoại chat theo từng người dùng được chuyển sang **Future / Phase 2 (chưa triển khai trong MVP)**. Hỏi đáp AI hiện hoạt động phi trạng thái qua STOMP `/app/chat` → `/user/queue/chat` và REST `/api/v1/ai/project-query`.
+
+#### Bảng `ai_ci_summaries` *(V14, V20 — T-031, T-035)*
+Lưu trữ bản tóm tắt log lỗi CI phục vụ idempotency và tra cứu theo workspace qua MCP tool `lookupCiFailure`.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
 |---|---|---|---|
-| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính phiên hội thoại |
-| `workspace_id`| `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Module Auth) |
-| `user_id` | `UUID` | NOT NULL | **Soft Reference** trỏ tới `users.id` (Module Auth) |
-| `title` | `VARCHAR(255)` | NOT NULL | Tiêu đề gợi nhớ cuộc trò chuyện |
-| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm khởi tạo |
-| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm có tin nhắn mới |
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính bản tóm tắt |
+| `pipeline_id` | `VARCHAR(255)` | UK, NOT NULL | ID lượt chạy pipeline nội bộ từ GitCI (`UNIQUE`) |
+| `repo` | `VARCHAR(255)` | NULL | Kho mã nguồn `owner/name` |
+| `commit_sha` | `VARCHAR(64)` | NULL | Mã commit tương ứng |
+| `summary_markdown` | `TEXT` | NOT NULL | Nội dung tóm tắt nguyên nhân lỗi dạng Markdown |
+| `source` | `VARCHAR(20)` | NOT NULL, DEFAULT `'LLM'` | Nguồn sinh tóm tắt: `LLM` hoặc `FALLBACK` (`ck_ai_ci_summaries_source`) |
+| `workspace_id` | `UUID` | NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth); bắt buộc để phục vụ MCP *(V20)* |
+| `provider_run_id` | `VARCHAR(255)` | NULL | ID lượt chạy phía provider CI (vd GitHub Actions run ID) *(V20)* |
+| `run_attempt` | `INT` | NULL | Số thứ tự lần chạy lại phía provider CI *(V20)* |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm tạo / cập nhật |
 
-- **Chỉ mục:** `idx_ai_conversations_user` trên `(workspace_id, user_id)`.
+- **Chỉ mục:** `UNIQUE(pipeline_id)`; `idx_ai_ci_summaries_workspace_run` trên `(workspace_id, provider_run_id, run_attempt DESC, created_at DESC)` *(V20)*.
 
 ---
 
-#### Bảng `ai_messages`
-Các câu hỏi và câu trả lời trong phiên hội thoại AI.
+#### Bảng `ai_task_completions` *(V23, T-037)*
+Tốc độ hoàn thành của từng workspace: một dòng cho mỗi task đang ở cột DONE, theo các sự kiện `task.status_changed` đã commit. Chuyển vào DONE thì chèn dòng hoặc đẩy `completed_at` về sau (không bao giờ lùi lại); chuyển ra khỏi DONE thì xoá dòng. Cả hai đều kiểm tra lại trạng thái hiện tại trên Board trước, nên các handler chạy xong lệch thứ tự không để lại dòng sai.
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
 |---|---|---|---|
-| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính tin nhắn |
-| `conversation_id`| `UUID` | FK, NOT NULL | Khóa ngoại nội bộ `ai_conversations(id)` ON DELETE CASCADE |
-| `sender_type` | `VARCHAR(50)` | NOT NULL | Loại người gửi: `USER`, `ASSISTANT`, `SYSTEM` |
-| `content` | `TEXT` | NOT NULL | Nội dung câu chat (Markdown hoặc JSON snippet) |
-| `tokens_used` | `INT` | NOT NULL, DEFAULT 0 | Số lượng token tiêu thụ phục vụ kiểm soát hạn mức |
-| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm phát sinh tin nhắn |
+| `task_id` | `UUID` | PK, NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `completed_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm task vào DONE (thời gian của sự kiện) |
 
-- **Chỉ mục:** `idx_ai_messages_conv_created` trên `(conversation_id, created_at ASC)`.
+- **Chỉ mục:** `idx_ai_task_completions_workspace_completed` trên `(workspace_id, completed_at)` (đếm tốc độ trong 14 ngày gần nhất).
+- **Lưu giữ:** dòng cũ hơn 30 ngày bị purge hằng ngày. Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+
+---
+
+#### Bảng `ai_deadline_risk_flags` *(V23, T-037)*
+Chống trùng `risk.deadline_flagged`: mức độ cao nhất đã publish cho một task, hạn chót và người được giao. Lượt quét chạy `INSERT … ON CONFLICT (task_id, due_date, assignee_id) DO UPDATE … WHERE severity_rank < EXCLUDED.severity_rank` và chỉ publish khi có dòng được chèn hoặc nâng mức, nên các lượt quét đồng thời publish tối đa một lần và mức độ không bao giờ hạ xuống.
+
+| Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
+|---|---|---|---|
+| `task_id` | `UUID` | PK (1/3), NOT NULL | **Tham chiếu mềm** tới `tasks.id` (Board) |
+| `due_date` | `TIMESTAMPTZ` | PK (2/3), NOT NULL | Hạn chót lúc gắn cờ; hạn chót mới được đánh giá lại từ đầu |
+| `assignee_id` | `UUID` | PK (3/3), NOT NULL | **Tham chiếu mềm** tới `users.id` (Auth): người được giao lúc gắn cờ; task được giao lại sẽ báo cho người mới |
+| `workspace_id` | `UUID` | NOT NULL | **Tham chiếu mềm** tới `workspaces.id` (Auth) |
+| `severity` | `VARCHAR(10)` | NOT NULL | `LOW`, `MEDIUM` hoặc `HIGH` |
+| `severity_rank` | `SMALLINT` | NOT NULL | 1, 2 hoặc 3; phải khớp `severity` (`ck_ai_deadline_risk_flags_severity`) |
+| `flagged_at` | `TIMESTAMPTZ` | NOT NULL | Thời điểm publish mức độ hiện tại |
+
+- **Chỉ mục:** `idx_ai_deadline_risk_flags_workspace` trên `(workspace_id)` (dọn dữ liệu khi xoá workspace).
+- Dòng bị xoá cùng task (`task.references_removed`) và workspace (`workspace.deleted`), đều trong transaction xoá.
+- **Lưu giữ:** purge hằng ngày xoá cờ có `due_date` cũ hơn cửa sổ quá hạn của lượt quét (3 ngày) cộng một ngày dự phòng; lượt quét không đọc lại các task đó, còn khoảng dự phòng giữ lại cờ mà một lượt quét đang chạy có thể vẫn đánh giá. Việc này cũng dọn các dòng còn sót do đổi hạn chót, giao lại task (kể cả id của tài khoản đã xoá sau đó) hoặc do lượt quét chạy đua với thao tác xoá.
 
 ---
 
@@ -580,45 +873,48 @@ Các câu hỏi và câu trả lời trong phiên hội thoại AI.
 
 Hàng đợi thông báo và lịch sử cảnh báo gửi tới người dùng.
 
-#### Bảng `notifications`
-Thông báo in-app gửi tới thành viên kỹ thuật.
+#### Bảng `notifications` *(V11, T-040A)*
+Thông báo in-app gửi tới thành viên kỹ thuật (lưu bền vững và đẩy realtime qua STOMP `/user/queue/notifications`).
 
 | Tên cột | Kiểu dữ liệu | Thuộc tính | Mô tả nghiệp vụ & Ràng buộc |
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Khóa chính thông báo |
-| `recipient_id`| `UUID` | NOT NULL | **Soft Reference** trỏ tới `users.id` (Module Auth) |
-| `workspace_id`| `UUID` | NOT NULL | **Soft Reference** trỏ tới `workspaces.id` (Module Auth) |
-| `title` | `VARCHAR(255)` | NOT NULL | Tiêu đề thông báo ngắn gọn |
-| `content` | `TEXT` | NOT NULL | Nội dung chi tiết thông báo |
-| `type` | `VARCHAR(50)` | NOT NULL | Loại thông báo: `TASK_ASSIGNED`, `CI_FAILED`, `RISK_ALERT`, `SYSTEM` |
-| `reference_type`| `VARCHAR(50)`| NULL | Phân loại đối tượng liên kết: `TASK`, `PIPELINE` |
+| `event_id` | `UUID` | NOT NULL | UUID sự kiện nguồn ổn định để chống trùng (`uq_notifications_event_recipient` cùng `recipient_id`) |
+| `recipient_id` | `UUID` | FK, NOT NULL | Tham chiếu `users(id) ON DELETE CASCADE` (ngoại lệ cascade GDPR có chủ đích trong `V11`) |
+| `workspace_id` | `UUID` | NULL | **Soft Reference** trỏ tới `workspaces.id` (Module Auth) |
+| `type` | `VARCHAR(64)` | NOT NULL | Loại sự kiện nguồn (`task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`) |
+| `title` | `VARCHAR(255)` | NOT NULL | Tiêu đề ngắn không rỗng (`CHECK (length(trim(title)) > 0)`) |
+| `content` | `VARCHAR(4000)` | NOT NULL | Nội dung chi tiết thông báo |
 | `reference_id` | `UUID` | NULL | **Soft Reference** trỏ tới `tasks.id` hoặc `ci_pipelines.id` |
-| `is_read` | `BOOLEAN` | NOT NULL, DEFAULT `FALSE` | Trạng thái đã xem hay chưa đọc |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Thời điểm phát sinh thông báo |
+| `read_at` | `TIMESTAMPTZ` | NULL | Thời điểm đánh dấu đã đọc (`NULL` = chưa đọc) |
 
+- **Ràng buộc:** `uq_notifications_event_recipient UNIQUE (event_id, recipient_id)`.
 - **Chỉ mục:**
-  - `idx_notifications_recipient_unread` trên `(recipient_id, is_read)` (lấy danh sách thông báo chưa đọc).
-  - `idx_notifications_recipient_created` trên `(recipient_id, created_at DESC)` (lấy lịch sử thông báo phân trang).
+  - `idx_notifications_recipient_read_created` trên `(recipient_id, read_at, created_at DESC, id DESC)`.
+  - `idx_notifications_recipient_created` trên `(recipient_id, created_at DESC, id DESC)`.
+  - `idx_notifications_retention` trên `(created_at, id)`.
 
 ---
 
 ## 4. Ma Trận Trao Đổi Dữ Liệu & Ranh Giới Liên Phân Hệ (Inter-Module Data Matrix)
 
-Nguyên tắc tối thượng: **Tuyệt đối không JOIN trực tiếp giữa các bảng thuộc module khác nhau ở tầng Repository.** Việc tổng hợp thông tin được thực hiện thông qua **Public API Interface (Synchronous Queries)** hoặc **Domain Events (Asynchronous Updates)**.
+Nguyên tắc tối thượng: **Tuyệt đối không JOIN trực tiếp giữa các bảng thuộc module khác nhau ở tầng Repository.** Việc tổng hợp thông tin được thực hiện thông qua **Public API Interface (Synchronous Queries)** hoặc **Domain Events**.
 
 | Bảng nguồn | Cột tham chiếu | Thực thể đích (Module) | Loại Ref | Cơ chế đồng bộ & Ràng buộc nghiệp vụ |
 |---|---|---|---|---|
-| `boards` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Board Service gọi `AuthApi.isWorkspaceMember(userId, workspaceId)` để xác thực quyền tạo/sửa bảng. |
-| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | Khi trả về Task DTO, Board Service gọi `AuthApi.findUserSummary(assigneeId)` để hiển thị tên và avatar mà không cần đọc bảng `users`. |
-| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | Khi User bị xóa khỏi Workspace, Auth bắn event `user.removed_from_workspace`. Board Listener nhận event và gỡ gán task (`assignee_id = NULL`). |
-| `task_comments`| `author_id` | `users` (Auth) | **Soft UUID** | Hiển thị thông tin người bình luận thông qua `AuthApi.findUserSummary(authorId)`. |
-| `repositories`| `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Kiểm tra quyền `ADMIN` của user trong workspace trước khi cấp phép cấu hình webhook. |
-| `git_commits` | `task_id` | `tasks` (Board) | **Soft UUID** | T-022 phân giải task trong phạm vi repo/workspace qua typed event theo AGENTS hiện hành; T-023 phát `git.commit_linked`. Không gọi trực tiếp API/bảng nội bộ Board. |
-| `pull_requests`| `task_id` | `tasks` (Board) | **Soft UUID** | Khi PR được merge, GitCI phát sự kiện `git.pr_merged`. Board lắng nghe và tự động dời thẻ sang cột có `status_category = 'DONE'`. |
-| `ci_failures` | `related_task_id`| `tasks` (Board) | **Soft UUID** | GitCI kiểm tra và lưu liên kết/projection qua typed event; AI không ghi trực tiếp bảng của GitCI. |
-| `ai_conversations`| `user_id` / `workspace_id` | `users` / `workspaces` (Auth) | **Soft UUID** | Xác thực phiên làm việc thông qua Bearer JWT Token ở Security Filter Chain trước khi vào AI Module. |
-| `notifications`| `recipient_id`| `users` (Auth) | **Soft UUID** | Notification Service lắng nghe các sự kiện (ví dụ `board.task_assigned`, `ci.failure_detected`) để tạo bản ghi thông báo tương ứng. |
-| `notifications`| `reference_id`| `tasks` / `ci_pipelines` | **Soft UUID** | Frontend dùng trường này để deep-link trực tiếp đến màn hình chi tiết công việc hoặc chi tiết pipeline gãy. |
+| `boards` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Board kiểm tra thành viên đồng bộ qua sự kiện `workspace.membership_check_requested` / `AuthApi.isWorkspaceMember`. |
+| `tasks` | `assignee_id` | `users` (Auth) | **Soft UUID** | Lấy hồ sơ hiển thị qua `AuthApi.findUser(assigneeId)`. Khi xoá tài khoản (`user.account_deleted`), `board_account_cleanup_jobs` đặt `assignee_id = NULL`. |
+| `task_comments` | `author_id` | `users` (Auth) | **Soft UUID** | Hiển thị tác giả qua `AuthApi.findUser(authorId)`; ẩn danh thành `DeletedUser.ID` khi nhận `user.account_deleted`. |
+| `board_audit_events` | `actor_id` / `workspace_id` | `users` / `workspaces` (Auth) | **Soft UUID** | `actor_id` ẩn danh thành `DeletedUser.ID` khi `user.account_deleted`; dòng audit theo workspace bị xoá khi `workspace.deleted`. |
+| `board_git_event_receipts` | `repository_id` / `workspace_id` | `repositories` (GitCI) / `workspaces` (Auth) | **Soft UUID** | Ghi nguyên tử khi Board tiêu thụ `git.commit_linked`, `git.pr_opened`, `git.pr_merged`. |
+| `repositories` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Xoá đồng bộ ngay trong transaction `workspace.deleted` (cascade toàn bộ dòng Git, liên kết, receipt, outbox). |
+| `git_commit_task_links` / `git_pull_request_task_links` | `task_id` | `tasks` (Board) | **Soft UUID** | Phân giải đồng bộ qua `task.references_resolve_requested`; dọn dẹp đồng bộ khi nhận `task.references_removed`. |
+| `ci_failures` | `related_task_id` | `tasks` (Board) | **Soft UUID** | GitCI cập nhật projection qua `ci.failure_summarized`; AI không ghi trực tiếp vào bảng của GitCI. |
+| `ai_ci_summaries` | `workspace_id` | `workspaces` (Auth) | **Soft UUID** | Ghi nhận từ `ci.failure_detected`; MCP `lookupCiFailure` kiểm tra membership workspace trước khi trả kết quả. |
+| `ai_task_completions` / `ai_deadline_risk_flags` | `task_id` / `workspace_id` / `assignee_id` | `tasks` (Board) / `workspaces`, `users` (Auth) | **Soft UUID** | Dọn đồng bộ theo `task.references_removed` và `workspace.deleted`; job hằng ngày purge các dòng quá hạn. |
+| `notifications` | `recipient_id` | `users` (Auth) | **FK CASCADE (V11)** | Ngoại lệ cascade GDPR; Notification tiêu thụ `task.created`, `task.status_changed`, `git.pr_opened`, `git.pr_merged`, `ci.failure_summarized`, `risk.deadline_flagged`. |
+| `notifications` | `workspace_id` / `reference_id` | `workspaces` (Auth) / `tasks`, `ci_pipelines` | **Soft UUID** | Phân phạm vi workspace và deep-link trên Frontend tới modal chi tiết task hoặc lỗi CI. |
 
 ---
 
@@ -626,112 +922,74 @@ Nguyên tắc tối thượng: **Tuyệt đối không JOIN trực tiếp giữa
 
 Để hệ thống đạt độ trễ phản hồi thấp ($P_{99} \le 100\text{ms}$) mà không cần các câu lệnh SQL JOIN cồng kềnh:
 
-```
-[REST Client / Frontend]
-        │
-        ▼
-   (Task Query) ──► SELECT * FROM tasks WHERE column_id = ? ORDER BY position ASC
-                     └──► Sử dụng Index: idx_tasks_column_position (B-tree Index)
-```
+### 5.1. Nhóm chỉ mục duy nhất & duy nhất một phần (Unique / Partial Unique Indexes)
+- `users(email)`, `workspaces(slug)`, `workspace_members(workspace_id, user_id)`: Định danh và chống trùng thành viên Auth.
+- `verification_tokens(token_hash)` và `uq_verification_tokens_open_password_reset`: Tra cứu token dùng một lần và giới hạn tối đa 1 link đặt lại mật khẩu đang mở.
+- `workspace_invitations(token_hash)` và `uq_workspace_invitations_open`: Tối đa 1 lời mời `PENDING` cho mỗi `(workspace_id, email)`.
+- `personal_access_tokens(token_prefix)` & `(token_hash)`: Tra cứu nhanh PAT và so sánh constant-time.
+- `user_identities(provider, provider_user_id)` & `(user_id, provider)`: Ràng buộc 1:1 tài khoản nhà cung cấp ngoài.
+- `tasks(key_workspace_id, task_number)`: Khóa task đọc được theo workspace (`T-001`..`T-9999`).
+- `repositories(workspace_id, provider, remote_repo_id)`, `git_commits(repository_id, sha)`, `pull_requests(repository_id, pr_number)`, `ci_pipelines(repository_id, pipeline_id, run_attempt)`, `ci_failures(pipeline_id, failure_key)`: Định danh idempotent của Git & CI.
+- `github_webhook_receipts(repository_id, delivery_id)` & `(repository_id, payload_sha256)`: Chống trùng lặp webhook GitHub.
+- `notifications(event_id, recipient_id)`: Chống gửi trùng thông báo cho cùng sự kiện.
 
-### 5.1. Nhóm chỉ mục bảo đảm toàn vẹn và tìm kiếm duy nhất (Unique Indexes)
-- `users(email)`: Định danh đăng nhập tài khoản.
-- `workspaces(slug)`: URL routing không gian làm việc.
-- `workspace_members(workspace_id, user_id)`: Ngăn chặn thêm trùng thành viên vào một nhóm.
-- `repositories(workspace_id, provider, remote_repo_id)`: Định danh integration theo workspace.
-- `git_commits(repository_id, sha)`: Chống commit row trùng trong repo, không bảo đảm xử lý webhook exactly-once.
-- `pull_requests(repository_id, pr_number)`: Định danh duy nhất PR theo từng kho mã nguồn.
+### 5.2. Nhóm chỉ mục phân cấp, lịch sử hoạt động & Outbox
+- `columns(board_id, position)` & `tasks(column_id, position)`: Render cột Kanban và tối ưu kéo thả DnD.
+- `task_comments(task_id, created_at ASC)`: Dòng thời gian bình luận của task.
+- `board_audit_events(workspace_id, created_at DESC)` & `(resource_type, resource_id, created_at DESC)`: Lịch sử hoạt động phân trang cho board/task (`T-052`).
+- `pull_requests(repository_id, head_sha) WHERE head_sha IS NOT NULL`: Liên kết chính xác lượt chạy CI với commit đầu PR (`V24`).
+- `ci_pipelines(repository_id, status)` & `(repository_id, commit_sha)`: Lọc build lỗi và ánh xạ theo commit.
+- Các partial index trên `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` và `board_account_cleanup_jobs`: Giữ truy vấn `FOR UPDATE SKIP LOCKED` nhỏ gọn dù lượng bản ghi `PUBLISHED` tăng theo thời gian.
 
-### 5.2. Nhóm chỉ mục khóa ngoại nội bộ & phân cấp cha - con (Parent-Child Indexes)
-- `columns(board_id, position)`: Lấy toàn bộ các cột Kanban theo đúng thứ tự bố trí.
-- `tasks(column_id, position)`: Tối ưu hóa cực lớn cho thao tác kéo thả thẻ công việc (Drag and Drop).
-- `task_comments(task_id, created_at ASC)`: Lấy lịch sử hội thoại dưới task theo trình tự thời gian.
-- `ci_pipelines(repository_id, status)`: Lọc nhanh các đợt kiểm thử bị thất bại (`status = 'FAILED'`).
-- `ci_failures(pipeline_id)`: Tải nhanh danh sách lỗi của một đợt build.
-
-### 5.3. Nhóm chỉ mục tham chiếu mềm liên module (Soft Reference Indexes)
-- `tasks(assignee_id)`: Tìm toàn bộ các task được phân công cho một kỹ sư cụ thể trên bảng.
-- `git_commits(task_id)` & `pull_requests(task_id)`: Liệt kê nhanh toàn bộ hoạt động mã nguồn gắn liền với task.
-- `notifications(recipient_id, is_read)`: Tải số lượng huy hiệu thông báo chưa đọc (Unread Badge Count) trong thời gian thực.
+### 5.3. Nhóm chỉ mục tham chiếu mềm & đường đọc
+- `tasks(assignee_id)` & `tasks(due_date)`: Tra cứu task theo người phụ trách và quét rủi ro deadline mỗi giờ.
+- `git_commit_task_links(task_id)`, `git_pull_request_task_links(task_id)`, `ci_failures(related_task_id)`: Tải lô tóm tắt Git/CI của task (`T-026`).
+- `ai_ci_summaries(workspace_id, provider_run_id, run_attempt DESC, created_at DESC)`: Tra cứu MCP `lookupCiFailure` (`V20`).
+- `ai_task_completions(workspace_id, completed_at)` & `ai_deadline_risk_flags(workspace_id)`: Tính tốc độ hoàn thành và dọn dữ liệu workspace (`V23`).
+- `notifications(recipient_id, read_at, created_at DESC, id DESC)`: Đếm chưa đọc và tải danh sách thông báo phân trang (`V11`).
 
 ---
 
-## 6. Lộ Trình Triển Khai CSDL Với Flyway (Migration Roadmap)
+## 6. Lịch Sử Triển Khai CSDL Với Flyway (`V1`–`V24`)
 
-V3–V5 đã được triển khai cho board audit, task audit và task version. Git/CI dùng V6; AI/Notification phải chọn version còn trống tiếp theo khi triển khai.
+Toàn bộ script migration nằm tại `backend/app/src/main/resources/db/migration/` và là bất biến sau khi merge vào `develop`. Số version mới được cấp theo thứ tự merge (`V<max trên origin/develop + 1>__<snake_case>.sql`).
 
-Để đảm bảo việc triển khai không làm gián đoạn hệ thống và tuân thủ lộ trình 5 giai đoạn tại [docs/IMPLEMENTATION_PLAN_VI.md](file:///docs/IMPLEMENTATION_PLAN_VI.md):
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Phase 1 (M1): V1__init_schema.sql (Auth & Foundation)      │
-│  - users, workspaces, workspace_members                     │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│  Phase 2 (M2): V2__board_schema.sql (Kanban Core)           │
-│  - boards, columns, tasks, task_comments, task_tags,        │
-│    task_tag_mappings                                        │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│  Phase 3 (M3): V6__gitci_schema.sql (Git & CI Integration)   │
-│  - repositories, git_commits, pull_requests, ci_pipelines,  │
-│    ci_failures                                              │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│  V7__auth_email_verification.sql (T-004A, Auth hardening)   │
-│  - chạy sau Board V3–V5 và Git/CI V6                        │
-│  - users.status, users.email_verified_at,                   │
-│    verification_tokens                                      │
-└──────────────────────────────┬──────────────────────────────┘
-                               │
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│  Phase 4 (M4): version còn trống (V8+) cho AI/Notification  │
-│  - ai_conversations, ai_messages, notifications             │
-└─────────────────────────────────────────────────────────────┘
-```
-
-> **Số version được cấp theo thứ tự merge.** `V3` đã dùng cho migration xác thực email của auth (T-004A), nên script Git/CI và AI/Notification lùi thành `V4` và `V5`. Trước khi thêm migration, kiểm tra `db/migration` trên `develop` để lấy số kế tiếp còn trống.
-
-1. **Giai đoạn 1 (Milestone M1 — Hiện tại):**
-   - File: `backend/app/src/main/resources/db/migration/V1__init_schema.sql`
-   - Bảng triển khai: `users`, `workspaces`, `workspace_members`.
-   - Trạng thái: **Đã triển khai và khớp 100% với tài liệu thiết kế.**
-2. **Giai đoạn 2 (Milestone M2 — Sprint 2 & 3):**
-   - File: `V2__board_schema.sql`
-   - Bảng triển khai: 6 bảng phân hệ Board.
-   - Lưu ý: Cột `assignee_id` trong `tasks` khai báo `UUID NULL` thuần túy, tuyệt đối không thêm `REFERENCES users(id)`.
-3. **Giai đoạn 3 (Milestone M3 — Sprint 4):**
-   - File: `V6__gitci_schema.sql` (tên V3 trên ticket gốc là lịch sử; không sửa lại V3–V5).
-   - Bảng triển khai: 5 bảng phân hệ Git & CI.
-   - Lưu ý: Cột `task_id` trong `git_commits` và `pull_requests` khai báo `UUID NULL` thuần túy.
-   - Auth hardening (T-004A): `V7__auth_email_verification.sql` bổ sung `users.status`, `users.email_verified_at` và bảng `verification_tokens`.
-   - Lời mời workspace (T-007): `V8__auth_workspace_invitations.sql` bổ sung bảng `workspace_invitations`.
-   - Token cá nhân cho MCP (T-038): `V9__auth_personal_access_tokens.sql` bổ sung bảng `personal_access_tokens`.
-   - Đặt lại mật khẩu (T-008): `V10__auth_password_reset_token_type.sql` (số tạm, cấp lại khi merge) cho phép `verification_tokens.type = 'PASSWORD_RESET'`, thêm `uq_verification_tokens_open_password_reset`, `users.token_version` và `users.password_changed_at`.
-   - Xoá tài khoản (T-009): `V12__account_deletion.sql` (số tạm, cấp lại khi merge) thêm bảng `account_deletion_audit` (auth) và `board_account_cleanup_jobs` (board).
-4. **Giai đoạn 4 (Milestone M4 — Sprint 5):**
-   - File: chọn version chưa được sử dụng (V8+) khi triển khai; không tái sử dụng V4–V7.
-   - Bảng triển khai: 2 bảng phân hệ AI và 1 bảng phân hệ Notification.
-
----
-
-## 7. Báo Cáo Đối Soát Tính Nhất Quán (Consistency Audit với `V1__init_schema.sql`)
-
-Tiến hành đối soát từng dòng mã giữa `V1__init_schema.sql` và thiết kế CSDL phân hệ Auth:
-
-| Tiêu chí đối soát | Trong file `V1__init_schema.sql` | Trong tài liệu Thiết kế CSDL | Đánh giá |
+| Version | Tên Script | Module | Tóm tắt thay đổi |
 |---|---|---|---|
-| Kích hoạt tiện ích mở rộng | `CREATE EXTENSION IF NOT EXISTS "pgcrypto";` | Yêu cầu sinh `gen_random_uuid()` tự động | **Khớp 100%** |
-| Cấu trúc bảng `users` | 7 cột, PK `id UUID`, UK `email`, `password_hash`, `full_name`, `avatar_url`, `created_at`, `updated_at` | Giống hoàn toàn | **Khớp 100%** |
-| Khóa ngoại `workspaces` | `owner_id UUID REFERENCES users(id) ON DELETE RESTRICT` | Hard FK nội bộ phân hệ Auth | **Khớp 100%** |
-| Cấu trúc `workspace_members` | Khóa ngoại `workspace_id` CASCADE, `user_id` CASCADE, UK `(workspace_id, user_id)` | Giống hoàn toàn | **Khớp 100%** |
-| Danh mục chỉ mục Auth | `idx_users_email`, `idx_workspaces_slug`, `idx_workspaces_owner_id`, `idx_workspace_members_workspace`, `idx_workspace_members_user` | Đầy đủ theo thiết kế | **Khớp 100%** |
+| `V1` | `V1__init_schema.sql` | Auth | `pgcrypto`, `users`, `workspaces`, `workspace_members` |
+| `V2` | `V2__board_schema.sql` | Board | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings` |
+| `V3` | `V3__board_audit_events.sql` | Board | `board_audit_events` cho thay đổi Board & Column |
+| `V4` | `V4__task_audit_events.sql` | Board | Mở rộng `board_audit_events` cho `TASK`, `MOVE`, `source_column_id`, `destination_column_id` |
+| `V5` | `V5__task_version_for_optimistic_updates.sql` | Board | Thêm `tasks.version` phục vụ khóa lạc quan ETag (`If-Match`) |
+| `V6` | `V6__gitci_schema.sql` | GitCI | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures` |
+| `V7` | `V7__auth_email_verification.sql` | Auth | `users.status`, `users.email_verified_at`, `verification_tokens` |
+| `V8` | `V8__auth_workspace_invitations.sql` | Auth | `workspace_invitations` |
+| `V9` | `V9__auth_personal_access_tokens.sql` | Auth | `personal_access_tokens` (xác thực MCP) |
+| `V10` | `V10__auth_password_reset_token_type.sql` | Auth | Loại token `PASSWORD_RESET`, `users.token_version`, `users.password_changed_at` |
+| `V11` | `V11__notification_schema.sql` | Notification | `notifications` (kèm `event_id`, `read_at`, FK recipient `ON DELETE CASCADE`) |
+| `V12` | `V12__account_deletion.sql` | Auth, Board | `account_deletion_audit`, `board_account_cleanup_jobs` |
+| `V13` | `V13__github_webhook_receipts.sql` | GitCI | `github_webhook_receipts` |
+| `V14` | `V14__ai_ci_summaries.sql` | AI | `ai_ci_summaries` |
+| `V15` | `V15__board_task_keys.sql` | Board | `board_task_key_counters`, `tasks.key_workspace_id`, `tasks.task_number`, trigger bất biến |
+| `V16` | `V16__git_task_associations.sql` | GitCI | `git_commit_task_links`, `git_pull_request_task_links`, `pull_requests.source_fingerprint` |
+| `V17` | `V17__git_domain_event_outbox.sql` | GitCI | `git_domain_event_outbox` |
+| `V18` | `V18__git_task_transitions.sql` | GitCI, Board | `git_domain_event_outbox.workspace_id`, `tasks.last_manual_status_changed_at`, `board_git_event_receipts`, `board_audit_events.cause` & `source_event_id` |
+| `V19` | `V19__ci_failure_ingestion.sql` | GitCI | `ci_pipelines.branch` cho phép NULL, `failure_event_enqueued`, `ci_failures.log_*`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` |
+| `V20` | `V20__ai_ci_summaries_workspace.sql` | AI | `ai_ci_summaries.workspace_id`, `provider_run_id`, `run_attempt` |
+| `V21` | `V21__auth_github_identity.sql` | Auth | `users.password_hash` cho phép NULL, `user_identities`, `user_identity_emails`, `oauth_flows`, loại token `OAUTH_HANDOFF`/`OAUTH_REAUTH` |
+| `V22` | `V22__gitci_outbox_actor_github_id.sql` | GitCI | `git_domain_event_outbox.actor_github_id` |
+| `V23` | `V23__ai_deadline_risk.sql` | AI | `ai_task_completions`, `ai_deadline_risk_flags` |
+| `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
 
-**Kết luận:** File migration nền tảng `V1__init_schema.sql` hoàn toàn chuẩn xác, sẵn sàng làm bệ phóng cho các giai đoạn tiếp theo.
+---
+
+## 7. Tổng Hợp Đối Soát Nhất Quán (`V1`–`V24` Ground Truth)
+
+| Module | Migrations đã áp dụng | Các bảng thuộc quyền sở hữu | Số lượng |
+|---|---|---|---|
+| **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
+| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
+| **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
+| **Notification** | `V11` | `notifications` | 1 |
+| **Tổng cộng** | **`V1`–`V24`** | **Toàn bộ bảng đã đối soát khớp 100% với Flyway migrations** | **35** |

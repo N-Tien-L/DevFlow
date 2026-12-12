@@ -7,6 +7,8 @@ package io.devflow.common.event;
  * (ARCHITECTURE.md Section 8).
  */
 public final class EventTypes {
+    public static final String TASK_REFERENCES_RESOLVE_REQUESTED = "task.references_resolve_requested";
+    public static final String TASK_REFERENCES_REMOVED = "task.references_removed";
 
     /** Synchronous Auth decision request; publisher must fail closed without exactly one response. */
     public static final String WORKSPACE_MEMBERSHIP_CHECK_REQUESTED = "workspace.membership_check_requested";
@@ -26,8 +28,12 @@ public final class EventTypes {
     /** Published by Git &amp; CI. Consumed by Board, Notification. */
     public static final String GIT_PR_MERGED = "git.pr_merged";
 
+    /** Best-effort after-commit notification published by Git &amp; CI. Consumed by Board for UI refresh. */
+    public static final String TASK_GIT_ACTIVITY_CHANGED = "git.task_activity_changed";
+
     /** Published by Git &amp; CI. Consumed by AI service. */
     public static final String CI_FAILURE_DETECTED = "ci.failure_detected";
+    public static final String CI_FAILURE_LOG_READ_REQUESTED = "ci.failure_log_read_requested";
 
     /** Published by AI service. Consumed by Board, Notification. */
     public static final String CI_FAILURE_SUMMARIZED = "ci.failure_summarized";
@@ -38,7 +44,10 @@ public final class EventTypes {
     /** Published by Auth after commit. Consumed by Board. Carries no PII. */
     public static final String USER_ACCOUNT_DELETED = "user.account_deleted";
 
-    /** Published by Auth after commit. Consumed by Board. */
+    /**
+     * Published by Auth inside the deletion transaction. Consumed by Board (durable cleanup job), and by Git &amp; CI
+     * and AI, which delete their rows for the workspace synchronously inside that transaction.
+     */
     public static final String WORKSPACE_DELETED = "workspace.deleted";
 
     private EventTypes() {

@@ -11,6 +11,7 @@ dependencies {
 
     api("org.springframework.boot:spring-boot-starter-web")
     api("org.springframework.boot:spring-boot-starter-websocket")
+    api("org.springframework.boot:spring-boot-starter-data-jpa")
 
     // LLM client — provider-agnostic ChatClient. The OpenAI ChatModel is built by
     // AiChatClientConfig (not the starter's auto-config) so timeouts, retries and the
@@ -20,6 +21,9 @@ dependencies {
     // MCP server (SSE transport) exposing AI service capabilities to AI coding agents
     // (Cursor, Claude Code) — PRODUCT_SPEC.md Section 5.2c, ARCHITECTURE.md Sections 5 & 9.
     api("org.springframework.ai:spring-ai-starter-mcp-server-webmvc")
+    // The SDK runs sync tools on Reactor's boundedElastic pool; this carries the caller's SecurityContext there
+    // (T-035, design D1). Version managed by the Spring Boot BOM.
+    implementation("io.micrometer:context-propagation")
 
     // Resilience, metrics and health for outbound LLM calls (ARCHITECTURE.md Section 9.2).
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -32,6 +36,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.awaitility:awaitility")
+    testImplementation("com.h2database:h2")
     // Resilience4j's Boot auto-config references actuator auto-config once spring-boot-actuator is present.
     testImplementation("org.springframework.boot:spring-boot-starter-actuator")
 }
