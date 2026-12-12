@@ -5,5 +5,6 @@ public enum BoardRefreshTarget {
     BOARD,
     COLUMNS,
     TASK_LISTS,
-    TASK_DETAIL
+    TASK_DETAIL,
+    ARCHIVE_DRAWER
 }

@@ -19,5 +19,8 @@ public record TaskResponse(
         ColumnStatusCategory statusCategory,
         Instant createdAt,
         Instant updatedAt,
-        long version) {
+        long version,
+        boolean archived,
+        Instant archivedAt,
+        UUID archivedBy) {
 }

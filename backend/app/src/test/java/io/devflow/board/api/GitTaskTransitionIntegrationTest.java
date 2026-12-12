@@ -324,6 +324,116 @@ class GitTaskTransitionIntegrationTest {
         }
     }
 
+    @Test
+    void cardAndCommentLifecycleReachTwoAuthorizedSessionsAndSkipArchivedGitTransitions() throws Exception {
+        String taskPath = "/api/v1/tasks/" + task;
+        var created = mvc.perform(post(taskPath + "/comments").header("Authorization", bearer(member))
+                        .contentType("application/json").content(json.writeValueAsString(Map.of("content", "Original"))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String commentId = json.readTree(created.getContentAsString()).get("id").asText();
+        String commentPath = taskPath + "/comments/" + commentId;
+        try (var writer = socket(member); var viewer = socket(secondMember)) {
+            String archiveTag = mvc.perform(put(taskPath + "/archive").header("Authorization", bearer(member))
+                            .header("If-Match", "\"task-" + task + "-v0\""))
+                    .andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+            assertLifecycleFrame(writer, "CARD_ARCHIVED", "refresh", "ARCHIVE_DRAWER");
+            assertLifecycleFrame(viewer, "CARD_ARCHIVED", "refresh", "ARCHIVE_DRAWER");
+            mvc.perform(put(taskPath + "/archive").header("Authorization", bearer(member))
+                            .header("If-Match", "\"task-" + task + "-v0\""))
+                    .andExpect(status().isOk());
+            var archived = row();
+            events.publishEvent(event(0, UUID.randomUUID(), TIME));
+            assertThat(jdbc.queryForObject("SELECT outcome FROM board_git_event_receipts", String.class))
+                    .isEqualTo("ARCHIVED");
+            assertThat(row()).isEqualTo(archived);
+            assertThat(probe.statuses).isEmpty();
+            assertLifecycleFrame(writer, "CARD_UPDATED", "changedFields", "gitActivity");
+            assertLifecycleFrame(viewer, "CARD_UPDATED", "changedFields", "gitActivity");
+            mvc.perform(get("/api/v1/boards/{id}/tasks/archived", board).header("Authorization", bearer(secondMember)))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.totalElements").value(1));
+            mvc.perform(delete(taskPath + "/archive").header("Authorization", bearer(member))
+                            .header("If-Match", archiveTag))
+                    .andExpect(status().isOk());
+            assertLifecycleFrame(writer, "CARD_RESTORED", "refresh", "TASK_LISTS");
+            assertLifecycleFrame(viewer, "CARD_RESTORED", "refresh", "TASK_LISTS");
+            var changed = mvc.perform(patch(commentPath).header("Authorization", bearer(member))
+                            .header("If-Match", created.getHeader("ETag")).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("content", "Private edited text"))))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            assertLifecycleFrame(writer, "CARD_UPDATED", "changedFields", "comments");
+            assertLifecycleFrame(viewer, "CARD_UPDATED", "changedFields", "comments");
+            mvc.perform(patch(commentPath).header("Authorization", bearer(member))
+                            .header("If-Match", changed.getHeader("ETag")).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("content", "Private edited text"))))
+                    .andExpect(status().isOk());
+            mvc.perform(delete(commentPath).header("Authorization", bearer(secondMember))
+                            .header("If-Match", changed.getHeader("ETag")))
+                    .andExpect(status().isNoContent());
+            assertLifecycleFrame(writer, "CARD_UPDATED", "changedFields", "comments");
+            assertLifecycleFrame(viewer, "CARD_UPDATED", "changedFields", "comments");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM notifications", Integer.class)).isZero();
+        }
+    }
+
+    @Test
+    void archiveAndCommentAuditFailureRollBackAndSuppressInvalidation() throws Exception {
+        String path = "/api/v1/tasks/" + task;
+        var comment = mvc.perform(post(path + "/comments").header("Authorization", bearer(member))
+                        .contentType("application/json").content(json.writeValueAsString(Map.of("content", "Original"))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String commentId = json.readTree(comment.getContentAsString()).get("id").asText();
+        clearInvocations(broadcaster);
+        var archiveChanges = metrics.counter("devflow.board.task.mutations", "operation", "archive", "outcome", "changed");
+        var editChanges = metrics.counter("devflow.board.task.mutations", "operation", "edit", "outcome", "changed");
+        var deleteChanges = metrics.counter("devflow.board.task.mutations", "operation", "delete", "outcome", "changed");
+        double archiveBefore = archiveChanges.count(), editBefore = editChanges.count(), deleteBefore = deleteChanges.count();
+        doThrow(new IllegalStateException("synthetic")).when(auditService)
+                .record(eq(member), eq("ARCHIVE"), eq("TASK"), eq(task), eq(workspace), anyList());
+        doThrow(new IllegalStateException("synthetic")).when(auditService)
+                .recordComment(eq(member), eq(task), eq(workspace), eq(UUID.fromString(commentId)), eq("EDIT"));
+        doThrow(new IllegalStateException("synthetic")).when(auditService)
+                .recordComment(eq(member), eq(task), eq(workspace), eq(UUID.fromString(commentId)), eq("DELETE"));
+        try {
+            mvc.perform(put(path + "/archive").header("Authorization", bearer(member))
+                            .header("If-Match", "\"task-" + task + "-v0\""))
+                    .andExpect(status().isInternalServerError());
+            mvc.perform(patch(path + "/comments/" + commentId).header("Authorization", bearer(member))
+                            .header("If-Match", comment.getHeader("ETag")).contentType("application/json")
+                            .content(json.writeValueAsString(Map.of("content", "Changed"))))
+                    .andExpect(status().isInternalServerError());
+            mvc.perform(delete(path + "/comments/" + commentId).header("Authorization", bearer(member))
+                            .header("If-Match", comment.getHeader("ETag")))
+                    .andExpect(status().isInternalServerError());
+            assertThat(archiveChanges.count()).isEqualTo(archiveBefore);
+            assertThat(editChanges.count()).isEqualTo(editBefore);
+            assertThat(deleteChanges.count()).isEqualTo(deleteBefore);
+            assertThat(row()).containsEntry("is_archived", false).containsEntry("version", 0L);
+            assertThat(jdbc.queryForMap("SELECT content,version,edited_at FROM task_comments WHERE id=?",
+                    UUID.fromString(commentId))).containsEntry("content", "Original").containsEntry("version", 0L)
+                    .containsEntry("edited_at", null);
+            assertThat(count("board_audit_events")).isEqualTo(1);
+            verify(broadcaster, never()).broadcast(any());
+        } finally {
+            doCallRealMethod().when(auditService)
+                    .record(eq(member), eq("ARCHIVE"), eq("TASK"), eq(task), eq(workspace), anyList());
+            doCallRealMethod().when(auditService)
+                    .recordComment(eq(member), eq(task), eq(workspace), eq(UUID.fromString(commentId)), eq("EDIT"));
+            doCallRealMethod().when(auditService)
+                    .recordComment(eq(member), eq(task), eq(workspace), eq(UUID.fromString(commentId)), eq("DELETE"));
+        }
+    }
+
+    private void assertLifecycleFrame(Socket socket, String type, String metadata, String expected)
+            throws InterruptedException {
+        Map<?, ?> frame = socket.messages.poll(5, TimeUnit.SECONDS);
+        assertThat(frame).isNotNull();
+        assertThat(frame.get("type")).isEqualTo(type);
+        var data = (Map<?, ?>) frame.get("data");
+        assertThat(data.get("taskId")).isEqualTo(task.toString());
+        assertThat(data.get(metadata).toString()).contains(expected);
+        assertThat(frame.toString()).doesNotContain("Private edited text", "Original");
+    }
+
     @Test void workerFailureExhaustionAndRequeuePreserveIdAndSnapshot() throws Exception {
         UUID destination=columns.get("IN_PROGRESS");
         task(destination,0); task(destination,1); UUID filler=task(destination,2);

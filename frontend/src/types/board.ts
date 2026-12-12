@@ -54,6 +54,27 @@ export interface TaskDetail extends TaskListItem {
   description: string | null;
   createdAt: string;
   version: number;
+  archived: boolean;
+  archivedAt: string | null;
+  archivedBy: string | null;
+}
+
+export interface ArchivedCard {
+  id: string;
+  taskKey: string | null;
+  columnId: string;
+  title: string;
+  archivedAt: string;
+  version: number;
+}
+
+export interface ArchivedCardPage {
+  items: ArchivedCard[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  restoreAllowed: boolean;
 }
 
 export interface WorkspaceMember {
@@ -77,6 +98,8 @@ export interface TaskComment {
   content: string;
   createdAt: string;
   updatedAt: string;
+  editedAt: string | null;
+  version: number;
 }
 
 export interface TaskCommentPage {
@@ -144,6 +167,8 @@ export interface BoardActivityItem {
   destinationColumnId: string | null;
   destinationColumnName: string | null;
   createdAt: string;
+  commentId: string | null;
+  commentOperation: 'EDIT' | 'DELETE' | null;
 }
 
 export interface BoardActivityPageResponse {

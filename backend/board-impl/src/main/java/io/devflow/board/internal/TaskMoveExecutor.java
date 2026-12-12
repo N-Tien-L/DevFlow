@@ -40,13 +40,13 @@ public class TaskMoveExecutor {
         int fromPosition = task.getPosition();
         ColumnEntity sourceColumn = task.getColumn();
         UUID destinationColumnId = destination.getId();
-        List<TaskEntity> sourceTasks = taskRepository.findByColumn_IdOrderByPositionAscIdAsc(sourceColumnId);
+        List<TaskEntity> sourceTasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(sourceColumnId);
         List<TaskEntity> sourceRemaining = sourceTasks.stream()
                 .filter(candidate -> !candidate.getId().equals(taskId))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         List<TaskEntity> destinationTasks = sourceColumnId.equals(destinationColumnId)
                 ? new ArrayList<>(sourceTasks)
-                : taskRepository.findByColumn_IdOrderByPositionAscIdAsc(destinationColumnId);
+                : taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(destinationColumnId);
         List<TaskEntity> destinationWithoutTask = destinationTasks.stream()
                 .filter(candidate -> !candidate.getId().equals(taskId))
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));

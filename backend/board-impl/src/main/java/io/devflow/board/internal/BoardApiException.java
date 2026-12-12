@@ -45,6 +45,16 @@ public final class BoardApiException extends RuntimeException {
                 "This task changed after you opened it. Reload it before saving.", null);
     }
 
+    public static BoardApiException commentChanged() {
+        return new BoardApiException(HttpStatus.PRECONDITION_FAILED, "COMMENT_CHANGED",
+                "This comment has changed. Reload it before trying again.", null);
+    }
+
+    public static BoardApiException commentForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "COMMENT_ACCESS_DENIED",
+                "You do not have permission to change this comment.", null);
+    }
+
     public static BoardApiException conflict(String code, String detail) {
         return new BoardApiException(HttpStatus.CONFLICT, code, detail, null);
     }

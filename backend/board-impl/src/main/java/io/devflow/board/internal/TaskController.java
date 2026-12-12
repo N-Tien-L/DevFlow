@@ -1,11 +1,13 @@
 package io.devflow.board.internal;
 
+import io.devflow.board.api.ArchivedTaskPageResponse;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.MoveTaskRequest;
 import io.devflow.board.api.TaskMoveResponse;
 import io.devflow.board.api.TaskPageResponse;
 import io.devflow.board.api.TaskResponse;
 import io.devflow.board.api.UpdateTaskRequest;
+import io.devflow.board.api.UpdateTaskCommentRequest;
 import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.TaskCommentPageResponse;
 import io.devflow.board.api.TaskCommentResponse;
@@ -62,6 +64,37 @@ public class TaskController {
         return taskService.listTasks(columnId, page, size);
     }
 
+    @GetMapping("/boards/{boardId}/tasks/archived")
+    public ArchivedTaskPageResponse listArchived(@PathVariable("boardId") UUID boardId,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        mutationGuard.authorizeArchiveRead();
+        return taskService.listArchived(boardId, page, size);
+    }
+
+    @PutMapping("/tasks/{taskId}/archive")
+    public ResponseEntity<TaskResponse> archive(@PathVariable("taskId") UUID taskId,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch) {
+        return changeArchive(taskId, ifMatch, true);
+    }
+
+    @DeleteMapping("/tasks/{taskId}/archive")
+    public ResponseEntity<TaskResponse> restore(@PathVariable("taskId") UUID taskId,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch) {
+        return changeArchive(taskId, ifMatch, false);
+    }
+
+    private ResponseEntity<TaskResponse> changeArchive(UUID taskId, String ifMatch, boolean archived) {
+        mutationGuard.authorizeMutation();
+        TaskResponse task;
+        try {
+            task = taskService.setArchived(taskId, ifMatch, archived);
+        } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
+            throw BoardApiException.preconditionFailed();
+        }
+        return ResponseEntity.ok().eTag(taskEtag(task)).body(task);
+    }
+
     @GetMapping("/tasks/{taskId}")
     public ResponseEntity<TaskResponse> getTask(@PathVariable("taskId") UUID taskId) {
         TaskResponse task = taskService.getTask(taskId);
@@ -92,7 +125,37 @@ public class TaskController {
         mutationGuard.authorizeMutation();
         TaskCommentResponse comment = commentService.create(taskId, request);
         return ResponseEntity.created(URI.create("/api/v1/tasks/" + taskId + "/comments/" + comment.id()))
-                .body(comment);
+                .eTag(commentEtag(comment)).body(comment);
+    }
+
+    @PatchMapping("/tasks/{taskId}/comments/{commentId}")
+    public ResponseEntity<TaskCommentResponse> editComment(@PathVariable("taskId") UUID taskId,
+            @PathVariable("commentId") UUID commentId, @Valid @RequestBody UpdateTaskCommentRequest request,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch) {
+        mutationGuard.authorizeMutation();
+        try {
+            TaskCommentResponse comment = commentService.edit(taskId, commentId, ifMatch, request);
+            return ResponseEntity.ok().eTag(commentEtag(comment)).body(comment);
+        } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
+            throw BoardApiException.commentChanged();
+        }
+    }
+
+    @DeleteMapping("/tasks/{taskId}/comments/{commentId}")
+    public ResponseEntity<Void> deleteComment(@PathVariable("taskId") UUID taskId,
+            @PathVariable("commentId") UUID commentId,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch) {
+        mutationGuard.authorizeMutation();
+        try {
+            commentService.delete(taskId, commentId, ifMatch);
+        } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
+            throw BoardApiException.commentChanged();
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    private static String commentEtag(TaskCommentResponse comment) {
+        return "comment-" + comment.id() + "-v" + comment.version();
     }
 
     @DeleteMapping("/tasks/{taskId}")

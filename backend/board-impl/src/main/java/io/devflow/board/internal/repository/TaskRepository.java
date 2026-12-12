@@ -20,18 +20,27 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
 
     List<TaskEntity> findByColumn_IdOrderByPositionAscIdAsc(UUID columnId);
 
+    List<TaskEntity> findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(UUID columnId);
+
     @Query("""
             select task from TaskEntity task
             join task.column column
-            where column.board.id = :boardId
+            where column.board.id = :boardId and task.archived = false
             order by column.position asc, column.id asc, task.position asc, task.id asc
             """)
     List<TaskEntity> findByBoardIdInDisplayOrder(@Param("boardId") UUID boardId);
 
+    @Query("""
+            select task from TaskEntity task
+            where task.column.board.id = :boardId and task.archived = true
+            order by task.archivedAt desc, task.id asc
+            """)
+    Page<TaskEntity> findArchivedByBoardId(@Param("boardId") UUID boardId, Pageable pageable);
+
     Optional<TaskEntity> findByIdAndColumn_Board_Id(UUID id, UUID boardId);
 
     @EntityGraph(attributePaths = {"column", "column.board"})
-    Page<TaskEntity> findAllByColumn_Id(UUID columnId, Pageable pageable);
+    Page<TaskEntity> findAllByColumn_IdAndArchivedFalse(UUID columnId, Pageable pageable);
 
     @Query("""
             select column.board.id from TaskEntity task
@@ -46,11 +55,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             select task from TaskEntity task
             join fetch task.column column
             join fetch column.board board
-            where board.workspaceId = :workspaceId
+            where board.workspaceId = :workspaceId and board.archived = false and task.archived = false
             order by board.createdAt asc, board.id asc, column.position asc, column.id asc,
                      task.position asc, task.id asc
             """)
-    List<TaskEntity> findByWorkspaceIdInDisplayOrder(@Param("workspaceId") UUID workspaceId);
+    List<TaskEntity> findActiveByWorkspaceIdInDisplayOrder(@Param("workspaceId") UUID workspaceId);
 
     @Query("""
             select task from TaskEntity task
@@ -73,7 +82,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             where task.dueDate >= :from and task.dueDate <= :to
               and task.assigneeId is not null
               and column.statusCategory <> io.devflow.board.internal.entity.StatusCategory.DONE
-              and board.archived = false
+              and board.archived = false and task.archived = false
             order by task.dueDate asc, task.id asc
             """)
     List<TaskDeadlineRow> findOpenAssignedDueBetween(
@@ -90,4 +99,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             where task.assigneeId = :userId
             """)
     int unassignUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update TaskEntity task set task.archivedBy = null, task.version = task.version + 1
+            where task.archivedBy = :userId
+            """)
+    int scrubArchiveActor(@Param("userId") UUID userId);
 }

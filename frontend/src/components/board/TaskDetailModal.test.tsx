@@ -25,6 +25,9 @@ const baseTask: TaskDetail = {
   createdAt: '2026-11-20T08:00:00Z',
   updatedAt: '2026-11-25T08:00:00Z',
   version: 2,
+  archived: false,
+  archivedAt: null,
+  archivedBy: null,
 };
 
 function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
@@ -110,6 +113,177 @@ describe('TaskDetailModal', () => {
     expect(container?.textContent).toContain('Chỉ xem');
     expect(container?.textContent).toContain('Tiến Lâm');
     expect(container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+  });
+
+  it('keeps an edit draft on conflict and removes remotely deleted comments on refresh', async () => {
+    const comment = {
+      id: 'c-1', taskId: baseTask.id, authorId: 'user-1', content: 'Nội dung cũ',
+      createdAt: baseTask.createdAt, updatedAt: baseTask.updatedAt, editedAt: baseTask.updatedAt, version: 1,
+    };
+    let items = [comment];
+    const patch = vi.fn(async () => { throw new ApiError('Conflict', 412); });
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (init?.method === 'PATCH') return patch();
+      return { items: path.includes('/comments') ? items : [], page: 0, size: 20, totalPages: 1 };
+    });
+    const props = { taskId: 'task-1', canEdit: true, onClose: vi.fn(), onSaved: vi.fn() };
+    await act(async () => root?.render(<TaskDetailModal {...props} />));
+    await settle();
+    expect(container?.textContent).toContain('Đã chỉnh sửa');
+    const click = async (name: string) => {
+      const button = Array.from(container?.querySelectorAll('button') ?? []).find((el) => el.textContent?.trim() === name);
+      expect(button).toBeDefined();
+      await act(async () => button?.click());
+    };
+    await click('Sửa bình luận');
+    const input = container?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Nội dung chỉnh sửa"]');
+    expect(input).toBeDefined();
+    await act(async () => { if (input) setNativeValue(input, 'Bản nháp của tôi'); });
+    items = [{ ...comment, version: 2, content: 'Nội dung mới trên máy chủ' }];
+    await click('Lưu bình luận');
+    await settle();
+    expect(patch).toHaveBeenCalledOnce();
+    expect(input?.value).toBe('Bản nháp của tôi');
+    expect(container?.textContent).toContain('Nội dung mới trên máy chủ');
+    items = [];
+    await act(async () => root?.render(<TaskDetailModal {...props} commentsRefreshVersion={1} />));
+    await settle();
+    expect(container?.textContent).not.toContain('Nội dung mới trên máy chủ');
+    expect(input?.value).toBe('Bản nháp của tôi');
+  });
+
+  it('reconciles a confirmed send beyond the loaded pages without preserving deleted comments', async () => {
+    const makeComment = (position: number, content: string) => ({
+      id: `comment-${String(position).padStart(3, '0')}`, taskId: baseTask.id, authorId: 'user-1', content,
+      createdAt: new Date(Date.UTC(2026, 11, 12, 8, position)).toISOString(),
+      updatedAt: baseTask.updatedAt, editedAt: null, version: 0,
+    });
+    let thread = Array.from({ length: 60 }, (_, index) => makeComment(index, `Old comment ${index + 1}`));
+    const confirmed = makeComment(60, 'Confirmed send on a later page');
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (init?.method === 'POST' && path.endsWith('/comments')) {
+        thread.push(confirmed);
+        return confirmed;
+      }
+      const page = Number(new URL(path, 'https://devflow.test').searchParams.get('page'));
+      const items = path.includes('/comments') ? thread.slice(page * 20, (page + 1) * 20) : [];
+      return { items, page, size: 20, totalElements: thread.length, totalPages: Math.ceil(thread.length / 20) };
+    });
+    const props = { taskId: baseTask.id, canEdit: true, onClose: vi.fn(), onSaved: vi.fn() };
+    const render = async (commentsRefreshVersion: number) => {
+      await act(async () => root?.render(<TaskDetailModal {...props} commentsRefreshVersion={commentsRefreshVersion} />));
+      await settle();
+    };
+    await render(0);
+    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]');
+    expect(input).toBeDefined();
+    await act(async () => { if (input) setNativeValue(input, confirmed.content); });
+    const send = Array.from(container?.querySelectorAll('button') ?? [])
+      .find((button) => button.textContent?.trim() === 'Gửi bình luận');
+    expect(send).toBeDefined();
+    await act(async () => send?.click());
+    expect(container?.textContent).toContain(confirmed.content);
+
+    // The first page loses a row and newer replies push the confirmed comment off the last page.
+    thread = thread.slice(1).concat(Array.from({ length: 40 }, (_, index) => makeComment(index + 61, 'New reply')));
+    await render(1);
+    expect(container?.textContent).toContain(confirmed.content);
+    expect(Array.from(container?.querySelectorAll('p') ?? []).some((node) => node.textContent === 'Old comment 1')).toBe(false);
+    expect(container?.textContent).not.toContain('Old comment 45');
+
+    thread = thread.filter((comment) => comment.id !== confirmed.id);
+    await render(2);
+    expect(container?.textContent).not.toContain(confirmed.content);
+  });
+
+  it('recovers a confirmed send that shifts into the loaded prefix during refresh', async () => {
+    const existing = Array.from({ length: 20 }, (_, index) => ({
+      id: `page-boundary-${index}`, taskId: baseTask.id, authorId: 'user-1', content: `Boundary ${index}`,
+      createdAt: baseTask.createdAt, updatedAt: baseTask.updatedAt, editedAt: null, version: 0,
+    }));
+    const confirmed = { ...existing[0], id: 'new-boundary', content: 'Retained across page shift',
+      createdAt: baseTask.updatedAt };
+    let thread = [...existing];
+    let shiftOnOffPageRead = false;
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (init?.method === 'POST') {
+        thread.push(confirmed);
+        return confirmed;
+      }
+      if (!path.includes('/comments')) return { items: [], page: 0, totalPages: 0 };
+      const page = Number(new URL(path, 'https://devflow.test').searchParams.get('page'));
+      if (page === 1 && shiftOnOffPageRead) {
+        thread = thread.slice(1);
+        shiftOnOffPageRead = false;
+      }
+      return { items: thread.slice(page * 20, (page + 1) * 20), page, size: 20,
+        totalPages: Math.ceil(thread.length / 20), totalElements: thread.length };
+    });
+    const props = { taskId: baseTask.id, canEdit: true, onClose: vi.fn(), onSaved: vi.fn() };
+    const render = async (commentsRefreshVersion: number) => {
+      await act(async () => root?.render(<TaskDetailModal {...props} commentsRefreshVersion={commentsRefreshVersion} />));
+      await settle();
+    };
+    await render(0);
+    const input = container?.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Nhập bình luận"]');
+    expect(input).toBeDefined();
+    await act(async () => { if (input) setNativeValue(input, confirmed.content); });
+    const send = Array.from(container?.querySelectorAll('button') ?? [])
+      .find((button) => button.textContent?.trim() === 'Gửi bình luận');
+    expect(send).toBeDefined();
+    await act(async () => send?.click());
+    await settle();
+
+    shiftOnOffPageRead = true;
+    await render(1);
+    expect(shiftOnOffPageRead).toBe(false);
+    expect(container?.textContent).toContain(confirmed.content);
+    expect(container?.textContent).not.toContain('Boundary 0');
+
+    thread = thread.filter((comment) => comment.id !== confirmed.id);
+    await render(2);
+    expect(container?.textContent).not.toContain(confirmed.content);
+  });
+
+  it('gives a moderator only the delete control on another author’s comment', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      return {
+        items: path.includes('/comments') ? [{
+          id: 'another', taskId: baseTask.id, authorId: 'user-2', content: 'Bình luận của thành viên',
+          createdAt: baseTask.createdAt, updatedAt: baseTask.updatedAt, editedAt: null, version: 0,
+        }] : [],
+        page: 0, size: 20, totalPages: 1,
+      };
+    });
+    const props = { taskId: baseTask.id, canEdit: true, onClose: vi.fn(), onSaved: vi.fn() };
+    await act(async () => root?.render(<TaskDetailModal {...props} workspaceRole="MEMBER" />));
+    await settle();
+    expect(container?.textContent).not.toContain('Xóa bình luận');
+    await act(async () => root?.render(<TaskDetailModal {...props} workspaceRole="ADMIN" />));
+    expect(container?.textContent).toContain('Xóa bình luận');
+    expect(container?.textContent).not.toContain('Sửa bình luận');
+  });
+
+  it('shows archived task detail and hides write controls after a remote archive', async () => {
+    let archived = false;
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return { ...baseTask, archived, version: archived ? 3 : 2 };
+      return { items: [], page: 0, size: 20, totalPages: 0 };
+    });
+    const props = { taskId: 'task-1', canEdit: true, onClose: vi.fn(), onSaved: vi.fn(), onArchiveChanged: vi.fn() };
+    await act(async () => root?.render(<TaskDetailModal {...props} />));
+    await settle();
+    expect(container?.textContent).toContain('Lưu trữ thẻ');
+    archived = true;
+    await act(async () => root?.render(<TaskDetailModal {...props} detailRefreshVersion={1} />));
+    await settle();
+    expect(container?.textContent).toContain('Chỉ xem');
+    expect(container?.textContent).not.toContain('Lưu trữ thẻ');
+    expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
   });
 
   it('guards unsaved changes before closing and surfaces 412 save conflict merge', async () => {
