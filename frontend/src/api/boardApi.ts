@@ -13,6 +13,7 @@ import type {
   TaskPriority,
   TaskCommentPage,
   TaskComment,
+  TaskCommentMention,
   WorkspaceMemberPage,
   WorkspaceSummary,
 } from '../types/board';
@@ -203,10 +204,15 @@ export function listTaskComments(request: ApiRequest, taskId: string, page = 0, 
   return request<TaskCommentPage>(`/api/v1/tasks/${taskId}/comments?page=${page}&size=20`, { signal });
 }
 
-export function createTaskComment(request: ApiRequest, taskId: string, content: string) {
+export function createTaskComment(
+  request: ApiRequest,
+  taskId: string,
+  content: string,
+  mentions: TaskCommentMention[] = [],
+) {
   return request<TaskComment>(`/api/v1/tasks/${taskId}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, mentions }),
   });
 }
 

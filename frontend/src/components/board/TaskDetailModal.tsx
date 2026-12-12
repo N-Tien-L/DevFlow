@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, setTaskArchived, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
@@ -200,6 +201,12 @@ export function TaskDetailModal({
   const archiveWait = useCountdown();
   const actionControllerRef = useRef<AbortController | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
+  const [draftMentions, setDraftMentions] = useState<DraftMention[]>([]);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionResults, setMentionResults] = useState<WorkspaceMember[]>([]);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionLoading, setMentionLoading] = useState(false);
+  const [mentionError, setMentionError] = useState<string | null>(null);
   const [sendingComment, setSendingComment] = useState(false);
   const [commentNotice, setCommentNotice] = useState<string | null>(null);
   const [remoteUnavailable, setRemoteUnavailable] = useState(false);
@@ -269,6 +276,11 @@ export function TaskDetailModal({
   useEffect(() => {
     setConfirmDelete(false);
     setDeleting(false);
+    setCommentDraft('');
+    setDraftMentions([]);
+    setMentionQuery(null);
+    setMentionResults([]);
+    setMentionError(null);
   }, [taskId]);
 
   useEffect(() => {
@@ -318,6 +330,34 @@ export function TaskDetailModal({
     }, memberQuery ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };
   }, [memberQuery, request, task?.workspaceId]);
+
+  useEffect(() => {
+    if (mentionQuery === null || !task?.workspaceId) {
+      setMentionLoading(false);
+      setMentionResults([]);
+      return undefined;
+    }
+    let active = true;
+    setMentionLoading(true);
+    setMentionError(null);
+    const timer = window.setTimeout(() => {
+      void listWorkspaceMembers(request, task.workspaceId, mentionQuery, 0).then((result) => {
+        if (!active) return;
+        setMentionResults(result.items.slice(0, 6));
+        setMentionIndex(0);
+      }).catch(() => {
+        if (!active) return;
+        setMentionResults([]);
+        setMentionError('Không tải được danh sách thành viên. Bạn vẫn có thể gửi bình luận.');
+      }).finally(() => {
+        if (active) setMentionLoading(false);
+      });
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [mentionQuery, request, task?.workspaceId]);
 
   useEffect(() => {
     let active = true;
@@ -532,21 +572,90 @@ export function TaskDetailModal({
     setNotice('Đã nạp phiên bản mới nhất và giữ nguyên các trường bạn đang sửa. Kiểm tra lại rồi nhấn Lưu.');
   };
 
+  const mentionOptions = mentionResults.filter(
+    (member) => !draftMentions.some((mention) => mention.userId === member.userId),
+  );
+  const activeMention = mentionOptions[Math.min(mentionIndex, Math.max(0, mentionOptions.length - 1))];
+
+  const handleCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const next = event.target.value;
+    setCommentDraft(next);
+    setDraftMentions((current) => pruneDraftMentions(next, current));
+    const caret = event.target.selectionStart ?? next.length;
+    const trigger = findMentionTrigger(next, caret);
+    setMentionQuery(trigger ? trigger.query : null);
+  };
+
+  const selectMention = (member: WorkspaceMember) => {
+    if (draftMentions.some((mention) => mention.userId === member.userId)) {
+      setMentionQuery(null);
+      return;
+    }
+    if (draftMentions.length >= MAX_COMMENT_MENTIONS) {
+      setCommentNotice(`Một bình luận chỉ được nhắc tối đa ${MAX_COMMENT_MENTIONS} người.`);
+      setMentionQuery(null);
+      return;
+    }
+    const input = commentInputRef.current;
+    const caret = input?.selectionStart ?? commentDraft.length;
+    const inserted = insertMention(commentDraft, caret, { userId: member.userId, label: member.fullName });
+    if (!inserted) return;
+    setCommentDraft(inserted.text);
+    setDraftMentions((current) => [...current, inserted.mention].sort((left, right) => left.start - right.start));
+    setMentionQuery(null);
+    setMentionError(null);
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(inserted.caret, inserted.caret);
+    });
+  };
+
+  const handleCommentKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionQuery !== null) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (mentionOptions.length > 0) {
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          setMentionIndex((current) => (current + step + mentionOptions.length) % mentionOptions.length);
+        }
+        return;
+      }
+      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+        if (activeMention) {
+          event.preventDefault();
+          selectMention(activeMention);
+          return;
+        }
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMentionQuery(null);
+        return;
+      }
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      void sendComment();
+    }
+  };
+
   const sendComment = async () => {
-    const content = commentDraft.trim();
-    if (!content || [...content].length > 5_000 || sendingCommentRef.current || isArchived || archiving) return;
+    const { content, mentions } = serializeMentions(commentDraft, draftMentions);
+    if (!content || [...content].length > 5_000 || sendingCommentRef.current || !canEdit || isArchived || archiving
+      || remoteDeleted || remoteUnavailable) return;
     commentsRequestSequenceRef.current += 1;
     setCommentsLoading(false);
+    pendingCommentsRefreshRef.current = false;
     sendingCommentRef.current = true;
     setSendingComment(true); setCommentsError(null); setCommentNotice(null);
     try {
-      const saved = await createTaskComment(request, taskId, content);
+      const saved = await createTaskComment(request, taskId, content, mentions);
       if (!remoteDeleted && !remoteUnavailable) {
         confirmedSendsRef.current.set(saved.id, saved);
         setComments((current) => [...current.filter((comment) => comment.id !== saved.id), saved].sort(compareComments));
         pendingCommentsRefreshRef.current = true;
       }
-      setCommentDraft(''); setCommentNotice('Đã gửi bình luận.');
+      setCommentDraft(''); setDraftMentions([]); setMentionQuery(null); setCommentNotice('Đã gửi bình luận.');
     } catch (reason) {
       setCommentsError(errorText(reason));
       if (reason instanceof ApiError && reason.uncertain) setCommentNotice('Kết quả gửi chưa xác định. Tải lại bình luận trước khi gửi tiếp.');
@@ -962,7 +1071,19 @@ export function TaskDetailModal({
                                   </time>
                                 </div>
                                 <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-5 text-slate-700">
-                                  {comment.content}
+                                  {commentSegments(comment.content, comment.mentions).map((segment, index) => (
+                                    segment.mention
+                                      ? (
+                                        <span
+                                          key={index}
+                                          data-mention="true"
+                                          className="rounded bg-indigo-50 px-0.5 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70"
+                                        >
+                                          {segment.text}
+                                        </span>
+                                      )
+                                      : <span key={index}>{segment.text}</span>
+                                  ))}
                                 </p>
                                 {comment.editedAt && (
                                   <time className="text-xs text-slate-500" dateTime={comment.editedAt}>Đã chỉnh sửa</time>
@@ -1062,17 +1183,76 @@ export function TaskDetailModal({
                           maxLength={5000}
                           disabled={isArchived || sendingComment}
                           value={commentDraft}
-                          onChange={(event) => setCommentDraft(event.target.value)}
-                          onKeyDown={(event) => {
-                            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-                              event.preventDefault();
-                              void sendComment();
-                            }
-                          }}
-                          placeholder={isArchived ? 'Không thể bình luận ở chế độ chỉ xem' : 'Nhập bình luận… (Ctrl+Enter để gửi nhanh)'}
+                          onChange={handleCommentChange}
+                          onKeyDown={handleCommentKeyDown}
+                          role="combobox"
+                          aria-autocomplete="list"
+                          aria-expanded={mentionQuery !== null}
+                          aria-controls="comment-mention-listbox"
+                          aria-activedescendant={mentionQuery !== null && activeMention
+                            ? `comment-mention-option-${activeMention.userId}`
+                            : undefined}
+                          placeholder={isArchived ? 'Không thể bình luận ở chế độ chỉ xem' : 'Nhập bình luận… Gõ @ để nhắc tên đồng đội (Ctrl+Enter để gửi nhanh)'}
                           className="w-full rounded-xl border border-slate-300/90 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                         />
                       </label>
+                      {mentionQuery !== null && (
+                        <ul
+                          id="comment-mention-listbox"
+                          role="listbox"
+                          aria-label="Gợi ý thành viên để nhắc tên"
+                          className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/5"
+                        >
+                          {mentionLoading && (
+                            <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-slate-500" role="status">
+                              <LoadingSpinner className="size-3.5 text-indigo-600" />
+                              <span>Đang tìm thành viên…</span>
+                            </li>
+                          )}
+                          {!mentionLoading && mentionError && (
+                            <li id="comment-mention-error" role="alert" className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-700">
+                              {mentionError}
+                            </li>
+                          )}
+                          {!mentionLoading && !mentionError && mentionOptions.length === 0 && (
+                            <li className="px-2.5 py-2 text-xs text-slate-500">Không tìm thấy thành viên phù hợp.</li>
+                          )}
+                          {!mentionLoading && !mentionError && mentionOptions.map((member) => (
+                            <li
+                              key={member.userId}
+                              id={`comment-mention-option-${member.userId}`}
+                              role="option"
+                              aria-selected={activeMention?.userId === member.userId}
+                              onMouseDown={(event) => {
+                                event.preventDefault();
+                                selectMention(member);
+                              }}
+                              className={clsx(
+                                'flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs',
+                                activeMention?.userId === member.userId
+                                  ? 'bg-indigo-50 font-semibold text-indigo-900'
+                                  : 'text-slate-700 hover:bg-slate-50',
+                              )}
+                            >
+                              <Avatar seed={member.userId} name={member.fullName} avatarUrl={member.avatarUrl} size="xs" />
+                              <span className="truncate">{member.fullName || `Thành viên ${member.userId.slice(0, 8)}`}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {draftMentions.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Người được nhắc trong bình luận">
+                          {draftMentions.map((mention) => (
+                            <span
+                              key={mention.userId}
+                              data-mention="true"
+                              className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/70"
+                            >
+                              {membersById.get(mention.userId)?.fullName ?? mention.text}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="tabular-nums text-[11px] text-slate-500">{[...commentDraft].length}/5.000</span>
                         <button

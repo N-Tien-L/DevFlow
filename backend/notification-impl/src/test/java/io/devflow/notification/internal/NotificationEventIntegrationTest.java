@@ -183,6 +183,74 @@ class NotificationEventIntegrationTest {
         verify(service, times(2)).deliver(any(), any(), any(), any(), anyString(), anyString(), anyString());
     }
 
+    @Test void commentMentionsAndAssigneeReceiveDistinctAlerts() {
+        UUID mentioned = UUID.randomUUID();
+        when(auth.isWorkspaceMember(mentioned, WORKSPACE)).thenReturn(true);
+        TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(mentioned));
+
+        publisher.publishEvent(event);
+
+        verify(service).deliver(eq(mentioned), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
+                eq("task.comment_mentioned"), anyString(), contains("Please review the change"));
+        verify(service).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
+                eq("task.commented"), anyString(), contains("Please review the change"));
+    }
+
+    @Test void mentionedAssigneeReceivesOnlyTheMentionAlert() {
+        when(auth.isWorkspaceMember(RECIPIENT, WORKSPACE)).thenReturn(true);
+        TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(RECIPIENT));
+
+        publisher.publishEvent(event);
+
+        verify(service, times(1)).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
+                eq("task.comment_mentioned"), anyString(), anyString());
+        verify(service, never()).deliver(any(), any(), any(), any(), eq("task.commented"),
+                anyString(), anyString());
+    }
+
+    @Test void actorIsExcludedAndFormerMembersAreSkipped() {
+        UUID formerMember = UUID.randomUUID();
+        TaskCommentedEvent event = commentEvent(ACTOR, List.of(ACTOR, formerMember));
+
+        publisher.publishEvent(event);
+
+        verifyNoInteractions(service);
+    }
+
+    @Test void oneRecipientFailureDoesNotBlockTheOtherCommentAlert() {
+        UUID mentioned = UUID.randomUUID();
+        when(auth.isWorkspaceMember(mentioned, WORKSPACE)).thenReturn(true);
+        doThrow(new IllegalStateException("realtime unavailable")).when(service)
+                .deliver(eq(mentioned), any(), any(), any(), anyString(), anyString(), anyString());
+        TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(mentioned));
+
+        assertThatCode(() -> publisher.publishEvent(event)).doesNotThrowAnyException();
+
+        verify(service).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
+                eq("task.commented"), anyString(), anyString());
+    }
+
+    @Test void repeatedCommentEventDeliveryPreservesTheStableEventId() {
+        UUID mentioned = UUID.randomUUID();
+        when(auth.isWorkspaceMember(mentioned, WORKSPACE)).thenReturn(true);
+        TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(mentioned));
+
+        publisher.publishEvent(event);
+        publisher.publishEvent(event);
+
+        var ids = ArgumentCaptor.forClass(UUID.class);
+        verify(service, times(4)).deliver(any(), ids.capture(), eq(WORKSPACE), eq(TASK),
+                anyString(), anyString(), anyString());
+        assertThat(ids.getAllValues()).containsOnly(event.eventId());
+        assertThat(event.eventId()).isEqualTo(event.commentId());
+    }
+
+    private static TaskCommentedEvent commentEvent(UUID assigneeId, List<UUID> mentioned) {
+        UUID commentId = UUID.randomUUID();
+        return new TaskCommentedEvent(TASK, UUID.randomUUID(), WORKSPACE, "T-007", commentId, commentId, ACTOR,
+                assigneeId, mentioned, "Please review the change", Instant.now());
+    }
+
     @Test void missingTaskAssigneeMembershipAndSprintOnlyEventsAreSkipped() {
         when(auth.isWorkspaceMember(RECIPIENT, WORKSPACE)).thenReturn(false);
         publisher.publishEvent(events().findFirst().orElseThrow());

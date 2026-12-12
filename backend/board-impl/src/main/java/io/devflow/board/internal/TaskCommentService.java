@@ -4,24 +4,37 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.UpdateTaskCommentRequest;
-import io.devflow.board.api.TaskCommentPageResponse;
-import io.devflow.board.api.TaskCommentResponse;
 import io.devflow.board.api.BoardMutationData;
 import io.devflow.board.api.BoardMutationType;
 import io.devflow.board.api.BoardRefreshTarget;
+import io.devflow.board.api.TaskCommentMention;
+import io.devflow.board.api.TaskCommentPageResponse;
+import io.devflow.board.api.TaskCommentResponse;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.CommentEntity;
+import io.devflow.board.internal.entity.CommentMentionEntity;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
+import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.common.event.TaskCommentedEvent;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jsoup.Jsoup;
 import org.jsoup.parser.Parser;
 import org.jsoup.safety.Safelist;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -33,31 +46,37 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TaskCommentService {
 
+    private static final Logger log = LoggerFactory.getLogger(TaskCommentService.class);
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_CONTENT_CODE_POINTS = 5_000;
+    private static final int MAX_MENTIONS = 10;
     private final CommentRepository commentRepository;
+    private final CommentMentionRepository mentionRepository;
     private final TaskRepository taskRepository;
     private final BoardRepository boardRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
+    private final TaskEventPublisher eventPublisher;
     private final BoardTaskMutationMetrics mutationMetrics;
     private final AuthApi authApi;
     private final Clock clock;
 
-    public TaskCommentService(CommentRepository commentRepository, TaskRepository taskRepository,
-            BoardRepository boardRepository, AuthenticatedActorProvider actorProvider,
+    public TaskCommentService(CommentRepository commentRepository, CommentMentionRepository mentionRepository,
+            TaskRepository taskRepository, BoardRepository boardRepository, AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService, BoardAuditService auditService,
-            BoardRealtimePublisher realtimePublisher, BoardTaskMutationMetrics mutationMetrics,
-            AuthApi authApi, ObjectProvider<Clock> clockProvider) {
+            BoardRealtimePublisher realtimePublisher, TaskEventPublisher eventPublisher,
+            BoardTaskMutationMetrics mutationMetrics, AuthApi authApi, ObjectProvider<Clock> clockProvider) {
         this.commentRepository = commentRepository;
+        this.mentionRepository = mentionRepository;
         this.taskRepository = taskRepository;
         this.boardRepository = boardRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
+        this.eventPublisher = eventPublisher;
         this.mutationMetrics = mutationMetrics;
         this.authApi = authApi;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
@@ -73,8 +92,11 @@ public class TaskCommentService {
         requireMember(actorProvider.requireUserId(), board.getWorkspaceId());
         Page<CommentEntity> result = commentRepository.findAllByTask_Id(taskId,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"))));
-        return new TaskCommentPageResponse(result.getContent().stream().map(this::toResponse).toList(),
-                result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+        Map<UUID, List<CommentMentionEntity>> mentionsByComment = mentionsFor(result.getContent());
+        return new TaskCommentPageResponse(result.getContent().stream()
+                .map(comment -> toResponse(comment, mentionsByComment.getOrDefault(comment.getId(), List.of())))
+                .toList(), result.getNumber(), result.getSize(), result.getTotalElements(),
+                result.getTotalPages());
     }
 
     @Transactional
@@ -83,11 +105,21 @@ public class TaskCommentService {
         TaskEntity task = lockAccessibleTask(taskId, actorId);
         BoardEntity board = task.getColumn().getBoard();
         requireWritableTask(task);
-        CommentEntity saved = commentRepository.saveAndFlush(new CommentEntity(task, actorId,
-                cleanContent(request == null ? null : request.content())));
+        String content = cleanContent(request == null ? null : request.content());
+        List<ValidatedMention> validatedMentions = validateMentions(content,
+                request == null ? null : request.mentions(), board.getWorkspaceId());
+        CommentEntity saved = commentRepository.saveAndFlush(new CommentEntity(task, actorId, content));
+        for (ValidatedMention mention : validatedMentions) {
+            saved.addMention(new CommentMentionEntity(mention.userId(), mention.start(), mention.end()));
+        }
+        commentRepository.saveAndFlush(saved);
         auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), List.of("comments"));
         publishCommentChange(task, actorId);
-        return toResponse(saved);
+        eventPublisher.publishCommented(taskId, board.getId(), board.getWorkspaceId(), task.getTaskKey(),
+                saved.getId(), actorId, task.getAssigneeId(),
+                validatedMentions.stream().map(ValidatedMention::userId).toList(),
+                TaskCommentedEvent.excerptOf(content));
+        return toResponse(saved, saved.getMentions());
     }
 
     @Transactional(timeout = 6)
@@ -103,13 +135,14 @@ public class TaskCommentService {
         String content = cleanContent(request.content());
         if (content.equals(comment.getContent())) {
             mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.NO_OP);
-            return toResponse(comment);
+            return toResponse(comment, comment.getMentions());
         }
         comment.edit(content, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        mentionRepository.deleteByCommentId(commentId);
         commentRepository.flush();
         recordCommentChange(task, commentId, actorId, "EDIT");
         mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.CHANGED);
-        return toResponse(comment);
+        return toResponse(comment, List.of());
     }
 
     @Transactional(timeout = 6)
@@ -190,6 +223,105 @@ public class TaskCommentService {
         return content;
     }
 
+    private List<ValidatedMention> validateMentions(String content,
+            List<CreateTaskCommentRequest.MentionSelection> requested, UUID workspaceId) {
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
+        if (requested.size() > MAX_MENTIONS) {
+            log.warn("Rejected comment with too many mention selections count={}", requested.size());
+            throw BoardApiException.badRequest("INVALID_MENTION",
+                    "A comment may mention at most 10 distinct workspace members.");
+        }
+        Set<UUID> userIds = new HashSet<>();
+        List<ValidatedMention> ranges = new ArrayList<>(requested.size());
+        for (CreateTaskCommentRequest.MentionSelection selection : requested) {
+            if (selection == null || selection.userId() == null) {
+                throw invalidMention();
+            }
+            if (!userIds.add(selection.userId())) {
+                throw invalidMention();
+            }
+            ranges.add(new ValidatedMention(selection.userId(), selection.start(), selection.end()));
+        }
+        ranges.sort(Comparator.comparingInt(ValidatedMention::start));
+        int previousEnd = -1;
+        for (ValidatedMention range : ranges) {
+            if (!isWellFormed(content, range, previousEnd)) {
+                throw invalidMention();
+            }
+            previousEnd = range.end();
+        }
+        for (ValidatedMention range : ranges) {
+            if (!isCurrentMember(range.userId(), workspaceId)) {
+                throw invalidMention();
+            }
+        }
+        return List.copyOf(ranges);
+    }
+
+    private static boolean isWellFormed(String content, ValidatedMention range, int previousEnd) {
+        int start = range.start();
+        int end = range.end();
+        if (start < 0 || end > content.length() || end <= start + 1 || start < previousEnd) {
+            return false;
+        }
+        if (content.charAt(start) != '@') {
+            return false;
+        }
+        // Must be a word-boundary token: start of the text or preceded by whitespace.
+        if (start > 0 && !Character.isWhitespace(content.charAt(start - 1))) {
+            return false;
+        }
+        // UTF-16 offsets must not split a surrogate pair.
+        if (Character.isLowSurrogate(content.charAt(start))
+                || Character.isHighSurrogate(content.charAt(end - 1))) {
+            return false;
+        }
+        // The token must not span whitespace or contain another '@' (no prose or nested tokens).
+        for (int index = start + 1; index < end; index++) {
+            char current = content.charAt(index);
+            if (Character.isWhitespace(current) || current == '@') {
+                return false;
+            }
+        }
+        // The token must end at the text boundary, whitespace, or non-word punctuation; a nested '@' is not a token end.
+        if (end < content.length()) {
+            char next = content.charAt(end);
+            if (Character.isLetterOrDigit(next) || next == '_' || next == '@') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isCurrentMember(UUID userId, UUID workspaceId) {
+        boolean member;
+        try {
+            member = authApi.isWorkspaceMember(userId, workspaceId);
+        } catch (RuntimeException exception) {
+            log.error("Mention workspace membership check failed; exceptionType={}",
+                    exception.getClass().getSimpleName());
+            throw BoardApiException.unavailable();
+        }
+        return member;
+    }
+
+    private static BoardApiException invalidMention() {
+        return BoardApiException.badRequest("INVALID_MENTION",
+                "One or more mentions are invalid or not members of this workspace.");
+    }
+
+    private Map<UUID, List<CommentMentionEntity>> mentionsFor(List<CommentEntity> comments) {
+        List<UUID> commentIds = comments.stream().map(CommentEntity::getId).toList();
+        if (commentIds.isEmpty()) {
+            return Map.of();
+        }
+        return mentionRepository.findAllByComment_IdIn(commentIds).stream()
+                .collect(Collectors.groupingBy(mention -> mention.getComment().getId(),
+                        Collectors.mapping(Function.identity(), Collectors.toList())));
+    }
+
     private void recordCommentChange(TaskEntity task, UUID commentId, UUID actorId, String operation) {
         auditService.recordComment(actorId, task.getId(), task.getColumn().getBoard().getWorkspaceId(),
                 commentId, operation);
@@ -207,9 +339,21 @@ public class TaskCommentService {
         if (!permissionService.isMember(actorId, workspaceId)) throw BoardApiException.notFound();
     }
 
-    private TaskCommentResponse toResponse(CommentEntity comment) {
+    private TaskCommentResponse toResponse(CommentEntity comment, List<CommentMentionEntity> mentions) {
         return new TaskCommentResponse(comment.getId(), comment.getTask().getId(), comment.getAuthorId(),
-                comment.getContent(), comment.getCreatedAt(), comment.getUpdatedAt(), comment.getEditedAt(),
-                comment.getVersion());
+                comment.getContent(), mentions.stream()
+                        .sorted(Comparator.comparingInt(CommentMentionEntity::getStartOffset))
+                        .map(mention -> new TaskCommentMention(mention.getUserId(), mention.getStartOffset(),
+                                mention.getEndOffset()))
+                        .toList(),
+                comment.getCreatedAt(), comment.getUpdatedAt(), comment.getEditedAt(), comment.getVersion());
+    }
+
+    private record ValidatedMention(UUID userId, int start, int end) {
+        private ValidatedMention {
+            if (start < 0 || end < start) {
+                throw invalidMention();
+            }
+        }
     }
 }

@@ -16,6 +16,9 @@ public final class EventTypes {
     /** Published by Board. Consumed by AI service, Notification. */
     public static final String TASK_CREATED = "task.created";
 
+    /** Best-effort after-commit comment alert published by Board. Consumed by Notification. */
+    public static final String TASK_COMMENTED = "task.commented";
+
     /** Published by Board, Git &amp; CI. Consumed by Notification, AI service. */
     public static final String TASK_STATUS_CHANGED = "task.status_changed";
 
