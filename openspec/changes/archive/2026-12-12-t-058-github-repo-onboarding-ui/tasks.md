@@ -31,4 +31,4 @@
 - [x] 5.1 Run `./gradlew check` from `backend/` (including `:verifyModuleBoundaries`); verify migration, GitCI, API, and app tests pass.
 - [x] 5.2 Run `npm run lint`, `npm test`, and `npm run build` from `frontend/`; verify all three pass.
 - [x] 5.3 Run `openspec validate t-058-github-repo-onboarding-ui`; verify the change validates cleanly.
-- [ ] 5.4 Open the reviewed PR against `develop` with the project PR template and verify CI is green.
+- [x] 5.4 Open the reviewed PR against `develop` with the project PR template and verify CI is green.
