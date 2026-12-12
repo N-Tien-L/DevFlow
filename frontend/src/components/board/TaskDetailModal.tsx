@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
-import { createTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, updateTaskDetail } from '../../api/boardApi';
+import { createTaskComment, deleteTask, getTaskDetail, listTaskComments, listWorkspaceMembers, updateTaskDetail } from '../../api/boardApi';
+import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { boardCrudErrorMessage } from '../../board/boardValidation';
+import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskPriority, type WorkspaceMember } from '../../types/board';
 import {
   AlertCircleIcon,
@@ -17,6 +20,7 @@ import {
   RefreshIcon,
   SearchIcon,
   SendIcon,
+  TrashIcon,
   XIcon,
 } from '../common/Icons';
 import {
@@ -81,9 +85,20 @@ interface TaskDetailModalProps {
   remoteDeleted?: boolean;
   onClose(): void;
   onSaved(task: TaskDetail): void;
+  onDeleted?(taskId: string): void;
 }
 
-export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, commentsRefreshVersion = 0, gitActivityRefreshVersion = 0, remoteDeleted = false, onClose, onSaved }: TaskDetailModalProps) {
+export function TaskDetailModal({
+  taskId,
+  canEdit,
+  detailRefreshVersion = 0,
+  commentsRefreshVersion = 0,
+  gitActivityRefreshVersion = 0,
+  remoteDeleted = false,
+  onClose,
+  onSaved,
+  onDeleted,
+}: TaskDetailModalProps) {
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
@@ -114,6 +129,10 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
   const [sendingComment, setSendingComment] = useState(false);
   const [commentNotice, setCommentNotice] = useState<string | null>(null);
   const [remoteUnavailable, setRemoteUnavailable] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteWait = useCountdown();
+  const deleteCancelBtnRef = useRef<HTMLButtonElement>(null);
   const [localDetailRefreshVersion, setLocalDetailRefreshVersion] = useState(0);
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
   const taskRef = useRef(task);
@@ -169,6 +188,11 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
   }, [remoteDeleted]);
 
   useEffect(() => {
+    setConfirmDelete(false);
+    setDeleting(false);
+  }, [taskId]);
+
+  useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
@@ -180,6 +204,12 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
       requestAnimationFrame(() => discardCancelBtnRef.current?.focus());
     }
   }, [confirmClose]);
+
+  useEffect(() => {
+    if (confirmDelete) {
+      requestAnimationFrame(() => deleteCancelBtnRef.current?.focus());
+    }
+  }, [confirmDelete]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -277,7 +307,11 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
   }, [hasUnsaved]);
 
   const requestClose = useCallback(() => {
-    if (saving || sendingComment) return;
+    if (saving || sendingComment || deleting) return;
+    if (confirmDelete) {
+      setConfirmDelete(false);
+      return;
+    }
     if (confirmClose) {
       setConfirmClose(false);
       return;
@@ -285,7 +319,7 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
     if (hasUnsaved) { setConfirmClose(true); return; }
     dialogRef.current?.close?.();
     onClose();
-  }, [confirmClose, hasUnsaved, onClose, saving, sendingComment]);
+  }, [confirmClose, confirmDelete, hasUnsaved, onClose, saving, sendingComment, deleting]);
 
   const loadMoreMembers = async () => {
     if (!task || membersLoading || memberPage + 1 >= memberTotalPages) return;
@@ -317,7 +351,7 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
 
   const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!task || !draft || !dirty || saving || !canEdit || remoteDeleted || remoteUnavailable) return;
+    if (!task || !draft || !dirty || saving || deleting || !canEdit || remoteDeleted || remoteUnavailable) return;
     const title = draft.title.trim();
     if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
       setError('Tiêu đề phải có 1–255 ký tự; mô tả tối đa 10.000 ký tự.');
@@ -364,6 +398,34 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
         pendingDetailRefreshRef.current = false;
         setLocalDetailRefreshVersion((version) => version + 1);
       }
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!task || deleting || deleteWait.active) return;
+    const targetTaskId = task.id;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteTask(request, targetTaskId);
+      dialogRef.current?.close?.();
+      onDeleted?.(targetTaskId);
+      onClose();
+    } catch (reason) {
+      setConfirmDelete(false);
+      if (reason instanceof ApiError && reason.status === 404) {
+        // Task already removed on the server: treat as successfully deleted.
+        dialogRef.current?.close?.();
+        onDeleted?.(targetTaskId);
+        onClose();
+        return;
+      }
+      if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
+        deleteWait.start(retryAfterSeconds(reason) ?? 5);
+      }
+      setError(boardCrudErrorMessage(reason, 'Không xóa được công việc. Vui lòng thử lại.'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -967,16 +1029,29 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
               </div>
 
               <div className="flex items-center gap-2">
+                {!isArchived && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    disabled={saving || deleting || deleteWait.active}
+                    aria-label="Xóa công việc"
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <TrashIcon className="size-4" />
+                    <span>{deleteWait.active ? `Thử lại sau ${deleteWait.remaining} giây` : 'Xóa'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={requestClose}
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  disabled={saving || deleting}
+                  className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Đóng
                 </button>
                 <button
                   type="submit"
-                  disabled={isArchived || !dirty || saving}
+                  disabled={isArchived || !dirty || saving || deleting}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving && <LoadingSpinner className="size-4 text-white" />}
@@ -995,6 +1070,7 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
           role="presentation"
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
+              event.preventDefault();
               event.stopPropagation();
               setConfirmClose(false);
             }
@@ -1038,6 +1114,62 @@ export function TaskDetailModal({ taskId, canEdit, detailRefreshVersion = 0, com
                 className="inline-flex min-h-10 items-center rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 Bỏ thay đổi
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Delete Task Confirmation Dialog */}
+      {confirmDelete && (
+        <div
+          className="fixed inset-0 z-[1001] grid place-items-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          role="presentation"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              if (!deleting) setConfirmDelete(false);
+            }
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-task-title"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start gap-3">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-200">
+                <TrashIcon className="size-5" />
+              </div>
+              <div>
+                <h3 id="delete-task-title" className="text-base font-bold text-slate-950">
+                  Xóa công việc này?
+                </h3>
+                <p className="mt-1.5 text-sm leading-5 text-slate-600">
+                  {task ? `${task.taskKey} — ${task.title}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                ref={deleteCancelBtnRef}
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+                className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white shadow-xs shadow-rose-600/20 transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {deleting ? <LoadingSpinner className="size-4 text-white" /> : <TrashIcon className="size-4" />}
+                <span>{deleting ? 'Đang xóa…' : 'Xóa công việc'}</span>
               </button>
             </div>
           </section>

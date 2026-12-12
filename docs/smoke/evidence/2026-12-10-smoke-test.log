@@ -1,0 +1,166 @@
+
+G0 Toolchain and build gates (informational)
+  PASS G0-01    repository file present: backend/build.gradle.kts
+  PASS G0-02    repository file present: frontend/package.json
+
+G1 Platform health and edge routing
+  PASS G1-01    auth module health
+  PASS G1-01    auth health reports UP
+  PASS G1-02    boards module health
+  PASS G1-03    gitci module health
+  PASS G1-04    ai module health
+  PASS G1-05    notifications module health
+  PASS G1-06    actuator health is UP
+  PASS G1-07    database component is UP
+  PASS G1-08    AI provider component is reported
+  PASS G1-09    actuator is not exposed on the public API port
+  PASS G1-10    API is reachable through the SPA edge
+  PASS G1-11    SPA deep link /login serves the app shell
+  PASS G1-12    edge blocks /actuator
+  PASS G1-13    edge proxies /api and keeps auth
+  PASS G1-14    Prometheus scrapes the backend
+
+G2 Registration, verification, login and session lifecycle
+  PASS G2-01    register Smoke A
+  PASS G2-02    verification email reaches Mailpit
+  PASS G2-03    verify email
+  PASS G2-04    login after verification
+  PASS G2-05    GET /me with access token
+  PASS G2-06    /me returns the same account
+  PASS G2-07    refresh token issues a new access token
+  PASS G2-08    refresh response carries an access token
+  PASS G2-09    wrong password is rejected
+  PASS G2-10    401 uses the generic invalid-credentials detail
+  PASS G2-11    error body leaks no internals
+  PASS G2-12    malformed bearer token is rejected
+  PASS G3-01    register Smoke B
+  PASS G3-02    verification email reaches Mailpit
+  PASS G3-03    verify email
+  PASS G3-04    login after verification
+
+G4 Password reset revokes sessions
+  PASS G4-01    forgot-password accepts the address
+  PASS G4-02    reset email reaches Mailpit
+  PASS G4-03    reset-password with the emailed token
+  PASS G4-04    tokens issued before the reset are revoked
+  PASS G4-05    refresh token issued before the reset is revoked
+  PASS G4-06    login with the new password
+  PASS G4-07    forgot-password does not disclose unknown accounts
+
+G5 Workspace creation, invitation and membership
+  PASS G5-01    owner creates a workspace
+  PASS G5-02    workspace response carries an id
+  PASS G5-03    creator is OWNER
+  PASS G5-04    list my workspaces
+  PASS G5-05    created workspace is listed
+  PASS G5-06    owner invites a member
+  PASS G5-07    invitation email reaches Mailpit
+  PASS G5-08    invitee accepts the invitation
+  PASS G5-09    invitee joins as MEMBER
+  PASS G5-10    list workspace members
+  PASS G5-11    both accounts are members
+  PASS G5-12    a MEMBER cannot invite (role check)
+
+G6 Board, column and task lifecycle
+  PASS G6-01    create a board
+  PASS G6-02-TODO create column To Do
+  PASS G6-02-IN_PROGRESS create column In Progress
+  PASS G6-02-DONE create column Done
+  PASS G6-03    read the board
+  PASS G6-04    board carries its three columns
+  PASS G6-05    create a task assigned to the other member
+  PASS G6-06    task has a human key
+  PASS G6-07    list tasks in the column
+  PASS G6-08    created task is listed
+  PASS G6-09    read the task
+  PASS G6-10    task read returns an ETag
+  PASS G6-11    update without If-Match is rejected
+  PASS G6-12    update with the current ETag succeeds
+  PASS G6-13    move the task to In Progress
+  PASS G6-14    task reflects the new column
+  PASS G6-15    add a comment
+  PASS G6-16    comment is listed
+  PASS G6-17    board progress dashboard
+  PASS G6-18    progress counts the task
+  PASS G6-19    board activity history
+  PASS G6-20    activity history records the changes
+  PASS G6-21    task activity history
+  PASS G6-22    Git/CI task summaries
+  PASS G6-23    Git/CI task activity
+  PASS G6-24    outbox FAILED inspection
+  PASS G6-25    page size above 100 is rejected
+  PASS G6-26    blank task title is rejected
+  PASS G6-27    validation error leaks no internals
+  PASS G6-28    workspace member can read the board
+  PASS G6-29    second user creates an unrelated workspace
+  PASS G6-30    second user creates an unrelated board
+  PASS G6-31    non-member cannot see another workspace's board (IDOR, hidden as 404)
+
+G7 Notifications
+  PASS G7-01    assignee unread-count
+  PASS G7-02    task assignment notified the assignee
+  PASS G7-03    list notifications
+  PASS G7-04    notification payload is present
+  PASS G7-05    mark one notification read
+  PASS G7-06    mark all notifications read
+
+G8 AI service (task breakdown, grounded Q&A)
+  PASS G8-01    task breakdown proposal
+  PASS G8-02    proposal has 3-5 subtasks
+  PASS G8-03    grounded project Q&A
+  PASS G8-04    Q&A returns an answer
+  PASS G8-05    Q&A is grounded in board counts
+  PASS G8-06    Q&A rejects a non-member workspace
+
+G9 Git/CI webhook ingestion
+  PASS G9-01    GitHub webhook endpoint answers (503 disabled / 401 unauthorized)
+  PASS G9-02    webhook reports it is disabled
+  PASS G9-03    webhook rejection leaks no internals
+  SKIP G9-04    signed GitHub ping (set SMOKE_GITHUB_* to enable)
+
+G10 Personal access tokens and MCP server
+  PASS G10-01   create a personal access token
+  PASS G10-02   PAT is returned exactly once with its prefix
+  PASS G10-03   list personal access tokens
+  PASS G10-04   PAT listing never returns the raw token
+  PASS G10-05   PAT is rejected outside the MCP paths
+  PASS G10-06   MCP SSE requires authentication
+
+G11 Realtime (STOMP) and MCP protocol
+  PASS G11-03 STOMP CONNECT authenticates both users
+  PASS G11-04 member creates a task for the board probe
+  PASS G11-05 board topic broadcasts the mutation
+  PASS G11-06 task creation with an assignee succeeds
+  PASS G11-07 assignee receives /user/queue/notifications
+  PASS G11-08 chat streams CHUNK frames and terminates with END
+  PASS G11-01   board/notification/chat realtime
+  PASS G11-09 MCP SSE accepts the personal access token
+  PASS G11-10 server announces the MCP message endpoint
+  PASS G11-11 initialize returns the DevFlow server identity
+  PASS G11-12 notifications/initialized is accepted
+  PASS G11-13 tools/list exposes the three MCP tools
+  PASS G11-14 getMyTasks returns a non-empty answer
+  PASS G11-15 queryProject returns a grounded answer
+  PASS G11-16 queryProject rejects a workspace the token cannot see
+  PASS G11-02   MCP SSE handshake and tools
+  PASS G10-07   revoke the personal access token
+  PASS G10-08   revoked token leaves the listing
+  PASS G10-09   revoked PAT can no longer open the MCP stream
+
+G12 Security headers, rate limiting and account erasure
+  PASS G12-01   unauthenticated request is rejected
+  PASS G12-02   401 is RFC 7807 problem+json
+  PASS G12-03   X-Content-Type-Options: nosniff
+  PASS G12-04   X-Frame-Options is set
+  PASS G12-05   login rate limit returns 429
+  PASS G12-06   429 carries Retry-After
+  PASS G12-07   429 uses a stable problem code
+  PASS G12-08   account deletion is refused while other members remain
+  PASS G12-09   transfer workspace ownership to the other member
+  PASS G12-10   sender becomes ADMIN
+  PASS G12-11   account deletion erases the account
+  PASS G12-12   deleted account's token no longer works
+  PASS G12-13   second account erases its sole-owned workspace
+
+Result: 124 passed, 0 failed, 1 skipped in 19s
+SMOKE TEST PASSED

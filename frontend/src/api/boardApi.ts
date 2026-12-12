@@ -4,9 +4,11 @@ import type {
   BoardProgressResponse,
   BoardResponse,
   ColumnResponse,
+  ColumnStatusCategory,
   TaskPageResponse,
   TaskDetail,
   TaskListItem,
+  TaskPriority,
   TaskCommentPage,
   TaskComment,
   WorkspaceMemberPage,
@@ -38,12 +40,98 @@ export function listBoards(request: ApiRequest, workspaceId: string, page = 0) {
   return request<BoardPageResponse>(`/api/v1/workspaces/${workspaceId}/boards?page=${page}&size=100&includeArchived=true`);
 }
 
+export function createBoard(
+  request: ApiRequest,
+  input: {
+    workspaceId: string;
+    name: string;
+    description?: string | null;
+  },
+) {
+  const payload: { workspaceId: string; name: string; description?: string | null } = {
+    workspaceId: input.workspaceId,
+    name: input.name.trim(),
+  };
+  if (input.description !== undefined) {
+    payload.description = input.description;
+  }
+  return request<BoardResponse>('/api/v1/boards', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBoard(
+  request: ApiRequest,
+  boardId: string,
+  patch: {
+    name?: string;
+    description?: string | null;
+    archived?: boolean;
+  },
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.description !== undefined) payload.description = patch.description;
+  if (patch.archived !== undefined) payload.archived = patch.archived;
+  return request<BoardResponse>(`/api/v1/boards/${boardId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBoard(request: ApiRequest, boardId: string) {
+  return request<void>(`/api/v1/boards/${boardId}`, {
+    method: 'DELETE',
+  });
+}
+
 export function getBoard(request: ApiRequest, boardId: string, signal?: AbortSignal) {
   return request<BoardResponse>(`/api/v1/boards/${boardId}`, { signal });
 }
 
 export function listColumns(request: ApiRequest, boardId: string, signal?: AbortSignal) {
   return request<ColumnResponse[]>(`/api/v1/boards/${boardId}/columns`, { signal });
+}
+
+export function createColumn(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    statusCategory: ColumnStatusCategory;
+  },
+) {
+  return request<ColumnResponse>(`/api/v1/boards/${boardId}/columns`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name.trim(),
+      statusCategory: input.statusCategory,
+    }),
+  });
+}
+
+export function updateColumn(
+  request: ApiRequest,
+  columnId: string,
+  patch: {
+    name?: string;
+    statusCategory?: ColumnStatusCategory;
+  },
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.statusCategory !== undefined) payload.statusCategory = patch.statusCategory;
+  return request<ColumnResponse>(`/api/v1/columns/${columnId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteColumn(request: ApiRequest, columnId: string) {
+  return request<void>(`/api/v1/columns/${columnId}`, {
+    method: 'DELETE',
+  });
 }
 
 export function listTasks(request: ApiRequest, columnId: string, page: number, signal?: AbortSignal) {
@@ -106,12 +194,20 @@ export function createTask(
   input: {
     title: string;
     description?: string | null;
-    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-  }
+    priority?: TaskPriority;
+    assigneeId?: string | null;
+    dueDate?: string | null;
+  },
 ) {
   return request<TaskListItem>(`/api/v1/columns/${columnId}/tasks`, {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+export function deleteTask(request: ApiRequest, taskId: string) {
+  return request<void>(`/api/v1/tasks/${taskId}`, {
+    method: 'DELETE',
   });
 }
 

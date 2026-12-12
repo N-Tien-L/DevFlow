@@ -5,13 +5,17 @@ import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
-import { getBoard, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
+import { createColumn, getBoard, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
+import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
+import { ColumnModal } from '../components/board/ColumnModal';
+import { CreateBoardModal } from '../components/board/CreateBoardModal';
+import { CreateTaskModal } from '../components/board/CreateTaskModal';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
@@ -26,6 +30,7 @@ import {
   PlusIcon,
   RefreshIcon,
   SearchIcon,
+  SettingsIcon,
   UserIcon,
   XIcon,
 } from '../components/common/Icons';
@@ -37,11 +42,12 @@ import {
   RoleBadge,
 } from '../components/common/UiPrimitives';
 import { emptyBoardSyncScopes, fetchBoardSnapshot, fetchEveryTaskPage, hasBoardSyncWork, mapWithConcurrency, MAX_PAGES_PER_COLUMN, mergeBoardSyncScopes, type BoardSyncScopes } from '../board/boardSyncCoordinator';
+import { DEFAULT_KANBAN_COLUMNS, boardCrudErrorMessage } from '../board/boardValidation';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { retryAfterSeconds } from '../api/problemDetail';
 import { retryDelayMs } from '../api/retryDelay';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
-import { ApiError, type BoardColumn, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
+import { ApiError, type BoardColumn, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
@@ -112,6 +118,13 @@ export default function BoardPage() {
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
+  const [createBoardOpen, setCreateBoardOpen] = useState(false);
+  const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
+  const [columnModal, setColumnModal] = useState<{ mode: 'create' } | { mode: 'edit'; columnId: string } | null>(null);
+  const [createTaskColumnId, setCreateTaskColumnId] = useState<string | null>(null);
+  const [seedingDefaultColumns, setSeedingDefaultColumns] = useState(false);
+  // Dismissible warning for partial/failed user mutations (isolated from realtime sync `notice`).
+  const [actionWarning, setActionWarning] = useState<{ boardId: string | null; message: string } | null>(null);
 
   const gitSummaries = useBoardGitSummaries({
     request,
@@ -282,6 +295,10 @@ export default function BoardPage() {
     if (boardId) {
       setSelectedTaskId(null);
       setSelectedTaskDeleted(false);
+      setBoardSettingsOpen(false);
+      setColumnModal(null);
+      setCreateTaskColumnId(null);
+      setActionWarning((current) => (current && current.boardId === boardId ? current : null));
       void loadBoard(boardId);
       return () => {
         reconciliationWorkerTokenRef.current += 1;
@@ -394,8 +411,8 @@ export default function BoardPage() {
     }
     setSyncBlocked(true);
     syncBlockedRef.current = true;
-    setNotice('Đang đồng bộ dữ liệu mới…');
     if (connectionStatusRef.current !== 'connected') return;
+    setNotice('Đang đồng bộ dữ liệu mới…');
     if (syncRetryTimerRef.current !== undefined) {
       setNotice('Đang chờ thời điểm thử đồng bộ tiếp theo…');
       return;
@@ -457,7 +474,7 @@ export default function BoardPage() {
               if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => setBoards(result.items)).catch(() => undefined);
               terminal = true;
               failure = undefined;
-              navigate('/boards', { replace: true });
+              navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', { replace: true });
               break;
             }
             mergeBoardSyncScopes(queuedSyncRef.current, scopes);
@@ -522,7 +539,7 @@ export default function BoardPage() {
       syncBlockedRef.current = true;
       setNotice('Board đã bị xóa.');
       if (workspaceIdRef.current) void listBoards(request, workspaceIdRef.current).then((result) => setBoards(result.items)).catch(() => undefined);
-      navigate('/boards', { replace: true });
+      navigate(workspaceIdRef.current ? `/boards?workspace=${encodeURIComponent(workspaceIdRef.current)}` : '/boards', { replace: true });
       return;
     }
 
@@ -839,7 +856,11 @@ export default function BoardPage() {
     setWorkspaceId(nextWorkspaceId);
     setBoards([]);
     setBoard(null);
-    navigate('/boards', { replace: true });
+    setBoardSettingsOpen(false);
+    setColumnModal(null);
+    setCreateTaskColumnId(null);
+    setActionWarning(null);
+    navigate(`/boards?workspace=${encodeURIComponent(nextWorkspaceId)}`, { replace: true });
   };
 
   const moveTaskFromMenu = (taskId: string, destinationColumnId: string) => {
@@ -849,20 +870,265 @@ export default function BoardPage() {
     void finishTaskMove(taskId, original, draft);
   };
 
-  const openTaskModal = useCallback((taskId: string, trigger?: HTMLElement | null) => {
+  const rememberModalTrigger = useCallback((trigger?: HTMLElement | null) => {
     modalReturnFocusRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-    setSelectedTaskDeleted(false);
-    setSelectedTaskId(taskId);
   }, []);
 
-  const closeTaskModal = useCallback(() => {
-    setSelectedTaskId(null);
+  const restoreModalReturnFocus = useCallback(() => {
     const returnTarget = modalReturnFocusRef.current;
     modalReturnFocusRef.current = null;
-    if (returnTarget && returnTarget.isConnected) {
+    if (returnTarget && returnTarget.isConnected && typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => returnTarget.focus());
     }
   }, []);
+
+  const openTaskModal = useCallback((taskId: string, trigger?: HTMLElement | null) => {
+    rememberModalTrigger(trigger);
+    setSelectedTaskDeleted(false);
+    setSelectedTaskId(taskId);
+  }, [rememberModalTrigger]);
+
+  const closeTaskModal = useCallback(() => {
+    setSelectedTaskId(null);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const openCreateBoardModal = useCallback(() => {
+    rememberModalTrigger();
+    setCreateBoardOpen(true);
+  }, [rememberModalTrigger]);
+
+  const closeCreateBoardModal = useCallback(() => {
+    setCreateBoardOpen(false);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const openBoardSettingsModal = useCallback(() => {
+    rememberModalTrigger();
+    setBoardSettingsOpen(true);
+  }, [rememberModalTrigger]);
+
+  const closeBoardSettingsModal = useCallback(() => {
+    setBoardSettingsOpen(false);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const openCreateColumnModal = useCallback(() => {
+    rememberModalTrigger();
+    setColumnModal({ mode: 'create' });
+  }, [rememberModalTrigger]);
+
+  const openEditColumnModal = useCallback((columnId: string) => {
+    rememberModalTrigger();
+    setColumnModal({ mode: 'edit', columnId });
+  }, [rememberModalTrigger]);
+
+  const closeColumnModal = useCallback(() => {
+    setColumnModal(null);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const openCreateTaskModal = useCallback((columnId: string) => {
+    rememberModalTrigger();
+    setCreateTaskColumnId(columnId);
+  }, [rememberModalTrigger]);
+
+  const closeCreateTaskModal = useCallback(() => {
+    setCreateTaskColumnId(null);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const upsertBoardSummary = useCallback((summary: BoardSummary) => {
+    setBoards((items) => {
+      const existing = items.some((item) => item.id === summary.id);
+      const next = existing
+        ? items.map((item) => (item.id === summary.id ? { ...item, ...summary } : item))
+        : [summary, ...items];
+      return next.sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+    });
+  }, []);
+
+  const handleBoardCreated = useCallback((created: BoardResponse, partialWarning?: string) => {
+    setCreateBoardOpen(false);
+    restoreModalReturnFocus();
+    upsertBoardSummary({
+      id: created.id,
+      workspaceId: created.workspaceId,
+      name: created.name,
+      description: created.description,
+      archived: created.archived,
+      createdAt: created.createdAt,
+      updatedAt: created.updatedAt,
+    });
+    setActionWarning(partialWarning ? { boardId: created.id, message: partialWarning } : null);
+    navigate(`/boards/${created.id}`);
+  }, [navigate, restoreModalReturnFocus, upsertBoardSummary]);
+
+  const handleBoardUpdated = useCallback((updated: BoardResponse) => {
+    setBoard((current) => current && current.id === updated.id
+      ? {
+        ...current,
+        name: updated.name,
+        description: updated.description,
+        archived: updated.archived,
+        updatedAt: updated.updatedAt,
+      }
+      : current);
+    setBoards((items) => items.map((item) => item.id === updated.id
+      ? { ...item, name: updated.name, description: updated.description, archived: updated.archived, updatedAt: updated.updatedAt }
+      : item));
+    setInsightsRefreshVersion((version) => version + 1);
+    if (boardIdRef.current === updated.id) {
+      scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+    }
+  }, [scheduleBoardSync]);
+
+  const handleBoardDeleted = useCallback((deletedId: string) => {
+    setBoardSettingsOpen(false);
+    restoreModalReturnFocus();
+    const remaining = boards.filter((item) => item.id !== deletedId);
+    const currentWorkspaceId = workspaceIdRef.current || workspaceId;
+    setBoards(remaining);
+    setBoard(null);
+    setSelectedTaskId(null);
+    setColumnModal(null);
+    setCreateTaskColumnId(null);
+    const destination = remaining[0]
+      ? `/boards/${remaining[0].id}`
+      : currentWorkspaceId
+        ? `/boards?workspace=${encodeURIComponent(currentWorkspaceId)}`
+        : '/boards';
+    navigate(destination, { replace: true });
+  }, [boards, navigate, restoreModalReturnFocus, workspaceId]);
+
+  const handleColumnSaved = useCallback((saved: ColumnResponse) => {
+    setBoard((current) => {
+      if (!current || current.id !== saved.boardId) return current;
+      const existing = current.columns.find((column) => column.id === saved.id);
+      const nextColumns: BoardColumn[] = existing
+        ? current.columns.map((column) => column.id === saved.id
+          ? { ...column, name: saved.name, statusCategory: saved.statusCategory, position: saved.position, updatedAt: saved.updatedAt }
+          : column)
+        : [
+          ...current.columns,
+          {
+            ...saved,
+            tasks: [],
+            totalElements: 0,
+            totalPages: 1,
+            loadedPages: 1,
+            complete: true,
+            loading: false,
+            error: null,
+          },
+        ];
+      nextColumns.sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+      return { ...current, columns: nextColumns };
+    });
+    scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+    setInsightsRefreshVersion((version) => version + 1);
+  }, [scheduleBoardSync]);
+
+  const handleColumnDeleted = useCallback((deletedColumnId: string) => {
+    setBoard((current) => current
+      ? { ...current, columns: current.columns.filter((column) => column.id !== deletedColumnId) }
+      : current);
+    scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+    setInsightsRefreshVersion((version) => version + 1);
+  }, [scheduleBoardSync]);
+
+  const handleTaskCreated = useCallback((created: TaskListItem) => {
+    setCreateTaskColumnId(null);
+    restoreModalReturnFocus();
+    setBoard((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        columns: current.columns.map((column) => {
+          if (column.id !== created.columnId || !column.complete) return column;
+          if (column.tasks.some((task) => task.id === created.id)) return column;
+          return {
+            ...column,
+            tasks: [...column.tasks, created].sort((left, right) => left.position - right.position || left.id.localeCompare(right.id)),
+            totalElements: column.totalElements + 1,
+          };
+        }),
+      };
+    });
+    scheduleBoardSync({ full: false, refreshColumns: new Set([created.columnId]), refreshTaskDetail: false, refreshComments: false });
+    setInsightsRefreshVersion((version) => version + 1);
+  }, [restoreModalReturnFocus, scheduleBoardSync]);
+
+  const handleTaskDeleted = useCallback((deletedTaskId: string) => {
+    setBoard((current) => current
+      ? {
+        ...current,
+        columns: current.columns.map((column) => {
+          if (!column.tasks.some((task) => task.id === deletedTaskId)) return column;
+          return {
+            ...column,
+            tasks: column.tasks.filter((task) => task.id !== deletedTaskId),
+            totalElements: Math.max(0, column.totalElements - 1),
+          };
+        }),
+      }
+      : current);
+    setInsightsRefreshVersion((version) => version + 1);
+  }, []);
+
+  const seedDefaultColumns = useCallback(async () => {
+    const currentBoard = boardRef.current;
+    if (!currentBoard || seedingDefaultColumns) return;
+    const targetBoardId = currentBoard.id;
+    const generation = generationRef.current;
+    setSeedingDefaultColumns(true);
+    setActionWarning(null);
+    const createdColumns: ColumnResponse[] = [];
+    let failure: unknown;
+    for (const column of DEFAULT_KANBAN_COLUMNS) {
+      if (generation !== generationRef.current || boardIdRef.current !== targetBoardId) break;
+      try {
+        createdColumns.push(await createColumn(request, targetBoardId, column));
+      } catch (reason) {
+        // Keep whatever was created already so a partial preset is still usable.
+        failure = reason;
+        break;
+      }
+    }
+    if (generation !== generationRef.current || boardIdRef.current !== targetBoardId) {
+      setSeedingDefaultColumns(false);
+      return;
+    }
+    if (createdColumns.length > 0) {
+      setBoard((current) => {
+        if (!current || current.id !== targetBoardId) return current;
+        const existingIds = new Set(current.columns.map((column) => column.id));
+        const additions: BoardColumn[] = createdColumns
+          .filter((column) => !existingIds.has(column.id))
+          .map((column) => ({
+            ...column,
+            tasks: [],
+            totalElements: 0,
+            totalPages: 1,
+            loadedPages: 1,
+            complete: true,
+            loading: false,
+            error: null,
+          }));
+        const columns = [...current.columns, ...additions]
+          .sort((left, right) => left.position - right.position || left.id.localeCompare(right.id));
+        return { ...current, columns };
+      });
+      scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+    }
+    if (failure !== undefined) {
+      setActionWarning({
+        boardId: targetBoardId,
+        message: boardCrudErrorMessage(failure, 'Không tạo nhanh được đủ 4 cột mặc định. Bạn vẫn có thể thêm từng cột.'),
+      });
+    }
+    setSeedingDefaultColumns(false);
+  }, [request, scheduleBoardSync, seedingDefaultColumns]);
 
   const loadedBoardTaskIds = useMemo(
     () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort(),
@@ -987,6 +1253,11 @@ export default function BoardPage() {
           ? 'Đang kết nối lại realtime · dữ liệu đang chờ đối soát.'
           : 'Đang đồng bộ dữ liệu board…');
 
+  const editingColumn = columnModal && columnModal.mode === 'edit'
+    ? board?.columns.find((column) => column.id === columnModal.columnId) ?? null
+    : null;
+  const canManageBoard = Boolean(board && !board.archived && !pending && connectionStatus !== 'offline');
+
   return (
     <main className="min-h-screen overflow-x-clip bg-[#f4f6fa] text-slate-900">
       <BoardTopBar
@@ -1004,6 +1275,7 @@ export default function BoardPage() {
         onRetrySync={() => scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true })}
         onRetryConnection={realtime.retry}
         onSignOut={signOut}
+        onCreateBoard={workspaceId ? openCreateBoardModal : undefined}
       />
 
       <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-5 lg:px-8">
@@ -1020,6 +1292,27 @@ export default function BoardPage() {
             >
               <RefreshIcon className="size-3.5" />
               <span>Thử tải lại</span>
+            </button>
+          </div>
+        )}
+
+        {actionWarning && (!actionWarning.boardId || actionWarning.boardId === boardId) && (
+          <div
+            className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/95 px-4 py-3 text-sm text-amber-950"
+            role="alert"
+            data-testid="board-action-warning"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0 leading-5">{actionWarning.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionWarning(null)}
+              aria-label="Đóng cảnh báo"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              <XIcon className="size-4" />
             </button>
           </div>
         )}
@@ -1071,15 +1364,23 @@ export default function BoardPage() {
                     </span>
                   )}
                   <span className="block">
-                    Chuyển sang workspace khác đã có board hoặc đợi quản trị viên tạo board mới trong workspace này.
+                    Tạo board đầu tiên cho workspace này để bắt đầu quản lý công việc trên Kanban, theo dõi tiến độ và đồng bộ Git/CI.
                   </span>
                 </>
               )}
               actions={(
                 <>
+                  <button
+                    type="button"
+                    onClick={() => openCreateBoardModal()}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
+                  >
+                    <PlusIcon className="size-4" />
+                    <span>Tạo board mới</span>
+                  </button>
                   <Link
                     to="/workspaces"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
                   >
                     <LayoutGridIcon className="size-4" />
                     <span>Chọn workspace khác</span>
@@ -1174,6 +1475,15 @@ export default function BoardPage() {
                   >
                     <BarChartIcon className="size-3.5" />
                     <span>Tiến độ &amp; Hoạt động</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openBoardSettingsModal()}
+                    disabled={connectionStatus === 'offline'}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <SettingsIcon className="size-3.5" />
+                    <span>Cài đặt board</span>
                   </button>
                 </div>
               )}
@@ -1411,11 +1721,44 @@ export default function BoardPage() {
             </p>
 
             {board.columns.length === 0 ? (
-              <EmptyStatePanel
-                icon={<KanbanIcon className="size-6" />}
-                title="Board này chưa có cột nào"
-                description="Khi board có các cột trạng thái (Cần làm, Đang làm, Hoàn thành…), công việc sẽ xuất hiện tại đây."
-              />
+              board.archived ? (
+                <EmptyStatePanel
+                  icon={<KanbanIcon className="size-6" />}
+                  title="Board này chưa có cột nào"
+                  description="Board đang lưu trữ nên chưa thể thêm cột. Mở “Cài đặt board” để khôi phục board trước khi tạo cột mới."
+                />
+              ) : (
+                <EmptyStatePanel
+                  icon={<KanbanIcon className="size-6" />}
+                  title="Board này chưa có cột nào"
+                  description="Khi board có các cột trạng thái (Cần làm, Đang làm, Hoàn thành…), công việc sẽ xuất hiện tại đây. Bắt đầu bằng một cột riêng hoặc tạo nhanh bộ 4 cột Kanban tiêu chuẩn."
+                  actions={(
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openCreateColumnModal()}
+                        disabled={seedingDefaultColumns || connectionStatus === 'offline'}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <PlusIcon className="size-4" />
+                        <span>Tạo cột đầu tiên</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void seedDefaultColumns()}
+                        disabled={seedingDefaultColumns || connectionStatus === 'offline'}
+                        aria-busy={seedingDefaultColumns || undefined}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {seedingDefaultColumns
+                          ? <LoadingSpinner className="size-4 text-indigo-600" />
+                          : <KanbanIcon className="size-4" />}
+                        <span>Tạo nhanh 4 cột mặc định</span>
+                      </button>
+                    </>
+                  )}
+                />
+              )
             ) : (
               /* Only the Kanban lane track scrolls horizontally when needed */
               <DragDropProvider<DragData> onDragStart={handleDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
@@ -1436,6 +1779,9 @@ export default function BoardPage() {
                       activeFilters={filtersActive}
                       canReorder={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
                       canMoveCards={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected' && !filtersActive && column.complete}
+                      canManage={canManageBoard}
+                      onAddTask={(columnId) => openCreateTaskModal(columnId)}
+                      onEditColumn={(targetColumn) => openEditColumnModal(targetColumn.id)}
                       onMoveTask={moveTaskFromMenu}
                       onOpenTask={openTaskModal}
                       onClearFilters={clearFilters}
@@ -1443,6 +1789,17 @@ export default function BoardPage() {
                       onLoadMore={() => void loadColumn(column.id, generationRef.current, false)}
                     />
                   ))}
+                  {!board.archived && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateColumnModal()}
+                      disabled={pending || connectionStatus === 'offline'}
+                      className="flex min-h-14 w-[min(86vw,300px)] shrink-0 snap-start items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/60 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-indigo-400 hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[280px]"
+                    >
+                      <PlusIcon className="size-4" />
+                      <span>Thêm cột</span>
+                    </button>
+                  )}
                 </div>
               </DragDropProvider>
             )}
@@ -1472,10 +1829,61 @@ export default function BoardPage() {
                   remoteDeleted={selectedTaskDeleted}
                   onClose={closeTaskModal}
                   onSaved={handleTaskSaved}
+                  onDeleted={handleTaskDeleted}
                 />
               </Suspense>
             )}
+
+            {boardSettingsOpen && (
+              <BoardSettingsModal
+                key={board.id}
+                board={board}
+                onClose={closeBoardSettingsModal}
+                onUpdated={handleBoardUpdated}
+                onDeleted={handleBoardDeleted}
+              />
+            )}
+
+            {columnModal?.mode === 'create' && (
+              <ColumnModal
+                mode="create"
+                boardId={board.id}
+                onClose={closeColumnModal}
+                onSaved={handleColumnSaved}
+              />
+            )}
+
+            {columnModal?.mode === 'edit' && editingColumn && (
+              <ColumnModal
+                key={editingColumn.id}
+                mode="edit"
+                column={editingColumn}
+                onClose={closeColumnModal}
+                onSaved={handleColumnSaved}
+                onDeleted={handleColumnDeleted}
+              />
+            )}
+
+            {createTaskColumnId && board.columns.length > 0 && (
+              <CreateTaskModal
+                key={`${board.id}:${createTaskColumnId}`}
+                columns={board.columns}
+                initialColumnId={createTaskColumnId}
+                workspaceMembers={workspaceMembers}
+                onClose={closeCreateTaskModal}
+                onCreated={handleTaskCreated}
+              />
+            )}
           </>
+        )}
+
+        {createBoardOpen && workspaceId && (
+          <CreateBoardModal
+            workspaceId={workspaceId}
+            workspaceName={activeWorkspace?.name ?? 'Workspace'}
+            onClose={closeCreateBoardModal}
+            onCreated={handleBoardCreated}
+          />
         )}
       </div>
     </main>

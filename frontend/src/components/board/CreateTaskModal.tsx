@@ -1,0 +1,338 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent, SyntheticEvent } from 'react';
+import { createTask } from '../../api/boardApi';
+import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../../api/problemDetail';
+import { useAuth } from '../../auth/AuthProvider';
+import { type ColumnResponse, type TaskListItem, type TaskPriority, type WorkspaceMember } from '../../types/board';
+import { useCountdown } from '../../hooks/useCountdown';
+import {
+  TASK_TITLE_MAX_LENGTH,
+  TASK_DESCRIPTION_MAX_LENGTH,
+  validateTaskTitle,
+  validateTaskDescription,
+  boardCrudErrorMessage,
+  localizedFieldError,
+} from '../../board/boardValidation';
+import { AlertCircleIcon, CalendarIcon, PlusIcon, XIcon } from '../common/Icons';
+import { LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
+
+export interface CreateTaskModalProps {
+  columns: ColumnResponse[];
+  initialColumnId: string;
+  workspaceMembers: WorkspaceMember[];
+  onClose(): void;
+  onCreated(task: TaskListItem): void;
+}
+
+const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+export function CreateTaskModal({
+  columns,
+  initialColumnId,
+  workspaceMembers,
+  onClose,
+  onCreated,
+}: CreateTaskModalProps) {
+  const { request } = useAuth();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [columnId, setColumnId] = useState(
+    () => columns.find((column) => column.id === initialColumnId)?.id ?? columns[0]?.id ?? '',
+  );
+  // Derive an active column ID so a concurrent column deletion via STOMP never leaves the select stale.
+  const effectiveColumnId = columns.some((column) => column.id === columnId) ? columnId : (columns[0]?.id ?? '');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
+  const [assigneeId, setAssigneeId] = useState('');
+  const [dueLocal, setDueLocal] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [descriptionError, setDescriptionError] = useState<string | null>(null);
+  const wait = useCountdown();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+    titleRef.current?.focus();
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (busy) return;
+    dialogRef.current?.close?.();
+    onClose();
+  }, [busy, onClose]);
+
+  const handleCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    event.preventDefault();
+    requestClose();
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy || wait.active) return;
+    setError(null);
+    setTitleError(null);
+    setDescriptionError(null);
+
+    const titleProblem = validateTaskTitle(title);
+    if (titleProblem) {
+      setTitleError(titleProblem);
+      titleRef.current?.focus();
+      return;
+    }
+    const descriptionProblem = validateTaskDescription(description);
+    if (descriptionProblem) {
+      setDescriptionError(descriptionProblem);
+      return;
+    }
+    if (!effectiveColumnId) {
+      setError('Vui lòng chọn cột chứa công việc.');
+      return;
+    }
+
+    let dueDate: string | null = null;
+    if (dueLocal.trim()) {
+      const parsed = new Date(dueLocal);
+      if (!Number.isFinite(parsed.getTime())) {
+        setError('Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
+        return;
+      }
+      dueDate = parsed.toISOString();
+    }
+
+    setBusy(true);
+    try {
+      const created = await createTask(request, effectiveColumnId, {
+        title: title.trim(),
+        description: description.trim() ? description : null,
+        priority,
+        assigneeId: assigneeId || null,
+        dueDate,
+      });
+      dialogRef.current?.close?.();
+      onCreated(created);
+    } catch (reason) {
+      const errors = fieldErrors(reason);
+      let handledField = false;
+      if (errors.title) {
+        setTitleError(localizedFieldError('taskTitle', title));
+        handledField = true;
+      }
+      if (errors.description) {
+        setDescriptionError(localizedFieldError('taskDescription', description));
+        handledField = true;
+      }
+      if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
+        wait.start(retryAfterSeconds(reason) ?? 5);
+      }
+      if (!handledField) {
+        setError(boardCrudErrorMessage(reason, 'Không tạo được công việc. Vui lòng thử lại.'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="create-task-title"
+      onCancel={handleCancel}
+      onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
+      className="devflow-dialog m-auto max-h-[min(94dvh,760px)] w-[calc(100vw-24px)] max-w-lg overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+    >
+      <div className="flex max-h-[min(94dvh,760px)] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-5 py-4 sm:px-6">
+          <div className="min-w-0 flex-1">
+            <h2 id="create-task-title" className="text-lg font-bold tracking-tight text-slate-950">
+              Tạo công việc
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Thêm công việc mới vào cột bạn chọn.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            disabled={busy}
+            aria-label="Đóng"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <XIcon className="size-4" />
+          </button>
+        </header>
+
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
+            {error && (
+              <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900" role="alert">
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Tiêu đề */}
+            <label className="block mb-4">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Tiêu đề
+              </span>
+              <input
+                ref={titleRef}
+                required
+                maxLength={TASK_TITLE_MAX_LENGTH}
+                autoFocus
+                disabled={busy}
+                aria-invalid={titleError ? true : undefined}
+                aria-describedby={titleError ? 'create-task-title-error' : undefined}
+                value={title}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setTitleError(null);
+                }}
+                className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-base font-semibold text-slate-950 shadow-2xs outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600"
+              />
+              {titleError && (
+                <p id="create-task-title-error" className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" role="alert">
+                  {titleError}
+                </p>
+              )}
+              <div className="mt-1.5 flex justify-end text-[11px] text-slate-500">
+                <span className="tabular-nums">
+                  {[...title].length.toLocaleString('vi-VN')} / {TASK_TITLE_MAX_LENGTH.toLocaleString('vi-VN')}
+                </span>
+              </div>
+            </label>
+
+            {/* Cột */}
+            <label className="block mb-4">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Cột
+              </span>
+              <select
+                value={effectiveColumnId}
+                onChange={(event) => setColumnId(event.target.value)}
+                disabled={busy}
+                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+              >
+                {columns.map((column) => (
+                  <option key={column.id} value={column.id}>
+                    {column.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Độ ưu tiên */}
+            <label className="block mb-4">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Độ ưu tiên
+              </span>
+              <select
+                value={priority}
+                onChange={(event) => setPriority(event.target.value as TaskPriority)}
+                disabled={busy}
+                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+              >
+                {PRIORITIES.map((item) => (
+                  <option key={item} value={item}>{PRIORITY_LABEL[item]}</option>
+                ))}
+              </select>
+            </label>
+
+            {/* Người phụ trách */}
+            <label className="block mb-4">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Người phụ trách
+              </span>
+              <select
+                value={assigneeId}
+                onChange={(event) => setAssigneeId(event.target.value)}
+                disabled={busy}
+                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+              >
+                <option value="">Chưa giao</option>
+                {workspaceMembers.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {/* Hạn chót */}
+            <label className="block mb-4">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <CalendarIcon className="size-3.5 text-slate-500" />
+                <span>Hạn chót</span>
+              </span>
+              <input
+                id="create-task-due-input"
+                type="datetime-local"
+                value={dueLocal}
+                onChange={(event) => setDueLocal(event.target.value)}
+                disabled={busy}
+                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+              />
+            </label>
+
+            {/* Mô tả */}
+            <label className="block mb-4">
+              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Mô tả
+              </span>
+              <textarea
+                rows={6}
+                maxLength={TASK_DESCRIPTION_MAX_LENGTH}
+                disabled={busy}
+                aria-invalid={descriptionError ? true : undefined}
+                aria-describedby={descriptionError ? 'create-task-description-error' : undefined}
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  setDescriptionError(null);
+                }}
+                placeholder="Mô tả chi tiết yêu cầu, tiêu chí nghiệm thu hoặc ghi chú kỹ thuật… Hỗ trợ Markdown (GFM)."
+                className="font-mono-code w-full resize-y rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600"
+              />
+              {descriptionError && (
+                <p id="create-task-description-error" className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" role="alert">
+                  {descriptionError}
+                </p>
+              )}
+              <div className="mt-1.5 flex justify-end text-[11px] text-slate-500">
+                <span className="tabular-nums">
+                  {[...description].length.toLocaleString('vi-VN')} / {TASK_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')}
+                </span>
+              </div>
+            </label>
+          </div>
+
+          {/* Sticky Modal Action Footer */}
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200/85 bg-slate-50/90 px-4 py-3 sm:px-6 sm:py-3.5">
+            <button
+              type="button"
+              onClick={requestClose}
+              disabled={busy}
+              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              disabled={busy || wait.active}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? <LoadingSpinner className="size-4 text-white" /> : <PlusIcon className="size-4" />}
+              <span>{busy ? 'Đang tạo…' : wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo công việc'}</span>
+            </button>
+          </footer>
+        </form>
+      </div>
+    </dialog>
+  );
+}

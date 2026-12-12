@@ -13,6 +13,18 @@ describe('BoardTopBar', () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
+  const baseProps = {
+    user: { id: 'u-1', email: 'xuan@devflow.vn', fullName: 'Lê Viết Xuân', avatarUrl: null } as const,
+    workspaces: [{ id: 'ws-1', name: 'DevFlow Core', slug: 'devflow-core', role: 'OWNER' as const, createdAt: '2026-10-01T00:00:00Z' }],
+    workspaceId: 'ws-1' as const,
+    onWorkspaceChange: vi.fn(),
+    onBoardChange: vi.fn(),
+    onSelectTask: vi.fn(),
+    onRetrySync: vi.fn(),
+    onRetryConnection: vi.fn(),
+    onSignOut: vi.fn(),
+  };
+
   beforeEach(() => {
     useNotificationStore.getState().reset();
     container = document.createElement('div');
@@ -100,5 +112,234 @@ describe('BoardTopBar', () => {
 
     expect(container?.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(accountTrigger);
+  });
+
+  describe('onCreateBoard trigger', () => {
+    it('renders desktop "Tạo board" button when workspaceId and onCreateBoard are provided with boards present', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      // Desktop button should be present (lg:flex section)
+      const desktopCreateButton = container?.querySelector('button[aria-label="Tạo board mới"]') as HTMLButtonElement;
+      expect(desktopCreateButton).not.toBeNull();
+      expect(desktopCreateButton.textContent).toContain('Tạo board');
+
+      await act(async () => {
+        desktopCreateButton.click();
+      });
+      expect(onCreateBoard).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders desktop "Tạo board" button when workspaceId and onCreateBoard are provided with empty boards', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[]}
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      // Desktop button should be present after workspace selector/RoleBadge
+      const desktopCreateButton = container?.querySelector('button[aria-label="Tạo board mới"]') as HTMLButtonElement;
+      expect(desktopCreateButton).not.toBeNull();
+      expect(desktopCreateButton.textContent).toContain('Tạo board');
+
+      await act(async () => {
+        desktopCreateButton.click();
+      });
+      expect(onCreateBoard).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders mobile "Tạo board" button when workspaceId and onCreateBoard are provided', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      // Mobile strip button should be present (lg:hidden section)
+      const mobileCreateButton = container?.querySelector('button[title="Tạo board mới"]') as HTMLButtonElement;
+      expect(mobileCreateButton).not.toBeNull();
+      expect(mobileCreateButton.textContent).toContain('Tạo board');
+
+      await act(async () => {
+        mobileCreateButton.click();
+      });
+      expect(onCreateBoard).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders mobile "Board mới" button when workspaceId and onCreateBoard are provided with empty boards', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[]}
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      // Mobile strip button should show "Board mới" when boards is empty
+      const mobileCreateButton = container?.querySelector('button[title="Tạo board mới"]') as HTMLButtonElement;
+      expect(mobileCreateButton).not.toBeNull();
+      expect(mobileCreateButton.textContent).toContain('Board mới');
+
+      await act(async () => {
+        mobileCreateButton.click();
+      });
+      expect(onCreateBoard).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders "Tạo board mới" in account menu when workspaceId and onCreateBoard are provided', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      // Open account menu
+      const accountTrigger = container?.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+      expect(accountTrigger).not.toBeNull();
+      await act(async () => {
+        accountTrigger.click();
+      });
+
+      const menu = container?.querySelector('[role="menu"]');
+      expect(menu).not.toBeNull();
+
+      // Find the "Tạo board mới" menu item button (should be above "Tạo workspace mới")
+      const createBoardMenuItem = Array.from(menu?.querySelectorAll('[role="menuitem"]') || []).find(
+        (el) => el.textContent?.includes('Tạo board mới'),
+      ) as HTMLButtonElement;
+      expect(createBoardMenuItem).not.toBeNull();
+      expect(createBoardMenuItem.tagName).toBe('BUTTON');
+
+      await act(async () => {
+        createBoardMenuItem.click();
+      });
+
+      // Menu should close and onCreateBoard should be called
+      expect(onCreateBoard).toHaveBeenCalledTimes(1);
+      expect(container?.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it('does not render any create-board triggers when workspaceId is empty', async () => {
+      const onCreateBoard = vi.fn();
+
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              workspaceId=""
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoard={onCreateBoard}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      const desktopCreateButton = container?.querySelector('button[aria-label="Tạo board mới"]');
+      const mobileCreateButton = container?.querySelector('button[title="Tạo board mới"]');
+      expect(desktopCreateButton).toBeNull();
+      expect(mobileCreateButton).toBeNull();
+
+      // Open account menu and verify no "Tạo board mới" item
+      const accountTrigger = container?.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+      await act(async () => {
+        accountTrigger.click();
+      });
+      const menu = container?.querySelector('[role="menu"]');
+      const createBoardMenuItem = Array.from(menu?.querySelectorAll('[role="menuitem"]') || []).find(
+        (el) => el.textContent?.includes('Tạo board mới'),
+      );
+      expect(createBoardMenuItem).toBeUndefined();
+    });
+
+    it('does not render any create-board triggers when onCreateBoard is omitted', async () => {
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              // onCreateBoard not provided
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      const desktopCreateButton = container?.querySelector('button[aria-label="Tạo board mới"]');
+      const mobileCreateButton = container?.querySelector('button[title="Tạo board mới"]');
+      expect(desktopCreateButton).toBeNull();
+      expect(mobileCreateButton).toBeNull();
+
+      // Open account menu and verify no "Tạo board mới" item
+      const accountTrigger = container?.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+      await act(async () => {
+        accountTrigger.click();
+      });
+      const menu = container?.querySelector('[role="menu"]');
+      const createBoardMenuItem = Array.from(menu?.querySelectorAll('[role="menuitem"]') || []).find(
+        (el) => el.textContent?.includes('Tạo board mới'),
+      );
+      expect(createBoardMenuItem).toBeUndefined();
+    });
   });
 });

@@ -1,0 +1,149 @@
+import { problemCode, retryAfterSeconds } from '../api/problemDetail';
+import { ApiError, type ColumnStatusCategory } from '../types/board';
+
+export const BOARD_NAME_MAX_LENGTH = 255;
+export const BOARD_DESCRIPTION_MAX_LENGTH = 10_000;
+export const COLUMN_NAME_MAX_LENGTH = 100;
+export const TASK_TITLE_MAX_LENGTH = 255;
+export const TASK_DESCRIPTION_MAX_LENGTH = 10_000;
+
+export const DEFAULT_KANBAN_COLUMNS: ReadonlyArray<{
+  name: string;
+  statusCategory: ColumnStatusCategory;
+}> = [
+  { name: 'Cần làm', statusCategory: 'TODO' },
+  { name: 'Đang làm', statusCategory: 'IN_PROGRESS' },
+  { name: 'Chờ duyệt', statusCategory: 'IN_REVIEW' },
+  { name: 'Hoàn thành', statusCategory: 'DONE' },
+];
+
+function codePointLength(value: string) {
+  return [...value].length;
+}
+
+export function validateBoardName(value: string): string | undefined {
+  const name = value.trim();
+  if (!name) return 'Vui lòng nhập tên board.';
+  if (codePointLength(name) > BOARD_NAME_MAX_LENGTH) {
+    return `Tên board không được dài quá ${BOARD_NAME_MAX_LENGTH} ký tự.`;
+  }
+  return undefined;
+}
+
+export function validateBoardDescription(value: string): string | undefined {
+  if (codePointLength(value) > BOARD_DESCRIPTION_MAX_LENGTH) {
+    return `Mô tả board không được dài quá ${BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`;
+  }
+  return undefined;
+}
+
+export function validateColumnName(value: string): string | undefined {
+  const name = value.trim();
+  if (!name) return 'Vui lòng nhập tên cột.';
+  if (codePointLength(name) > COLUMN_NAME_MAX_LENGTH) {
+    return `Tên cột không được dài quá ${COLUMN_NAME_MAX_LENGTH} ký tự.`;
+  }
+  return undefined;
+}
+
+export function validateTaskTitle(value: string): string | undefined {
+  const title = value.trim();
+  if (!title) return 'Vui lòng nhập tiêu đề công việc.';
+  if (codePointLength(title) > TASK_TITLE_MAX_LENGTH) {
+    return `Tiêu đề công việc không được dài quá ${TASK_TITLE_MAX_LENGTH} ký tự.`;
+  }
+  return undefined;
+}
+
+export function validateTaskDescription(value: string): string | undefined {
+  if (codePointLength(value) > TASK_DESCRIPTION_MAX_LENGTH) {
+    return `Mô tả công việc không được dài quá ${TASK_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`;
+  }
+  return undefined;
+}
+
+export type BoardCrudField = 'boardName' | 'boardDescription' | 'columnName' | 'columnStatusCategory' | 'taskTitle' | 'taskDescription';
+
+/**
+ * Converts a server Bean Validation field key into localized Vietnamese copy (never renders raw English
+ * Hibernate Validator messages such as "must not be blank" or "size must be between 0 and 100").
+ */
+export function localizedFieldError(field: BoardCrudField, value = ''): string {
+  switch (field) {
+    case 'boardName':
+      return validateBoardName(value) ?? `Tên board cần có ký tự hiển thị (tối đa ${BOARD_NAME_MAX_LENGTH} ký tự, không chỉ gồm thẻ HTML hay khoảng trắng).`;
+    case 'boardDescription':
+      return validateBoardDescription(value) ?? 'Mô tả board chưa hợp lệ. Vui lòng kiểm tra lại.';
+    case 'columnName':
+      return validateColumnName(value) ?? `Tên cột không hợp lệ (tối đa ${COLUMN_NAME_MAX_LENGTH} ký tự và phải có ký tự hiển thị).`;
+    case 'columnStatusCategory':
+      return 'Vui lòng chọn nhóm trạng thái hợp lệ cho cột.';
+    case 'taskTitle':
+      return validateTaskTitle(value) ?? `Tiêu đề công việc không hợp lệ (tối đa ${TASK_TITLE_MAX_LENGTH} ký tự và phải có ký tự hiển thị).`;
+    case 'taskDescription':
+      return validateTaskDescription(value) ?? 'Mô tả công việc chưa hợp lệ. Vui lòng kiểm tra lại.';
+  }
+}
+
+/**
+ * Maps Board/Column/Task API failures to Vietnamese user-facing copy by branching on
+ * RFC 7807 `ProblemDetail.code` and HTTP status (never on raw server message strings).
+ */
+export function boardCrudErrorMessage(
+  reason: unknown,
+  fallback = 'Thao tác không thành công. Vui lòng thử lại.',
+): string {
+  if (reason instanceof ApiError) {
+    if (reason.uncertain || reason.status === 0) {
+      return 'Chưa xác định được máy chủ đã lưu thay đổi hay chưa do mất kết nối. Hãy kiểm tra lại trước khi thử lại.';
+    }
+    const code = problemCode(reason);
+    switch (code) {
+      case 'BOARD_ARCHIVED':
+        return 'Board đang ở trạng thái lưu trữ nên không thể thay đổi. Hãy khôi phục board trước.';
+      case 'BOARD_BUSY':
+        return 'Board đang được cập nhật bởi thao tác khác. Vui lòng thử lại sau giây lát.';
+      case 'COLUMN_NOT_EMPTY':
+        return 'Cột vẫn còn công việc nên chưa thể xóa hoặc đổi nhóm trạng thái. Hãy chuyển hoặc xóa công việc trước.';
+      case 'COLUMN_LIMIT_REACHED':
+        return 'Board đã đạt giới hạn tối đa 100 cột.';
+      case 'TASK_LIMIT_REACHED':
+        return 'Cột đích đã đạt giới hạn số lượng công việc.';
+      case 'TASK_KEY_RANGE_EXHAUSTED':
+        return 'Workspace đã sử dụng hết giới hạn mã công việc (9999).';
+      case 'FIELD_REQUIRED':
+        return 'Thông tin bắt buộc không được để trống hoặc chỉ gồm thẻ HTML.';
+      case 'FIELD_TOO_LONG':
+        return 'Nội dung vượt quá độ dài tối đa cho phép.';
+      case 'DESCRIPTION_TOO_LONG':
+        return `Mô tả không được vượt quá ${BOARD_DESCRIPTION_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`;
+      case 'VALIDATION_FAILED':
+        return 'Một số trường thông tin chưa hợp lệ. Vui lòng kiểm tra lại.';
+      case 'INVALID_ASSIGNEE':
+        return 'Người phụ trách được chọn không còn thuộc workspace này.';
+      case 'INVALID_DUE_DATE':
+        return 'Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.';
+      case 'WORKSPACE_ACCESS_DENIED':
+        return 'Bạn không có quyền thao tác trong workspace này.';
+      case 'RESOURCE_NOT_FOUND':
+        return 'Dữ liệu không còn tồn tại hoặc bạn không có quyền truy cập.';
+      case 'PERMISSION_CHECK_UNAVAILABLE':
+        return 'Hệ thống tạm thời chưa kiểm tra được quyền workspace. Vui lòng thử lại sau.';
+      case 'RATE_LIMIT_EXCEEDED': {
+        const wait = retryAfterSeconds(reason) ?? 5;
+        return `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.`;
+      }
+      default:
+        break;
+    }
+    if (reason.status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    if (reason.status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+    if (reason.status === 404) return 'Dữ liệu không còn tồn tại hoặc đã bị xóa.';
+    if (reason.status === 429) {
+      const wait = retryAfterSeconds(reason) ?? 5;
+      return `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.`;
+    }
+    if (reason.status >= 500) return 'Máy chủ đang gặp sự cố tạm thời. Vui lòng thử lại sau.';
+  }
+  return fallback;
+}
