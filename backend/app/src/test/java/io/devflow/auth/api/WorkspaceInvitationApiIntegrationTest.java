@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.security.JwtTokenProvider;
+import io.devflow.auth.internal.security.RateLimitProperties;
+import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
 import io.devflow.auth.internal.workspace.InvitationEmailRequestedEvent;
 import io.micrometer.core.instrument.Counter;
@@ -105,6 +107,12 @@ class WorkspaceInvitationApiIntegrationTest {
 
     @Autowired
     private MeterRegistry meterRegistry;
+
+    @Autowired
+    private RateLimitProperties rateLimitProperties;
+
+    @Autowired
+    private RateLimiterService rateLimiterService;
 
     @Autowired
     private VerificationCleanupJob cleanupJob;
@@ -241,6 +249,180 @@ class WorkspaceInvitationApiIntegrationTest {
         forUnknown.fieldNames().forEachRemaining(unknownFields::add);
         assertThat(registeredFields).isEqualTo(unknownFields);
         assertThat(forRegistered.get("status").asText()).isEqualTo(forUnknown.get("status").asText());
+    }
+
+    @Test
+    void onlyOwnerCanChangeRolesOrRemoveMembersAndOwnerInvariantsHold() throws Exception {
+        TestUser admin = activeUser("member-admin");
+        TestUser member = activeUser("member-target");
+        TestUser outsider = activeUser("member-outsider");
+        addMember(workspaceId, admin, "ADMIN");
+        addMember(workspaceId, member, "MEMBER");
+        UUID otherWorkspace = createWorkspace(owner, "Other member workspace");
+        TestUser foreignMember = activeUser("foreign-member");
+        addMember(otherWorkspace, foreignMember, "MEMBER");
+
+        mockMvc.perform(get("/api/v1/auth/workspaces/{id}/members", workspaceId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.userId == '" + member.id() + "')].role").value("MEMBER"))
+                .andExpect(jsonPath("$.items[?(@.userId == '" + admin.id() + "')].role").value("ADMIN"));
+
+        for (String invalidRole : List.of("OWNER", "NOT_A_ROLE")) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                            "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, member.id())
+                            .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json(Map.of("role", invalidRole))))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, member.id())).isEqualTo("MEMBER");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, member.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("role", "ADMIN"))))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, member.id())).isEqualTo("ADMIN");
+
+        for (TestUser denied : List.of(admin, member, outsider)) {
+            mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, member.id())
+                            .header(HttpHeaders.AUTHORIZATION, bearer(denied)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("WORKSPACE_PERMISSION_DENIED"));
+        }
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, member.id())).isEqualTo("ADMIN");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, member.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("role", "MEMBER"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_PERMISSION_DENIED"));
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, member.id())).isEqualTo("ADMIN");
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, owner.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("role", "MEMBER"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_OWNER_ROLE_IMMUTABLE"));
+
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, member.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                Long.class, workspaceId, member.id())).isZero();
+
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, owner.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_OWNER_REMOVAL_FORBIDDEN"));
+
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, outsider.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, foreignMember.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/auth/workspaces/{id}/members", UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isNotFound());
+
+        jdbc.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                workspaceId, owner.id());
+        double forbiddenRoleBefore = memberManagedCounter("role_changed", "forbidden");
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                        "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, admin.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("role", "MEMBER"))))
+                .andExpect(status().isForbidden());
+        assertThat(memberManagedCounter("role_changed", "forbidden")).isEqualTo(forbiddenRoleBefore + 1);
+        double forbiddenRemovalBefore = memberManagedCounter("removed", "forbidden");
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, admin.id())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isForbidden());
+        assertThat(memberManagedCounter("removed", "forbidden")).isEqualTo(forbiddenRemovalBefore + 1);
+    }
+
+    @Test
+    void memberManagementIsRateLimitedPerActor() throws Exception {
+        TestUser member = activeUser("rate-limited-member");
+        addMember(workspaceId, member, "MEMBER");
+        RateLimitProperties.Policy policy = rateLimitProperties.policy(RateLimitProperties.WORKSPACE_MEMBER_MANAGE);
+        long previousCapacity = policy.getCapacity();
+        rateLimiterService.clearAll();
+        policy.setCapacity(1);
+        try {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                            "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, member.id())
+                            .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json(Map.of("role", "ADMIN"))))
+                    .andExpect(status().isNoContent());
+
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(
+                            "/api/v1/auth/workspaces/{id}/members/{memberId}/role", workspaceId, member.id())
+                            .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json(Map.of("role", "MEMBER"))))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value("RATE_LIMIT_EXCEEDED"));
+            assertThat(jdbc.queryForObject(
+                    "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                    String.class, workspaceId, member.id())).isEqualTo("ADMIN");
+        } finally {
+            policy.setCapacity(previousCapacity);
+            rateLimiterService.clearAll();
+        }
+    }
+
+    @Test
+    void ownershipTransferRacingMemberRemovalPreservesOwnerInvariant() throws Exception {
+        TestUser newOwner = activeUser("concurrent-new-owner");
+        TestUser removalTarget = activeUser("concurrent-removal-target");
+        addMember(workspaceId, newOwner, "MEMBER");
+        addMember(workspaceId, removalTarget, "MEMBER");
+
+        Callable<Integer> transfer = () -> statusOf(mockMvc.perform(post(
+                        "/api/v1/auth/workspaces/{id}/transfer-ownership", workspaceId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("newOwnerId", newOwner.id())))));
+        Callable<Integer> remove = () -> statusOf(mockMvc.perform(delete(
+                        "/api/v1/auth/workspaces/{id}/members/{memberId}", workspaceId, removalTarget.id())
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))));
+        List<Integer> statuses = concurrently(List.of(transfer, remove));
+
+        assertThat(statuses.get(0)).isEqualTo(200);
+        assertThat(statuses.get(1)).isIn(204, 403);
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM workspaces WHERE id = ?", UUID.class, workspaceId))
+                .isEqualTo(newOwner.id());
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND role = 'OWNER'",
+                Long.class, workspaceId)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, newOwner.id())).isEqualTo("OWNER");
+        assertThat(jdbc.queryForObject(
+                "SELECT role FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                String.class, workspaceId, owner.id())).isEqualTo("ADMIN");
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM workspace_members WHERE workspace_id = ? AND user_id = ?",
+                Long.class, workspaceId, removalTarget.id())).isEqualTo(statuses.get(1) == 204 ? 0L : 1L);
     }
 
     @Test
@@ -603,6 +785,12 @@ class WorkspaceInvitationApiIntegrationTest {
 
     private double counter(String name, String result) {
         Counter counter = meterRegistry.find(name).tag("result", result).counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    private double memberManagedCounter(String action, String result) {
+        Counter counter = meterRegistry.find("devflow.auth.workspace_member_managed")
+                .tag("action", action).tag("result", result).counter();
         return counter == null ? 0 : counter.count();
     }
 

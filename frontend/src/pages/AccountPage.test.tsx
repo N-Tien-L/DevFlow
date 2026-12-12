@@ -57,6 +57,7 @@ function stubServer(
     if (String(input) === '/api/v1/auth/providers' && method === 'GET') return json(200, { github: { enabled: githubEnabled } });
     const route = routes[`${method} ${String(input)}`];
     if (route) return route(init);
+    if (String(input) === '/api/v1/auth/tokens' && method === 'GET') return json(200, []);
     throw new Error(`Unexpected request ${method} ${String(input)}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -365,6 +366,73 @@ describe('AccountPage connected accounts', () => {
     await mountAccountPage('/account?error=WHATEVER_CODE');
     expect(container.textContent).toContain('Đã có lỗi xảy ra. Vui lòng thử lại.');
     expect(container.textContent).not.toContain('WHATEVER_CODE');
+  });
+});
+
+describe('AccountPage personal access tokens', () => {
+  it('shows a new raw token once, supports copy feedback, and dismisses it', async () => {
+    const rawToken = 'dfp_123456789012abcdefghijklmnopqrstuvwx';
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      routes: {
+        'POST /api/v1/auth/tokens': () => json(201, {
+          id: 'pat-1',
+          name: 'Cursor',
+          tokenPrefix: rawToken.substring(0, 16),
+          expiresAt: null,
+          lastUsedAt: null,
+          createdAt: '2026-12-12T00:00:00Z',
+          expired: false,
+          token: rawToken,
+        }, { 'Cache-Control': 'no-store' }),
+      },
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    await mountAccountPage();
+
+    await act(async () => {
+      const input = container.querySelector<HTMLInputElement>('input[placeholder="Tên token"]');
+      if (!input) throw new Error('PAT name input missing');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'Cursor');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => buttonNamed('Tạo token').click());
+    await settle();
+
+    expect(container.textContent).toContain(rawToken);
+    expect(container.textContent).toContain('lần duy nhất');
+    await act(async () => buttonNamed('Sao chép token').click());
+    await settle();
+    expect(container.textContent).toContain('Đã sao chép.');
+
+    await act(async () => buttonNamed('Đóng').click());
+    expect(container.textContent).not.toContain(rawToken);
+    expect(callsTo(fetchMock, 'POST', '/api/v1/auth/tokens')).toHaveLength(1);
+  });
+
+  it('cancels PAT revocation without sending a delete', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      routes: {
+        'GET /api/v1/auth/tokens': () => json(200, [{
+          id: 'pat-1',
+          name: 'Claude',
+          tokenPrefix: 'dfp_123456789012',
+          expiresAt: null,
+          lastUsedAt: null,
+          createdAt: '2026-12-12T00:00:00Z',
+          expired: false,
+        }]),
+      },
+    });
+    await mountAccountPage();
+    await settle();
+
+    await act(async () => buttonNamed('Thu hồi').click());
+    expect(dialog()?.textContent).toContain('Token sẽ không còn');
+    await act(async () => dialog()?.querySelector<HTMLButtonElement>('button')?.click());
+    expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/tokens/pat-1')).toHaveLength(0);
   });
 });
 

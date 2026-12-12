@@ -126,6 +126,11 @@ public class AuthMetrics {
         registry.counter("devflow.auth.workspace_ownership_transferred", "result", result).increment();
     }
 
+    /** {@code action}: role_changed | removed; {@code result}: success | forbidden | invalid_target | owner */
+    public void workspaceMemberManaged(String action, String result) {
+        registry.counter("devflow.auth.workspace_member_managed", "action", action, "result", result).increment();
+    }
+
     public void purged(String kind, int count) {
         registry.counter("devflow.auth.purged", "kind", kind).increment(count);
     }

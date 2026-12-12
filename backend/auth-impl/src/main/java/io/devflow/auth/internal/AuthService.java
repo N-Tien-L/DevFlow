@@ -178,7 +178,8 @@ public class AuthService implements AuthApi {
                         workspaceId, normalizedQuery, PageRequest.of(page, size));
         return new WorkspaceMemberPageResponse(
                 result.getContent().stream().map(member -> new WorkspaceMemberSummary(
-                        member.getUser().getId(), member.getUser().getFullName(), member.getUser().getAvatarUrl()))
+                        member.getUser().getId(), member.getUser().getFullName(), member.getUser().getAvatarUrl(),
+                        member.getRole().name()))
                         .toList(),
                 result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }

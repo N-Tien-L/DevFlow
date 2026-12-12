@@ -2,6 +2,7 @@ package io.devflow.auth.internal;
 
 import io.devflow.auth.api.CreateWorkspaceRequest;
 import io.devflow.auth.api.TransferWorkspaceOwnershipRequest;
+import io.devflow.auth.api.UpdateWorkspaceMemberRoleRequest;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
@@ -20,6 +21,7 @@ import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.WorkspaceSlugs;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
+import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,6 +131,59 @@ public class WorkspaceService {
         log.info("User {} transferred ownership of workspace {} to user {}", actorId, workspaceId, newOwnerId);
         return new WorkspaceSummary(workspace.getId(), workspace.getName(), workspace.getSlug(),
                 WorkspaceRole.ADMIN.name(), workspace.getCreatedAt());
+    }
+
+    @Transactional
+    public void updateMemberRole(UUID actorId, UUID workspaceId, UUID memberId,
+            UpdateWorkspaceMemberRoleRequest request) {
+        rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_MEMBER_MANAGE, actorId.toString());
+        WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+        requireMemberManager(actorId, workspace, "role_changed");
+        WorkspaceMemberEntity target = workspaceMemberRepository
+                .findByWorkspaceIdAndUserIdForUpdate(workspaceId, memberId)
+                .orElseThrow(() -> memberNotFound("role_changed"));
+        if (target.getRole() == WorkspaceRole.OWNER) {
+            metrics.workspaceMemberManaged("role_changed", "owner");
+            throw new ConflictException("WORKSPACE_OWNER_ROLE_IMMUTABLE",
+                    "The owner role can only change through ownership transfer.");
+        }
+        WorkspaceRole role = WorkspaceRole.valueOf(request.role().toUpperCase(Locale.ROOT));
+        target.setRole(role);
+        metrics.workspaceMemberManaged("role_changed", "success");
+        log.info("User {} changed member {} role to {} in workspace {}", actorId, memberId, role, workspaceId);
+    }
+
+    @Transactional
+    public void removeMember(UUID actorId, UUID workspaceId, UUID memberId) {
+        rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_MEMBER_MANAGE, actorId.toString());
+        WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
+        requireMemberManager(actorId, workspace, "removed");
+        WorkspaceMemberEntity target = workspaceMemberRepository
+                .findByWorkspaceIdAndUserIdForUpdate(workspaceId, memberId)
+                .orElseThrow(() -> memberNotFound("removed"));
+        if (target.getRole() == WorkspaceRole.OWNER) {
+            metrics.workspaceMemberManaged("removed", "owner");
+            throw new ConflictException("WORKSPACE_OWNER_REMOVAL_FORBIDDEN",
+                    "The workspace owner cannot be removed.");
+        }
+        workspaceMemberRepository.delete(target);
+        metrics.workspaceMemberManaged("removed", "success");
+        log.info("User {} removed member {} from workspace {}", actorId, memberId, workspaceId);
+    }
+
+    private void requireMemberManager(UUID actorId, WorkspaceEntity workspace, String action) {
+        WorkspaceMemberEntity actor = workspace == null ? null : workspaceMemberRepository
+                .findByWorkspaceIdAndUserIdForUpdate(workspace.getId(), actorId).orElse(null);
+        if (workspace == null || !actorId.equals(workspace.getOwner().getId())
+                || actor == null || actor.getRole() != WorkspaceRole.OWNER) {
+            metrics.workspaceMemberManaged(action, "forbidden");
+            throw new WorkspacePermissionDeniedException("Only the workspace owner can manage members.");
+        }
+    }
+
+    private ResourceNotFoundException memberNotFound(String action) {
+        metrics.workspaceMemberManaged(action, "invalid_target");
+        return new ResourceNotFoundException("Workspace member not found.");
     }
 
     /** Same answer for "not the owner" and "no such workspace", so ids cannot be enumerated. */

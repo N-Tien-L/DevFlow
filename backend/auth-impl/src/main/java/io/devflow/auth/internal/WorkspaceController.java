@@ -4,6 +4,7 @@ import io.devflow.auth.api.AcceptInvitationRequest;
 import io.devflow.auth.api.CreateInvitationRequest;
 import io.devflow.auth.api.CreateWorkspaceRequest;
 import io.devflow.auth.api.TransferWorkspaceOwnershipRequest;
+import io.devflow.auth.api.UpdateWorkspaceMemberRoleRequest;
 import io.devflow.auth.api.WorkspaceInvitationSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.internal.security.UserPrincipal;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -56,6 +58,27 @@ public class WorkspaceController {
             @PathVariable("workspaceId") UUID workspaceId,
             @Valid @RequestBody TransferWorkspaceOwnershipRequest request) {
         return ResponseEntity.ok(workspaceService.transferOwnership(principal.getId(), workspaceId, request));
+    }
+
+    /** Changes a MEMBER/ADMIN role. Owner only. */
+    @PatchMapping("/workspaces/{workspaceId}/members/{memberId}/role")
+    public ResponseEntity<Void> updateMemberRole(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("workspaceId") UUID workspaceId,
+            @PathVariable("memberId") UUID memberId,
+            @Valid @RequestBody UpdateWorkspaceMemberRoleRequest request) {
+        workspaceService.updateMemberRole(principal.getId(), workspaceId, memberId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Removes a non-owner member. Owner only. */
+    @DeleteMapping("/workspaces/{workspaceId}/members/{memberId}")
+    public ResponseEntity<Void> removeMember(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("workspaceId") UUID workspaceId,
+            @PathVariable("memberId") UUID memberId) {
+        workspaceService.removeMember(principal.getId(), workspaceId, memberId);
+        return ResponseEntity.noContent().build();
     }
 
     /**

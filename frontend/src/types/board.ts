@@ -93,6 +93,7 @@ export interface WorkspaceMember {
   userId: string;
   fullName: string;
   avatarUrl: string | null;
+  role?: 'OWNER' | 'ADMIN' | 'MEMBER';
 }
 
 export interface WorkspaceMemberPage {

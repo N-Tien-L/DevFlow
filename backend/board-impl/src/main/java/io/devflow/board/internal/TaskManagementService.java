@@ -266,7 +266,9 @@ public class TaskManagementService {
         String title = cleanRequired(request.title(), MAX_TITLE_CODE_POINTS, "title");
         String description = cleanDescription(request.description());
         io.devflow.board.internal.entity.TaskPriority priority = toEntityPriority(request.priority());
-        validateAssignee(request.assigneeId(), board.getWorkspaceId());
+        if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
+            validateAssignee(request.assigneeId(), board.getWorkspaceId());
+        }
         Instant dueDate = normalizeDueDate(request.dueDate());
         List<String> changedFields = new ArrayList<>();
         if (!Objects.equals(task.getTitle(), title)) {
