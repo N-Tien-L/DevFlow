@@ -176,7 +176,6 @@ export default function BoardPage() {
   const reconciliationControllerRef = useRef<AbortController | null>(null);
   const initialLoadControllerRef = useRef<AbortController | null>(null);
   const selectedTaskIdRef = useRef(selectedTaskId);
-  const deepLinkTaskRef = useRef<string | null>(null);
   const columnLoadSequenceRef = useRef(new Map<string, number>());
   const workspaceIdRef = useRef(workspaceId);
   const boardIdRef = useRef(boardId);
@@ -328,19 +327,11 @@ export default function BoardPage() {
     if (workspaceId) writeWorkspacePreference(workspaceId);
   }, [workspaceId]);
 
-  useEffect(() => {
-    deepLinkTaskRef.current = null;
-  }, [boardId]);
+  const deepLinkBoardReady = board?.id === boardId;
+  const deepLinkBoardArchived = board?.archived ?? false;
 
   useEffect(() => {
-    if (!taskParam) deepLinkTaskRef.current = null;
-  }, [taskParam]);
-
-  useEffect(() => {
-    if (!boardId || !board || board.id !== boardId || !taskParam) return undefined;
-    const key = `${boardId}:${taskParam}`;
-    if (deepLinkTaskRef.current === key) return undefined;
-    deepLinkTaskRef.current = key;
+    if (!boardId || !deepLinkBoardReady || !taskParam) return undefined;
     let active = true;
     const controller = new AbortController();
     setSelectedTaskDeleted(false);
@@ -356,7 +347,7 @@ export default function BoardPage() {
         clearTaskParam();
         return;
       }
-      if (board.archived) {
+      if (deepLinkBoardArchived) {
         setNotice('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
         clearTaskParam();
         return;
@@ -372,7 +363,7 @@ export default function BoardPage() {
       clearTaskParam();
     });
     return () => { active = false; controller.abort(); };
-  }, [board, boardId, clearTaskParam, request, taskParam]);
+  }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam]);
 
   useEffect(() => {
     if (boardId) {
