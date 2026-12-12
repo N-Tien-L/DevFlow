@@ -162,6 +162,20 @@ docker compose logs -f backend
 docker compose down
 ```
 
+### Smoke test (before deploy)
+```bash
+# Full end-to-end smoke on a local/staging stack (writes and cleans up test data):
+./scripts/smoke/smoke-test.sh
+
+# Read-only post-deploy check against production (uses a pre-verified smoke account):
+SMOKE_LOGIN_EMAIL=smoke@your-domain SMOKE_LOGIN_PASSWORD='...' \
+  ./scripts/smoke/postdeploy-check.sh --api-url https://app.example.com --frontend-url https://app.example.com
+```
+Gate definitions, config audit, UI checklist and rollback criteria:
+[docs/SMOKE_TEST_PLAN.md](docs/SMOKE_TEST_PLAN.md) (EN) /
+[docs/SMOKE_TEST_PLAN_VI.md](docs/SMOKE_TEST_PLAN_VI.md) (VI).
+Latest execution report: [docs/smoke/REPORT-2026-12-10.md](docs/smoke/REPORT-2026-12-10.md).
+
 ---
 
 ## 7. Service & Port Matrix

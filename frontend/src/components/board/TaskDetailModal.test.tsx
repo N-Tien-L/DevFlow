@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
+import * as boardApiModule from '../../api/boardApi';
 import { ApiError, type TaskDetail } from '../../types/board';
 import { TaskDetailModal } from './TaskDetailModal';
 
@@ -170,6 +171,253 @@ describe('TaskDetailModal', () => {
     await act(async () => {
       discardBtn?.click();
     });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  function mockTaskDetailAuth() {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/comments')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+  }
+
+  function findDeleteConfirmButtons(dialog: Element | null) {
+    return Array.from(dialog?.querySelectorAll('button') ?? []);
+  }
+
+  function clickButtonWithText(buttons: HTMLButtonElement[], text: string) {
+    return buttons.find((btn) => btn.textContent?.includes(text));
+  }
+
+  it('deletes task on confirm and calls onDeleted + onClose', async () => {
+    const onDeleted = vi.fn();
+    const onClose = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockResolvedValue(undefined);
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    expect(container?.querySelector('button[aria-label="Xóa công việc"]')).not.toBeNull();
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+
+    const alertDialog = container?.querySelector('[role="alertdialog"]');
+    expect(alertDialog).not.toBeNull();
+    expect(alertDialog?.textContent).toContain('Xóa công việc này?');
+    expect(alertDialog?.textContent).toContain('T-048');
+    expect(alertDialog?.textContent).toContain('Cải thiện giao diện DevFlow');
+
+    const deleteBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Xóa công việc');
+    await act(async () => {
+      deleteBtn?.click();
+    });
+    await settle();
+
+    expect(boardApiModule.deleteTask).toHaveBeenCalledWith(expect.anything(), 'task-1');
+    expect(onDeleted).toHaveBeenCalledWith('task-1');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+  });
+
+  it('cancel keeps modal open and does not delete', async () => {
+    const onDeleted = vi.fn();
+    const onClose = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockResolvedValue(undefined);
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+
+    const alertDialog = container?.querySelector('[role="alertdialog"]');
+    expect(alertDialog).not.toBeNull();
+
+    const cancelBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Hủy');
+    await act(async () => {
+      cancelBtn?.click();
+    });
+    await settle();
+
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(boardApiModule.deleteTask).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(container?.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+  });
+
+  it('hides delete button when canEdit is false', async () => {
+    const onDeleted = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockResolvedValue(undefined);
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    expect(container?.querySelector('button[aria-label="Xóa công việc"]')).toBeNull();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('shows error alert on 409 delete failure and keeps modal open', async () => {
+    const onDeleted = vi.fn();
+    const onClose = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockRejectedValue(
+      new ApiError('Board archived', 409, {
+        type: 'about:blank',
+        title: 'Board archived',
+        status: 409,
+        code: 'BOARD_ARCHIVED',
+        detail: 'Board is archived',
+        instance: '/api/v1/tasks/task-1',
+        correlationId: 'c-1',
+      }),
+    );
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+
+    const alertDialog = container?.querySelector('[role="alertdialog"]');
+    expect(alertDialog).not.toBeNull();
+
+    const deleteBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Xóa công việc');
+    await act(async () => {
+      deleteBtn?.click();
+    });
+    await settle();
+
+    expect(boardApiModule.deleteTask).toHaveBeenCalledWith(expect.anything(), 'task-1');
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container?.textContent).toContain('Board đang ở trạng thái lưu trữ nên không thể thay đổi. Hãy khôi phục board trước.');
+    expect(container?.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('shows countdown on 429 delete failure', async () => {
+    const onDeleted = vi.fn();
+    vi.spyOn(boardApiModule, 'deleteTask').mockRejectedValue(
+      new ApiError('Too many requests', 429, {
+        type: 'about:blank',
+        title: 'Too Many Requests',
+        status: 429,
+        code: 'RATE_LIMIT_EXCEEDED',
+        detail: 'Bạn thao tác quá nhanh.',
+        instance: '/api/v1/tasks/task-1',
+        correlationId: 'c-1',
+        retryAfterSeconds: 3,
+      }),
+    );
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+
+    const alertDialog = container?.querySelector('[role="alertdialog"]');
+    const deleteBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Xóa công việc');
+    await act(async () => {
+      deleteBtn?.click();
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Bạn thao tác quá nhanh. Vui lòng thử lại sau 3 giây.');
+    expect(container?.textContent).toContain('Thử lại sau 3 giây');
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it('closes only confirmDelete on dialog cancel (Escape) and locks Cancel while DELETE is in flight', async () => {
+    const onClose = vi.fn();
+    const onDeleted = vi.fn();
+    let resolveDelete!: () => void;
+    vi.spyOn(boardApiModule, 'deleteTask').mockImplementation(
+      () => new Promise<void>((resolve) => { resolveDelete = resolve; }),
+    );
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} onDeleted={onDeleted} />);
+    });
+    await settle();
+
+    // Open delete confirm overlay
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+    expect(container?.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    // Dispatch native dialog cancel event (Escape): closes only confirmDelete, never the whole modal
+    const dialog = container?.querySelector('dialog');
+    await act(async () => {
+      dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await settle();
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Re-open confirmDelete and start DELETE request
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa công việc"]')?.click();
+    });
+    await settle();
+
+    const alertDialog = container?.querySelector('[role="alertdialog"]');
+    const confirmDeleteBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Xóa công việc');
+    await act(async () => {
+      confirmDeleteBtn?.click();
+    });
+
+    // While deleting is in flight, Hủy button inside confirmDelete must be disabled and cancel event ignored
+    const cancelBtn = clickButtonWithText(findDeleteConfirmButtons(alertDialog), 'Hủy');
+    expect(cancelBtn?.disabled).toBe(true);
+    await act(async () => {
+      dialog?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(container?.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveDelete();
+      await Promise.resolve();
+    });
+    await settle();
+    expect(onDeleted).toHaveBeenCalledWith('task-1');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

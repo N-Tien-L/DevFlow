@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardColumn, TaskListItem } from '../../types/board';
 import type { CiStatus, PullRequestStatus, TaskGitSummary } from '../../types/gitci';
-import { TaskCard } from './TaskCard';
+import { TaskCard, type TaskCardProps } from './TaskCard';
 
 vi.mock('@dnd-kit/react/sortable', () => ({
   useSortable: () => ({
@@ -112,8 +112,8 @@ describe('TaskCard & TaskGitBadges', () => {
     container = null;
   });
 
-  function renderCard(gitSummary?: TaskGitSummary, options?: { disabled?: boolean; onOpenTask?: ReturnType<typeof vi.fn> }) {
-    const onOpenTask = options?.onOpenTask ?? vi.fn();
+  function renderCard(gitSummary?: TaskGitSummary, options?: { disabled?: boolean; onOpenTask?: TaskCardProps['onOpenTask'] }) {
+    const onOpenTask = options?.onOpenTask ?? vi.fn<TaskCardProps['onOpenTask']>();
     act(() => {
       root?.render(
         <TaskCard

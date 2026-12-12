@@ -31,6 +31,7 @@ interface BoardTopBarProps {
   onRetrySync(): void;
   onRetryConnection(): void;
   onSignOut(): void;
+  onCreateBoard?(): void;
 }
 
 export function BoardTopBar({
@@ -48,6 +49,7 @@ export function BoardTopBar({
   onRetrySync,
   onRetryConnection,
   onSignOut,
+  onCreateBoard,
 }: BoardTopBarProps) {
   const [accountOpen, setAccountOpen] = useState(false);
   const accountTriggerRef = useRef<HTMLButtonElement>(null);
@@ -190,6 +192,18 @@ export function BoardTopBar({
                   </>
                 )}
 
+                {workspaceId && onCreateBoard && (
+                  <button
+                    type="button"
+                    onClick={onCreateBoard}
+                    aria-label="Tạo board mới"
+                    className="min-h-9 shrink-0 rounded-lg border border-indigo-200/90 bg-indigo-50/80 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
+                  >
+                    <PlusIcon className="size-3.5" />
+                    <span>Tạo board</span>
+                  </button>
+                )}
+
                 {currentBoardArchived && (
                   <Badge tone="warning" className="hidden lg:inline-flex">
                     <ArchiveIcon className="size-3" />
@@ -312,6 +326,20 @@ export function BoardTopBar({
                       <LayoutGridIcon className="size-4 text-slate-500" />
                       <span>Tất cả workspace</span>
                     </Link>
+                    {workspaceId && onCreateBoard && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          onCreateBoard();
+                        }}
+                        className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                      >
+                        <PlusIcon className="size-4 text-indigo-600" />
+                        <span>Tạo board mới</span>
+                      </button>
+                    )}
                     <Link
                       to="/workspaces/new"
                       role="menuitem"
@@ -390,6 +418,19 @@ export function BoardTopBar({
                 </select>
                 <ChevronDownIcon className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-slate-500" />
               </div>
+            )}
+
+            {workspaceId && onCreateBoard && (
+              <button
+                type="button"
+                onClick={onCreateBoard}
+                aria-label="Tạo board mới"
+                title="Tạo board mới"
+                className="min-h-10 shrink-0 rounded-lg border border-indigo-200/90 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
+              >
+                <PlusIcon className="size-4" />
+                <span className="hidden sm:inline">{boards.length > 0 ? 'Tạo board' : 'Board mới'}</span>
+              </button>
             )}
           </div>
         )}

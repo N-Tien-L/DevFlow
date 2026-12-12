@@ -5,9 +5,11 @@ import type { BoardColumn, TaskListItem, WorkspaceMember } from '../../types/boa
 import type { TaskGitSummary } from '../../types/gitci';
 import {
   AlertCircleIcon,
+  EditPencilIcon,
   FilterIcon,
   GripVerticalIcon,
   KanbanIcon,
+  PlusIcon,
   RefreshIcon,
 } from '../common/Icons';
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
@@ -29,6 +31,10 @@ export interface BoardColumnViewProps {
   onClearFilters(): void;
   onRetry(): void;
   onLoadMore(): void;
+  /** Active-board members can edit/delete the column and add tasks from the lane footer. */
+  canManage?: boolean;
+  onAddTask?(columnId: string): void;
+  onEditColumn?(column: BoardColumn): void;
 }
 
 export function BoardColumnView({
@@ -47,6 +53,9 @@ export function BoardColumnView({
   onClearFilters,
   onRetry,
   onLoadMore,
+  canManage = false,
+  onAddTask,
+  onEditColumn,
 }: BoardColumnViewProps) {
   const accepts = column.complete ? ['column', 'task'] : ['column'];
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
@@ -114,6 +123,18 @@ export function BoardColumnView({
         >
           {countLabel}
         </span>
+
+        {canManage && onEditColumn && (
+          <button
+            type="button"
+            onClick={() => onEditColumn(column)}
+            className="grid min-h-8 min-w-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            aria-label={`Chỉnh sửa cột ${column.name}`}
+            title="Chỉnh sửa hoặc xóa cột"
+          >
+            <EditPencilIcon className="size-4" />
+          </button>
+        )}
       </header>
 
       <div
@@ -210,6 +231,21 @@ export function BoardColumnView({
           </button>
         )}
       </div>
+
+      {canManage && onAddTask && (
+        <footer className="border-t border-slate-200/75 bg-white/55 px-2.5 py-2">
+          <button
+            type="button"
+            onClick={() => onAddTask(column.id)}
+            aria-label={`Thêm công việc vào cột ${column.name}`}
+            title={`Thêm công việc vào cột ${column.name}`}
+            className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <PlusIcon className="size-4" />
+            <span>Thêm công việc</span>
+          </button>
+        </footer>
+      )}
     </section>
   );
 }
