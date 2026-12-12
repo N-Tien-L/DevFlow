@@ -5,6 +5,8 @@ public enum BoardMutationType {
     CARD_CREATED,
     CARD_UPDATED,
     CARD_DELETED,
+    CARD_ARCHIVED,
+    CARD_RESTORED,
     CARD_MOVED,
     CARD_REORDERED,
     COLUMN_CREATED,

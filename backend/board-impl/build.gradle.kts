@@ -4,6 +4,7 @@ dependencies {
     api(project(":board-api"))
     // Other modules' -api projects may be added here when a synchronous call is truly
     // needed. NEVER depend on another module's -impl (verified by :verifyModuleBoundaries).
+    implementation(project(":auth-api"))
 
     api("org.springframework.boot:spring-boot-starter-web")
     api("org.springframework.boot:spring-boot-starter-validation")

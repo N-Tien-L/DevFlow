@@ -9,6 +9,7 @@ export interface BoardSyncScopes {
   refreshColumns: Set<string>;
   refreshTaskDetail: boolean;
   refreshComments: boolean;
+  refreshArchive?: boolean;
 }
 
 export interface TaskColumnSnapshot {
@@ -26,11 +27,12 @@ export function mergeBoardSyncScopes(target: BoardSyncScopes, incoming: BoardSyn
   target.full ||= incoming.full;
   target.refreshTaskDetail ||= incoming.refreshTaskDetail;
   target.refreshComments ||= incoming.refreshComments;
+  target.refreshArchive ||= incoming.refreshArchive;
   incoming.refreshColumns.forEach((id) => target.refreshColumns.add(id));
 }
 
 export function hasBoardSyncWork(scopes: BoardSyncScopes) {
-  return scopes.full || scopes.refreshColumns.size > 0 || scopes.refreshTaskDetail || scopes.refreshComments;
+  return scopes.full || scopes.refreshColumns.size > 0 || scopes.refreshTaskDetail || scopes.refreshComments || Boolean(scopes.refreshArchive);
 }
 
 export async function mapWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {

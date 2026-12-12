@@ -43,6 +43,13 @@ public class BoardAuditService {
         }
     }
 
+    public void recordComment(UUID actorId, UUID taskId, UUID workspaceId, UUID commentId, String operation) {
+        BoardAuditEntity audit = new BoardAuditEntity(actorId, "UPDATE", "TASK", taskId, workspaceId,
+                BoardRequestContext.correlationId(), BoardRequestContext.clientIp(), "[\"comments\"]");
+        audit.markComment(commentId, operation);
+        repository.saveAndFlush(audit);
+    }
+
     public void recordTaskMove(
             UUID actorId,
             UUID taskId,

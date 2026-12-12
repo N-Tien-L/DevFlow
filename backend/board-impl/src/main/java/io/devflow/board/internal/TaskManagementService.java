@@ -1,5 +1,6 @@
 package io.devflow.board.internal;
 
+import io.devflow.board.api.ArchivedTaskPageResponse;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.BoardMutationData;
 import io.devflow.board.api.BoardMutationType;
@@ -18,7 +19,7 @@ import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.TaskStatusChangedEvent;
-import io.devflow.common.security.AuthenticatedActor;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +43,7 @@ import org.springframework.util.StringUtils;
 public class TaskManagementService {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_ARCHIVE_OFFSET = 10_000;
     private static final int MAX_TITLE_CODE_POINTS = 255;
     private static final int MAX_DESCRIPTION_CODE_POINTS = 10_000;
 
@@ -52,9 +55,11 @@ public class TaskManagementService {
     private final BoardAuditService auditService;
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
+    private final BoardTaskMutationMetrics mutationMetrics;
     private final TaskReferenceLifecycle taskReferences;
     private final TaskMoveExecutor moveExecutor;
     private final int maxTasksPerColumn;
+    private final Clock clock;
 
     public TaskManagementService(
             TaskRepository taskRepository,
@@ -65,8 +70,10 @@ public class TaskManagementService {
             BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher,
             BoardRealtimePublisher realtimePublisher,
+            BoardTaskMutationMetrics mutationMetrics,
             TaskReferenceLifecycle taskReferences,
             TaskMoveExecutor moveExecutor,
+            ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) {
             throw new IllegalArgumentException("Maximum tasks per column must be positive");
@@ -81,7 +88,9 @@ public class TaskManagementService {
         this.auditService = auditService;
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
+        this.mutationMetrics = mutationMetrics;
         this.maxTasksPerColumn = maxTasksPerColumn;
+        this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
 
     @Transactional
@@ -109,7 +118,7 @@ public class TaskManagementService {
         validateAssignee(assigneeId, board.getWorkspaceId());
         Instant dueDate = normalizeDueDate(request.getDueDate());
 
-        List<TaskEntity> tasks = taskRepository.findByColumn_IdOrderByPositionAscIdAsc(columnId);
+        List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         requireCapacity(tasks.size());
         normalizePositions(tasks);
 
@@ -148,7 +157,7 @@ public class TaskManagementService {
         requireMember(actorId, board.getWorkspaceId());
         columnRepository.findByIdAndBoard_Id(columnId, boardId).orElseThrow(BoardApiException::notFound);
 
-        Page<TaskEntity> results = taskRepository.findAllByColumn_Id(
+        Page<TaskEntity> results = taskRepository.findAllByColumn_IdAndArchivedFalse(
                 columnId,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("position"), Sort.Order.asc("id"))));
         return new TaskPageResponse(
@@ -165,6 +174,68 @@ public class TaskManagementService {
         return toResponse(task, board);
     }
 
+    @Transactional(readOnly = true, timeout = 4)
+    public ArchivedTaskPageResponse listArchived(UUID boardId, int page, int size) {
+        UUID actorId = actorProvider.requireUserId();
+        BoardEntity board = boardRepository.findById(boardId).orElseThrow(BoardApiException::notFound);
+        requireMember(actorId, board.getWorkspaceId());
+        validatePage(page, size);
+        if ((long) page * size > MAX_ARCHIVE_OFFSET) {
+            throw BoardApiException.badRequest("INVALID_PAGE", "The requested archive page is outside the supported range.");
+        }
+        Page<TaskEntity> result = taskRepository.findArchivedByBoardId(boardId, PageRequest.of(page, size));
+        var items = result.getContent().stream().map(task -> new ArchivedTaskPageResponse.Item(
+                task.getId(), task.getTaskKey(), task.getColumn().getId(), task.getTitle(),
+                task.getArchivedAt(), task.getVersion())).toList();
+        return new ArchivedTaskPageResponse(items, page, size, result.getTotalElements(), result.getTotalPages(),
+                !board.isArchived());
+    }
+
+    @Transactional(timeout = 6)
+    public TaskResponse setArchived(UUID taskId, String ifMatch, boolean archived) {
+        UUID actorId = actorProvider.requireUserId();
+        UUID boardId = taskRepository.findBoardIdByTaskId(taskId).orElseThrow(BoardApiException::notFound);
+        BoardEntity board = lockAccessibleBoard(boardId, actorId);
+        TaskEntity task = taskRepository.findByIdAndColumn_Board_Id(taskId, boardId)
+                .orElseThrow(BoardApiException::notFound);
+        requireActive(board);
+        long expectedVersion = BoardEntityTag.require(ifMatch, "task", taskId);
+        var operation = archived ? BoardTaskMutationMetrics.Operation.ARCHIVE : BoardTaskMutationMetrics.Operation.RESTORE;
+        if (task.isArchived() == archived) {
+            mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.NO_OP);
+            return toResponse(task, board);
+        }
+        if (task.getVersion() != expectedVersion) {
+            throw BoardApiException.preconditionFailed();
+        }
+
+        UUID columnId = task.getColumn().getId();
+        List<TaskEntity> active = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
+        Integer previous = null;
+        Integer next = null;
+        if (archived) {
+            previous = task.getPosition();
+            task.archive(clock.instant().truncatedTo(ChronoUnit.MICROS), actorId);
+            active.remove(task);
+        } else {
+            requireCapacity(active.size());
+            task.restore();
+            active.add(task);
+            next = active.size() - 1;
+        }
+        normalizePositions(active);
+        taskRepository.flush();
+        var changedFields = List.of("archived", "position");
+        auditService.record(actorId, archived ? "ARCHIVE" : "RESTORE", "TASK", taskId,
+                board.getWorkspaceId(), changedFields);
+        realtimePublisher.publish(boardId, archived ? BoardMutationType.CARD_ARCHIVED : BoardMutationType.CARD_RESTORED,
+                new BoardMutationData(taskId, columnId, null, null, previous, next, List.of(columnId), changedFields,
+                        List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                                BoardRefreshTarget.ARCHIVE_DRAWER)), actorId);
+        mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.CHANGED);
+        return toResponse(task, board);
+    }
+
     @Transactional
     public TaskResponse replaceTask(UUID taskId, UpdateTaskRequest request, long expectedVersion) {
         UUID actorId = actorProvider.requireUserId();
@@ -175,6 +246,7 @@ public class TaskManagementService {
         if (!task.getColumn().getBoard().getId().equals(boardId)) {
             throw BoardApiException.notFound();
         }
+        requireActiveTask(task);
         if (task.getVersion() != expectedVersion) {
             throw BoardApiException.preconditionFailed();
         }
@@ -230,9 +302,10 @@ public class TaskManagementService {
         if (!task.getColumn().getBoard().getId().equals(boardId)) {
             throw BoardApiException.notFound();
         }
+        requireActiveTask(task);
         UUID columnId = task.getColumn().getId();
         int fromPosition = task.getPosition();
-        List<TaskEntity> tasks = taskRepository.findByColumn_IdOrderByPositionAscIdAsc(columnId);
+        List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         task.getColumn().removeTask(task);
         taskReferences.removeTask(taskId);
         taskRepository.delete(task);
@@ -257,6 +330,7 @@ public class TaskManagementService {
         if (!task.getColumn().getBoard().getId().equals(boardId)) {
             throw BoardApiException.notFound();
         }
+        requireActiveTask(task);
         if (request == null || request.columnId() == null || request.position() == null) {
             throw BoardApiException.badRequest("INVALID_MOVE", "columnId and position are required.");
         }
@@ -280,6 +354,12 @@ public class TaskManagementService {
     private void requireMember(UUID actorId, UUID workspaceId) {
         if (!permissionService.isMember(actorId, workspaceId)) {
             throw BoardApiException.notFound();
+        }
+    }
+
+    static void requireActiveTask(TaskEntity task) {
+        if (task.isArchived()) {
+            throw BoardApiException.conflict("TASK_ARCHIVED", "Restore the card before changing it.");
         }
     }
 
@@ -364,7 +444,8 @@ public class TaskManagementService {
                 task.getId(), task.getTaskKey(), column.getId(), board.getId(), board.getWorkspaceId(), task.getTitle(),
                 task.getDescription(), toApiPriority(task.getPriority()), task.getAssigneeId(), task.getDueDate(),
                 task.getPosition(), ColumnStatusCategory.valueOf(column.getStatusCategory().name()),
-                task.getCreatedAt(), task.getUpdatedAt(), task.getVersion());
+                task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), task.isArchived(),
+                task.getArchivedAt(), task.getArchivedBy());
     }
 
     private static TaskListItem toListItem(TaskEntity task) {

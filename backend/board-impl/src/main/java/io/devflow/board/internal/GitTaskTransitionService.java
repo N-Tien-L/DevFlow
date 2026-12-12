@@ -77,7 +77,7 @@ public class GitTaskTransitionService {
             return "DUPLICATE";
         }
         String outcome;
-        if (board.isArchived()) outcome = "ARCHIVED";
+        if (board.isArchived() || task.isArchived()) outcome = "ARCHIVED";
         else if (task.getLastManualStatusChangedAt() != null
                 && !event.occurredAt().isAfter(task.getLastManualStatusChangedAt())) outcome = "STALE_MANUAL";
         else if (!GitTaskTransition.advances(task.getColumn().getStatusCategory(), target)) outcome = "NOOP";

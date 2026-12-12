@@ -60,6 +60,40 @@ public class TaskEntity extends BaseEntity {
 
     public void setLastManualStatusChangedAt(Instant value) { lastManualStatusChangedAt = value; }
 
+    @Column(name = "is_archived", nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean archived;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
+
+    @Column(name = "archived_by")
+    private UUID archivedBy;
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public Instant getArchivedAt() {
+        return archivedAt;
+    }
+
+    public UUID getArchivedBy() {
+        return archivedBy;
+    }
+
+    public void archive(Instant timestamp, UUID actorId) {
+        archived = true;
+        archivedAt = timestamp;
+        archivedBy = actorId;
+    }
+
+    public void restore() {
+        archived = false;
+        archivedAt = null;
+        archivedBy = null;
+    }
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;

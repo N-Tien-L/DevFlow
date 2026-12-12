@@ -1,4 +1,5 @@
 import type {
+  ArchivedCardPage,
   BoardActivityPageResponse,
   BoardPageResponse,
   BoardProgressResponse,
@@ -152,6 +153,20 @@ export function reorderColumn(request: ApiRequest, columnId: string, position: n
   });
 }
 
+export function listArchivedCards(request: ApiRequest, boardId: string, page: number, signal?: AbortSignal) {
+  return request<ArchivedCardPage>(`/api/v1/boards/${boardId}/tasks/archived?page=${page}&size=20`, { signal });
+}
+
+export function setTaskArchived(
+  request: ApiRequest, task: Pick<TaskDetail, 'id' | 'version'>, archived: boolean, signal?: AbortSignal,
+) {
+  return request<TaskDetail>(`/api/v1/tasks/${task.id}/archive`, {
+    method: archived ? 'PUT' : 'DELETE',
+    headers: { 'If-Match': `"task-${task.id}-v${task.version}"` },
+    signal,
+  });
+}
+
 export function getTaskDetail(request: ApiRequest, taskId: string, signal?: AbortSignal) {
   return request<TaskDetail>(`/api/v1/tasks/${taskId}`, { signal });
 }
@@ -185,6 +200,23 @@ export function createTaskComment(request: ApiRequest, taskId: string, content: 
   return request<TaskComment>(`/api/v1/tasks/${taskId}/comments`, {
     method: 'POST',
     body: JSON.stringify({ content }),
+  });
+}
+
+export function editTaskComment(request: ApiRequest, comment: TaskComment, content: string, signal?: AbortSignal) {
+  return request<TaskComment>(`/api/v1/tasks/${comment.taskId}/comments/${comment.id}`, {
+    method: 'PATCH',
+    headers: { 'If-Match': `"comment-${comment.id}-v${comment.version}"` },
+    body: JSON.stringify({ content }),
+    signal,
+  });
+}
+
+export function deleteTaskComment(request: ApiRequest, comment: TaskComment, signal?: AbortSignal) {
+  return request<void>(`/api/v1/tasks/${comment.taskId}/comments/${comment.id}`, {
+    method: 'DELETE',
+    headers: { 'If-Match': `"comment-${comment.id}-v${comment.version}"` },
+    signal,
   });
 }
 

@@ -1,5 +1,6 @@
 package io.devflow.board.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -32,7 +33,6 @@ import io.devflow.board.internal.dto.PatchColumnRequest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -119,6 +119,12 @@ class BoardColumnApiIntegrationTest {
 
     @MockitoSpyBean
     private NotificationEventListeners notificationEventListeners;
+
+    @Autowired
+    private BoardApi boardApi;
+
+    @Autowired
+    private io.devflow.ai.internal.tasks.MyTasksService myTasks;
 
     @Autowired
     private TaskManagementService taskManagementService;
@@ -556,6 +562,8 @@ class BoardColumnApiIntegrationTest {
                 .andExpect(jsonPath("$.description").value("safe"));
 
         UUID linkedCommit = insertGitLink(taskId);
+        mockMvc.perform(put("/api/v1/tasks/{id}/archive", taskId).header("Authorization", bearer(memberId))
+                        .header("If-Match", taskEtag(taskId, 0))).andExpect(status().isOk());
         mockMvc.perform(delete("/api/v1/boards/{boardId}", boardId).header("Authorization", bearer(memberId)))
                 .andExpect(status().isNoContent());
         assertGitLinkRemoved(linkedCommit);
@@ -893,6 +901,274 @@ class BoardColumnApiIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    @Test
+    void archivesAndRestoresAStableCardWithoutChangingHistoryOnRetry() throws Exception {
+        UUID boardId = createBoard("Archive board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Archived card", memberId);
+        UUID otherTask = createTask(columnId, "Still active", memberId);
+        var due = java.time.Instant.now().plusSeconds(86400);
+        jdbc.update("UPDATE tasks SET assignee_id=?,due_date=? WHERE id IN (?,?)",
+                memberId, java.sql.Timestamp.from(due), taskId, otherTask);
+        String original = taskEtag(taskId, 0);
+        String archive = "/api/v1/tasks/" + taskId + "/archive";
+        String drawer = "/api/v1/boards/" + boardId + "/tasks/archived";
+        mockMvc.perform(put(archive).header("Authorization", bearer(outsiderId))).andExpect(status().isNotFound());
+        mockMvc.perform(put(archive).header("Authorization", bearer(memberId))).andExpect(status().isPreconditionRequired());
+        mockMvc.perform(put(archive).header("Authorization", bearer(memberId)).header("If-Match", "*"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put(archive).header("Authorization", bearer(memberId)).header("If-Match", taskEtag(taskId, 9)))
+                .andExpect(status().isPreconditionFailed());
+        String archived = mockMvc.perform(put(archive).header("Authorization", bearer(memberId))
+                        .header("If-Match", original))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true))
+                .andExpect(jsonPath("$.archivedBy").value(memberId.toString()))
+                .andReturn().getResponse().getHeader("ETag");
+        mockMvc.perform(put(archive).header("Authorization", bearer(memberId)).header("If-Match", original))
+                .andExpect(status().isOk()).andExpect(header().string("ETag", archived));
+        mockMvc.perform(get(drawer).header("Authorization", bearer(memberId)).param("size", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(drawer).header("Authorization", bearer(outsiderId))).andExpect(status().isNotFound());
+        mockMvc.perform(get(drawer).header("Authorization", bearer(memberId)).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(taskId.toString()));
+        mockMvc.perform(get("/api/v1/columns/{id}/tasks", columnId).header("Authorization", bearer(memberId)))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(otherTask.toString()))
+                .andExpect(jsonPath("$.items[0].position").value(0));
+        mockMvc.perform(get("/api/v1/tasks/{id}", taskId).header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(true));
+        mockMvc.perform(post("/api/v1/tasks/{id}/comments", taskId).header("Authorization", bearer(memberId))
+                        .contentType("application/json").content(json(Map.of("content", "Blocked"))))
+                .andExpect(status().isConflict());
+        assertThat(boardApi.findTask(taskId)).isPresent();
+        assertThat(myTasks.list(memberId, workspaceId).tasks()).extracting(io.devflow.ai.api.MyTask::taskId)
+                .containsExactly(otherTask);
+        assertThat(boardApi.findOpenAssignedTasksDueBetween(due.minusSeconds(60), due.plusSeconds(60), 25))
+                .extracting(TaskDeadlineCandidate::taskId).contains(otherTask).doesNotContain(taskId);
+        mockMvc.perform(get("/api/v1/boards/{id}/progress", boardId).header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalTasks").value(1));
+        mockMvc.perform(delete("/api/v1/tasks/{id}", taskId).header("Authorization", bearer(memberId)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete(archive).header("Authorization", bearer(memberId)).header("If-Match", original))
+                .andExpect(status().isPreconditionFailed());
+        mockMvc.perform(delete(archive).header("Authorization", bearer(memberId)).header("If-Match", archived))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.position").value(1));
+        assertThat(jdbc.queryForList("""
+                SELECT action FROM board_audit_events WHERE resource_id=? AND action IN ('ARCHIVE','RESTORE')
+                ORDER BY created_at
+                """, String.class, taskId)).containsExactly("ARCHIVE", "RESTORE");
+    }
+
+    @Test
+    void checksCommentScopeRoleAndVersionAndRetainsOnlyAuditMetadata() throws Exception {
+        UUID boardId = createBoard("Comment moderation", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Card", memberId);
+        UUID otherTask = createTask(columnId, "Other card", memberId);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES (?,?,'ADMIN')",
+                workspaceId, outsiderId);
+        var created = mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", "Original private text"))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(0))
+                .andReturn().getResponse();
+        String id = objectMapper.readTree(created.getContentAsString()).get("id").asText();
+        String item = "/api/v1/tasks/" + taskId + "/comments/" + id;
+        String original = "\"comment-" + id + "-v0\"";
+        mockMvc.perform(patch(item).header("Authorization", bearer(outsiderId)).header("If-Match", original)
+                        .contentType("application/json").content(json(Map.of("content", "Admin edit"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/tasks/{taskId}/comments/{id}", otherTask, id)
+                        .header("Authorization", bearer(memberId)).header("If-Match", original))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete(item).header("Authorization", bearer(memberId)))
+                .andExpect(status().isPreconditionRequired());
+        mockMvc.perform(delete(item).header("Authorization", bearer(memberId)).header("If-Match", "*"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch(item).header("Authorization", bearer(memberId)).header("If-Match", original)
+                        .contentType("application/json").content(json(Map.of("content", "<p> </p>"))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch(item).header("Authorization", bearer(memberId)).header("If-Match", original)
+                        .contentType("application/json").content(json(Map.of("content", "a".repeat(33_000)))))
+                .andExpect(status().isPayloadTooLarge());
+        String edited = mockMvc.perform(patch(item).header("Authorization", bearer(memberId))
+                        .header("If-Match", original).contentType("application/json")
+                        .content(json(Map.of("content", "<b>Edited private text</b>"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("Edited private text"))
+                .andExpect(jsonPath("$.editedAt").isString()).andExpect(jsonPath("$.version").value(1))
+                .andReturn().getResponse().getHeader("ETag");
+        mockMvc.perform(delete(item).header("Authorization", bearer(outsiderId)).header("If-Match", original))
+                .andExpect(status().isPreconditionFailed());
+        jdbc.update("UPDATE workspace_members SET role='MEMBER' WHERE workspace_id=? AND user_id=?",
+                workspaceId, outsiderId);
+        mockMvc.perform(delete(item).header("Authorization", bearer(outsiderId)).header("If-Match", edited))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE workspace_members SET role='ADMIN' WHERE workspace_id=? AND user_id=?",
+                workspaceId, outsiderId);
+        mockMvc.perform(delete(item).header("Authorization", bearer(outsiderId)).header("If-Match", edited))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/tasks/{id}/comments", taskId).header("Authorization", bearer(memberId)))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        var audits = jdbc.queryForList("""
+                SELECT comment_operation,changed_fields FROM board_audit_events WHERE comment_id=?
+                ORDER BY created_at
+                """, UUID.fromString(id));
+        assertThat(audits).hasSize(2);
+        assertThat(audits.toString()).contains("EDIT", "DELETE", "comments").doesNotContain("private text");
+        var history = mockMvc.perform(get("/api/v1/tasks/{id}/activity", taskId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].commentOperation").value("DELETE"))
+                .andExpect(jsonPath("$.items[0].commentId").value(id))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(history).doesNotContain("private text", "clientIp", "correlationId");
+    }
+
+    @Test
+    void serializedArchiveAndRestoreLeaveContiguousPositionsDuringCompetingWrites() throws Exception {
+        UUID boardId = createBoard("Concurrent archive", memberId);
+        UUID column = createColumn(boardId, "Todo", "TODO");
+        UUID destination = createColumn(boardId, "Doing", "IN_PROGRESS");
+        UUID card = createTask(column, "First", memberId);
+        UUID other = createTask(column, "Second", memberId);
+        String actor = bearer(memberId);
+        String archive = "/api/v1/tasks/" + card + "/archive";
+        String comments = "/api/v1/tasks/" + card + "/comments";
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var archiving = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(put(archive).header("Authorization", actor)
+                                .header("If-Match", taskEtag(card, 0)))
+                        .andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+            });
+            var writingComment = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(post(comments).header("Authorization", actor)
+                        .contentType("application/json").content(json(Map.of("content", "During archive"))))
+                        .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            String archivedTag = archiving.get(10, TimeUnit.SECONDS);
+            assertThat(writingComment.get(10, TimeUnit.SECONDS)).isIn(201, 409);
+            mockMvc.perform(patch("/api/v1/tasks/{id}/move", card).header("Authorization", actor)
+                            .contentType("application/json").content(json(Map.of("columnId", destination, "position", 0))))
+                    .andExpect(status().isConflict());
+            var restoreStart = new java.util.concurrent.CountDownLatch(1);
+            var restoring = executor.submit(() -> {
+                restoreStart.await();
+                return mockMvc.perform(delete(archive).header("Authorization", actor).header("If-Match", archivedTag))
+                        .andReturn().getResponse().getStatus();
+            });
+            var moving = executor.submit(() -> {
+                restoreStart.await();
+                return mockMvc.perform(patch("/api/v1/tasks/{id}/move", other).header("Authorization", actor)
+                                .contentType("application/json").content(json(Map.of("columnId", destination, "position", 0))))
+                        .andReturn().getResponse().getStatus();
+            });
+            restoreStart.countDown();
+            assertThat(restoring.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+            assertThat(moving.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+        }
+        for (UUID columnId : List.of(column, destination)) {
+            assertThat(jdbc.queryForList("""
+                    SELECT position FROM tasks WHERE column_id=? AND NOT is_archived ORDER BY position
+                    """, Integer.class, columnId)).containsExactly(0);
+        }
+    }
+
+    @Test
+    void permanentDeletionAndArchiveCannotBothSucceed() throws Exception {
+        UUID boardId = createBoard("Archive versus delete", memberId);
+        UUID column = createColumn(boardId, "Todo", "TODO");
+        UUID card = createTask(column, "First", memberId);
+        UUID other = createTask(column, "Second", memberId);
+        String actor = bearer(memberId);
+        String path = "/api/v1/tasks/" + card;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var archive = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(put(path + "/archive").header("Authorization", actor)
+                                .header("If-Match", taskEtag(card, 0))).andReturn().getResponse().getStatus();
+            });
+            var delete = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(delete(path).header("Authorization", actor)).andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            assertThat(List.of(archive.get(10, TimeUnit.SECONDS), delete.get(10, TimeUnit.SECONDS)))
+                    .isIn(List.of(200, 409), List.of(404, 204));
+        }
+        assertThat(jdbc.queryForObject("SELECT position FROM tasks WHERE id=?", Integer.class, other)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM board_audit_events WHERE resource_id=? AND action IN ('ARCHIVE','DELETE')
+                """, Long.class, card)).isEqualTo(1L);
+    }
+
+    @Test
+    void longThreadDeleteRemovesOnlyTheScopedComment() throws Exception {
+        UUID boardId = createBoard("Long comment thread", memberId);
+        UUID column = createColumn(boardId, "Todo", "TODO");
+        UUID card = createTask(column, "Card", memberId);
+        UUID other = createTask(column, "Other card", memberId);
+        jdbc.update("""
+                INSERT INTO task_comments(task_id,author_id,content)
+                SELECT ?,?, 'Comment ' || number FROM generate_series(1,1500) number
+                """, card, memberId);
+        UUID target = jdbc.queryForObject("""
+                SELECT id FROM task_comments WHERE task_id=? AND content='Comment 750'
+                """, UUID.class, card);
+        UUID separate = jdbc.queryForObject("""
+                INSERT INTO task_comments(task_id,author_id,content) VALUES (?,?,'Separate') RETURNING id
+                """, UUID.class, other, memberId);
+        mockMvc.perform(delete("/api/v1/tasks/{task}/comments/{comment}", card, target)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", "\"comment-" + target + "-v0\""))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id=?", Long.class, card))
+                .isEqualTo(1499);
+        assertThat(jdbc.queryForList("SELECT id FROM task_comments WHERE id IN (?,?)", UUID.class, target, separate))
+                .containsExactly(separate);
+        assertThat(jdbc.queryForObject("SELECT comment_operation FROM board_audit_events WHERE comment_id=?",
+                String.class, target)).isEqualTo("DELETE");
+    }
+
+    @Test
+    void oneOfTwoConcurrentCommentEditsAndDeletesCanWinTheSameVersion() throws Exception {
+        UUID boardId = createBoard("Concurrent comments", memberId);
+        UUID card = createTask(createColumn(boardId, "Todo", "TODO"), "Card", memberId);
+        String actor = bearer(memberId);
+        String list = "/api/v1/tasks/" + card + "/comments";
+        var original = mockMvc.perform(post(list).header("Authorization", actor).contentType("application/json")
+                        .content(json(Map.of("content", "Original"))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String id = objectMapper.readTree(original.getContentAsString()).get("id").asText();
+        String path = list + "/" + id;
+        String tag = original.getHeader("ETag");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var edit = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(patch(path).header("Authorization", actor).header("If-Match", tag)
+                                .contentType("application/json").content(json(Map.of("content", "Changed"))))
+                        .andReturn().getResponse().getStatus();
+            });
+            var delete = executor.submit(() -> {
+                start.await();
+                return mockMvc.perform(delete(path).header("Authorization", actor).header("If-Match", tag))
+                        .andReturn().getResponse().getStatus();
+            });
+            start.countDown();
+            List<Integer> statuses = List.of(edit.get(10, TimeUnit.SECONDS), delete.get(10, TimeUnit.SECONDS));
+            assertThat(statuses).isIn(List.of(200, 412), List.of(404, 204));
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM board_audit_events WHERE comment_id=?", Long.class,
+                UUID.fromString(id))).isEqualTo(1L);
     }
 
     private UUID createTask(UUID columnId, String title, UUID actorId) throws Exception {
