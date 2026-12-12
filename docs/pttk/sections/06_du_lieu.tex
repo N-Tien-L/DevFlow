@@ -9,7 +9,9 @@
 \todosection{Xuân (Dev 2)}{Tham chiếu \texttt{docs/DATABASE\_DESIGN\_VI.md}, \texttt{docs/diagrams/database-erd.mmd} và migrations V1--V19. Ngân sách mục tiêu: 5 trang.}
 
 \subsection{Sơ đồ thực thể -- liên kết (ERD logic và ranh giới module)}
-\todofig{Hình 8. Sơ đồ ERD mức logic theo 5 module (Hard FK nội bộ vs Soft Reference UUID) — diagrams/out/hinh\_08\_erd.pdf}
+\pttkfigure{diagrams/out/hinh_08_erd.pdf}{ERD logic của các thực thể tiêu biểu theo năm module}{fig:erd}{1}
+
+Hình~\ref{fig:erd} minh họa quyền sở hữu bảng và các quan hệ tiêu biểu. Khóa ngoại dùng để bảo vệ liên kết nội miền. \texttt{notifications.recipient\_id} là ngoại lệ liên module có ràng buộc FK. Tham chiếu mềm được kiểm tra hoặc dọn qua hợp đồng nghiệp vụ.
 % Giải thích ngắn triết lý Database-per-Module và Hard FK vs Soft Reference UUID.
 
 \subsection{Từ điển dữ liệu}

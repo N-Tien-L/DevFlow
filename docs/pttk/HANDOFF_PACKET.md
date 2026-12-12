@@ -30,7 +30,7 @@ Theo `docs/pttk/PHAN_CONG.md`, bạn đảm nhận các phần sau *(lưu ý: Ph
   4. Muốn hỏi nhanh tiến độ dự án (*"Sprint này còn mấy task?", "Ai đang làm auth?"*) phải lọc qua nhiều màn hình.
   5. Phải thoát khỏi IDE (Cursor, Claude Code, VS Code) mở trình duyệt để xem task và lỗi CI gây mất tập trung.
 - **3 trụ cột tính năng nổi bật của DevFlow:**
-  1. **Tích hợp Git & CI/CD tự động:** Commit/PR chứa mã `T-XXX` tự liên kết và tự động đổi cột thẻ (`To Do` → `In Progress` → `In Review` → `Done`); khi CI fail, hệ thống tự thu thập log lỗi.
+  1. **Tích hợp Git & CI/CD tự động:** Commit/PR trên GitHub có mã task được liên kết với thẻ. Khi bật auto-move, các sự kiện đủ điều kiện chuyển cột. Luồng tải log lỗi GitHub Actions cũng cần được bật.
   2. **Trợ lý AI hội thoại (In-app ChatPanel):** Tự động tóm tắt nguyên nhân gốc lỗi CI/CD, phân rã yêu cầu thành subtask kèm nút 1-click tạo thẻ, hỏi đáp tiến độ dự án bằng ngôn ngữ tự nhiên, cảnh báo task sắp trễ hạn.
   3. **Cổng MCP Server cho IDE:** Cho phép trợ lý AI ngay trong Cursor / Claude Code truy vấn task đang làm và xem tóm tắt lỗi CI trực tiếp mà không cần rời trình soạn thảo.
 - **3 phân khúc người dùng mục tiêu:**
@@ -48,17 +48,17 @@ File mẫu giảng dạy viết cho công ty hành chính **TaskHub**, khác ho�
 | Chi tiết có trong mẫu TaskHub | Thực tế của DevFlow (Dùng cột này!) |
 |---|---|
 | Công ty ABC 300 nhân viên văn phòng (Kinh doanh, Kế toán, Marketing, Nhân sự) | Cộng đồng & nhóm **lập trình viên phần mềm** (Solo Dev, nhóm sinh viên/startup, đội phát triển phần mềm) |
-| Đăng nhập SSO Microsoft Entra ID / Google Workspace | Tự đăng ký email + xác thực email + chống bot **Cloudflare Turnstile** + **Stateless JWT** |
+| Đăng nhập SSO Microsoft Entra ID / Google Workspace | Đăng ký và xác thực email, Cloudflare Turnstile, Stateless JWT và GitHub OAuth tùy cấu hình |
 | Đồng bộ danh sách nhân sự từ hệ thống HRM nội bộ | Không có HRM; quản lý thành viên bằng **Workspace & lời mời qua email** |
 | Gửi thông báo qua Zalo OA | Thông báo **In-app thời gian thực (WebSocket STOMP)** + Email giao dịch (xác thực, mời thành viên, đặt lại mật khẩu) |
 | Có ứng dụng Mobile Flutter (iOS/Android) | **Chỉ có Web Application (React SPA)** đáp ứng giao diện responsive + **IDE MCP Client** |
-| Quy trình nộp kết quả và duyệt nhiều cấp của quản lý văn phòng | Quy trình kỹ thuật của dev: **Code → Commit/PR → Review trên Git → Merge PR tự động Done** (chủ động **LOẠI BỎ** duyệt hành chính đa cấp) |
-| Công nghệ NestJS, Python FastAPI, RabbitMQ, OpenSearch, Kubernetes | **Java 17, Spring Boot 3.4.5 (Modular Monolith), Spring AI, PostgreSQL 17, React 19, Docker Compose, PaaS + Cloudflare Pages** |
+| Quy trình nộp kết quả và duyệt nhiều cấp của quản lý văn phòng | Code → Commit/PR → Review và merge trên GitHub. Board có thể chuyển Done khi auto-move được bật và sự kiện đủ điều kiện. |
+| Công nghệ NestJS, Python FastAPI, RabbitMQ, OpenSearch, Kubernetes | **Java 21, Spring Boot 3.4.5 (Modular Monolith), Spring AI, PostgreSQL 17, React 19, Docker Compose, PaaS + Cloudflare Pages** |
 
 ---
 
 ## 4. Lưu ý Về Số liệu Khảo sát (Phần 2 & Phụ lục A, B) & Kinh tế (Mục 1.6b)
 
-- Vì đây là hồ sơ môn học, bạn **được phép xây dựng bộ số liệu khảo sát giả định hợp lý** (ví dụ: khảo sát 60–80 sinh viên CNTT / lập trình viên nhóm nhỏ, phỏng vấn sâu 6–8 trưởng nhóm kỹ thuật, quan sát thực tế 3 nhóm đồ án/startup) — miễn là **ghi chú rõ số liệu khảo sát phục vụ học tập** và **con số phải nhất quán giữa Phần 1 (OKR), Phần 2 (Điểm đau) và Phụ lục A, B**.
+- Phần 2 và Phụ lục A–B dùng bộ dữ liệu mô phỏng 72 phản hồi và biên bản mẫu PV-01. Ghi rõ tính mô phỏng ở phương pháp, bảng và kết luận. Giữ thống nhất đơn vị, mẫu số và tỷ lệ với Phần 1. Các mục tiêu nghiệm thu và kết quả đo trên DevFlow cần có nhãn riêng.
 - Luôn kiểm tra mã số trong `docs/pttk/glossary_lock.md` trước khi viết Phần 3.
 - Viết câu ngắn (đoạn văn tối đa 3–5 dòng), tránh sáo ngữ kiểu *"Trong bối cảnh chuyển đổi số..."*, *"không chỉ... mà còn..."*, *"mang tính đột phá"*.

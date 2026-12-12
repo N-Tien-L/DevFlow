@@ -16,13 +16,22 @@
 
 % --- Font tiếng Việt UTF-8 (XeLaTeX) ---
 \usepackage{fontspec}
-\setmainfont{Segoe UI}[
-  BoldFont={Segoe UI Bold},
-  ItalicFont={Segoe UI Italic},
-  BoldItalicFont={Segoe UI Bold Italic}
-]
-\setsansfont{Segoe UI}
-\setmonofont{Cascadia Mono}[Scale=0.86]
+\IfFontExistsTF{Segoe UI}{
+  \setmainfont{Segoe UI}[
+    BoldFont={Segoe UI Bold},
+    ItalicFont={Segoe UI Italic},
+    BoldItalicFont={Segoe UI Bold Italic}
+  ]
+  \setsansfont{Segoe UI}
+}{
+  \setmainfont{Noto Sans}
+  \setsansfont{Noto Sans}
+}
+\IfFontExistsTF{Cascadia Mono}{
+  \setmonofont{Cascadia Mono}[Scale=0.86]
+}{
+  \setmonofont{DejaVu Sans Mono}[Scale=0.86]
+}
 
 % --- Giãn dòng & Đoạn văn ---
 \usepackage{setspace}
@@ -106,7 +115,8 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\footnotesize\color{pttkMuted} DF-PTTK-01 \;\textbar\; Hồ sơ Phân tích Thiết kế Hệ thống DevFlow}
-\fancyhead[R]{\footnotesize\color{pttkMuted} Phiên bản 1.0}
+\newcommand{\pttkVersion}{0.3}
+\fancyhead[R]{\footnotesize\color{pttkMuted} Phiên bản \pttkVersion}
 \fancyfoot[L]{\footnotesize\color{pttkMuted} Tài liệu đồ án môn Phân tích Thiết kế Hệ thống}
 \fancyfoot[R]{\footnotesize\color{pttkNavy}\textbf{Trang \thepage\ / \pageref{LastPage}}}
 \renewcommand{\headrulewidth}{0.4pt}

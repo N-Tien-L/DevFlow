@@ -1,24 +1,146 @@
-% ==============================================================================
-% 07_tich_hop_api.tex — Phần 7. Thiết kế tích hợp và API
-% Phụ trách: Tiến (Dev 1) — phối hợp Xuân phần Git Webhook
-% Ngân sách trang: 5 trang
-% ==============================================================================
-
 \pttkPart{Thiết kế tích hợp và API}
-
-\todosection{Tiến (Dev 1)}{Tham chiếu \texttt{docs/ARCHITECTURE\_VI.md} (Mục 4--5) và các controller thực tế trong \texttt{backend/*-impl}. Ngân sách mục tiêu: 5 trang.}
+\label{sec:pttk-api}
 
 \subsection{Nguyên tắc thiết kế API}
-% 3 cổng: REST (/api/v1, Stateless JWT, Optimistic Locking version, RFC 7807 ProblemDetail), STOMP WebSocket, MCP Server SSE (/sse).
 
-\subsection{Danh sách Endpoint, Kênh WebSocket và MCP Tool chính}
-% Bảng REST endpoints chính, kênh STOMP (/topic/boards/{id}, /user/queue/chat, /user/queue/notifications), MCP @Tool.
+REST dùng JSON và tiền tố \texttt{/api/v1}. SPA gửi access JWT dạng Bearer với thao tác đã đăng nhập. STOMP chuyển tín hiệu cập nhật trực tiếp và các đoạn trả lời chat. MCP qua SSE dành cho IDE và xác thực bằng PAT. Các cổng dùng chung dữ liệu nghiệp vụ và kiểm tra quyền theo tài nguyên như Phần~\ref{sec:pttk-security}.
 
-\subsection{Ví dụ yêu cầu và phản hồi}
-% Khối JSON request/response chuẩn 201 Created và lỗi 409/422 theo chuẩn application/problem+json (RFC 7807).
+API dùng \texttt{ProblemDetail} cho lỗi nghiệp vụ và lỗi giao thức tại các controller tương ứng. Client dựa vào HTTP status và \texttt{code} để xử lý, dùng \texttt{correlationId} khi đối soát với log. Danh sách task và bình luận dùng tham số \texttt{page}, \texttt{size}.
 
-\subsection{Hợp đồng sự kiện miền (Domain Events)}
-% Bảng toàn bộ DevFlowEvent: workspace.membership\_check\_requested, task.created, task.status\_changed, git.*, ci.*, risk.*, user.account\_deleted, workspace.deleted.
+\subsection{Endpoint REST chính}
 
+Bảng dưới ghi đường dẫn tương đối sau tiền tố \texttt{/api/v1}. Tham số đường dẫn trong ngoặc nhọn biểu thị UUID tài nguyên.
+
+{\small
+\begin{tabularx}{\textwidth}{L{6.7cm}YY}
+\rowcolor{pttkNavy}\tablehead{Phương thức và đường dẫn} & \tablehead{Kết quả chính} & \tablehead{Quyền}\\
+POST \texttt{/auth/register}, \texttt{/auth/verify-email} & Đăng ký 201, xác thực 200. & Công khai; kiểm tra bot khi đăng ký theo cấu hình.\\
+POST \texttt{/auth/login}, \texttt{/auth/refresh} & 200 với token phiên. & Thông tin đăng nhập hoặc refresh JWT hợp lệ.\\
+POST \texttt{/auth/forgot-password}, \texttt{/auth/reset-password} & 202 khi yêu cầu thư, 200 khi đổi mật khẩu. & Công khai; token đặt lại cho bước đổi mật khẩu.\\
+GET/DELETE \texttt{/auth/me}; POST/GET \texttt{/auth/tokens}; DELETE \texttt{/auth/tokens/\{tokenId\}} & Hồ sơ, xóa tài khoản, cấp/liệt kê/thu hồi PAT. & Chính chủ JWT; xóa tài khoản cần xác thực lại.\\
+GET/POST \texttt{/auth/workspaces}; POST \texttt{/auth/workspaces/\{workspaceId\}/}\newline\texttt{invitations} & Workspace của tôi, tạo Workspace, mời thành viên. & JWT; mời theo vai trò ở Phần 9.\\
+POST \texttt{/boards}; GET/PATCH/DELETE \texttt{/boards/\{boardId\}}; GET/POST \texttt{/boards/\{boardId\}/columns} & Quản lý bảng và cột. & Thành viên Workspace của tài nguyên.\\
+GET/POST \texttt{/columns/\{columnId\}/tasks}; GET/PUT/DELETE \texttt{/tasks/\{taskId\}} & Danh sách theo cột; tạo 201, đọc/sửa 200, xóa 204. & Thành viên Workspace; kiểm tra cột, bảng và người được giao.\\
+PATCH \texttt{/tasks/\{taskId\}/move}; GET/POST \texttt{/tasks/\{taskId\}/comments} & Chuyển cột/sắp xếp; đọc hoặc thêm bình luận. & Thành viên Workspace.\\
+POST \texttt{/ai/project-query}, \texttt{/ai/task-breakdown} & Trả lời hoặc đề xuất danh sách thẻ. & Thành viên Workspace, hạn mức AI theo người dùng.\\
+GET \texttt{/notifications}; PATCH \texttt{/notifications/\{id\}/read} & Đọc danh sách và đánh dấu đã đọc. & JWT của người nhận.\\
+\end{tabularx}}
+
+\clearpage
+\subsection{Kênh STOMP và công cụ MCP}
+
+STOMP mở tại \texttt{/ws} với origin được phép. Client gửi JWT trên frame CONNECT. Server phát đích dùng chung hoặc hàng đợi cá nhân. Client dùng REST tải lại khi kết nối lại hoặc khi tín hiệu yêu cầu làm mới. Các mảnh chat có số thứ tự \texttt{seq} để client ghép đúng.
+
+{\small
+\begin{tabularx}{\textwidth}{L{5.4cm}YY}
+\rowcolor{pttkNavy}\tablehead{Frame và đích} & \tablehead{Dữ liệu hoặc tác dụng} & \tablehead{Quyền thực thi}\\
+SUBSCRIBE \texttt{/topic/boards/\{boardId\}} & Thay đổi board, cột, task; tín hiệu làm mới Git/CI. & Thành viên Workspace chứa board.\\
+SEND \texttt{/app/chat}, \texttt{/app/chat/cancel} & Bắt đầu hoặc hủy lượt trả lời. & Phiên JWT hợp lệ; kiểm tra Workspace khi hỏi, hủy theo lượt của người dùng.\\
+SUBSCRIBE \texttt{/user/queue/chat} & Phản hồi AI theo lượt và mã yêu cầu. & Đích cá nhân của người dùng đã xác thực.\\
+SUBSCRIBE \texttt{/user/queue/notifications} & Thông báo mới sau khi lưu. & Đích cá nhân của người nhận.\\
+\end{tabularx}}
+
+Với MCP, IDE mở \texttt{GET /sse} và gửi JSON-RPC đến \texttt{POST /mcp/message} theo URL phiên server công bố. Cả hai bước dùng cùng Bearer PAT. Backend thực thi tool dưới UUID của chủ PAT, kiểm tra quyền Workspace mỗi lần gọi tool và áp hạn mức theo token ở cổng MCP.
+
+{\small
+\begin{tabularx}{\textwidth}{L{3.5cm}YY}
+\rowcolor{pttkNavy}\tablehead{Tool} & \tablehead{Tham số và kết quả} & \tablehead{Điều kiện bổ sung}\\
+\texttt{queryProject} & \texttt{projectId} là UUID Workspace, \texttt{question} là câu hỏi. Trả văn bản. & Membership và hạn mức AI dùng chung với Web Chat.\\
+\texttt{lookupCiFailure} & \texttt{workspaceId}, \texttt{pipelineId} của provider. Đọc tóm tắt lần thất bại mới nhất. & Membership trong Workspace, cần có tóm tắt đã lưu.\\
+\texttt{getMyTasks} & \texttt{workspaceId} tùy chọn. Liệt kê thẻ mở được giao cho chủ PAT, ưu tiên hạn gần. & Workspace chỉ định phải thuộc người dùng; nếu bỏ qua, chỉ đọc các Workspace người dùng tham gia.\\
+\end{tabularx}}
+
+\subsubsection{Cập nhật task và xung đột phiên bản}
+
+GET chi tiết trả \texttt{ETag} dạng \texttt{"task-<uuid>-v<n>"}. PUT thay toàn bộ nội dung chỉnh sửa và yêu cầu gửi lại giá trị đó trong \texttt{If-Match}. Thiếu header trả 428; sai định dạng, sai ID hoặc phiên bản cũ trả 412. Client tải dữ liệu mới rồi áp lại thay đổi nếu người dùng vẫn muốn lưu.
+
+PATCH \texttt{/move} nhận \texttt{columnId} đích và \texttt{position} tính từ 0. Service kiểm tra cùng board và khóa hàng board để tuần tự hóa chuyển và sắp xếp thẻ. Client nhận task cùng hai ID cột cần làm mới. Theo BR-04, tranh chấp khóa hoặc xung đột dữ liệu có thể trả 409 với mã \texttt{BOARD\_BUSY} hoặc \texttt{DATA\_CONFLICT}. Sửa task trên board đã lưu trữ cũng trả 409 với mã \texttt{BOARD\_ARCHIVED}.
+
+\clearpage
+\subsection{Ví dụ phản hồi REST}
+
+Hai ví dụ dùng UUID minh họa. Bộ trường lấy từ \texttt{TaskResponse} và \texttt{BoardApiControllerAdvice}. Mã 412 được kiểm trong \nolinkurl{GitTaskTransitionIntegrationTest}.
+
+POST tạo thẻ vào cột To Do qua \texttt{/api/v1/columns/\{columnId\}/tasks} với \texttt{title} và \texttt{priority}. Kết quả \texttt{201 Created}, \nolinkurl{application/json}. Header \texttt{Location} chỉ đến \texttt{/api/v1/tasks/\{id\}}.
+
+\begin{lstlisting}[language={},frame=single]
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "taskKey": "T-123",
+  "columnId": "00000000-0000-4000-8000-000000000002",
+  "boardId": "00000000-0000-4000-8000-000000000003",
+  "workspaceId": "00000000-0000-4000-8000-000000000004",
+  "title": "Review CI configuration",
+  "description": null,
+  "priority": "MEDIUM",
+  "assigneeId": null,
+  "dueDate": null,
+  "position": 0,
+  "statusCategory": "TODO",
+  "createdAt": "2026-12-12T02:00:00Z",
+  "updatedAt": "2026-12-12T02:00:00Z",
+  "version": 0
+}
+\end{lstlisting}
+
+Sau khi client đọc thẻ, một tác nhân khác đã chuyển cột. PUT với \texttt{If-Match} cũ trả \texttt{412} (Precondition Failed), kiểu nội dung \texttt{application/problem+json}.
+
+\begin{lstlisting}[language={},frame=single]
+{
+  "type": "https://devflow.local/problems/task-changed",
+  "title": "Precondition Failed",
+  "status": 412,
+  "detail": "This task changed after you opened it. Reload it before saving.",
+  "instance": "/api/v1/tasks/00000000-0000-4000-8000-000000000001",
+  "code": "TASK_CHANGED",
+  "correlationId": "a2258770-0c50-4e87-852c-5b4181ab30b1",
+  "timestamp": "2026-12-12T02:05:00Z"
+}
+\end{lstlisting}
+
+\clearpage
+\subsection{Hợp đồng sự kiện miền (Event Catalog)}
+
+Tên sự kiện theo \texttt{EventTypes}. Listener nhận lớp Java tương ứng. Mã sự kiện, định danh tài nguyên và thời điểm được mang theo khi lớp sự kiện định nghĩa các trường này. Ba yêu cầu đồng bộ phải trả quyết định cho bên gọi trong cùng lần publish.
+
+{\small\setstretch{1.01}\renewcommand{\arraystretch}{1.04}
+\begin{tabularx}{\textwidth}{L{4.2cm}L{2.4cm}YY}
+\rowcolor{pttkNavy}\tablehead{Sự kiện} & \tablehead{Bên phát / nhận} & \tablehead{Dữ liệu chính} & \tablehead{Giao nhận}\\
+\texttt{workspace.}\newline\nolinkurl{membership_check_requested} & Board / Auth & Actor, Workspace, correlation ID. & Đồng bộ, đúng một quyết định; lỗi thì từ chối.\\
+\texttt{task.}\newline\nolinkurl{references_resolve_requested} & Git/CI / Board & Workspace gắn repo, tập khóa task. & Đồng bộ trong giao dịch receipt; trả ánh xạ khóa sang UUID.\\
+\nolinkurl{task.references_removed} & Board / Git/CI, AI & Lô UUID task bị xóa. & Cùng giao dịch xóa; dọn liên kết Git và dữ liệu rủi ro.\\
+\texttt{task.created} & Board / AI, Notification & Task, cột, board, Workspace, actor. & Sau commit; AI ghi nhận, Notification tìm người được giao.\\
+\texttt{task.status\_changed} & Board / AI, Notification & Cột/danh mục cũ và mới, nguyên nhân manual/Git, actor nếu có. & Sau commit; cập nhật nhịp hoàn thành và thông báo.\\
+\texttt{git.commit\_linked} & Git/CI / Board & Task, SHA, repo, thời điểm. & Outbox Git; Board dùng receipt.\\
+\texttt{git.pr\_opened},\newline\texttt{git.pr\_merged} & Git/CI / Board, Notification & Task, URL PR, repo, actor nếu ánh xạ được. & Outbox Git; thông báo theo người được giao đủ điều kiện.\\
+\nolinkurl{git.task_activity_changed} & Git/CI / Board & Workspace, repo, lô task và loại thay đổi. & Best effort sau commit; STOMP làm mới Git/CI.\\
+\texttt{ci.failure\_detected} & Git/CI / AI & Workspace, repo, run/attempt, SHA, tham chiếu log. & Outbox CI chuyển đến listener; tóm tắt chạy qua executor riêng.\\
+\nolinkurl{ci.failure_log_read_requested} & AI / Git/CI & Tham chiếu attempt và bằng chứng phạm vi truy cập. & Đồng bộ; trả đoạn log đã lọc hoặc trạng thái.\\
+\texttt{ci.failure\_summarized} & AI / Notification & Run, tóm tắt và task liên quan nếu có. & Phát khi lưu tóm tắt mới; đường hiện tại gửi task ID rỗng nên listener bỏ qua thông báo.\\
+\texttt{risk.deadline\_flagged} & AI / Notification & Task, mức độ, lý do theo mẫu. & Sau commit cờ rủi ro, best effort.\\
+\texttt{user.account\_deleted} & Auth / Board & UUID người dùng, thời điểm. & Ghi job dọn Board trong giao dịch; chạy sau commit.\\
+\texttt{workspace.deleted} & Auth / Board, Git/CI, AI & Workspace, actor, thời điểm. & Job Board bền vững; listener Git/CI, AI dọn dữ liệu thuộc phạm vi cùng giao dịch.\\
+\end{tabularx}}
+
+\clearpage
 \subsection{Tích hợp hệ thống ngoài}
-% Bảng tích hợp: GitHub/GitLab Webhooks (HMAC SHA-256), LLM Provider (Spring AI + Resilience4j), Email SMTP/API, Cloudflare Turnstile, IDE MCP Client.
+
+\subsubsection{GitHub Webhook và GitHub Actions (UC06, UC07)}
+
+GitHub gọi \texttt{POST /api/v1/gitci/webhook/github} với query \texttt{repositoryId}. Controller kiểm tra media type và giới hạn body, dịch vụ kiểm HMAC SHA-256 trên byte gốc theo secret của repository. Delivery được ghi vào \texttt{github\_webhook\_receipts}; Git/CI xử lý theo binding repository--Workspace. Hai route số nhiều \texttt{/api/v1/gitci/webhooks/git} và \texttt{/ci} dưới cùng prefix là stub 501. FR-12 và BR-05 áp dụng cho GitHub Webhook.
+
+Ping hợp lệ trả 200. Delivery được xử lý hoặc bỏ qua hợp lệ có thể trả 204, gồm gửi lại đã nhận; mã này xác nhận tiếp nhận, còn cập nhật Board và tóm tắt chạy sau. Request vượt hạn mức trả 429; tắt hoặc quá tải cổng nhận trả 503. Với 429/503 controller gửi \texttt{Retry-After}. Hợp đồng mã trạng thái lấy từ \texttt{GitHubWebhookController} và \texttt{GitHubWebhookHttpIntegrationTest}.
+
+Với push và pull request, Git/CI lấy khóa như \texttt{T-123} hoặc \texttt{\#T-123} từ văn bản Git rồi phân giải trong Workspace gắn repo (BR-06). Board chọn cột đích theo danh mục trạng thái và điều kiện của máy trạng thái ở Phần 4. Commit có thể đưa thẻ To Do sang In Progress, PR mở có thể đưa thẻ sang In Review, PR merge đưa thẻ hợp lệ sang Done. Sự kiện cũ hoặc thẻ đã Done được xử lý theo điều kiện chuyển để tránh tự lùi trạng thái (BR-07).
+
+Khi nhận lần chạy Actions thất bại, Git/CI lưu định danh run/attempt. Nếu bật luồng tải và phát lỗi CI, worker lọc và giới hạn log rồi cung cấp đoạn trích qua hợp đồng đọc log. AI ghi tóm tắt theo attempt. Client xem hoạt động gắn thẻ tại \nolinkurl{/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity}, còn IDE tra cứu tóm tắt đã lưu bằng MCP.
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.4cm}YY}
+\rowcolor{pttkNavy}\tablehead{Tích hợp} & \tablehead{Khi gọi và dữ liệu} & \tablehead{Xử lý lỗi}\\
+LLM & Spring AI gọi endpoint tương thích OpenAI theo môi trường. Gửi prompt đã giới hạn. & Timeout, retry lỗi tạm thời, circuit breaker; xem Phần 11.\\
+Email & Auth gửi SMTP sau commit cho xác minh, lời mời và đặt lại mật khẩu. Local dùng Mailpit. & Executor và timeout SMTP; người dùng có thể yêu cầu lại theo hạn mức.\\
+Turnstile & Backend Auth gửi token challenge tới Siteverify khi bật kiểm tra. & Thất bại xác thực hoặc dịch vụ lỗi thì từ chối luồng được bảo vệ.\\
+IDE & Mở SSE với PAT, dùng JSON-RPC gọi tool truy vấn (UC10). & Kiểm tra phiên với chủ PAT; trả lỗi tool có mã như \texttt{FORBIDDEN} hoặc \texttt{NOT\_FOUND}.\\
+GitHub OAuth & Tùy chọn cho đăng nhập/liên kết/xác thực lại, độc lập với webhook. & Callback kiểm tra state, PKCE và cookie ràng buộc; mã trao đổi phiên dùng một lần.\\
+\end{tabularx}}

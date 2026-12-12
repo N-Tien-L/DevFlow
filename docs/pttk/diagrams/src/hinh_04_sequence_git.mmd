@@ -1,0 +1,44 @@
+---
+config:
+  look: classic
+  themeCSS: "* { filter: none !important; }"
+  themeVariables:
+    labelTextColor: "#1F3A5F"
+    loopTextColor: "#1F3A5F"
+  sequence:
+    actorMargin: 30
+    boxMargin: 5
+    messageMargin: 22
+    mirrorActors: false
+    diagramMarginX: 8
+    diagramMarginY: 8
+    wrap: true
+    width: 118
+---
+sequenceDiagram
+    participant GH as GitHub
+    participant G as Git/CI
+    participant DB as PostgreSQL
+    participant B as Board
+    participant AI as AI
+    GH->>G: Webhook theo repositoryId
+    Note over G: Xác thực HMAC và kiểm delivery
+    opt Push hoặc PR có tham chiếu
+        G->>B: Phân giải khóa task theo Workspace
+        B-->>G: Khóa và UUID task hợp lệ
+    end
+    G->>DB: Commit receipt và dữ liệu / việc nền
+    G-->>GH: 204 cho delivery xử lý hợp lệ
+    alt Commit hoặc PR đủ điều kiện
+        G->>DB: Worker lấy outbox Git
+        G->>B: Event Bus phát sự kiện commit / PR
+        B->>DB: Kiểm receipt, chuyển thẻ và audit
+        Note over B: Phát cập nhật STOMP sau commit
+    else Lần chạy Actions thất bại
+        G->>GH: Worker lấy log qua GitHub API
+        G->>DB: Lưu log đã lọc và outbox CI
+        G->>AI: Event Bus phát ci.failure_detected
+        AI->>G: Đọc đoạn log theo attempt
+        Note over AI: Executor gọi LLM và kiểm kết quả
+        AI->>DB: Lưu tóm tắt theo attempt
+    end

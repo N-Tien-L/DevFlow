@@ -1,0 +1,31 @@
+---
+config:
+  look: classic
+  themeCSS: ".node *, .cluster * { filter: none !important; }"
+  flowchart:
+    htmlLabels: false
+    rankSpacing: 20
+    nodeSpacing: 19
+    padding: 8
+    wrappingWidth: 260
+---
+flowchart TB
+    classDef svc fill:#E6F4F1,stroke:#0F766E,color:#1F3A5F
+    classDef store fill:#FEF3E7,stroke:#D9731A,color:#1E293B
+    subgraph L["Local · Docker Compose"]
+      F["Nginx + SPA<br/>localhost:3000"]:::svc -->|"API / WS / SSE"| B["Backend Spring Boot<br/>:8080"]:::svc
+      B -->|"JDBC :5432"| D[("PostgreSQL 17")]:::store
+      B -->|"SMTP :1025"| M["Mailpit"]:::svc
+      P["Prometheus + Grafana"]:::svc -.->|"Scrape :8081 nội bộ"| B
+    end
+    subgraph C["Production · phương án triển khai"]
+      WEB["Cloudflare Pages<br/>Phục vụ SPA"]:::svc
+      BR["Trình duyệt"]:::svc
+      G["GitHub / IDE"]:::svc
+      API["Backend trên PaaS<br/>REST / STOMP / MCP"]:::svc
+      PG[("PostgreSQL managed")]:::store
+      BR -->|"Tải SPA qua HTTPS"| WEB
+      BR -->|"HTTPS / WSS"| API
+      G -->|"Webhook / MCP qua HTTPS"| API
+      API -->|"JDBC"| PG
+    end

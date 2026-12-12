@@ -1,0 +1,30 @@
+---
+config:
+  look: classic
+  themeCSS: ".node *, .cluster * { filter: none !important; }"
+  flowchart:
+    wrappingWidth: 305
+    padding: 10
+    htmlLabels: false
+    nodeSpacing: 16
+    rankSpacing: 33
+---
+flowchart TB
+%% Hình 6 — C4 Context, cập nhật từ N-Tien-L/docs-pttk-report-member
+    classDef person fill:#EBF1F6,stroke:#1F3A5F,color:#1F3A5F
+    classDef system fill:#E6F4F1,stroke:#0F766E,color:#0F766E,stroke-width:2px
+    classDef external fill:#F4F6F8,stroke:#94A3B8,color:#1E293B
+    DEV["Lập trình viên / Trưởng nhóm<br/>Trình duyệt"]:::person
+    AGENT["Trợ lý lập trình<br/>IDE / MCP client"]:::person
+    GIT["GitHub<br/>Git và Actions"]:::external
+    DF["DevFlow<br/>Điều phối công việc phát triển phần mềm"]:::system
+    LLM["Dịch vụ LLM<br/>OpenAI hoặc Gemini"]:::external
+    MAIL["Dịch vụ email<br/>SMTP"]:::external
+    CF["Cloudflare<br/>Turnstile"]:::external
+
+    DEV -->|"REST / STOMP"| DF
+    AGENT -->|"MCP SSE / PAT"| DF
+    GIT -->|"Webhook HMAC<br/>OAuth callback tùy chọn"| DF
+    DF -->|"Gọi mô hình"| LLM
+    DF -->|"Thư giao dịch"| MAIL
+    DF -->|"Siteverify"| CF

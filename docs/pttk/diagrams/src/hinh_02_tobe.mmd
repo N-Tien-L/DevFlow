@@ -1,16 +1,22 @@
-flowchart TD
-    classDef navy fill:#EBF1F6,stroke:#1F3A5F,color:#1F3A5F,stroke-width:1.5px
-    classDef teal fill:#E6F4F1,stroke:#0F766E,color:#0F766E,stroke-width:1.5px
-    classDef amber fill:#FEF3E7,stroke:#D9731A,color:#9A4D0B,stroke-width:1.5px
-    classDef danger fill:#FEE2E2,stroke:#B42318,color:#B42318,stroke-width:1.5px
-
-    A["1. Mô tả yêu cầu / lỗi trên<br/>AI ChatPanel (FR-17)"]:::teal --> B["2. AI gợi ý Subtasks & người dùng<br/>xác nhận 1-click tạo thẻ (BR-08)"]:::teal
-    B --> C["3. Lập trình trong IDE & tra cứu<br/>Task trực tiếp qua MCP Server (FR-20)"]:::navy
-    C --> D["4. Commit / Mở PR gắn mã T-XXX<br/>(FR-13, BR-06)"]:::navy
-    D --> E["5. Git Webhook (HMAC) -> Event Bus<br/>tự chuyển In Progress / In Review (FR-14)"]:::teal
-    E --> F{"6. Kiểm tra CI/CD<br/>Pipeline (FR-15)"}:::amber
-    F -- "Thất bại" --> G["AI che secret, tóm tắt root cause<br/>& đẩy về Board + IDE (FR-16, BR-09)"]:::danger
+---
+config:
+  look: classic
+  themeCSS: ".node * { filter: none !important; }"
+  flowchart:
+    htmlLabels: false
+    rankSpacing: 22
+    nodeSpacing: 25
+    padding: 8
+    wrappingWidth: 280
+---
+flowchart TB
+    classDef work fill:#EBF1F6,stroke:#1F3A5F,color:#1F3A5F
+    classDef system fill:#E6F4F1,stroke:#0F766E,color:#0F766E
+    A["AI đề xuất thẻ<br/>Người dùng xác nhận tạo"]:::system --> B["Viết mã, push commit và mở PR có mã task"]:::work
+    B --> C["GitHub Webhook → Outbox → Board<br/>Tự chuyển cột nếu đã bật và đủ điều kiện"]:::system
+    B --> D{"Kết quả GitHub Actions"}
+    D -->|Lỗi| E["Board cập nhật trạng thái CI<br/>Luồng AI lọc log và lưu tóm tắt nếu đã bật"]:::system
+    E --> F["Người dùng tra cứu tóm tắt<br/>đã lưu từ IDE qua MCP"]:::work
+    F -->|Sửa và chạy lại| B
+    D -->|Đạt| G["Người dùng merge PR"]:::work
     G --> C
-    F -- "Thành công" --> H["7. Merge PR -> Tự chuyển Done<br/>& đồng bộ STOMP thời gian thực (FR-09)"]:::teal
-    E -.-> I["Thông báo cá nhân & cảnh báo<br/>nguy cơ trễ hạn (FR-19, FR-21)"]:::amber
-    H -.-> I

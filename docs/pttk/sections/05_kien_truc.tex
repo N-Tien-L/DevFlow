@@ -1,27 +1,115 @@
-% ==============================================================================
-% 05_kien_truc.tex — Phần 5. Thiết kế kiến trúc
-% Phụ trách: Tiến (Dev 1)
-% Ngân sách trang: 5 trang
-% ==============================================================================
-
 \pttkPart{Thiết kế kiến trúc}
-
-\todosection{Tiến (Dev 1)}{Tham chiếu \texttt{docs/ARCHITECTURE\_VI.md} và ADR-001..ADR-006 trong \texttt{glossary\_lock.md}. Ngân sách mục tiêu: 5 trang.}
+\label{sec:pttk-architecture}
 
 \subsection{Lựa chọn kiểu kiến trúc}
-% Modular Monolith + In-Process Event Bus vs Microservices; lộ trình 4 bước bóc tách AI Service.
 
+DevFlow triển khai năm module nghiệp vụ trong một ứng dụng Spring Boot. Nhóm có thể phát hành Board, xử lý Git và Auth cùng phiên bản, đồng thời dùng giao dịch cục bộ khi tiếp nhận webhook hoặc dọn dữ liệu. Các tích hợp có độ trễ cao, như tải log CI và gọi mô hình, được xử lý qua các luồng riêng.
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.6cm}YY}
+\rowcolor{pttkNavy}\tablehead{Tiêu chí} & \tablehead{Modular Monolith} & \tablehead{Microservices}\\
+Phát hành & Một backend và một chuỗi migration. & Phát hành theo dịch vụ, phải quản lý tương thích hợp đồng.\\
+Giao dịch & Commit cùng CSDL khi nghiệp vụ cần tính nguyên tử. & Đồng bộ liên dịch vụ cần sự kiện bền vững hoặc bù trừ.\\
+Mở rộng & Tăng tài nguyên backend, giới hạn riêng từng nhóm việc. & Tăng độc lập công suất AI và webhook, thêm chi phí mạng và giám sát phân tán.\\
+\end{tabularx}}
+
+\subsubsection{Ranh giới module và quyền sở hữu dữ liệu}
+
+Mỗi module có một dự án \texttt{-api} chứa interface/DTO, chỉ phụ thuộc \texttt{:common}. Dự án \texttt{-impl} chứa controller, service và repository. Một số truy vấn chỉ đọc trong mã hiện tại dùng API công khai của module khác. \texttt{:app} ghép các module. Tác vụ \texttt{:verifyModuleBoundaries} kiểm tra ranh giới phụ thuộc, gồm quy tắc cấm tham chiếu \texttt{-impl} của module khác.
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.25cm}YY}
+\rowcolor{pttkNavy}\tablehead{Module} & \tablehead{Trách nhiệm} & \tablehead{Bảng sở hữu tiêu biểu}\\
+\texttt{auth} & Tài khoản, phiên, Workspace, lời mời, PAT, danh tính GitHub. & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{personal\_access\_tokens}.\\
+\texttt{board} & Board, cột, thẻ, bình luận, audit và đồng bộ Kanban. & \texttt{boards}, \texttt{columns}, \texttt{tasks}, \texttt{task\_comments}, \texttt{board\_audit\_events}.\\
+\texttt{gitci} & Webhook, liên kết commit/PR, ghi nhận CI và tải log. & \texttt{repositories}, \texttt{github\_webhook\_receipts}, \texttt{ci\_failures}, \texttt{git\_domain\_event\_outbox}.\\
+\texttt{ai} & Hỏi đáp, phân rã, tóm tắt CI và phát hiện rủi ro. & \texttt{ai\_ci\_summaries}, \texttt{ai\_task\_completions}, \texttt{ai\_deadline\_risk\_flags}.\\
+\texttt{notification} & Lưu và gửi thông báo theo người nhận. & \texttt{notifications}.\\
+\end{tabularx}}
+
+PostgreSQL dùng chung, quyền ghi được chia theo bảng thuộc module. Khóa ngoại nội miền bảo vệ cây Board--Column--Task. Tham chiếu UUID mềm được ưu tiên qua ranh giới, chẳng hạn người được giao thẻ, kèm kiểm tra membership và quy trình dọn dữ liệu. Có ngoại lệ được ràng buộc trong migration, như FK người nhận thông báo để xóa cascade. ERD mức logic ở Phần 6.
+
+\clearpage
 \subsection{Mức 1 -- Sơ đồ ngữ cảnh hệ thống (C4 Context)}
-\todofig{Hình 6. Sơ đồ ngữ cảnh hệ thống DevFlow (C4 -- Mức 1) — diagrams/out/hinh\_06\_c4\_context.pdf}
+\pttkfigure{diagrams/out/hinh_06_c4_context.pdf}{Sơ đồ ngữ cảnh hệ thống DevFlow (C4 -- mức 1)}{fig:c4-context}{0.82}
 
+Hình~\ref{fig:c4-context} phân biệt hai nhóm sử dụng. Lập trình viên và trưởng nhóm làm việc trên trình duyệt. Trợ lý lập trình trong IDE truy vấn qua MCP dưới danh tính của chủ PAT. Phần 4 mô tả các use case và luồng chuyển trạng thái chi tiết.
+
+GitHub chủ động gửi sự kiện Git/CI vào DevFlow. DevFlow xác minh chữ ký, liên kết dữ liệu với Workspace đã đăng ký và xử lý CI theo luồng riêng. GitHub cũng có luồng OAuth tùy chọn để đăng nhập và liên kết danh tính.
+
+DevFlow gọi dịch vụ LLM theo cấu hình môi trường, gọi SMTP để gửi thư giao dịch và dùng Siteverify để kiểm tra token Turnstile. Log CI được lọc và cắt trước khi đưa vào prompt. Việc chọn nhà cung cấp và dữ liệu phù hợp cho từng môi trường được trình bày ở Phần 11.
+
+\subsubsection{Ranh giới giao nhận}
+
+Mỗi luồng vào có bằng chứng riêng: JWT cho người dùng web, PAT cho IDE và HMAC theo repository cho webhook. Quyền trên Board, Task và ngữ cảnh AI được kiểm tra tiếp tại module nghiệp vụ. Việc ký webhook độc lập với việc ánh xạ tác giả GitHub về người dùng DevFlow.
+
+\clearpage
 \subsection{Mức 2 -- Sơ đồ Container (C4 Container)}
-\todofig{Hình 7. Sơ đồ Container hệ thống DevFlow (C4 -- Mức 2) — diagrams/out/hinh\_07\_c4\_container.pdf}
+\pttkfigure{diagrams/out/hinh_07_c4_container.pdf}{Sơ đồ container hệ thống DevFlow (C4 -- mức 2)}{fig:c4-container}{0.83}
 
-\subsection{Công nghệ sử dụng (Tech Stack)}
-% Bảng Tech Stack (Spring Boot 3.4.5, Spring AI, React 19, PostgreSQL 17, Docker Compose, Cloudflare Pages) + công nghệ loại bỏ (K8s, Supabase).
+Hình~\ref{fig:c4-container} đặt REST, STOMP và MCP trong cùng tiến trình Spring Boot. Năm module là các thành phần bên trong backend. SPA tải dữ liệu qua REST rồi nhận cập nhật qua STOMP. Backend ghi PostgreSQL và đưa số liệu vận hành ra cổng quản trị \texttt{8081} để Prometheus thu thập.
 
-\subsection{Bản ghi quyết định kiến trúc (ADR)}
-% Bảng tổng hợp ADR-001..ADR-006 và viết đầy đủ 1-2 ADR tiêu biểu (ADR-001 hoặc ADR-004).
+\subsubsection{Giao dịch và sự kiện nội tiến trình}
 
-\subsection{Chiến thuật đáp ứng thuộc tính chất lượng}
-% Hiệu năng (HikariCP, Caffeine->Redis), Sẵn sàng (Resilience4j), Bảo mật (Bucket4j, Turnstile), Bảo trì (:verifyModuleBoundaries).
+\texttt{ApplicationEventPublisher} chuyển các đối tượng \texttt{DevFlowEvent} có tên loại và thời điểm phát. Kiểm tra membership, phân giải khóa task và đọc đoạn log CI là các yêu cầu--đáp ứng đồng bộ. Một số sự kiện dọn tham chiếu chạy trong giao dịch xóa. Thông báo hoặc làm mới giao diện có thể chạy sau commit theo cơ chế best effort. Event Catalog ở Phần~\ref{sec:pttk-api} nêu thời điểm giao của từng luồng.
+
+Git lưu receipt, dữ liệu đã chuẩn hóa và bản ghi \texttt{git\_domain\_event\_outbox} cùng giao dịch. Worker chuyển sự kiện commit/PR cho Board; receipt của Board theo mã sự kiện giúp xử lý lặp an toàn. Đường CI có job tải log và \texttt{ci\_failure\_event\_outbox} riêng. Đường xóa tài khoản dùng job dọn Board bền vững; cảnh báo deadline phát sau commit và có thể mất tín hiệu nếu tiến trình dừng tại thời điểm phát.
+
+\clearpage
+\subsection{Công nghệ và chiến thuật đáp ứng NFR}
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.05cm}L{5.0cm}Y}
+\rowcolor{pttkNavy}\tablehead{Tầng} & \tablehead{Công nghệ} & \tablehead{Vai trò}\\
+Web & React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4 & SPA phát hành riêng, Kanban và ChatPanel dùng chung API.\\
+Backend & Java 21, Spring Boot 3.4.5, Spring MVC, Security, WebSocket STOMP & HTTP, xác thực và broker STOMP trong tiến trình.\\
+AI/IDE & Spring AI 1.0.0, Resilience4j, MCP SSE & Adapter mô hình và lớp truy cập IDE.\\
+Lưu trữ & PostgreSQL 17, Spring Data JPA, Flyway, HikariCP & Ràng buộc dữ liệu, migration có phiên bản và giới hạn kết nối.\\
+Vận hành & Docker Compose, Actuator, Micrometer, Prometheus, Grafana & Stack local, theo dõi health và metrics trên cổng quản trị.\\
+Cloud & Cloudflare Pages và backend/DB trên PaaS & Phương án triển khai. Môi trường thực tế xác nhận ở Phần 10.\\
+\end{tabularx}}
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.9cm}Y}
+\rowcolor{pttkNavy}\tablehead{Thuộc tính} & \tablehead{Chiến thuật và mức xác nhận}\\
+NFR-01, NFR-02 & Chỉ mục, phân trang, pool DB hữu hạn, cache Caffeine cho kiểm tra phiên. T-050 bật virtual threads cho HTTP, giữ pool hữu hạn cho STOMP và giới hạn công việc nền theo luồng. p95 CRUD dưới 200 ms, bảng 200 thẻ dưới 1,5 giây và 300 người dùng đồng thời là mục tiêu đo.\\
+NFR-03, NFR-08 & Health và metrics tách cổng; timeout, retry lỗi tạm thời và circuit breaker cho luồng gọi LLM; Problem Details cho API. SLO 99,5\%/tháng là mục tiêu vận hành.\\
+NFR-04, NFR-10 & JWT có phiên bản, HMAC, hạn mức và kiểm tra quyền theo tài nguyên. Thực thi và yêu cầu tuân thủ được đối chiếu ở Phần~\ref{sec:pttk-security}.\\
+NFR-05, NFR-06 & Điều hướng SPA và phản hồi lỗi tại thao tác. Kiểm tra riêng thời gian hoàn thành luồng đầu tiên, điểm SUS, thao tác bàn phím và tương phản theo mục tiêu WCAG 2.1 AA.\\
+NFR-07 & Cổng kiểm tra ranh giới Gradle và kiểm thử tích hợp. Độ bao phủ 75\% của nghiệp vụ lõi là mục tiêu.\\
+NFR-09 & Sao lưu và diễn tập khôi phục tới thời điểm (PITR) thuộc kế hoạch triển khai. RPO 15 phút và RTO 4 giờ cần đo trên môi trường vận hành.\\
+\end{tabularx}}
+
+\subsubsection{Lộ trình tách AI Service}
+
+Khi lưu lượng LLM cần mở rộng hoặc cô lập lỗi riêng, nhóm sẽ (1) đóng gói hợp đồng đọc dữ liệu và phiên bản hóa event AI, (2) nối outbox với broker, thêm tiêu thụ idempotent và theo dõi độ trễ, (3) chuyển bảng AI sang kho riêng bằng backfill và đối soát trước khi đổi nguồn ghi, (4) chuyển Chat Gateway/MCP sang gọi API dịch vụ với danh tính và quyền Workspace được kiểm tra lại. Khi tách, các yêu cầu đọc đồng bộ và thao tác dọn dữ liệu cùng giao dịch phải có cơ chế thay thế.
+
+\clearpage
+\subsection{Bản ghi quyết định kiến trúc}
+
+{\small
+\begin{tabularx}{\textwidth}{L{2.05cm}Y}
+\rowcolor{pttkNavy}\tablehead{Mã} & \tablehead{Quyết định đã chấp nhận}\\
+ADR-001 & Modular Monolith trên Java 21 cho giai đoạn hiện tại.\\
+ADR-002 & Phân quyền sở hữu dữ liệu theo module trên một PostgreSQL, ưu tiên UUID mềm qua ranh giới. Cụm từ Database-per-Module chỉ ranh giới logic.\\
+ADR-003 & Spring Security quản lý JWT stateless và \texttt{token\_version}; phương án cân nhắc là Supabase Auth.\\
+ADR-004 & Spring Event Bus nội tiến trình và outbox cho đường Git/CI. Các truy vấn chỉ đọc cũng có thể đi qua API công khai.\\
+ADR-005 & Dùng chung phần nghiệp vụ AI cho Web Chat và MCP.\\
+ADR-006 & Cache và hạn mức trong bộ nhớ ở giai đoạn một instance; Redis là phương án khi nhiều instance. Stack local dùng Compose.\\
+\end{tabularx}}
+
+\subsubsection{ADR-004 -- Spring Event Bus và outbox cho đường Git/CI}
+
+\begin{pttkbox}{Trạng thái: Chấp nhận, đã hiện thực trên đường webhook GitHub}
+\textbf{Bối cảnh.} GitHub có thể gửi lại delivery. Sau khi DevFlow xác nhận đã tiếp nhận, lỗi hoặc khởi động lại backend vẫn phải cho phép Board xử lý thay đổi cột và AI nhận việc tóm tắt CI. Gọi LLM ngay trong giao dịch nhận webhook làm thời gian đáp ứng phụ thuộc dịch vụ ngoài.
+
+\textbf{Phương án.} Gọi trực tiếp Board và AI từ controller đơn giản về thứ tự xử lý, nhưng kéo dài giao dịch và làm tăng phụ thuộc. Event sau commit thuần túy giảm liên kết, nhưng còn khoảng mất sự kiện giữa commit và publish. Broker ngoài cho phép phát lại, song cần vận hành broker và cơ chế chuyển bản ghi từ PostgreSQL sang broker.
+
+\textbf{Quyết định.} Giữ bus nội tiến trình và ghi outbox cùng dữ liệu nghiệp vụ. Worker lấy việc, thử lại và lưu lỗi để vận hành kiểm tra. Board dùng receipt theo mã sự kiện. CI lưu tín hiệu riêng và AI dùng định danh attempt khi xử lý tóm tắt.
+
+\textbf{Hệ quả.} Webhook có thể trả thành công khi giao dịch tiếp nhận đã commit, trong khi Board và AI cập nhật sau. Phải theo dõi backlog, kiểm tra xử lý lặp và giới hạn quyền requeue. Các tín hiệu giao diện best effort có thể phục hồi bằng cách đọc lại REST.
+
+\textbf{Xác minh và xem xét lại.} Đối chiếu migration outbox, kiểm thử chuyển trạng thái do Git và API requeue. Đánh giá lại broker khi cần worker độc lập, phát lại liên tiến trình hoặc cách ly tải AI.
+\end{pttkbox}
+
+{\small Căn cứ đối chiếu: \texttt{ARCHITECTURE\_VI.md}, \texttt{DATABASE\_DESIGN\_VI.md}, cấu hình backend và đặc tả OpenSpec về concurrency, Git identity, deadline risk và MCP.}

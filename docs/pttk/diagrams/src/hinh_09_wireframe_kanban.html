@@ -1,0 +1,49 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Wireframe Kanban và ChatPanel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;font:22px/1.4 "Noto Sans",sans-serif;color:#1e293b}
+main{width:1280px;padding:24px;background:#f4f6f8}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #cbd5e1;padding:0 4px 16px}
+header b{color:#1f3a5f}
+header span,.muted{color:#52687f}
+h1,h2,h3,p{margin:0}
+h1{font-size:34px;margin-top:13px}
+.filters{display:flex;gap:10px;margin:13px 0 17px}
+.chip{padding:6px 11px;border:1px solid #b4c5d5;border-radius:7px;background:white}
+.layout{display:grid;grid-template-columns:1fr 355px;gap:16px}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.column{background:#ebf1f6;border:1px solid #aebaca;border-radius:9px;padding:9px}
+h3{font-size:20px;margin-bottom:12px;color:#1f3a5f}
+.card{background:#fff;border:1px solid #aebaca;border-radius:8px;padding:10px;min-height:144px}
+.card p{margin-top:7px;font-size:20px;font-weight:600}
+.card small{font-size:17px;color:#52687f}
+.badge{display:inline-block;margin:8px 3px 0 0;padding:3px 6px;border-radius:4px;background:#e6f4f1;color:#0f665f;font-size:16px;font-weight:700}
+.error{background:#fee2e2;color:#9d2119}
+aside{border:1px solid #aebaca;border-radius:9px;background:white;padding:13px;display:grid;gap:10px}
+h2{font-size:25px;color:#1f3a5f}
+.prompt,.proposal{padding:9px 10px;border-radius:7px;background:#ebf1f6;font-size:20px}
+.proposal{background:#e6f4f1;border-left:4px solid #0f766e}
+.proposal p{margin:7px 0}
+button,select{font:inherit;font-size:17px;padding:5px 8px;border:1px solid #9fadc0;border-radius:5px;background:white;color:#1f3a5f}
+button{background:#0f766e;color:white;border-color:#0f766e;font-weight:700}
+footer{border:1px solid #aebaca;border-radius:6px;padding:7px 9px;font-size:18px;color:#52687f}
+</style>
+<main>
+<header><b>DevFlow</b><span>Workspace Nhóm phát triển</span></header>
+<h1>Bảng Sprint</h1>
+<nav class="filters" aria-label="Bộ lọc"><span class="chip">Tìm theo mã hoặc tiêu đề</span><span class="chip">Người phụ trách</span><span class="chip">Độ ưu tiên</span></nav>
+<div class="layout">
+<section class="board" aria-label="Bảng Kanban">
+<div class="column"><h3>To Do</h3><article class="card"><small>T-125</small><p>Rà quyền truy cập API</p></article></div>
+<div class="column"><h3>In Progress</h3><article class="card"><small>T-123</small><p>Kiểm thử pipeline</p><span class="badge">2 commit</span><span class="badge error">CI lỗi</span></article></div>
+<div class="column"><h3>In Review</h3><article class="card"><small>T-124</small><p>Cập nhật bộ lọc thẻ</p><span class="badge">PR đang mở</span></article></div>
+<div class="column"><h3>Done</h3><article class="card"><small>T-121</small><p>Bổ sung health check</p><span class="badge">CI đạt</span></article></div>
+</section>
+<aside aria-label="Trợ lý AI">
+<h2>Trợ lý AI</h2>
+<div class="prompt"><b>Bạn</b><p>Chia nhỏ việc kiểm thử pipeline.</p></div>
+<div class="proposal"><b>Đề xuất từ AI</b><p>Thêm ca kiểm tra log lỗi bị cắt.</p><label>Tạo vào cột <select><option>To Do</option></select></label> <button>Tạo thẻ</button></div>
+<footer>Nhập câu hỏi hoặc yêu cầu</footer>
+</aside>
+</div>
+</main></html>

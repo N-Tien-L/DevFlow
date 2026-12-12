@@ -1,0 +1,30 @@
+---
+config:
+  look: classic
+  themeCSS: ".node *, .cluster * { filter: none !important; }"
+  flowchart:
+    htmlLabels: false
+    rankSpacing: 24
+    nodeSpacing: 18
+    padding: 8
+    wrappingWidth: 310
+---
+flowchart LR
+    classDef actor fill:#F4F6F8,stroke:#94A3B8,color:#1E293B
+    classDef usecase fill:#E6F4F1,stroke:#0F766E,color:#1F3A5F
+    D["Lập trình viên"]:::actor
+    L["Lead / chủ Workspace"]:::actor
+    G["GitHub / Actions"]:::actor
+    I["Trợ lý lập trình trong IDE"]:::actor
+    subgraph DF["DevFlow"]
+      A(["UC01 Đăng ký / xác thực email<br/>UC02 Đăng nhập và quản lý phiên"]):::usecase
+      W(["UC03 Quản lý Workspace<br/>UC04 Quản lý Board và cột"]):::usecase
+      B(["UC05 Thao tác trên thẻ<br/>UC12 Xem thống kê tiến độ"]):::usecase
+      C(["UC08 Phân rã yêu cầu<br/>UC09 Hỏi đáp dự án<br/>UC11 Nhận thông báo và cảnh báo"]):::usecase
+      H(["UC06 Đồng bộ Git với thẻ<br/>UC07 Xử lý lỗi CI và tóm tắt"]):::usecase
+      M(["UC10 Truy vấn bằng MCP"]):::usecase
+    end
+    D --- A & B & C
+    L --- W & A & B & C
+    G --- H
+    I --- M

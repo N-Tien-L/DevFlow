@@ -12,11 +12,18 @@
 \input{sections/00_mo_dau.tex}
 
 \clearpage
+\begingroup
+\small
+\setstretch{1.08}
+\begingroup
+\value{tocdepth}=1\relax
 \tableofcontents
-\clearpage
+\endgroup
+\vspace{12pt}
 \listoffigures
 \vspace{12pt}
 \listoftables
+\endgroup
 
 % --- 13 Phần Nội dung Chính ---
 \input{sections/01_tong_quan.tex}

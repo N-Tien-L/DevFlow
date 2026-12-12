@@ -1,175 +1,142 @@
-% ==============================================================================
-% 01_tong_quan.tex — Phần 1. Tổng quan và khởi tạo dự án
-% Phụ trách: Thành viên 3
-% Ngân sách trang: 4 trang
-% ==============================================================================
-
+% Phần 1 — Tổng quan và khởi tạo dự án
 \pttkPart{Tổng quan và khởi tạo dự án}
 
-\subsection{Bối cảnh}
-Trong quy trình phát triển phần mềm hiện đại, các nhóm lập trình viên thường sử dụng bảng Kanban (Trello, Jira) tách rời hoàn toàn khỏi kho mã nguồn (GitHub, GitLab) và hệ thống tích hợp liên tục (CI/CD). Sự phân mảnh này buộc lập trình viên phải kéo thả thẻ thủ công sau mỗi lần viết mã, dẫn đến trạng thái bảng việc thường xuyên chậm trễ so với tiến độ thực tế trong kho mã nguồn.
+\subsection{Bối cảnh và phát biểu vấn đề}
+Khi bảng Kanban, kho Git và hệ thống CI vận hành rời rạc, lập trình viên phải tự đối chiếu trạng thái thẻ với commit và pull request (PR). Lúc CI thất bại, họ chuyển giữa trình duyệt và IDE để tìm lỗi trong log. Trưởng nhóm cũng mất thời gian tổng hợp tiến độ từ nhiều nơi.
 
-Bên cạnh đó, khi pipeline CI/CD gặp lỗi, lập trình viên phải rà soát thủ công các nhật ký lỗi dài hàng nghìn dòng để tìm nguyên nhân gốc, đồng thời chuyển đổi liên tục giữa trình soạn thảo mã nguồn (IDE) và trình duyệt web. Thực trạng này làm gián đoạn mạch tư duy kỹ thuật và kéo dài thời gian xử lý sự cố ở cả nhóm nhỏ lẫn lập trình viên độc lập.
+DevFlow kết hợp Kanban thời gian thực, tích hợp GitHub/GitHub Actions, trợ lý AI và MCP cho IDE. Ứng dụng dùng Modular Monolith trên Java 21, Spring Boot 3.4.5, React 19 và PostgreSQL 17. Kế hoạch đồ án gồm năm sprint trong khoảng 10--12 tuần.
 
-\textbf{DevFlow} được xây dựng như một nền tảng SaaS web điều phối công việc chuyên biệt cho lập trình viên, hoạt động theo kiến trúc Modular Monolith (Java 17, Spring Boot 3.4.5, React 19, PostgreSQL 17, Spring AI). Hệ thống kết hợp bảng Kanban thời gian thực, tự động hóa trạng thái theo sự kiện Git/CI, trợ lý AI hội thoại và cổng giao tiếp MCP Server cho IDE trong lộ trình phát triển 10--12 tuần (5 Sprint) hướng tới triển khai trực tuyến.
-
-\subsection{Phát biểu vấn đề}
-Bảng~\ref{tab:problem-statement} tổng hợp năm vấn đề trọng tâm của quy trình quản lý dự án phần mềm truyền thống và định hướng giải quyết của DevFlow.
-
-\begin{table}[H]
-  \centering
-  \caption{Phát biểu vấn đề và định hướng giải pháp của DevFlow}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Vấn đề nghiệp vụ và hướng xử lý}
   \label{tab:problem-statement}
-  \begin{tabularx}{\textwidth}{L{3.1cm} L{2.8cm} L{4.2cm} Y}
+  \begin{tabularx}{\textwidth}{L{4.0cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Vấn đề} & \tablehead{Ảnh hưởng đến} & \tablehead{Hậu quả} & \tablehead{Giải pháp thành công sẽ} \\
-    Bảng Kanban tách rời kho mã nguồn Git & Lập trình viên, Trưởng nhóm & Quên kéo thẻ, trạng thái bảng lỗi thời, mất công hỏi tiến độ thủ công & Tự động liên kết mã \texttt{T-XXX} từ commit/PR và chuyển cột trạng thái theo sự kiện Git \\
+    \tablehead{Vấn đề} & \tablehead{Hướng xử lý} \\
+    Trạng thái thẻ lệch tiến độ mã nguồn & Liên kết task với commit và PR. Chuyển cột khi sự kiện đáp ứng điều kiện cấu hình. \\
     \rowcolor{pttkRowAlt}
-    Bóc tách đặc tả và lỗi thành đầu việc chậm & Trưởng nhóm, Solo Dev & Tốn trung bình 20 phút mỗi yêu cầu để chia nhỏ và nhập thẻ tay & Dùng AI phân rã mô tả thành danh sách subtask kèm nút xác nhận tạo thẻ trong 1 lần bấm \\
-    Nhật ký lỗi CI/CD dài và khó truy vết & Lập trình viên & Tốn 18--25 phút đọc traceback thủ công cho mỗi lần build lỗi & Tự động thu thập log CI, che secret và sinh tóm tắt nguyên nhân gốc dưới 3 phút \\
+    Tốn thời gian phân rã và nhập việc & Đề xuất danh sách đầu việc con và cho phép chọn trước khi tạo thẻ. \\
+    Khó tìm nguyên nhân trong log CI & Lọc log rồi tóm tắt lỗi để lập trình viên ưu tiên bước kiểm tra tiếp theo. \\
     \rowcolor{pttkRowAlt}
-    Tra cứu tiến độ phải lọc qua nhiều màn hình & Trưởng nhóm, Thành viên nhóm & Khó nắm nhanh nút thắt Sprint khi số lượng thẻ tăng cao & Cung cấp ChatPanel hỏi đáp ngữ cảnh dự án theo thời gian thực và cảnh báo trễ hạn \\
-    Rời IDE mở trình duyệt gây mất tập trung & Lập trình viên dùng Cursor / Claude Code & Chuyển ngữ cảnh trung bình 14 lần/ngày giữa IDE và bảng việc & Mở cổng MCP Server (SSE) xác thực bằng PAT để truy vấn task và lỗi CI ngay trong IDE \\
+    Khó theo dõi tiến độ và rủi ro & Xem dashboard, hỏi đáp theo ngữ cảnh Workspace và nhận cảnh báo hạn chót. \\
+    Cần rời IDE để tra thông tin & Dùng MCP để truy vấn công việc được giao và tóm tắt lỗi CI đã lưu. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsection{Mục tiêu nghiệp vụ (đo được)}
-Dự án thiết lập năm mục tiêu định lượng (OKR/KPI) nhằm đánh giá hiệu quả sau 6 tháng vận hành thực tế, đối chiếu trực tiếp với số liệu khảo sát hiện trạng tại Phần 2.
+\subsection{Mục tiêu nghiệp vụ}
+Bảng~\ref{tab:okr-kpi} đặt mục tiêu cho sáu tháng đầu vận hành. Đường cơ sở lấy từ kịch bản mô phỏng ở Phần 2 và Phụ lục B. Các ngưỡng mục tiêu sẽ được kiểm chứng qua thử nghiệm hoặc đo trong vận hành.
 
-\begin{table}[H]
-  \centering
-  \caption{Mục tiêu nghiệp vụ và chỉ số đo lường (OKR/KPI)}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Mục tiêu và cách đo}
   \label{tab:okr-kpi}
-  \begin{tabularx}{\textwidth}{L{1.1cm} L{4.2cm} L{2.9cm} L{2.9cm} Y}
+  \begin{tabularx}{\textwidth}{L{0.8cm} L{3.2cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Mã} & \tablehead{Mục tiêu nghiệp vụ} & \tablehead{Hiện trạng (AS-IS)} & \tablehead{Mục tiêu (6 tháng)} & \tablehead{Cách đo lường} \\
-    \textbf{O1} & Tự động hóa cập nhật trạng thái thẻ từ hoạt động Git & 68\% lập trình viên hay quên kéo thẻ thủ công & $\geq 85\%$ task gắn mã \texttt{T-XXX} tự chuyển cột qua Git & Tỷ lệ \texttt{task.status\_changed} có nguồn \texttt{git} trên tổng lượt chuyển \\
+    \tablehead{Mã} & \tablehead{Đường cơ sở mô phỏng} & \tablehead{Mục tiêu và phép đo} \\
+    O1 & 49/72 người thường quên cập nhật thẻ &
+    $\geq85\%$ lượt chuyển đủ điều kiện được thực hiện tự động. Đối chiếu sự kiện Git hợp lệ với kết quả xử lý và bản ghi chuyển cột của Board. \\
     \rowcolor{pttkRowAlt}
-    \textbf{O2} & Rút ngắn thời gian xác định nguyên nhân gốc lỗi CI/CD & 18--25 phút/lỗi khi đọc log thô & $\leq 3$ phút/lỗi từ lúc CI fail tới lúc đọc tóm tắt & Thời gian phản hồi AI tóm tắt + khảo sát người dùng \\
-    \textbf{O3} & Tăng tốc quá trình phân rã đặc tả thành công việc & Khoảng 20 phút/yêu cầu khi tạo thẻ thủ công & $\leq 2$ phút/yêu cầu (từ nhập mô tả đến tạo thẻ) & Nhật ký sử dụng tính năng AI phân rã và xác nhận 1-click \\
+    O2 & Trung vị 21 phút xác định lỗi CI &
+    Trung vị $\leq3$ phút từ lúc CI thất bại đến lúc người dùng đọc được tóm tắt. Đo hai mốc trong cùng một lượt thử. \\
+    O3 & Khoảng 20 phút/yêu cầu &
+    Trung vị $\leq2$ phút từ lúc nhập mô tả đến khi tạo thẻ từ đề xuất. Đo thời gian giữa hai thao tác. \\
     \rowcolor{pttkRowAlt}
-    \textbf{O4} & Giảm tần suất rời IDE để tra cứu task và lỗi CI & Khoảng 14 lần chuyển ứng dụng/ngày & Giảm $\geq 50\%$ số lần rời IDE ($\leq 7$ lần/ngày) & Số lượt gọi tool qua MCP Server và khảo sát định kỳ \\
-    \textbf{O5} & Đơn giản hóa quy trình khởi tạo dự án và trải nghiệm web & 15--20 phút thiết lập công cụ rời rạc & $< 3$ phút từ đăng ký đến tạo task đầu; điểm SUS $\geq 75$ & Đo thời gian phiên onboarding và bảng hỏi SUS \\
+    O4 & Trung bình 14 lần rời IDE/ngày &
+    Trung bình $\leq7$ lần/ngày để tra cứu task hoặc lỗi CI. Dùng nhật ký sử dụng hoặc quan sát có kịch bản trước và sau khi dùng MCP. \\
+    O5 & 60/72 người muốn hoàn tất khởi tạo trong 5 phút &
+    Từ phiên đã đăng nhập đến lúc tạo Workspace, Board và thẻ đầu tiên dưới 3 phút trong thử nghiệm. Điểm SUS mục tiêu $\geq75$. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \subsection{Phạm vi}
-DevFlow thu hẹp đối tượng phục vụ vào lập trình viên phần mềm nhằm loại bỏ các quy trình hành chính không cần thiết. Phạm vi sản phẩm được phân định rõ trong Bảng~\ref{tab:scope}.
-
-\begin{table}[H]
-  \centering
-  \caption{Phạm vi dự án DevFlow (Trong phạm vi và Ngoài phạm vi)}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Phạm vi dự án theo mức ưu tiên}
   \label{tab:scope}
-  \begin{tabularx}{\textwidth}{L{3.2cm} L{6.5cm} Y}
+  \begin{tabularx}{\textwidth}{L{3.0cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Nhóm phạm vi} & \tablehead{Nội dung thực hiện} & \tablehead{Ghi chú phân kỳ} \\
-    \textbf{Trong phạm vi (MVP)} & Xác thực email, Cloudflare Turnstile, Stateless JWT, quản lý Workspace và mời thành viên; bảng Kanban kéo thả, đồng bộ WebSocket STOMP; Webhook Git (HMAC SHA-256), tự động liên kết và chuyển cột \texttt{T-XXX}; lưu log lỗi CI và AI tóm tắt root cause; AI phân rã task và ChatPanel hỏi đáp; thông báo in-app thời gian thực. & Bắt buộc hoàn thành để nghiệm thu hệ thống cốt lõi (Phase 1--5). \\
+    \tablehead{Mức} & \tablehead{Nội dung} \\
+    MVP & Tài khoản, Workspace và lời mời, Kanban thời gian thực, GitHub Webhook, liên kết và chuyển cột theo Git khi được bật, thu thập và tóm tắt lỗi CI, phân rã task và hỏi đáp bằng AI, thông báo in-app. \\
     \rowcolor{pttkRowAlt}
-    \textbf{Trong phạm vi (Should-have)} & Bình luận trên task, bộ lọc đa điều kiện, lịch sử thao tác (Audit Trail), bảng thống kê tiến độ cơ bản; cảnh báo task nguy cơ trễ hạn; cổng MCP Server (SSE) kèm Personal Access Token (PAT); xóa tài khoản tuân thủ GDPR (\texttt{user.account\_deleted}). & Triển khai trong Sprint 2--5 để hoàn thiện chuẩn SaaS sản xuất. \\
-    \textbf{Ngoài phạm vi (Later)} & Khởi tạo toàn bộ dự án tự động từ bản mô tả dài; ước lượng độ phức tạp task dựa trên lịch sử code dài hạn; phát hiện xung đột phụ thuộc chéo giữa nhiều team độc lập. & Trì hoãn sang giai đoạn sau khi đã tích lũy đủ dữ liệu lịch sử. \\
+    Should-have & Bình luận, bộ lọc, lịch sử thao tác, dashboard tiến độ, cảnh báo trễ hạn, MCP qua PAT và xóa tài khoản. Đặc tả sản phẩm cũng xếp gom nhóm lỗi CI lặp lại vào mức này. \\
+    Mở rộng sau đồ án & Khởi tạo dự án từ mô tả dài, ước lượng độ phức tạp từ lịch sử, phân tích phụ thuộc nhiều nhóm và agent đề xuất bản sửa CI. \\
     \rowcolor{pttkRowAlt}
-    \textbf{Chủ động loại bỏ (Non-Goals)} & Quy trình ký duyệt hành chính đa cấp; bộ tạo biểu mẫu tùy biến; tính năng tiếp thị/email marketing; ứng dụng di động native; phân quyền doanh nghiệp nhiều tầng phức tạp; tích hợp tràn lan phần mềm PM thương mại khác. & Giữ kiến trúc tinh gọn, tập trung 100\% vào luồng Code--Commit--PR--CI trên Web SPA và IDE. \\
+    Ngoài phạm vi & Phê duyệt hành chính đa cấp, trình tạo biểu mẫu, email marketing, ứng dụng native và phân quyền doanh nghiệp nhiều tầng. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsection{Các bên liên quan (Stakeholders) và Ma trận RACI}
-Các tác nhân tham gia vận hành và hưởng lợi từ hệ thống DevFlow được liệt kê tại Bảng~\ref{tab:stakeholders}, kèm phân công trách nhiệm RACI tại Bảng~\ref{tab:raci}.
+\subsection{Bên liên quan và ma trận RACI}
+Chủ Workspace quản lý thành viên và bảng. Lập trình viên xử lý thẻ, commit/PR và dùng trợ lý AI. GitHub/GitHub Actions cung cấp sự kiện, dịch vụ LLM thực hiện suy luận, dịch vụ email gửi thư giao dịch, còn Turnstile xác minh thao tác trên các biểu mẫu được bảo vệ.
 
-\begin{table}[H]
-  \centering
-  \caption{Danh sách các bên liên quan chính}
-  \label{tab:stakeholders}
-  \begin{tabularx}{\textwidth}{L{3.8cm} L{3.6cm} Y}
-    \rowcolor{pttkNavy}
-    \tablehead{Bên liên quan} & \tablehead{Vai trò trong hệ thống} & \tablehead{Mối quan tâm chính} \\
-    Chủ Workspace / Tech Lead & Quản trị Workspace, Board, thành viên (\texttt{OWNER}, \texttt{ADMIN}) & Tiến độ tổng thể, phân công rõ ràng, lịch sử thay đổi và cảnh báo trễ hạn \\
-    \rowcolor{pttkRowAlt}
-    Lập trình viên (Nhóm / Solo Dev) & Thành viên (\texttt{MEMBER}) xử lý task, commit/PR, dùng Chat AI và IDE MCP & Giảm thao tác kéo thẻ thủ công, nắm nhanh lỗi CI, ít phải chuyển cửa sổ \\
-    Hệ thống Git / CI ngoài & GitHub, GitLab (gửi Webhook sự kiện commit, PR, pipeline) & Giao thức truyền tin cậy, xác thực chữ ký HMAC và không bị trùng sự kiện \\
-    \rowcolor{pttkRowAlt}
-    Nhà cung cấp LLM & OpenAI API (hoặc tương thích OpenAI qua Spring AI) & Bảo mật dữ liệu đầu vào (che secret), giới hạn token và xử lý lỗi dự phòng \\
-    Nhóm phát triển \& Vận hành & Tiên (Dev 1), Xuân (Dev 2), Thịnh (BA) & Đúng tiến độ 5 Sprint, 0 vi phạm ranh giới module, hệ thống chạy ổn định \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\begin{table}[H]
-  \centering
-  \caption{Ma trận phân công trách nhiệm RACI cho các hoạt động cốt lõi}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Trách nhiệm trong hoạt động nghiệp vụ và kỹ thuật}
   \label{tab:raci}
-  \begin{tabularx}{\textwidth}{Y L{2.2cm} L{2.2cm} L{2.2cm} L{2.2cm}}
+  \begin{tabularx}{\textwidth}{Y c c c c c}
     \rowcolor{pttkNavy}
-    \tablehead{Hoạt động nghiệp vụ / kỹ thuật} & \tablehead{Chủ Workspace} & \tablehead{Lập trình viên} & \tablehead{Dev 1 (Tiên)} & \tablehead{Dev 2 (Xuân)} \\
-    Khởi tạo Workspace, mời thành viên \& tạo Board & \textbf{R / A} & I & C & C \\
+    \tablehead{Hoạt động} & \tablehead{Chủ WS} & \tablehead{Dev dùng} & \tablehead{Dev 1} & \tablehead{Dev 2} & \tablehead{BA} \\
+    Tạo Workspace, mời thành viên, lập Board & R/A & I & C & C & I \\
     \rowcolor{pttkRowAlt}
-    Thực hiện Task, đẩy Commit/PR có mã \texttt{T-XXX} & I & \textbf{R / A} & C & C \\
-    Cấu hình Webhook GitHub/GitLab \& tiếp nhận CI & \textbf{A} & C & I & \textbf{R} \\
+    Xử lý task, commit và PR có mã thẻ & I & R/A & C & C & I \\
+    Cấu hình GitHub Webhook cho workspace & A & C & I & R & I \\
     \rowcolor{pttkRowAlt}
-    Phân rã Task, hỏi đáp AI \& truy vấn qua MCP & C & \textbf{R / A} & \textbf{C} & I \\
-    Thiết kế kiến trúc, bảo mật, AI \& kiểm soát tài liệu & I & I & \textbf{R / A} & C \\
+    Xác thực, kiến trúc, bảo mật, AI và MCP & I & C & R/A & C & I \\
+    Board, GitCI, dữ liệu và Docker Local & I & C & C & R/A & I \\
     \rowcolor{pttkRowAlt}
-    Thiết kế DB, Docker Local, CI/CD \& Kiểm thử tích hợp & I & I & C & \textbf{R / A} \\
+    Khảo sát và đặc tả yêu cầu & C & C & A & C & R \\
     \bottomrule
   \end{tabularx}
+  \par\smallskip
+  {\footnotesize R: thực hiện. A: chịu trách nhiệm cuối. C: tham vấn. I: được thông báo. WS: Workspace.}
 \end{table}
-{\footnotesize\color{pttkMuted} Ghi chú ký hiệu: \textbf{R} (Responsible -- Thực hiện), \textbf{A} (Accountable -- Chịu trách nhiệm cuối), \textbf{C} (Consulted -- Tham vấn), \textbf{I} (Informed -- Được thông báo).}
 
 \subsection{Nghiên cứu khả thi}
-Tính khả thi của dự án DevFlow được đánh giá trên bốn phương diện trước khi triển khai thực tế:
+\textbf{Kỹ thuật.} Gradle kiểm tra ranh giới năm module. Hạ tầng Compose phục vụ phát triển nội bộ. AI hỗ trợ model deterministic khi chạy offline hoặc khi thiếu khóa và cấu hình cho phép. Khi provider gặp lỗi lúc chạy, cơ chế phục hồi gồm timeout, retry và circuit breaker.
 
-\begin{itemize}
-  \item \textbf{Khả thi kỹ thuật:} Toàn bộ công nghệ lõi gồm Java 17, Spring Boot 3.4.5, Spring AI 1.0.0, PostgreSQL 17, React 19 và WebSocket STOMP đều có tài liệu ổn định. Kiến trúc Modular Monolith tránh được độ phức tạp vận hành của microservices phân tán trong khi vẫn tách biệt năm module qua bộ kiểm tra tự động \texttt{:verifyModuleBoundaries}. Hệ thống có \texttt{DeterministicChatModel} dự phòng khi không có API key LLM.
-  \item \textbf{Khả thi vận hành:} Giao diện web bám sát thói quen bảng Kanban quen thuộc, giúp lập trình viên làm quen trong dưới 3 phút mà không cần đào tạo phức tạp. Dữ liệu trạng thái tự cập nhật từ thói quen gắn mã \texttt{T-XXX} vào commit/PR sẵn có của đội ngũ kỹ thuật.
-  \item \textbf{Khả thi pháp lý và tuân thủ:} Cơ chế lưu trữ tuân thủ Luật Bảo vệ dữ liệu cá nhân 2025, Nghị định 356/2025/NĐ-CP và nguyên tắc GDPR thông qua chức năng xóa tài khoản (\texttt{FR-05}), ẩn danh hóa tác giả bình luận (\texttt{BR-10}), băm mật khẩu BCrypt và che thông tin bí mật trước khi gửi log ra LLM bên ngoài (\texttt{BR-09}).
-  \item \textbf{Khả thi kinh tế:} Chi phí vận hành ước tính trong năm đầu (mục đích tham khảo học tập) và lợi ích quy đổi thời gian làm việc tiết kiệm cho một nhóm 5 lập trình viên được trình bày tại Bảng~\ref{tab:cost-benefit}.
-\end{itemize}
+\textbf{Vận hành.} Quy trình dùng lại thao tác Kanban và quy ước gắn mã task trên Git. Thử nghiệm onboarding và khảo sát SUS sẽ kiểm tra mục tiêu O5.
 
-\begin{table}[H]
-  \centering
-  \caption{Ước tính chi phí vận hành và lợi ích quy đổi trong 12 tháng (nhóm 5 người, số liệu tham khảo học tập)}
+\textbf{Quyền riêng tư.} Thiết kế có xác thực lại trước khi xóa tài khoản, ẩn danh dữ liệu nhóm theo trường hợp, băm mật khẩu và lọc log trước khi gửi LLM. Phần bảo mật đối chiếu các cơ chế với Luật số 91/2025/QH15 và Nghị định số 356/2025/NĐ-CP. Hai văn bản được dẫn ở Phụ lục C.
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Kịch bản chi phí và lợi ích cho nhóm năm người trong một năm}
   \label{tab:cost-benefit}
-  \begin{tabularx}{\textwidth}{L{5.0cm} L{3.4cm} Y}
+  \begin{tabularx}{\textwidth}{Y L{5.1cm}}
     \rowcolor{pttkNavy}
-    \tablehead{Hạng mục chi phí / lợi ích} & \tablehead{Ước tính / năm} & \tablehead{Cơ sở tính toán tham khảo} \\
-    \textbf{Chi phí hạ tầng Cloud (Backend + DB)} & Khoảng 3.600.000 VNĐ & PaaS Starter (Render/Railway) + Managed PostgreSQL (12 USD/tháng) \\
+    \tablehead{Giả định} & \tablehead{Ước tính} \\
+    Backend và PostgreSQL, 12 USD/tháng & 3.600.000 VNĐ/năm \\
     \rowcolor{pttkRowAlt}
-    \textbf{Chi phí Frontend \& Tên miền} & Khoảng 300.000 VNĐ & Cloudflare Pages miễn phí băng thông + phí duy trì 1 tên miền \\
-    \textbf{Chi phí gọi LLM API (GPT-4o-mini)} & Khoảng 1.500.000 VNĐ & Tóm tắt CI đã cắt gọn log và hỏi đáp theo ngữ cảnh (5 USD/tháng) \\
+    Hosting frontend theo gói miễn phí và một tên miền & 300.000 VNĐ/năm \\
+    Ngân sách LLM, 5 USD/tháng & 1.500.000 VNĐ/năm \\
     \rowcolor{pttkRowAlt}
-    \textbf{Tổng chi phí vận hành trực tiếp} & \textbf{Khoảng 5.400.000 VNĐ} & Chưa tính công sức phát triển trong khuôn khổ đồ án học phần \\
-    \textbf{Lợi ích tiết kiệm thời gian nhóm} & Khoảng 240 giờ công/năm & Giảm trung bình 4 giờ/người/tháng cập nhật thẻ, đọc log CI và chia task \\
-    \rowcolor{pttkRowAlt}
-    \textbf{Kết luận hoàn vốn} & Khả thi cao & Chi phí thấp hơn đáng kể so với giá trị giờ công kỹ thuật tiết kiệm được \\
+    Tổng chi phí trực tiếp, quy đổi 25.000 VNĐ/USD & 5.400.000 VNĐ/năm \\
+    Tiết kiệm giả định 4 giờ/người/tháng & 240 giờ/năm, tương ứng ngưỡng hòa vốn trực tiếp 22.500 VNĐ/giờ \\
     \bottomrule
   \end{tabularx}
 \end{table}
+Chi phí và số giờ trong Bảng~\ref{tab:cost-benefit} là giả định học tập. Ngưỡng hòa vốn chỉ tính chi phí trực tiếp và phụ thuộc vào số giờ tiết kiệm thực đo.
 
 \subsection{Rủi ro, giả định và ràng buộc}
-Bảng~\ref{tab:risks} ghi nhận sáu rủi ro kỹ thuật và nghiệp vụ trọng yếu kèm biện pháp kiểm soát ngay từ giai đoạn thiết kế.
-
-\begin{table}[H]
-  \centering
-  \caption{Sổ đăng ký rủi ro ban đầu của dự án}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Rủi ro chính và biện pháp kiểm soát}
   \label{tab:risks}
-  \begin{tabularx}{\textwidth}{L{1.0cm} L{4.2cm} L{2.1cm} Y}
+  \begin{tabularx}{\textwidth}{L{0.8cm} L{4.1cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Mã} & \tablehead{Mô tả rủi ro} & \tablehead{Mức độ} & \tablehead{Biện pháp giảm thiểu trong thiết kế} \\
-    \textbf{R1} & Nhà cung cấp LLM chậm, hết hạn mức hoặc mất kết nối & Cao & Cấu hình timeout, retry/Circuit Breaker (Resilience4j) và mô hình \texttt{DeterministicChatModel} dự phòng \\
+    \tablehead{Mã} & \tablehead{Rủi ro} & \tablehead{Kiểm soát} \\
+    R1 & LLM chậm hoặc hết hạn mức & Timeout, retry có giới hạn và circuit breaker. \\
     \rowcolor{pttkRowAlt}
-    \textbf{R2} & Nhật ký lỗi CI chứa token, mật khẩu bị gửi ra LLM ngoài & Rất cao & Bắt buộc chạy bộ lọc che secret và cắt ngắn log trước khi gửi LLM (\texttt{BR-09}) \\
-    \textbf{R3} & Nhiều người cùng kéo thả thẻ gây ghi đè sai vị trí & Trung bình & Dùng khóa lạc quan qua trường \texttt{version}, trả lỗi \texttt{409 Conflict} khi xung đột (\texttt{BR-04}) \\
+    R2 & Log CI chứa thông tin bí mật & Lọc và giới hạn kích thước log trước khi gọi LLM (BR-09). \\
+    R3 & Hai người thao tác trên cùng thẻ & Di chuyển dùng khóa mức Board (xung đột 409). Sửa nội dung dùng ETag (BR-04). \\
     \rowcolor{pttkRowAlt}
-    \textbf{R4} & Webhook Git giả mạo hoặc gửi lặp lại nhiều lần & Cao & Kiểm tra chữ ký HMAC SHA-256 và lưu \texttt{deliveryId} để chống xử lý trùng (\texttt{BR-05}) \\
-    \textbf{R5} & Tấn công Prompt Injection qua nội dung mô tả task hoặc log & Trung bình & Tách biệt nội dung người dùng như dữ liệu thô; AI không được phép ghi thẳng vào DB (\texttt{BR-08}) \\
+    R4 & Webhook giả mạo hoặc trùng & Xác thực HMAC SHA-256, khử trùng theo ID giao nhận (BR-05). \\
+    R5 & Chỉ dẫn độc hại trong mô tả hoặc log & Xử lý nội dung như dữ liệu đầu vào, kiểm tra đầu ra AI và yêu cầu xác nhận trước khi tạo thẻ (BR-08). \\
     \rowcolor{pttkRowAlt}
-    \textbf{R6} & Nhóm 2 lập trình viên quá tải trong 12 tuần nếu mở rộng quá đà & Cao & Áp dụng Modular Monolith thay vì microservices, ưu tiên hoàn thành MVP trước Should-have \\
+    R6 & Nhóm phát triển quá tải & Ưu tiên MVP và kiểm tra phạm vi ở cuối mỗi sprint. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-
-\paragraph{Giả định chính:} (1) Người dùng sở hữu kho mã nguồn trên GitHub/GitLab và chấp nhận quy ước gắn mã \texttt{T-XXX} trong tên nhánh, commit hoặc tiêu đề PR; (2) Nhóm người dùng sử dụng trình duyệt hiện đại hoặc IDE hỗ trợ chuẩn MCP (Cursor, Claude Code).
-
-\paragraph{Ràng buộc dự án:} (1) Thời gian phát triển cố định trong 1 học kỳ (10--12 tuần) với 2 lập trình viên chính; (2) Bắt buộc không vi phạm ranh giới module qua kiểm tra biên dịch Gradle; (3) Toàn bộ cấu hình triển khai cloud nằm trong ngân sách tối giản dành cho dự án SaaS quy mô khởi đầu.
+Tích hợp Git giả định nhóm dùng GitHub và gắn mã task trong nhánh, commit hoặc PR. Đồ án có hai lập trình viên chính, giới hạn trong một học kỳ và dùng ngân sách cloud quy mô nhỏ.

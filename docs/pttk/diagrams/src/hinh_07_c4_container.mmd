@@ -1,0 +1,25 @@
+---
+config:
+  look: classic
+  themeCSS: ".node *, .cluster * { filter: none !important; }"
+  flowchart:
+    wrappingWidth: 410
+    padding: 10
+    htmlLabels: false
+    nodeSpacing: 19
+    rankSpacing: 17
+---
+flowchart TB
+%% Hình 7 — C4 Container, cập nhật từ N-Tien-L/docs-pttk-report-member
+    classDef container fill:#E6F4F1,stroke:#0F766E,color:#0F766E
+    classDef store fill:#FEF3E7,stroke:#D9731A,color:#1E293B
+    classDef external fill:#F4F6F8,stroke:#94A3B8,color:#1E293B
+    subgraph DF["DevFlow"]
+      SPA["SPA trên trình duyệt · React 19<br/>Kanban và ChatPanel"]:::container
+      APP["Backend · Spring Boot / Java 21<br/>REST · STOMP · MCP SSE<br/>auth · board · gitci · ai · notification<br/>Spring Event Bus"]:::container
+      DB[("PostgreSQL 17<br/>Bảng theo quyền sở hữu module")]:::store
+      OBS["Prometheus / Grafana<br/>Giám sát trong Compose"]:::external
+      SPA -->|"REST JWT / STOMP"| APP
+      APP -->|"JPA / SQL"| DB
+      APP -.->|"Metrics :8081"| OBS
+    end

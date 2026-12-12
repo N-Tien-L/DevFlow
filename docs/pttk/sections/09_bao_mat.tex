@@ -1,24 +1,82 @@
-% ==============================================================================
-% 09_bao_mat.tex — Phần 9. Thiết kế bảo mật và tuân thủ
-% Phụ trách: Tiến (Dev 1)
-% Ngân sách trang: 3.5 trang
-% ==============================================================================
-
 \pttkPart{Thiết kế bảo mật và tuân thủ}
-
-\todosection{Tiến (Dev 1)}{Tham chiếu \texttt{docs/PRODUCT\_SPEC\_VI.md} (Mục 8), \texttt{docs/ARCHITECTURE\_VI.md} (Mục 9.2) và \texttt{auth-impl}. Ngân sách mục tiêu: 3.5 trang.}
+\label{sec:pttk-security}
 
 \subsection{Mô hình hóa mối đe dọa (STRIDE)}
-% Bảng phân tích 6 nhóm STRIDE cho Auth, Board IDOR, Git Webhook HMAC, AI Prompt Injection, DoS gọi LLM, WebSocket/MCP.
 
-\subsection{Ma trận phân quyền (RBAC và ABAC)}
-% Ma trận quyền Workspace (OWNER, ADMIN, MEMBER) + kiểm tra membership/ownership + phạm vi PAT cho MCP.
+Ranh giới cần bảo vệ gồm trình duyệt/IDE đến backend, webhook đến Git/CI, từng Workspace trong CSDL và dữ liệu gửi ra nhà cung cấp. Các biện pháp trong bảng mô tả hành vi hiện có trên nhánh tài liệu tại thời điểm đối chiếu.
 
-\subsection{Bảo vệ dữ liệu và chống lạm dụng}
-% TLS 1.2+, BCrypt, token\_version revocation, Cloudflare Turnstile, lọc disposable email/DNS MX, Bucket4j, secret redaction trước khi gọi LLM.
+{\small
+\begin{tabularx}{\textwidth}{L{2.5cm}YY}
+\rowcolor{pttkNavy}\tablehead{Nhóm STRIDE} & \tablehead{Tình huống} & \tablehead{Kiểm soát đã triển khai}\\
+S -- Giả mạo & Dùng phiên hết hiệu lực, giả danh GitHub hoặc người gọi MCP. & JWT có kiểm tra phiên bản, PAT ràng buộc danh tính, HMAC theo repository. OAuth dùng state, PKCE và ràng buộc trình duyệt.\\
+T -- Sửa đổi & Thay đổi payload webhook hoặc ghi đè nội dung thẻ cũ. & Kiểm chữ ký trên byte gốc, chống giao lặp qua receipt; PUT task kiểm ETag, move tuần tự hóa bằng khóa board.\\
+R -- Chối bỏ & Người dùng hoặc tác nhân Git phủ nhận thay đổi thẻ. & Audit Board ghi actor khi xác định được, thời điểm, đối tượng, trường đổi và nguồn sự kiện Git với thao tác tự động.\\
+I -- Lộ dữ liệu & Đọc chéo Workspace qua UUID, đích STOMP hoặc tool AI; bí mật trong log CI. & Kiểm membership tại tài nguyên và kênh; hàng đợi người dùng riêng; lọc bí mật và giới hạn log CI trước khi gọi LLM.\\
+D -- Từ chối dịch vụ & Gọi dồn Auth, webhook hoặc LLM, giữ kết nối/chat quá mức. & Hạn mức theo IP/người dùng/PAT tùy cổng, giới hạn kích thước và công việc đồng thời, timeout và circuit breaker cho LLM.\\
+E -- Tăng quyền & Dùng quyền mời để cấp Admin hoặc đưa chỉ thị vào ngữ cảnh AI để ghi dữ liệu. & Chỉ Owner mời Admin; kiểm quyền phía server. Kết quả AI là dữ liệu đề xuất; Board kiểm quyền lần nữa khi tạo task.\\
+\end{tabularx}}
 
-\subsection{Tuân thủ pháp lý và quyền riêng tư}
-% Bảng đối chiếu Luật Bảo vệ dữ liệu cá nhân 2025 / NĐ 356/2025 và nguyên tắc GDPR (Right to Erasure).
+\clearpage
+\subsection{Ma trận quyền Workspace và quyền theo tài nguyên}
 
-\subsection{Nhật ký kiểm toán (Audit Logging)}
-% Cơ chế @AuditLog, bảng board\_audit\_events / task\_audit\_events, Logback JSON + MDC correlationId (không log PII/secret).
+Vai trò xác định quyền quản trị Workspace. Dịch vụ giải quan hệ Board--Column--Task để tìm Workspace thực, rồi xác minh membership của người gọi (BR-03). Ma trận phản ánh API hiện có. FR-06/UC04 mô tả Chủ Workspace hoặc Lead là tác nhân chính; Board hiện áp quyền thành viên cho thao tác bảng và cột.
+
+{\small
+\begin{tabularx}{\textwidth}{Y L{2.25cm}L{2.25cm}L{2.25cm}}
+\rowcolor{pttkNavy}\tablehead{Thao tác trong Workspace} & \tablehead{OWNER} & \tablehead{ADMIN} & \tablehead{MEMBER}\\
+Đọc Workspace, danh sách thành viên và Board & Có & Có & Có\\
+Tạo/sửa/xóa Board, cột, task; bình luận và chuyển thẻ & Có & Có & Có\\
+Hỏi AI và dùng truy vấn MCP trong Workspace & Có & Có & Có\\
+Mời Member; liệt kê và thu hồi lời mời & Có & Có & ---\\
+Mời Admin & Có & --- & ---\\
+Chuyển quyền sở hữu cho thành viên đã có & Có & --- & ---\\
+Xem lỗi và requeue outbox Git theo Workspace & Có & Có & ---\\
+\end{tabularx}}
+
+\subsubsection{Điều kiện kiểm tra theo đối tượng}
+
+\begin{itemize}
+\item Board/Task: tìm board từ tài nguyên, xác minh membership trước khi trả dữ liệu hoặc ghi. Với task move, cột đích phải thuộc cùng board; assignee mới phải thuộc Workspace. Một số endpoint dùng 404 để che sự tồn tại của tài nguyên ngoài phạm vi.
+\item Notification: truy vấn theo UUID người nhận lấy từ danh tính đã xác thực. Đánh dấu đã đọc kiểm cả notification ID và người nhận. Hàng đợi STOMP chỉ giao tới principal tương ứng.
+\item STOMP và AI: origin của \texttt{/ws} được cho phép tường minh. Đăng ký topic board được kiểm theo membership, chiều gửi ra cũng có kiểm soát. Chat và tool giới hạn dữ liệu vào Workspace đã xác minh; PAT không cấp thêm vai trò.
+\item PAT và lời mời: chỉ chủ PAT được xem metadata hoặc thu hồi token. Chấp nhận lời mời yêu cầu danh tính đã xác thực và email xác minh phù hợp với lời mời.
+\end{itemize}
+
+\clearpage
+\subsection{Xác thực, thu hồi và chống lạm dụng}
+
+Access JWT mặc định 1 giờ, refresh JWT 7 ngày. Server kiểm chữ ký, hạn, loại token và claim \texttt{tv} đối chiếu với \texttt{users.token\_version}. Khi đặt lại mật khẩu thành công, Auth tăng phiên bản, thu hồi PAT và đóng socket STOMP đang mở sau commit; các frame SEND/SUBSCRIBE cũng kiểm lại phiên. Đây là phạm vi bảo đảm một instance của BR-02. Cache kiểm phiên mặc định 30 giây và registry socket theo instance; thu hồi socket xuyên instance cần kênh phối hợp.
+
+PAT dành cho MCP, được tiết lộ một lần khi cấp. CSDL lưu prefix tra cứu và digest SHA-256, thời hạn và trạng thái thu hồi. Khi dùng, server kiểm chủ tài khoản, hiệu lực token và giới hạn tần suất; JWT vẫn là cơ chế truy cập REST thông thường. Cấu hình tích hợp OAuth GitHub là tùy chọn và dùng tài khoản GitHub đã liên kết để xác thực lại tài khoản không có mật khẩu.
+
+{\small
+\begin{tabularx}{\textwidth}{L{3.0cm}Y}
+\rowcolor{pttkNavy}\tablehead{Lớp} & \tablehead{Kiểm soát}\\
+Tiếp nhận công khai & Đăng ký và quên mật khẩu dùng Turnstile Siteverify khi bật. Đăng ký chuẩn hóa email, kiểm email dùng một lần và DNS MX theo chính sách BR-01. Các luồng Auth nhạy cảm có hạn mức; yêu cầu gửi lại hoặc quên mật khẩu trả thông điệp chung.\\
+Mutation có JWT & Bean Validation và kiểm quyền phía server; mutation Board áp hạn mức người dùng, xác minh trạng thái board trước khi ghi.\\
+Webhook / MCP / AI & Giới hạn body và số request webhook đang xử lý. MCP giới hạn theo PAT, có hạn mức lỗi theo IP. AI áp quota theo người dùng và giới hạn số lượt chat chạy đồng thời.\\
+Lưu và truyền bí mật & Mật khẩu băm BCrypt, PAT lưu digest. Hạ tầng production cần cấu hình HTTPS/WSS, TLS 1.2 trở lên, bí mật theo môi trường và quy trình xoay khóa.\\
+\end{tabularx}}
+
+\clearpage
+\subsection{Xóa dữ liệu và đối chiếu nghĩa vụ}
+
+\texttt{DELETE /api/v1/auth/me} yêu cầu xác thực lại (FR-05, BR-10). Chủ Workspace phải chuyển quyền nếu còn thành viên khác. Workspace chỉ còn một mình chủ sở hữu được xóa cùng tài khoản.
+
+Thông báo cá nhân xóa cascade. Job Board gỡ assignee và thay tác giả bình luận hoặc actor audit bằng định danh người dùng đã xóa, giữ nội dung nhóm tại Workspace còn hoạt động. Job chạy sau commit và có retry.
+
+Khi Workspace bị xóa, Board dọn dữ liệu thuộc cây board và audit. Git/CI và AI có listener dọn dữ liệu thuộc phạm vi Workspace theo hợp đồng sự kiện. Tra cứu Phần 6 để thấy FK, tham chiếu mềm và quy tắc cascade. Văn bản tự do trong task/bình luận có thể chứa dữ liệu cá nhân; thay UUID tác giả chưa xử lý phần nội dung này.
+
+{\small
+\begin{tabularx}{\textwidth}{L{3.25cm}YY}
+\rowcolor{pttkNavy}\tablehead{Căn cứ / mục tiêu} & \tablehead{Đáp ứng kỹ thuật hiện có} & \tablehead{Việc xác nhận khi vận hành}\\
+\href{https://vanban.chinhphu.vn/?docid=214590\&pageid=27160}{Luật 91/2025/QH15} và \href{https://vanban.chinhphu.vn/?docid=216387\&pageid=27160}{Nghị định 356/2025/NĐ-CP} & Giới hạn truy cập, xóa tài khoản, giảm dữ liệu trước khi gửi log CI cho LLM. & Xác định mục đích/căn cứ xử lý, thông báo cho chủ thể, đánh giá luồng dữ liệu ra ngoài và lập hồ sơ tương ứng khi áp dụng.\\
+\href{https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng}{GDPR, Điều 3 và 17} & Xóa tài khoản và xử lý liên kết định danh có cấu trúc. & Xác định phạm vi áp dụng, trường hợp ngoại lệ, quy trình yêu cầu xóa và cách xử lý bản sao lưu, log, nội dung do người dùng nhập.\\
+NFR-10 & Audit nghiệp vụ và MDC hiện có; kênh AI hạn chế dữ liệu log CI. & Chính sách lưu audit tối thiểu 12 tháng theo mục tiêu nội bộ, quyền truy cập log, log JSON và xác minh dữ liệu được loại bỏ đúng hạn.\\
+\end{tabularx}}
+
+\subsection{Nhật ký kiểm toán và logging}
+
+\texttt{BoardAuditService} ghi \texttt{board\_audit\_events} cho thay đổi Board, cột và task. Bản ghi mô tả thao tác, đối tượng, actor, trường thay đổi, thời điểm, correlation ID và IP khi có. Di chuyển từ Git ghi nguồn sự kiện và nguyên nhân. Auth ghi dấu vết xóa tài khoản vào \nolinkurl{account_deletion_audit}.
+
+Log vận hành dùng Logback với MDC như \texttt{correlationId}, \texttt{userId} và \texttt{clientIp}. ID/IP cần được quản lý theo chính sách dữ liệu vận hành. Lọc token, mật khẩu, prompt và log CI thô khỏi log ứng dụng là yêu cầu kiểm soát; cấu hình log JSON và chính sách lưu giữ audit thuộc mục tiêu. Các dấu vết kỹ thuật trên hỗ trợ đối soát sự cố và yêu cầu quyền riêng tư.

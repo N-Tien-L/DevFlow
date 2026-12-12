@@ -1,66 +1,52 @@
-% ==============================================================================
-% 14_phu_luc.tex — Phụ lục A, B, C
-% Phụ trách: Thành viên 3
-% Ngân sách trang: 2.5 trang
-% ==============================================================================
-
+% Phụ lục A–C — Mẫu khảo sát, dữ liệu mô phỏng và tài liệu tham khảo
 \clearpage
 \phantomsection
 \section*{Phụ lục}
 \addcontentsline{toc}{section}{Phụ lục}
 
 \phantomsection
-\subsection*{Phụ lục A. Mẫu biên bản phỏng vấn khảo sát lập trình viên}
-\addcontentsline{toc}{subsection}{Phụ lục A. Mẫu biên bản phỏng vấn khảo sát lập trình viên}
+\subsection*{Phụ lục A. Biên bản phỏng vấn minh họa}
+\addcontentsline{toc}{subsection}{Phụ lục A. Biên bản phỏng vấn minh họa}
+PV-01 là kịch bản giả lập cho buổi phỏng vấn 30 phút với trưởng nhóm năm người dùng Trello, GitHub, GitHub Actions và IDE. Các câu trả lời giả định minh họa cách rút yêu cầu từ phỏng vấn.
 
-Dưới đây là biên bản đại diện trong bộ 6 buổi phỏng vấn sâu bán cấu trúc được thực hiện nhằm thu thập yêu cầu hiện trạng (số liệu khảo sát phục vụ mục đích học tập và thiết kế hệ thống).
-
-\begin{table}[H]
-  \centering
-  \caption{Biên bản phỏng vấn mẫu PV-01 với Trưởng nhóm kỹ thuật}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Mẫu PV-01 và yêu cầu rút ra}
   \label{tab:pv-01}
-  \begin{tabularx}{\textwidth}{L{4.2cm} Y}
+  \begin{tabularx}{\textwidth}{L{4.0cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Hạng mục} & \tablehead{Thông tin ghi nhận} \\
-    Mã biên bản & \texttt{PV-01} \\
+    \tablehead{Câu hỏi} & \tablehead{Trả lời giả lập và yêu cầu liên quan} \\
+    Nhóm cập nhật thẻ sau khi viết mã thế nào? & Thành viên dễ quên kéo thẻ. Trước buổi họp, nhóm đối chiếu commit với bảng việc thủ công (FR-13/14). \\
     \rowcolor{pttkRowAlt}
-    Đối tượng phỏng vấn & Trưởng nhóm kỹ thuật (Tech Lead) -- Nhóm đồ án/Startup 5 thành viên \\
-    Hình thức \& Thời lượng & Phỏng vấn trực tuyến (30 phút) \\
+    Nhóm xử lý CI thất bại thế nào? & Mở log, tìm dòng lỗi rồi chuyển sang IDE để sửa. Nhóm muốn có tóm tắt ngắn về nguyên nhân có khả năng nhất (FR-16). \\
+    Nhóm muốn dùng AI để chia việc ra sao? & AI đề xuất các đầu việc con để người dùng chọn và xác nhận trước khi tạo thẻ (FR-17, BR-08). \\
     \rowcolor{pttkRowAlt}
-    Công cụ nhóm đang dùng & Trello Free, GitHub (Repos + GitHub Actions), Discord, Cursor / VS Code \\
-    \textbf{Câu 1:} Khó khăn lớn nhất khi cập nhật trạng thái công việc giữa Trello và GitHub? & Thành viên tập trung viết code nên rất hay quên kéo thẻ từ \emph{To Do} sang \emph{In Progress} hay \emph{Done}. Trước buổi họp Sprint, cả nhóm phải mất 15--20 phút rà lại commit trên GitHub để cập nhật tay lên Trello. \\
-    \rowcolor{pttkRowAlt}
-    \textbf{Câu 2:} Khi GitHub Actions báo lỗi build/test, nhóm xử lý mất bao lâu? & Trung bình mất 20 phút cho một lỗi phức tạp vì log dài 800--1.500 dòng, phần lớn thời gian chỉ để cuộn tìm đúng dòng ngoại lệ gây lỗi. \\
-    \textbf{Câu 3:} Nhóm có kỳ vọng gì nếu tích hợp AI vào bảng quản lý công việc? & Mong muốn AI tóm tắt ngắn nguyên nhân lỗi CI ngay trên thẻ và hỗ trợ chia nhỏ mô tả tính năng thành các task con, nhưng \textbf{phải cho người dùng bấm duyệt} trước khi tạo thẻ thật để tránh sinh rác lên bảng. \\
-    \rowcolor{pttkRowAlt}
-    \textbf{Câu 4:} Về bảo mật khi đưa dữ liệu dự án cho AI, nhóm lo ngại điều gì? & Không muốn secret, token hoặc chuỗi kết nối trong log CI bị gửi ra ngoài, và chỉ thành viên trong Workspace mới được hỏi đáp dữ liệu của dự án đó. \\
-    \textbf{Kết luận rút ra} & Khẳng định nhu cầu cho \texttt{FR-13}, \texttt{FR-14} (tự chuyển cột theo \texttt{T-XXX}), \texttt{FR-16} (tóm tắt CI), \texttt{BR-08} (AI chỉ đề xuất), \texttt{BR-09} (che secret) và \texttt{BR-03} (kiểm tra membership). \\
+    Nhóm lo ngại gì về dữ liệu? & Muốn kiểm tra quyền Workspace khi hỏi đáp và lọc bí mật trước khi gửi log cho LLM (BR-03, BR-09). \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \phantomsection
-\subsection*{Phụ lục B. Trích bảng hỏi khảo sát quy trình quản lý công việc và Git/CI}
-\addcontentsline{toc}{subsection}{Phụ lục B. Trích bảng hỏi khảo sát quy trình quản lý công việc và Git/CI}
+\subsection*{Phụ lục B. Bảng hỏi và kết quả mô phỏng}
+\addcontentsline{toc}{subsection}{Phụ lục B. Bảng hỏi và kết quả mô phỏng}
+Bảng~\ref{tab:survey-questions} là bộ số liệu chung của Phần 1 và Phần 2. Mẫu giả lập có 72 phản hồi, gồm 18 lập trình viên độc lập, 38 thành viên nhóm nhỏ và 16 thành viên nhóm nhiều module.
 
-Bảng~\ref{tab:survey-questions} trích sáu câu hỏi trọng tâm trong bảng hỏi trực tuyến đã gửi tới 72 lập trình viên và sinh viên CNTT (18 Solo Dev, 38 thành viên nhóm nhỏ, 16 thành viên nhóm nhiều module), bảo đảm nhất quán với số liệu tại Phần 1 và Phần 2.
-
-\begin{table}[H]
-  \centering
-  \caption{Trích bảng hỏi khảo sát hiện trạng và phân bố kết quả (n = 72)}
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Câu hỏi và số liệu giả lập (n = 72)}
   \label{tab:survey-questions}
-  \begin{tabularx}{\textwidth}{L{1.0cm} L{6.2cm} Y}
+  \begin{tabularx}{\textwidth}{L{0.8cm} L{6.4cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{STT} & \tablehead{Nội dung câu hỏi} & \tablehead{Kết quả thống kê ghi nhận} \\
-    1 & Bạn có thường xuyên quên kéo thẻ trạng thái trên Trello/Jira sau khi bắt đầu code hoặc merge PR không? & \textbf{68\%} (49/72) trả lời ``Thường xuyên / Rất thường xuyên''; 24\% ``Thỉnh thoảng''; 8\% ``Hiếm khi''. \\
+    \tablehead{STT} & \tablehead{Câu hỏi} & \tablehead{Kết quả mô phỏng} \\
+    1 & Bạn có thường quên cập nhật thẻ sau khi bắt đầu viết mã hoặc merge PR? & 49 (68,1\%) thường xuyên, 17 (23,6\%) thỉnh thoảng, 6 (8,3\%) hiếm khi. \\
     \rowcolor{pttkRowAlt}
-    2 & Trung bình bạn mất bao lâu để đọc log CI/CD thất bại và xác định nguyên nhân gốc? & \textbf{18--25 phút/lỗi} (mức trung vị 21 phút); \textbf{79\%} đánh giá log quá dài, khó lọc nhanh dòng lỗi. \\
-    3 & Mỗi khi nhận một đặc tả hoặc báo lỗi mới, bạn mất bao lâu để chia nhỏ thành các subtask và tạo thẻ lên bảng? & Trung bình \textbf{khoảng 20 phút/yêu cầu} (dao động 12--30 phút với tính năng có 4--6 đầu việc con). \\
+    2 & Mất bao lâu để xác định nguyên nhân lỗi CI? Log có khó lọc không? & Trung vị 21 phút/lỗi. 57 người (79,2\%) cho rằng log khó lọc. \\
+    3 & Mất bao lâu để chia một yêu cầu và nhập các thẻ? & Trung bình khoảng 20 phút/yêu cầu với 4--6 đầu việc con. \\
     \rowcolor{pttkRowAlt}
-    4 & Trong một ngày làm việc, bạn phải rời IDE (VS Code/Cursor) sang trình duyệt để xem task hoặc log CI khoảng bao nhiêu lần? & Trung bình \textbf{14 lần/ngày}; \textbf{76\%} cho biết việc chuyển cửa sổ làm gián đoạn luồng tập trung. \\
-    5 & Nhóm bạn có từng phát hiện task bị nghẽn hoặc trễ hạn sát ngày kết thúc Sprint không? & \textbf{54\%} (39/72) xác nhận từng gặp tình trạng phát hiện trễ hạn chỉ 1--2 ngày trước hạn nộp. \\
+    4 & Bạn rời IDE để tra task hoặc lỗi CI bao nhiêu lần mỗi ngày? & Trung bình 14 lần/ngày. 55 người (76,4\%) thấy bị gián đoạn. \\
+    5 & Nhóm từng phát hiện nghẽn hoặc trễ hạn sát cuối sprint chưa? & 39 người (54,2\%) cho biết nhóm từng gặp trường hợp đó. \\
     \rowcolor{pttkRowAlt}
-    6 & Nếu sử dụng nền tảng mới thay thế công cụ rời rạc, bạn muốn mất tối đa bao lâu để tạo nhóm, lập bảng và bắt đầu task đầu tiên? & \textbf{84\%} mong muốn hoàn tất khởi tạo dự án và thao tác đầu tiên trong \textbf{dưới 3--5 phút}. \\
+    6 & Bạn muốn thời gian tối đa từ phiên đã đăng nhập tới khi tạo Workspace, Board và thẻ đầu tiên là bao lâu? & 60 người (83,3\%) muốn hoàn tất trong tối đa 5 phút. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -69,13 +55,14 @@ Bảng~\ref{tab:survey-questions} trích sáu câu hỏi trọng tâm trong bả
 \subsection*{Phụ lục C. Tài liệu tham khảo}
 \addcontentsline{toc}{subsection}{Phụ lục C. Tài liệu tham khảo}
 \begin{enumerate}
-  \item Dennis, A., Wixom, B. H., \& Roth, R. M. --- \emph{Systems Analysis and Design}. Wiley.
-  \item OMG --- \emph{Unified Modeling Language (UML) 2.5.1 Specification} và \emph{BPMN 2.0}.
-  \item Brown, S. --- \emph{The C4 Model for Visualising Software Architecture} (\url{https://c4model.com}).
-  \item ISO/IEC 25010 --- \emph{Systems and Software Quality Requirements and Evaluation (SQuaRE)}.
-  \item OWASP Foundation --- \emph{OWASP Top 10} và \emph{Application Security Verification Standard (ASVS)}.
-  \item W3C --- \emph{Web Content Accessibility Guidelines (WCAG) 2.1}.
-  \item IETF --- \emph{RFC 7807 / RFC 9457: Problem Details for HTTP APIs}.
-  \item Anthropic / Model Context Protocol --- \emph{MCP Specification} (\url{https://modelcontextprotocol.io}).
-  \item Quốc hội nước CHXHCN Việt Nam --- \emph{Luật Bảo vệ dữ liệu cá nhân 2025} và \emph{Nghị định 356/2025/NĐ-CP}.
+  \item Dennis, A., Wixom, B. H. và Roth, R. M. \emph{Systems Analysis and Design}. Wiley.
+  \item OMG. \emph{UML 2.5.1 Specification} và \emph{BPMN 2.0}.
+  \item Brown, S. \href{https://c4model.com}{\emph{The C4 Model for Visualising Software Architecture}}.
+  \item ISO/IEC. \href{https://www.iso.org/standard/78176.html}{\emph{ISO/IEC 25010:2023. SQuaRE Product quality model}}.
+  \item OWASP Foundation. \emph{OWASP Top 10} và \emph{Application Security Verification Standard}.
+  \item W3C. \emph{Web Content Accessibility Guidelines (WCAG) 2.1}.
+  \item IETF. \href{https://www.rfc-editor.org/rfc/rfc9457.html}{\emph{RFC 9457. Problem Details for HTTP APIs}}.
+  \item Model Context Protocol. \href{https://modelcontextprotocol.io}{\emph{MCP Specification}}.
+  \item Quốc hội. \href{https://vanban.chinhphu.vn/?docid=214590\&pageid=27160\&typegroupid=3}{\emph{Luật số 91/2025/QH15 về bảo vệ dữ liệu cá nhân}}.
+  \item Chính phủ. \href{https://vanban.chinhphu.vn/?docid=216387\&pageid=27160}{\emph{Nghị định số 356/2025/NĐ-CP hướng dẫn thi hành Luật Bảo vệ dữ liệu cá nhân}}.
 \end{enumerate}

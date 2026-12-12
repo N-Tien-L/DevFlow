@@ -1,0 +1,26 @@
+---
+config:
+  look: classic
+  themeCSS: ".node * { filter: none !important; }"
+  flowchart:
+    htmlLabels: false
+    rankSpacing: 30
+    nodeSpacing: 30
+    padding: 10
+    wrappingWidth: 370
+---
+flowchart TB
+    classDef state fill:#E6F4F1,stroke:#0F766E,color:#1F3A5F
+    classDef rule fill:#F4F6F8,stroke:#94A3B8,color:#1E293B
+    T(["TODO"]):::state
+    P(["IN_PROGRESS"]):::state
+    R(["IN_REVIEW"]):::state
+    D(["DONE"]):::state
+    T -->|"Commit liên kết"| P
+    P -->|"PR mở"| R
+    R -->|"PR merge"| D
+    T -.->|"PR mở"| R
+    T -.->|"PR merge"| D
+    P -.->|"PR merge"| D
+    M["Thủ công: thành viên có thể chuyển thẻ giữa các cột<br/>cùng board, kể cả lùi trạng thái, nếu thao tác hợp lệ."]:::rule
+    D ~~~ M

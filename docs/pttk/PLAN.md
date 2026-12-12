@@ -15,7 +15,7 @@
 | Phần 4. Mô hình hóa phân tích | 6.0 | 5.5–7.0 | 1 Use Case tổng quát, đặc tả sâu 3 UC lõi, 2 Sequence, 1 State Machine + bảng chuyển, 1 bảng DDD |
 | Phần 5. Thiết kế kiến trúc | 5.0 | 4.5–5.5 | Bảng so sánh Modular Monolith vs Microservices, C4 Context, C4 Container, Tech Stack, 6 ADR (1 ADR đầy đủ) |
 | Phần 6. Thiết kế dữ liệu | 5.0 | 4.5–6.0 | Giải thích Soft Ref UUID, 1 ERD logic 5 cụm, Từ điển dữ liệu trích 3 bảng lõi, Index, Lưu trữ & GDPR |
-| Phần 7. Thiết kế tích hợp và API | 5.0 | 4.5–5.5 | Nguyên tắc 3 cổng (REST/STOMP/MCP), Bảng endpoint & MCP tool, 2 mẫu JSON/RFC 7807, Event Catalog, Tích hợp ngoài |
+| Phần 7. Thiết kế tích hợp và API | 5.0 | 4.5–5.5 | Nguyên tắc 3 cổng (REST/STOMP/MCP), bảng endpoint và MCP tool, 2 mẫu JSON/Problem Details, Event Catalog, tích hợp ngoài |
 | Phần 8. Thiết kế UI/UX *(Chưa giao)* | 4.0 | 3.5–4.5 | 3 Personas, 1 User Journey, 10 màn hình, 1–2 Wireframe/UI Kanban + Chat, Design System, WCAG 2.1 AA |
 | Phần 9. Thiết kế bảo mật và tuân thủ | 3.5 | 3.0–4.0 | Bảng STRIDE (6 mục), Ma trận RBAC/ABAC, lớp bảo vệ dữ liệu, bảng Pháp lý, Audit Logging |
 | Phần 10. Thiết kế hạ tầng và vận hành (DevOps) | 3.0 | 2.5–3.5 | 1 Sơ đồ triển khai, 3 môi trường, CI/CD 5 bước, SLO/Prometheus/Grafana, Backup/PITR |
@@ -23,7 +23,7 @@
 | Phần 12. Kiểm thử và đảm bảo chất lượng | 3.5 | 3.0–4.0 | Chiến lược 7 mức, 6–8 Test Case mẫu, Bảng RTM tiêu biểu (10–12 dòng), Definition of Done |
 | Phần 13. Kế hoạch triển khai & chuyển giao *(Chưa giao)* | 2.5 | 2.0–3.0 | 1 Gantt 5 Phase, bảng chọn Go-live, Onboarding (Webhook + MCP), SLA P1–P4, Đo lường sau go-live |
 | Phụ lục A, B, C | 2.5 | 2.0–3.0 | 1 Biên bản phỏng vấn mẫu, 1 Trích bảng hỏi khảo sát, Danh mục tài liệu tham khảo |
-| **TỔNG CỘNG** | **55.0** | **48–62** | **An toàn tuyệt đối trong ràng buộc 30–65 trang** |
+| **Tổng theo các dòng trên** | **53.0** | **46–61** | Khung nghiệm thu toàn hồ sơ 30–65 trang |
 
 ---
 

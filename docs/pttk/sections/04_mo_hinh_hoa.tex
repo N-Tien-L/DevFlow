@@ -9,16 +9,22 @@
 \todosection{Xuân (Dev 2)}{Tham chiếu \texttt{glossary\_lock.md}, \texttt{docs/ARCHITECTURE\_VI.md} và \texttt{docs/xuan/01..15}. Ngân sách mục tiêu: 6 trang.}
 
 \subsection{Biểu đồ Use Case tổng quát}
-\todofig{Hình 3. Biểu đồ Use Case tổng quát của DevFlow (UC01--UC12) — diagrams/out/hinh\_03\_usecase.pdf}
+\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Biểu đồ Use Case tổng quát của DevFlow (UC01--UC12)}{fig:usecase}{0.97}
+
+Hình~\ref{fig:usecase} nhóm các use case theo tác nhân và phạm vi nghiệp vụ. Các đường liên hệ thể hiện tác nhân chính. Quyền trên từng tài nguyên được kiểm tra như Phần 9.
 
 \subsection{Đặc tả Use Case trọng tâm}
 % Đặc tả đầy đủ 3 UC cốt lõi: UC05 (Kéo thả & đồng bộ Board), UC06 (Git Webhook & Auto-move), UC07/UC08 (AI CI Triage / Task Breakdown).
 
 \subsection{Biểu đồ tuần tự (Sequence Diagram)}
-\todofig{Hình 4. Biểu đồ tuần tự luồng Git Webhook $\rightarrow$ Event Bus $\rightarrow$ Board \& AI — diagrams/out/hinh\_04\_sequence\_git.pdf}
+\pttkfigure{diagrams/out/hinh_04_sequence_git.pdf}{Biểu đồ tuần tự tiếp nhận GitHub Webhook và xử lý qua Board, AI}{fig:seq-git}{0.95}
+
+Hình~\ref{fig:seq-git} minh họa hai nhánh xử lý sau khi nhận delivery hợp lệ. Commit/PR dùng outbox Git, còn lỗi Actions đi qua job tải log và outbox CI trước khi AI nhận yêu cầu.
 
 \subsection{Biểu đồ trạng thái của Công việc (Task)}
-\todofig{Hình 5. Máy trạng thái đối tượng Task/Card (Thủ công và Tự động từ Git) — diagrams/out/hinh\_05\_state\_task.pdf}
+\pttkfigure{diagrams/out/hinh_05_state_task.pdf}{Máy trạng thái công việc theo danh mục cột}{fig:state-task}{0.72}
+
+Hình~\ref{fig:state-task} dùng các danh mục trạng thái của Board. Tự động hóa Git phải được bật, sự kiện phải mới hơn lần đổi trạng thái thủ công gần nhất nếu có, và cột đích tương ứng phải duy nhất. Nét đứt biểu thị chuyển tiếp bỏ qua một hoặc nhiều danh mục.
 % Bảng chuyển trạng thái (Từ, Sự kiện, Đến, Ai/Hệ thống thực hiện, Điều kiện).
 
 \subsection{Mô hình miền và ngữ cảnh giới hạn (DDD)}

@@ -9,7 +9,9 @@
 \todosection{Xuân (Dev 2)}{Tham chiếu \texttt{docker-compose.yml}, \texttt{.github/workflows/ci.yml}, \texttt{infra/} và \texttt{docs/xuan/18..19}. Ngân sách mục tiêu: 3 trang.}
 
 \subsection{Sơ đồ triển khai}
-\todofig{Hình 10. Sơ đồ triển khai DevFlow (Local Docker Compose và Production Cloud) — diagrams/out/hinh\_10\_deployment.pdf}
+\pttkfigure{diagrams/out/hinh_10_deployment.pdf}{Triển khai DevFlow: Docker Compose local và phương án production}{fig:deployment}{1}
+
+Hình~\ref{fig:deployment} đặt cấu hình Compose local cạnh phương án production. Ở local, Prometheus thu thập metrics qua cổng quản trị \texttt{8081} trong mạng Compose. Ở phương án cloud, trình duyệt tải SPA từ Cloudflare Pages và kết nối trực tiếp đến backend qua HTTPS/WSS.
 
 \subsection{Các môi trường vận hành}
 % Bảng môi trường: Local/Dev (Docker Compose), CI/Test (H2/Testcontainers), Production (Cloudflare Pages + PaaS + Managed PostgreSQL).
