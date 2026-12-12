@@ -5,7 +5,7 @@ import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
-import { createColumn, getBoard, getTaskDetail, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
+import { createColumn, getBoard, getTaskDetail, listBoardLabels, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { writeWorkspacePreference } from '../board/workspacePreference';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
@@ -14,6 +14,7 @@ import { useNotificationSync } from '../hooks/useNotificationSync';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
+import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
 import { ColumnModal } from '../components/board/ColumnModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
@@ -26,6 +27,7 @@ import {
   BarChartIcon,
   FilterIcon,
   GitBranchIcon,
+  TagIcon,
   InfoIcon,
   KanbanIcon,
   LayoutGridIcon,
@@ -45,11 +47,12 @@ import {
 } from '../components/common/UiPrimitives';
 import { emptyBoardSyncScopes, fetchBoardSnapshot, fetchEveryTaskPage, hasBoardSyncWork, mapWithConcurrency, MAX_PAGES_PER_COLUMN, mergeBoardSyncScopes, type BoardSyncScopes } from '../board/boardSyncCoordinator';
 import { DEFAULT_KANBAN_COLUMNS, boardCrudErrorMessage } from '../board/boardValidation';
+import { activeFilterCount as countActiveFilters, filterBoardTasks, type DueFilter } from '../board/boardFilters';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { retryAfterSeconds } from '../api/problemDetail';
 import { retryDelayMs } from '../api/retryDelay';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
-import { ApiError, type BoardColumn, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
+import { ApiError, type BoardColumn, type BoardLabel, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
@@ -107,6 +110,13 @@ export default function BoardPage() {
   const [filterText, setFilterText] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [labelFilterIds, setLabelFilterIds] = useState<string[]>([]);
+  const [dueFilter, setDueFilter] = useState<DueFilter>('');
+  const [boardLabels, setBoardLabels] = useState<BoardLabel[]>([]);
+  const [labelsRefreshVersion, setLabelsRefreshVersion] = useState(0);
+  const [labelsError, setLabelsError] = useState<string | null>(null);
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [filterNow, setFilterNow] = useState(() => new Date());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
@@ -172,7 +182,14 @@ export default function BoardPage() {
   const boardIdRef = useRef(boardId);
 
   const displayColumns = useMemo(() => previewColumns ?? board?.columns ?? [], [board?.columns, previewColumns]);
-  const activeFilterCount = [filterText.trim(), assigneeFilter, priorityFilter].filter(Boolean).length;
+  const filterState = useMemo(() => ({
+    text: filterText,
+    assigneeId: assigneeFilter,
+    priority: priorityFilter as TaskPriority | '',
+    labelIds: labelFilterIds,
+    due: dueFilter,
+  }), [assigneeFilter, dueFilter, filterText, labelFilterIds, priorityFilter]);
+  const activeFilterCount = countActiveFilters(filterState);
   const filtersActive = activeFilterCount > 0;
   const allTasksComplete = Boolean(board?.columns.every((column) => column.complete));
   const activeWorkspace = useMemo(
@@ -610,6 +627,10 @@ export default function BoardPage() {
       return;
     }
 
+    if (message.type === 'LABEL_CATALOG_CHANGED' || refresh.has('LABEL_CATALOG')) {
+      setLabelsRefreshVersion((version) => version + 1);
+    }
+
     if (message.type === 'CARD_DELETED' && message.data.taskId) {
       const deletedTaskId = message.data.taskId;
       if (deletedTaskId === selectedTaskId) setSelectedTaskDeleted(true);
@@ -747,6 +768,43 @@ export default function BoardPage() {
       seenEventIds.clear();
     };
   }, [boardId, scheduleBoardSync]);
+
+  useEffect(() => {
+    setLabelFilterIds([]);
+  }, [boardId]);
+
+  useEffect(() => {
+    if (!authReady || !user || !boardId) return undefined;
+    const controller = new AbortController();
+    setLabelsError(null);
+    listBoardLabels(request, boardId, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        const labels = Array.isArray(response) ? response : [];
+        setBoardLabels(labels);
+        // A catalog deletion must not leave a dangling selection behind.
+        setLabelFilterIds((current) => current.filter((id) => labels.some((label) => label.id === id)));
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status === 404) {
+          setBoardLabels([]);
+          return;
+        }
+        setLabelsError('Không tải được danh sách nhãn của bảng.');
+      });
+    return () => controller.abort();
+  }, [authReady, boardId, labelsRefreshVersion, request, sessionGeneration, user]);
+
+  useEffect(() => {
+    const tick = () => setFilterNow(new Date());
+    const timer = window.setInterval(tick, 60_000);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', tick);
+    };
+  }, []);
 
   const announce = (message: string) => setNotice(message);
 
@@ -1218,17 +1276,13 @@ export default function BoardPage() {
     refreshAllGitSummaries(loadedBoardTaskIdsRef.current);
   }, [authReady, boardId, gitFullRefreshVersion, initialColumnsStillLoading, loadedBoardId, refreshAllGitSummaries, sessionGeneration, user, workspaceId]);
 
-  const activeColumns = useMemo(() => {
-    const term = filterText.trim().toLocaleLowerCase();
-    return displayColumns.map((column) => ({
+  const activeColumns = useMemo(
+    () => displayColumns.map((column) => ({
       ...column,
-      visibleTasks: column.tasks.filter((task) =>
-        (!term || task.title.toLocaleLowerCase().includes(term) || task.taskKey.toLocaleLowerCase().includes(term)) &&
-        (!assigneeFilter || task.assigneeId === assigneeFilter || (assigneeFilter === 'unassigned' && !task.assigneeId)) &&
-        (!priorityFilter || task.priority === priorityFilter),
-      ),
-    }));
-  }, [assigneeFilter, displayColumns, filterText, priorityFilter]);
+      visibleTasks: filterBoardTasks(column.tasks, filterState, filterNow),
+    })),
+    [displayColumns, filterNow, filterState],
+  );
 
   const boardMetrics = useMemo(() => {
     if (!board) return null;
@@ -1259,6 +1313,8 @@ export default function BoardPage() {
     setFilterText('');
     setAssigneeFilter('');
     setPriorityFilter('');
+    setLabelFilterIds([]);
+    setDueFilter('');
   };
 
   const handleArchiveChanged = (task: TaskDetail) => {
@@ -1296,6 +1352,7 @@ export default function BoardPage() {
           dueDate: updated.dueDate,
           statusCategory: updated.statusCategory,
           updatedAt: updated.updatedAt,
+          labels: updated.labels ?? task.labels,
         } : task),
       })),
     } : value);
@@ -1566,6 +1623,21 @@ export default function BoardPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setLabelsOpen(true)}
+                    disabled={connectionStatus === 'offline'}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Xem và quản lý nhãn của bảng"
+                  >
+                    <TagIcon className="size-3.5" />
+                    <span>Nhãn</span>
+                    {boardLabels.length > 0 && (
+                      <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
+                        {boardLabels.length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openBoardSettingsModal()}
                     disabled={connectionStatus === 'offline'}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1629,16 +1701,16 @@ export default function BoardPage() {
                     aria-controls="board-secondary-filters"
                     className={clsx(
                       'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden',
-                      mobileFiltersOpen || assigneeFilter || priorityFilter
+                      mobileFiltersOpen || assigneeFilter || priorityFilter || dueFilter || labelFilterIds.length > 0
                         ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
                     )}
                   >
                     <FilterIcon className="size-3.5" />
                     <span>Lọc</span>
-                    {(assigneeFilter || priorityFilter) && (
+                    {(assigneeFilter || priorityFilter || dueFilter || labelFilterIds.length > 0) && (
                       <span className="tabular-nums grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
-                        {[assigneeFilter, priorityFilter].filter(Boolean).length}
+                        {[assigneeFilter, priorityFilter, dueFilter, labelFilterIds.length > 0 ? 'labels' : ''].filter(Boolean).length}
                       </span>
                     )}
                   </button>
@@ -1701,6 +1773,51 @@ export default function BoardPage() {
                       ))}
                     </select>
                   </label>
+
+                  <label className="min-w-0">
+                    <span className="sr-only">Lọc theo hạn hoàn thành</span>
+                    <select
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-44"
+                      value={dueFilter}
+                      onChange={(event) => setDueFilter(event.target.value as DueFilter)}
+                    >
+                      <option value="">Mọi hạn hoàn thành</option>
+                      <option value="OVERDUE">Quá hạn (chưa xong)</option>
+                      <option value="TODAY">Hôm nay</option>
+                      <option value="THIS_WEEK">Tuần này</option>
+                    </select>
+                  </label>
+
+                  {boardLabels.length > 0 && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:basis-full" role="group" aria-label="Lọc theo nhãn">
+                      {boardLabels.map((label) => {
+                        const selected = labelFilterIds.includes(label.id);
+                        return (
+                          <button
+                            key={label.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setLabelFilterIds((current) => selected
+                              ? current.filter((id) => id !== label.id)
+                              : [...current, label.id])}
+                            className={clsx(
+                              'inline-flex min-h-8 max-w-[180px] items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                              selected
+                                ? 'border-indigo-300 bg-indigo-50 text-indigo-800'
+                                : 'border-slate-200/90 bg-slate-50/80 text-slate-700 hover:border-slate-300 hover:bg-white',
+                            )}
+                            title={label.name}
+                          >
+                            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
+                            <span className="truncate">{label.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {labelsError && (
+                    <span className="text-[11px] font-medium text-rose-700" role="alert">{labelsError}</span>
+                  )}
 
                   {filtersActive && (
                     <button
@@ -1934,6 +2051,7 @@ export default function BoardPage() {
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
                   gitActivityRefreshVersion={gitActivityRefreshVersion}
+                  labelCatalogRefreshVersion={labelsRefreshVersion}
                   remoteDeleted={selectedTaskDeleted}
                   workspaceRole={activeWorkspace?.role}
                   onArchiveChanged={handleArchiveChanged}
@@ -1951,6 +2069,19 @@ export default function BoardPage() {
                 onClose={closeBoardSettingsModal}
                 onUpdated={handleBoardUpdated}
                 onDeleted={handleBoardDeleted}
+              />
+            )}
+
+            {labelsOpen && (
+              <BoardLabelsModal
+                key={`labels:${board.id}`}
+                boardId={board.id}
+                canEdit={!board.archived && connectionStatus !== 'offline'}
+                onClose={() => setLabelsOpen(false)}
+                onChanged={() => {
+                  setLabelsRefreshVersion((version) => version + 1);
+                  scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+                }}
               />
             )}
 

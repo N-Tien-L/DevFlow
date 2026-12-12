@@ -35,17 +35,29 @@ export interface ColumnResponse {
   updatedAt: string;
 }
 
+export interface TaskLabel {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface BoardLabel extends TaskLabel {
+  boardId: string;
+}
+
 export interface TaskListItem {
   id: string;
   taskKey: string;
   columnId: string;
   title: string;
+  archived?: boolean;
   priority: TaskPriority;
   assigneeId: string | null;
   dueDate: string | null;
   position: number;
   statusCategory: ColumnStatusCategory;
   updatedAt: string;
+  labels: TaskLabel[];
 }
 
 export interface TaskDetail extends TaskListItem {

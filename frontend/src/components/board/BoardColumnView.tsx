@@ -270,6 +270,7 @@ function EmptyTaskTarget({
   });
 
   const filteredOutExisting = activeFilters && column.tasks.length > 0;
+  const incompleteWithFilters = activeFilters && !column.complete;
 
   return (
     <div
@@ -291,7 +292,14 @@ function EmptyTaskTarget({
       >
         {filteredOutExisting ? <FilterIcon className="size-4" /> : <KanbanIcon className="size-4" />}
       </div>
-      {filteredOutExisting ? (
+      {incompleteWithFilters ? (
+        <>
+          <p className="text-xs font-semibold text-slate-800">Chưa tải hết cột này</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Chưa thể kết luận không có công việc khớp lọc. Dùng “Tải tiếp” để tải phần còn lại.
+          </p>
+        </>
+      ) : filteredOutExisting ? (
         <>
           <p className="text-xs font-semibold text-slate-800">Không khớp bộ lọc hiện tại</p>
           <p className="mt-0.5 text-[11px] text-slate-500">

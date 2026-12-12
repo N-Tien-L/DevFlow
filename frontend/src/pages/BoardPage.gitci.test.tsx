@@ -100,8 +100,8 @@ describe('BoardPage Git & CI integration', () => {
         columnFetchCalls.push(path);
         return {
           items: [
-            { id: TASK_1, taskKey: 'T-026', columnId: COL_ID, title: 'Render Git badges', priority: 'HIGH', assigneeId: null, dueDate: null, position: 0, statusCategory: 'IN_PROGRESS', version: 1 },
-            { id: TASK_2, taskKey: 'T-027', columnId: COL_ID, title: 'Clean task without git', priority: 'LOW', assigneeId: null, dueDate: null, position: 1, statusCategory: 'IN_PROGRESS', version: 1 },
+            { id: TASK_1, taskKey: 'T-026', columnId: COL_ID, title: 'Render Git badges', priority: 'HIGH', assigneeId: null, dueDate: null, position: 0, statusCategory: 'IN_PROGRESS', labels: [], version: 1 },
+            { id: TASK_2, taskKey: 'T-027', columnId: COL_ID, title: 'Clean task without git', priority: 'LOW', assigneeId: null, dueDate: null, position: 1, statusCategory: 'IN_PROGRESS', labels: [], version: 1 },
           ],
           page: 0, size: 50, totalElements: 2, totalPages: 1,
         };
