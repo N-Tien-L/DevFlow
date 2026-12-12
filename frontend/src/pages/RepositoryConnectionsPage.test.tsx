@@ -1,0 +1,257 @@
+// @vitest-environment jsdom
+import { StrictMode, act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+
+vi.hoisted(() => {
+  if (!('ResizeObserver' in globalThis)) {
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const STORAGE_KEY = 'devflow.session.v1';
+const USER = { id: 'u1', email: 'owner@devflow.dev', fullName: 'Owner', avatarUrl: null };
+const WORKSPACE = { id: '11111111-1111-4111-8111-111111111111', name: 'Acme', slug: 'acme', role: 'OWNER', createdAt: '2026-01-01T00:00:00Z' };
+const OTHER_WORKSPACE = { id: '44444444-4444-4444-8444-444444444444', name: 'Beta', slug: 'beta', role: 'OWNER', createdAt: '2026-01-02T00:00:00Z' };
+const BOARD = {
+  id: '22222222-2222-4222-8222-222222222222', workspaceId: '11111111-1111-4111-8111-111111111111', name: 'Sprint', description: null, archived: false,
+  createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+};
+const BASE_CONNECTION = {
+  id: '33333333-3333-4333-8333-333333333333',
+  workspaceId: '11111111-1111-4111-8111-111111111111',
+  boardId: '22222222-2222-4222-8222-222222222222',
+  repository: 'devflow/app',
+  repositoryUrl: 'https://github.com/devflow/app',
+  callbackUrl: 'https://devflow.example.com/api/v1/gitci/webhook/github?repositoryId=33333333-3333-4333-8333-333333333333',
+  status: 'PENDING',
+  verified: false,
+  managedSecret: true,
+  lastDeliveryAt: null,
+  recentFailureCount: 0,
+  previousSecretValidUntil: null,
+};
+const OLD_SECRET = 'A'.repeat(43);
+const NEW_SECRET = 'B'.repeat(43);
+
+let root: Root | null = null;
+let container: HTMLDivElement;
+let fetchMock: ReturnType<typeof vi.fn>;
+
+function json(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ...headers },
+  });
+}
+
+function stubServer(options: {
+  role?: string;
+  connections?: unknown[];
+  createResult?: () => Response;
+  rotateResult?: () => Response;
+} = {}) {
+  const connections = options.connections ?? [];
+  fetchMock = vi.fn(async (input, init) => {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const url = String(input);
+    if (url === '/api/v1/auth/me') return json(200, USER);
+    if (url === '/api/v1/auth/workspaces') {
+      return json(200, [{ ...WORKSPACE, role: options.role ?? 'OWNER' }, OTHER_WORKSPACE]);
+    }
+    if (url === '/api/v1/workspaces/11111111-1111-4111-8111-111111111111/boards?page=0&size=100&includeArchived=true') {
+      return json(200, { items: [BOARD], page: 0, size: 100, totalElements: 1, totalPages: 1 });
+    }
+    if (url === '/api/v1/workspaces/44444444-4444-4444-8444-444444444444/boards?page=0&size=100&includeArchived=true') {
+      return json(200, { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
+    }
+    if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'GET') {
+      return json(200, { repositories: connections });
+    }
+    if (url === '/api/v1/gitci/workspaces/44444444-4444-4444-8444-444444444444/repositories' && method === 'GET') {
+      return json(200, { repositories: [] });
+    }
+    if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'POST') {
+      return options.createResult
+        ? options.createResult()
+        : json(201, { repository: BASE_CONNECTION, webhookSecret: OLD_SECRET });
+    }
+    if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories/33333333-3333-4333-8333-333333333333/rotate-secret' && method === 'POST') {
+      return options.rotateResult
+        ? options.rotateResult()
+        : json(200, {
+          repository: { ...BASE_CONNECTION, status: 'VERIFIED', verified: true },
+          webhookSecret: NEW_SECRET,
+          previousSecretValidUntil: '2026-12-13T00:00:00Z',
+        });
+    }
+    throw new Error(`Unexpected request ${method} ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+}
+
+async function mountPage() {
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: 'a', refreshToken: 'r', user: USER }));
+  window.history.replaceState(null, '', '/workspaces/11111111-1111-4111-8111-111111111111/repositories');
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root?.render(
+    <StrictMode>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </StrictMode>,
+  ));
+  await settle();
+}
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+function storageDump(storage: Storage) {
+  const values: string[] = [];
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (key) values.push(storage.getItem(key) ?? '');
+  }
+  return values.join(' ');
+}
+
+function buttonNamed(label: string) {
+  const button = Array.from(container.querySelectorAll('button')).find((element) =>
+    element.textContent?.includes(label));
+  if (!button) throw new Error(`No button "${label}"`);
+  return button;
+}
+
+async function fillRepository(value: string) {
+  const input = container.querySelector<HTMLInputElement>('input[placeholder="devflow/app"]');
+  if (!input) throw new Error('No repository input');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+
+async function selectBoard() {
+  const select = container.querySelector<HTMLSelectElement>('select');
+  if (!select) throw new Error('No board select');
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, '22222222-2222-4222-8222-222222222222');
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+}
+
+beforeAll(() => {
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(async () => undefined) },
+  });
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  container?.remove();
+  sessionStorage.clear();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe('RepositoryConnectionsPage', () => {
+  it('registers a repository, shows the one-time secret with exact setup instructions, then clears it', async () => {
+    stubServer();
+    await mountPage();
+
+    expect(container.textContent).toContain('Kết nối GitHub repository');
+    await fillRepository('devflow/app');
+    await selectBoard();
+    await act(async () => buttonNamed('Kết nối').click());
+    await settle();
+
+    expect(container.textContent).toContain(OLD_SECRET);
+    expect(container.textContent).toContain('https://devflow.example.com/api/v1/gitci/webhook/github?repositoryId=33333333-3333-4333-8333-333333333333');
+    expect(container.textContent).toContain('application/json');
+    expect(container.textContent).toContain('ping');
+    expect(container.textContent).toContain('pull request');
+    expect(container.textContent).toContain('workflow run');
+    expect(container.textContent).toContain('Sao chép secret');
+    await act(async () => buttonNamed('Sao chép secret').click());
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(OLD_SECRET);
+
+    expect(storageDump(sessionStorage)).not.toContain(OLD_SECRET);
+    expect(storageDump(localStorage)).not.toContain(OLD_SECRET);
+
+    await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
+    await settle();
+    expect(container.textContent).not.toContain(OLD_SECRET);
+  });
+
+  it('rotates a managed secret and shows the bounded overlap guidance', async () => {
+    stubServer({ connections: [{ ...BASE_CONNECTION, status: 'VERIFIED', verified: true }] });
+    await mountPage();
+
+    await act(async () => buttonNamed('Xoay secret').click());
+    await settle();
+
+    expect(container.textContent).toContain(NEW_SECRET);
+    expect(container.textContent).toContain('Secret cũ vẫn được chấp nhận đến');
+    expect(container.textContent).toContain('13/12/2026');
+  });
+
+  it('clears a visible one-time secret when navigating to another workspace', async () => {
+    stubServer();
+    await mountPage();
+    await fillRepository('devflow/app');
+    await selectBoard();
+    await act(async () => buttonNamed('Kết nối').click());
+    await settle();
+    expect(container.textContent).toContain(OLD_SECRET);
+
+    await act(async () => {
+      window.history.pushState(null, '', '/workspaces/44444444-4444-4444-8444-444444444444/repositories');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+
+    expect(container.textContent).not.toContain(OLD_SECRET);
+    expect(container.textContent).toContain('Beta');
+    expect(container.querySelector<HTMLInputElement>('input[placeholder="devflow/app"]')?.value).toBe('');
+  });
+
+  it('blocks members from registering or rotating secrets', async () => {
+    stubServer({ role: 'MEMBER', connections: [{ ...BASE_CONNECTION, managedSecret: false, status: 'VERIFIED_LEGACY' }] });
+    await mountPage();
+
+    expect(container.textContent).toContain('Chỉ OWNER hoặc ADMIN');
+    expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
+    expect(() => buttonNamed('Xoay secret')).toThrow();
+  });
+
+  it('surfaces ProblemDetail failures without exposing a secret', async () => {
+    stubServer({
+      createResult: () => json(409, {
+        type: 'https://devflow.local/problems/repository-already-connected',
+        title: 'Conflict',
+        status: 409,
+        detail: 'This GitHub repository is already connected.',
+        code: 'REPOSITORY_ALREADY_CONNECTED',
+      }),
+    });
+    await mountPage();
+
+    await fillRepository('devflow/app');
+    await selectBoard();
+    await act(async () => buttonNamed('Kết nối').click());
+    await settle();
+
+    expect(container.textContent).toContain('This GitHub repository is already connected.');
+    expect(container.textContent).not.toContain(OLD_SECRET);
+  });
+});

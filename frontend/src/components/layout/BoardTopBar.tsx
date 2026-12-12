@@ -350,6 +350,15 @@ export function BoardTopBar({
                       <span>Tạo workspace mới</span>
                     </Link>
                     <Link
+                      to={workspaceId ? `/workspaces/${workspaceId}/repositories` : '/workspaces'}
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                    >
+                      <LayoutGridIcon className="size-4 text-indigo-600" />
+                      <span>Kết nối GitHub</span>
+                    </Link>
+                    <Link
                       to="/account"
                       role="menuitem"
                       onClick={() => setAccountOpen(false)}

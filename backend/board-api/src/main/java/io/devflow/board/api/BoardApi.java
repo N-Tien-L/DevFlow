@@ -23,6 +23,12 @@ public interface BoardApi {
     Optional<TaskSummary> findTask(UUID taskId);
 
     /**
+     * Single board lookup, used by Git &amp; CI to prove a selected board belongs to the requesting
+     * workspace before an external connection is mapped to it (T-058). Read-only.
+     */
+    Optional<BoardSummary> findBoard(UUID boardId);
+
+    /**
      * Open tasks due in {@code [from, to]} across all workspaces, for the AI deadline-risk scan (T-037,
      * PRODUCT_SPEC 5.2b). Only tasks with an assignee, outside DONE columns and on boards that are not archived are
      * returned, earliest due date first, at most {@code limit} of them.
