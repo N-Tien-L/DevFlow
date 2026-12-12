@@ -93,6 +93,7 @@ export interface WorkspaceMember {
   userId: string;
   fullName: string;
   avatarUrl: string | null;
+  role?: 'OWNER' | 'ADMIN' | 'MEMBER';
 }
 
 export interface WorkspaceMemberPage {
@@ -103,11 +104,18 @@ export interface WorkspaceMemberPage {
   totalPages: number;
 }
 
+export interface TaskCommentMention {
+  userId: string;
+  start: number;
+  end: number;
+}
+
 export interface TaskComment {
   id: string;
   taskId: string;
   authorId: string;
   content: string;
+  mentions?: TaskCommentMention[];
   createdAt: string;
   updatedAt: string;
   editedAt: string | null;

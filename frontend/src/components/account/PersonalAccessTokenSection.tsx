@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  createPersonalAccessToken,
+  listPersonalAccessTokens,
+  revokePersonalAccessToken,
+} from '../../api/authApi';
+import { useAuth } from '../../auth/AuthProvider';
+import { personalAccessTokenErrorMessage } from '../../auth/authErrorMessage';
+import type { CreatedPersonalAccessTokenResponse, PersonalAccessTokenSummary } from '../../types/auth';
+import { FormAlert } from '../auth/FormControls';
+
+export function PersonalAccessTokenSection() {
+  const { user } = useAuth();
+  return <PersonalAccessTokenManager key={user?.id ?? 'signed-out'} />;
+}
+
+function PersonalAccessTokenManager() {
+  const { request } = useAuth();
+  const [tokens, setTokens] = useState<PersonalAccessTokenSummary[]>([]);
+  const [name, setName] = useState('');
+  const [expiry, setExpiry] = useState('30');
+  const [created, setCreated] = useState<CreatedPersonalAccessTokenResponse | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'success' | 'failure'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [revokeId, setRevokeId] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const revokeDialogRef = useRef<HTMLDialogElement>(null);
+  const active = useRef(true);
+  const pendingRequests = useRef(new Set<AbortController>());
+
+  function beginRequest() {
+    const controller = new AbortController();
+    pendingRequests.current.add(controller);
+    return controller;
+  }
+
+  function endRequest(controller: AbortController) {
+    pendingRequests.current.delete(controller);
+  }
+
+  function isCurrent(controller: AbortController) {
+    return active.current && !controller.signal.aborted;
+  }
+
+  useEffect(() => {
+    active.current = true;
+    const pending = pendingRequests.current;
+    const controller = beginRequest();
+    listPersonalAccessTokens(request, controller.signal).then((result) => {
+      if (isCurrent(controller)) setTokens(result);
+    }).catch((reason) => {
+      if (isCurrent(controller)) setError(personalAccessTokenErrorMessage(reason, 'Không tải được personal access token.'));
+    }).finally(() => {
+      endRequest(controller);
+    });
+    return () => {
+      active.current = false;
+      for (const requestController of pending) requestController.abort();
+      pending.clear();
+    };
+  }, [request]);
+
+  useEffect(() => {
+    if (revokeId) revokeDialogRef.current?.showModal();
+  }, [revokeId]);
+
+  async function reload(signal?: AbortSignal) {
+    const result = await listPersonalAccessTokens(request, signal);
+    if (active.current && !signal?.aborted) setTokens(result);
+  }
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setCopyState('idle');
+    const controller = beginRequest();
+    try {
+      const expiresInDays = expiry === 'never' ? null : Number(expiry);
+      const result = await createPersonalAccessToken(request, name, expiresInDays, controller.signal);
+      if (!isCurrent(controller)) return;
+      setCreated(result);
+      setName('');
+      try {
+        await reload(controller.signal);
+      } catch {
+        if (isCurrent(controller)) {
+          setError('Token đã được tạo, nhưng không thể tải lại danh sách token. Bí mật vẫn hiển thị bên dưới.');
+        }
+      }
+    } catch (reason) {
+      if (isCurrent(controller)) setError(personalAccessTokenErrorMessage(reason, 'Không tạo được personal access token.'));
+    } finally {
+      endRequest(controller);
+      if (isCurrent(controller)) setBusy(false);
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState('success');
+    } catch {
+      setCopyState('failure');
+    }
+  }
+
+  function dismissSecret() {
+    setCreated(null);
+    setCopyState('idle');
+  }
+
+  async function revoke() {
+    if (!revokeId || busy) return;
+    setBusy(true);
+    setError(null);
+    setRevokeError(null);
+    const controller = beginRequest();
+    try {
+      await revokePersonalAccessToken(request, revokeId, controller.signal);
+      if (!isCurrent(controller)) return;
+      revokeDialogRef.current?.close();
+      setRevokeId(null);
+      try {
+        await reload(controller.signal);
+      } catch (reason) {
+        if (isCurrent(controller)) {
+          setError(personalAccessTokenErrorMessage(reason, 'Token đã được thu hồi nhưng không thể tải lại danh sách.'));
+        }
+      }
+    } catch (reason) {
+      if (isCurrent(controller)) setRevokeError(personalAccessTokenErrorMessage(reason, 'Không thu hồi được token.'));
+    } finally {
+      endRequest(controller);
+      if (isCurrent(controller)) setBusy(false);
+    }
+  }
+
+  const snippet = created ? JSON.stringify({
+    mcpServers: {
+      devflow: {
+        url: `${window.location.origin}/sse`,
+        headers: { Authorization: `Bearer ${created.token}` },
+      },
+    },
+  }, null, 2) : '';
+
+  return (
+    <section aria-labelledby="pat-heading" className="rounded-2xl border border-slate-200/90 p-4 dark:border-slate-800">
+      <h2 id="pat-heading" className="text-sm font-bold text-slate-950 dark:text-white">Personal access token (MCP)</h2>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Token thô chỉ hiển thị một lần sau khi tạo. Không lưu token trong dự án hoặc `.mcp.json` đã commit.</p>
+      {error && <div className="mt-3"><FormAlert tone="error">{error}</FormAlert></div>}
+
+      <form onSubmit={create} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
+        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} placeholder="Tên token"
+          className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-950" />
+        <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
+          <option value="30">30 ngày</option><option value="90">90 ngày</option><option value="365">365 ngày</option><option value="never">Không hết hạn</option>
+        </select>
+        <button disabled={busy} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Tạo token</button>
+      </form>
+
+      {created && (
+        <div className="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+          <p className="text-sm font-bold">Đây là lần duy nhất token được hiển thị.</p>
+          <code className="block break-all rounded-lg bg-white px-3 py-2 text-xs dark:bg-slate-950">{created.token}</code>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => copy(created.token)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Sao chép token</button>
+            <button type="button" onClick={() => copy(snippet)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Sao chép MCP snippet</button>
+            <button type="button" onClick={dismissSecret} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Đóng</button>
+          </div>
+          {copyState === 'success' && <p className="text-xs text-emerald-700">Đã sao chép.</p>}
+          {copyState === 'failure' && <p className="text-xs text-rose-700">Không sao chép được. Hãy sao chép thủ công.</p>}
+          <pre className="max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100"><code>{snippet}</code></pre>
+        </div>
+      )}
+
+      <ul className="mt-4 space-y-2">
+        {tokens.map((token) => (
+          <li key={token.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{token.name}</p>
+              <p className="font-mono-code text-xs text-slate-500">{token.tokenPrefix} • Tạo {new Date(token.createdAt).toLocaleDateString('vi-VN')} • {token.expired ? 'Đã hết hạn' : token.expiresAt ? `Hết hạn ${new Date(token.expiresAt).toLocaleDateString('vi-VN')}` : 'Không hết hạn'} • Lần dùng {token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString('vi-VN') : 'chưa có'}</p>
+            </div>
+            <button type="button" onClick={() => { setRevokeError(null); setRevokeId(token.id); }} disabled={busy} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700">Thu hồi</button>
+          </li>
+        ))}
+      </ul>
+
+      {revokeId && (
+        <dialog ref={revokeDialogRef} onCancel={(event) => { event.preventDefault(); if (!busy) { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); } }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-2xl border bg-white p-5 dark:bg-slate-900">
+          <h3 className="font-bold">Thu hồi personal access token?</h3>
+          <p className="mt-2 text-sm text-slate-600">Token sẽ không còn xác thực được với MCP.</p>
+          {revokeError && <div role="alert" className="mt-3"><FormAlert tone="error">{revokeError}</FormAlert></div>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); }} disabled={busy} className="min-h-10 rounded-lg border px-4 text-sm">Huỷ</button>
+            <button type="button" onClick={revoke} disabled={busy} className="min-h-10 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Thu hồi</button>
+          </div>
+        </dialog>
+      )}
+    </section>
+  );
+}

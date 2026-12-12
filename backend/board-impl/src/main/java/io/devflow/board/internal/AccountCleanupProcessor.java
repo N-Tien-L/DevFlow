@@ -5,6 +5,7 @@ import io.devflow.board.internal.entity.AccountCleanupKind;
 import io.devflow.board.internal.repository.AccountCleanupJobRepository;
 import io.devflow.board.internal.repository.BoardAuditRepository;
 import io.devflow.board.internal.repository.BoardRepository;
+import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.DeletedUser;
@@ -51,6 +52,7 @@ public class AccountCleanupProcessor {
     private final AccountCleanupJobRepository jobRepository;
     private final TaskRepository taskRepository;
     private final CommentRepository commentRepository;
+    private final CommentMentionRepository mentionRepository;
     private final BoardAuditRepository auditRepository;
     private final BoardRepository boardRepository;
     private final UserWriteLock userWriteLock;
@@ -64,6 +66,7 @@ public class AccountCleanupProcessor {
             AccountCleanupJobRepository jobRepository,
             TaskRepository taskRepository,
             CommentRepository commentRepository,
+            CommentMentionRepository mentionRepository,
             BoardAuditRepository auditRepository,
             BoardRepository boardRepository,
             UserWriteLock userWriteLock,
@@ -73,6 +76,7 @@ public class AccountCleanupProcessor {
         this.jobRepository = jobRepository;
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
+        this.mentionRepository = mentionRepository;
         this.auditRepository = auditRepository;
         this.boardRepository = boardRepository;
         this.userWriteLock = userWriteLock;
@@ -155,9 +159,11 @@ public class AccountCleanupProcessor {
                 int tasks = taskRepository.unassignUser(subject, clock.instant());
                 int archives = taskRepository.scrubArchiveActor(subject);
                 int comments = commentRepository.replaceAuthor(subject, DeletedUser.ID);
+                int mentions = mentionRepository.deleteByUserId(subject);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
-                        + " comments, " + archives + " archive actors and " + audits + " audit rows anonymised";
+                        + " comments and " + mentions + " mentions cleared, " + archives + " archive actors and "
+                        + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
                 int audits = auditRepository.deleteByWorkspaceId(subject);

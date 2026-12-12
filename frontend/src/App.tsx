@@ -18,6 +18,7 @@ import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
+import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready, sessionEnd } = useAuth();
@@ -77,6 +78,7 @@ function AuthenticatedApp() {
         <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
         <Route path="/workspaces" element={<RequireAuth><WorkspaceSelectionPage /></RequireAuth>} />
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceManagementPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />

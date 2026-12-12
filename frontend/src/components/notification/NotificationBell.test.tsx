@@ -256,4 +256,34 @@ describe('NotificationBell Component', () => {
     });
     expect(onSelectTask).toHaveBeenCalledWith(taskUuid);
   });
+
+  it('navigates to the referenced task for a comment mention notification', async () => {
+    const onSelectTask = vi.fn();
+    const taskUuid = '99999999-2222-3333-4444-555555555555';
+    useNotificationStore.setState({
+      notifications: [{
+        ...sampleNotification,
+        id: 'notif-mention',
+        type: 'task.comment_mentioned',
+        title: 'Comment mention',
+        content: 'You were mentioned in a comment on T-007: @Alice please review',
+        referenceId: taskUuid,
+        isRead: false,
+      }],
+      hasLoaded: true,
+      unreadCount: 1,
+      isDropdownOpen: true,
+    });
+
+    await act(async () => {
+      root?.render(<NotificationBell onSelectTask={onSelectTask} />);
+    });
+
+    const item = container?.querySelector('[role="button"]');
+    await act(async () => {
+      (item as HTMLElement).click();
+    });
+
+    expect(onSelectTask).toHaveBeenCalledWith(taskUuid);
+  });
 });

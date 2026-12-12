@@ -596,6 +596,168 @@ describe('TaskDetailModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('selects a workspace member with the keyboard and sends validated mention ranges', async () => {
+    const createComment = vi.spyOn(boardApiModule, 'createTaskComment').mockResolvedValue({
+      id: 'c-new',
+      taskId: 'task-1',
+      authorId: 'user-1',
+      content: '@AliceNguyen',
+      mentions: [{ userId: 'user-2', start: 0, end: 12 }],
+      createdAt: '2026-11-25T08:20:00Z',
+      updatedAt: '2026-11-25T08:20:00Z',
+      editedAt: null,
+      version: 0,
+    });
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/comments')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/members')) {
+        return {
+          items: [{ userId: 'user-2', fullName: 'Alice Nguyen', avatarUrl: null }],
+          page: 0, size: 20, totalElements: 1, totalPages: 1,
+        };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const commentInput = container?.querySelector<HTMLTextAreaElement>('textarea[rows="3"]');
+    expect(commentInput).not.toBeNull();
+    await act(async () => {
+      setNativeValue(commentInput as HTMLTextAreaElement, '@Ali');
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+
+    const listbox = container?.querySelector('[role="listbox"][aria-label="Gợi ý thành viên để nhắc tên"]');
+    expect(listbox).not.toBeNull();
+    expect(listbox?.textContent).toContain('Alice Nguyen');
+
+    await act(async () => {
+      commentInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      commentInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await settle();
+
+    expect((commentInput as HTMLTextAreaElement).value).toContain('@AliceNguyen');
+
+    const sendButton = Array.from(container?.querySelectorAll('button') ?? [])
+      .find((button) => button.textContent?.includes('Gửi bình luận'));
+    await act(async () => {
+      sendButton?.click();
+    });
+    await settle();
+
+    expect(createComment).toHaveBeenCalledWith(
+      expect.anything(),
+      'task-1',
+      '@AliceNguyen',
+      [{ userId: 'user-2', start: 0, end: 12 }],
+    );
+  });
+
+  it('highlights only valid saved mention ranges and leaves invalid ranges as text', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/comments')) {
+        return {
+          items: [
+            {
+              id: 'c-1', taskId: 'task-1', authorId: 'user-2', content: '@Alice please review',
+              mentions: [{ userId: 'user-2', start: 0, end: 6 }],
+              createdAt: '2026-11-25T08:10:00Z', updatedAt: '2026-11-25T08:10:00Z',
+            },
+            {
+              id: 'c-2', taskId: 'task-1', authorId: 'user-2', content: '@Alice',
+              mentions: [{ userId: 'user-2', start: 0, end: 99 }],
+              createdAt: '2026-11-25T08:11:00Z', updatedAt: '2026-11-25T08:11:00Z',
+            },
+          ],
+          page: 0, size: 20, totalElements: 2, totalPages: 1,
+        };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/members')) {
+        return {
+          items: [{ userId: 'user-2', fullName: 'Alice Nguyen', avatarUrl: null }],
+          page: 0, size: 20, totalElements: 1, totalPages: 1,
+        };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const highlights = container?.querySelectorAll('[data-mention="true"]') ?? [];
+    expect(highlights).toHaveLength(1);
+    expect(highlights[0].textContent).toBe('@Alice');
+    expect(container?.textContent).toContain('@Alice please review');
+  });
+
+  it('shows mention search failure and still sends a content-only comment', async () => {
+    const createComment = vi.spyOn(boardApiModule, 'createTaskComment').mockResolvedValue({
+      id: 'c-plain',
+      taskId: 'task-1',
+      authorId: 'user-1',
+      content: 'plain note',
+      mentions: [],
+      createdAt: '2026-11-25T08:30:00Z',
+      updatedAt: '2026-11-25T08:30:00Z',
+      editedAt: null,
+      version: 0,
+    });
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/comments')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/members')) throw new Error('network unavailable');
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const commentInput = container?.querySelector<HTMLTextAreaElement>('textarea[rows="3"]');
+    await act(async () => {
+      setNativeValue(commentInput as HTMLTextAreaElement, '@Al');
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+
+    expect(container?.querySelector('#comment-mention-error')?.textContent)
+      .toContain('Không tải được danh sách thành viên');
+
+    await act(async () => {
+      setNativeValue(commentInput as HTMLTextAreaElement, 'plain note');
+    });
+    const sendButton = Array.from(container?.querySelectorAll('button') ?? [])
+      .find((button) => button.textContent?.includes('Gửi bình luận'));
+    await act(async () => {
+      sendButton?.click();
+    });
+    await settle();
+
+    expect(createComment).toHaveBeenCalledWith(expect.anything(), 'task-1', 'plain note', []);
+  });
+
   it('merges refreshed label metadata while a dirty draft keeps an unchanged task version', async () => {
     let detailFetchCount = 0;
     const renamedLabel = { id: 'label-1', name: 'Backend mới', color: '#111111' };

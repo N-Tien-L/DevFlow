@@ -291,6 +291,7 @@ class CardArchiveCommentH2IntegrationTest {
                 INSERT INTO tasks(id,column_id,title,position,priority,version,created_at,updated_at)
                 VALUES (?,?,'Card',?,'MEDIUM',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """, id, column, position);
+        jdbc.update("UPDATE tasks SET task_number=? WHERE id=?", position + 1, id);
         return id;
     }
 

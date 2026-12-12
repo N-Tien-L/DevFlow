@@ -1,5 +1,6 @@
 package io.devflow.board.internal;
 
+import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
@@ -83,6 +84,32 @@ public class TaskEventPublisher {
         registerAfterCommit(event);
     }
 
+    public void publishCommented(
+            UUID taskId,
+            UUID boardId,
+            UUID workspaceId,
+            String taskKey,
+            UUID commentId,
+            UUID actorId,
+            UUID assigneeId,
+            java.util.List<UUID> mentionedUserIds,
+            String excerpt) {
+        requireTransactionSynchronization();
+        TaskCommentedEvent event = new TaskCommentedEvent(
+                taskId,
+                boardId,
+                workspaceId,
+                taskKey,
+                commentId,
+                commentId,
+                actorId,
+                assigneeId,
+                mentionedUserIds,
+                excerpt,
+                java.time.Instant.now());
+        registerAfterCommit(event);
+    }
+
     private static void requireTransactionSynchronization() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -116,13 +143,30 @@ public class TaskEventPublisher {
                         eventType, changed.eventId(), changed.taskId(), changed.boardId(), changed.workspaceId(),
                         changed.sourceColumnId(), changed.destinationColumnId(), changed.cause(),
                         changed.correlationId(), changed.actorId());
+            } else if (event instanceof TaskCommentedEvent commented) {
+                log.info("Dispatched task event type={} eventId={} taskId={} boardId={} workspaceId={} "
+                                + "commentId={} actorId={} assigneeId={} mentionCount={}",
+                        eventType, commented.eventId(), commented.taskId(), commented.boardId(),
+                        commented.workspaceId(), commented.commentId(), commented.actorId(),
+                        commented.assigneeId(), commented.mentionedUserIds().size());
             }
         } catch (RuntimeException exception) {
             outcome = "failure";
-            UUID eventId = event instanceof TaskCreatedEvent created ? created.eventId()
-                    : ((TaskStatusChangedEvent) event).eventId();
-            UUID taskId = event instanceof TaskCreatedEvent created ? created.taskId()
-                    : ((TaskStatusChangedEvent) event).taskId();
+            UUID eventId;
+            UUID taskId;
+            if (event instanceof TaskCreatedEvent created) {
+                eventId = created.eventId();
+                taskId = created.taskId();
+            } else if (event instanceof TaskStatusChangedEvent changed) {
+                eventId = changed.eventId();
+                taskId = changed.taskId();
+            } else if (event instanceof TaskCommentedEvent commented) {
+                eventId = commented.eventId();
+                taskId = commented.taskId();
+            } else {
+                eventId = null;
+                taskId = null;
+            }
             log.error("Task event dispatch failed type={} eventId={} taskId={} exceptionType={}",
                     eventType, eventId, taskId, exception.getClass().getSimpleName());
         } finally {

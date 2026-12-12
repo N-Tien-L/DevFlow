@@ -15,10 +15,14 @@ import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.AiEventListeners;
+import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.internal.security.JwtTokenProvider;
+import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.CreateTaskRequest;
+import io.devflow.board.internal.TaskCommentService;
 import io.devflow.board.internal.TaskManagementService;
 import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import java.net.URI;
@@ -120,6 +124,9 @@ class BoardColumnApiIntegrationTest {
     @MockitoSpyBean
     private NotificationEventListeners notificationEventListeners;
 
+    @MockitoSpyBean
+    private AuthApi authApi;
+
     @Autowired
     private BoardApi boardApi;
 
@@ -128,6 +135,9 @@ class BoardColumnApiIntegrationTest {
 
     @Autowired
     private TaskManagementService taskManagementService;
+
+    @Autowired
+    private TaskCommentService taskCommentService;
 
     @Autowired
     private BoardManagementService boardService;
@@ -731,6 +741,52 @@ class BoardColumnApiIntegrationTest {
     }
 
     @Test
+    void removedAssigneeCanRemainOnAnEditedTaskButCannotBeAssignedToAnother() throws Exception {
+        UUID formerMemberId = UUID.randomUUID();
+        insertUser(formerMemberId, "former-member");
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspaceId, formerMemberId);
+        UUID boardId = createBoard("Former assignee board", memberId);
+        UUID columnId = createColumn(boardId, "To do", "TODO");
+        MvcResult assignedResult = mockMvc.perform(post("/api/v1/columns/{columnId}/tasks", columnId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("title", "Keep assignment", "assigneeId", formerMemberId))))
+                .andExpect(status().isCreated()).andReturn();
+        UUID assignedTaskId = UUID.fromString(objectMapper.readTree(assignedResult.getResponse()
+                .getContentAsString()).get("id").asText());
+        UUID unassignedTaskId = createTask(columnId, "New assignment", memberId);
+
+        mockMvc.perform(delete("/api/v1/auth/workspaces/{workspaceId}/members/{memberId}",
+                        workspaceId, formerMemberId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isNoContent());
+
+        Map<String, Object> replacement = new java.util.LinkedHashMap<>();
+        replacement.put("title", "Edited after removal");
+        replacement.put("description", null);
+        replacement.put("priority", "MEDIUM");
+        replacement.put("assigneeId", formerMemberId);
+        replacement.put("dueDate", null);
+        mockMvc.perform(put("/api/v1/tasks/{taskId}", assignedTaskId)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", taskEtag(assignedTaskId, 0))
+                        .contentType("application/json").content(json(replacement)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Edited after removal"))
+                .andExpect(jsonPath("$.assigneeId").value(formerMemberId.toString()));
+
+        replacement.put("title", "Must reject new assignment");
+        mockMvc.perform(put("/api/v1/tasks/{taskId}", unassignedTaskId)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", taskEtag(unassignedTaskId, 0))
+                        .contentType("application/json").content(json(replacement)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ASSIGNEE"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT assignee_id FROM tasks WHERE id = ?", UUID.class, unassignedTaskId)).isNull();
+    }
+
+    @Test
     void deletesTaskGraphAndReindexesWithoutDeletingSharedTags() throws Exception {
         UUID boardId = createBoard("Task delete board", memberId);
         UUID columnId = createColumn(boardId, "To do", "TODO");
@@ -901,6 +957,244 @@ class BoardColumnApiIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    @Test
+    void createsCommentWithValidatedMentionsAndPublishesOneCommittedEvent() throws Exception {
+        UUID assigneeId = UUID.randomUUID();
+        insertUser(assigneeId, "assignee");
+        insertMember(workspaceId, assigneeId);
+        UUID boardId = createBoard("Mention board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Mentioned", memberId);
+        clearInvocations(notificationEventListeners);
+        String content = "@Assignee please review";
+
+        MvcResult result = mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", content, "mentions", List.of(
+                                Map.of("userId", assigneeId.toString(), "start", 0, "end", 9))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mentions.length()").value(1))
+                .andExpect(jsonPath("$.mentions[0].userId").value(assigneeId.toString()))
+                .andExpect(jsonPath("$.mentions[0].start").value(0))
+                .andExpect(jsonPath("$.mentions[0].end").value(9))
+                .andReturn();
+        UUID commentId = UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("id").asText());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(TaskCommentedEvent.class);
+        verify(notificationEventListeners).on(captor.capture());
+        TaskCommentedEvent event = captor.getValue();
+        org.assertj.core.api.Assertions.assertThat(event.eventType()).isEqualTo("task.commented");
+        org.assertj.core.api.Assertions.assertThat(event.eventId()).isEqualTo(commentId);
+        org.assertj.core.api.Assertions.assertThat(event.commentId()).isEqualTo(commentId);
+        org.assertj.core.api.Assertions.assertThat(event.taskId()).isEqualTo(taskId);
+        org.assertj.core.api.Assertions.assertThat(event.boardId()).isEqualTo(boardId);
+        org.assertj.core.api.Assertions.assertThat(event.workspaceId()).isEqualTo(workspaceId);
+        org.assertj.core.api.Assertions.assertThat(event.taskKey()).isEqualTo("T-001");
+        org.assertj.core.api.Assertions.assertThat(event.actorId()).isEqualTo(memberId);
+        org.assertj.core.api.Assertions.assertThat(event.assigneeId()).isNull();
+        org.assertj.core.api.Assertions.assertThat(event.mentionedUserIds()).containsExactly(assigneeId);
+        org.assertj.core.api.Assertions.assertThat(event.excerpt()).isEqualTo(content);
+
+        mockMvc.perform(get("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].mentions[0].userId").value(assigneeId.toString()))
+                .andExpect(jsonPath("$.items[0].mentions[0].start").value(0))
+                .andExpect(jsonPath("$.items[0].mentions[0].end").value(9));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comment_mentions WHERE comment_id = ?", Long.class, commentId))
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void editingMentionedCommentClearsRangesAndDoesNotPublishCommentedEvent() throws Exception {
+        UUID assigneeId = UUID.randomUUID();
+        insertUser(assigneeId, "assignee");
+        insertMember(workspaceId, assigneeId);
+        UUID boardId = createBoard("Edited mention board", memberId);
+        UUID taskId = createTask(createColumn(boardId, "Todo", "TODO"), "Mentioned", memberId);
+        var created = mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", "@Assignee review", "mentions", List.of(
+                                Map.of("userId", assigneeId.toString(), "start", 0, "end", 9))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mentions.length()").value(1))
+                .andReturn().getResponse();
+        UUID commentUuid = UUID.fromString(objectMapper.readTree(created.getContentAsString()).get("id").asText());
+        String commentId = commentUuid.toString();
+        clearInvocations(notificationEventListeners);
+
+        mockMvc.perform(patch("/api/v1/tasks/{taskId}/comments/{commentId}", taskId, commentId)
+                        .header("Authorization", bearer(memberId)).header("If-Match", created.getHeader("ETag"))
+                        .contentType("application/json").content(json(Map.of("content", "Revised review"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value("Revised review"))
+                .andExpect(jsonPath("$.mentions.length()").value(0))
+                .andExpect(jsonPath("$.version").value(1));
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comment_mentions WHERE comment_id = ?", Long.class, commentUuid)).isZero();
+        mockMvc.perform(get("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].mentions.length()").value(0));
+        verify(notificationEventListeners, never()).on(
+                org.mockito.ArgumentMatchers.any(TaskCommentedEvent.class));
+    }
+
+    @Test
+    void contentOnlyCommentsRemainCompatibleAndKeepTheExcerptBounded() throws Exception {
+        UUID boardId = createBoard("Compat board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Compat", memberId);
+        clearInvocations(notificationEventListeners);
+
+        mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", "plain comment"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mentions.length()").value(0));
+
+        String longContent = "y".repeat(5_000);
+        mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", longContent))))
+                .andExpect(status().isCreated());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(TaskCommentedEvent.class);
+        verify(notificationEventListeners, org.mockito.Mockito.times(2)).on(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getAllValues().get(0).mentionedUserIds()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(captor.getAllValues().get(1).excerpt()
+                .codePointCount(0, captor.getAllValues().get(1).excerpt().length())).isEqualTo(160);
+    }
+
+    @Test
+    void rejectsInvalidMentionSelectionsWithoutPersistingCommentOrEvent() throws Exception {
+        UUID boardId = createBoard("Invalid mention board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Invalid mentions", memberId);
+        clearInvocations(notificationEventListeners);
+        String content = "@Member hello";
+        List<Map<String, Object>> tooMany = java.util.stream.IntStream.range(0, 11)
+                .mapToObj(index -> Map.<String, Object>of("userId", UUID.randomUUID().toString(),
+                        "start", 0, "end", 7))
+                .toList();
+        List<Map<String, Object>> overlapping = List.of(
+                Map.of("userId", UUID.randomUUID().toString(), "start", 0, "end", 7),
+                Map.of("userId", UUID.randomUUID().toString(), "start", 5, "end", 9));
+        List<Map<String, Object>> duplicateUser = List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 7),
+                Map.of("userId", memberId.toString(), "start", 8, "end", 13));
+
+        assertInvalidMentions(taskId, content, tooMany);
+        assertInvalidMentions(taskId, content, overlapping);
+        assertInvalidMentions(taskId, content, duplicateUser);
+        assertInvalidMentions(taskId, content, List.of(
+                Map.of("userId", memberId.toString(), "start", 1, "end", 7)));
+        assertInvalidMentions(taskId, content, List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 500)));
+        assertInvalidMentions(taskId, "@😀 hello", List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 2)));
+        assertInvalidMentions(taskId, "mail a@b", List.of(
+                Map.of("userId", memberId.toString(), "start", 6, "end", 8)));
+        assertInvalidMentions(taskId, "@Alice please review", List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 19)));
+        assertInvalidMentions(taskId, "@AliceBob", List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 6)));
+        assertInvalidMentions(taskId, "@Alice@Bob", List.of(
+                Map.of("userId", memberId.toString(), "start", 0, "end", 6)));
+
+        MvcResult nonMember = assertInvalidMentions(taskId, content, List.of(
+                Map.of("userId", outsiderId.toString(), "start", 0, "end", 7)));
+        MvcResult unknown = assertInvalidMentions(taskId, content, List.of(
+                Map.of("userId", UUID.randomUUID().toString(), "start", 0, "end", 7)));
+        String nonMemberDetail = objectMapper.readTree(nonMember.getResponse().getContentAsString())
+                .get("detail").asText();
+        String unknownDetail = objectMapper.readTree(unknown.getResponse().getContentAsString())
+                .get("detail").asText();
+        org.assertj.core.api.Assertions.assertThat(nonMemberDetail).isEqualTo(unknownDetail);
+
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comments WHERE task_id = ?", Long.class, taskId)).isZero();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comment_mentions mention "
+                        + "JOIN task_comments comment ON comment.id = mention.comment_id WHERE comment.task_id = ?",
+                Long.class, taskId)).isZero();
+        verify(notificationEventListeners, never()).on(
+                org.mockito.ArgumentMatchers.any(TaskCommentedEvent.class));
+    }
+
+    @Test
+    void acceptsMentionTokenFollowedByPunctuation() throws Exception {
+        UUID boardId = createBoard("Punctuation mention board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Punctuation mention", memberId);
+
+        mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", "@Alice, please review", "mentions", List.of(
+                                Map.of("userId", memberId.toString(), "start", 0, "end", 7))))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mentions[0].start").value(0))
+                .andExpect(jsonPath("$.mentions[0].end").value(7));
+    }
+
+    @Test
+    void mentionValidationFailsClosedWhenMembershipCannotBeVerified() throws Exception {
+        UUID boardId = createBoard("Fail closed board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Fail closed", memberId);
+        clearInvocations(notificationEventListeners);
+        org.mockito.Mockito.doThrow(new IllegalStateException("auth unavailable"))
+                .when(authApi).isWorkspaceMember(memberId, workspaceId);
+
+        mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", "@Member hi", "mentions", List.of(
+                                Map.of("userId", memberId.toString(), "start", 0, "end", 7))))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("PERMISSION_CHECK_UNAVAILABLE"));
+
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comments WHERE task_id = ?", Long.class, taskId)).isZero();
+        verify(notificationEventListeners, never()).on(
+                org.mockito.ArgumentMatchers.any(TaskCommentedEvent.class));
+    }
+
+    @Test
+    void rolledBackCommentCreationPublishesNoEvent() throws Exception {
+        UUID boardId = createBoard("Rollback comment board", memberId);
+        UUID columnId = createColumn(boardId, "Todo", "TODO");
+        UUID taskId = createTask(columnId, "Rollback comment", memberId);
+        clearInvocations(notificationEventListeners);
+        AuthenticatedActor actor = () -> memberId;
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(actor, null, List.of()));
+        try {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                taskCommentService.create(taskId, new CreateTaskCommentRequest("rolled back", null));
+                status.setRollbackOnly();
+            });
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comments WHERE task_id = ?", Long.class, taskId)).isZero();
+        verify(notificationEventListeners, never()).on(
+                org.mockito.ArgumentMatchers.any(TaskCommentedEvent.class));
+    }
+
+    private MvcResult assertInvalidMentions(UUID taskId, String content, List<Map<String, Object>> mentions)
+            throws Exception {
+        return mockMvc.perform(post("/api/v1/tasks/{taskId}/comments", taskId)
+                        .header("Authorization", bearer(memberId)).contentType("application/json")
+                        .content(json(Map.of("content", content, "mentions", mentions))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_MENTION"))
+                .andReturn();
     }
 
     @Test
@@ -1123,6 +1417,10 @@ class BoardColumnApiIntegrationTest {
         UUID target = jdbc.queryForObject("""
                 SELECT id FROM task_comments WHERE task_id=? AND content='Comment 750'
                 """, UUID.class, card);
+        jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id,user_id,start_offset,end_offset)
+                VALUES (?, ?, 0, 5)
+                """, target, memberId);
         UUID separate = jdbc.queryForObject("""
                 INSERT INTO task_comments(task_id,author_id,content) VALUES (?,?,'Separate') RETURNING id
                 """, UUID.class, other, memberId);
@@ -1134,6 +1432,8 @@ class BoardColumnApiIntegrationTest {
                 .isEqualTo(1499);
         assertThat(jdbc.queryForList("SELECT id FROM task_comments WHERE id IN (?,?)", UUID.class, target, separate))
                 .containsExactly(separate);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM task_comment_mentions WHERE comment_id=?", Long.class, target)).isZero();
         assertThat(jdbc.queryForObject("SELECT comment_operation FROM board_audit_events WHERE comment_id=?",
                 String.class, target)).isEqualTo("DELETE");
     }
