@@ -22,7 +22,7 @@ class TaskMutationRequestGuardTest {
 
     @Test
     void requiresAnAuthenticatedActor() {
-        TaskMutationRequestGuard guard = new TaskMutationRequestGuard(actorProvider, new BoardRateLimiter(60, 60));
+        TaskMutationRequestGuard guard = new TaskMutationRequestGuard(actorProvider, new BoardRateLimiter(60, 60), 120, 60);
 
         guard.authorizeMutation();
 
@@ -31,7 +31,7 @@ class TaskMutationRequestGuardTest {
 
     @Test
     void rejectsActorOnceTheMutationQuotaIsExhausted() {
-        TaskMutationRequestGuard guard = new TaskMutationRequestGuard(actorProvider, new BoardRateLimiter(2, 60));
+        TaskMutationRequestGuard guard = new TaskMutationRequestGuard(actorProvider, new BoardRateLimiter(2, 60), 120, 60);
 
         guard.authorizeMutation();
         guard.authorizeMutation();

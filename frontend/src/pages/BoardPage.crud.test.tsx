@@ -371,6 +371,9 @@ describe('BoardPage CRUD integration', () => {
           description: null,
           createdAt: '2026-12-11T08:10:00Z',
           version: 1,
+          archived: false,
+          archivedAt: null,
+          archivedBy: null,
         };
         return detail;
       }

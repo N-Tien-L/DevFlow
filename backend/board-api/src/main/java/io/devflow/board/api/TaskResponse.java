@@ -21,6 +21,9 @@ public record TaskResponse(
         Instant createdAt,
         Instant updatedAt,
         long version,
+        boolean archived,
+        Instant archivedAt,
+        UUID archivedBy,
         List<TaskLabelResponse> labels) {
 
     public TaskResponse {

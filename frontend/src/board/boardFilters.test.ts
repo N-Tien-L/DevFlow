@@ -123,4 +123,11 @@ describe('board filters', () => {
     const only = task({ id: 'only', priority: 'LOW' });
     expect(filterBoardTasks([only], { ...EMPTY_BOARD_FILTERS, priority: 'URGENT' }, NOW)).toEqual([]);
   });
+
+  it('excludes archived tasks from active board filters', () => {
+    const active = task({ id: 'active' });
+    const archived = task({ id: 'archived', archived: true });
+    expect(filterBoardTasks([active, archived], EMPTY_BOARD_FILTERS, NOW).map((item) => item.id))
+      .toEqual(['active']);
+  });
 });

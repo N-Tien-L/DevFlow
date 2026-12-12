@@ -73,6 +73,8 @@ export function describeActivityAction(item: BoardActivityItem, includeResource 
         : `${verb} từ ${from} -> ${to}`;
     }
     case 'UPDATE': {
+      if (item.commentOperation === 'EDIT') return includeResource ? `đã sửa bình luận trên ${target}` : 'đã sửa bình luận';
+      if (item.commentOperation === 'DELETE') return includeResource ? `đã xóa bình luận trên ${target}` : 'đã xóa bình luận';
       if (item.changedFields.length === 1 && item.changedFields[0] === 'comments') {
         return includeResource ? `đã bình luận trên ${target}` : 'đã thêm bình luận';
       }

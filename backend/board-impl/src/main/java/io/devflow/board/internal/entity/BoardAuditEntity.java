@@ -48,6 +48,25 @@ public class BoardAuditEntity extends BaseEntity {
     @Column(name = "source_event_id")
     private UUID sourceEventId;
 
+    @Column(name = "comment_id")
+    private UUID commentId;
+
+    @Column(name = "comment_operation", length = 16)
+    private String commentOperation;
+
+    public void markComment(UUID commentId, String operation) {
+        this.commentId = commentId;
+        this.commentOperation = operation;
+    }
+
+    public UUID getCommentId() {
+        return commentId;
+    }
+
+    public String getCommentOperation() {
+        return commentOperation;
+    }
+
     public void markGitMove(UUID eventId) { cause = "GIT"; sourceEventId = eventId; }
     public String getCause() { return cause; }
     public UUID getSourceEventId() { return sourceEventId; }

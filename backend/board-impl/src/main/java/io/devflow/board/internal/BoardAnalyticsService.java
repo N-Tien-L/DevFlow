@@ -189,18 +189,17 @@ public class BoardAnalyticsService {
         }
 
         List<TaskSnapshot> tasks = allColumnIds.isEmpty() ? List.of() : jdbc.query("""
-                SELECT t.id, t.column_id, c.status_category, t.priority, t.assignee_id, t.due_date, t.created_at
+                SELECT t.id, t.column_id, c.status_category, t.priority, t.assignee_id, t.due_date
                 FROM tasks t
                 JOIN columns c ON c.id = t.column_id
-                WHERE c.board_id = :boardId
+                WHERE c.board_id = :boardId AND NOT t.is_archived
                 """, Map.of("boardId", board.boardId()), (rs, rowNum) -> new TaskSnapshot(
                 rs.getObject("id", UUID.class),
                 rs.getObject("column_id", UUID.class),
                 ColumnStatusCategory.valueOf(rs.getString("status_category")),
                 TaskPriority.valueOf(rs.getString("priority")),
                 rs.getObject("assignee_id", UUID.class),
-                toInstant(rs.getTimestamp("due_date")),
-                toInstant(rs.getTimestamp("created_at"))));
+                toInstant(rs.getTimestamp("due_date"))));
 
         long totalTasks = 0;
         long doneTasks = 0;
@@ -233,13 +232,7 @@ public class BoardAnalyticsService {
             if (isDone) {
                 pCounts[1]++;
             }
-            if (task.createdAt() != null && !task.createdAt().isBefore(windowStart)) {
-                LocalDate createdDay = task.createdAt().atZone(ZoneOffset.UTC).toLocalDate();
-                long[] bucket = dayCounters.get(createdDay);
-                if (bucket != null) {
-                    bucket[0]++;
-                }
-            }
+
         }
 
         Set<UUID> movedIntoDoneTaskIds = new HashSet<>();
@@ -284,18 +277,24 @@ public class BoardAnalyticsService {
             }
         }
 
-        // Count tasks created directly inside a DONE column within the window (not moved there later).
-        for (TaskSnapshot task : tasks) {
-            if (task.category() == ColumnStatusCategory.DONE
-                    && !movedIntoDoneTaskIds.contains(task.id())
-                    && task.createdAt() != null
-                    && !task.createdAt().isBefore(windowStart)) {
-                LocalDate createdDay = task.createdAt().atZone(ZoneOffset.UTC).toLocalDate();
+        // A card's archive state changes the current totals, while its creation and completion history remains.
+        if (!allColumnIds.isEmpty()) {
+            jdbc.query("""
+                    SELECT t.id, c.status_category, t.created_at
+                    FROM tasks t
+                    JOIN columns c ON c.id = t.column_id
+                    WHERE c.board_id = :boardId AND t.created_at >= :windowStart
+                    """, Map.of("boardId", board.boardId(), "windowStart", Timestamp.from(windowStart)), rs -> {
+                LocalDate createdDay = toInstant(rs.getTimestamp("created_at")).atZone(ZoneOffset.UTC).toLocalDate();
                 long[] bucket = dayCounters.get(createdDay);
                 if (bucket != null) {
-                    bucket[1]++;
+                    bucket[0]++;
+                    if ("DONE".equals(rs.getString("status_category"))
+                            && !movedIntoDoneTaskIds.contains(rs.getObject("id", UUID.class))) {
+                        bucket[1]++;
+                    }
                 }
-            }
+            });
         }
 
         long pendingTasks = totalTasks - doneTasks;
@@ -371,7 +370,7 @@ public class BoardAnalyticsService {
         params.addValue("offset", (long) page * size);
         List<BoardActivityItem> items = jdbc.query("""
                 SELECT e.id, e.action, e.resource_type, e.resource_id, e.actor_id, e.cause,
-                       e.changed_fields, e.source_column_id, e.destination_column_id, e.created_at
+                       e.changed_fields, e.source_column_id, e.destination_column_id, e.created_at, e.comment_id, e.comment_operation
                 FROM board_audit_events e
                 """ + filter + """
                  ORDER BY e.created_at DESC, e.id DESC
@@ -406,7 +405,7 @@ public class BoardAnalyticsService {
         params.addValue("offset", (long) page * size);
         List<BoardActivityItem> items = jdbc.query("""
                 SELECT e.id, e.action, e.resource_type, e.resource_id, e.actor_id, e.cause,
-                       e.changed_fields, e.source_column_id, e.destination_column_id, e.created_at
+                       e.changed_fields, e.source_column_id, e.destination_column_id, e.created_at, e.comment_id, e.comment_operation
                 FROM board_audit_events e
                 WHERE e.workspace_id = :workspaceId
                   AND e.resource_type = 'TASK'
@@ -454,7 +453,9 @@ public class BoardAnalyticsService {
                 sourceColumnId == null ? null : columnNames.get(sourceColumnId),
                 destinationColumnId,
                 destinationColumnId == null ? null : columnNames.get(destinationColumnId),
-                createdAt);
+                createdAt,
+                rs.getObject("comment_id", UUID.class),
+                rs.getString("comment_operation"));
     }
 
     private Map<UUID, String> loadColumnNames(UUID boardId) {
@@ -606,7 +607,7 @@ public class BoardAnalyticsService {
     private record ColumnRow(UUID id, String name, ColumnStatusCategory statusCategory) {}
 
     private record TaskSnapshot(UUID id, UUID columnId, ColumnStatusCategory category, TaskPriority priority,
-                                UUID assigneeId, Instant dueDate, Instant createdAt) {}
+                                UUID assigneeId, Instant dueDate) {}
 
     private record MoveAuditRow(UUID taskId, UUID sourceColumnId, UUID destinationColumnId, String cause,
                                 Instant createdAt) {}

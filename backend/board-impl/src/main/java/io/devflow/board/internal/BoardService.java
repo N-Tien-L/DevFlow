@@ -31,7 +31,7 @@ public class BoardService implements BoardApi {
 
     @Override
     public List<TaskSummary> findTasksByProject(UUID projectId) {
-        return taskRepository.findByWorkspaceIdInDisplayOrder(projectId).stream()
+        return taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId).stream()
                 .map(this::toSummary)
                 .toList();
     }

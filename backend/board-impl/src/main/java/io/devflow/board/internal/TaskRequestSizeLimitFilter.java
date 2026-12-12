@@ -37,6 +37,8 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
     private static final Pattern LABEL_COLLECTION = Pattern.compile("^/api/v1/boards/[^/]+/labels$");
     private static final Pattern LABEL_ITEM = Pattern.compile("^/api/v1/boards/[^/]+/labels/[^/]+$");
 
+    private static final Pattern TASK_COMMENT_ITEM = Pattern.compile("^/api/v1/tasks/[^/]+/comments/[^/]+$");
+
     private final ObjectMapper objectMapper;
     private final int maxBytes;
 
@@ -54,11 +56,14 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        if (!isTaskMutation(request)) {
+        String path = requestPath(request);
+        String method = request.getMethod();
+        boolean commentRequest = ("POST".equals(method) && TASK_COMMENT.matcher(path).matches())
+                || ("PATCH".equals(method) && TASK_COMMENT_ITEM.matcher(path).matches());
+        if (!commentRequest && !isTaskMutation(method, path)) {
             filterChain.doFilter(request, response);
             return;
         }
-        boolean commentRequest = isTaskCommentMutation(request);
         int bodyLimit = commentRequest ? Math.min(maxBytes, 32_768) : maxBytes;
         if (request.getContentLengthLong() > bodyLimit) {
             writeTooLarge(request, response);
@@ -73,34 +78,20 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(new BoundedBodyRequest(request, body), response);
     }
 
-    private static boolean isTaskMutation(HttpServletRequest request) {
-        String path = request.getServletPath();
-        if (path == null || path.isBlank()) {
-            path = request.getRequestURI();
-            String contextPath = request.getContextPath();
-            if (contextPath != null && !contextPath.isBlank() && path.startsWith(contextPath)) {
-                path = path.substring(contextPath.length());
-            }
-        }
-        String method = request.getMethod();
+    private static boolean isTaskMutation(String method, String path) {
         return ("POST".equals(method) && TASK_CREATE.matcher(path).matches())
                 || (("PUT".equals(method) || "DELETE".equals(method)) && TASK_ITEM.matcher(path).matches())
                 || ("PATCH".equals(method) && TASK_MOVE.matcher(path).matches())
-                || ("POST".equals(method) && TASK_COMMENT.matcher(path).matches())
                 || ("POST".equals(method) && LABEL_COLLECTION.matcher(path).matches())
                 || ("PATCH".equals(method) && LABEL_ITEM.matcher(path).matches());
     }
 
-    private static boolean isTaskCommentMutation(HttpServletRequest request) {
+    private static String requestPath(HttpServletRequest request) {
         String path = request.getServletPath();
-        if (path == null || path.isBlank()) {
-            path = request.getRequestURI();
-            String contextPath = request.getContextPath();
-            if (contextPath != null && !contextPath.isBlank() && path.startsWith(contextPath)) {
-                path = path.substring(contextPath.length());
-            }
+        if (path != null && !path.isBlank()) {
+            return path;
         }
-        return "POST".equals(request.getMethod()) && TASK_COMMENT.matcher(path).matches();
+        return request.getRequestURI().substring(request.getContextPath().length());
     }
 
     private void writeTooLarge(HttpServletRequest request, HttpServletResponse response) throws IOException {

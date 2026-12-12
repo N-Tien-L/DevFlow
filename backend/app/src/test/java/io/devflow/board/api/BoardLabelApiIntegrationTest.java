@@ -289,6 +289,28 @@ class BoardLabelApiIntegrationTest {
     }
 
     @Test
+    void rejectsLabelAttachAndDetachOnAnArchivedTask() throws Exception {
+        UUID labelId = createLabel(boardId, "Archived guard", "#123456");
+        mockMvc.perform(put("/api/v1/tasks/{taskId}/labels/{labelId}", taskId, labelId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isNoContent());
+
+        jdbc.update("UPDATE tasks SET is_archived=true, archived_at=now(), archived_by=? WHERE id=?",
+                memberId, taskId);
+
+        mockMvc.perform(put("/api/v1/tasks/{taskId}/labels/{labelId}", taskId, labelId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_ARCHIVED"));
+        mockMvc.perform(delete("/api/v1/tasks/{taskId}/labels/{labelId}", taskId, labelId)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_ARCHIVED"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_tag_mappings WHERE task_id=? AND tag_id=?",
+                Long.class, taskId, labelId)).isEqualTo(1L);
+    }
+
+    @Test
     void broadcastsCatalogAndAssignmentChangesButNotRepeatedAssignments() throws Exception {
         WebSocketStompClient stompClient = new WebSocketStompClient(new StandardWebSocketClient());
         stompClient.setMessageConverter(new MappingJackson2MessageConverter());

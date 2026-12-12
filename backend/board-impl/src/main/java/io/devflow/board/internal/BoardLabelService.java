@@ -206,7 +206,6 @@ public class BoardLabelService {
         }
     }
 
-    // T-054 integration: when archived tasks ship, reject attach/detach for an archived task here.
     @Transactional
     public void attachLabel(UUID taskId, UUID labelId) {
         UUID actorId = actorProvider.requireUserId();
@@ -219,6 +218,7 @@ public class BoardLabelService {
             if (!task.getColumn().getBoard().getId().equals(boardId)) {
                 throw BoardApiException.notFound();
             }
+            TaskManagementService.requireActiveTask(task);
             labelRepository.findByIdAndBoardId(labelId, boardId).orElseThrow(BoardApiException::notFound);
             if (mappingRepository.findByTaskIdAndLabelId(taskId, labelId).isPresent()) {
                 metrics.record("task_attach", "noop");
@@ -238,7 +238,6 @@ public class BoardLabelService {
         }
     }
 
-    // T-054 integration: same archived-task guard as attach.
     @Transactional
     public void detachLabel(UUID taskId, UUID labelId) {
         UUID actorId = actorProvider.requireUserId();
@@ -251,6 +250,7 @@ public class BoardLabelService {
             if (!task.getColumn().getBoard().getId().equals(boardId)) {
                 throw BoardApiException.notFound();
             }
+            TaskManagementService.requireActiveTask(task);
             labelRepository.findByIdAndBoardId(labelId, boardId).orElseThrow(BoardApiException::notFound);
             var mapping = mappingRepository.findByTaskIdAndLabelId(taskId, labelId).orElse(null);
             if (mapping == null) {

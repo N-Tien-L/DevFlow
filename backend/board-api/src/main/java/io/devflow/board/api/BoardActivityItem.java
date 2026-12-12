@@ -21,5 +21,7 @@ public record BoardActivityItem(
         String sourceColumnName,
         UUID destinationColumnId,
         String destinationColumnName,
-        Instant createdAt) {
+        Instant createdAt,
+        UUID commentId,
+        String commentOperation) {
 }

@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
+import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
@@ -122,6 +123,8 @@ export default function BoardPage() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<BoardConnectionStatus>('idle');
   const [taskDetailRefreshVersion, setTaskDetailRefreshVersion] = useState(0);
+  const [archiveDrawerBoardId, setArchiveDrawerBoardId] = useState<string | null>(null);
+  const [archiveRefreshVersion, setArchiveRefreshVersion] = useState(0);
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
   const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
@@ -461,6 +464,7 @@ export default function BoardPage() {
           iterations += 1;
           lastSyncBatchStartedAtRef.current = Date.now();
           try {
+            if (scopes.full || scopes.refreshArchive) setArchiveRefreshVersion((version) => version + 1);
             if (scopes.refreshTaskDetail && selectedTaskIdRef.current) {
               setTaskDetailRefreshVersion((version) => version + 1);
             }
@@ -612,6 +616,7 @@ export default function BoardPage() {
       if (scopes.refreshColumns.size === 0) scopes.full = true;
     }
     const selectedTaskMatches = !message.data.taskId || message.data.taskId === selectedTaskId;
+    scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER');
     scopes.refreshTaskDetail = refresh.has('TASK_DETAIL') && selectedTaskMatches;
     scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
     scheduleBoardSync(scopes);
@@ -1248,6 +1253,15 @@ export default function BoardPage() {
     setDueFilter('');
   };
 
+  const handleArchiveChanged = (task: TaskDetail) => {
+    scheduleBoardSync({
+      ...emptyBoardSyncScopes(),
+      refreshColumns: new Set([task.columnId]),
+      refreshArchive: true,
+      refreshTaskDetail: selectedTaskId === task.id,
+    });
+  };
+
   const handleTaskSaved = (updated: TaskDetail) => {
     const current = boardRef.current;
     if (!current) return;
@@ -1532,6 +1546,16 @@ export default function BoardPage() {
                   >
                     <BarChartIcon className="size-3.5" />
                     <span>Tiến độ &amp; Hoạt động</span>
+                  </button>
+                  <button type="button"
+                    onClick={(event) => {
+                      rememberModalTrigger(event.currentTarget);
+                      setArchiveDrawerBoardId(board.id);
+                    }}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <ArchiveIcon className="size-3.5" />
+                    <span>Thẻ đã lưu trữ</span>
                   </button>
                   <button
                     type="button"
@@ -1925,6 +1949,26 @@ export default function BoardPage() {
               {activeDragName ? `Đang di chuyển ${activeDragName}` : notice ?? ''}
             </p>
 
+            {archiveDrawerBoardId === board.id && (
+              <ArchivedCardsDrawer
+                key={board.id}
+                boardId={board.id}
+                request={request}
+                refreshVersion={archiveRefreshVersion}
+                canRestore={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
+                onChanged={handleArchiveChanged}
+                onClose={() => {
+                  setArchiveDrawerBoardId(null);
+                  restoreModalReturnFocus();
+                }}
+                onOpenCard={(taskId) => {
+                  setArchiveDrawerBoardId(null);
+                  setSelectedTaskDeleted(false);
+                  setSelectedTaskId(taskId);
+                }}
+              />
+            )}
+
             {selectedTaskId && (
               <Suspense
                 fallback={(
@@ -1945,6 +1989,8 @@ export default function BoardPage() {
                   gitActivityRefreshVersion={gitActivityRefreshVersion}
                   labelCatalogRefreshVersion={labelsRefreshVersion}
                   remoteDeleted={selectedTaskDeleted}
+                  workspaceRole={activeWorkspace?.role}
+                  onArchiveChanged={handleArchiveChanged}
                   onClose={closeTaskModal}
                   onSaved={handleTaskSaved}
                   onDeleted={handleTaskDeleted}

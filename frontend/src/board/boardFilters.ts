@@ -67,9 +67,9 @@ function matchesLabels(task: TaskListItem, labelIds: readonly string[]): boolean
   return labelIds.some((labelId) => taskLabelIds.has(labelId));
 }
 
-// T-054 integration: active filter queries must exclude archived tasks once that field exists.
 /** Shared predicate for the text, assignee, priority, label and due-date filters. */
 export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterState, now: Date = new Date()): boolean {
+  if (task.archived) return false;
   const term = filters.text.trim().toLocaleLowerCase();
   if (term && !task.title.toLocaleLowerCase().includes(term)
     && !task.taskKey.toLocaleLowerCase().includes(term)) {

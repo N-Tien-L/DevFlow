@@ -153,10 +153,11 @@ public class AccountCleanupProcessor {
         return switch (job.getKind()) {
             case USER -> {
                 int tasks = taskRepository.unassignUser(subject, clock.instant());
+                int archives = taskRepository.scrubArchiveActor(subject);
                 int comments = commentRepository.replaceAuthor(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
-                        + " comments and " + audits + " audit rows anonymised";
+                        + " comments, " + archives + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
                 int audits = auditRepository.deleteByWorkspaceId(subject);
