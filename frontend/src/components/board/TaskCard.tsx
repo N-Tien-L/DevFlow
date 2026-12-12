@@ -127,6 +127,21 @@ export function TaskCard({
         </button>
       </h3>
 
+      {task.labels && task.labels.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1" aria-label="Nhãn của công việc">
+          {task.labels.map((label) => (
+            <li
+              key={label.id}
+              className="inline-flex max-w-[150px] items-center gap-1 rounded-full border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+              title={label.name}
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
+              <span className="truncate">{label.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* Row 3: Assignee + Due Date */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {task.assigneeId && assigneeDisplay ? (

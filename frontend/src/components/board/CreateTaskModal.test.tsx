@@ -26,6 +26,7 @@ const createdTask: TaskListItem = {
   dueDate: null,
   position: 5,
   statusCategory: 'TODO',
+  labels: [],
   updatedAt: '2026-12-11T08:00:00Z',
 };
 
