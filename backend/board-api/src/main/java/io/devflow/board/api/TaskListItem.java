@@ -1,6 +1,7 @@
 package io.devflow.board.api;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Compact Kanban card representation for paged task lists. */
@@ -14,5 +15,10 @@ public record TaskListItem(
         Instant dueDate,
         int position,
         ColumnStatusCategory statusCategory,
-        Instant updatedAt) {
+        Instant updatedAt,
+        List<TaskLabelResponse> labels) {
+
+    public TaskListItem {
+        labels = labels == null ? List.of() : List.copyOf(labels);
+    }
 }

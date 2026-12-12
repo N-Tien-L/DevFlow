@@ -92,7 +92,7 @@ class KanbanSchemaIntegrationTest {
         taskId = insertTask(columnId, "Kanban migration", 0);
         otherTaskId = insertTask(otherColumnId, "Independent board", 0);
         tagId = insertTag(boardId, "backend", "#123456");
-        otherTagId = insertTag(otherBoardId, "other-board", "blue");
+        otherTagId = insertTag(otherBoardId, "other-board", "#0000FF");
         jdbc.update("INSERT INTO task_tag_mappings(task_id, tag_id) VALUES (?, ?)", taskId, tagId);
     }
 
@@ -231,8 +231,8 @@ class KanbanSchemaIntegrationTest {
                 case "comment.content" -> jdbc.update(
                         "INSERT INTO task_comments(task_id, author_id, content) VALUES (?, ?, NULL)", taskId,
                         AUTHOR_ID);
-                case "tag.board" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (NULL, 'x', 'x')");
-                case "tag.name" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, NULL, 'x')",
+                case "tag.board" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (NULL, 'x', '#000000')");
+                case "tag.name" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, NULL, '#000000')",
                         boardId);
                 case "tag.color" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, 'x', NULL)",
                         boardId);
@@ -265,8 +265,7 @@ class KanbanSchemaIntegrationTest {
                 org.junit.jupiter.params.provider.Arguments.of("board.name", 255),
                 org.junit.jupiter.params.provider.Arguments.of("column.name", 100),
                 org.junit.jupiter.params.provider.Arguments.of("task.title", 255),
-                org.junit.jupiter.params.provider.Arguments.of("tag.name", 50),
-                org.junit.jupiter.params.provider.Arguments.of("tag.color", 20));
+                org.junit.jupiter.params.provider.Arguments.of("tag.name", 50));
     }
 
     private void insertBoundedString(String field, String value) {
@@ -276,9 +275,7 @@ class KanbanSchemaIntegrationTest {
             case "column.name" -> insertColumn(boardId, value, 8, "TODO");
             case "task.title" -> jdbc.update("INSERT INTO tasks(column_id, title, position) VALUES (?, ?, 8)",
                     columnId, value);
-            case "tag.name" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, ?, 'x')",
-                    boardId, value);
-            case "tag.color" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, 'x', ?)",
+            case "tag.name" -> jdbc.update("INSERT INTO task_tags(board_id, name, color) VALUES (?, ?, '#000000')",
                     boardId, value);
             default -> throw new IllegalArgumentException("Unknown bounded field: " + field);
         }
@@ -330,7 +327,7 @@ class KanbanSchemaIntegrationTest {
             case "task-column" -> assertSqlState("23503", () -> insertTask(absent, "x", 0));
             case "comment-task" -> assertSqlState("23503", () -> jdbc.update(
                     "INSERT INTO task_comments(task_id, author_id, content) VALUES (?, ?, 'x')", absent, AUTHOR_ID));
-            case "tag-board" -> assertSqlState("23503", () -> insertTag(absent, "x", "blue"));
+            case "tag-board" -> assertSqlState("23503", () -> insertTag(absent, "x", "#0000FF"));
             case "mapping-tag" -> assertSqlState("23503", () -> jdbc.update(
                     "INSERT INTO task_tag_mappings(task_id, tag_id) VALUES (?, ?)", taskId, absent));
             case "mapping-task" -> assertSqlState("23503", () -> jdbc.update(
@@ -460,7 +457,7 @@ class KanbanSchemaIntegrationTest {
 
     @Test
     void deletingTagRemovesItsMappingsWithoutDeletingTasksOrOtherTags() {
-        UUID secondTagId = insertTag(boardId, "bug", "red");
+        UUID secondTagId = insertTag(boardId, "bug", "#FF0000");
         jdbc.update("INSERT INTO task_tag_mappings(task_id, tag_id) VALUES (?, ?)", taskId, secondTagId);
 
         jdbc.update("DELETE FROM task_tags WHERE id = ?", tagId);

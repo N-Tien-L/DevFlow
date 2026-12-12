@@ -30,6 +30,7 @@ const taskA: TaskListItem = {
   dueDate: null,
   position: 0,
   statusCategory: 'IN_PROGRESS',
+  labels: [],
   updatedAt: '2026-12-01T08:00:00Z',
 };
 

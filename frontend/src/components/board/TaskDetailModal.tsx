@@ -34,6 +34,7 @@ import {
 } from '../common/UiPrimitives';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
+import { TaskLabelPicker } from './TaskLabelPicker';
 
 type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; dueLocal: string };
 
@@ -141,6 +142,7 @@ interface TaskDetailModalProps {
   detailRefreshVersion?: number;
   commentsRefreshVersion?: number;
   gitActivityRefreshVersion?: number;
+  labelCatalogRefreshVersion?: number;
   remoteDeleted?: boolean;
   workspaceRole?: WorkspaceSummary['role'];
   onArchiveChanged?(task: TaskDetail): void;
@@ -155,6 +157,7 @@ export function TaskDetailModal({
   detailRefreshVersion = 0,
   commentsRefreshVersion = 0,
   gitActivityRefreshVersion = 0,
+  labelCatalogRefreshVersion = 0,
   remoteDeleted = false,
   workspaceRole,
   onArchiveChanged,
@@ -357,6 +360,10 @@ export function TaskDetailModal({
         if (latest.version !== currentTask.version) {
           setRemoteTask(latest);
           setError('Công việc đã được cập nhật ở nơi khác. Bản nháp của bạn vẫn được giữ.');
+        } else if (JSON.stringify(currentTask.labels) !== JSON.stringify(latest.labels)) {
+          // Label assignment/rename does not bump the task version, so keep the dirty draft
+          // but merge the authoritative label metadata into the open detail.
+          setTask((current) => current ? { ...current, labels: latest.labels } : current);
         }
         return;
       }
@@ -1184,6 +1191,15 @@ export function TaskDetailModal({
                       />
                       <span className="block text-[11px] text-slate-500">Múi giờ: {timezone}</span>
                     </div>
+
+                    <TaskLabelPicker
+                      boardId={task.boardId}
+                      taskId={task.id}
+                      labels={task.labels ?? []}
+                      canEdit={!isArchived && !saving}
+                      catalogRefreshVersion={labelCatalogRefreshVersion}
+                      onChange={(labels) => setTask((current) => current ? { ...current, labels } : current)}
+                    />
 
                     <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
