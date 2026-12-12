@@ -238,6 +238,15 @@ export function FilterIcon({ className, ...props }: IconProps) {
   );
 }
 
+export function TagIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-3.5', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.85} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A1.5 1.5 0 0 1 5.5 4H12l8 8-7.5 7.5-8-8V5.5Z" />
+      <circle cx="8.5" cy="8.5" r="1.4" />
+    </svg>
+  );
+}
+
 export function LockIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-3.5', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>

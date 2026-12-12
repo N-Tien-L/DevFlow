@@ -1,6 +1,7 @@
 package io.devflow.board.api;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Stable REST representation of one task without its comments or tag graph. */
@@ -19,5 +20,10 @@ public record TaskResponse(
         ColumnStatusCategory statusCategory,
         Instant createdAt,
         Instant updatedAt,
-        long version) {
+        long version,
+        List<TaskLabelResponse> labels) {
+
+    public TaskResponse {
+        labels = labels == null ? List.of() : List.copyOf(labels);
+    }
 }

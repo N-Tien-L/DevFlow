@@ -1,5 +1,6 @@
 import type {
   BoardActivityPageResponse,
+  BoardLabel,
   BoardPageResponse,
   BoardProgressResponse,
   BoardResponse,
@@ -209,6 +210,48 @@ export function deleteTask(request: ApiRequest, taskId: string) {
   return request<void>(`/api/v1/tasks/${taskId}`, {
     method: 'DELETE',
   });
+}
+
+export function listBoardLabels(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BoardLabel[]>(`/api/v1/boards/${boardId}/labels`, { signal });
+}
+
+export function createBoardLabel(
+  request: ApiRequest,
+  boardId: string,
+  input: { name: string; color: string },
+) {
+  return request<BoardLabel>(`/api/v1/boards/${boardId}/labels`, {
+    method: 'POST',
+    body: JSON.stringify({ name: input.name.trim(), color: input.color.trim().toUpperCase() }),
+  });
+}
+
+export function updateBoardLabel(
+  request: ApiRequest,
+  boardId: string,
+  labelId: string,
+  patch: { name?: string; color?: string },
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.color !== undefined) payload.color = patch.color.trim().toUpperCase();
+  return request<BoardLabel>(`/api/v1/boards/${boardId}/labels/${labelId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBoardLabel(request: ApiRequest, boardId: string, labelId: string) {
+  return request<void>(`/api/v1/boards/${boardId}/labels/${labelId}`, { method: 'DELETE' });
+}
+
+export function attachTaskLabel(request: ApiRequest, taskId: string, labelId: string) {
+  return request<void>(`/api/v1/tasks/${taskId}/labels/${labelId}`, { method: 'PUT' });
+}
+
+export function detachTaskLabel(request: ApiRequest, taskId: string, labelId: string) {
+  return request<void>(`/api/v1/tasks/${taskId}/labels/${labelId}`, { method: 'DELETE' });
 }
 
 export function getBoardProgress(

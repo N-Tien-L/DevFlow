@@ -357,6 +357,7 @@ describe('BoardPage CRUD integration', () => {
           dueDate: null,
           position: tasks.length,
           statusCategory: 'TODO',
+          labels: [],
           updatedAt: '2026-12-11T08:10:00Z',
         };
         tasks.push(created);

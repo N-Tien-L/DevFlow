@@ -7,6 +7,7 @@ import io.devflow.board.api.BoardRefreshTarget;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.MoveTaskRequest;
 import io.devflow.board.api.TaskListItem;
+import io.devflow.board.api.TaskLabelResponse;
 import io.devflow.board.api.TaskMoveResponse;
 import io.devflow.board.api.TaskPageResponse;
 import io.devflow.board.api.TaskResponse;
@@ -24,6 +25,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jsoup.Jsoup;
@@ -54,6 +56,7 @@ public class TaskManagementService {
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskReferenceLifecycle taskReferences;
     private final TaskMoveExecutor moveExecutor;
+    private final TaskLabelReader labelReader;
     private final int maxTasksPerColumn;
 
     public TaskManagementService(
@@ -67,12 +70,14 @@ public class TaskManagementService {
             BoardRealtimePublisher realtimePublisher,
             TaskReferenceLifecycle taskReferences,
             TaskMoveExecutor moveExecutor,
+            TaskLabelReader labelReader,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) {
             throw new IllegalArgumentException("Maximum tasks per column must be positive");
         }
         this.taskReferences = taskReferences;
         this.moveExecutor = moveExecutor;
+        this.labelReader = labelReader;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
         this.boardRepository = boardRepository;
@@ -135,7 +140,7 @@ public class TaskManagementService {
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
-        return toResponse(task, board);
+        return toResponse(task, board, List.of());
     }
 
     @Transactional(readOnly = true)
@@ -151,8 +156,12 @@ public class TaskManagementService {
         Page<TaskEntity> results = taskRepository.findAllByColumn_Id(
                 columnId,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("position"), Sort.Order.asc("id"))));
+        List<TaskEntity> tasks = results.getContent();
+        Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(
+                tasks.stream().map(TaskEntity::getId).toList());
         return new TaskPageResponse(
-                results.getContent().stream().map(TaskManagementService::toListItem).toList(),
+                tasks.stream().map(task -> toListItem(task,
+                        labelsByTask.getOrDefault(task.getId(), List.of()))).toList(),
                 results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages());
     }
 
@@ -162,7 +171,7 @@ public class TaskManagementService {
         TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElseThrow(BoardApiException::notFound);
         BoardEntity board = task.getColumn().getBoard();
         requireMember(actorId, board.getWorkspaceId());
-        return toResponse(task, board);
+        return toResponse(task, board, labelReader.labelsForTask(taskId));
     }
 
     @Transactional
@@ -217,7 +226,7 @@ public class TaskManagementService {
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
         }
-        return toResponse(task, board);
+        return toResponse(task, board, labelReader.labelsForTask(taskId));
     }
 
     @Transactional
@@ -265,7 +274,8 @@ public class TaskManagementService {
         UUID sourceColumnId = task.getColumn().getId();
         moveExecutor.move(task, board, destination, request.position(),
                 TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null);
-        return new TaskMoveResponse(toResponse(task, board), sourceColumnId, destination.getId());
+        return new TaskMoveResponse(toResponse(task, board, labelReader.labelsForTask(taskId)), sourceColumnId,
+                destination.getId());
     }
 
     private BoardEntity lockAccessibleBoard(UUID boardId, UUID actorId) {
@@ -358,21 +368,21 @@ public class TaskManagementService {
         return io.devflow.board.api.TaskPriority.valueOf(priority.name());
     }
 
-    private static TaskResponse toResponse(TaskEntity task, BoardEntity board) {
+    private static TaskResponse toResponse(TaskEntity task, BoardEntity board, List<TaskLabelResponse> labels) {
         ColumnEntity column = task.getColumn();
         return new TaskResponse(
                 task.getId(), task.getTaskKey(), column.getId(), board.getId(), board.getWorkspaceId(), task.getTitle(),
                 task.getDescription(), toApiPriority(task.getPriority()), task.getAssigneeId(), task.getDueDate(),
                 task.getPosition(), ColumnStatusCategory.valueOf(column.getStatusCategory().name()),
-                task.getCreatedAt(), task.getUpdatedAt(), task.getVersion());
+                task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), labels);
     }
 
-    private static TaskListItem toListItem(TaskEntity task) {
+    private static TaskListItem toListItem(TaskEntity task, List<TaskLabelResponse> labels) {
         ColumnEntity column = task.getColumn();
         return new TaskListItem(
                 task.getId(), task.getTaskKey(), column.getId(), task.getTitle(), toApiPriority(task.getPriority()),
                 task.getAssigneeId(), task.getDueDate(), task.getPosition(),
-                ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt());
+                ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels);
     }
 
     private static void normalizePositions(List<TaskEntity> tasks) {

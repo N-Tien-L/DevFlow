@@ -26,6 +26,7 @@ const baseTask: TaskDetail = {
   dueDate: null,
   position: 0,
   statusCategory: 'IN_PROGRESS',
+  labels: [],
   createdAt: '2026-11-27T08:00:00Z',
   updatedAt: '2026-11-27T08:00:00Z',
   version: 1,

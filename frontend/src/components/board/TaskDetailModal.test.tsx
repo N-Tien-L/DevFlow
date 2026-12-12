@@ -22,6 +22,7 @@ const baseTask: TaskDetail = {
   dueDate: null,
   position: 0,
   statusCategory: 'IN_PROGRESS',
+  labels: [],
   createdAt: '2026-11-20T08:00:00Z',
   updatedAt: '2026-11-25T08:00:00Z',
   version: 2,
@@ -419,5 +420,53 @@ describe('TaskDetailModal', () => {
     await settle();
     expect(onDeleted).toHaveBeenCalledWith('task-1');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges refreshed label metadata while a dirty draft keeps an unchanged task version', async () => {
+    let detailFetchCount = 0;
+    const renamedLabel = { id: 'label-1', name: 'Backend mới', color: '#111111' };
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') {
+        detailFetchCount += 1;
+        return detailFetchCount === 1 ? baseTask : { ...baseTask, labels: [renamedLabel] };
+      }
+      if (path === '/api/v1/boards/board-1/labels') return [renamedLabel];
+      if (path.includes('/comments')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/activity')) {
+        return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(
+        <TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} detailRefreshVersion={0} />,
+      );
+    });
+    await settle();
+    expect(container?.textContent).not.toContain('Backend mới');
+
+    const titleInput = container?.querySelector<HTMLInputElement>('input[required]') as HTMLInputElement;
+    await act(async () => {
+      setNativeValue(titleInput, 'Bản nháp đang sửa');
+    });
+
+    await act(async () => {
+      root?.render(
+        <TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} detailRefreshVersion={1} />,
+      );
+    });
+    await settle();
+    await settle();
+
+    expect(container?.textContent).toContain('Backend mới');
+    expect((container?.querySelector<HTMLInputElement>('input[required]') as HTMLInputElement).value)
+      .toBe('Bản nháp đang sửa');
+    expect(container?.textContent).not.toContain('Công việc đã được cập nhật ở nơi khác');
   });
 });
