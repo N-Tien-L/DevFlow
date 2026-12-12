@@ -792,6 +792,7 @@ describe('BoardPage CRUD integration', () => {
       columnId: COL_1,
       title: 'Archived card',
       priority: 'MEDIUM',
+      labels: [],
       assigneeId: null,
       dueDate: null,
       position: 0,
