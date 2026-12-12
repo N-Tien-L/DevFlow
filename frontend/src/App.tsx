@@ -5,6 +5,7 @@ import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from '
 import ChatPanel from './components/ChatPanel';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
+import { GlobalSearch } from './components/search/GlobalSearch';
 import AccountPage from './pages/AccountPage';
 import BoardPage from './pages/BoardPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
@@ -12,6 +13,7 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import GitHubCallbackPage from './pages/GitHubCallbackPage';
 import InvitationAcceptPage from './pages/InvitationAcceptPage';
 import LoginPage from './pages/LoginPage';
+import MyTasksPage from './pages/MyTasksPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import RepositoryConnectionsPage from './pages/RepositoryConnectionsPage';
@@ -82,8 +84,10 @@ function AuthenticatedApp() {
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/repositories" element={<RequireAuth><RepositoryConnectionsPage /></RequireAuth>} />
+        <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>
+      {user && <GlobalSearch />}
       {user && <ChatPanel />}
     </div>
   );

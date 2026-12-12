@@ -772,4 +772,89 @@ describe('BoardPage CRUD integration', () => {
     await settle();
     expect(container?.textContent).not.toContain('QA Verified');
   });
+
+  it.each([false, true])('resolves a task deep link across column loading (archived: %s)', async (archived) => {
+    const board: BoardResponse = {
+      id: BOARD_1,
+      workspaceId: WS_1,
+      name: 'Sprint archive',
+      description: null,
+      archived: false,
+      createdAt: '2026-12-11T08:00:00Z',
+      updatedAt: '2026-12-11T08:00:00Z',
+      columns: [
+        { id: COL_1, boardId: BOARD_1, name: 'Cần làm', position: 0, statusCategory: 'TODO', createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z' },
+      ],
+    };
+    const detail: TaskDetail = {
+      id: TASK_NEW,
+      taskKey: 'T-099',
+      columnId: COL_1,
+      title: 'Linked card',
+      priority: 'MEDIUM',
+      labels: [],
+      assigneeId: null,
+      dueDate: null,
+      position: 0,
+      statusCategory: 'TODO',
+      updatedAt: '2026-12-11T08:10:00Z',
+      boardId: BOARD_1,
+      workspaceId: WS_1,
+      description: null,
+      createdAt: '2026-12-11T08:10:00Z',
+      version: 2,
+      archived,
+      archivedAt: archived ? '2026-12-12T08:10:00Z' : null,
+      archivedBy: archived ? 'u-1' : null,
+    };
+
+    const columnPage = { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
+    let finishColumnLoad!: () => void;
+    const pendingColumn = new Promise<typeof columnPage>((resolve) => {
+      finishColumnLoad = () => resolve(columnPage);
+    });
+    let finishDetailLoad!: () => void;
+    const pendingDetail = new Promise<TaskDetail>((resolve) => {
+      finishDetailLoad = () => resolve(detail);
+    });
+    const detailPath = `/api/v1/tasks/${TASK_NEW}`;
+
+    const request = mockAuthRequest(async (path, init) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path.startsWith(`/api/v1/auth/workspaces/${WS_1}/members`)) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards`)) {
+        return { items: [board], page: 0, size: 100, totalElements: 1, totalPages: 1 };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}`) return board;
+      if (path.startsWith(`/api/v1/columns/${COL_1}/tasks`) && method === 'GET') {
+        return pendingColumn;
+      }
+      if (path === detailPath && method === 'GET') return pendingDetail;
+      if (path.startsWith(`${detailPath}/comments`) || path.startsWith(`${detailPath}/activity`)) {
+        return columnPage;
+      }
+      if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
+      return {};
+    });
+
+    const deepLink = `/boards/${BOARD_1}?task=${TASK_NEW}`;
+    await renderAt(deepLink);
+    await waitFor(() => request.mock.calls.some(([path]) => path === detailPath) || null);
+    await act(async () => { finishColumnLoad(); });
+    await act(async () => { finishDetailLoad(); });
+
+    if (archived) {
+      await waitFor(() => container?.textContent?.includes('Công việc đã được lưu trữ') || null);
+      expect(container?.querySelector('dialog')).toBeNull();
+      expect(currentUrl).toBe(`/boards/${BOARD_1}`);
+    } else {
+      await waitFor(() => container?.querySelector('dialog[open]'));
+      expect(currentUrl).toBe(deepLink);
+    }
+  });
 });

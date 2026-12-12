@@ -5,8 +5,9 @@ import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
-import { createColumn, getBoard, listBoardLabels, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
+import { createColumn, getBoard, getTaskDetail, listBoardLabels, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
+import { writeWorkspacePreference } from '../board/workspacePreference';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
@@ -89,7 +90,9 @@ export default function BoardPage() {
   const { boardId } = useParams();
   const navigate = useNavigate();
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
-  const requestedWorkspaceId = useSearchParams()[0].get('workspace');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedWorkspaceId = searchParams.get('workspace');
+  const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
   useNotificationSync();
 
@@ -206,6 +209,15 @@ export default function BoardPage() {
   workspaceIdRef.current = workspaceId;
   boardIdRef.current = boardId;
 
+  const clearTaskParam = useCallback(() => {
+    setSearchParams((current) => {
+      if (!current.has('task')) return current;
+      const next = new URLSearchParams(current);
+      next.delete('task');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   const updateColumn = useCallback((columnId: string, update: (column: BoardColumn) => BoardColumn, generation = generationRef.current) => {
     if (generation !== generationRef.current) return;
     setBoard((current) => current ? { ...current, columns: current.columns.map((column) => column.id === columnId ? update(column) : column) } : current);
@@ -310,6 +322,48 @@ export default function BoardPage() {
     });
     return () => { active = false; };
   }, [request, workspaceId]);
+
+  useEffect(() => {
+    if (workspaceId) writeWorkspacePreference(workspaceId);
+  }, [workspaceId]);
+
+  const deepLinkBoardReady = board?.id === boardId;
+  const deepLinkBoardArchived = board?.archived ?? false;
+
+  useEffect(() => {
+    if (!boardId || !deepLinkBoardReady || !taskParam) return undefined;
+    let active = true;
+    const controller = new AbortController();
+    setSelectedTaskDeleted(false);
+    void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
+      if (!active) return;
+      if (detail.boardId !== boardId) {
+        setNotice('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
+        clearTaskParam();
+        return;
+      }
+      if (detail.archived) {
+        setNotice('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
+        clearTaskParam();
+        return;
+      }
+      if (deepLinkBoardArchived) {
+        setNotice('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
+        clearTaskParam();
+        return;
+      }
+      setSelectedTaskId(detail.id);
+    }).catch((reason: unknown) => {
+      if (!active) return;
+      if (reason instanceof ApiError && reason.status === 404) {
+        setNotice('Công việc không còn tồn tại hoặc bạn không có quyền mở.');
+      } else {
+        setNotice(errorMessage(reason));
+      }
+      clearTaskParam();
+    });
+    return () => { active = false; controller.abort(); };
+  }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam]);
 
   useEffect(() => {
     if (boardId) {
@@ -953,8 +1007,9 @@ export default function BoardPage() {
 
   const closeTaskModal = useCallback(() => {
     setSelectedTaskId(null);
+    clearTaskParam();
     restoreModalReturnFocus();
-  }, [restoreModalReturnFocus]);
+  }, [clearTaskParam, restoreModalReturnFocus]);
 
   const openCreateBoardModal = useCallback(() => {
     rememberModalTrigger();

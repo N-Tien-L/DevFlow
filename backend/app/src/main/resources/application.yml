@@ -149,6 +149,11 @@ devflow:
     pool-size: ${SCHEDULING_POOL_SIZE:1}
     await-termination-seconds: ${SCHEDULING_AWAIT_TERMINATION_SECONDS:30}
   board:
+    discovery:
+      # T-055: per-actor, per-endpoint read budget for workspace search and My Tasks.
+      rate-limit:
+        capacity: ${BOARD_DISCOVERY_RATE_LIMIT_CAPACITY:30}
+        refill-seconds: ${BOARD_DISCOVERY_RATE_LIMIT_REFILL_SECONDS:60}
     git:
       # Enable only after V17, producer/consumer rollout and board-category preflight.
       auto-transition-enabled: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:false}

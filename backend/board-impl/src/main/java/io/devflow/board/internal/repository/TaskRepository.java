@@ -89,6 +89,218 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("from") Instant from, @Param("to") Instant to, Pageable pageable);
 
     /**
+     * Workspace-wide search over active cards (T-055). Exact task-number matches rank first, then most recently
+     * updated and task id ascending. {@code taskNumber} is -1 for non-key queries so it never matches.
+     */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.TaskSearchRow(
+                task.id, board.workspaceId, board.id, board.name, task.taskNumber, task.title,
+                column.statusCategory, task.priority, task.dueDate, task.updatedAt)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where board.workspaceId = :workspaceId
+              and board.archived = false
+              and task.archived = false
+              and (task.taskNumber = :taskNumber
+                   or lower(task.title) like :pattern escape '\\'
+                   or lower(task.description) like :pattern escape '\\')
+            order by case when task.taskNumber = :taskNumber then 0 else 1 end asc,
+                     task.updatedAt desc, task.id asc
+            """)
+    Page<TaskSearchRow> searchActiveWorkspaceTasks(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("taskNumber") int taskNumber,
+            @Param("pattern") String pattern,
+            Pageable pageable);
+
+    /** The caller's active assignments in authorized workspaces, due date ascending (nulls last), id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when task.dueDate is null then 1 else 0 end asc,
+                     task.dueDate asc, task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByDueDateAsc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /** Due date descending, nulls last, id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when task.dueDate is null then 1 else 0 end asc,
+                     task.dueDate desc, task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByDueDateDesc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /** Priority ascending (LOW to URGENT), id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when task.priority = io.devflow.board.internal.entity.TaskPriority.LOW then 0
+                          when task.priority = io.devflow.board.internal.entity.TaskPriority.MEDIUM then 1
+                          when task.priority = io.devflow.board.internal.entity.TaskPriority.HIGH then 2
+                          else 3 end asc,
+                     task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByPriorityAsc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /** Priority descending (URGENT to LOW), id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when task.priority = io.devflow.board.internal.entity.TaskPriority.LOW then 3
+                          when task.priority = io.devflow.board.internal.entity.TaskPriority.MEDIUM then 2
+                          when task.priority = io.devflow.board.internal.entity.TaskPriority.HIGH then 1
+                          else 0 end asc,
+                     task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByPriorityDesc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /** Status ascending (TODO to DONE), id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.TODO then 0
+                          when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_PROGRESS then 1
+                          when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_REVIEW then 2
+                          else 3 end asc,
+                     task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByStatusAsc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /** Status descending (DONE to TODO), id ascending. */
+    @Query(value = """
+            select new io.devflow.board.internal.repository.MyTaskRow(
+                task.id, task.taskNumber, task.title, column.id, board.id, board.name, board.workspaceId,
+                column.statusCategory, task.priority, task.dueDate)
+            from TaskEntity task
+            join task.column column
+            join column.board board
+            where task.assigneeId = :assigneeId
+              and board.workspaceId in :workspaceIds
+              and board.archived = false
+              and task.archived = false
+              and (:status is null or column.statusCategory = :status)
+              and (:priority is null or task.priority = :priority)
+              and (:dateFilter = 0 or (task.dueDate is not null
+                   and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+            order by case when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.TODO then 3
+                          when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_PROGRESS then 2
+                          when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_REVIEW then 1
+                          else 0 end asc,
+                     task.id asc
+            """)
+    Page<MyTaskRow> findMyTasksByStatusDesc(
+            @Param("assigneeId") UUID assigneeId,
+            @Param("workspaceIds") java.util.Collection<UUID> workspaceIds,
+            @Param("status") io.devflow.board.internal.entity.StatusCategory status,
+            @Param("priority") io.devflow.board.internal.entity.TaskPriority priority,
+            @Param("dueFrom") Instant dueFrom,
+            @Param("dueToExclusive") Instant dueToExclusive,
+            @Param("dateFilter") int dateFilter,
+            Pageable pageable);
+
+    /**
      * Unassigns every task of a deleted user (T-009). Bumps the optimistic-lock version so a client still holding
      * the old assignee cannot write it back.
      */
