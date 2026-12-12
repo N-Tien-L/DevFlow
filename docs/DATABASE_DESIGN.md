@@ -453,6 +453,24 @@ Discussion threads on individual tasks.
 
 ---
 
+#### Table `task_comment_mentions`
+Validated mention references for a task comment (T-056). Ranges index the sanitized comment content in UTF-16 units; user ids stay soft references to Auth.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Mention identifier |
+| `comment_id` | `UUID` | FK, NOT NULL | Internal FK referencing `task_comments(id)` ON DELETE CASCADE |
+| `user_id` | `UUID` | NOT NULL | **Soft Reference** pointing to `users.id` (Auth) |
+| `start_offset` | `INT` | NOT NULL | UTF-16 start offset of the `@` token |
+| `end_offset` | `INT` | NOT NULL | UTF-16 exclusive end offset |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Timestamp created |
+| `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Timestamp updated |
+
+- **Constraints:** `uq_task_comment_mentions_comment_user UNIQUE (comment_id, user_id)`, `ck_task_comment_mentions_offsets CHECK (start_offset >= 0 AND end_offset > start_offset)`.
+- **Indexes:** `idx_task_comment_mentions_comment` on `(comment_id)`, `idx_task_comment_mentions_user` on `(user_id)`.
+
+---
+
 #### Table `task_tags`
 Tag taxonomy managed per board.
 
@@ -939,7 +957,7 @@ To ensure sub-100ms response times without physical relational joins across boun
 
 ---
 
-## 6. Flyway Database Migration History (`V1`–`V24`)
+## 6. Flyway Database Migration History (`V1`–`V27`)
 
 All migrations live in `backend/app/src/main/resources/db/migration/` and are immutable once merged to `develop`. Version numbers are claimed in merge order (`V<max on origin/develop + 1>__<snake_case>.sql`).
 
@@ -969,16 +987,17 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V22` | `V22__gitci_outbox_actor_github_id.sql` | GitCI | `git_domain_event_outbox.actor_github_id` |
 | `V23` | `V23__ai_deadline_risk.sql` | AI | `ai_task_completions`, `ai_deadline_risk_flags` |
 | `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
+| `V27` | `V27__task_comment_mentions.sql` | Board | `task_comment_mentions` (comment FK cascade, unique comment/user ranges) |
 
 ---
 
-## 7. Consistency Audit Summary (`V1`–`V24` Ground Truth)
+## 7. Consistency Audit Summary (`V1`–`V27` Ground Truth)
 
 | Module | Applied Migrations | Owned Tables | Count |
 |---|---|---|---|
 | **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit` | 10 |
-| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18` | `boards`, `columns`, `tasks`, `task_comments`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 10 |
+| **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
 | **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
 | **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
 | **Notification** | `V11` | `notifications` | 1 |
-| **Total** | **`V1`–`V24`** | **All tables verified against Flyway migrations** | **35** |
+| **Total** | **`V1`–`V27`** | **All tables verified against Flyway migrations** | **36** |

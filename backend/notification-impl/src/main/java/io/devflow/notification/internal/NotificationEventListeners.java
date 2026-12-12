@@ -9,10 +9,13 @@ import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.GitPrMergedEvent;
 import io.devflow.common.event.GitPrOpenedEvent;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
+import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +74,63 @@ public class NotificationEventListeners {
     public void on(RiskDeadlineFlaggedEvent event) {
         consume(event, event.taskId(), null, null, "Deadline at risk",
                 "Your task has a deadline risk. Open the task to review it.");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void on(TaskCommentedEvent event) {
+        boolean failed = false;
+        Set<UUID> delivered = new HashSet<>();
+        for (UUID mentionedId : event.mentionedUserIds()) {
+            if (mentionedId.equals(event.actorId())) {
+                continue;
+            }
+            try {
+                if (deliverIfMember(event, mentionedId, "task.comment_mentioned", "Comment mention",
+                        "You were mentioned in a comment on " + event.taskKey() + ": " + event.excerpt())) {
+                    delivered.add(mentionedId);
+                }
+            } catch (RuntimeException exception) {
+                failed = true;
+            }
+        }
+        UUID assigneeId = event.assigneeId();
+        if (assigneeId != null && !assigneeId.equals(event.actorId()) && !delivered.contains(assigneeId)) {
+            try {
+                deliverIfMember(event, assigneeId, "task.commented", "New task comment",
+                        "A new comment was added to " + event.taskKey() + ": " + event.excerpt());
+            } catch (RuntimeException exception) {
+                failed = true;
+            }
+        }
+        recordConsumeMetric(event, failed ? "failure" : "success");
+    }
+
+    /**
+     * Delivers one comment alert after rechecking current membership. A failure for one recipient never blocks the
+     * others; the caller records the failure outcome for the event.
+     */
+    private boolean deliverIfMember(TaskCommentedEvent event, UUID recipientId, String type, String title,
+            String content) {
+        try {
+            if (!auth.isWorkspaceMember(recipientId, event.workspaceId())) {
+                return false;
+            }
+            service.deliver(recipientId, event.eventId(), event.workspaceId(), event.taskId(), type, title, content);
+            return true;
+        } catch (RuntimeException exception) {
+            log.error("Comment notification delivery failed type={} exceptionType={}",
+                    type, exception.getClass().getSimpleName());
+            throw exception;
+        }
+    }
+
+    private void recordConsumeMetric(DevFlowEvent event, String outcome) {
+        try {
+            metrics.counter("devflow.task.events.consume", "eventType", event.eventType(),
+                    "consumer", "notification", "outcome", outcome).increment();
+        } catch (RuntimeException exception) {
+            log.warn("Notification consumer metric unavailable type={}", event.eventType());
+        }
     }
 
     private void consume(DevFlowEvent event, UUID taskId, UUID eventId, UUID actorId, String title, String content) {

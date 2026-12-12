@@ -46,6 +46,24 @@ function getNotificationIcon(type: string) {
           </svg>
         ),
       };
+    case 'task.comment_mentioned':
+      return {
+        bg: 'bg-indigo-100/90 text-indigo-700 ring-indigo-200/80',
+        icon: (
+          <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9" />
+          </svg>
+        ),
+      };
+    case 'task.commented':
+      return {
+        bg: 'bg-teal-100/90 text-teal-700 ring-teal-200/80',
+        icon: (
+          <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8m-8 4h5m-9 5V5a2 2 0 012-2h8a2 2 0 012 2v14l-4-3H6a2 2 0 01-2-2z" />
+          </svg>
+        ),
+      };
     case 'git.pr_opened':
     case 'git.pr_merged':
       return {

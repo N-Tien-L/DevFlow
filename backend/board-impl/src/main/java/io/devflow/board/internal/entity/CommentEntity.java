@@ -1,12 +1,16 @@
 package io.devflow.board.internal.entity;
 
 import io.devflow.common.entity.BaseEntity;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** A comment attached to one task; author IDs are soft references owned by Auth. */
@@ -23,6 +27,9 @@ public class CommentEntity extends BaseEntity {
 
     @Column(name = "content", nullable = false, columnDefinition = "text")
     private String content;
+
+    @OneToMany(mappedBy = "comment", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<CommentMentionEntity> mentions = new ArrayList<>();
 
     protected CommentEntity() {
         // Required by JPA.
@@ -68,5 +75,20 @@ public class CommentEntity extends BaseEntity {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public List<CommentMentionEntity> getMentions() {
+        return mentions;
+    }
+
+    /** Adds a validated mention to this comment and keeps both in-memory sides synchronized. */
+    public void addMention(CommentMentionEntity mention) {
+        if (mention == null) {
+            throw new IllegalArgumentException("mention must not be null");
+        }
+        mention.attachToComment(this);
+        if (!mentions.contains(mention)) {
+            mentions.add(mention);
+        }
     }
 }

@@ -280,6 +280,12 @@ class AccountDeletionApiIntegrationTest {
         UUID teamWorkspace = workspace(teammate, "Team");
         member(teamWorkspace, user, "MEMBER");
         BoardRows team = boardRows(teamWorkspace, user.id(), user.id());
+        UUID userMentionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO task_comment_mentions(id, comment_id, user_id, start_offset, end_offset) "
+                + "VALUES (?, ?, ?, 0, 5)", userMentionId, team.commentId(), user.id());
+        UUID teammateMentionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO task_comment_mentions(id, comment_id, user_id, start_offset, end_offset) "
+                + "VALUES (?, ?, ?, 0, 5)", teammateMentionId, team.commentId(), teammate.id());
         UUID teammateTask = task(team.columnId(), teammate.id());
         UUID teammateComment = comment(teammateTask, teammate.id(), "Teammate note");
         UUID teammateAudit = audit(teamWorkspace, team.boardId(), teammate.id(), "198.51.100.9");
@@ -345,6 +351,8 @@ class AccountDeletionApiIntegrationTest {
         assertThat(comment.get("content")).isEqualTo("Comment by " + user.id());
         assertThat(jdbc.queryForObject("SELECT author_id FROM task_comments WHERE id = ?", UUID.class,
                 teammateComment)).isEqualTo(teammate.id());
+        assertThat(countWhere("task_comment_mentions", "id", userMentionId)).isZero();
+        assertThat(countWhere("task_comment_mentions", "id", teammateMentionId)).isEqualTo(1);
         Map<String, Object> audit = jdbc.queryForMap("SELECT actor_id, client_ip FROM board_audit_events WHERE id = ?",
                 team.auditId());
         assertThat(audit.get("actor_id")).isEqualTo(DeletedUser.ID);

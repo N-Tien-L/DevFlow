@@ -112,21 +112,75 @@ class KanbanSchemaIntegrationTest {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metadata = connection.getMetaData();
             assertThat(tableNames(metadata)).contains("boards", "columns", "tasks", "task_comments",
-                    "task_tags", "task_tag_mappings");
+                    "task_comment_mentions", "task_tags", "task_tag_mappings");
             assertThat(indexNames(metadata, "boards")).contains("idx_boards_workspace");
             assertThat(indexNames(metadata, "columns")).contains("idx_columns_board_position");
             assertThat(indexNames(metadata, "tasks")).contains("idx_tasks_column_position",
                     "idx_tasks_assignee", "idx_tasks_due_date");
             assertThat(indexNames(metadata, "task_comments")).contains("idx_task_comments_task_created");
+            assertThat(indexNames(metadata, "task_comment_mentions")).contains(
+                    "idx_task_comment_mentions_comment", "idx_task_comment_mentions_user");
             assertThat(indexNames(metadata, "task_tags")).contains("idx_task_tags_board");
             assertThat(indexNames(metadata, "task_tag_mappings")).contains("idx_tag_mappings_tag");
         }
 
         assertThat(scalarLong("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '2' AND success"))
                 .isEqualTo(1);
+        assertThat(scalarLong("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '27' AND success"))
+                .isEqualTo(1);
         assertThat(foreignKeyNames()).containsExactlyInAnyOrder(
-                "fk_columns_board", "fk_tasks_column", "fk_task_comments_task", "fk_task_tags_board",
-                "fk_task_tag_mappings_task", "fk_task_tag_mappings_tag");
+                "fk_columns_board", "fk_tasks_column", "fk_task_comments_task", "fk_task_comment_mentions_comment",
+                "fk_task_tags_board", "fk_task_tag_mappings_task", "fk_task_tag_mappings_tag");
+    }
+
+    @Test
+    void storesMentionRangesWithUniquenessBoundsAndSameModuleCascade() {
+        UUID commentId = jdbc.queryForObject(
+                "INSERT INTO task_comments(task_id, author_id, content) VALUES (?, ?, '@Assignee look') RETURNING id",
+                UUID.class, taskId, AUTHOR_ID);
+        UUID mentionUserId = UUID.randomUUID();
+
+        jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, 0, 9)
+                """, commentId, mentionUserId);
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_comment_mentions WHERE comment_id = ? AND user_id = ?",
+                Long.class, commentId, mentionUserId)).isEqualTo(1);
+        // Cross-module user ids stay soft references: no FK to users.
+        assertSqlState("23505", () -> jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, 0, 9)
+                """, commentId, mentionUserId));
+        UUID otherUserId = UUID.randomUUID();
+        assertSqlState("23514", () -> jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, -1, 9)
+                """, commentId, otherUserId));
+        assertSqlState("23514", () -> jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, 9, 9)
+                """, commentId, otherUserId));
+        assertSqlState("23503", () -> jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, 0, 9)
+                """, UUID.randomUUID(), otherUserId));
+
+        jdbc.update("DELETE FROM task_comments WHERE id = ?", commentId);
+        assertThat(scalarLong("SELECT COUNT(*) FROM task_comment_mentions WHERE comment_id = ?", commentId)).isZero();
+
+        UUID secondCommentId = jdbc.queryForObject(
+                "INSERT INTO task_comments(task_id, author_id, content) VALUES (?, ?, '@again') RETURNING id",
+                UUID.class, taskId, AUTHOR_ID);
+        jdbc.update("""
+                INSERT INTO task_comment_mentions(comment_id, user_id, start_offset, end_offset)
+                VALUES (?, ?, 0, 6)
+                """, secondCommentId, mentionUserId);
+        jdbc.update("DELETE FROM tasks WHERE id = ?", taskId);
+        assertThat(scalarLong("SELECT COUNT(*) FROM task_comment_mentions WHERE comment_id = ?", secondCommentId))
+                .isZero();
+        taskId = insertTask(columnId, "Kanban migration", 0);
     }
 
     @Test
@@ -555,7 +609,7 @@ class KanbanSchemaIntegrationTest {
                 WHERE c.connamespace = current_schema()::regnamespace
                   AND c.contype = 'f'
                   AND r.relname IN ('boards', 'columns', 'tasks', 'task_comments',
-                                    'task_tags', 'task_tag_mappings')
+                                    'task_comment_mentions', 'task_tags', 'task_tag_mappings')
                 """, String.class);
     }
 

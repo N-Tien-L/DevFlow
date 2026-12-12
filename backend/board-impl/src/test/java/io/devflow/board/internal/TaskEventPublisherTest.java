@@ -9,9 +9,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -77,8 +79,42 @@ class TaskEventPublisherTest {
     }
 
     @Test
-    void keepsSystemGitCauseOnTheCommittedStatusEventWithoutInventingAnActor() {
+    void publishesAContainedCommentSnapshotOnlyAfterCommit() {
         startTransactionSynchronization();
+        UUID taskId = UUID.randomUUID();
+        UUID boardId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID commentId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID assigneeId = UUID.randomUUID();
+        UUID mentionedId = UUID.randomUUID();
+        String content = "x".repeat(500);
+
+        publisher.publishCommented(taskId, boardId, workspaceId, "T-042", commentId, actorId, assigneeId,
+                List.of(mentionedId), TaskCommentedEvent.excerptOf(content));
+
+        verify(eventBus, never()).publishEvent(any(Object.class));
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(eventBus).publishEvent(captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(TaskCommentedEvent.class);
+        TaskCommentedEvent event = (TaskCommentedEvent) captor.getValue();
+        assertThat(event.eventId()).isEqualTo(commentId);
+        assertThat(event.commentId()).isEqualTo(commentId);
+        assertThat(event.taskId()).isEqualTo(taskId);
+        assertThat(event.boardId()).isEqualTo(boardId);
+        assertThat(event.workspaceId()).isEqualTo(workspaceId);
+        assertThat(event.taskKey()).isEqualTo("T-042");
+        assertThat(event.actorId()).isEqualTo(actorId);
+        assertThat(event.assigneeId()).isEqualTo(assigneeId);
+        assertThat(event.mentionedUserIds()).containsExactly(mentionedId);
+        assertThat(event.excerpt()).hasSize(160);
+        assertThat(event.occurredAt()).isNotNull();
+    }
+
+    @Test
+    void keepsSystemGitCauseOnTheCommittedStatusEventWithoutInventingAnActor() {        startTransactionSynchronization();
         UUID taskId = UUID.randomUUID();
         UUID boardId = UUID.randomUUID();
         UUID workspaceId = UUID.randomUUID();
