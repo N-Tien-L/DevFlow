@@ -56,6 +56,7 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 function stubServer(options: {
   role?: string;
   connections?: unknown[];
+  listResult?: () => Response;
   createResult?: () => Response;
   rotateResult?: () => Response;
 } = {}) {
@@ -74,7 +75,7 @@ function stubServer(options: {
       return json(200, { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 });
     }
     if (url === '/api/v1/gitci/workspaces/11111111-1111-4111-8111-111111111111/repositories' && method === 'GET') {
-      return json(200, { repositories: connections });
+      return options.listResult ? options.listResult() : json(200, { repositories: connections });
     }
     if (url === '/api/v1/gitci/workspaces/44444444-4444-4444-8444-444444444444/repositories' && method === 'GET') {
       return json(200, { repositories: [] });
@@ -230,6 +231,21 @@ describe('RepositoryConnectionsPage', () => {
     await mountPage();
 
     expect(container.textContent).toContain('Chỉ OWNER hoặc ADMIN');
+    expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
+    expect(() => buttonNamed('Xoay secret')).toThrow();
+  });
+
+  it('shows a localized onboarding denial when a member cannot list connections', async () => {
+    const detail = 'Workspace OWNER or ADMIN role is required for Git outbox operations.';
+    stubServer({
+      role: 'MEMBER',
+      listResult: () => json(403, { code: 'WORKSPACE_ADMIN_REQUIRED', detail }),
+    });
+    await mountPage();
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý kết nối GitHub.');
+    expect(container.textContent).not.toContain(detail);
     expect(container.querySelector('input[placeholder="devflow/app"]')).toBeNull();
     expect(() => buttonNamed('Xoay secret')).toThrow();
   });

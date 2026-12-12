@@ -11,6 +11,7 @@ import {
   registerGitHubRepository,
   rotateGitHubRepositorySecret,
 } from '../api/gitciApi';
+import { hasProblemCode } from '../api/problemDetail';
 import { Badge, LoadingSpinner, RoleBadge, type BadgeTone } from '../components/common/UiPrimitives';
 import { formatRelativeTime } from '../utils/formatRelativeTime';
 
@@ -32,6 +33,9 @@ const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 function messageFor(error: unknown): string {
+  if (hasProblemCode(error, 'WORKSPACE_ADMIN_REQUIRED')) {
+    return 'Chỉ OWNER hoặc ADMIN của workspace mới có thể quản lý kết nối GitHub.';
+  }
   if (error instanceof ApiError) {
     return error.problem?.detail || error.problem?.title || error.message;
   }
@@ -324,10 +328,10 @@ export default function RepositoryConnectionsPage() {
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Git &amp; CI</p>
-            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-950">
+            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-950 dark:text-slate-100">
               Kết nối GitHub repository
             </h1>
-            <p className="mt-1 max-w-2xl text-sm text-slate-600">
+            <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-300">
               Đăng ký repository, thiết lập webhook thủ công trên GitHub và theo dõi sức khỏe delivery.
               Không cần cài GitHub App ở giai đoạn này.
             </p>
