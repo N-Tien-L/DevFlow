@@ -1,0 +1,81 @@
+# Spec Delta
+
+## Purpose
+
+Enables workspace members to address collaborators in task comments and receive reliable, appropriately scoped notifications when a comment is relevant to them.
+
+## ADDED Requirements
+
+### Requirement: Comment mentions are bounded and workspace-scoped
+Creating a comment SHALL accept at most 10 distinct mentioned user IDs, and every ID SHALL identify a current member of the task's workspace. The saved comment SHALL retain enough mention metadata to render the selected mentions without changing the sanitized plain-text content.
+
+#### Scenario: Comment names current workspace members
+- **WHEN** a member creates a comment with one or more valid mention selections
+- **THEN** the comment is saved with the selected mention references and returned comment data identifies those mentions
+
+#### Scenario: Mention limit or membership check fails
+- **WHEN** a comment contains more than 10 mentions, duplicate or malformed mention references, or a reference to a non-member
+- **THEN** the request is rejected without saving the comment or publishing an event, using an error that does not reveal whether a referenced account exists
+
+#### Scenario: Membership service is unavailable
+- **WHEN** the server cannot confirm that every mentioned user is a workspace member
+- **THEN** the mention-bearing comment fails closed and no comment, mention record, or event is committed
+
+### Requirement: Mention metadata is bound to the displayed comment text
+The comment response SHALL include each selected mention's user ID and a validated text range so the client can highlight the intended `@name` without trusting client-supplied display labels.
+
+#### Scenario: Comment is rendered with a highlighted mention
+- **WHEN** the client displays a saved comment with valid mention ranges
+- **THEN** it highlights only those ranges as mentions and renders all other content as sanitized plain text
+
+#### Scenario: Mention range is invalid
+- **WHEN** a submitted mention range is out of bounds, overlaps another range, or does not identify a valid `@` token in the comment
+- **THEN** the comment is rejected without persistence
+
+### Requirement: Committed comments publish a stable domain event
+After a comment transaction commits, the system SHALL publish one `TaskCommentedEvent` with a stable `eventId`, workspace, board, task ID and key, comment ID, actor ID, current assignee ID, validated mention IDs, and a bounded plain-text excerpt.
+
+#### Scenario: Comment commits
+- **WHEN** a valid comment transaction commits
+- **THEN** one event carrying the committed comment context is published after commit
+
+#### Scenario: Comment transaction rolls back
+- **WHEN** comment creation fails or its transaction rolls back
+- **THEN** no `TaskCommentedEvent` is published
+
+### Requirement: Comment alerts target collaborators and distinguish mentions
+The system SHALL notify each current mentioned member other than the actor with a mention alert, and notify the current assignee other than the actor with a task-comment alert unless that assignee is already a mention recipient. Re-delivery of one event SHALL create at most one notification per recipient.
+
+#### Scenario: Mention recipients and assignee receive distinct alerts
+- **WHEN** a committed comment mentions a member and has a different assignee
+- **THEN** the member receives a mention notification and the assignee receives a task-comment notification
+
+#### Scenario: Assignee is also mentioned or authored the comment
+- **WHEN** the assignee is mentioned, or the actor is the assignee or a mention recipient
+- **THEN** the assignee receives at most one notification, mention wording takes precedence, and the actor receives none
+
+#### Scenario: Duplicate event or stale membership
+- **WHEN** the same event is delivered more than once or a recipient is no longer a workspace member at delivery
+- **THEN** no duplicate is stored and no notification is sent to the former member
+
+### Requirement: Comment notifications are available in-app and in real time
+Each stored comment notification SHALL use the existing notification feed and `/user/queue/notifications` channel, identify the task as its reference, and carry only the bounded excerpt needed for display.
+
+#### Scenario: Recipient is connected
+- **WHEN** a comment notification is committed while its recipient has an authorized realtime session
+- **THEN** the same notification is available in the feed and delivered to that user's notification queue
+
+#### Scenario: Realtime delivery is unavailable
+- **WHEN** the realtime channel is disconnected or send fails
+- **THEN** the committed notification remains available in the feed and the send failure does not roll back comment creation
+
+### Requirement: Selecting a comment notification opens its task
+Selecting a comment notification SHALL navigate to its referenced task and show its comment context when that task remains visible to the recipient.
+
+#### Scenario: Task is still accessible
+- **WHEN** a recipient selects a task-comment or mention notification
+- **THEN** the board opens the referenced task detail
+
+#### Scenario: Task is deleted or no longer accessible
+- **WHEN** a recipient selects a notification whose task is unavailable or outside their workspace access
+- **THEN** the client shows the existing not-found or authorization state and does not expose task data
