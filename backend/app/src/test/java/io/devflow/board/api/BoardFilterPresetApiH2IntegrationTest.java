@@ -344,6 +344,41 @@ class BoardFilterPresetApiH2IntegrationTest {
         assertThat(rateLimited).isTrue();
     }
 
+    @Test
+    void enforcesTwentyFivePresetCapOnBoardScopeIndependentlyOfUserScope() throws Exception {
+        for (int i = 1; i <= 25; i++) {
+            mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+                            .header("Authorization", bearer(adminId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "name", "Board Shared #" + i,
+                                    "scope", "BOARD",
+                                    "criteria", Map.of("priority", "HIGH")))))
+                    .andExpect(status().isCreated());
+        }
+
+        // 26th BOARD preset rejected with 409 FILTER_PRESET_LIMIT_REACHED.
+        mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+                        .header("Authorization", bearer(ownerId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "name", "Board Shared #26",
+                                "scope", "BOARD",
+                                "criteria", Map.of()))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("FILTER_PRESET_LIMIT_REACHED"));
+
+        // USER scope remains unaffected by the BOARD scope cap.
+        mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+                        .header("Authorization", bearer(memberAId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "name", "Still Allowed Personal",
+                                "scope", "USER",
+                                "criteria", Map.of()))))
+                .andExpect(status().isCreated());
+    }
+
     private double presetMetric(String action, String scope, String outcome) {
         var counter = meters.find("devflow.board.filter_presets")
                 .tags("action", action, "scope", scope, "outcome", outcome)

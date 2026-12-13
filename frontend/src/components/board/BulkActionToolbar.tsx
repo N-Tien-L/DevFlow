@@ -39,13 +39,18 @@ export function BulkActionToolbar({
   onDismissFeedback,
 }: BulkActionToolbarProps) {
   const [targetColumnId, setTargetColumnId] = useState('');
-  const [targetAssignee, setTargetAssignee] = useState('__unset__');
+  const [targetAssignee, setTargetAssignee] = useState('');
   const [targetPriority, setTargetPriority] = useState<'' | TaskPriority>('');
 
   if (selectedCount === 0 && !feedback) {
     return null;
   }
 
+  const effectiveColumnId = columns.some((column) => column.id === targetColumnId) ? targetColumnId : '';
+  const effectiveAssignee = targetAssignee === 'unassigned'
+    || members.some((member) => member.userId === targetAssignee)
+    ? targetAssignee
+    : '';
   const controlsDisabled = busy || disabled || selectedCount === 0 || selectedCount > MAX_BULK_SELECTION;
 
   return (
@@ -71,7 +76,7 @@ export function BulkActionToolbar({
             <label className="sr-only" htmlFor="bulk-move-column">Chọn cột đích</label>
             <select
               id="bulk-move-column"
-              value={targetColumnId}
+              value={effectiveColumnId}
               onChange={(event) => setTargetColumnId(event.target.value)}
               disabled={controlsDisabled || columns.length === 0}
               className="min-h-8 rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
@@ -83,11 +88,11 @@ export function BulkActionToolbar({
             </select>
             <button
               type="button"
-              disabled={controlsDisabled || !targetColumnId}
+              disabled={controlsDisabled || !effectiveColumnId}
               data-testid="bulk-move-apply"
               onClick={() => {
-                if (!targetColumnId) return;
-                onExecute({ action: 'MOVE', destinationColumnId: targetColumnId });
+                if (!effectiveColumnId) return;
+                onExecute({ action: 'MOVE', destinationColumnId: effectiveColumnId });
               }}
               className="inline-flex min-h-8 items-center rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
             >
@@ -100,26 +105,26 @@ export function BulkActionToolbar({
             <label className="sr-only" htmlFor="bulk-assign-member">Chọn người phụ trách</label>
             <select
               id="bulk-assign-member"
-              value={targetAssignee}
+              value={effectiveAssignee}
               onChange={(event) => setTargetAssignee(event.target.value)}
               disabled={controlsDisabled}
               className="min-h-8 rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
             >
-              <option value="__unset__">Giao cho…</option>
-              <option value="__unassign__">Bỏ người phụ trách</option>
+              <option value="">Giao cho…</option>
+              <option value="unassigned">Bỏ người phụ trách</option>
               {members.map((member) => (
                 <option key={member.userId} value={member.userId}>{member.fullName}</option>
               ))}
             </select>
             <button
               type="button"
-              disabled={controlsDisabled || targetAssignee === '__unset__'}
+              disabled={controlsDisabled || !effectiveAssignee}
               data-testid="bulk-assign-apply"
               onClick={() => {
-                if (targetAssignee === '__unset__') return;
+                if (!effectiveAssignee) return;
                 onExecute({
                   action: 'ASSIGN',
-                  assigneeId: targetAssignee === '__unassign__' ? null : targetAssignee,
+                  assigneeId: effectiveAssignee === 'unassigned' ? null : effectiveAssignee,
                 });
               }}
               className="inline-flex min-h-8 items-center rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 transition hover:bg-indigo-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"

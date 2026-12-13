@@ -394,6 +394,81 @@ class BoardBulkActionApiH2IntegrationTest {
         assertThat(rateLimited).isTrue();
     }
 
+    @Test
+    void handlesPartialBulkMoveCapacityOverflowDependentColumnStompAndDuplicateTaskIdDeduplication() throws Exception {
+        // 1. Pre-fill doneColumn with 3 active tasks (max-per-column=5 -> room for exactly 2 more).
+        UUID doneExisting1 = insertTask(doneColumnId, "Done Existing 1", 0, false);
+        UUID doneExisting2 = insertTask(doneColumnId, "Done Existing 2", 1, false);
+        UUID doneExisting3 = insertTask(doneColumnId, "Done Existing 3", 2, false);
+
+        // 2. Create 4 tasks in todoColumn; task1 blocks a dependent task in inProgressColumn.
+        UUID task1 = insertTask(todoColumnId, "Blocker Task", 0, false);
+        UUID task2 = insertTask(todoColumnId, "Second Move", 1, false);
+        UUID task3 = insertTask(todoColumnId, "Overflow One", 2, false);
+        UUID task4 = insertTask(todoColumnId, "Overflow Two", 3, false);
+        UUID dependentTask = insertTask(inProgressColumnId, "Dependent Task", 0, false);
+
+        jdbc.update("""
+                INSERT INTO task_links(id, board_id, blocker_task_id, blocked_task_id, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """, UUID.randomUUID(), boardId, task1, dependentTask, memberId);
+
+        // 3. Submit duplicate task1 plus task2, task3, task4 -> deduplicated to 4 distinct IDs;
+        //    task1 and task2 succeed, task3 and task4 fail with TASK_LIMIT_REACHED without rolling back task1/task2.
+        mvc.perform(post("/api/v1/boards/{boardId}/bulk-actions", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "action", "MOVE",
+                                "taskIds", List.of(
+                                        task1.toString(),
+                                        task1.toString(),
+                                        task2.toString(),
+                                        task3.toString(),
+                                        task4.toString()),
+                                "destinationColumnId", doneColumnId.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalCount").value(4))
+                .andExpect(jsonPath("$.succeededCount").value(2))
+                .andExpect(jsonPath("$.failedCount").value(2))
+                .andExpect(jsonPath("$.results[0].taskId").value(task1.toString()))
+                .andExpect(jsonPath("$.results[0].status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.results[1].taskId").value(task2.toString()))
+                .andExpect(jsonPath("$.results[1].status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.results[2].taskId").value(task3.toString()))
+                .andExpect(jsonPath("$.results[2].status").value("FAILED"))
+                .andExpect(jsonPath("$.results[2].errorCode").value("TASK_LIMIT_REACHED"))
+                .andExpect(jsonPath("$.results[3].taskId").value(task4.toString()))
+                .andExpect(jsonPath("$.results[3].status").value("FAILED"))
+                .andExpect(jsonPath("$.results[3].errorCode").value("TASK_LIMIT_REACHED"));
+
+        // Verify contiguous positions in destination column (0..4) and source column (0..1).
+        List<UUID> doneOrder = jdbc.queryForList(
+                "SELECT id FROM tasks WHERE column_id = ? AND is_archived = false ORDER BY position ASC, id ASC",
+                UUID.class, doneColumnId);
+        assertThat(doneOrder).containsExactly(doneExisting1, doneExisting2, doneExisting3, task1, task2);
+        List<Integer> donePositions = jdbc.queryForList(
+                "SELECT position FROM tasks WHERE column_id = ? AND is_archived = false ORDER BY position ASC",
+                Integer.class, doneColumnId);
+        assertThat(donePositions).containsExactly(0, 1, 2, 3, 4);
+
+        List<UUID> todoOrder = jdbc.queryForList(
+                "SELECT id FROM tasks WHERE column_id = ? AND is_archived = false ORDER BY position ASC, id ASC",
+                UUID.class, todoColumnId);
+        assertThat(todoOrder).containsExactly(task3, task4);
+        List<Integer> todoPositions = jdbc.queryForList(
+                "SELECT position FROM tasks WHERE column_id = ? AND is_archived = false ORDER BY position ASC",
+                Integer.class, todoColumnId);
+        assertThat(todoPositions).containsExactly(0, 1);
+
+        // Verify coalesced BOARD_BULK_MUTATED includes dependent column (inProgressColumnId) because task1 crossed DONE.
+        verify(broadcaster, times(1)).broadcast(argThat(message ->
+                message.type() == BoardMutationType.BOARD_BULK_MUTATED
+                        && message.boardId().equals(boardId)
+                        && message.data().affectedColumnIds()
+                                .containsAll(List.of(todoColumnId, doneColumnId, inProgressColumnId))));
+    }
+
     private double bulkMetric(String action, String outcome) {
         var counter = meters.find("devflow.board.bulk_actions")
                 .tags("action", action, "outcome", outcome)

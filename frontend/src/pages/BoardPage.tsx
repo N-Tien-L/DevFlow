@@ -225,6 +225,7 @@ export default function BoardPage() {
   const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
   const [undoing, setUndoing] = useState(false);
   const [boardLabels, setBoardLabels] = useState<BoardLabel[]>([]);
+  const [labelsLoadedBoardId, setLabelsLoadedBoardId] = useState<string | null>(null);
   const [labelsRefreshVersion, setLabelsRefreshVersion] = useState(0);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -316,6 +317,7 @@ export default function BoardPage() {
     [workspaceId, workspaces],
   );
   const canManageBoardPresets = activeWorkspace?.role === 'ADMIN' || activeWorkspace?.role === 'OWNER';
+  const labelsLoaded = Boolean(boardId && labelsLoadedBoardId === boardId);
   const validLabelIdSet = useMemo(() => new Set(boardLabels.map((label) => label.id)), [boardLabels]);
   const membersById = useMemo(
     () => new Map(workspaceMembers.map((member) => [member.userId, member])),
@@ -325,6 +327,12 @@ export default function BoardPage() {
     () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.assigneeId).filter((id): id is string => Boolean(id))))].sort(),
     [board],
   );
+  const assigneeFilterOptions = useMemo(() => {
+    if (assigneeFilter && assigneeFilter !== 'unassigned' && !allAssignees.includes(assigneeFilter)) {
+      return [assigneeFilter, ...allAssignees];
+    }
+    return allAssignees;
+  }, [allAssignees, assigneeFilter]);
   boardRef.current = board;
   syncBlockedRef.current = syncBlocked;
   selectedTaskIdRef.current = selectedTaskId;
@@ -944,6 +952,7 @@ export default function BoardPage() {
   useEffect(() => {
     setLabelFilterIds([]);
     setSelectedTaskIds(new Set());
+    setBulkBusy(false);
     setBulkFeedback(null);
     setUndoEntry(null);
     setUndoing(false);
@@ -953,7 +962,9 @@ export default function BoardPage() {
     undoControllerRef.current = null;
     return () => {
       bulkControllerRef.current?.abort();
+      bulkControllerRef.current = null;
       undoControllerRef.current?.abort();
+      undoControllerRef.current = null;
     };
   }, [boardId]);
 
@@ -996,6 +1007,7 @@ export default function BoardPage() {
         if (controller.signal.aborted) return;
         const labels = Array.isArray(response) ? response : [];
         setBoardLabels(labels);
+        setLabelsLoadedBoardId(boardId);
         // A catalog deletion must not leave a dangling selection behind.
         setLabelFilterIds((current) => current.filter((id) => labels.some((label) => label.id === id)));
       })
@@ -1003,6 +1015,7 @@ export default function BoardPage() {
         if (controller.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 404) {
           setBoardLabels([]);
+          setLabelsLoadedBoardId(boardId);
           return;
         }
         setLabelsError('Không tải được danh sách nhãn của bảng.');
@@ -1564,8 +1577,13 @@ export default function BoardPage() {
     setBlockedOnlyFilter(false);
   };
 
+  const visibleBoardTaskIds = useMemo(
+    () => activeColumns.flatMap((column) => column.visibleTasks.map((task) => task.id)),
+    [activeColumns],
+  );
+
   useEffect(() => {
-    const validIds = new Set(loadedBoardTaskIds);
+    const validIds = new Set(visibleBoardTaskIds);
     setSelectedTaskIds((current) => {
       if (current.size === 0) return current;
       let changed = false;
@@ -1576,10 +1594,18 @@ export default function BoardPage() {
       }
       return changed ? next : current;
     });
-  }, [loadedBoardTaskIds]);
+  }, [visibleBoardTaskIds]);
+
+  const handleViewModeChange = useCallback((nextView: BoardViewMode) => {
+    setViewMode(nextView);
+    if (nextView !== 'list') {
+      setSelectedTaskIds(new Set());
+      setBulkFeedback(null);
+    }
+  }, []);
 
   const handleApplyFilterPreset = useCallback((preset: BoardFilterPreset) => {
-    const next = criteriaToFilterState(preset.criteria, validLabelIdSet);
+    const next = criteriaToFilterState(preset.criteria, labelsLoaded ? validLabelIdSet : undefined);
     setFilterText(next.text);
     setAssigneeFilter(next.assigneeId);
     setPriorityFilter(next.priority);
@@ -1587,7 +1613,7 @@ export default function BoardPage() {
     setDueFilter(next.due);
     setIssueTypeFilter(next.issueType ?? '');
     setBlockedOnlyFilter(Boolean(next.blockedOnly));
-  }, [validLabelIdSet]);
+  }, [labelsLoaded, validLabelIdSet]);
 
   const handleSaveFilterPreset = useCallback(async (
     input: { name: string; scope: FilterPresetScope; criteria: BoardFilterCriteria },
@@ -1627,8 +1653,9 @@ export default function BoardPage() {
     setSelectedTaskIds((current) => {
       if (visibleIds.length === 0) return current;
       const allSelected = visibleIds.every((id) => current.has(id));
+      const atCapWithSelection = current.size >= MAX_BULK_SELECTION && visibleIds.some((id) => current.has(id));
       const next = new Set(current);
-      if (allSelected) {
+      if (allSelected || atCapWithSelection) {
         for (const id of visibleIds) next.delete(id);
       } else {
         for (const id of visibleIds) {
@@ -1642,7 +1669,7 @@ export default function BoardPage() {
 
   const handleExecuteBulkAction = useCallback(async (submission: BulkActionSubmission) => {
     const currentBoard = boardRef.current;
-    if (!currentBoard || bulkBusy) return;
+    if (!currentBoard || bulkControllerRef.current) return;
     const targetBoardId = currentBoard.id;
     const taskIds = [...selectedTaskIds].slice(0, MAX_BULK_SELECTION);
     if (taskIds.length === 0) return;
@@ -1656,7 +1683,6 @@ export default function BoardPage() {
       });
     }
 
-    bulkControllerRef.current?.abort();
     const controller = new AbortController();
     bulkControllerRef.current = controller;
     setBulkBusy(true);
@@ -1764,7 +1790,7 @@ export default function BoardPage() {
         bulkControllerRef.current = null;
       }
     }
-  }, [bulkBusy, request, scheduleBoardSync, selectedTaskIds]);
+  }, [request, scheduleBoardSync, selectedTaskIds]);
 
   const handleDismissUndo = useCallback((entryId: string) => {
     setUndoEntry((current) => (current?.id === entryId ? null : current));
@@ -1772,10 +1798,9 @@ export default function BoardPage() {
 
   const handleUndoAction = useCallback(async (toastItem: UndoToastItem) => {
     const entry = undoEntry;
-    if (!entry || entry.id !== toastItem.id || undoing) return;
+    if (!entry || entry.id !== toastItem.id || undoControllerRef.current) return;
     const targetBoardId = entry.boardId;
 
-    undoControllerRef.current?.abort();
     const controller = new AbortController();
     undoControllerRef.current = controller;
     setUndoing(true);
@@ -1802,16 +1827,55 @@ export default function BoardPage() {
       } else if (entry.kind === 'BULK_MOVE') {
         const ordered = [...entry.entries].sort((left, right) => left.fromPosition - right.fromPosition);
         const affected = new Set<string>([entry.destinationColumnId]);
-        for (const item of ordered) {
-          affected.add(item.fromColumnId);
-          await moveTask(request, item.taskId, item.fromColumnId, item.fromPosition, controller.signal);
+        if (ordered.length <= 5) {
+          for (const item of ordered) {
+            if (controller.signal.aborted) return;
+            affected.add(item.fromColumnId);
+            await moveTask(request, item.taskId, item.fromColumnId, item.fromPosition, controller.signal);
+          }
+          if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+          scheduleBoardSync({
+            ...emptyBoardSyncScopes(),
+            refreshColumns: affected,
+          });
+          setNotice('Đã hoàn tác di chuyển hàng loạt.');
+        } else {
+          const groupedByColumn = new Map<string, string[]>();
+          for (const item of ordered) {
+            affected.add(item.fromColumnId);
+            const list = groupedByColumn.get(item.fromColumnId);
+            if (list) list.push(item.taskId);
+            else groupedByColumn.set(item.fromColumnId, [item.taskId]);
+          }
+          let totalCount = 0;
+          let succeededCount = 0;
+          let failedCount = 0;
+          for (const [sourceColumnId, groupTaskIds] of groupedByColumn) {
+            if (controller.signal.aborted) return;
+            const res = await executeBoardBulkAction(
+              request,
+              targetBoardId,
+              { action: 'MOVE', taskIds: groupTaskIds, destinationColumnId: sourceColumnId },
+              controller.signal,
+            );
+            totalCount += res.totalCount;
+            succeededCount += res.succeededCount;
+            failedCount += res.failedCount;
+          }
+          if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+          scheduleBoardSync({
+            ...emptyBoardSyncScopes(),
+            refreshColumns: affected,
+          });
+          if (failedCount > 0) {
+            setActionWarning({
+              boardId: targetBoardId,
+              message: `Chỉ hoàn tác được ${succeededCount}/${totalCount} công việc. Dữ liệu bảng đã được đồng bộ lại.`,
+            });
+          } else {
+            setNotice('Đã hoàn tác di chuyển hàng loạt.');
+          }
         }
-        if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
-        scheduleBoardSync({
-          ...emptyBoardSyncScopes(),
-          refreshColumns: affected,
-        });
-        setNotice('Đã hoàn tác di chuyển hàng loạt.');
       } else if (entry.kind === 'BULK_ARCHIVE') {
         const result = await executeBoardBulkAction(
           request,
@@ -1857,14 +1921,15 @@ export default function BoardPage() {
         undoControllerRef.current = null;
       }
     }
-  }, [request, scheduleBoardSync, undoEntry, undoing]);
+  }, [request, scheduleBoardSync, undoEntry]);
 
   const handleArchiveChanged = (task: TaskDetail) => {
+    const closingModal = task.archived && selectedTaskIdRef.current === task.id;
     scheduleBoardSync({
       ...emptyBoardSyncScopes(),
       refreshColumns: new Set([task.columnId]),
       refreshArchive: true,
-      refreshTaskDetail: selectedTaskId === task.id,
+      refreshTaskDetail: !closingModal && selectedTaskId === task.id,
     });
     if (task.archived && boardIdRef.current === task.boardId) {
       setUndoEntry({
@@ -1876,6 +1941,9 @@ export default function BoardPage() {
         columnId: task.columnId,
         version: task.version,
       });
+      if (closingModal) {
+        closeTaskModal();
+      }
     }
   };
 
@@ -2163,7 +2231,7 @@ export default function BoardPage() {
 
               {boardMetrics && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <BoardViewSwitcher value={viewMode} onChange={setViewMode} />
+                  <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
                   <div
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs"
                     title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}
@@ -2341,7 +2409,7 @@ export default function BoardPage() {
                     >
                       <option value="">Mọi người phụ trách</option>
                       <option value="unassigned">Chưa giao</option>
-                      {allAssignees.map((id) => {
+                      {assigneeFilterOptions.map((id) => {
                         const m = membersById.get(id);
                         const label = id === user?.id
                           ? `${m?.fullName ? `${m.fullName} (Tôi)` : 'Được giao cho tôi'}`
@@ -2452,6 +2520,7 @@ export default function BoardPage() {
               </div>
 
               <FilterPresetsBar
+                key={board.id}
                 presets={filterPresets}
                 loading={loadingPresets}
                 loadError={presetsError}
@@ -2459,21 +2528,22 @@ export default function BoardPage() {
                 currentUserId={user?.id}
                 canManageBoardPresets={canManageBoardPresets}
                 disabled={board.archived || connectionStatus === 'offline'}
-                validLabelIds={validLabelIdSet}
+                validLabelIds={labelsLoaded ? validLabelIdSet : undefined}
                 onApplyPreset={handleApplyFilterPreset}
                 onSavePreset={handleSaveFilterPreset}
                 onDeletePreset={handleDeleteFilterPreset}
                 onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
               />
 
-              {(filtersActive || !allTasksComplete) && (
+              {(filtersActive || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-1 pt-2 text-[11px] font-medium">
                   {filtersActive && boardMetrics && (
                     <span className="text-indigo-700">
-                      Đang hiển thị <strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong> công việc khớp lọc · kéo thả tạm khóa khi đang lọc.
+                      Đang hiển thị <strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong> công việc khớp lọc
+                      {viewMode === 'kanban' ? ' · kéo thả tạm khóa khi đang lọc.' : '.'}
                     </span>
                   )}
-                  {!allTasksComplete && (
+                  {viewMode === 'kanban' && !allTasksComplete && (
                     <span className="text-amber-800">
                       Một số cột chưa tải hết công việc; dùng nút “Tải tiếp” trên cột để xem toàn board.
                     </span>
@@ -2559,7 +2629,7 @@ export default function BoardPage() {
               {connectionStatus === 'connected' && !syncBlocked ? 'Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.' : ''}
             </p>
 
-            {board.columns.length > 0 && (
+            {viewMode === 'list' && board.columns.length > 0 && (
               <BulkActionToolbar
                 selectedCount={selectedTaskIds.size}
                 columns={board.columns}
@@ -2620,6 +2690,7 @@ export default function BoardPage() {
                 selectedTaskIds={selectedTaskIds}
                 selectionEnabled={!board.archived && !bulkBusy && connectionStatus !== 'offline'}
                 filtersActive={filtersActive}
+                now={filterNow}
                 onToggleTaskSelection={handleToggleTaskSelection}
                 onToggleSelectAllVisible={handleToggleSelectAllVisible}
                 onOpenTask={openTaskModal}
@@ -2672,12 +2743,15 @@ export default function BoardPage() {
               </DragDropProvider>
             )}
 
-            <UndoToast
-              item={undoEntry && undoEntry.boardId === board.id ? undoEntry : null}
-              undoing={undoing}
-              onUndo={(toastItem) => void handleUndoAction(toastItem)}
-              onDismiss={handleDismissUndo}
-            />
+            {undoEntry && undoEntry.boardId === board.id && (
+              <UndoToast
+                key={undoEntry.id}
+                item={undoEntry}
+                undoing={undoing}
+                onUndo={(toastItem) => void handleUndoAction(toastItem)}
+                onDismiss={handleDismissUndo}
+              />
+            )}
 
             <p className="sr-only" aria-live="assertive">
               {activeDragName ? `Đang di chuyển ${activeDragName}` : notice ?? ''}

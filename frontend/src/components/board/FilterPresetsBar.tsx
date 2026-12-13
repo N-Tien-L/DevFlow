@@ -14,7 +14,7 @@ interface FilterPresetsBarProps {
   currentUserId?: string;
   canManageBoardPresets: boolean;
   disabled: boolean;
-  validLabelIds: ReadonlySet<string>;
+  validLabelIds?: ReadonlySet<string>;
   onApplyPreset: (preset: BoardFilterPreset) => void;
   onSavePreset: (input: { name: string; scope: FilterPresetScope; criteria: ReturnType<typeof filterStateToCriteria> }, signal: AbortSignal) => Promise<void>;
   onDeletePreset: (presetId: string, signal: AbortSignal) => Promise<void>;
@@ -42,9 +42,15 @@ export function FilterPresetsBar({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const actionControllerRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
-  useEffect(() => () => {
-    actionControllerRef.current?.abort();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      actionControllerRef.current?.abort();
+      actionControllerRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -53,8 +59,11 @@ export function FilterPresetsBar({
     }
   }, [canManageBoardPresets, scope]);
 
+  const actionBusy = saving || deletingId !== null;
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (actionControllerRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setActionError('Vui lòng nhập tên bộ lọc.');
@@ -64,7 +73,6 @@ export function FilterPresetsBar({
       setActionError('Tên bộ lọc tối đa 80 ký tự.');
       return;
     }
-    actionControllerRef.current?.abort();
     const controller = new AbortController();
     actionControllerRef.current = controller;
     setSaving(true);
@@ -75,27 +83,27 @@ export function FilterPresetsBar({
         scope: canManageBoardPresets ? scope : 'USER',
         criteria: filterStateToCriteria(currentFilters),
       }, controller.signal);
-      if (!controller.signal.aborted) {
+      if (mountedRef.current && !controller.signal.aborted) {
         setName('');
         setScope('USER');
         setFormOpen(false);
       }
     } catch (reason) {
-      if (!controller.signal.aborted) {
+      if (mountedRef.current && !controller.signal.aborted) {
         setActionError(filterPresetErrorMessage(reason, 'Không thể lưu bộ lọc.'));
       }
     } finally {
-      if (!controller.signal.aborted) {
-        setSaving(false);
-      }
       if (actionControllerRef.current === controller) {
         actionControllerRef.current = null;
+      }
+      if (mountedRef.current) {
+        setSaving(false);
       }
     }
   };
 
   const handleDelete = async (preset: BoardFilterPreset) => {
-    actionControllerRef.current?.abort();
+    if (actionControllerRef.current) return;
     const controller = new AbortController();
     actionControllerRef.current = controller;
     setDeletingId(preset.id);
@@ -103,15 +111,15 @@ export function FilterPresetsBar({
     try {
       await onDeletePreset(preset.id, controller.signal);
     } catch (reason) {
-      if (!controller.signal.aborted) {
+      if (mountedRef.current && !controller.signal.aborted) {
         setActionError(filterPresetErrorMessage(reason, 'Không thể xóa bộ lọc.'));
       }
     } finally {
-      if (!controller.signal.aborted) {
-        setDeletingId(null);
-      }
       if (actionControllerRef.current === controller) {
         actionControllerRef.current = null;
+      }
+      if (mountedRef.current) {
+        setDeletingId(null);
       }
     }
   };
@@ -181,7 +189,7 @@ export function FilterPresetsBar({
               {canDelete && (
                 <button
                   type="button"
-                  disabled={isDeleting || saving}
+                  disabled={actionBusy}
                   onClick={() => void handleDelete(preset)}
                   aria-label={`Xóa bộ lọc ${preset.name}`}
                   className="grid size-6 shrink-0 place-items-center rounded-r-full pr-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-40"
@@ -196,12 +204,14 @@ export function FilterPresetsBar({
         {!disabled && !formOpen && (
           <button
             type="button"
+            disabled={actionBusy}
             onClick={() => {
+              if (actionBusy) return;
               setFormOpen(true);
               setActionError(null);
             }}
             data-testid="open-save-preset-button"
-            className="inline-flex min-h-7 items-center gap-1 rounded-full border border-dashed border-indigo-300 bg-indigo-50/50 px-2.5 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-7 items-center gap-1 rounded-full border border-dashed border-indigo-300 bg-indigo-50/50 px-2.5 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
           >
             <PlusIcon className="size-3" />
             <span>Lưu bộ lọc</span>
@@ -238,7 +248,7 @@ export function FilterPresetsBar({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Nhập tên bộ lọc (VD: Bug khẩn cấp)…"
-            disabled={saving}
+            disabled={actionBusy}
             className="min-h-8 min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
 
@@ -247,7 +257,7 @@ export function FilterPresetsBar({
             id="filter-preset-scope-select"
             value={canManageBoardPresets ? scope : 'USER'}
             onChange={(event) => setScope(event.target.value as FilterPresetScope)}
-            disabled={saving || !canManageBoardPresets}
+            disabled={actionBusy || !canManageBoardPresets}
             className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:text-slate-500"
           >
             <option value="USER">Cá nhân</option>
@@ -256,7 +266,7 @@ export function FilterPresetsBar({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={actionBusy}
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
           >
             {saving && <LoadingSpinner className="size-3 text-white" />}
@@ -264,12 +274,12 @@ export function FilterPresetsBar({
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={actionBusy}
             onClick={() => {
               setFormOpen(false);
               setActionError(null);
             }}
-            className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            className="inline-flex min-h-8 items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-50"
           >
             Hủy
           </button>

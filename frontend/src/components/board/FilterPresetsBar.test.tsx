@@ -174,4 +174,62 @@ describe('FilterPresetsBar', () => {
     const err = container?.querySelector('[data-testid="filter-preset-error"]');
     expect(err?.textContent).toBe('Đã có bộ lọc cùng tên trong phạm vi này.');
   });
+
+  it('disables Save and Delete controls while a preset mutation is in flight without aborting it', async () => {
+    let resolveDelete!: () => void;
+    let deleteSignal: AbortSignal | null = null;
+    const onDelete = vi.fn((_id: string, signal: AbortSignal) => {
+      deleteSignal = signal;
+      return new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      });
+    });
+    const onSave = vi.fn().mockResolvedValue(undefined);
+
+    act(() => {
+      root?.render(
+        <StrictMode>
+          <FilterPresetsBar
+            presets={[boardPreset, userPreset]}
+            loading={false}
+            loadError={null}
+            currentFilters={EMPTY_BOARD_FILTERS}
+            currentUserId="member-1"
+            canManageBoardPresets
+            disabled={false}
+            validLabelIds={new Set()}
+            onApplyPreset={vi.fn()}
+            onSavePreset={onSave}
+            onDeletePreset={onDelete}
+          />
+        </StrictMode>,
+      );
+    });
+
+    const deleteUserBtn = container?.querySelector('button[aria-label="Xóa bộ lọc My Bugs"]') as HTMLButtonElement;
+    const deleteBoardBtn = container?.querySelector('button[aria-label="Xóa bộ lọc Sprint Triage"]') as HTMLButtonElement;
+    const openSaveBtn = container?.querySelector('[data-testid="open-save-preset-button"]') as HTMLButtonElement;
+
+    // Trigger delete on userPreset (stays pending).
+    act(() => deleteUserBtn.click());
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(deleteUserBtn.disabled).toBe(true);
+    expect(deleteBoardBtn.disabled).toBe(true);
+    expect(openSaveBtn.disabled).toBe(true);
+
+    // Competing clicks while in-flight must NOT fire a second mutation or abort the first.
+    act(() => {
+      deleteBoardBtn.click();
+      openSaveBtn.click();
+    });
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(deleteSignal?.aborted).toBe(false);
+
+    // Resolve the delete -> buttons re-enable cleanly.
+    await act(async () => {
+      resolveDelete();
+    });
+    expect(deleteBoardBtn.disabled).toBe(false);
+    expect(openSaveBtn.disabled).toBe(false);
+  });
 });

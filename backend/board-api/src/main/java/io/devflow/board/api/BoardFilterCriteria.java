@@ -1,5 +1,7 @@
 package io.devflow.board.api;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +20,8 @@ public record BoardFilterCriteria(
         Boolean blockedOnly) {
 
     public BoardFilterCriteria {
-        labelIds = labelIds == null ? List.of() : List.copyOf(labelIds);
+        labelIds = labelIds == null
+                ? List.of()
+                : Collections.unmodifiableList(new ArrayList<>(labelIds));
     }
 }

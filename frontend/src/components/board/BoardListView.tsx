@@ -41,6 +41,7 @@ interface BoardListViewProps {
   selectedTaskIds: ReadonlySet<string>;
   selectionEnabled: boolean;
   filtersActive: boolean;
+  now?: Date;
   onToggleTaskSelection: (taskId: string) => void;
   onToggleSelectAllVisible: (visibleTaskIds: string[]) => void;
   onOpenTask: (taskId: string, trigger?: HTMLElement | null) => void;
@@ -90,6 +91,7 @@ export function BoardListView({
   selectedTaskIds,
   selectionEnabled,
   filtersActive,
+  now,
   onToggleTaskSelection,
   onToggleSelectAllVisible,
   onOpenTask,
@@ -99,6 +101,7 @@ export function BoardListView({
 }: BoardListViewProps) {
   const [sortBy, setSortBy] = useState<BoardListSortColumn>('column');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [fallbackNow] = useState(() => new Date());
   const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   const incompleteColumns = useMemo(
@@ -187,15 +190,12 @@ export function BoardListView({
   }, [rows, sortBy, sortDirection]);
 
   const visibleTaskIds = useMemo(() => sortedRows.map((row) => row.task.id), [sortedRows]);
-  const selectableVisibleIds = useMemo(
-    () => visibleTaskIds.slice(0, MAX_BULK_SELECTION),
-    [visibleTaskIds],
-  );
   const selectedVisibleCount = useMemo(
-    () => selectableVisibleIds.filter((id) => selectedTaskIds.has(id)).length,
-    [selectableVisibleIds, selectedTaskIds],
+    () => visibleTaskIds.filter((id) => selectedTaskIds.has(id)).length,
+    [selectedTaskIds, visibleTaskIds],
   );
-  const allVisibleSelected = selectableVisibleIds.length > 0 && selectedVisibleCount === selectableVisibleIds.length;
+  const selectableCap = Math.min(visibleTaskIds.length, MAX_BULK_SELECTION);
+  const allVisibleSelected = selectableCap > 0 && selectedVisibleCount >= selectableCap;
   const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
 
   useEffect(() => {
@@ -236,7 +236,7 @@ export function BoardListView({
     );
   };
 
-  const nowMs = Date.now();
+  const nowMs = (now ?? fallbackNow).getTime();
 
   return (
     <section
@@ -305,8 +305,8 @@ export function BoardListView({
                     ref={selectAllRef}
                     type="checkbox"
                     checked={allVisibleSelected}
-                    disabled={!selectionEnabled || selectableVisibleIds.length === 0}
-                    onChange={() => onToggleSelectAllVisible(selectableVisibleIds)}
+                    disabled={!selectionEnabled || visibleTaskIds.length === 0}
+                    onChange={() => onToggleSelectAllVisible(visibleTaskIds)}
                     aria-label="Chọn tất cả công việc hiển thị"
                     data-testid="list-select-all"
                     className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
