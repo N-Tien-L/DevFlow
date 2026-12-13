@@ -76,4 +76,58 @@ describe('parseBoardMutationMessage', () => {
     expect(scopes.refreshTaskDetail).toBe(true);
     expect(scopes.refreshArchive).toBe(true);
   });
+
+  it('accepts SPRINT_UPDATED and BACKLOG_UPDATED board mutations', () => {
+    const sprintMsg = parseBoardMutationMessage(
+      JSON.stringify({
+        schemaVersion: 1,
+        eventId: EVENT_ID,
+        type: 'SPRINT_UPDATED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-12-13T05:00:00Z',
+        correlationId: CORR_ID,
+        actorId: ACTOR_ID,
+        data: {
+          taskId: null,
+          columnId: null,
+          sourceColumnId: null,
+          destinationColumnId: null,
+          fromPosition: null,
+          toPosition: null,
+          affectedColumnIds: [COL_ID],
+          changedFields: ['sprints', 'sprintId'],
+          refresh: ['SPRINTS', 'BACKLOG', 'TASK_LISTS'],
+        },
+      }),
+      BOARD_ID,
+    );
+    expect(sprintMsg?.type).toBe('SPRINT_UPDATED');
+    expect(sprintMsg?.data.refresh).toEqual(['SPRINTS', 'BACKLOG', 'TASK_LISTS']);
+
+    const backlogMsg = parseBoardMutationMessage(
+      JSON.stringify({
+        schemaVersion: 1,
+        eventId: EVENT_ID,
+        type: 'BACKLOG_UPDATED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-12-13T05:01:00Z',
+        correlationId: CORR_ID,
+        actorId: ACTOR_ID,
+        data: {
+          taskId: TASK_ID,
+          columnId: COL_ID,
+          sourceColumnId: null,
+          destinationColumnId: null,
+          fromPosition: null,
+          toPosition: null,
+          affectedColumnIds: [],
+          changedFields: ['backlogRank'],
+          refresh: ['BACKLOG'],
+        },
+      }),
+      BOARD_ID,
+    );
+    expect(backlogMsg?.type).toBe('BACKLOG_UPDATED');
+    expect(backlogMsg?.data.refresh).toEqual(['BACKLOG']);
+  });
 });

@@ -101,6 +101,11 @@ public class BoardApiControllerAdvice {
                 return response(HttpStatus.CONFLICT, "TASK_KEY_RANGE_EXHAUSTED",
                         "This workspace has allocated all 9999 task keys.", request);
             }
+            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())
+                    && sql.getMessage() != null && sql.getMessage().contains("uq_sprints_one_active_per_board")) {
+                return response(HttpStatus.CONFLICT, "ACTIVE_SPRINT_EXISTS",
+                        "This board already has an active sprint.", request);
+            }
         }
         return response(HttpStatus.CONFLICT, "DATA_CONFLICT",
                 "The requested change conflicts with the current board data.", request);

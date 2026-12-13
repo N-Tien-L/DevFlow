@@ -18,8 +18,10 @@ import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +50,8 @@ public class BoardManagementService {
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
     private final TaskLinkRepository taskLinkRepository;
+    private final SprintRepository sprintRepository;
+    private final TaskStatusTransitionRepository transitionRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardRateLimiter rateLimiter;
@@ -64,6 +68,8 @@ public class BoardManagementService {
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
             TaskLinkRepository taskLinkRepository,
+            SprintRepository sprintRepository,
+            TaskStatusTransitionRepository transitionRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             BoardRateLimiter rateLimiter,
@@ -78,6 +84,8 @@ public class BoardManagementService {
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
         this.taskLinkRepository = taskLinkRepository;
+        this.sprintRepository = sprintRepository;
+        this.transitionRepository = transitionRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.rateLimiter = rateLimiter;
@@ -208,6 +216,8 @@ public class BoardManagementService {
         taskReferences.removeBoard(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         filterPresetRepository.deleteByBoardId(boardId);
+        transitionRepository.deleteByBoardId(boardId);
+        sprintRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);
         if (deleted != 1) {
             throw BoardApiException.notFound();

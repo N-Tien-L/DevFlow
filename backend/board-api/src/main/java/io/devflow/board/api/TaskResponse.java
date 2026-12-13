@@ -31,7 +31,9 @@ public record TaskResponse(
         boolean blocked,
         int checklistCompleted,
         int checklistTotal,
-        int attachmentCount) {
+        int attachmentCount,
+        UUID sprintId,
+        String backlogRank) {
 
     public TaskResponse(
             UUID id,
@@ -55,7 +57,7 @@ public record TaskResponse(
             List<TaskLabelResponse> labels) {
         this(id, taskKey, columnId, boardId, workspaceId, title, description, priority, assigneeId, dueDate,
                 position, statusCategory, createdAt, updatedAt, version, archived, archivedAt, archivedBy,
-                labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0);
+                labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0, null, null);
     }
 
     public TaskResponse(
@@ -86,7 +88,41 @@ public record TaskResponse(
             int checklistTotal) {
         this(id, taskKey, columnId, boardId, workspaceId, title, description, priority, assigneeId, dueDate,
                 position, statusCategory, createdAt, updatedAt, version, archived, archivedAt, archivedBy,
-                labels, issueType, storyPoints, blockedByCount, blocked, checklistCompleted, checklistTotal, 0);
+                labels, issueType, storyPoints, blockedByCount, blocked, checklistCompleted, checklistTotal, 0,
+                null, null);
+    }
+
+    public TaskResponse(
+            UUID id,
+            String taskKey,
+            UUID columnId,
+            UUID boardId,
+            UUID workspaceId,
+            String title,
+            String description,
+            TaskPriority priority,
+            UUID assigneeId,
+            Instant dueDate,
+            int position,
+            ColumnStatusCategory statusCategory,
+            Instant createdAt,
+            Instant updatedAt,
+            long version,
+            boolean archived,
+            Instant archivedAt,
+            UUID archivedBy,
+            List<TaskLabelResponse> labels,
+            TaskIssueType issueType,
+            Integer storyPoints,
+            int blockedByCount,
+            boolean blocked,
+            int checklistCompleted,
+            int checklistTotal,
+            int attachmentCount) {
+        this(id, taskKey, columnId, boardId, workspaceId, title, description, priority, assigneeId, dueDate,
+                position, statusCategory, createdAt, updatedAt, version, archived, archivedAt, archivedBy,
+                labels, issueType, storyPoints, blockedByCount, blocked, checklistCompleted, checklistTotal,
+                attachmentCount, null, null);
     }
 
     public TaskResponse {

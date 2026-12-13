@@ -50,6 +50,18 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
             Pattern.compile("^/api/v1/boards/[^/]+/filter-presets$");
     private static final Pattern BOARD_BULK_ACTIONS =
             Pattern.compile("^/api/v1/boards/[^/]+/bulk-actions$");
+    private static final Pattern BACKLOG_RANK =
+            Pattern.compile("^/api/v1/boards/[^/]+/backlog/rank$");
+    private static final Pattern SPRINT_COLLECTION =
+            Pattern.compile("^/api/v1/boards/[^/]+/sprints$");
+    private static final Pattern SPRINT_ITEM =
+            Pattern.compile("^/api/v1/sprints/[^/]+$");
+    private static final Pattern SPRINT_TASKS =
+            Pattern.compile("^/api/v1/sprints/[^/]+/tasks$");
+    private static final Pattern SPRINT_START =
+            Pattern.compile("^/api/v1/sprints/[^/]+/start$");
+    private static final Pattern SPRINT_COMPLETE =
+            Pattern.compile("^/api/v1/sprints/[^/]+/complete$");
 
     private final ObjectMapper objectMapper;
     private final int maxBytes;
@@ -104,7 +116,13 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("POST".equals(method) && TASK_ATTACHMENT_PRESIGN.matcher(path).matches())
                 || ("POST".equals(method) && TASK_ATTACHMENT_CONFIRM.matcher(path).matches())
                 || ("POST".equals(method) && BOARD_FILTER_PRESETS.matcher(path).matches())
-                || ("POST".equals(method) && BOARD_BULK_ACTIONS.matcher(path).matches());
+                || ("POST".equals(method) && BOARD_BULK_ACTIONS.matcher(path).matches())
+                || ("PATCH".equals(method) && BACKLOG_RANK.matcher(path).matches())
+                || ("POST".equals(method) && SPRINT_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && SPRINT_ITEM.matcher(path).matches())
+                || (("POST".equals(method) || "DELETE".equals(method)) && SPRINT_TASKS.matcher(path).matches())
+                || ("POST".equals(method) && SPRINT_START.matcher(path).matches())
+                || ("POST".equals(method) && SPRINT_COMPLETE.matcher(path).matches());
     }
 
     private static String requestPath(HttpServletRequest request) {

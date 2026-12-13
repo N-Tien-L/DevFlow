@@ -32,8 +32,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -444,6 +447,37 @@ class AuthServiceTest {
             Optional<UserSummary> result = authService.findUser(userId);
 
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("findUsers batches repository lookup in a single query and skips nulls/duplicates")
+        void findUsers_batchesInSingleQuery() {
+            UUID otherId = UUID.randomUUID();
+            UUID missingId = UUID.randomUUID();
+            UserEntity userA = createTestUser();
+            UserEntity userB = new UserEntity("other@devflow.io", hashedPassword, "Other Dev");
+            ReflectionTestUtils.setField(userB, "id", otherId);
+
+            when(userRepository.findAllById(Set.of(userId, otherId, missingId)))
+                    .thenReturn(List.of(userA, userB));
+
+            Map<UUID, UserSummary> result = authService.findUsers(
+                    Arrays.asList(userId, null, otherId, userId, missingId));
+
+            assertThat(result).containsOnlyKeys(userId, otherId);
+            assertThat(result.get(userId).fullName()).isEqualTo(fullName);
+            assertThat(result.get(otherId).fullName()).isEqualTo("Other Dev");
+            verify(userRepository, times(1)).findAllById(Set.of(userId, otherId, missingId));
+            verify(userRepository, never()).findById(any());
+        }
+
+        @Test
+        @DisplayName("findUsers returns empty map without querying repository on null or empty input")
+        void findUsers_emptySkipsQuery() {
+            assertThat(authService.findUsers(null)).isEmpty();
+            assertThat(authService.findUsers(List.of())).isEmpty();
+            assertThat(authService.findUsers(Arrays.asList((UUID) null))).isEmpty();
+            verifyNoInteractions(userRepository);
         }
 
         @Test

@@ -29,6 +29,7 @@ import { useNotificationSync } from '../hooks/useNotificationSync';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
+import { BoardSubNav } from '../components/board/BoardSubNav';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
 import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
@@ -2227,6 +2228,7 @@ export default function BoardPage() {
                     {board.description}
                   </p>
                 )}
+                <BoardSubNav boardId={board.id} activeTab="kanban" className="mt-2.5" />
               </div>
 
               {boardMetrics && (

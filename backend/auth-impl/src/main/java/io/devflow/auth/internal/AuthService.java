@@ -32,8 +32,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -189,6 +194,27 @@ public class AuthService implements AuthApi {
     @Override
     public Optional<UserSummary> findUser(UUID userId) {
         return userRepository.findById(userId).map(this::toUserSummary);
+    }
+
+    @Override
+    public Map<UUID, UserSummary> findUsers(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> uniqueIds = new LinkedHashSet<>();
+        for (UUID id : userIds) {
+            if (id != null) {
+                uniqueIds.add(id);
+            }
+        }
+        if (uniqueIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UserSummary> result = new LinkedHashMap<>();
+        for (UserEntity user : userRepository.findAllById(uniqueIds)) {
+            result.put(user.getId(), toUserSummary(user));
+        }
+        return Map.copyOf(result);
     }
 
     @Override
