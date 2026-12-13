@@ -130,6 +130,7 @@ export default function BoardPage() {
   const [archiveRefreshVersion, setArchiveRefreshVersion] = useState(0);
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
   const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
+  const [linksRefreshVersion, setLinksRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
@@ -176,6 +177,7 @@ export default function BoardPage() {
   const reconciliationControllerRef = useRef<AbortController | null>(null);
   const initialLoadControllerRef = useRef<AbortController | null>(null);
   const selectedTaskIdRef = useRef(selectedTaskId);
+  const lastLinksStompRef = useRef<{ at: number; columns: Set<string> } | null>(null);
   const columnLoadSequenceRef = useRef(new Map<string, number>());
   const workspaceIdRef = useRef(workspaceId);
   const boardIdRef = useRef(boardId);
@@ -663,13 +665,71 @@ export default function BoardPage() {
       }
     }
 
+    if (message.type === 'CARD_LINKS_CHANGED') {
+      lastLinksStompRef.current = {
+        at: now,
+        columns: new Set(message.data.affectedColumnIds),
+      };
+    }
+
     const scopes = emptyBoardSyncScopes();
     scopes.full = refresh.has('BOARD') || refresh.has('COLUMNS') || message.type.startsWith('COLUMN_');
     if (refresh.has('TASK_LISTS')) {
       for (const columnId of message.data.affectedColumnIds) scopes.refreshColumns.add(columnId);
       if (scopes.refreshColumns.size === 0) scopes.full = true;
     }
-    const selectedTaskMatches = !message.data.taskId || message.data.taskId === selectedTaskId;
+    const selectedTaskColumnId = selectedTaskId
+      ? locateTask(boardRef.current?.columns ?? [], selectedTaskId)?.columnId
+      : null;
+    const selectedTaskColumnAffected = Boolean(
+      selectedTaskColumnId && message.data.affectedColumnIds.includes(selectedTaskColumnId),
+    );
+    const isCrossColumnMove = message.type === 'CARD_MOVED'
+      && Boolean(message.data.sourceColumnId)
+      && Boolean(message.data.destinationColumnId)
+      && message.data.sourceColumnId !== message.data.destinationColumnId;
+    const currentColumns = boardRef.current?.columns ?? [];
+    const sourceCategory = isCrossColumnMove
+      ? currentColumns.find((column) => column.id === message.data.sourceColumnId)?.statusCategory
+      : undefined;
+    const destinationCategory = isCrossColumnMove
+      ? currentColumns.find((column) => column.id === message.data.destinationColumnId)?.statusCategory
+      : undefined;
+    const crossedDoneBoundary = isCrossColumnMove && (
+      !sourceCategory
+      || !destinationCategory
+      || (sourceCategory === 'DONE') !== (destinationCategory === 'DONE')
+    );
+    const selectedTaskDependencyAffected = Boolean(
+      selectedTaskId && (
+        (message.type === 'CARD_LINKS_CHANGED' && (
+          !selectedTaskColumnId
+          || message.data.affectedColumnIds.length === 0
+          || selectedTaskColumnAffected
+        ))
+        || (selectedTaskColumnAffected && (
+          crossedDoneBoundary
+          || message.type === 'CARD_ARCHIVED'
+          || message.type === 'CARD_RESTORED'
+          || message.type === 'CARD_DELETED'
+        ))
+      ),
+    );
+    const nullTaskIdAffectsSelected = !message.data.taskId && Boolean(selectedTaskId) && (
+      !selectedTaskColumnId
+      || message.data.affectedColumnIds.length === 0
+      || selectedTaskColumnAffected
+    );
+    const selectedTaskMatches = Boolean(
+      selectedTaskId && (
+        message.data.taskId === selectedTaskId
+        || nullTaskIdAffectsSelected
+        || selectedTaskDependencyAffected
+      ),
+    );
+    if (selectedTaskDependencyAffected) {
+      setLinksRefreshVersion((version) => version + 1);
+    }
     scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER');
     scopes.refreshTaskDetail = refresh.has('TASK_DETAIL') && selectedTaskMatches;
     scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
@@ -690,9 +750,12 @@ export default function BoardPage() {
   }, []);
 
   const handleConnected = useCallback(() => {
-    // Events missed while disconnected may include the open task's detail, comments, or Git activity.
+    // Events missed while disconnected may include the open task's detail, comments, links, or Git activity.
     const modalOpen = Boolean(selectedTaskIdRef.current);
-    if (modalOpen) setGitActivityRefreshVersion((version) => version + 1);
+    if (modalOpen) {
+      setGitActivityRefreshVersion((version) => version + 1);
+      setLinksRefreshVersion((version) => version + 1);
+    }
     scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen });
     if (connectionResyncTimerRef.current !== undefined) window.clearTimeout(connectionResyncTimerRef.current);
     connectionResyncTimerRef.current = window.setTimeout(() => {
@@ -756,6 +819,7 @@ export default function BoardPage() {
       retryAttemptRef.current = 0;
       lastSyncBatchStartedAtRef.current = 0;
       queuedSyncRef.current = emptyBoardSyncScopes();
+      lastLinksStompRef.current = null;
       seenEventIds.clear();
     };
   }, [boardId, scheduleBoardSync]);
@@ -1252,6 +1316,17 @@ export default function BoardPage() {
     () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.id)))].sort(),
     [board],
   );
+  const boardTasksForLinks = useMemo(
+    () => (board?.columns ?? []).flatMap((column) =>
+      column.tasks.map((task) => ({
+        id: task.id,
+        taskKey: task.taskKey,
+        title: task.title,
+        statusCategory: task.statusCategory,
+      })),
+    ),
+    [board],
+  );
   const loadedBoardTaskIdsRef = useRef<string[]>([]);
   loadedBoardTaskIdsRef.current = loadedBoardTaskIds;
   const loadedBoardId = board?.id ?? '';
@@ -1317,6 +1392,23 @@ export default function BoardPage() {
     });
   };
 
+  const handleLinksChanged = useCallback((affectedColumnIds: string[]) => {
+    const columns = affectedColumnIds.filter(Boolean);
+    if (columns.length === 0) return;
+    const recentStomp = lastLinksStompRef.current;
+    if (
+      recentStomp
+      && Date.now() - recentStomp.at < 1_000
+      && columns.every((id) => recentStomp.columns.has(id))
+    ) {
+      return;
+    }
+    scheduleBoardSync({
+      ...emptyBoardSyncScopes(),
+      refreshColumns: new Set(columns),
+    });
+  }, [scheduleBoardSync]);
+
   const handleTaskSaved = (updated: TaskDetail) => {
     const current = boardRef.current;
     if (!current) return;
@@ -1344,6 +1436,10 @@ export default function BoardPage() {
           statusCategory: updated.statusCategory,
           updatedAt: updated.updatedAt,
           labels: updated.labels ?? task.labels,
+          issueType: updated.issueType ?? task.issueType,
+          storyPoints: updated.storyPoints !== undefined ? updated.storyPoints : task.storyPoints,
+          blockedByCount: updated.blockedByCount ?? task.blockedByCount,
+          blocked: updated.blocked ?? task.blocked,
         } : task),
       })),
     } : value);
@@ -2039,13 +2135,20 @@ export default function BoardPage() {
                   key={`${board.id}:${selectedTaskId}`}
                   taskId={selectedTaskId}
                   canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
+                  boardTasks={boardTasksForLinks}
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
                   gitActivityRefreshVersion={gitActivityRefreshVersion}
                   labelCatalogRefreshVersion={labelsRefreshVersion}
+                  linksRefreshVersion={linksRefreshVersion}
                   remoteDeleted={selectedTaskDeleted}
                   workspaceRole={activeWorkspace?.role}
                   onArchiveChanged={handleArchiveChanged}
+                  onSelectTask={(nextTaskId) => {
+                    setSelectedTaskDeleted(false);
+                    setSelectedTaskId(nextTaskId);
+                  }}
+                  onLinksChanged={handleLinksChanged}
                   onClose={closeTaskModal}
                   onSaved={handleTaskSaved}
                   onDeleted={handleTaskDeleted}

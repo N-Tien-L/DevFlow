@@ -373,4 +373,53 @@ describe('CreateTaskModal', () => {
     expect(spy).toHaveBeenCalledWith(expect.anything(), 'col-2', expect.objectContaining({ title: 'Task cho cột còn lại' }));
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
+
+  it('submits selected issueType and Fibonacci storyPoints on task creation (T-066)', async () => {
+    const onCreated = vi.fn();
+    const spy = vi.spyOn(boardApiModule, 'createTask').mockResolvedValue({
+      ...createdTask,
+      issueType: 'BUG',
+      storyPoints: 5,
+    });
+    mockAuth(async () => ({}));
+
+    await act(async () => {
+      root?.render(
+        <CreateTaskModal
+          columns={baseColumns}
+          initialColumnId="col-1"
+          workspaceMembers={baseMembers}
+          onClose={vi.fn()}
+          onCreated={onCreated}
+        />,
+      );
+    });
+    await settle();
+
+    const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
+    const issueTypeSelect = container?.querySelector('#create-task-issue-type') as HTMLSelectElement;
+    const storyPointsSelect = container?.querySelector('#create-task-story-points') as HTMLSelectElement;
+
+    await act(async () => {
+      setNativeValue(titleInput, 'Sửa lỗi phiên đăng nhập');
+      setSelectValue(issueTypeSelect, 'BUG');
+      setSelectValue(storyPointsSelect, '5');
+    });
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(spy).toHaveBeenCalledWith(
+      expect.anything(),
+      'col-1',
+      expect.objectContaining({
+        title: 'Sửa lỗi phiên đăng nhập',
+        issueType: 'BUG',
+        storyPoints: 5,
+      }),
+    );
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
 });

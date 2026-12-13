@@ -16,9 +16,17 @@ public record TaskListItem(
         int position,
         ColumnStatusCategory statusCategory,
         Instant updatedAt,
-        List<TaskLabelResponse> labels) {
+        List<TaskLabelResponse> labels,
+        TaskIssueType issueType,
+        Integer storyPoints,
+        int blockedByCount,
+        boolean blocked) {
 
     public TaskListItem {
         labels = labels == null ? List.of() : List.copyOf(labels);
+        issueType = issueType == null ? TaskIssueType.TASK : issueType;
+        if (blockedByCount < 0) {
+            throw new IllegalArgumentException("blockedByCount must not be negative");
+        }
     }
 }

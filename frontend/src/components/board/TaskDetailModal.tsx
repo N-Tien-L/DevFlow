@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
-import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, setTaskArchived, updateTaskDetail } from '../../api/boardApi';
+import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { ApiError, FIBONACCI_STORY_POINTS, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -28,18 +28,24 @@ import {
 import {
   Avatar,
   Badge,
+  BlockedBadge,
+  ISSUE_TYPE_LABEL,
+  IssueTypeBadge,
   LoadingSpinner,
   PRIORITY_LABEL,
   PriorityBadge,
   StatusCategoryBadge,
+  StoryPointsBadge,
 } from '../common/UiPrimitives';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
+import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 
 type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; dueLocal: string };
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 
 function toLocalInput(value: string | null) {
   if (!value) return '';
@@ -72,6 +78,35 @@ function errorText(reason: unknown) {
   }
   if (reason instanceof Error && reason.message) return reason.message;
   return 'Không kết nối được máy chủ. Nội dung đang sửa vẫn được giữ.';
+}
+
+function estimationErrorText(reason: unknown): string {
+  const code = problemCode(reason);
+  if (code === 'INVALID_STORY_POINTS') {
+    return 'Story Points phải là một trong các giá trị 1, 2, 3, 5, 8, 13, 21 hoặc để trống.';
+  }
+  if (code === 'ISSUE_TYPE_REQUIRED') {
+    return 'Loại công việc không được để trống.';
+  }
+  if (code === 'INVALID_IF_MATCH') {
+    return 'Phiên bản công việc (ETag) không hợp lệ. Vui lòng tải lại công việc.';
+  }
+  if (code === 'PRECONDITION_REQUIRED') {
+    return 'Cần tải phiên bản mới nhất của công việc trước khi lưu.';
+  }
+  if (code === 'TASK_CHANGED') {
+    return 'Công việc đã được người khác cập nhật. Vui lòng tải lại trước khi thử tiếp.';
+  }
+  if (code === 'TASK_ARCHIVED') {
+    return 'Công việc đã lưu trữ nên không thể thay đổi ước lượng.';
+  }
+  if (code === 'BOARD_ARCHIVED') {
+    return 'Board đã lưu trữ nên không thể thay đổi ước lượng.';
+  }
+  if (code === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
+    return `Bạn thao tác quá nhanh. Thử lại sau ${retryAfterSeconds(reason) ?? 5} giây.`;
+  }
+  return boardCrudErrorMessage(reason, 'Không cập nhật được ước lượng công việc. Vui lòng thử lại.');
 }
 
 function sameSavedValues(task: TaskDetail, draft: Draft) {
@@ -140,13 +175,17 @@ async function readCommentWindow(
 interface TaskDetailModalProps {
   taskId: string;
   canEdit: boolean;
+  boardTasks?: Array<Pick<TaskListItem, 'id' | 'taskKey' | 'title' | 'statusCategory'>>;
   detailRefreshVersion?: number;
   commentsRefreshVersion?: number;
   gitActivityRefreshVersion?: number;
   labelCatalogRefreshVersion?: number;
+  linksRefreshVersion?: number;
   remoteDeleted?: boolean;
   workspaceRole?: WorkspaceSummary['role'];
   onArchiveChanged?(task: TaskDetail): void;
+  onSelectTask?(taskId: string): void;
+  onLinksChanged?(affectedColumnIds: string[]): void;
   onClose(): void;
   onSaved(task: TaskDetail): void;
   onDeleted?(taskId: string): void;
@@ -155,13 +194,17 @@ interface TaskDetailModalProps {
 export function TaskDetailModal({
   taskId,
   canEdit,
+  boardTasks = [],
   detailRefreshVersion = 0,
   commentsRefreshVersion = 0,
   gitActivityRefreshVersion = 0,
   labelCatalogRefreshVersion = 0,
+  linksRefreshVersion = 0,
   remoteDeleted = false,
   workspaceRole,
   onArchiveChanged,
+  onSelectTask,
+  onLinksChanged,
   onClose,
   onSaved,
   onDeleted,
@@ -179,8 +222,12 @@ export function TaskDetailModal({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [patchingEstimation, setPatchingEstimation] = useState(false);
+  const [estimationError, setEstimationError] = useState<string | null>(null);
+  const estimationWait = useCountdown();
   const [preview, setPreview] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [pendingSelectTaskId, setPendingSelectTaskId] = useState<string | null>(null);
   const [memberQuery, setMemberQuery] = useState('');
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
   const [memberPage, setMemberPage] = useState(0);
@@ -200,6 +247,7 @@ export function TaskDetailModal({
   const [archiving, setArchiving] = useState(false);
   const archiveWait = useCountdown();
   const actionControllerRef = useRef<AbortController | null>(null);
+  const estimationControllerRef = useRef<AbortController | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [draftMentions, setDraftMentions] = useState<DraftMention[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -216,6 +264,7 @@ export function TaskDetailModal({
   const deleteCancelBtnRef = useRef<HTMLButtonElement>(null);
   const [localDetailRefreshVersion, setLocalDetailRefreshVersion] = useState(0);
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
+  const [localLinksRefreshVersion, setLocalLinksRefreshVersion] = useState(0);
   const taskRef = useRef(task);
   const draftRef = useRef(draft);
   const commentPageRef = useRef(commentPage);
@@ -244,7 +293,14 @@ export function TaskDetailModal({
   const detailRefreshKey = detailRefreshVersion + localDetailRefreshVersion;
   const commentsRefreshKey = commentsRefreshVersion + localCommentsRefreshVersion;
 
-  useEffect(() => () => actionControllerRef.current?.abort(), [taskId]);
+  useEffect(() => () => {
+    actionControllerRef.current?.abort();
+    if (estimationControllerRef.current) {
+      estimationControllerRef.current.abort();
+      estimationControllerRef.current = null;
+      savingRef.current = false;
+    }
+  }, [taskId]);
 
   const loadTask = useCallback(async (signal?: AbortSignal) => {
     const sequence = ++detailRequestSequenceRef.current;
@@ -276,6 +332,11 @@ export function TaskDetailModal({
   useEffect(() => {
     setConfirmDelete(false);
     setDeleting(false);
+    setConfirmClose(false);
+    setPendingSelectTaskId(null);
+    setPatchingEstimation(false);
+    setEstimationError(null);
+    setLocalLinksRefreshVersion(0);
     setCommentDraft('');
     setDraftMentions([]);
     setMentionQuery(null);
@@ -400,10 +461,19 @@ export function TaskDetailModal({
         if (latest.version !== currentTask.version) {
           setRemoteTask(latest);
           setError('Công việc đã được cập nhật ở nơi khác. Bản nháp của bạn vẫn được giữ.');
-        } else if (JSON.stringify(currentTask.labels) !== JSON.stringify(latest.labels)) {
-          // Label assignment/rename does not bump the task version, so keep the dirty draft
-          // but merge the authoritative label metadata into the open detail.
-          setTask((current) => current ? { ...current, labels: latest.labels } : current);
+        } else if (
+          JSON.stringify(currentTask.labels) !== JSON.stringify(latest.labels)
+          || currentTask.blockedByCount !== latest.blockedByCount
+          || currentTask.blocked !== latest.blocked
+        ) {
+          // Label and dependency changes do not bump the task version, so keep the dirty draft
+          // while merging authoritative label and blocked metadata into the open detail.
+          setTask((current) => current ? {
+            ...current,
+            labels: latest.labels,
+            blockedByCount: latest.blockedByCount,
+            blocked: latest.blocked,
+          } : current);
         }
         return;
       }
@@ -431,19 +501,108 @@ export function TaskDetailModal({
   }, [hasUnsaved]);
 
   const requestClose = useCallback(() => {
-    if (saving || sendingComment || deleting || archiving || commentActionBusy) return;
+    if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (confirmDelete) {
       setConfirmDelete(false);
       return;
     }
     if (confirmClose) {
       setConfirmClose(false);
+      setPendingSelectTaskId(null);
       return;
     }
-    if (hasUnsaved) { setConfirmClose(true); return; }
+    if (hasUnsaved) { setPendingSelectTaskId(null); setConfirmClose(true); return; }
     dialogRef.current?.close?.();
     onClose();
-  }, [archiving, commentActionBusy, confirmClose, confirmDelete, hasUnsaved, onClose, saving, sendingComment, deleting]);
+  }, [archiving, commentActionBusy, confirmClose, confirmDelete, hasUnsaved, onClose, patchingEstimation, saving, sendingComment, deleting]);
+
+  const requestSelectTask = useCallback((nextTaskId: string) => {
+    if (!onSelectTask || nextTaskId === taskId) return;
+    if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
+    if (hasUnsaved) {
+      setPendingSelectTaskId(nextTaskId);
+      setConfirmClose(true);
+      return;
+    }
+    onSelectTask(nextTaskId);
+  }, [archiving, commentActionBusy, deleting, hasUnsaved, onSelectTask, patchingEstimation, saving, sendingComment, taskId]);
+
+  const handlePatchEstimation = async (patch: { issueType?: TaskIssueType; storyPoints?: number | null }) => {
+    if (
+      !task
+      || isArchived
+      || saving
+      || savingRef.current
+      || patchingEstimation
+      || archiving
+      || deleting
+      || estimationWait.active
+      || actionControllerRef.current
+      || estimationControllerRef.current
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    estimationControllerRef.current = controller;
+    savingRef.current = true;
+    setPatchingEstimation(true);
+    setEstimationError(null);
+    setNotice(null);
+    try {
+      const updated = await patchTaskEstimation(request, task, patch, controller.signal);
+      if (controller.signal.aborted) return;
+      taskRef.current = updated;
+      setTask(updated);
+      setRemoteTask((current) => (current?.version === updated.version ? null : current));
+      setNotice('Đã cập nhật ước lượng công việc.');
+      onSaved(updated);
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
+        estimationWait.start(retryAfterSeconds(reason) ?? 5);
+      }
+      if (reason instanceof ApiError && reason.status === 412) {
+        try {
+          const latest = await getTaskDetail(request, task.id, controller.signal);
+          if (controller.signal.aborted) return;
+          const currentTask = taskRef.current;
+          const currentDraft = draftRef.current;
+          const isCurrentlyDirty = Boolean(
+            currentTask && currentDraft && !sameDraft(currentDraft, draftFrom(currentTask)),
+          );
+          if (isCurrentlyDirty) {
+            setRemoteTask(latest);
+            setError('Công việc đã được cập nhật ở nơi khác. Bản nháp của bạn vẫn được giữ.');
+          } else {
+            taskRef.current = latest;
+            setTask(latest);
+            setDraft(draftFrom(latest));
+            setRemoteTask(null);
+            onSaved(latest);
+            setEstimationError('Công việc vừa thay đổi; phiên bản mới đã được tải lại. Vui lòng chọn lại.');
+          }
+        } catch {
+          if (!controller.signal.aborted) {
+            setEstimationError(estimationErrorText(reason));
+          }
+        }
+      } else {
+        setEstimationError(estimationErrorText(reason));
+      }
+    } finally {
+      if (estimationControllerRef.current === controller) {
+        estimationControllerRef.current = null;
+        savingRef.current = false;
+      }
+      if (!controller.signal.aborted) {
+        setPatchingEstimation(false);
+        if (pendingDetailRefreshRef.current) {
+          pendingDetailRefreshRef.current = false;
+          setLocalDetailRefreshVersion((version) => version + 1);
+        }
+      }
+    }
+  };
 
   const loadMoreMembers = async () => {
     if (!task || membersLoading || memberPage + 1 >= memberTotalPages) return;
@@ -478,7 +637,7 @@ export function TaskDetailModal({
 
   const saveTask = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!task || !draft || !dirty || saving || deleting || isArchived || archiving) return;
+    if (!task || !draft || !dirty || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || isArchived || archiving) return;
     const title = draft.title.trim();
     if (!title || [...title].length > 255 || [...draft.description].length > 10_000) {
       setError('Tiêu đề phải có 1–255 ký tự; mô tả tối đa 10.000 ký tự.');
@@ -529,7 +688,7 @@ export function TaskDetailModal({
   };
 
   const handleDeleteConfirm = async () => {
-    if (!task || isArchived || archiving || deleting || deleteWait.active) return;
+    if (!task || isArchived || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || archiving || deleting || deleteWait.active) return;
     const targetTaskId = task.id;
     setDeleting(true);
     setError(null);
@@ -718,7 +877,7 @@ export function TaskDetailModal({
   }, [commentsRefreshKey, refreshComments, remoteDeleted, remoteUnavailable]);
 
   const archiveTask = async () => {
-    if (!task || isArchived || hasUnsaved || remoteTask || actionControllerRef.current || archiveWait.active) return;
+    if (!task || isArchived || hasUnsaved || remoteTask || saving || savingRef.current || patchingEstimation || estimationControllerRef.current || deleting || actionControllerRef.current || archiveWait.active) return;
     const controller = new AbortController();
     actionControllerRef.current = controller;
     setArchiving(true);
@@ -815,6 +974,11 @@ export function TaskDetailModal({
               )}
               {task && <StatusCategoryBadge category={task.statusCategory} />}
               {draft && <PriorityBadge priority={draft.priority} />}
+              {task && <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />}
+              {task && <StoryPointsBadge storyPoints={task.storyPoints} />}
+              {task && (task.blocked || (task.blockedByCount ?? 0) > 0) && (
+                <BlockedBadge blockedByCount={task.blockedByCount} />
+              )}
               {(task?.archived || remoteTask?.archived) && <Badge tone="warning">Đã lưu trữ</Badge>}
               {isArchived && (
                 <Badge tone="warning">
@@ -1016,6 +1180,32 @@ export function TaskDetailModal({
                       <span className="tabular-nums">{[...draft.description].length.toLocaleString('vi-VN')} / 10.000</span>
                     </div>
                   </section>
+
+                  {/* Dependencies Card */}
+                  <TaskDependenciesSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    boardTasks={boardTasks}
+                    refreshVersion={linksRefreshVersion}
+                    onSelectTask={onSelectTask ? requestSelectTask : undefined}
+                    onBlockedStateChange={(blockedByCount, blocked) => {
+                      const current = taskRef.current;
+                      if (!current || (current.blockedByCount === blockedByCount && current.blocked === blocked)) {
+                        return;
+                      }
+                      const updated = { ...current, blockedByCount, blocked };
+                      setTask(updated);
+                      onSaved(updated);
+                    }}
+                    onLinksChanged={(relatedColumnId) => {
+                      setLocalLinksRefreshVersion((version) => version + 1);
+                      if (!onLinksChanged) return;
+                      const columns = new Set<string>();
+                      if (taskRef.current?.columnId) columns.add(taskRef.current.columnId);
+                      if (relatedColumnId) columns.add(relatedColumnId);
+                      onLinksChanged([...columns]);
+                    }}
+                  />
 
                   {/* Comments Card */}
                   <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
@@ -1292,6 +1482,54 @@ export function TaskDetailModal({
                       </select>
                     </label>
 
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          Loại công việc
+                        </span>
+                        <select
+                          id="task-issue-type-select"
+                          aria-label="Loại công việc"
+                          disabled={isArchived || saving || patchingEstimation || archiving || deleting || estimationWait.active}
+                          value={task.issueType ?? 'TASK'}
+                          onChange={(event) => void handlePatchEstimation({ issueType: event.target.value as TaskIssueType })}
+                          className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        >
+                          {ISSUE_TYPES.map((item) => (
+                            <option key={item} value={item}>{ISSUE_TYPE_LABEL[item]}</option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          Story Points
+                        </span>
+                        <select
+                          id="task-story-points-select"
+                          aria-label="Story Points"
+                          disabled={isArchived || saving || patchingEstimation || archiving || deleting || estimationWait.active}
+                          value={task.storyPoints != null ? String(task.storyPoints) : ''}
+                          onChange={(event) => {
+                            const raw = event.target.value;
+                            void handlePatchEstimation({ storyPoints: raw ? Number(raw) : null });
+                          }}
+                          className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        >
+                          <option value="">Chưa đặt</option>
+                          {FIBONACCI_STORY_POINTS.map((points) => (
+                            <option key={points} value={String(points)}>{points}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {estimationError && (
+                      <p className="flex items-start gap-1.5 text-[11px] font-medium text-rose-700" role="alert">
+                        <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
+                        <span>{estimationError}</span>
+                      </p>
+                    )}
+
                     <div className="space-y-2">
                       <label className="block text-xs font-semibold text-slate-700" htmlFor="task-assignee-select">
                         Người phụ trách
@@ -1414,7 +1652,7 @@ export function TaskDetailModal({
                   <TaskActivityHistorySection
                     taskId={task.id}
                     membersById={membersById}
-                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}`}
+                    refreshKey={`${task.version}:${comments.length}:${commentsRefreshKey}:${gitActivityRefreshVersion}:${linksRefreshVersion}:${localLinksRefreshVersion}`}
                   />
 
                   {isArchived && (
@@ -1460,7 +1698,7 @@ export function TaskDetailModal({
               <div className="flex flex-wrap items-center gap-2">
                 {!isArchived && onArchiveChanged && (
                   <button type="button" onClick={() => void archiveTask()}
-                    disabled={hasUnsaved || !!remoteTask || saving || deleting || archiving || archiveWait.active}
+                    disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
                     className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
                     <ArchiveIcon className="size-4" />
                     {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
@@ -1470,7 +1708,7 @@ export function TaskDetailModal({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    disabled={saving || deleting || archiving || commentActionBusy || deleteWait.active}
+                    disabled={saving || patchingEstimation || deleting || archiving || commentActionBusy || deleteWait.active}
                     aria-label="Xóa công việc"
                     className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 shadow-xs transition hover:bg-rose-50 hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -1481,14 +1719,14 @@ export function TaskDetailModal({
                 <button
                   type="button"
                   onClick={requestClose}
-                  disabled={saving || deleting}
+                  disabled={saving || patchingEstimation || deleting}
                   className="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Đóng
                 </button>
                 <button
                   type="submit"
-                  disabled={isArchived || !dirty || saving || deleting || archiving}
+                  disabled={isArchived || !dirty || saving || patchingEstimation || deleting || archiving}
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving && <LoadingSpinner className="size-4 text-white" />}
@@ -1510,6 +1748,7 @@ export function TaskDetailModal({
               event.preventDefault();
               event.stopPropagation();
               setConfirmClose(false);
+              setPendingSelectTaskId(null);
             }
           }}
         >
@@ -1534,7 +1773,10 @@ export function TaskDetailModal({
               <button
                 ref={discardCancelBtnRef}
                 type="button"
-                onClick={() => setConfirmClose(false)}
+                onClick={() => {
+                  setConfirmClose(false);
+                  setPendingSelectTaskId(null);
+                }}
                 className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 Tiếp tục sửa
@@ -1542,9 +1784,16 @@ export function TaskDetailModal({
               <button
                 type="button"
                 onClick={() => {
+                  const nextTaskId = pendingSelectTaskId;
                   setConfirmClose(false);
+                  setPendingSelectTaskId(null);
                   setDraft(task ? draftFrom(task) : null);
                   setCommentDraft('');
+                  setCommentEdit(null);
+                  if (nextTaskId && onSelectTask) {
+                    onSelectTask(nextTaskId);
+                    return;
+                  }
                   dialogRef.current?.close?.();
                   onClose();
                 }}

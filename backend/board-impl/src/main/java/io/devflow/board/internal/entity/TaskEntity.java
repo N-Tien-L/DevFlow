@@ -39,6 +39,14 @@ public class TaskEntity extends BaseEntity {
     @Column(name = "priority", nullable = false, length = 50)
     private TaskPriority priority = TaskPriority.MEDIUM;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "issue_type", nullable = false, length = 20)
+    @org.hibernate.annotations.ColumnDefault("'TASK'")
+    private TaskIssueType issueType = TaskIssueType.TASK;
+
+    @Column(name = "story_points")
+    private Integer storyPoints;
+
     @Column(name = "assignee_id")
     private UUID assigneeId;
 
@@ -162,6 +170,25 @@ public class TaskEntity extends BaseEntity {
 
     public void setPriority(TaskPriority priority) {
         this.priority = priority;
+    }
+
+    public TaskIssueType getIssueType() {
+        return issueType;
+    }
+
+    public void setIssueType(TaskIssueType issueType) {
+        if (issueType == null) {
+            throw new IllegalArgumentException("issueType must not be null");
+        }
+        this.issueType = issueType;
+    }
+
+    public Integer getStoryPoints() {
+        return storyPoints;
+    }
+
+    public void setStoryPoints(Integer storyPoints) {
+        this.storyPoints = storyPoints;
     }
 
     public UUID getAssigneeId() {

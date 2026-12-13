@@ -441,3 +441,21 @@ export function RotateCcwIcon({ className, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function LinkIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-3.5', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.4 4.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.42-1.42" />
+    </svg>
+  );
+}
+
+export function BanIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-3.5', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true" {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path strokeLinecap="round" d="m5.6 5.6 12.8 12.8" />
+    </svg>
+  );
+}

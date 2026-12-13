@@ -15,7 +15,11 @@ public final class CreateTaskRequest {
     private TaskPriority priority;
     private UUID assigneeId;
     private Instant dueDate;
+    private TaskIssueType issueType;
+    private Integer storyPoints;
     private boolean priorityProvided;
+    private boolean issueTypeProvided;
+    private boolean storyPointsProvided;
 
     public String getTitle() {
         return title;
@@ -58,7 +62,33 @@ public final class CreateTaskRequest {
         this.dueDate = dueDate;
     }
 
+    public TaskIssueType getIssueType() {
+        return issueType;
+    }
+
+    public void setIssueType(TaskIssueType issueType) {
+        this.issueTypeProvided = true;
+        this.issueType = issueType;
+    }
+
+    public Integer getStoryPoints() {
+        return storyPoints;
+    }
+
+    public void setStoryPoints(Integer storyPoints) {
+        this.storyPointsProvided = true;
+        this.storyPoints = storyPoints;
+    }
+
     public boolean isPriorityProvided() {
         return priorityProvided;
+    }
+
+    public boolean isIssueTypeProvided() {
+        return issueTypeProvided;
+    }
+
+    public boolean isStoryPointsProvided() {
+        return storyPointsProvided;
     }
 }

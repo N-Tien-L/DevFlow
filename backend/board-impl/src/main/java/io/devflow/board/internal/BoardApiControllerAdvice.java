@@ -77,6 +77,11 @@ public class BoardApiControllerAdvice {
         MissingServletRequestParameterException.class
     })
     public ResponseEntity<ProblemDetail> handleMalformedRequest(Exception exception, HttpServletRequest request) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof BoardApiException boardApiException) {
+                return handleBoardException(boardApiException, request);
+            }
+        }
         return response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST",
                 "The request is malformed or contains an invalid value.", request);
     }

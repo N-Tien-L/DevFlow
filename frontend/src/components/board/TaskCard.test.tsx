@@ -274,4 +274,46 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(container?.querySelector<HTMLButtonElement>('button[aria-label^="Kéo để di chuyển"]')?.disabled).toBe(true);
     expect(links[0].getAttribute('href')).toBe('https://github.com/devflow/web/actions/runs/9910/attempts/1');
   });
+
+  it('renders Blocked badge, issueType chip, and storyPoints badge accurately (T-066)', () => {
+    act(() => {
+      root?.render(
+        <TaskCard
+          task={{ ...baseTask, issueType: 'BUG', storyPoints: 8, blockedByCount: 2, blocked: true }}
+          column={baseColumn}
+          columns={[baseColumn, otherColumn]}
+          isAssignedToMe={false}
+          index={0}
+          disabled={false}
+          onMoveTask={vi.fn()}
+          onOpenTask={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('BUG');
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.textContent).toBe('Bug');
+    expect(container?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('8 pts');
+    expect(container?.querySelector('[data-testid="task-blocked-badge"]')?.textContent).toContain('Blocked (2)');
+
+    // When unblocked and storyPoints is null, both Blocked and storyPoints badges disappear
+    act(() => {
+      root?.render(
+        <TaskCard
+          task={{ ...baseTask, issueType: 'FEATURE', storyPoints: null, blockedByCount: 0, blocked: false }}
+          column={baseColumn}
+          columns={[baseColumn, otherColumn]}
+          isAssignedToMe={false}
+          index={0}
+          disabled={false}
+          onMoveTask={vi.fn()}
+          onOpenTask={vi.fn()}
+        />,
+      );
+    });
+
+    expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('FEATURE');
+    expect(container?.querySelector('[data-testid="task-story-points-badge"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="task-blocked-badge"]')).toBeNull();
+  });
 });

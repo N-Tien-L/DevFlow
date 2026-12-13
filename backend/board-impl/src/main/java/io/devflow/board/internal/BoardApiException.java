@@ -59,6 +59,10 @@ public final class BoardApiException extends RuntimeException {
         return new BoardApiException(HttpStatus.CONFLICT, code, detail, null);
     }
 
+    public static BoardApiException unprocessableEntity(String code, String detail) {
+        return new BoardApiException(HttpStatus.UNPROCESSABLE_ENTITY, code, detail, null);
+    }
+
     public static BoardApiException invalidAssignee() {
         return badRequest("INVALID_ASSIGNEE", "assigneeId must identify a member of this workspace.");
     }

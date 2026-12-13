@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
@@ -72,6 +72,11 @@ describe('BoardPage CRUD integration', () => {
   let container: HTMLDivElement | null = null;
   let capturedOnMessage: ((msg: BoardMutationMessage) => void) | null = null;
   let currentUrl = '';
+
+  beforeAll(async () => {
+    // Pre-warm the lazy TaskDetailModal chunk outside individual test timeouts under parallel Vitest load.
+    await import('../components/board/TaskDetailModal');
+  }, 15_000);
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -379,6 +384,9 @@ describe('BoardPage CRUD integration', () => {
       }
       if (path.startsWith(`/api/v1/tasks/${TASK_NEW}/comments`)) {
         return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path === `/api/v1/tasks/${TASK_NEW}/links`) {
+        return { taskId: TASK_NEW, blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
       }
       if (path.startsWith(`/api/v1/tasks/${TASK_NEW}/activity`)) {
         return { items: [], page: 0, size: 15, totalElements: 0, totalPages: 0 };

@@ -10,7 +10,7 @@ import {
   UserIcon,
   XIcon,
 } from '../common/Icons';
-import { Avatar, PriorityBadge } from '../common/UiPrimitives';
+import { Avatar, BlockedBadge, IssueTypeBadge, PriorityBadge, StoryPointsBadge } from '../common/UiPrimitives';
 import { TaskGitBadges } from './TaskGitBadges';
 
 export interface TaskCardProps {
@@ -95,13 +95,18 @@ export function TaskCard({
         isDropTarget ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200/90',
       )}
     >
-      {/* Row 1: Task Key + Priority + Drag Handle */}
+      {/* Row 1: Task Key + Priority + Issue Type + Story Points + Blocked + Drag Handle */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="font-mono-code shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200/80">
             {task.taskKey}
           </span>
           <PriorityBadge priority={task.priority} />
+          <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
+          <StoryPointsBadge storyPoints={task.storyPoints} />
+          {(task.blocked || (task.blockedByCount ?? 0) > 0) && (
+            <BlockedBadge blockedByCount={task.blockedByCount} />
+          )}
         </div>
         <button
           ref={handleRef}
