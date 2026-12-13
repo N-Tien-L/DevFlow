@@ -191,8 +191,8 @@ public class BacklogService {
             String leftRank = left == null ? null : left.getBacklogRank();
             String rightRank = right == null ? null : right.getBacklogRank();
 
-            boolean leftValid = leftRank == null || LexoRankUtil.isValidRank(leftRank);
-            boolean rightValid = rightRank == null || LexoRankUtil.isValidRank(rightRank);
+            boolean leftValid = left == null || (leftRank != null && LexoRankUtil.isValidRank(leftRank));
+            boolean rightValid = right == null || (rightRank != null && LexoRankUtil.isValidRank(rightRank));
             boolean strictlyOrderedNeighbors = leftValid && rightValid
                     && (leftRank == null || rightRank == null || leftRank.compareTo(rightRank) < 0);
 

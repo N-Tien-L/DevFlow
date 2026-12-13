@@ -153,8 +153,7 @@ public class SprintService {
             String goal = cleanGoal(request.goal());
             validateDateRange(request.startDate(), request.endDate());
 
-            List<SprintEntity> existing = sprintRepository.findByBoardIdOrderByCreatedAtAscIdAsc(boardId);
-            if (existing.size() >= MAX_SPRINTS_PER_BOARD) {
+            if (sprintRepository.countByBoardId(boardId) >= MAX_SPRINTS_PER_BOARD) {
                 throw BoardApiException.conflict("SPRINT_LIMIT_REACHED", "A board may contain at most 500 sprints.");
             }
 
@@ -224,6 +223,10 @@ public class SprintService {
             if (request.hasEndDate()) {
                 nextEnd = request.endDate();
             }
+            if (sprint.getStatus() == SprintStatus.ACTIVE && (nextStart == null || nextEnd == null)) {
+                throw BoardApiException.badRequest("INVALID_DATE_RANGE",
+                        "Active sprints must retain both startDate and endDate.");
+            }
             validateDateRange(nextStart, nextEnd);
             if (!Objects.equals(nextStart, sprint.getStartDate())) {
                 sprint.setStartDate(nextStart);
@@ -272,12 +275,28 @@ public class SprintService {
                 throw BoardApiException.notFound();
             }
 
-            Set<UUID> affectedColumns = new LinkedHashSet<>();
-            boolean changed = false;
             for (TaskEntity task : tasks) {
                 if (task.isArchived()) {
                     throw BoardApiException.conflict("TASK_ARCHIVED", "Restore archived cards before adding to a sprint.");
                 }
+            }
+
+            Set<UUID> sourceSprintIds = tasks.stream()
+                    .map(TaskEntity::getSprintId)
+                    .filter(id -> id != null && !id.equals(sprintId))
+                    .collect(Collectors.toSet());
+            if (!sourceSprintIds.isEmpty()) {
+                boolean anyCompleted = sprintRepository.findAllById(sourceSprintIds).stream()
+                        .anyMatch(source -> source.getStatus() == SprintStatus.COMPLETED);
+                if (anyCompleted) {
+                    throw BoardApiException.conflict("INVALID_SPRINT_STATE",
+                            "Tasks from a completed sprint cannot be reassigned.");
+                }
+            }
+
+            Set<UUID> affectedColumns = new LinkedHashSet<>();
+            boolean changed = false;
+            for (TaskEntity task : tasks) {
                 if (!sprintId.equals(task.getSprintId())) {
                     task.setSprintId(sprintId);
                     affectedColumns.add(task.getColumn().getId());
@@ -325,6 +344,19 @@ public class SprintService {
             }
 
             List<TaskEntity> toMoveBack = new ArrayList<>();
+            Set<UUID> sourceSprintIds = tasks.stream()
+                    .map(TaskEntity::getSprintId)
+                    .filter(id -> id != null && !id.equals(sprintId))
+                    .collect(Collectors.toSet());
+            if (!sourceSprintIds.isEmpty()) {
+                boolean anyCompleted = sprintRepository.findAllById(sourceSprintIds).stream()
+                        .anyMatch(source -> source.getStatus() == SprintStatus.COMPLETED);
+                if (anyCompleted) {
+                    throw BoardApiException.conflict("INVALID_SPRINT_STATE",
+                            "Tasks from a completed sprint cannot be reassigned.");
+                }
+            }
+
             Set<UUID> affectedColumns = new LinkedHashSet<>();
             for (TaskEntity task : tasks) {
                 if (task.isArchived()) {
@@ -483,9 +515,11 @@ public class SprintService {
             taskRepository.flush();
 
             auditService.record(actorId, "UPDATE", "BOARD", boardId, board.getWorkspaceId(), List.of("sprints"));
+            List<BoardRefreshTarget> refreshTargets = affectedColumns.isEmpty()
+                    ? List.of(BoardRefreshTarget.SPRINTS, BoardRefreshTarget.BACKLOG)
+                    : List.of(BoardRefreshTarget.SPRINTS, BoardRefreshTarget.BACKLOG, BoardRefreshTarget.TASK_LISTS);
             publishSprintMutation(boardId, List.copyOf(affectedColumns), List.of("sprints", "sprintId"),
-                    List.of(BoardRefreshTarget.SPRINTS, BoardRefreshTarget.BACKLOG, BoardRefreshTarget.TASK_LISTS),
-                    actorId);
+                    refreshTargets, actorId);
             log.info("Completed sprint sprintId={} boardId={} done={} moved={} action={}",
                     sprintId, boardId, doneTasks.size(), unfinishedTasks.size(), action);
 
@@ -640,6 +674,12 @@ public class SprintService {
     }
 
     private static void validateDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate != null && (startDate.getYear() < 1 || startDate.getYear() > 9999)) {
+            throw BoardApiException.badRequest("INVALID_DATE_RANGE", "startDate year must be between 0001 and 9999.");
+        }
+        if (endDate != null && (endDate.getYear() < 1 || endDate.getYear() > 9999)) {
+            throw BoardApiException.badRequest("INVALID_DATE_RANGE", "endDate year must be between 0001 and 9999.");
+        }
         if (startDate != null && endDate != null) {
             if (endDate.isBefore(startDate)) {
                 throw BoardApiException.badRequest("INVALID_DATE_RANGE", "endDate must be on or after startDate.");

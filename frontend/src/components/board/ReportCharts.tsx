@@ -22,6 +22,27 @@ function formatHours(hours: number): string {
   return `${Number(days.toFixed(1))}d (${Number(hours.toFixed(1))}h)`;
 }
 
+function buildIntegerYTicks(maxVal: number, ratios: readonly number[] = [0, 0.25, 0.5, 0.75, 1]): { ratio: number; label: number }[] {
+  const safeMax = Math.max(1, Math.ceil(maxVal));
+  if (safeMax <= 4) {
+    const ticks: { ratio: number; label: number }[] = [];
+    for (let v = 0; v <= safeMax; v += 1) {
+      ticks.push({ ratio: v / safeMax, label: v });
+    }
+    return ticks;
+  }
+  const seen = new Set<number>();
+  const ticks: { ratio: number; label: number }[] = [];
+  for (const ratio of ratios) {
+    const label = Math.round(maxVal * ratio);
+    if (!seen.has(label)) {
+      seen.add(label);
+      ticks.push({ ratio: Math.min(1, label / maxVal), label });
+    }
+  }
+  return ticks;
+}
+
 /* ===========================
  * 1. Sprint Burndown Chart
  * =========================== */
@@ -81,8 +102,11 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
     .map((entry, i) => `${i === 0 ? 'M' : 'L'} ${xFor(entry.idx).toFixed(1)} ${yFor(entry.val).toFixed(1)}`)
     .join(' ');
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const labelEvery = series.length > 14 ? 3 : series.length > 8 ? 2 : 1;
+  const yTicks = buildIntegerYTicks(maxVal);
+  const labelEvery = Math.max(1, Math.ceil(series.length / 8));
+  const singleIdealVal = series.length === 1
+    ? (unit === 'points' ? series[0].idealRemainingPoints : series[0].idealRemainingTasks)
+    : null;
 
   return (
     <div className="space-y-3">
@@ -130,18 +154,17 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           viewBox={`0 0 ${width} ${height}`}
           className="h-56 w-full min-w-[440px]"
         >
-          {yTicks.map((ratio) => {
+          {yTicks.map(({ ratio, label }) => {
             const y = padTop + plotH * (1 - ratio);
-            const label = Math.round(maxVal * ratio);
             return (
-              <g key={ratio}>
+              <g key={label}>
                 <line
                   x1={padLeft}
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={ratio === 0 ? '#cbd5e1' : '#e2e8f0'}
-                  strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                  stroke={label === 0 ? '#cbd5e1' : '#e2e8f0'}
+                  strokeDasharray={label === 0 ? undefined : '3 3'}
                 />
                 <text x={padLeft - 8} y={y + 3.5} textAnchor="end" fontSize="10" fill="#64748b">
                   {label}
@@ -151,7 +174,24 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           })}
 
           {/* Ideal burn line */}
-          <path d={idealPath} fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5 4" />
+          {series.length === 1 && singleIdealVal !== null ? (
+            <g>
+              <title>
+                {`${series[0].date}: Lý tưởng ${singleIdealVal} ${unit === 'points' ? 'pts' : 'công việc'}`}
+              </title>
+              <circle
+                cx={xFor(0)}
+                cy={yFor(singleIdealVal)}
+                r="4.5"
+                fill="#ffffff"
+                stroke="#94a3b8"
+                strokeWidth="2"
+                data-testid="burndown-single-ideal-dot"
+              />
+            </g>
+          ) : (
+            <path d={idealPath} fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5 4" />
+          )}
 
           {/* Actual remaining line */}
           {actualPath && (
@@ -291,7 +331,8 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
   };
 
   const latest = series[series.length - 1];
-  const labelEvery = series.length > 20 ? 5 : series.length > 10 ? 2 : 1;
+  const labelEvery = Math.max(1, Math.ceil(series.length / 8));
+  const cfdYTicks = buildIntegerYTicks(maxTotal, [0, 0.5, 1]);
 
   return (
     <div className="space-y-3">
@@ -302,20 +343,20 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
           viewBox={`0 0 ${width} ${height}`}
           className="h-52 w-full min-w-[440px]"
         >
-          {[0, 0.5, 1].map((ratio) => {
+          {cfdYTicks.map(({ ratio, label }) => {
             const y = baseY - plotH * ratio;
             return (
-              <g key={ratio}>
+              <g key={label}>
                 <line
                   x1={padLeft}
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={ratio === 0 ? '#cbd5e1' : '#e2e8f0'}
-                  strokeDasharray={ratio === 0 ? undefined : '3 3'}
+                  stroke={label === 0 ? '#cbd5e1' : '#e2e8f0'}
+                  strokeDasharray={label === 0 ? undefined : '3 3'}
                 />
                 <text x={padLeft - 6} y={y + 3.5} textAnchor="end" fontSize="10" fill="#64748b">
-                  {Math.round(maxTotal * ratio)}
+                  {label}
                 </text>
               </g>
             );

@@ -215,6 +215,7 @@ public class BoardReportsService {
                     JOIN tasks t ON t.id = tr.task_id
                     JOIN columns c ON c.id = t.column_id
                     WHERE tr.board_id = :boardId
+                      AND NOT t.is_archived
                       AND c.status_category = 'DONE'
                       AND tr.to_category = 'DONE'
                 """ + sprintClause + """
@@ -267,6 +268,7 @@ public class BoardReportsService {
                     JOIN tasks t ON t.id = tr.task_id
                     JOIN columns c ON c.id = t.column_id
                     WHERE tr.board_id = :boardId
+                      AND NOT t.is_archived
                       AND c.status_category = 'DONE'
                       AND tr.to_category = 'DONE'
                 """ + sprintClause + """
@@ -549,6 +551,8 @@ public class BoardReportsService {
     }
 
     private WorkloadReportResponse enrichWorkloadNames(RawWorkloadResult raw) {
+        List<UUID> assigneeIds = raw.memberRows().stream().map(WorkloadRow::assigneeId).toList();
+        Map<UUID, UserSummary> usersById = authApi.findUsers(assigneeIds);
         List<WorkloadMemberItem> members = new ArrayList<>(raw.memberRows().size());
         int overloadedCount = 0;
         for (WorkloadRow row : raw.memberRows()) {
@@ -556,9 +560,8 @@ public class BoardReportsService {
             if (overloaded) {
                 overloadedCount++;
             }
-            String fullName = authApi.findUser(row.assigneeId())
-                    .map(UserSummary::fullName)
-                    .orElse(null);
+            UserSummary summary = usersById.get(row.assigneeId());
+            String fullName = summary == null ? null : summary.fullName();
             members.add(new WorkloadMemberItem(
                     row.assigneeId(),
                     fullName,

@@ -17,10 +17,13 @@ import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.dto.PatchTaskEstimationRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
+import io.devflow.board.internal.entity.SprintStatus;
+import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.entity.TaskStatusTransitionEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -80,6 +83,7 @@ public class TaskManagementService {
     private final TaskAttachmentReader attachmentReader;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
     private final TaskStatusTransitionRepository transitionRepository;
+    private final SprintRepository sprintRepository;
     private final EntityManager entityManager;
     private final int maxTasksPerColumn;
     private final Clock clock;
@@ -105,6 +109,7 @@ public class TaskManagementService {
             TaskAttachmentReader attachmentReader,
             AttachmentDeletionWorker attachmentDeletionWorker,
             TaskStatusTransitionRepository transitionRepository,
+            SprintRepository sprintRepository,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -122,6 +127,7 @@ public class TaskManagementService {
         this.attachmentReader = attachmentReader;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
         this.transitionRepository = transitionRepository;
+        this.sprintRepository = sprintRepository;
         this.entityManager = entityManager;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
@@ -292,13 +298,29 @@ public class TaskManagementService {
         List<TaskEntity> active = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         Integer previous = null;
         Integer next = null;
+        boolean unlinkedFromCompletedSprint = false;
         if (archived) {
             previous = task.getPosition();
             task.archive(clock.instant().truncatedTo(ChronoUnit.MICROS), actorId);
             active.remove(task);
         } else {
             requireCapacity(active.size());
+            boolean unlinkCompletedSprint = task.getSprintId() != null
+                    && task.getColumn().getStatusCategory() != StatusCategory.DONE
+                    && sprintRepository.findByIdAndBoardId(task.getSprintId(), boardId)
+                            .map(sprint -> sprint.getStatus() == SprintStatus.COMPLETED)
+                            .orElse(false);
+            boolean needsBacklogRank = unlinkCompletedSprint
+                    || (task.getSprintId() == null && LexoRankUtil.needsRebalance(task.getBacklogRank()));
+            String restoredBacklogRank = needsBacklogRank ? nextTailBacklogRank(boardId) : null;
             task.restore();
+            if (unlinkCompletedSprint) {
+                task.setSprintId(null);
+                task.setBacklogRank(restoredBacklogRank);
+                unlinkedFromCompletedSprint = true;
+            } else if (restoredBacklogRank != null) {
+                task.setBacklogRank(restoredBacklogRank);
+            }
             active.add(task);
             next = active.size() - 1;
         }
@@ -307,13 +329,19 @@ public class TaskManagementService {
         Set<UUID> affectedColumns = new LinkedHashSet<>();
         affectedColumns.add(columnId);
         affectedColumns.addAll(linkReader.activeDependentColumnIds(taskId));
-        var changedFields = List.of("archived", "position");
+        List<String> changedFields = unlinkedFromCompletedSprint
+                ? List.of("archived", "position", "sprintId", "backlogRank")
+                : List.of("archived", "position");
+        List<BoardRefreshTarget> refreshTargets = unlinkedFromCompletedSprint
+                ? List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                        BoardRefreshTarget.ARCHIVE_DRAWER, BoardRefreshTarget.SPRINTS, BoardRefreshTarget.BACKLOG)
+                : List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                        BoardRefreshTarget.ARCHIVE_DRAWER);
         auditService.record(actorId, archived ? "ARCHIVE" : "RESTORE", "TASK", taskId,
                 board.getWorkspaceId(), changedFields);
         realtimePublisher.publish(boardId, archived ? BoardMutationType.CARD_ARCHIVED : BoardMutationType.CARD_RESTORED,
                 new BoardMutationData(taskId, columnId, null, null, previous, next, List.copyOf(affectedColumns),
-                        changedFields, List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
-                                BoardRefreshTarget.ARCHIVE_DRAWER)), actorId);
+                        changedFields, refreshTargets), actorId);
         mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.CHANGED);
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),

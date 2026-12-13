@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import {
@@ -10,6 +10,7 @@ import {
   type BurndownReportResponse,
   type CfdReportResponse,
   type DurationReportResponse,
+  type SprintResponse,
   type WorkloadReportResponse,
 } from '../types/board';
 import BoardReportsPage from './BoardReportsPage';
@@ -219,5 +220,158 @@ describe('BoardReportsPage', () => {
 
     expect(container?.textContent).toContain('12 giây');
     expect(container?.textContent).not.toContain('raw rate limit detail');
+  });
+
+  it('resets selectedSprintId cleanly when navigating to a different boardId', async () => {
+    const requestedPaths: string[] = [];
+    const sprintsB1: SprintResponse[] = [
+      {
+        id: 's-b1',
+        boardId: 'b-1',
+        name: 'Sprint Board 1',
+        goal: null,
+        status: 'ACTIVE',
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+        startedAt: '2026-12-01T00:00:00Z',
+        completedAt: null,
+        createdBy: 'u-1',
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+        totalTaskCount: 1,
+        doneTaskCount: 0,
+        totalStoryPoints: 3,
+        doneStoryPoints: 0,
+        tasks: [],
+      },
+    ];
+
+    mockAuth(async (path) => {
+      requestedPaths.push(path);
+      if (path === '/api/v1/boards/b-1') return BOARD;
+      if (path === '/api/v1/boards/b-2') return { ...BOARD, id: 'b-2', name: 'Second Board' };
+      if (path === '/api/v1/boards/b-1/sprints') return sprintsB1;
+      if (path === '/api/v1/boards/b-2/sprints') return [];
+      if (path.startsWith('/api/v1/auth/workspaces/ws-1/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/reports/cycle-time')) return CYCLE_TIME;
+      if (path.includes('/reports/lead-time')) return LEAD_TIME;
+      if (path.includes('/reports/cfd')) return CFD;
+      if (path.includes('/reports/burndown')) return BURNDOWN;
+      if (path.includes('/reports/workload')) return WORKLOAD;
+      return {};
+    });
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={['/boards/b-1/reports']}>
+          <Link to="/boards/b-2/reports" data-testid="switch-board-b2">Switch B2</Link>
+          <Routes>
+            <Route path="/boards/:boardId/reports" element={<BoardReportsPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Select sprint s-b1 on board b-1
+    const sprintSelect = container?.querySelector('select[aria-label="Chọn sprint cho báo cáo"]') as HTMLSelectElement;
+    expect(sprintSelect).not.toBeNull();
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+    await act(async () => {
+      nativeSetter?.call(sprintSelect, 's-b1');
+      sprintSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(requestedPaths.some((p) => p.startsWith('/api/v1/boards/b-1/reports/') && p.includes('sprintId=s-b1'))).toBe(true);
+
+    // Navigate from /boards/b-1/reports to /boards/b-2/reports
+    requestedPaths.length = 0;
+    const switchLink = container?.querySelector('[data-testid="switch-board-b2"]') as HTMLAnchorElement;
+    await act(async () => {
+      switchLink.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const b2Requests = requestedPaths.filter((p) => p.startsWith('/api/v1/boards/b-2/reports/'));
+    expect(b2Requests.length).toBeGreaterThanOrEqual(5);
+    expect(b2Requests.some((p) => p.includes('sprintId=s-b1'))).toBe(false);
+  });
+
+  it('refetches only workload on threshold apply and strictly rejects non-integer thresholds', async () => {
+    const requestedPaths: string[] = [];
+    const singlePointBurndown: BurndownReportResponse = {
+      ...BURNDOWN,
+      totalStoryPoints: 1,
+      completedStoryPoints: 0,
+      totalTasks: 1,
+      completedTasks: 0,
+      series: [
+        { date: '2026-12-13', idealRemainingPoints: 1, actualRemainingPoints: 1, idealRemainingTasks: 1, actualRemainingTasks: 1 },
+      ],
+    };
+
+    mockAuth(async (path) => {
+      requestedPaths.push(path);
+      if (path === '/api/v1/boards/b-1') return BOARD;
+      if (path === '/api/v1/boards/b-1/sprints') return [];
+      if (path.startsWith('/api/v1/auth/workspaces/ws-1/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.startsWith('/api/v1/boards/b-1/reports/cycle-time')) return CYCLE_TIME;
+      if (path.startsWith('/api/v1/boards/b-1/reports/lead-time')) return LEAD_TIME;
+      if (path.startsWith('/api/v1/boards/b-1/reports/cfd')) return CFD;
+      if (path.startsWith('/api/v1/boards/b-1/reports/burndown')) return singlePointBurndown;
+      if (path.startsWith('/api/v1/boards/b-1/reports/workload')) return WORKLOAD;
+      return {};
+    });
+
+    await renderPage();
+
+    // Nit 5: single-point ideal burndown renders a visible dot marker.
+    expect(container?.querySelector('[data-testid="burndown-single-ideal-dot"]')).not.toBeNull();
+
+    requestedPaths.length = 0;
+
+    const maxTasksInput = container?.querySelector('input[aria-label="Ngưỡng quá tải: số việc tối đa"]') as HTMLInputElement;
+    const applyBtn = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (b) => b.textContent?.trim() === 'Áp dụng',
+    ) as HTMLButtonElement;
+    const inputSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+
+    // Invalid decimal threshold rejected without any API call.
+    await act(async () => {
+      inputSetter?.call(maxTasksInput, '5.5');
+      maxTasksInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      applyBtn.click();
+    });
+    expect(requestedPaths).toEqual([]);
+    expect(container?.textContent).toContain('số nguyên');
+
+    // Valid integer threshold refetches ONLY /reports/workload (not the other 4 reports).
+    await act(async () => {
+      inputSetter?.call(maxTasksInput, '3');
+      maxTasksInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      applyBtn.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(requestedPaths).toEqual([
+      '/api/v1/boards/b-1/reports/workload?maxTasks=3&maxPoints=13',
+    ]);
   });
 });

@@ -116,6 +116,31 @@ function formatDateRange(start: string | null, end: string | null): string {
 
 export default function BacklogSprintPage() {
   const { boardId } = useParams();
+
+  if (!boardId) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-10">
+        <EmptyStatePanel
+          icon={<AlertCircleIcon className="size-6" />}
+          title="Chưa chọn board"
+          description="Hãy mở một board trước khi quản lý Backlog và Sprint."
+          actions={(
+            <Link
+              to="/boards"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              <span>Quay về danh sách Board</span>
+            </Link>
+          )}
+        />
+      </main>
+    );
+  }
+
+  return <BacklogSprintPageContent key={boardId} boardId={boardId} />;
+}
+
+function BacklogSprintPageContent({ boardId }: { boardId: string }) {
   const navigate = useNavigate();
   const { user, ready: authReady, request, getValidAccessToken, sessionGeneration } = useAuth();
 
@@ -127,6 +152,7 @@ export default function BacklogSprintPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Drag-and-drop state for backlog
@@ -151,7 +177,23 @@ export default function BacklogSprintPage() {
   const [showCompleted, setShowCompleted] = useState(false);
 
   const loadControllerRef = useRef<AbortController | null>(null);
+  const mutationControllerRef = useRef<AbortController | null>(null);
   const loadGenerationRef = useRef(0);
+  const backlogRef = useRef<BacklogResponse | null>(null);
+  const mountedRef = useRef(true);
+  const activeBoardIdRef = useRef(boardId);
+  const mutationInFlightRef = useRef(0);
+  const lastLocalMutationAtRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    activeBoardIdRef.current = boardId;
+    return () => {
+      mountedRef.current = false;
+      loadControllerRef.current?.abort();
+      mutationControllerRef.current?.abort();
+    };
+  }, [boardId]);
 
   const membersById = useMemo(
     () => new Map(members.map((member) => [member.userId, member])),
@@ -159,7 +201,6 @@ export default function BacklogSprintPage() {
   );
 
   const loadData = useCallback(async (silent = false) => {
-    if (!boardId) return;
     loadControllerRef.current?.abort();
     const controller = new AbortController();
     loadControllerRef.current = controller;
@@ -176,8 +217,17 @@ export default function BacklogSprintPage() {
         getBoardBacklog(request, boardId, controller.signal),
         listBoardSprints(request, boardId, controller.signal),
       ]);
-      if (controller.signal.aborted || generation !== loadGenerationRef.current) return;
+      if (
+        !mountedRef.current
+        || activeBoardIdRef.current !== boardId
+        || controller.signal.aborted
+        || generation !== loadGenerationRef.current
+      ) {
+        return;
+      }
+      setError(null);
       setBoard(boardRes);
+      backlogRef.current = backlogRes;
       setBacklog(backlogRes);
       setSprints(Array.isArray(sprintsRes) ? sprintsRes : []);
       setLoading(false);
@@ -185,7 +235,12 @@ export default function BacklogSprintPage() {
       if (boardRes.workspaceId) {
         try {
           const memberPage = await listWorkspaceMembers(request, boardRes.workspaceId, '', 0, controller.signal);
-          if (!controller.signal.aborted && generation === loadGenerationRef.current) {
+          if (
+            mountedRef.current
+            && activeBoardIdRef.current === boardId
+            && !controller.signal.aborted
+            && generation === loadGenerationRef.current
+          ) {
             setMembers(Array.isArray(memberPage?.items) ? memberPage.items : []);
           }
         } catch {
@@ -193,19 +248,31 @@ export default function BacklogSprintPage() {
         }
       }
     } catch (reason: unknown) {
-      if (controller.signal.aborted || generation !== loadGenerationRef.current) return;
-      setError(formatSprintError(reason));
+      if (
+        !mountedRef.current
+        || activeBoardIdRef.current !== boardId
+        || controller.signal.aborted
+        || generation !== loadGenerationRef.current
+      ) {
+        return;
+      }
+      const message = formatSprintError(reason);
+      if (silent && backlogRef.current !== null) {
+        setActionError(message);
+      } else {
+        setError(message);
+      }
       setLoading(false);
     }
   }, [boardId, request]);
 
   useEffect(() => {
-    if (!authReady || !user || !boardId) return undefined;
+    if (!authReady || !user) return undefined;
     void loadData(false);
     return () => {
       loadControllerRef.current?.abort();
     };
-  }, [authReady, boardId, loadData, sessionGeneration, user]);
+  }, [authReady, loadData, sessionGeneration, user]);
 
   const handleRealtimeMutation = useCallback((message: BoardMutationMessage) => {
     if (message.type === 'BOARD_DELETED') {
@@ -218,9 +285,16 @@ export default function BacklogSprintPage() {
       || message.type === 'BOARD_UPDATED'
       || message.type.startsWith('CARD_')
     ) {
+      const isSelfEcho = Boolean(message.actorId && user?.id && message.actorId === user.id);
+      if (
+        isSelfEcho
+        && (mutationInFlightRef.current > 0 || Date.now() - lastLocalMutationAtRef.current < 1500)
+      ) {
+        return;
+      }
       void loadData(true);
     }
-  }, [loadData, navigate]);
+  }, [loadData, navigate, user?.id]);
 
   const noop = useCallback(() => undefined, []);
 
@@ -244,8 +318,40 @@ export default function BacklogSprintPage() {
   );
   const readOnly = Boolean(board?.archived);
 
+  const beginMutation = () => {
+    mutationControllerRef.current?.abort();
+    const controller = new AbortController();
+    mutationControllerRef.current = controller;
+    mutationInFlightRef.current += 1;
+    return controller;
+  };
+
+  const isStaleMutation = (controller: AbortController) =>
+    !mountedRef.current || activeBoardIdRef.current !== boardId || controller.signal.aborted;
+
+  const endMutation = (controller: AbortController) => {
+    mutationInFlightRef.current = Math.max(0, mutationInFlightRef.current - 1);
+    if (mutationControllerRef.current === controller) {
+      mutationControllerRef.current = null;
+    }
+    if (mountedRef.current && activeBoardIdRef.current === boardId) {
+      setBusy(false);
+    }
+  };
+
+  const closeSprintFormModal = () => {
+    setSprintFormMode(null);
+    setModalError(null);
+  };
+
+  const closeCompleteModal = () => {
+    setCompletingSprint(null);
+    setModalError(null);
+  };
+
   const openCreateSprint = () => {
     setActionError(null);
+    setModalError(null);
     setFormName(`Sprint ${sprints.length + 1}`);
     setFormGoal('');
     setFormStartDate('');
@@ -255,6 +361,7 @@ export default function BacklogSprintPage() {
 
   const openEditSprint = (sprint: SprintResponse) => {
     setActionError(null);
+    setModalError(null);
     setFormName(sprint.name);
     setFormGoal(sprint.goal ?? '');
     setFormStartDate(sprint.startDate ?? '');
@@ -264,63 +371,91 @@ export default function BacklogSprintPage() {
 
   const handleSprintFormSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!boardId || !sprintFormMode) return;
+    if (!sprintFormMode || readOnly || busy) return;
     if (!formName.trim()) {
-      setActionError('Tên sprint không được để trống.');
+      setModalError('Tên sprint không được để trống.');
+      return;
+    }
+    if (sprintFormMode.kind === 'edit' && sprintFormMode.sprint.status === 'ACTIVE' && (!formStartDate || !formEndDate)) {
+      setModalError('Sprint đang chạy phải giữ đầy đủ ngày bắt đầu và ngày kết thúc.');
       return;
     }
     if (formStartDate && formEndDate && formEndDate < formStartDate) {
-      setActionError('Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu.');
+      setModalError('Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu.');
       return;
     }
 
+    const controller = beginMutation();
     setBusy(true);
+    setModalError(null);
     setActionError(null);
     setActionNotice(null);
     try {
       if (sprintFormMode.kind === 'create') {
-        await createSprint(request, boardId, {
-          name: formName.trim(),
-          goal: formGoal.trim() || null,
-          startDate: formStartDate || null,
-          endDate: formEndDate || null,
-        });
+        await createSprint(
+          request,
+          boardId,
+          {
+            name: formName.trim(),
+            goal: formGoal.trim() || null,
+            startDate: formStartDate || null,
+            endDate: formEndDate || null,
+          },
+          controller.signal,
+        );
+        if (isStaleMutation(controller)) return;
+        lastLocalMutationAtRef.current = Date.now();
         setActionNotice('Đã tạo sprint mới thành công.');
       } else {
-        await updateSprint(request, sprintFormMode.sprint.id, {
-          name: formName.trim(),
-          goal: formGoal.trim() || null,
-          startDate: formStartDate || null,
-          endDate: formEndDate || null,
-        });
+        await updateSprint(
+          request,
+          sprintFormMode.sprint.id,
+          {
+            name: formName.trim(),
+            goal: formGoal.trim() || null,
+            startDate: formStartDate || null,
+            endDate: formEndDate || null,
+          },
+          controller.signal,
+        );
+        if (isStaleMutation(controller)) return;
+        lastLocalMutationAtRef.current = Date.now();
         setActionNotice('Đã cập nhật thông tin sprint.');
       }
       setSprintFormMode(null);
+      setModalError(null);
       await loadData(true);
     } catch (reason: unknown) {
-      setActionError(formatSprintError(reason));
+      if (isStaleMutation(controller)) return;
+      setModalError(formatSprintError(reason));
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
   const handleStartSprint = async (sprint: SprintResponse) => {
+    if (readOnly || busy) return;
+    const controller = beginMutation();
     setBusy(true);
     setActionError(null);
     setActionNotice(null);
     try {
-      await startSprint(request, sprint.id);
+      await startSprint(request, sprint.id, undefined, controller.signal);
+      if (isStaleMutation(controller)) return;
+      lastLocalMutationAtRef.current = Date.now();
       setActionNotice(`Đã bắt đầu "${sprint.name}".`);
       await loadData(true);
     } catch (reason: unknown) {
+      if (isStaleMutation(controller)) return;
       setActionError(formatSprintError(reason));
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
   const openCompleteModal = (sprint: SprintResponse) => {
     setActionError(null);
+    setModalError(null);
     setCompletingSprint(sprint);
     const defaultNext = plannedSprints[0]?.id ?? '';
     setUnfinishedAction(defaultNext ? 'MOVE_TO_NEXT_SPRINT' : 'MOVE_TO_BACKLOG');
@@ -329,65 +464,85 @@ export default function BacklogSprintPage() {
 
   const handleCompleteSprintSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!completingSprint) return;
+    if (!completingSprint || readOnly || busy) return;
     if (unfinishedAction === 'MOVE_TO_NEXT_SPRINT' && !targetSprintId) {
-      setActionError('Vui lòng chọn sprint kế hoạch đích.');
+      setModalError('Vui lòng chọn sprint kế hoạch đích.');
       return;
     }
 
+    const controller = beginMutation();
     setBusy(true);
+    setModalError(null);
     setActionError(null);
     setActionNotice(null);
     try {
-      const result = await completeSprint(request, completingSprint.id, {
-        unfinishedAction,
-        targetSprintId: unfinishedAction === 'MOVE_TO_NEXT_SPRINT' ? targetSprintId : null,
-      });
+      const result = await completeSprint(
+        request,
+        completingSprint.id,
+        {
+          unfinishedAction,
+          targetSprintId: unfinishedAction === 'MOVE_TO_NEXT_SPRINT' ? targetSprintId : null,
+        },
+        controller.signal,
+      );
+      if (isStaleMutation(controller)) return;
+      lastLocalMutationAtRef.current = Date.now();
       setCompletingSprint(null);
+      setModalError(null);
       setActionNotice(
         `Đã hoàn thành "${result.sprint.name}" (${result.completedTaskCount} thẻ xong, ${result.movedTaskCount} thẻ chưa xong đã được chuyển).`,
       );
       await loadData(true);
     } catch (reason: unknown) {
-      setActionError(formatSprintError(reason));
+      if (isStaleMutation(controller)) return;
+      setModalError(formatSprintError(reason));
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
   const handleAssignToSprint = async (taskId: string, sprintId: string) => {
-    if (!sprintId) return;
+    if (!sprintId || readOnly || busy) return;
+    const controller = beginMutation();
     setBusy(true);
     setActionError(null);
     setActionNotice(null);
     try {
-      await assignTasksToSprint(request, sprintId, [taskId]);
+      await assignTasksToSprint(request, sprintId, [taskId], controller.signal);
+      if (isStaleMutation(controller)) return;
+      lastLocalMutationAtRef.current = Date.now();
       setActionNotice('Đã thêm công việc vào sprint.');
       await loadData(true);
     } catch (reason: unknown) {
+      if (isStaleMutation(controller)) return;
       setActionError(formatSprintError(reason));
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
   const handleRemoveFromSprint = async (sprintId: string, taskId: string) => {
+    if (readOnly || busy) return;
+    const controller = beginMutation();
     setBusy(true);
     setActionError(null);
     setActionNotice(null);
     try {
-      await removeTasksFromSprint(request, sprintId, [taskId]);
+      await removeTasksFromSprint(request, sprintId, [taskId], controller.signal);
+      if (isStaleMutation(controller)) return;
+      lastLocalMutationAtRef.current = Date.now();
       setActionNotice('Đã đưa công việc trở lại Product Backlog.');
       await loadData(true);
     } catch (reason: unknown) {
+      if (isStaleMutation(controller)) return;
       setActionError(formatSprintError(reason));
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
   const reorderBacklogByIndex = async (fromIndex: number, toIndex: number) => {
-    if (!boardId || !backlog || fromIndex === toIndex) return;
+    if (readOnly || busy || !backlog || fromIndex === toIndex) return;
     const currentItems = backlog.items;
     if (fromIndex < 0 || fromIndex >= currentItems.length || toIndex < 0 || toIndex >= currentItems.length) {
       return;
@@ -402,36 +557,59 @@ export default function BacklogSprintPage() {
     const nextTaskId = toIndex < nextOrder.length - 1 ? nextOrder[toIndex + 1].id : null;
 
     const previousBacklog = backlog;
-    setBacklog({ ...backlog, items: nextOrder });
+    const optimisticBacklog = { ...backlog, items: nextOrder };
+    backlogRef.current = optimisticBacklog;
+    setBacklog(optimisticBacklog);
+
+    const controller = beginMutation();
     setBusy(true);
     setActionError(null);
     setActionNotice(null);
 
     try {
-      const response = await reorderBacklogTask(request, boardId, {
-        taskId: moved.id,
-        previousTaskId,
-        nextTaskId,
-      });
+      const response = await reorderBacklogTask(
+        request,
+        boardId,
+        {
+          taskId: moved.id,
+          previousTaskId,
+          nextTaskId,
+        },
+        controller.signal,
+      );
+      if (isStaleMutation(controller)) return;
+      lastLocalMutationAtRef.current = Date.now();
       setBacklog((current) => {
         if (!current) return current;
-        return {
+        const updated = {
           ...current,
           items: current.items.map((item) =>
             item.id === response.taskId ? { ...item, backlogRank: response.backlogRank } : item,
           ),
         };
+        backlogRef.current = updated;
+        return updated;
       });
       setActionNotice(`Đã cập nhật thứ tự ưu tiên cho "${moved.title}".`);
       if (response.rebalanced) {
         await loadData(true);
       }
     } catch (reason: unknown) {
+      if (isStaleMutation(controller)) return;
+      backlogRef.current = previousBacklog;
       setBacklog(previousBacklog);
       setActionError(formatSprintError(reason));
-      await loadData(true);
+      const code = reason instanceof ApiError ? problemCode(reason) : undefined;
+      if (
+        code === 'INVALID_ANCHOR'
+        || code === 'TASK_NOT_IN_BACKLOG'
+        || code === 'TASK_ARCHIVED'
+        || (reason instanceof ApiError && (reason.status === 404 || reason.status === 409))
+      ) {
+        await loadData(true);
+      }
     } finally {
-      setBusy(false);
+      endMutation(controller);
     }
   };
 
@@ -446,7 +624,7 @@ export default function BacklogSprintPage() {
   };
 
   const handleDragOver = (event: DragEvent<HTMLLIElement>, overTaskId: string) => {
-    if (!dragTaskId || dragTaskId === overTaskId) return;
+    if (readOnly || busy || !dragTaskId || dragTaskId === overTaskId) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     setDragOverTaskId(overTaskId);
@@ -457,7 +635,7 @@ export default function BacklogSprintPage() {
     const sourceId = dragTaskId || event.dataTransfer.getData('text/plain');
     setDragTaskId(null);
     setDragOverTaskId(null);
-    if (!sourceId || !backlog || sourceId === targetTaskId) return;
+    if (readOnly || busy || !sourceId || !backlog || sourceId === targetTaskId) return;
     const fromIndex = backlog.items.findIndex((item) => item.id === sourceId);
     const toIndex = backlog.items.findIndex((item) => item.id === targetTaskId);
     if (fromIndex >= 0 && toIndex >= 0) {
@@ -616,26 +794,6 @@ export default function BacklogSprintPage() {
       </article>
     );
   };
-
-  if (!boardId) {
-    return (
-      <main className="mx-auto max-w-5xl px-4 py-10">
-        <EmptyStatePanel
-          icon={<AlertCircleIcon className="size-6" />}
-          title="Chưa chọn board"
-          description="Hãy mở một board trước khi quản lý Backlog và Sprint."
-          actions={(
-            <Link
-              to="/boards"
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
-            >
-              <span>Quay về danh sách Board</span>
-            </Link>
-          )}
-        />
-      </main>
-    );
-  }
 
   return (
     <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
@@ -937,6 +1095,7 @@ export default function BacklogSprintPage() {
           aria-labelledby="sprint-form-modal-title"
         >
           <form
+            noValidate
             onSubmit={(e) => void handleSprintFormSubmit(e)}
             className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
           >
@@ -946,7 +1105,7 @@ export default function BacklogSprintPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setSprintFormMode(null)}
+                onClick={closeSprintFormModal}
                 aria-label="Đóng"
                 className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
               >
@@ -1002,10 +1161,21 @@ export default function BacklogSprintPage() {
               </div>
             </div>
 
+            {modalError && (
+              <div
+                role="alert"
+                data-testid="modal-error"
+                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+              >
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setSprintFormMode(null)}
+                onClick={closeSprintFormModal}
                 className="min-h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy
@@ -1040,7 +1210,7 @@ export default function BacklogSprintPage() {
               </h2>
               <button
                 type="button"
-                onClick={() => setCompletingSprint(null)}
+                onClick={closeCompleteModal}
                 aria-label="Đóng"
                 className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
               >
@@ -1129,10 +1299,21 @@ export default function BacklogSprintPage() {
               )}
             </fieldset>
 
+            {modalError && (
+              <div
+                role="alert"
+                data-testid="modal-error"
+                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+              >
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <span>{modalError}</span>
+              </div>
+            )}
+
             <div className="mt-5 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setCompletingSprint(null)}
+                onClick={closeCompleteModal}
                 className="min-h-9 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Hủy

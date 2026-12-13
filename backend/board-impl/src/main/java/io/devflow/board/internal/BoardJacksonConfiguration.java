@@ -1,5 +1,7 @@
 package io.devflow.board.internal;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.exc.InputCoercionException;
@@ -12,16 +14,21 @@ import io.devflow.board.api.BoardBulkActionRequest;
 import io.devflow.board.api.BoardBulkActionType;
 import io.devflow.board.api.BoardFilterCriteria;
 import io.devflow.board.api.CreateBoardFilterPresetRequest;
+import io.devflow.board.api.CreateSprintRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.FilterDueOption;
 import io.devflow.board.api.FilterPresetScope;
 import io.devflow.board.api.SprintStatus;
 import io.devflow.board.api.SprintUnfinishedAction;
+import io.devflow.board.api.StartSprintRequest;
 import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskLinkDirection;
 import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.UpdateTaskRequest;
+import io.devflow.board.internal.dto.PatchSprintRequest;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +59,9 @@ class BoardJacksonConfiguration {
         module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());
         module.setMixInAnnotation(CreateTaskRequest.class, CreateTaskRequestMixIn.class);
         module.setMixInAnnotation(UpdateTaskRequest.class, UpdateTaskRequestMixIn.class);
+        module.setMixInAnnotation(CreateSprintRequest.class, CreateSprintRequestMixIn.class);
+        module.setMixInAnnotation(StartSprintRequest.class, StartSprintRequestMixIn.class);
+        module.setMixInAnnotation(PatchSprintRequest.class, PatchSprintRequestMixIn.class);
         return module;
     }
 
@@ -63,6 +73,62 @@ class BoardJacksonConfiguration {
     abstract static class UpdateTaskRequestMixIn {
         @JsonDeserialize(using = StrictStoryPointsDeserializer.class)
         abstract void setStoryPoints(Integer storyPoints);
+    }
+
+    abstract static class CreateSprintRequestMixIn {
+        @JsonCreator
+        CreateSprintRequestMixIn(
+                @JsonProperty("name") String name,
+                @JsonProperty("goal") String goal,
+                @JsonProperty("startDate") @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+                LocalDate startDate,
+                @JsonProperty("endDate") @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+                LocalDate endDate) {
+        }
+    }
+
+    abstract static class StartSprintRequestMixIn {
+        @JsonCreator
+        StartSprintRequestMixIn(
+                @JsonProperty("startDate") @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+                LocalDate startDate,
+                @JsonProperty("endDate") @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+                LocalDate endDate,
+                @JsonProperty("goal") String goal) {
+        }
+    }
+
+    abstract static class PatchSprintRequestMixIn {
+        @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+        abstract void setStartDate(LocalDate startDate);
+
+        @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
+        abstract void setEndDate(LocalDate endDate);
+    }
+
+    static final class StrictIsoLocalDateDeserializer extends StdDeserializer<LocalDate> {
+
+        StrictIsoLocalDateDeserializer() {
+            super(LocalDate.class);
+        }
+
+        @Override
+        public LocalDate deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            JsonToken token = parser.currentToken();
+            if (token == JsonToken.VALUE_NULL) {
+                return null;
+            }
+            if (token != JsonToken.VALUE_STRING) {
+                return (LocalDate) context.handleUnexpectedToken(LocalDate.class, parser);
+            }
+            String text = parser.getText();
+            try {
+                return LocalDate.parse(text);
+            } catch (DateTimeParseException invalid) {
+                return (LocalDate) context.handleWeirdStringValue(
+                        LocalDate.class, text, "Expected ISO-8601 date string (YYYY-MM-DD)");
+            }
+        }
     }
 
     static final class StrictStoryPointsDeserializer extends StdDeserializer<Integer> {

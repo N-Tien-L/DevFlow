@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -423,6 +424,258 @@ class BacklogAndSprintApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("taskId", taskB, "nextTaskId", taskA))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("BOARD_ARCHIVED"));
+    }
+
+    @Test
+    void enforcesReviewEdgeCasesForNullNeighborRanksCompletedSprintsDatesArchiveRestoreAndPayloadLimit()
+            throws Exception {
+        UUID taskA = createTask(todoCol, "Task A", 3, memberId);
+        UUID taskB = createTask(todoCol, "Task B", 5, memberId);
+        UUID taskC = createTask(todoCol, "Task C", 2, memberId);
+
+        // B2: Reordering relative to a backlog neighbor whose backlog_rank is NULL triggers clean rebalance.
+        // With NULLS LAST ordering, setting taskA to NULL places it at the tail: [taskB ("000020"), taskC ("000030"), taskA (NULL)].
+        jdbc.update("UPDATE tasks SET backlog_rank = NULL WHERE id = ?", taskA);
+        mockMvc.perform(patch("/api/v1/boards/{boardId}/backlog/rank", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "taskId", taskC,
+                                "previousTaskId", taskB,
+                                "nextTaskId", taskA))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rebalanced").value(true));
+
+        assertThat(backlogRankOf(taskB)).isNotBlank();
+        assertThat(backlogRankOf(taskC)).isNotBlank();
+        assertThat(backlogRankOf(taskA)).isNotBlank();
+        assertThat(backlogRankOf(taskB)).isLessThan(backlogRankOf(taskC));
+        assertThat(backlogRankOf(taskC)).isLessThan(backlogRankOf(taskA));
+
+        // Also verify left-neighbor NULL rank (previousTaskId has NULL rank, nextTaskId = null).
+        jdbc.update("UPDATE tasks SET backlog_rank = NULL WHERE id = ?", taskA);
+        Map<String, Object> afterNullBody = new LinkedHashMap<>();
+        afterNullBody.put("taskId", taskC);
+        afterNullBody.put("previousTaskId", taskA);
+        afterNullBody.put("nextTaskId", null);
+        mockMvc.perform(patch("/api/v1/boards/{boardId}/backlog/rank", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(afterNullBody)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rebalanced").value(true));
+        assertThat(backlogRankOf(taskA)).isNotBlank();
+        assertThat(backlogRankOf(taskA)).isLessThan(backlogRankOf(taskC));
+
+        // W1: Strict LocalDate deserialization rejects numeric and array coercion across POST/PATCH/start.
+        mockMvc.perform(post("/api/v1/boards/{boardId}/sprints", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bad Numeric\",\"startDate\":12345}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mockMvc.perform(post("/api/v1/boards/{boardId}/sprints", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bad Array\",\"startDate\":[2026,12,1]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        // Out-of-range years rejected with 400 INVALID_DATE_RANGE.
+        mockMvc.perform(post("/api/v1/boards/{boardId}/sprints", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Bad Year\",\"startDate\":\"+10000-01-01\",\"endDate\":\"+10000-01-14\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+        mockMvc.perform(post("/api/v1/boards/{boardId}/sprints", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Zero Year\",\"startDate\":\"0000-01-01\",\"endDate\":\"0000-01-10\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+
+        UUID sprint1 = createSprint(boardId, "Sprint 1", "Initial", "2026-12-01", "2026-12-14", memberId);
+        UUID sprint2 = createSprint(boardId, "Sprint 2", "Follow-up", "2026-12-15", "2026-12-28", memberId);
+
+        mockMvc.perform(patch("/api/v1/sprints/{sprintId}", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startDate\":12345}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mockMvc.perform(patch("/api/v1/sprints/{sprintId}", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endDate\":[2026,12,14]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/start", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startDate\":12345}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/start", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endDate\":[2026,12,14]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        // W6: Assign tasks A & B to Sprint 1, verify single-task DELETE /sprints/{sprintId}/tasks/{taskId}.
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/tasks", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskIds", List.of(taskA, taskB)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalTaskCount").value(2));
+
+        // W6: Reordering a sprint-assigned task -> 409 TASK_NOT_IN_BACKLOG.
+        mockMvc.perform(patch("/api/v1/boards/{boardId}/backlog/rank", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskId", taskA, "nextTaskId", taskC))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_NOT_IN_BACKLOG"));
+
+        // W6: Single-task path-variable removal endpoint returns taskB to backlog.
+        mockMvc.perform(delete("/api/v1/sprints/{sprintId}/tasks/{taskId}", sprint1, taskB)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalTaskCount").value(1));
+        assertThat(sprintIdOf(taskB)).isNull();
+
+        // Start Sprint 1; Nit 2: clearing startDate/endDate to null on ACTIVE sprint -> 400 INVALID_DATE_RANGE.
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/start", sprint1)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/sprints/{sprintId}", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startDate\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+        mockMvc.perform(patch("/api/v1/sprints/{sprintId}", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endDate\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_DATE_RANGE"));
+
+        // W6: Self-targeting completeSprint -> 400 INVALID_TARGET_SPRINT.
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/complete", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "unfinishedAction", "MOVE_TO_NEXT_SPRINT",
+                                "targetSprintId", sprint1))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_TARGET_SPRINT"));
+
+        // W4 setup: assign taskArchivedInSprint to active sprint1 and archive it while non-DONE.
+        UUID taskArchivedInSprint = createTask(todoCol, "Archived Sprint Task", 3, memberId);
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/tasks", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskIds", List.of(taskArchivedInSprint)))))
+                .andExpect(status().isOk());
+        String archivedSprintTaskEtag = archiveTask(taskArchivedInSprint, memberId);
+
+        // W6: Archived task cannot be reordered or assigned to a sprint -> 409 TASK_ARCHIVED.
+        UUID archivedBacklogTask = createTask(todoCol, "Archived Backlog Task", 1, memberId);
+        archiveTask(archivedBacklogTask, memberId);
+        mockMvc.perform(patch("/api/v1/boards/{boardId}/backlog/rank", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskId", archivedBacklogTask, "nextTaskId", taskC))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_ARCHIVED"));
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/tasks", sprint2)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskIds", List.of(archivedBacklogTask)))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_ARCHIVED"));
+
+        // Move taskA to DONE so sprint1 has 0 active unfinished tasks -> Nit 3 verifies TASK_LISTS omitted on complete.
+        moveTask(taskA, doneCol, memberId);
+        clearInvocations(broadcaster);
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/complete", sprint1)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("unfinishedAction", "MOVE_TO_BACKLOG"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedTaskCount").value(1))
+                .andExpect(jsonPath("$.movedTaskCount").value(0));
+
+        ArgumentCaptor<BoardMutationMessage> completeCaptor = ArgumentCaptor.forClass(BoardMutationMessage.class);
+        verify(broadcaster, atLeastOnce()).broadcast(completeCaptor.capture());
+        assertThat(completeCaptor.getAllValues())
+                .filteredOn(m -> m.type() == BoardMutationType.SPRINT_UPDATED)
+                .anySatisfy(m -> {
+                    assertThat(m.data().refresh()).contains(BoardRefreshTarget.SPRINTS);
+                    assertThat(m.data().refresh()).doesNotContain(BoardRefreshTarget.TASK_LISTS);
+                });
+
+        // B1: Reassigning DONE taskA from COMPLETED sprint1 into planned sprint2 -> 409 INVALID_SPRINT_STATE.
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/tasks", sprint2)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("taskIds", List.of(taskA)))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_SPRINT_STATE"));
+        assertThat(sprintIdOf(taskA)).isEqualTo(sprint1);
+
+        // W4: Restoring archived non-DONE task whose sprint is now COMPLETED unlinks sprintId & assigns backlogRank.
+        mockMvc.perform(delete("/api/v1/tasks/{taskId}/archive", taskArchivedInSprint)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", archivedSprintTaskEtag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.sprintId").isEmpty())
+                .andExpect(jsonPath("$.backlogRank").isNotEmpty());
+        assertThat(sprintIdOf(taskArchivedInSprint)).isNull();
+        assertThat(backlogRankOf(taskArchivedInSprint)).isNotBlank();
+
+        // W6: Starting sprint2 and completing it targeting COMPLETED sprint1 -> 409 INVALID_TARGET_SPRINT.
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/start", sprint2)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/sprints/{sprintId}/complete", sprint2)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "unfinishedAction", "MOVE_TO_NEXT_SPRINT",
+                                "targetSprintId", sprint1))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_TARGET_SPRINT"));
+
+        // W6: TaskRequestSizeLimitFilter enforces 413 PAYLOAD_TOO_LARGE on new sprint & backlog endpoints.
+        String hugePayload = "{\"name\":\"Oversized\",\"goal\":\"" + "x".repeat(70_000) + "\"}";
+        mockMvc.perform(post("/api/v1/boards/{boardId}/sprints", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(hugePayload))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"));
+        mockMvc.perform(patch("/api/v1/boards/{boardId}/backlog/rank", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"padding\":\"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("PAYLOAD_TOO_LARGE"));
+    }
+
+    private String archiveTask(UUID taskId, UUID actor) throws Exception {
+        MvcResult getRes = mockMvc.perform(get("/api/v1/tasks/{taskId}", taskId)
+                        .header("Authorization", bearer(actor)))
+                .andExpect(status().isOk()).andReturn();
+        String etag = getRes.getResponse().getHeader("ETag");
+        MvcResult archiveRes = mockMvc.perform(put("/api/v1/tasks/{taskId}/archive", taskId)
+                        .header("Authorization", bearer(actor))
+                        .header("If-Match", etag))
+                .andExpect(status().isOk()).andReturn();
+        return archiveRes.getResponse().getHeader("ETag");
     }
 
     private UUID insertUser(String prefix) {

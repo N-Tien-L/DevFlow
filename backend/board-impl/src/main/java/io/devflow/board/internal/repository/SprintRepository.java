@@ -22,6 +22,8 @@ public interface SprintRepository extends JpaRepository<SprintEntity, UUID> {
 
     boolean existsByBoardIdAndStatus(UUID boardId, SprintStatus status);
 
+    long countByBoardId(UUID boardId);
+
     Optional<SprintEntity> findFirstByBoardIdAndStatusOrderByStartedAtDescIdDesc(UUID boardId, SprintStatus status);
 
     Optional<SprintEntity> findFirstByBoardIdAndStatusOrderByCompletedAtDescIdDesc(UUID boardId, SprintStatus status);

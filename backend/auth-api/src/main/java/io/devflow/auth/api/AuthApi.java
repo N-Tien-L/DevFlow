@@ -1,6 +1,9 @@
 package io.devflow.auth.api;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -15,6 +18,20 @@ public interface AuthApi {
 
     /** Looks up a user by id. Used by other modules to resolve assignees/authors. */
     Optional<UserSummary> findUser(UUID userId);
+
+    /** Batch lookup of users by id to avoid N+1 cross-module lookups. */
+    default Map<UUID, UserSummary> findUsers(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UserSummary> result = new LinkedHashMap<>();
+        for (UUID id : userIds) {
+            if (id != null && !result.containsKey(id)) {
+                findUser(id).ifPresent(summary -> result.put(id, summary));
+            }
+        }
+        return Map.copyOf(result);
+    }
 
     /** Checks workspace membership — the building block of permission checks. */
     boolean isWorkspaceMember(UUID userId, UUID workspaceId);

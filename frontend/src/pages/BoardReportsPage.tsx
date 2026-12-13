@@ -60,129 +60,6 @@ function formatReportError(reason: unknown): string {
 
 export default function BoardReportsPage() {
   const { boardId } = useParams();
-  const { user, ready: authReady, request, sessionGeneration } = useAuth();
-
-  const [board, setBoard] = useState<BoardResponse | null>(null);
-  const [members, setMembers] = useState<WorkspaceMember[]>([]);
-  const [sprints, setSprints] = useState<SprintResponse[]>([]);
-
-  const [windowDays, setWindowDays] = useState<number>(30);
-  const [selectedSprintId, setSelectedSprintId] = useState<string>('');
-  const [maxTasksInput, setMaxTasksInput] = useState<string>('5');
-  const [maxPointsInput, setMaxPointsInput] = useState<string>('13');
-  const [maxTasks, setMaxTasks] = useState<number>(5);
-  const [maxPoints, setMaxPoints] = useState<number>(13);
-
-  const [cycleTime, setCycleTime] = useState<DurationReportResponse | null>(null);
-  const [leadTime, setLeadTime] = useState<DurationReportResponse | null>(null);
-  const [cfd, setCfd] = useState<CfdReportResponse | null>(null);
-  const [burndown, setBurndown] = useState<BurndownReportResponse | null>(null);
-  const [workload, setWorkload] = useState<WorkloadReportResponse | null>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [thresholdError, setThresholdError] = useState<string | null>(null);
-
-  const metaControllerRef = useRef<AbortController | null>(null);
-  const reportControllerRef = useRef<AbortController | null>(null);
-  const generationRef = useRef(0);
-
-  const membersById = useMemo(
-    () => new Map(members.map((member) => [member.userId, member])),
-    [members],
-  );
-
-  // Load board metadata, sprints, and members once per boardId
-  useEffect(() => {
-    if (!authReady || !user || !boardId) return undefined;
-    metaControllerRef.current?.abort();
-    const controller = new AbortController();
-    metaControllerRef.current = controller;
-
-    void Promise.all([
-      getBoard(request, boardId, controller.signal),
-      listBoardSprints(request, boardId, controller.signal),
-    ])
-      .then(async ([boardRes, sprintsRes]) => {
-        if (controller.signal.aborted) return;
-        setBoard(boardRes);
-        setSprints(Array.isArray(sprintsRes) ? sprintsRes : []);
-        if (boardRes.workspaceId) {
-          try {
-            const page = await listWorkspaceMembers(request, boardRes.workspaceId, '', 0, controller.signal);
-            if (!controller.signal.aborted) {
-              setMembers(Array.isArray(page?.items) ? page.items : []);
-            }
-          } catch {
-            // Optional directory enrichment
-          }
-        }
-      })
-      .catch(() => {
-        // Error surfaced cleanly by primary report fetch
-      });
-
-    return () => controller.abort();
-  }, [authReady, boardId, request, sessionGeneration, user]);
-
-  const loadReports = useCallback(async () => {
-    if (!boardId) return;
-    reportControllerRef.current?.abort();
-    const controller = new AbortController();
-    reportControllerRef.current = controller;
-    const generation = ++generationRef.current;
-
-    setLoading(true);
-    setError(null);
-
-    const sprintParam = selectedSprintId || undefined;
-    try {
-      const [cycleRes, leadRes, cfdRes, burnRes, workRes] = await Promise.all([
-        getCycleTimeReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
-        getLeadTimeReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
-        getCfdReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
-        getBurndownReport(request, boardId, sprintParam, controller.signal),
-        getWorkloadReport(
-          request,
-          boardId,
-          { sprintId: sprintParam, maxTasks, maxPoints },
-          controller.signal,
-        ),
-      ]);
-      if (controller.signal.aborted || generation !== generationRef.current) return;
-      setCycleTime(cycleRes);
-      setLeadTime(leadRes);
-      setCfd(cfdRes);
-      setBurndown(burnRes);
-      setWorkload(workRes);
-      setLoading(false);
-    } catch (reason: unknown) {
-      if (controller.signal.aborted || generation !== generationRef.current) return;
-      setError(formatReportError(reason));
-      setLoading(false);
-    }
-  }, [boardId, maxPoints, maxTasks, request, selectedSprintId, windowDays]);
-
-  useEffect(() => {
-    if (!authReady || !user || !boardId) return undefined;
-    void loadReports();
-    return () => {
-      reportControllerRef.current?.abort();
-    };
-  }, [authReady, boardId, loadReports, sessionGeneration, user]);
-
-  const applyThresholds = () => {
-    const parsedTasks = Number.parseInt(maxTasksInput, 10);
-    const parsedPoints = Number.parseInt(maxPointsInput, 10);
-    if (!Number.isInteger(parsedTasks) || parsedTasks < 1 || parsedTasks > 500
-      || !Number.isInteger(parsedPoints) || parsedPoints < 1 || parsedPoints > 1000) {
-      setThresholdError('Ngưỡng tối đa công việc phải từ 1–500 và story points từ 1–1000.');
-      return;
-    }
-    setThresholdError(null);
-    setMaxTasks(parsedTasks);
-    setMaxPoints(parsedPoints);
-  };
 
   if (!boardId) {
     return (
@@ -203,6 +80,183 @@ export default function BoardReportsPage() {
       </main>
     );
   }
+
+  return <BoardReportsPageContent key={boardId} boardId={boardId} />;
+}
+
+function BoardReportsPageContent({ boardId }: { boardId: string }) {
+  const { user, ready: authReady, request, sessionGeneration } = useAuth();
+
+  const [board, setBoard] = useState<BoardResponse | null>(null);
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [sprints, setSprints] = useState<SprintResponse[]>([]);
+
+  const [windowDays, setWindowDays] = useState<number>(30);
+  const [selectedSprintId, setSelectedSprintId] = useState<string>('');
+  const [maxTasksInput, setMaxTasksInput] = useState<string>('5');
+  const [maxPointsInput, setMaxPointsInput] = useState<string>('13');
+
+  const [cycleTime, setCycleTime] = useState<DurationReportResponse | null>(null);
+  const [leadTime, setLeadTime] = useState<DurationReportResponse | null>(null);
+  const [cfd, setCfd] = useState<CfdReportResponse | null>(null);
+  const [burndown, setBurndown] = useState<BurndownReportResponse | null>(null);
+  const [workload, setWorkload] = useState<WorkloadReportResponse | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [workloadLoading, setWorkloadLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
+
+  const metaControllerRef = useRef<AbortController | null>(null);
+  const reportControllerRef = useRef<AbortController | null>(null);
+  const workloadControllerRef = useRef<AbortController | null>(null);
+  const generationRef = useRef(0);
+  const workloadGenerationRef = useRef(0);
+  const thresholdsRef = useRef({ maxTasks: 5, maxPoints: 13 });
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      metaControllerRef.current?.abort();
+      reportControllerRef.current?.abort();
+      workloadControllerRef.current?.abort();
+    };
+  }, []);
+
+  const membersById = useMemo(
+    () => new Map(members.map((member) => [member.userId, member])),
+    [members],
+  );
+
+  // Load board metadata, sprints, and members once per boardId
+  useEffect(() => {
+    if (!authReady || !user) return undefined;
+    metaControllerRef.current?.abort();
+    const controller = new AbortController();
+    metaControllerRef.current = controller;
+
+    void Promise.all([
+      getBoard(request, boardId, controller.signal),
+      listBoardSprints(request, boardId, controller.signal),
+    ])
+      .then(async ([boardRes, sprintsRes]) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setBoard(boardRes);
+        setSprints(Array.isArray(sprintsRes) ? sprintsRes : []);
+        if (boardRes.workspaceId) {
+          try {
+            const page = await listWorkspaceMembers(request, boardRes.workspaceId, '', 0, controller.signal);
+            if (mountedRef.current && !controller.signal.aborted) {
+              setMembers(Array.isArray(page?.items) ? page.items : []);
+            }
+          } catch {
+            // Optional directory enrichment
+          }
+        }
+      })
+      .catch(() => {
+        // Error surfaced cleanly by primary report fetch
+      });
+
+    return () => controller.abort();
+  }, [authReady, boardId, request, sessionGeneration, user]);
+
+  const loadReports = useCallback(async () => {
+    reportControllerRef.current?.abort();
+    workloadControllerRef.current?.abort();
+    const controller = new AbortController();
+    reportControllerRef.current = controller;
+    const generation = ++generationRef.current;
+    workloadGenerationRef.current += 1;
+
+    setLoading(true);
+    setWorkloadLoading(false);
+    setError(null);
+
+    const sprintParam = selectedSprintId || undefined;
+    const { maxTasks, maxPoints } = thresholdsRef.current;
+    try {
+      const [cycleRes, leadRes, cfdRes, burnRes, workRes] = await Promise.all([
+        getCycleTimeReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
+        getLeadTimeReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
+        getCfdReport(request, boardId, { days: windowDays, sprintId: sprintParam }, controller.signal),
+        getBurndownReport(request, boardId, sprintParam, controller.signal),
+        getWorkloadReport(
+          request,
+          boardId,
+          { sprintId: sprintParam, maxTasks, maxPoints },
+          controller.signal,
+        ),
+      ]);
+      if (!mountedRef.current || controller.signal.aborted || generation !== generationRef.current) return;
+      setCycleTime(cycleRes);
+      setLeadTime(leadRes);
+      setCfd(cfdRes);
+      setBurndown(burnRes);
+      setWorkload(workRes);
+      setLoading(false);
+    } catch (reason: unknown) {
+      if (!mountedRef.current || controller.signal.aborted || generation !== generationRef.current) return;
+      setError(formatReportError(reason));
+      setLoading(false);
+    }
+  }, [boardId, request, selectedSprintId, windowDays]);
+
+  const loadWorkloadOnly = useCallback(async (nextMaxTasks: number, nextMaxPoints: number) => {
+    if (!authReady || !user) return;
+    workloadControllerRef.current?.abort();
+    const controller = new AbortController();
+    workloadControllerRef.current = controller;
+    const generation = ++workloadGenerationRef.current;
+
+    setWorkloadLoading(true);
+    setThresholdError(null);
+
+    const sprintParam = selectedSprintId || undefined;
+    try {
+      const workRes = await getWorkloadReport(
+        request,
+        boardId,
+        { sprintId: sprintParam, maxTasks: nextMaxTasks, maxPoints: nextMaxPoints },
+        controller.signal,
+      );
+      if (!mountedRef.current || controller.signal.aborted || generation !== workloadGenerationRef.current) return;
+      setWorkload(workRes);
+      setWorkloadLoading(false);
+    } catch (reason: unknown) {
+      if (!mountedRef.current || controller.signal.aborted || generation !== workloadGenerationRef.current) return;
+      setThresholdError(formatReportError(reason));
+      setWorkloadLoading(false);
+    }
+  }, [authReady, boardId, request, selectedSprintId, user]);
+
+  useEffect(() => {
+    if (!authReady || !user) return undefined;
+    void loadReports();
+    return () => {
+      reportControllerRef.current?.abort();
+    };
+  }, [authReady, loadReports, sessionGeneration, user]);
+
+  const applyThresholds = () => {
+    const trimmedTasks = maxTasksInput.trim();
+    const trimmedPoints = maxPointsInput.trim();
+    if (!/^\d+$/.test(trimmedTasks) || !/^\d+$/.test(trimmedPoints)) {
+      setThresholdError('Ngưỡng tối đa công việc phải là số nguyên từ 1–500 và story points từ 1–1000.');
+      return;
+    }
+    const parsedTasks = Number.parseInt(trimmedTasks, 10);
+    const parsedPoints = Number.parseInt(trimmedPoints, 10);
+    if (parsedTasks < 1 || parsedTasks > 500 || parsedPoints < 1 || parsedPoints > 1000) {
+      setThresholdError('Ngưỡng tối đa công việc phải từ 1–500 và story points từ 1–1000.');
+      return;
+    }
+    setThresholdError(null);
+    thresholdsRef.current = { maxTasks: parsedTasks, maxPoints: parsedPoints };
+    void loadWorkloadOnly(parsedTasks, parsedPoints);
+  };
 
   return (
     <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
@@ -282,8 +336,11 @@ export default function BoardReportsPage() {
               Ngưỡng quá tải: số việc tối đa
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={500}
+                step={1}
+                aria-label="Ngưỡng quá tải: số việc tối đa"
                 value={maxTasksInput}
                 onChange={(e) => setMaxTasksInput(e.target.value)}
                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -295,8 +352,11 @@ export default function BoardReportsPage() {
                 Story points tối đa
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={1000}
+                  step={1}
+                  aria-label="Story points tối đa"
                   value={maxPointsInput}
                   onChange={(e) => setMaxPointsInput(e.target.value)}
                   className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -304,8 +364,9 @@ export default function BoardReportsPage() {
               </label>
               <button
                 type="button"
+                disabled={loading || workloadLoading}
                 onClick={applyThresholds}
-                className="min-h-9 shrink-0 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="min-h-9 shrink-0 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 Áp dụng
               </button>

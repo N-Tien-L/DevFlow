@@ -344,4 +344,157 @@ describe('BacklogSprintPage', () => {
     expect(postSprint).toBeDefined();
     expect(JSON.parse(postSprint?.body ?? '{}').name).toBe('Sprint 3');
   });
+
+  it('rolls back optimistic backlog order on PATCH /backlog/rank failure and surfaces localized error', async () => {
+    const backlog: BacklogResponse = {
+      boardId: 'b-1',
+      workspaceId: 'ws-1',
+      totalCount: 2,
+      totalStoryPoints: 8,
+      items: [
+        makeTask('t-1', 'T-001', 'Task Alpha', '000010', 3),
+        makeTask('t-2', 'T-002', 'Task Beta', '000020', 5),
+      ],
+    };
+
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/boards/b-1') return BOARD;
+      if (path === '/api/v1/boards/b-1/backlog') return backlog;
+      if (path === '/api/v1/boards/b-1/sprints') return [];
+      if (path.startsWith('/api/v1/auth/workspaces/ws-1/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path === '/api/v1/boards/b-1/backlog/rank' && init?.method === 'PATCH') {
+        throw new ApiError('raw rate limit failure', 429, {
+          status: 429,
+          code: 'RATE_LIMIT_EXCEEDED',
+          retryAfterSeconds: 7,
+        });
+      }
+      return {};
+    });
+
+    await renderPage();
+
+    const moveUpBeta = container?.querySelector('button[aria-label="Di chuyển lên: Task Beta"]') as HTMLButtonElement;
+    expect(moveUpBeta).not.toBeNull();
+    await act(async () => {
+      moveUpBeta.click();
+    });
+
+    // Order rolled back to original Alpha, Beta.
+    const listItems = Array.from(container?.querySelectorAll('[data-testid^="backlog-item-"]') ?? []);
+    expect(listItems.map((el) => el.getAttribute('data-testid'))).toEqual([
+      'backlog-item-t-1',
+      'backlog-item-t-2',
+    ]);
+    const alert = container?.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('7 giây');
+    expect(alert?.textContent).not.toContain('raw rate limit failure');
+  });
+
+  it('renders inline modal errors inside both Create Sprint and Complete Sprint dialogs', async () => {
+    const backlog: BacklogResponse = {
+      boardId: 'b-1',
+      workspaceId: 'ws-1',
+      totalCount: 0,
+      totalStoryPoints: 0,
+      items: [],
+    };
+    const sprints: SprintResponse[] = [
+      {
+        id: 's-active',
+        boardId: 'b-1',
+        name: 'Sprint Active',
+        goal: null,
+        status: 'ACTIVE',
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+        startedAt: '2026-12-01T00:00:00Z',
+        completedAt: null,
+        createdBy: 'u-1',
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+        totalTaskCount: 1,
+        doneTaskCount: 0,
+        totalStoryPoints: 5,
+        doneStoryPoints: 0,
+        tasks: [],
+      },
+    ];
+
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/boards/b-1') return BOARD;
+      if (path === '/api/v1/boards/b-1/backlog') return backlog;
+      if (path === '/api/v1/boards/b-1/sprints' && !init?.method) return sprints;
+      if (path.startsWith('/api/v1/auth/workspaces/ws-1/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path === '/api/v1/boards/b-1/sprints' && init?.method === 'POST') {
+        throw new ApiError('raw date error', 400, {
+          status: 400,
+          code: 'INVALID_DATE_RANGE',
+        });
+      }
+      if (path === '/api/v1/sprints/s-active/complete' && init?.method === 'POST') {
+        throw new ApiError('raw state conflict', 409, {
+          status: 409,
+          code: 'INVALID_SPRINT_STATE',
+        });
+      }
+      return {};
+    });
+
+    await renderPage();
+
+    // 1. Create Sprint modal error is rendered INSIDE the dialog.
+    const createBtn = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.includes('Tạo sprint mới'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      createBtn.click();
+    });
+    const createDialog = container?.querySelector('[role="dialog"]') as HTMLElement;
+    expect(createDialog).not.toBeNull();
+    const submitCreate = Array.from(createDialog.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Tạo sprint',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      submitCreate.click();
+    });
+
+    const createModalAlert = createDialog.querySelector('[data-testid="modal-error"]');
+    expect(createModalAlert).not.toBeNull();
+    expect(createModalAlert?.textContent).toContain('Ngày kết thúc phải sau hoặc trùng với ngày bắt đầu');
+    expect(createModalAlert?.textContent).not.toContain('raw date error');
+
+    // Close Create modal -> open Complete Sprint modal -> error clears and shows inline on failure.
+    const cancelCreate = Array.from(createDialog.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Hủy',
+    ) as HTMLButtonElement;
+    await act(async () => {
+      cancelCreate.click();
+    });
+
+    const completeBtn = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.includes('Hoàn thành sprint'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      completeBtn.click();
+    });
+    const completeDialog = container?.querySelector('[role="dialog"]') as HTMLElement;
+    expect(completeDialog.querySelector('[data-testid="modal-error"]')).toBeNull();
+
+    const confirmComplete = Array.from(completeDialog.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.includes('Xác nhận hoàn thành'),
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirmComplete.click();
+    });
+
+    const completeModalAlert = completeDialog.querySelector('[data-testid="modal-error"]');
+    expect(completeModalAlert).not.toBeNull();
+    expect(completeModalAlert?.textContent).toContain('Trạng thái sprint không cho phép thao tác này');
+    expect(completeModalAlert?.textContent).not.toContain('raw state conflict');
+  });
 });

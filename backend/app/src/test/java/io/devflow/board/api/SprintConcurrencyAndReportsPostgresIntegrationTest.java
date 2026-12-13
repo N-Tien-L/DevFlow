@@ -224,6 +224,14 @@ class SprintConcurrencyAndReportsPostgresIntegrationTest {
         UUID t8 = seedTask(todoCol, "Task 8 Unassigned Overdue", 5, null, null, at(d1, 0, 0), at(d2, 8, 0));
         seedTransition(t8, null, "TODO", at(d2, 8, 0));
 
+        // B3: Archived DONE task in Sprint 1 (13 pts, Dev B, IN_PROGRESS -> DONE) MUST be excluded from ALL 5 reports.
+        UUID archivedDone = seedTask(doneCol, "Archived Done Task", 13, devB, sprint1, null, at(d4, 7, 0));
+        jdbc.update("UPDATE tasks SET is_archived = TRUE, archived_at = ? WHERE id = ?",
+                Timestamp.from(at(d1, 18, 0)), archivedDone);
+        seedTransition(archivedDone, null, "TODO", at(d4, 7, 0));
+        seedTransition(archivedDone, "TODO", "IN_PROGRESS", at(d4, 9, 0));
+        seedTransition(archivedDone, "IN_PROGRESS", "DONE", at(d4, 15, 0));
+
         // 1. Cycle Time: [6.0, 36.0, 72.0] -> count=3, avg=38.0, median=36.0, p85=61.2
         mockMvc.perform(get("/api/v1/boards/{boardId}/reports/cycle-time", boardId)
                         .param("days", "7")
@@ -356,6 +364,116 @@ class SprintConcurrencyAndReportsPostgresIntegrationTest {
             assertThat(metrics.counter("devflow.board.analytics.requests",
                     "endpoint", endpoint, "outcome", "success").count()).isGreaterThanOrEqualTo(1.0);
         }
+    }
+
+    @Test
+    void handlesEmptyBoardEmptySprintReopenedTasksAndAllNullStoryPointsAcrossAllFiveReports() throws Exception {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate d2 = today.minusDays(2);
+        LocalDate d1 = today.minusDays(1);
+
+        // 1. Completely empty board (0 tasks, 0 sprints) -> all 5 reports return 200 with clean empty/zero results.
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/cycle-time", boardId)
+                        .param("days", "7")
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedCount").value(0))
+                .andExpect(jsonPath("$.averageHours").value(0.0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/lead-time", boardId)
+                        .param("days", "7")
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedCount").value(0))
+                .andExpect(jsonPath("$.averageHours").value(0.0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/cfd", boardId)
+                        .param("days", "7")
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.series.length()").value(7))
+                .andExpect(jsonPath("$.series[6].todoCount").value(0))
+                .andExpect(jsonPath("$.series[6].doneCount").value(0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/burndown", boardId)
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").isEmpty())
+                .andExpect(jsonPath("$.series.length()").value(0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/workload", boardId)
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalActiveTasks").value(0))
+                .andExpect(jsonPath("$.totalActiveStoryPoints").value(0))
+                .andExpect(jsonPath("$.members.length()").value(0));
+
+        // 2. Empty sprint (0 tasks) -> Burndown & sprint-scoped reports return 200 cleanly.
+        UUID emptySprint = jdbc.queryForObject("""
+                INSERT INTO sprints(board_id, name, goal, status, start_date, end_date, started_at, created_by)
+                VALUES (?, 'Empty Sprint', 'No tasks yet', 'PLANNED', ?, ?, NULL, ?) RETURNING id
+                """, UUID.class, boardId, d2, today, devA);
+
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/burndown", boardId)
+                        .param("sprintId", emptySprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sprintId").value(emptySprint.toString()))
+                .andExpect(jsonPath("$.totalTasks").value(0))
+                .andExpect(jsonPath("$.totalStoryPoints").value(0))
+                .andExpect(jsonPath("$.series.length()").value(3));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/workload", boardId)
+                        .param("sprintId", emptySprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalActiveTasks").value(0))
+                .andExpect(jsonPath("$.members.length()").value(0));
+
+        // 3. Reopened task (TODO -> IN_PROGRESS -> DONE -> IN_PROGRESS) + all-null storyPoints tasks.
+        UUID activeSprint = jdbc.queryForObject("""
+                INSERT INTO sprints(board_id, name, goal, status, start_date, end_date, started_at, created_by)
+                VALUES (?, 'Null Points Sprint', 'Unestimated', 'ACTIVE', ?, ?, ?, ?) RETURNING id
+                """, UUID.class, boardId, d2, today, Timestamp.from(at(d2, 0, 0)), devA);
+
+        UUID reopened = seedTask(inProgCol, "Reopened Task", null, devA, activeSprint, null, at(d2, 8, 0));
+        seedTransition(reopened, null, "TODO", at(d2, 8, 0));
+        seedTransition(reopened, "TODO", "IN_PROGRESS", at(d2, 10, 0));
+        seedTransition(reopened, "IN_PROGRESS", "DONE", at(d1, 10, 0));
+        seedTransition(reopened, "DONE", "IN_PROGRESS", at(d1, 16, 0));
+
+        UUID nullPointsTodo = seedTask(todoCol, "Unestimated Todo", null, devA, activeSprint, null, at(d2, 9, 0));
+        seedTransition(nullPointsTodo, null, "TODO", at(d2, 9, 0));
+
+        // Reopened task is currently IN_PROGRESS -> excluded from Cycle Time and Lead Time completed counts.
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/cycle-time", boardId)
+                        .param("days", "7")
+                        .param("sprintId", activeSprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedCount").value(0))
+                .andExpect(jsonPath("$.averageHours").value(0.0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/lead-time", boardId)
+                        .param("days", "7")
+                        .param("sprintId", activeSprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completedCount").value(0))
+                .andExpect(jsonPath("$.averageHours").value(0.0));
+
+        // Burndown & Workload handle all-null storyPoints without errors (0 points, exact task counts).
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/burndown", boardId)
+                        .param("sprintId", activeSprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalTasks").value(2))
+                .andExpect(jsonPath("$.completedTasks").value(0))
+                .andExpect(jsonPath("$.totalStoryPoints").value(0))
+                .andExpect(jsonPath("$.completedStoryPoints").value(0));
+        mockMvc.perform(get("/api/v1/boards/{boardId}/reports/workload", boardId)
+                        .param("sprintId", activeSprint.toString())
+                        .header("Authorization", bearer(devA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalActiveTasks").value(2))
+                .andExpect(jsonPath("$.totalActiveStoryPoints").value(0))
+                .andExpect(jsonPath("$.members[0].assigneeId").value(devA.toString()))
+                .andExpect(jsonPath("$.members[0].taskCount").value(2))
+                .andExpect(jsonPath("$.members[0].storyPoints").value(0));
     }
 
     private static Instant at(LocalDate date, int hour, int minute) {
