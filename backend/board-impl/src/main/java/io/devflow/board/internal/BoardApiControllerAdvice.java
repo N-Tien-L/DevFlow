@@ -106,6 +106,11 @@ public class BoardApiControllerAdvice {
                 return response(HttpStatus.CONFLICT, "ACTIVE_SPRINT_EXISTS",
                         "This board already has an active sprint.", request);
             }
+            if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())
+                    && sql.getMessage() != null && sql.getMessage().contains("uq_board_task_templates_board_name")) {
+                return response(HttpStatus.CONFLICT, "TASK_TEMPLATE_NAME_TAKEN",
+                        "A task template with this name already exists on this board.", request);
+            }
         }
         return response(HttpStatus.CONFLICT, "DATA_CONFLICT",
                 "The requested change conflicts with the current board data.", request);

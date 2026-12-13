@@ -74,6 +74,7 @@ class BoardJacksonConfiguration {
         module.setMixInAnnotation(CreateSprintRequest.class, CreateSprintRequestMixIn.class);
         module.setMixInAnnotation(StartSprintRequest.class, StartSprintRequestMixIn.class);
         module.setMixInAnnotation(PatchSprintRequest.class, PatchSprintRequestMixIn.class);
+        BoardAutomationJacksonDeserializers.register(module);
         return module;
     }
 

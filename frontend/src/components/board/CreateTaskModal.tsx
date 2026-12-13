@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, SyntheticEvent } from 'react';
-import { createTask } from '../../api/boardApi';
+import clsx from 'clsx';
+import { createTask, createTaskFromTemplate, listBoardTaskTemplates } from '../../api/boardApi';
 import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import {
@@ -9,6 +10,7 @@ import {
   type TaskIssueType,
   type TaskListItem,
   type TaskPriority,
+  type TaskTemplate,
   type WorkspaceMember,
 } from '../../types/board';
 import { useCountdown } from '../../hooks/useCountdown';
@@ -21,7 +23,7 @@ import {
   boardCrudErrorMessage,
   localizedFieldError,
 } from '../../board/boardValidation';
-import { AlertCircleIcon, CalendarIcon, PlusIcon, XIcon } from '../common/Icons';
+import { AlertCircleIcon, CalendarIcon, CheckSquareIcon, PlusIcon, SparklesIcon, XIcon } from '../common/Icons';
 import { ISSUE_TYPE_LABEL, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
 
 export interface CreateTaskModalProps {
@@ -64,7 +66,11 @@ export function CreateTaskModal({
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const submittingRef = useRef(false);
+  const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const wait = useCountdown();
+  const boardId = columns[0]?.boardId ?? '';
+  const selectedTemplate = templates.find((item) => item.id === selectedTemplateId) ?? null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -74,6 +80,39 @@ export function CreateTaskModal({
     }
     titleRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!boardId) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    void listBoardTaskTemplates(request, boardId, controller.signal)
+      .then((result) => {
+        if (active && !controller.signal.aborted && Array.isArray(result)) {
+          setTemplates(result);
+        }
+      })
+      .catch(() => {
+        // Template lookup is optional enhancement; manual task creation always stays available.
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [boardId, request]);
+
+  const applyTemplate = (template: TaskTemplate | null) => {
+    setError(null);
+    if (!template) {
+      setSelectedTemplateId(null);
+      return;
+    }
+    setSelectedTemplateId(template.id);
+    setIssueType(template.defaultIssueType);
+    setPriority(template.defaultPriority);
+    setStoryPoints(template.defaultStoryPoints !== null ? String(template.defaultStoryPoints) : '');
+    setDescription(template.descriptionTemplate ?? '');
+    setDescriptionError(null);
+  };
 
   const requestClose = useCallback(() => {
     if (busy) return;
@@ -139,16 +178,27 @@ export function CreateTaskModal({
     submittingRef.current = true;
     setBusy(true);
     try {
-      const created = await createTask(request, effectiveColumnId, {
-        title: title.trim(),
-        description: description.trim() ? description : null,
-        priority,
-        assigneeId: assigneeId || null,
-        ...(startDate ? { startDate } : {}),
-        dueDate,
-        issueType,
-        storyPoints: storyPoints ? Number(storyPoints) : null,
-      });
+      const created = selectedTemplate
+        ? await createTaskFromTemplate(request, effectiveColumnId, {
+          templateId: selectedTemplate.id,
+          title: title.trim(),
+          description: description.trim() ? description : null,
+          priority,
+          assigneeId: assigneeId || null,
+          dueDate,
+          issueType,
+          storyPoints: storyPoints ? Number(storyPoints) : null,
+        })
+        : await createTask(request, effectiveColumnId, {
+          title: title.trim(),
+          description: description.trim() ? description : null,
+          priority,
+          assigneeId: assigneeId || null,
+          ...(startDate ? { startDate } : {}),
+          dueDate,
+          issueType,
+          storyPoints: storyPoints ? Number(storyPoints) : null,
+        });
       dialogRef.current?.close?.();
       onCreated(created);
     } catch (reason) {
@@ -214,6 +264,77 @@ export function CreateTaskModal({
                 <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
                 <span>{error}</span>
               </div>
+            )}
+
+            {/* Dùng mẫu (Bug / Feature / Tùy chỉnh) — T-075 */}
+            {templates.length > 0 && (
+              <section className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3" aria-label="Dùng mẫu công việc">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-800">
+                    <SparklesIcon className="size-3.5 text-indigo-600" />
+                    <span>Dùng mẫu (Bug / Feature / Tùy chỉnh)</span>
+                  </span>
+                  {selectedTemplate && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700">
+                      <CheckSquareIcon className="size-3" />
+                      <span>{selectedTemplate.checklistItems.length} mục checklist</span>
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn mẫu công việc">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={selectedTemplate === null}
+                    onClick={() => applyTemplate(null)}
+                    className={clsx(
+                      'inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                      selectedTemplate === null
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700',
+                    )}
+                  >
+                    Trống
+                  </button>
+                  {templates.map((tpl) => {
+                    const active = selectedTemplate?.id === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={active}
+                        onClick={() => applyTemplate(tpl)}
+                        className={clsx(
+                          'inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                          active
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700',
+                        )}
+                      >
+                        <span>{tpl.name}</span>
+                        {tpl.builtIn && (
+                          <span
+                            className={clsx(
+                              'rounded px-1 py-0.5 text-[10px] font-bold uppercase',
+                              active ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700',
+                            )}
+                          >
+                            {tpl.builtInKey === 'BUG' ? 'Bug' : 'Feature'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {selectedTemplate && (
+                  <p className="mt-2 text-xs text-indigo-900/90">
+                    Đang áp dụng mẫu <strong>{selectedTemplate.name}</strong> ({ISSUE_TYPE_LABEL[selectedTemplate.defaultIssueType]} · {PRIORITY_LABEL[selectedTemplate.defaultPriority]}
+                    {selectedTemplate.defaultStoryPoints !== null ? ` · ${selectedTemplate.defaultStoryPoints} SP` : ''}
+                    {selectedTemplate.checklistItems.length > 0 ? ` · Tự động tạo ${selectedTemplate.checklistItems.length} mục checklist` : ''}).
+                  </p>
+                )}
+              </section>
             )}
 
             {/* Tiêu đề */}

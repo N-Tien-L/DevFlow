@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { BarChartIcon, KanbanIcon, LayoutGridIcon } from '../common/Icons';
+import { BarChartIcon, KanbanIcon, LayoutGridIcon, SparklesIcon } from '../common/Icons';
 
-export type BoardSubNavTab = 'kanban' | 'backlog' | 'reports';
+export type BoardSubNavTab = 'kanban' | 'backlog' | 'reports' | 'automation';
 
 interface BoardSubNavProps {
   boardId: string;
@@ -15,6 +15,7 @@ export function BoardSubNav({ boardId, activeTab, className }: BoardSubNavProps)
     { id: 'kanban', label: 'Bảng Kanban', to: `/boards/${boardId}`, icon: KanbanIcon },
     { id: 'backlog', label: 'Backlog & Sprint', to: `/boards/${boardId}/backlog`, icon: LayoutGridIcon },
     { id: 'reports', label: 'Báo cáo nâng cao', to: `/boards/${boardId}/reports`, icon: BarChartIcon },
+    { id: 'automation', label: 'Tự động hóa', to: `/boards/${boardId}/automation`, icon: SparklesIcon },
   ];
 
   return (

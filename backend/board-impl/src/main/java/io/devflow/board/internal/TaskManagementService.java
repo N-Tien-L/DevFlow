@@ -22,6 +22,8 @@ import io.devflow.board.internal.entity.SprintStatus;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.entity.TaskStatusTransitionEntity;
+import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
@@ -85,6 +87,9 @@ public class TaskManagementService {
     private final AttachmentDeletionWorker attachmentDeletionWorker;
     private final TaskStatusTransitionRepository transitionRepository;
     private final SprintRepository sprintRepository;
+    private final BoardAutomationExecutionRepository automationExecutionRepository;
+    private final BoardRecurringTaskRunRepository recurringTaskRunRepository;
+    private final BoardAutomationEngine automationEngine;
     private final EntityManager entityManager;
     private final int maxTasksPerColumn;
     private final Clock clock;
@@ -111,6 +116,9 @@ public class TaskManagementService {
             AttachmentDeletionWorker attachmentDeletionWorker,
             TaskStatusTransitionRepository transitionRepository,
             SprintRepository sprintRepository,
+            BoardAutomationExecutionRepository automationExecutionRepository,
+            BoardRecurringTaskRunRepository recurringTaskRunRepository,
+            BoardAutomationEngine automationEngine,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -129,6 +137,9 @@ public class TaskManagementService {
         this.attachmentDeletionWorker = attachmentDeletionWorker;
         this.transitionRepository = transitionRepository;
         this.sprintRepository = sprintRepository;
+        this.automationExecutionRepository = automationExecutionRepository;
+        this.recurringTaskRunRepository = recurringTaskRunRepository;
+        this.automationEngine = automationEngine;
         this.entityManager = entityManager;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
@@ -222,7 +233,9 @@ public class TaskManagementService {
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
-        return toResponse(task, board, List.of(), 0, TaskChecklistReader.Progress.ZERO, 0);
+        automationEngine.onTaskCreated(board, task, actorId);
+        return toResponse(task, board, labelReader.labelsForTask(task.getId()), 0,
+                checklistReader.progressForTask(task.getId()), 0);
     }
 
     @Transactional(readOnly = true)
@@ -437,6 +450,12 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+            if (changedFields.contains("priority")) {
+                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
+            }
+            if (changedFields.contains("assigneeId") && task.getAssigneeId() != null) {
+                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
+            }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
@@ -499,6 +518,12 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+            if (changedFields.contains("priority")) {
+                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
+            }
+            if (changedFields.contains("assigneeId") && task.getAssigneeId() != null) {
+                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
+            }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
@@ -585,6 +610,8 @@ public class TaskManagementService {
         checklistItemRepository.deleteByTaskId(taskId);
         watcherRepository.deleteByTaskId(taskId);
         transitionRepository.deleteByTaskId(taskId);
+        automationExecutionRepository.clearTaskReference(taskId);
+        recurringTaskRunRepository.clearTaskReference(taskId);
         taskRepository.delete(task);
         tasks.removeIf(candidate -> candidate.getId().equals(taskId));
         normalizePositions(tasks);
@@ -621,7 +648,7 @@ public class TaskManagementService {
                         linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
                         attachmentReader.countForTask(taskId)),
                 sourceColumnId,
-                destination.getId());
+                task.getColumn().getId());
     }
 
     private BoardEntity lockAccessibleBoard(UUID boardId, UUID actorId) {

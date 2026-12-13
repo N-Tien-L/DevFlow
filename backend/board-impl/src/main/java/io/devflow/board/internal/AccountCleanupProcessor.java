@@ -1,12 +1,23 @@
 package io.devflow.board.internal;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.devflow.board.internal.entity.AccountCleanupJobEntity;
 import io.devflow.board.internal.entity.AccountCleanupKind;
+import io.devflow.board.internal.entity.AutomationActionType;
+import io.devflow.board.internal.entity.BoardAutomationRuleEntity;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.repository.AccountCleanupJobRepository;
 import io.devflow.board.internal.repository.BoardAuditRepository;
+import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
+import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
+import io.devflow.board.internal.repository.BoardTaskTemplateRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.SprintRepository;
@@ -70,10 +81,16 @@ public class AccountCleanupProcessor {
     private final TaskAttachmentRepository attachmentRepository;
     private final SprintRepository sprintRepository;
     private final TaskStatusTransitionRepository transitionRepository;
+    private final BoardAutomationRuleRepository automationRuleRepository;
+    private final BoardAutomationExecutionRepository automationExecutionRepository;
+    private final BoardTaskTemplateRepository taskTemplateRepository;
+    private final BoardRecurringTaskRepository recurringTaskRepository;
+    private final BoardRecurringTaskRunRepository recurringTaskRunRepository;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
     private final WorkspaceAttachmentLock workspaceAttachmentLock;
     private final UserWriteLock userWriteLock;
     private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
     private final Clock clock;
     private final AtomicLong pending = new AtomicLong();
@@ -93,10 +110,16 @@ public class AccountCleanupProcessor {
             TaskAttachmentRepository attachmentRepository,
             SprintRepository sprintRepository,
             TaskStatusTransitionRepository transitionRepository,
+            BoardAutomationRuleRepository automationRuleRepository,
+            BoardAutomationExecutionRepository automationExecutionRepository,
+            BoardTaskTemplateRepository taskTemplateRepository,
+            BoardRecurringTaskRepository recurringTaskRepository,
+            BoardRecurringTaskRunRepository recurringTaskRunRepository,
             AttachmentDeletionWorker attachmentDeletionWorker,
             WorkspaceAttachmentLock workspaceAttachmentLock,
             UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
+            ObjectMapper objectMapper,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             ObjectProvider<Clock> clockProvider) {
         this.jobRepository = jobRepository;
@@ -112,11 +135,17 @@ public class AccountCleanupProcessor {
         this.attachmentRepository = attachmentRepository;
         this.sprintRepository = sprintRepository;
         this.transitionRepository = transitionRepository;
+        this.automationRuleRepository = automationRuleRepository;
+        this.automationExecutionRepository = automationExecutionRepository;
+        this.taskTemplateRepository = taskTemplateRepository;
+        this.recurringTaskRepository = recurringTaskRepository;
+        this.recurringTaskRunRepository = recurringTaskRunRepository;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
         this.workspaceAttachmentLock = workspaceAttachmentLock;
         this.userWriteLock = userWriteLock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.objectMapper = objectMapper;
         this.meterRegistryProvider = meterRegistryProvider;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
@@ -202,12 +231,20 @@ public class AccountCleanupProcessor {
                 int personalPresets = filterPresetRepository.deletePersonalPresetsByOwner(subject);
                 int boardPresets = filterPresetRepository.anonymiseBoardPresetOwner(subject, DeletedUser.ID);
                 int sprints = sprintRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int automationRules = automationRuleRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int scrubbedRuleConfigs = scrubAutomationRuleAssigneeReferences(subject);
+                int taskTemplates = taskTemplateRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int recurringCreators = recurringTaskRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int recurringAssignees = recurringTaskRepository.unassignUser(subject);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
                         + " comments, " + mentions + " mentions, " + watchers + " watchers and "
                         + personalPresets + " personal filter presets cleared, "
                         + checklistItems + " checklist creators, " + links + " links, " + attachments
                         + " attachments, " + boardPresets + " board filter presets, " + sprints + " sprints, "
+                        + automationRules + " automation rules, " + scrubbedRuleConfigs + " rule configs, "
+                        + taskTemplates + " task templates, " + recurringCreators + " recurring creators, "
+                        + recurringAssignees + " recurring assignees, "
                         + archives + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
@@ -219,6 +256,11 @@ public class AccountCleanupProcessor {
                 int attachments = attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(subject);
                 int audits = auditRepository.deleteByWorkspaceId(subject);
                 if (!boardIds.isEmpty()) {
+                    recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
+                    recurringTaskRepository.deleteByBoardIdIn(boardIds);
+                    automationExecutionRepository.deleteByBoardIdIn(boardIds);
+                    automationRuleRepository.deleteByBoardIdIn(boardIds);
+                    taskTemplateRepository.deleteByBoardIdIn(boardIds);
                     transitionRepository.deleteByBoardIdIn(boardIds);
                     sprintRepository.deleteByBoardIdIn(boardIds);
                 }
@@ -227,6 +269,55 @@ public class AccountCleanupProcessor {
                         + " attachments queued for deletion and " + audits + " audit rows deleted";
             }
         };
+    }
+
+    private int scrubAutomationRuleAssigneeReferences(UUID deletedUserId) {
+        String target = deletedUserId.toString();
+        List<BoardAutomationRuleEntity> candidates = automationRuleRepository.findReferencingUserId(target);
+        int updated = 0;
+        for (BoardAutomationRuleEntity rule : candidates) {
+            boolean changed = false;
+            String cleanedTrigger = scrubAssigneeId(rule.getTriggerConfigJson(), target);
+            if (cleanedTrigger != null) {
+                rule.setTriggerConfigJson(cleanedTrigger);
+                changed = true;
+            }
+            String cleanedAction = scrubAssigneeId(rule.getActionConfigJson(), target);
+            if (cleanedAction != null) {
+                rule.setActionConfigJson(cleanedAction);
+                if (rule.getActionType() == AutomationActionType.ASSIGN_USER) {
+                    rule.setEnabled(false);
+                }
+                changed = true;
+            }
+            if (changed) {
+                updated++;
+            }
+        }
+        if (updated > 0) {
+            automationRuleRepository.flush();
+        }
+        return updated;
+    }
+
+    private String scrubAssigneeId(String json, String deletedUserIdText) {
+        if (json == null || !json.contains(deletedUserIdText)) {
+            return null;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(json);
+            if (root instanceof ObjectNode obj && obj.has("assigneeId")) {
+                JsonNode assigneeNode = obj.get("assigneeId");
+                if (assigneeNode != null && assigneeNode.isTextual()
+                        && deletedUserIdText.equalsIgnoreCase(assigneeNode.asText())) {
+                    obj.putNull("assigneeId");
+                    return objectMapper.writeValueAsString(obj);
+                }
+            }
+            return null;
+        } catch (JsonProcessingException ignored) {
+            return null;
+        }
     }
 
     private void recordFailure(UUID jobId, RuntimeException failure) {

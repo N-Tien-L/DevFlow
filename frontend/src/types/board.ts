@@ -657,6 +657,105 @@ export interface BoardScheduleResponse {
   tasks: BoardScheduleTaskItem[];
 }
 
+export type AutomationTriggerType =
+  | 'TASK_CREATED'
+  | 'TASK_MOVED_TO_COLUMN'
+  | 'TASK_MOVED_TO_CATEGORY'
+  | 'TASK_PRIORITY_CHANGED'
+  | 'TASK_ASSIGNED'
+  | 'CHECKLIST_COMPLETED';
+
+export type AutomationActionType =
+  | 'MOVE_TO_COLUMN'
+  | 'SET_PRIORITY'
+  | 'ASSIGN_USER'
+  | 'ADD_LABEL'
+  | 'ADD_COMMENT';
+
+export type AutomationExecutionStatus = 'SUCCEEDED' | 'FAILED' | 'SKIPPED_DEPTH_LIMIT';
+
+export interface AutomationTriggerConfig {
+  columnId: string | null;
+  statusCategory: ColumnStatusCategory | null;
+  priority: TaskPriority | null;
+  assigneeId: string | null;
+}
+
+export interface AutomationActionConfig {
+  columnId: string | null;
+  priority: TaskPriority | null;
+  assigneeId: string | null;
+  labelId: string | null;
+  content: string | null;
+}
+
+export interface BoardAutomationRule {
+  id: string;
+  boardId: string;
+  name: string;
+  enabled: boolean;
+  triggerType: AutomationTriggerType;
+  triggerConfig: AutomationTriggerConfig;
+  actionType: AutomationActionType;
+  actionConfig: AutomationActionConfig;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoardAutomationExecution {
+  id: string;
+  boardId: string;
+  ruleId: string | null;
+  ruleName: string | null;
+  triggerTaskId: string | null;
+  depth: number;
+  status: AutomationExecutionStatus;
+  reason: string | null;
+  executedAt: string;
+}
+
+export interface TaskTemplate {
+  id: string;
+  boardId: string;
+  name: string;
+  descriptionTemplate: string | null;
+  defaultIssueType: TaskIssueType;
+  defaultPriority: TaskPriority;
+  defaultStoryPoints: number | null;
+  checklistItems: string[];
+  builtIn: boolean;
+  builtInKey: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RecurringCadence = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+export interface RecurringTaskSchedule {
+  id: string;
+  boardId: string;
+  columnId: string;
+  templateId: string | null;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  issueType: TaskIssueType;
+  storyPoints: number | null;
+  assigneeId: string | null;
+  cadence: RecurringCadence;
+  intervalValue: number;
+  dayOfWeek: number | null;
+  dayOfMonth: number | null;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  enabled: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ProblemDetail {
   type?: string;
   title?: string;

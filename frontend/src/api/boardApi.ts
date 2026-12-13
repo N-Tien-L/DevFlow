@@ -1,8 +1,14 @@
 import {
   ApiError,
   type ArchivedCardPage,
+  type AutomationActionConfig,
+  type AutomationActionType,
+  type AutomationTriggerConfig,
+  type AutomationTriggerType,
   type BacklogResponse,
   type BoardActivityPageResponse,
+  type BoardAutomationExecution,
+  type BoardAutomationRule,
   type BoardBulkActionRequest,
   type BoardBulkActionResponse,
   type BoardFilterCriteria,
@@ -23,12 +29,15 @@ import {
   type MyTaskPageResponse,
   type MyTasksQuery,
   type PresignTaskAttachmentResponse,
+  type RecurringCadence,
+  type RecurringTaskSchedule,
   type ReorderBacklogTaskResponse,
   type SprintResponse,
   type SprintUnfinishedAction,
   type TaskAttachment,
   type TaskAttachmentDownloadResponse,
   type TaskAttachmentListResponse,
+  type TaskTemplate,
   type TaskPageResponse,
   type TaskDetail,
   type TaskIssueType,
@@ -980,4 +989,286 @@ export function getWorkloadReport(
   if (options.maxPoints !== undefined) params.set('maxPoints', String(options.maxPoints));
   const qs = params.toString();
   return request<WorkloadReportResponse>(`/api/v1/boards/${boardId}/reports/workload${qs ? `?${qs}` : ''}`, { signal });
+}
+
+// --- Board Automation Rules, Task Templates & Recurring Tasks (T-075) ---
+
+export function listBoardAutomationRules(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BoardAutomationRule[]>(`/api/v1/boards/${boardId}/automation-rules`, { signal });
+}
+
+export function listBoardAutomationExecutions(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BoardAutomationExecution[]>(`/api/v1/boards/${boardId}/automation-rules/executions`, { signal });
+}
+
+export function createBoardAutomationRule(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    enabled?: boolean;
+    triggerType: AutomationTriggerType;
+    triggerConfig?: Partial<AutomationTriggerConfig> | null;
+    actionType: AutomationActionType;
+    actionConfig?: Partial<AutomationActionConfig> | null;
+  },
+  signal?: AbortSignal,
+) {
+  return request<BoardAutomationRule>(`/api/v1/boards/${boardId}/automation-rules`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name.trim(),
+      enabled: input.enabled ?? true,
+      triggerType: input.triggerType,
+      triggerConfig: input.triggerConfig ?? {},
+      actionType: input.actionType,
+      actionConfig: input.actionConfig ?? {},
+    }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateBoardAutomationRule(
+  request: ApiRequest,
+  boardId: string,
+  ruleId: string,
+  patch: {
+    name?: string;
+    enabled?: boolean;
+    triggerType?: AutomationTriggerType;
+    triggerConfig?: Partial<AutomationTriggerConfig> | null;
+    actionType?: AutomationActionType;
+    actionConfig?: Partial<AutomationActionConfig> | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.enabled !== undefined) payload.enabled = patch.enabled;
+  if (patch.triggerType !== undefined) payload.triggerType = patch.triggerType;
+  if (patch.triggerConfig !== undefined) payload.triggerConfig = patch.triggerConfig;
+  if (patch.actionType !== undefined) payload.actionType = patch.actionType;
+  if (patch.actionConfig !== undefined) payload.actionConfig = patch.actionConfig;
+  return request<BoardAutomationRule>(`/api/v1/boards/${boardId}/automation-rules/${ruleId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteBoardAutomationRule(
+  request: ApiRequest,
+  boardId: string,
+  ruleId: string,
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/boards/${boardId}/automation-rules/${ruleId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function listBoardTaskTemplates(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<TaskTemplate[]>(`/api/v1/boards/${boardId}/task-templates`, { signal });
+}
+
+export function createBoardTaskTemplate(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    descriptionTemplate?: string | null;
+    defaultIssueType?: TaskIssueType;
+    defaultPriority?: TaskPriority;
+    defaultStoryPoints?: number | null;
+    checklistItems?: string[];
+  },
+  signal?: AbortSignal,
+) {
+  return request<TaskTemplate>(`/api/v1/boards/${boardId}/task-templates`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name.trim(),
+      descriptionTemplate: input.descriptionTemplate ?? null,
+      defaultIssueType: input.defaultIssueType ?? 'TASK',
+      defaultPriority: input.defaultPriority ?? 'MEDIUM',
+      defaultStoryPoints: input.defaultStoryPoints ?? null,
+      checklistItems: input.checklistItems ?? [],
+    }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateBoardTaskTemplate(
+  request: ApiRequest,
+  boardId: string,
+  templateId: string,
+  patch: {
+    name?: string;
+    descriptionTemplate?: string | null;
+    defaultIssueType?: TaskIssueType;
+    defaultPriority?: TaskPriority;
+    defaultStoryPoints?: number | null;
+    checklistItems?: string[];
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.descriptionTemplate !== undefined) payload.descriptionTemplate = patch.descriptionTemplate;
+  if (patch.defaultIssueType !== undefined) payload.defaultIssueType = patch.defaultIssueType;
+  if (patch.defaultPriority !== undefined) payload.defaultPriority = patch.defaultPriority;
+  if (patch.defaultStoryPoints !== undefined) payload.defaultStoryPoints = patch.defaultStoryPoints;
+  if (patch.checklistItems !== undefined) payload.checklistItems = patch.checklistItems;
+  return request<TaskTemplate>(`/api/v1/boards/${boardId}/task-templates/${templateId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteBoardTaskTemplate(
+  request: ApiRequest,
+  boardId: string,
+  templateId: string,
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/boards/${boardId}/task-templates/${templateId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function createTaskFromTemplate(
+  request: ApiRequest,
+  columnId: string,
+  input: {
+    templateId: string;
+    title?: string | null;
+    description?: string | null;
+    priority?: TaskPriority;
+    assigneeId?: string | null;
+    dueDate?: string | null;
+    issueType?: TaskIssueType;
+    storyPoints?: number | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = { templateId: input.templateId };
+  if (input.title !== undefined) payload.title = input.title;
+  if (input.description !== undefined) payload.description = input.description;
+  if (input.priority !== undefined) payload.priority = input.priority;
+  if (input.assigneeId !== undefined) payload.assigneeId = input.assigneeId;
+  if (input.dueDate !== undefined) payload.dueDate = input.dueDate;
+  if (input.issueType !== undefined) payload.issueType = input.issueType;
+  if (input.storyPoints !== undefined) payload.storyPoints = input.storyPoints;
+  return request<TaskDetail>(`/api/v1/columns/${columnId}/tasks/from-template`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function listBoardRecurringTasks(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<RecurringTaskSchedule[]>(`/api/v1/boards/${boardId}/recurring-tasks`, { signal });
+}
+
+export function createBoardRecurringTask(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    columnId: string;
+    templateId?: string | null;
+    title: string;
+    description?: string | null;
+    priority?: TaskPriority;
+    issueType?: TaskIssueType;
+    storyPoints?: number | null;
+    assigneeId?: string | null;
+    cadence: RecurringCadence;
+    intervalValue: number;
+    dayOfWeek?: number | null;
+    dayOfMonth?: number | null;
+    nextRunAt?: string | null;
+    enabled?: boolean;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {
+    columnId: input.columnId,
+    templateId: input.templateId ?? null,
+    title: input.title.trim(),
+    description: input.description ?? null,
+    priority: input.priority ?? 'MEDIUM',
+    issueType: input.issueType ?? 'TASK',
+    storyPoints: input.storyPoints ?? null,
+    assigneeId: input.assigneeId ?? null,
+    cadence: input.cadence,
+    intervalValue: input.intervalValue,
+    dayOfWeek: input.cadence === 'WEEKLY' ? (input.dayOfWeek ?? 1) : null,
+    dayOfMonth: input.cadence === 'MONTHLY' ? (input.dayOfMonth ?? 1) : null,
+    enabled: input.enabled ?? true,
+  };
+  if (input.nextRunAt) payload.nextRunAt = input.nextRunAt;
+  return request<RecurringTaskSchedule>(`/api/v1/boards/${boardId}/recurring-tasks`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateBoardRecurringTask(
+  request: ApiRequest,
+  boardId: string,
+  recurringTaskId: string,
+  patch: {
+    columnId?: string;
+    templateId?: string | null;
+    title?: string;
+    description?: string | null;
+    priority?: TaskPriority;
+    issueType?: TaskIssueType;
+    storyPoints?: number | null;
+    assigneeId?: string | null;
+    cadence?: RecurringCadence;
+    intervalValue?: number;
+    dayOfWeek?: number | null;
+    dayOfMonth?: number | null;
+    nextRunAt?: string | null;
+    enabled?: boolean;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.columnId !== undefined) payload.columnId = patch.columnId;
+  if (patch.templateId !== undefined) payload.templateId = patch.templateId;
+  if (patch.title !== undefined) payload.title = patch.title.trim();
+  if (patch.description !== undefined) payload.description = patch.description;
+  if (patch.priority !== undefined) payload.priority = patch.priority;
+  if (patch.issueType !== undefined) payload.issueType = patch.issueType;
+  if (patch.storyPoints !== undefined) payload.storyPoints = patch.storyPoints;
+  if (patch.assigneeId !== undefined) payload.assigneeId = patch.assigneeId;
+  if (patch.cadence !== undefined) payload.cadence = patch.cadence;
+  if (patch.intervalValue !== undefined) payload.intervalValue = patch.intervalValue;
+  if (patch.dayOfWeek !== undefined) payload.dayOfWeek = patch.dayOfWeek;
+  if (patch.dayOfMonth !== undefined) payload.dayOfMonth = patch.dayOfMonth;
+  if (patch.nextRunAt !== undefined && patch.nextRunAt !== null) payload.nextRunAt = patch.nextRunAt;
+  if (patch.enabled !== undefined) payload.enabled = patch.enabled;
+  return request<RecurringTaskSchedule>(`/api/v1/boards/${boardId}/recurring-tasks/${recurringTaskId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteBoardRecurringTask(
+  request: ApiRequest,
+  boardId: string,
+  recurringTaskId: string,
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/boards/${boardId}/recurring-tasks/${recurringTaskId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
 }

@@ -22,6 +22,7 @@ public class TaskMoveExecutor {
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskLinkReader linkReader;
+    private final ObjectProvider<BoardAutomationEngine> automationEngineProvider;
     private final Clock clock;
     private final int maxTasksPerColumn;
 
@@ -37,6 +38,7 @@ public class TaskMoveExecutor {
             BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher, BoardRealtimePublisher realtimePublisher,
             TaskLinkReader linkReader,
+            ObjectProvider<BoardAutomationEngine> automationEngineProvider,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) throw new IllegalArgumentException("Maximum tasks per column must be positive");
@@ -46,13 +48,20 @@ public class TaskMoveExecutor {
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
         this.linkReader = linkReader;
+        this.automationEngineProvider = automationEngineProvider;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxTasksPerColumn = maxTasksPerColumn;
     }
 
     public void move(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
             TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
-        executeMove(task, board, destination, position, cause, actorId, sourceEventId, true);
+        executeMove(task, board, destination, position, cause, actorId, sourceEventId, true, true);
+    }
+
+    /** Executes an automated move without re-entering the root automation trigger; caller drives depth tracking. */
+    void moveForAutomation(TaskEntity task, BoardEntity board, ColumnEntity destination, UUID actorId) {
+        executeMove(task, board, destination, null,
+                TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null, true, false);
     }
 
     /**
@@ -62,12 +71,12 @@ public class TaskMoveExecutor {
      */
     public MoveResult moveWithoutRealtime(TaskEntity task, BoardEntity board, ColumnEntity destination,
             Integer position, TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
-        return executeMove(task, board, destination, position, cause, actorId, sourceEventId, false);
+        return executeMove(task, board, destination, position, cause, actorId, sourceEventId, false, true);
     }
 
     private MoveResult executeMove(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
             TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId,
-            boolean publishRealtime) {
+            boolean publishRealtime, boolean evaluateAutomation) {
         UUID taskId = task.getId();
         if (!task.getColumn().getBoard().getId().equals(board.getId())
                 || !destination.getBoard().getId().equals(board.getId())) {
@@ -172,6 +181,12 @@ public class TaskMoveExecutor {
                             List.copyOf(affected),
                             changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+        }
+        if (evaluateAutomation && !sameColumn) {
+            BoardAutomationEngine engine = automationEngineProvider.getIfAvailable();
+            if (engine != null) {
+                engine.onTaskMoved(board, task, sourceColumn, destination, actorId);
+            }
         }
         return new MoveResult(true, affected);
     }

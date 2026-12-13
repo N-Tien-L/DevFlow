@@ -15,8 +15,13 @@ import io.devflow.board.internal.dto.PatchColumnRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
+import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
+import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
+import io.devflow.board.internal.repository.BoardTaskTemplateRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
@@ -57,6 +62,11 @@ public class BoardManagementService {
     private final TaskLinkRepository taskLinkRepository;
     private final SprintRepository sprintRepository;
     private final TaskStatusTransitionRepository transitionRepository;
+    private final BoardAutomationRuleRepository automationRuleRepository;
+    private final BoardAutomationExecutionRepository automationExecutionRepository;
+    private final BoardTaskTemplateRepository taskTemplateRepository;
+    private final BoardRecurringTaskRepository recurringTaskRepository;
+    private final BoardRecurringTaskRunRepository recurringTaskRunRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardRateLimiter rateLimiter;
@@ -76,6 +86,11 @@ public class BoardManagementService {
             TaskLinkRepository taskLinkRepository,
             SprintRepository sprintRepository,
             TaskStatusTransitionRepository transitionRepository,
+            BoardAutomationRuleRepository automationRuleRepository,
+            BoardAutomationExecutionRepository automationExecutionRepository,
+            BoardTaskTemplateRepository taskTemplateRepository,
+            BoardRecurringTaskRepository recurringTaskRepository,
+            BoardRecurringTaskRunRepository recurringTaskRunRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             BoardRateLimiter rateLimiter,
@@ -93,6 +108,11 @@ public class BoardManagementService {
         this.taskLinkRepository = taskLinkRepository;
         this.sprintRepository = sprintRepository;
         this.transitionRepository = transitionRepository;
+        this.automationRuleRepository = automationRuleRepository;
+        this.automationExecutionRepository = automationExecutionRepository;
+        this.taskTemplateRepository = taskTemplateRepository;
+        this.recurringTaskRepository = recurringTaskRepository;
+        this.recurringTaskRunRepository = recurringTaskRunRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.rateLimiter = rateLimiter;
@@ -224,6 +244,11 @@ public class BoardManagementService {
         taskReferences.removeBoard(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         filterPresetRepository.deleteByBoardId(boardId);
+        recurringTaskRunRepository.deleteByBoardId(boardId);
+        recurringTaskRepository.deleteByBoardId(boardId);
+        automationExecutionRepository.deleteByBoardId(boardId);
+        automationRuleRepository.deleteByBoardId(boardId);
+        taskTemplateRepository.deleteByBoardId(boardId);
         transitionRepository.deleteByBoardId(boardId);
         sprintRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);
@@ -358,6 +383,8 @@ public class BoardManagementService {
         int fromPosition = column.getPosition();
         List<ColumnEntity> columns = columnRepository.findAllByBoard_IdOrderByPositionAscIdAsc(boardId);
         columns.removeIf(candidate -> candidate.getId().equals(columnId));
+        recurringTaskRunRepository.deleteByColumnId(columnId);
+        recurringTaskRepository.deleteByColumnId(columnId);
         columnRepository.delete(column);
         for (int index = 0; index < columns.size(); index++) {
             columns.get(index).setPosition(index);
