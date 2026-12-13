@@ -756,6 +756,51 @@ export interface RecurringTaskSchedule {
   updatedAt: string;
 }
 
+export type CustomFieldType = 'TEXT' | 'NUMBER' | 'SELECT' | 'DATE';
+
+export interface BoardCustomField {
+  id: string;
+  boardId: string;
+  name: string;
+  fieldType: CustomFieldType;
+  options: string[];
+  required: boolean;
+  position: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskCustomFieldEntry {
+  fieldId: string;
+  name: string;
+  fieldType: CustomFieldType;
+  options: string[];
+  required: boolean;
+  position: number;
+  value: string | number | null;
+  updatedAt: string | null;
+}
+
+export interface TaskCustomFieldsResponse {
+  taskId: string;
+  boardId: string;
+  fields: TaskCustomFieldEntry[];
+}
+
+export interface TaskCustomFieldValueSubmission {
+  fieldId: string;
+  value: string | number | null;
+}
+
+export type BoardExportFormat = 'csv' | 'pdf';
+
+export interface BoardExportDownload {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
+
 export interface ProblemDetail {
   type?: string;
   title?: string;

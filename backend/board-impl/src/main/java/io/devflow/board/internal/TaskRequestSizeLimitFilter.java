@@ -79,6 +79,12 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
             Pattern.compile("^/api/v1/boards/[^/]+/recurring-tasks$");
     private static final Pattern RECURRING_TASK_ITEM =
             Pattern.compile("^/api/v1/boards/[^/]+/recurring-tasks/[^/]+$");
+    private static final Pattern BOARD_CUSTOM_FIELDS =
+            Pattern.compile("^/api/v1/boards/[^/]+/custom-fields$");
+    private static final Pattern BOARD_CUSTOM_FIELD_ITEM =
+            Pattern.compile("^/api/v1/boards/[^/]+/custom-fields/[^/]+$");
+    private static final Pattern TASK_CUSTOM_FIELDS =
+            Pattern.compile("^/api/v1/tasks/[^/]+/custom-fields$");
 
     private final ObjectMapper objectMapper;
     private final int maxBytes;
@@ -149,7 +155,10 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("PATCH".equals(method) && TASK_TEMPLATE_ITEM.matcher(path).matches())
                 || ("POST".equals(method) && TASK_CREATE_FROM_TEMPLATE.matcher(path).matches())
                 || ("POST".equals(method) && RECURRING_TASK_COLLECTION.matcher(path).matches())
-                || ("PATCH".equals(method) && RECURRING_TASK_ITEM.matcher(path).matches());
+                || ("PATCH".equals(method) && RECURRING_TASK_ITEM.matcher(path).matches())
+                || ("POST".equals(method) && BOARD_CUSTOM_FIELDS.matcher(path).matches())
+                || ("PATCH".equals(method) && BOARD_CUSTOM_FIELD_ITEM.matcher(path).matches())
+                || ("PUT".equals(method) && TASK_CUSTOM_FIELDS.matcher(path).matches());
     }
 
     private static String requestPath(HttpServletRequest request) {
