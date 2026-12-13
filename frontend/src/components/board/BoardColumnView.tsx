@@ -5,6 +5,7 @@ import type { BoardColumn, TaskListItem, WorkspaceMember } from '../../types/boa
 import type { TaskGitSummary } from '../../types/gitci';
 import {
   AlertCircleIcon,
+  AlertTriangleIcon,
   EditPencilIcon,
   FilterIcon,
   GripVerticalIcon,
@@ -70,6 +71,9 @@ export function BoardColumnView({
 
   const meta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
   const remaining = Math.max(0, column.totalElements - column.tasks.length);
+  const activeCount = column.complete ? column.tasks.length : column.totalElements;
+  const wipLimit = column.wipLimit ?? null;
+  const wipExceeded = wipLimit !== null && activeCount > wipLimit;
   const countLabel = activeFilters
     ? `${visibleTasks.length}/${column.tasks.length}`
     : column.complete
@@ -79,19 +83,29 @@ export function BoardColumnView({
   return (
     <section
       ref={ref}
+      data-wip-exceeded={wipExceeded ? 'true' : undefined}
       className={clsx(
         'flex w-[min(86vw,324px)] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-[#eaedf4]/80 transition sm:w-[316px] xl:w-[328px]',
         isDragging && 'opacity-50',
         isDropTarget
           ? 'border-indigo-400 ring-2 ring-indigo-500/20'
-          : 'border-slate-200/90',
+          : wipExceeded
+            ? 'border-amber-300/95 ring-1 ring-amber-300/50'
+            : 'border-slate-200/90',
       )}
       aria-label={`Cột ${column.name}`}
     >
       {/* Status accent hairline */}
-      <div className={clsx('h-1 w-full', meta.bar)} aria-hidden="true" />
+      <div className={clsx('h-1 w-full', wipExceeded ? 'bg-amber-500' : meta.bar)} aria-hidden="true" />
 
-      <header className="flex items-center gap-2 border-b border-slate-200/75 bg-white/55 px-3 py-3">
+      <header
+        className={clsx(
+          'flex items-center gap-2 border-b px-3 py-3',
+          wipExceeded
+            ? 'border-amber-200/85 bg-amber-50/75'
+            : 'border-slate-200/75 bg-white/55',
+        )}
+      >
         <button
           ref={handleRef}
           type="button"
@@ -117,12 +131,38 @@ export function BoardColumnView({
           )}
         </div>
 
-        <span
-          className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
-          title={activeFilters ? `${visibleTasks.length} khớp lọc trên ${column.tasks.length} công việc đã tải` : `${column.totalElements} công việc`}
-        >
-          {countLabel}
-        </span>
+        {(wipLimit === null || activeFilters) && (
+          <span
+            className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+            title={activeFilters ? `${visibleTasks.length} khớp lọc trên ${column.tasks.length} công việc đã tải` : `${column.totalElements} công việc`}
+          >
+            {countLabel}
+          </span>
+        )}
+
+        {wipLimit !== null && (
+          wipExceeded ? (
+            <span
+              role="status"
+              data-testid="column-wip-warning"
+              aria-label={`Cột ${column.name} vượt giới hạn WIP: ${activeCount}/${wipLimit} công việc`}
+              title={`Vượt giới hạn WIP (${activeCount}/${wipLimit}) — cảnh báo mềm, vẫn có thể thêm hoặc kéo thả công việc`}
+              className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800 ring-1 ring-inset ring-rose-300/90"
+            >
+              <AlertTriangleIcon className="size-3 shrink-0 text-rose-600" />
+              <span>{activeCount}/{wipLimit}</span>
+            </span>
+          ) : (
+            <span
+              data-testid="column-wip-badge"
+              aria-label={`Giới hạn WIP cột ${column.name}: ${activeCount}/${wipLimit} công việc`}
+              title={`Giới hạn WIP: ${activeCount}/${wipLimit} công việc`}
+              className="tabular-nums shrink-0 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-200/90"
+            >
+              {activeCount}/{wipLimit}
+            </span>
+          )
+        )}
 
         {canManage && onEditColumn && (
           <button

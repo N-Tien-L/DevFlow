@@ -14,10 +14,12 @@ public final class CreateTaskRequest {
 
     private TaskPriority priority;
     private UUID assigneeId;
+    private Instant startDate;
     private Instant dueDate;
     private TaskIssueType issueType;
     private Integer storyPoints;
     private boolean priorityProvided;
+    private boolean startDateProvided;
     private boolean issueTypeProvided;
     private boolean storyPointsProvided;
 
@@ -54,6 +56,15 @@ public final class CreateTaskRequest {
         this.assigneeId = assigneeId;
     }
 
+    public Instant getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(Instant startDate) {
+        this.startDateProvided = true;
+        this.startDate = startDate;
+    }
+
     public Instant getDueDate() {
         return dueDate;
     }
@@ -82,6 +93,10 @@ public final class CreateTaskRequest {
 
     public boolean isPriorityProvided() {
         return priorityProvided;
+    }
+
+    public boolean isStartDateProvided() {
+        return startDateProvided;
     }
 
     public boolean isIssueTypeProvided() {

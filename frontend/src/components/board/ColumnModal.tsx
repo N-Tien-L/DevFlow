@@ -6,9 +6,12 @@ import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../.
 import { useAuth } from '../../auth/AuthProvider';
 import {
   COLUMN_NAME_MAX_LENGTH,
+  COLUMN_WIP_LIMIT_MAX,
+  COLUMN_WIP_LIMIT_MIN,
   boardCrudErrorMessage,
   localizedFieldError,
   validateColumnName,
+  validateColumnWipLimit,
 } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
 import type { BoardColumn, ColumnResponse, ColumnStatusCategory } from '../../types/board';
@@ -43,11 +46,16 @@ export function ColumnModal(props: ColumnModalProps) {
   const [statusCategory, setStatusCategory] = useState<ColumnStatusCategory>(
     () => (props.mode === 'edit' ? props.column.statusCategory : 'TODO'),
   );
+  const [wipLimitInput, setWipLimitInput] = useState<string>(
+    () => (props.mode === 'edit' && props.column.wipLimit != null ? String(props.column.wipLimit) : ''),
+  );
   const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [wipError, setWipError] = useState<string | undefined>(undefined);
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [rateLimited, setRateLimited] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const countdown = useCountdown();
@@ -60,7 +68,9 @@ export function ColumnModal(props: ColumnModalProps) {
   const nameLength = [...name].length;
   const nameChanged = column ? trimmedName !== column.name : false;
   const statusChanged = column ? statusCategory !== column.statusCategory && !hasTasks : false;
-  const hasChanges = Boolean(column) && (nameChanged || statusChanged);
+  const initialWipText = column?.wipLimit != null ? String(column.wipLimit) : '';
+  const wipChanged = column ? wipLimitInput.trim() !== initialWipText : false;
+  const hasChanges = Boolean(column) && (nameChanged || statusChanged || wipChanged);
   const canSave = !busy && (mode === 'create' || hasChanges);
   const rateLimitMessage =
     rateLimited && countdown.active
@@ -69,6 +79,7 @@ export function ColumnModal(props: ColumnModalProps) {
   const errorMessage = rateLimitMessage ?? error;
   const displayedNameError = nameError ?? serverErrors.name;
   const displayedStatusError = serverErrors.statusCategory;
+  const displayedWipError = wipError ?? serverErrors.wipLimit;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -88,6 +99,9 @@ export function ColumnModal(props: ColumnModalProps) {
     const localizedErrors: Record<string, string> = {};
     if (rawErrors.name) localizedErrors.name = localizedFieldError('columnName', name);
     if (rawErrors.statusCategory) localizedErrors.statusCategory = localizedFieldError('columnStatusCategory');
+    if (rawErrors.wipLimit || problemCode(reason) === 'INVALID_WIP_LIMIT') {
+      localizedErrors.wipLimit = localizedFieldError('columnWipLimit', wipLimitInput);
+    }
     setServerErrors(localizedErrors);
     if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
       setRateLimited(true);
@@ -101,32 +115,41 @@ export function ColumnModal(props: ColumnModalProps) {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || savingRef.current) return;
     const validation = validateColumnName(name);
-    if (validation) {
+    const wipCheck = validateColumnWipLimit(wipLimitInput);
+    if (validation || wipCheck.error) {
       setNameError(validation);
+      setWipError(wipCheck.error);
       return;
     }
     setNameError(undefined);
+    setWipError(undefined);
     setServerErrors({});
     setError(null);
     setRateLimited(false);
+    savingRef.current = true;
     setSaving(true);
     try {
       if (mode === 'create') {
-        const saved = await createColumn(request, boardId ?? '', {
+        const payload: { name: string; statusCategory: ColumnStatusCategory; wipLimit?: number | null } = {
           name: trimmedName,
           statusCategory,
-        });
+        };
+        if (wipCheck.value !== null) {
+          payload.wipLimit = wipCheck.value;
+        }
+        const saved = await createColumn(request, boardId ?? '', payload);
         props.onSaved(saved);
         dialogRef.current?.close?.();
         props.onClose();
         return;
       }
       if (!column) return;
-      const patch: { name?: string; statusCategory?: ColumnStatusCategory } = {};
+      const patch: { name?: string; statusCategory?: ColumnStatusCategory; wipLimit?: number | null } = {};
       if (nameChanged) patch.name = trimmedName;
       if (statusChanged) patch.statusCategory = statusCategory;
+      if (wipChanged) patch.wipLimit = wipCheck.value;
       if (Object.keys(patch).length === 0) return;
       const saved = await updateColumn(request, column.id, patch);
       props.onSaved(saved);
@@ -135,6 +158,7 @@ export function ColumnModal(props: ColumnModalProps) {
     } catch (reason) {
       applyFailure(reason);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -317,6 +341,62 @@ export function ColumnModal(props: ColumnModalProps) {
               </p>
             )}
           </fieldset>
+
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between gap-2">
+              <label htmlFor="column-wip-limit" className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Giới hạn WIP ({COLUMN_WIP_LIMIT_MIN}–{COLUMN_WIP_LIMIT_MAX})
+              </label>
+              {wipLimitInput.trim() !== '' && !formBusy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWipLimitInput('');
+                    setWipError(undefined);
+                    setServerErrors((current) => {
+                      if (!current.wipLimit) return current;
+                      const next = { ...current };
+                      delete next.wipLimit;
+                      return next;
+                    });
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 transition hover:text-rose-600 focus:outline-none focus-visible:underline"
+                >
+                  Xóa giới hạn
+                </button>
+              )}
+            </div>
+            <input
+              id="column-wip-limit"
+              type="text"
+              inputMode="numeric"
+              disabled={formBusy}
+              value={wipLimitInput}
+              onChange={(event) => {
+                setWipLimitInput(event.target.value);
+                if (wipError) setWipError(undefined);
+                setServerErrors((current) => {
+                  if (!current.wipLimit) return current;
+                  const next = { ...current };
+                  delete next.wipLimit;
+                  return next;
+                });
+              }}
+              placeholder="Không giới hạn (để trống)"
+              aria-invalid={Boolean(displayedWipError)}
+              aria-describedby={displayedWipError ? 'column-wip-error' : 'column-wip-hint'}
+              className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-950 shadow-2xs outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600"
+            />
+            {displayedWipError ? (
+              <p id="column-wip-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-700">
+                {displayedWipError}
+              </p>
+            ) : (
+              <p id="column-wip-hint" className="mt-1.5 text-[11px] leading-5 text-slate-500">
+                Cảnh báo mềm khi số công việc vượt ngưỡng — không chặn kéo thả hay tạo thẻ mới.
+              </p>
+            )}
+          </div>
 
           {mode === 'edit' && column && (
             <section

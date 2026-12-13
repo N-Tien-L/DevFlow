@@ -949,4 +949,77 @@ describe('TaskDetailModal', () => {
     await act(async () => { resolveToggle(); });
     await settle();
   });
+
+  it('validates startDate <= dueDate inline and saves startDate on PUT update (T-074)', async () => {
+    const putPayloads: Array<Record<string, unknown>> = [];
+    const onSaved = vi.fn();
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1' && !init?.method) {
+        return {
+          ...baseTask,
+          blockedByCount: 0,
+          blocked: false,
+          startDate: '2026-12-05T09:00:00.000Z',
+          dueDate: '2026-12-10T17:00:00.000Z',
+        };
+      }
+      if (path === '/api/v1/tasks/task-1' && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        putPayloads.push(body);
+        return {
+          ...baseTask,
+          blockedByCount: 0,
+          blocked: false,
+          version: 3,
+          startDate: body.startDate as string | null,
+          dueDate: body.dueDate as string | null,
+        };
+      }
+      if (path.includes('/checklist-items') || path.includes('/labels') || path.includes('/attachments')) return [];
+      if (path.includes('/links')) return { taskId: 'task-1', blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
+      if (path.includes('/watchers')) return { taskId: 'task-1', watcherCount: 0, watching: false, watcherIds: [] };
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      return {};
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={onSaved} />);
+    });
+    await settle();
+
+    const startInput = container?.querySelector<HTMLInputElement>('#task-start-input');
+    const dueInput = container?.querySelector<HTMLInputElement>('#task-due-input');
+    expect(startInput).not.toBeNull();
+    expect(dueInput).not.toBeNull();
+
+    // Inverted range rejected client-side without PUT request.
+    await act(async () => {
+      setNativeValue(startInput as HTMLInputElement, '2026-12-18T10:00');
+      setNativeValue(dueInput as HTMLInputElement, '2026-12-12T10:00');
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.');
+    expect(putPayloads).toHaveLength(0);
+
+    // Valid range persists via PUT.
+    await act(async () => {
+      setNativeValue(startInput as HTMLInputElement, '2026-12-06T09:00');
+      setNativeValue(dueInput as HTMLInputElement, '2026-12-12T10:00');
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(putPayloads).toHaveLength(1);
+    expect(putPayloads[0].startDate).toBe(new Date('2026-12-06T09:00').toISOString());
+    expect(putPayloads[0].dueDate).toBe(new Date('2026-12-12T10:00').toISOString());
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
 });

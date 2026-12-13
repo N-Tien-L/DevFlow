@@ -12,6 +12,7 @@ import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.TaskCommentPageResponse;
 import io.devflow.board.api.TaskCommentResponse;
 import io.devflow.board.internal.dto.PatchTaskEstimationRequest;
+import io.devflow.board.internal.dto.PatchTaskScheduleRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -122,6 +123,21 @@ public class TaskController {
         TaskResponse task;
         try {
             task = taskService.patchTaskEstimation(taskId, request, ifMatch);
+        } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
+            throw BoardApiException.preconditionFailed();
+        }
+        return ResponseEntity.ok().eTag(taskEtag(task)).body(task);
+    }
+
+    @PatchMapping("/tasks/{taskId}/schedule")
+    public ResponseEntity<TaskResponse> patchTaskSchedule(
+            @PathVariable("taskId") UUID taskId,
+            @RequestBody PatchTaskScheduleRequest request,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch) {
+        mutationGuard.authorizeMutation();
+        TaskResponse task;
+        try {
+            task = taskService.patchTaskSchedule(taskId, request, ifMatch);
         } catch (org.springframework.dao.OptimisticLockingFailureException exception) {
             throw BoardApiException.preconditionFailed();
         }

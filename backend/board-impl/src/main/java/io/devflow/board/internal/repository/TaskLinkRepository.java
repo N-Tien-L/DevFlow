@@ -45,6 +45,19 @@ public interface TaskLinkRepository extends JpaRepository<TaskLinkEntity, UUID> 
     List<TaskBlockedCountRow> countActiveBlockersByBlockedTaskIds(@Param("taskIds") Collection<UUID> taskIds);
 
     @Query("""
+            select new io.devflow.board.internal.repository.TaskLinkEdgeRow(
+                link.blockerTaskId, link.blockedTaskId)
+            from TaskLinkEntity link, TaskEntity blocker
+            join blocker.column blockerColumn
+            where blocker.id = link.blockerTaskId
+              and link.blockedTaskId in :taskIds
+              and blocker.archived = false
+              and blockerColumn.statusCategory <> io.devflow.board.internal.entity.StatusCategory.DONE
+            order by link.createdAt asc, link.id asc
+            """)
+    List<TaskLinkEdgeRow> findActiveBlockerEdgesByBlockedTaskIds(@Param("taskIds") Collection<UUID> taskIds);
+
+    @Query("""
             select new io.devflow.board.internal.repository.TaskLinkDetailRow(
                 link.id, target.id, target.taskNumber, target.title,
                 col.id, col.statusCategory, target.issueType, target.storyPoints,

@@ -15,6 +15,7 @@ import {
   deleteTaskChecklistItem,
   deleteTaskLink,
   executeBoardBulkAction,
+  getBoardSchedule,
   getTaskAttachmentDownloadUrl,
   getTaskWatchers,
   inferAttachmentContentType,
@@ -24,6 +25,7 @@ import {
   listTaskLinks,
   moveTask,
   patchTaskEstimation,
+  patchTaskSchedule,
   presignTaskAttachment,
   subscribeTaskWatcher,
   unsubscribeTaskWatcher,
@@ -381,5 +383,41 @@ describe('boardApi CRUD helpers', () => {
       body: JSON.stringify({ columnId: 'col-1', position: 0 }),
       signal: controller.signal,
     });
+  });
+
+  it('supports WIP limits on columns, task schedule PATCH with If-Match, and GET board schedule (T-074)', async () => {
+    const request = vi.fn().mockResolvedValue({}) as unknown as ApiRequest;
+    const controller = new AbortController();
+
+    await createColumn(request, 'board-1', { name: 'Đang làm', statusCategory: 'IN_PROGRESS', wipLimit: 3 });
+    expect(request).toHaveBeenCalledWith('/api/v1/boards/board-1/columns', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Đang làm', statusCategory: 'IN_PROGRESS', wipLimit: 3 }),
+    });
+
+    await updateColumn(request, 'col-1', { wipLimit: null });
+    expect(request).toHaveBeenCalledWith('/api/v1/columns/col-1', {
+      method: 'PATCH',
+      body: JSON.stringify({ wipLimit: null }),
+    });
+
+    await patchTaskSchedule(
+      request,
+      { id: 'task-9', version: 4 },
+      { startDate: '2026-12-10T09:00:00.000Z', dueDate: null },
+      controller.signal,
+    );
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-9/schedule', {
+      method: 'PATCH',
+      headers: { 'If-Match': '"task-task-9-v4"' },
+      body: JSON.stringify({ startDate: '2026-12-10T09:00:00.000Z', dueDate: null }),
+      signal: controller.signal,
+    });
+
+    await getBoardSchedule(request, 'board-1', { from: '2026-12-01', to: '2026-12-31' }, controller.signal);
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/boards/board-1/schedule?from=2026-12-01&to=2026-12-31',
+      { signal: controller.signal },
+    );
   });
 });

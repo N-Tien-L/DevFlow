@@ -56,6 +56,9 @@ public class TaskEntity extends BaseEntity {
     @Column(name = "assignee_id")
     private UUID assigneeId;
 
+    @Column(name = "start_date")
+    private Instant startDate;
+
     @Column(name = "due_date")
     private Instant dueDate;
 
@@ -219,6 +222,14 @@ public class TaskEntity extends BaseEntity {
 
     public void setAssigneeId(UUID assigneeId) {
         this.assigneeId = assigneeId;
+    }
+
+    public Instant getStartDate() {
+        return startDate;
+    }
+
+    public void setStartDate(Instant startDate) {
+        this.startDate = startDate;
     }
 
     public Instant getDueDate() {

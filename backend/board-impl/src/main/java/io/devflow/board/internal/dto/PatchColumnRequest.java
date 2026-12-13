@@ -11,6 +11,8 @@ public final class PatchColumnRequest {
 
     private String name;
     private ColumnStatusCategory statusCategory;
+    private Integer wipLimit;
+    private boolean wipLimitPresent;
     private final Set<String> suppliedFields = new LinkedHashSet<>();
     private final Set<String> unknownFields = new LinkedHashSet<>();
 
@@ -26,6 +28,13 @@ public final class PatchColumnRequest {
         this.statusCategory = statusCategory;
     }
 
+    @JsonProperty("wipLimit")
+    public void setWipLimit(Integer wipLimit) {
+        this.wipLimitPresent = true;
+        suppliedFields.add("wipLimit");
+        this.wipLimit = wipLimit;
+    }
+
     @JsonAnySetter
     public void addUnknownField(String name, Object value) {
         unknownFields.add(name);
@@ -39,12 +48,24 @@ public final class PatchColumnRequest {
         return statusCategory;
     }
 
+    public Integer wipLimit() {
+        return wipLimit;
+    }
+
     public boolean hasName() {
         return suppliedFields.contains("name");
     }
 
     public boolean hasStatusCategory() {
         return suppliedFields.contains("statusCategory");
+    }
+
+    public boolean hasWipLimit() {
+        return wipLimitPresent;
+    }
+
+    public boolean isWipLimitPresent() {
+        return wipLimitPresent;
     }
 
     public Set<String> suppliedFields() {

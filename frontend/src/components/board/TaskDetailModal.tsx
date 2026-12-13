@@ -6,7 +6,7 @@ import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getT
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
-import { boardCrudErrorMessage } from '../../board/boardValidation';
+import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError, FIBONACCI_STORY_POINTS, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import {
@@ -44,7 +44,7 @@ import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 
-type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; dueLocal: string };
+type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; startLocal: string; dueLocal: string };
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
@@ -58,15 +58,29 @@ function toLocalInput(value: string | null) {
 }
 
 function draftFrom(task: TaskDetail): Draft {
-  return { title: task.title, description: task.description ?? '', priority: task.priority, assigneeId: task.assigneeId ?? '', dueLocal: toLocalInput(task.dueDate) };
+  return {
+    title: task.title,
+    description: task.description ?? '',
+    priority: task.priority,
+    assigneeId: task.assigneeId ?? '',
+    startLocal: toLocalInput(task.startDate ?? null),
+    dueLocal: toLocalInput(task.dueDate),
+  };
 }
 
 function sameDraft(left: Draft, right: Draft) {
-  return left.title === right.title && left.description === right.description && left.priority === right.priority && left.assigneeId === right.assigneeId && left.dueLocal === right.dueLocal;
+  return left.title === right.title
+    && left.description === right.description
+    && left.priority === right.priority
+    && left.assigneeId === right.assigneeId
+    && left.startLocal === right.startLocal
+    && left.dueLocal === right.dueLocal;
 }
 
 function errorText(reason: unknown) {
   if (reason instanceof ApiError) {
+    const code = problemCode(reason);
+    if (code === 'INVALID_DATE_RANGE') return 'Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.';
     if (reason.status === 401) return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại rồi mở task.';
     if (reason.status === 403) return 'Bạn không có quyền thay đổi công việc này.';
     if (reason.status === 404) return 'Công việc không còn tồn tại hoặc bạn không có quyền xem.';
@@ -112,8 +126,16 @@ function estimationErrorText(reason: unknown): string {
 }
 
 function sameSavedValues(task: TaskDetail, draft: Draft) {
+  const startDate = draft.startLocal === toLocalInput(task.startDate ?? null)
+    ? (task.startDate ?? null)
+    : draft.startLocal ? new Date(draft.startLocal).toISOString() : null;
   const dueDate = draft.dueLocal === toLocalInput(task.dueDate) ? task.dueDate : draft.dueLocal ? new Date(draft.dueLocal).toISOString() : null;
-  return task.title === draft.title.trim() && task.description === (draft.description || null) && task.priority === draft.priority && task.assigneeId === (draft.assigneeId || null) && task.dueDate === dueDate;
+  return task.title === draft.title.trim()
+    && task.description === (draft.description || null)
+    && task.priority === draft.priority
+    && task.assigneeId === (draft.assigneeId || null)
+    && (task.startDate ?? null) === startDate
+    && task.dueDate === dueDate;
 }
 
 function commentTimestamp(comment: TaskComment) {
@@ -705,6 +727,17 @@ export function TaskDetailModal({
       setError('Tiêu đề phải có 1–255 ký tự; mô tả tối đa 10.000 ký tự.');
       return;
     }
+    const originalStart = toLocalInput(task.startDate ?? null);
+    let startDate: string | null;
+    if (draft.startLocal === originalStart) startDate = task.startDate ?? null;
+    else if (!draft.startLocal) startDate = null;
+    else {
+      const parsed = new Date(draft.startLocal);
+      if (Number.isNaN(parsed.getTime())) { setError('Ngày bắt đầu không hợp lệ.'); return; }
+      const roundTrip = toLocalInput(parsed.toISOString());
+      if (roundTrip !== draft.startLocal) { setError('Thời gian bắt đầu không hợp lệ trong múi giờ hiện tại.'); return; }
+      startDate = parsed.toISOString();
+    }
     const originalDue = toLocalInput(task.dueDate);
     let dueDate: string | null;
     if (draft.dueLocal === originalDue) dueDate = task.dueDate;
@@ -716,12 +749,17 @@ export function TaskDetailModal({
       if (roundTrip !== draft.dueLocal) { setError('Thời gian này không hợp lệ trong múi giờ hiện tại.'); return; }
       dueDate = parsed.toISOString();
     }
+    const rangeProblem = validateScheduleRange(startDate, dueDate);
+    if (rangeProblem) {
+      setError(rangeProblem);
+      return;
+    }
     savingRef.current = true;
     setSaving(true); setError(null); setNotice(null); setRemoteTask(null);
     try {
       const result = await updateTaskDetail(request, task, {
         title, description: draft.description || null, priority: draft.priority,
-        assigneeId: draft.assigneeId || null, dueDate,
+        assigneeId: draft.assigneeId || null, startDate, dueDate,
       });
       setTask(result); setDraft(draftFrom(result)); setNotice('Đã lưu thay đổi.'); onSaved(result);
     } catch (reason) {
@@ -786,6 +824,7 @@ export function TaskDetailModal({
       description: draft.description !== oldBase.description ? draft.description : nextBase.description,
       priority: draft.priority !== oldBase.priority ? draft.priority : nextBase.priority,
       assigneeId: draft.assigneeId !== oldBase.assigneeId ? draft.assigneeId : nextBase.assigneeId,
+      startLocal: draft.startLocal !== oldBase.startLocal ? draft.startLocal : nextBase.startLocal,
       dueLocal: draft.dueLocal !== oldBase.dueLocal ? draft.dueLocal : nextBase.dueLocal,
     };
     setTask(remoteTask); setDraft(merged); setRemoteTask(null);
@@ -1773,6 +1812,32 @@ export function TaskDetailModal({
                           Tải thêm thành viên
                         </button>
                       )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="task-start-input" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                          <CalendarIcon className="size-3.5 text-slate-500" />
+                          <span>Ngày bắt đầu</span>
+                        </label>
+                        {!isArchived && draft.startLocal && (
+                          <button
+                            type="button"
+                            onClick={() => setDraft({ ...draft, startLocal: '' })}
+                            className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 focus:outline-none focus-visible:underline"
+                          >
+                            Xóa ngày
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="task-start-input"
+                        type="datetime-local"
+                        disabled={isArchived || saving}
+                        value={draft.startLocal}
+                        onChange={(event) => setDraft({ ...draft, startLocal: event.target.value })}
+                        className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                      />
                     </div>
 
                     <div className="space-y-1.5">

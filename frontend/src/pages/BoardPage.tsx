@@ -27,12 +27,14 @@ import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
+import { BoardCalendarView } from '../components/board/BoardCalendarView';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardSubNav } from '../components/board/BoardSubNav';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
 import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
+import { BoardTimelineView } from '../components/board/BoardTimelineView';
 import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
 import { BulkActionToolbar, MAX_BULK_SELECTION, type BulkActionSubmission } from '../components/board/BulkActionToolbar';
 import { ColumnModal } from '../components/board/ColumnModal';
@@ -250,6 +252,7 @@ export default function BoardPage() {
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [insightsRefreshVersion, setInsightsRefreshVersion] = useState(0);
+  const [scheduleRefreshVersion, setScheduleRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
   const [createBoardOpen, setCreateBoardOpen] = useState(false);
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
@@ -665,9 +668,13 @@ export default function BoardPage() {
             if (result === 'superseded') mergeBoardSyncScopes(queuedSyncRef.current, scopes);
             else if (result === 'partial') {
               incompleteSnapshot = true;
+              if (scopes.full || scopes.refreshColumns.size > 0) {
+                setScheduleRefreshVersion((version) => version + 1);
+              }
             } else if (scopes.full || scopes.refreshColumns.size > 0) {
               incompleteSnapshot = false;
               setInsightsRefreshVersion((version) => version + 1);
+              setScheduleRefreshVersion((version) => version + 1);
             }
             failure = undefined;
             break;
@@ -1382,7 +1389,14 @@ export default function BoardPage() {
       const existing = current.columns.find((column) => column.id === saved.id);
       const nextColumns: BoardColumn[] = existing
         ? current.columns.map((column) => column.id === saved.id
-          ? { ...column, name: saved.name, statusCategory: saved.statusCategory, position: saved.position, updatedAt: saved.updatedAt }
+          ? {
+            ...column,
+            name: saved.name,
+            statusCategory: saved.statusCategory,
+            position: saved.position,
+            wipLimit: saved.wipLimit ?? null,
+            updatedAt: saved.updatedAt,
+          }
           : column)
         : [
           ...current.columns,
@@ -1402,6 +1416,7 @@ export default function BoardPage() {
     });
     scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
     setInsightsRefreshVersion((version) => version + 1);
+    setScheduleRefreshVersion((version) => version + 1);
   }, [scheduleBoardSync]);
 
   const handleColumnDeleted = useCallback((deletedColumnId: string) => {
@@ -1410,6 +1425,7 @@ export default function BoardPage() {
       : current);
     scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
     setInsightsRefreshVersion((version) => version + 1);
+    setScheduleRefreshVersion((version) => version + 1);
   }, [scheduleBoardSync]);
 
   const handleTaskCreated = useCallback((created: TaskListItem) => {
@@ -1432,6 +1448,7 @@ export default function BoardPage() {
     });
     scheduleBoardSync({ full: false, refreshColumns: new Set([created.columnId]), refreshTaskDetail: false, refreshComments: false });
     setInsightsRefreshVersion((version) => version + 1);
+    setScheduleRefreshVersion((version) => version + 1);
   }, [restoreModalReturnFocus, scheduleBoardSync]);
 
   const handleTaskDeleted = useCallback((deletedTaskId: string) => {
@@ -1449,6 +1466,7 @@ export default function BoardPage() {
       }
       : current);
     setInsightsRefreshVersion((version) => version + 1);
+    setScheduleRefreshVersion((version) => version + 1);
   }, []);
 
   const seedDefaultColumns = useCallback(async () => {
@@ -1926,6 +1944,7 @@ export default function BoardPage() {
 
   const handleArchiveChanged = (task: TaskDetail) => {
     const closingModal = task.archived && selectedTaskIdRef.current === task.id;
+    setScheduleRefreshVersion((version) => version + 1);
     scheduleBoardSync({
       ...emptyBoardSyncScopes(),
       refreshColumns: new Set([task.columnId]),
@@ -1988,6 +2007,7 @@ export default function BoardPage() {
           title: updated.title,
           priority: updated.priority,
           assigneeId: updated.assigneeId,
+          startDate: updated.startDate !== undefined ? updated.startDate : task.startDate,
           dueDate: updated.dueDate,
           statusCategory: updated.statusCategory,
           updatedAt: updated.updatedAt,
@@ -2001,6 +2021,7 @@ export default function BoardPage() {
         } : task),
       })),
     } : value);
+    setScheduleRefreshVersion((version) => version + 1);
   };
 
   const handleChecklistProgressChange = useCallback((taskId: string, completed: number, total: number) => {
@@ -2699,6 +2720,31 @@ export default function BoardPage() {
                 onClearFilters={clearFilters}
                 onRetryColumn={(columnId) => void loadColumn(columnId, generationRef.current)}
                 onLoadMoreColumn={(columnId) => void loadColumn(columnId, generationRef.current, false)}
+              />
+            ) : viewMode === 'timeline' ? (
+              <BoardTimelineView
+                key={board.id}
+                boardId={board.id}
+                boardArchived={board.archived}
+                canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
+                filters={filterState}
+                membersById={membersById}
+                refreshVersion={scheduleRefreshVersion}
+                now={filterNow}
+                onOpenTask={openTaskModal}
+                onScheduleUpdated={handleTaskSaved}
+                onClearFilters={clearFilters}
+              />
+            ) : viewMode === 'calendar' ? (
+              <BoardCalendarView
+                key={board.id}
+                boardId={board.id}
+                filters={filterState}
+                membersById={membersById}
+                refreshVersion={scheduleRefreshVersion}
+                now={filterNow}
+                onOpenTask={openTaskModal}
+                onClearFilters={clearFilters}
               />
             ) : (
               /* Only the Kanban lane track scrolls horizontally when needed */
