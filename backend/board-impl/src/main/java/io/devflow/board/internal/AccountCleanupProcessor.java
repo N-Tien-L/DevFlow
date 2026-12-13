@@ -4,6 +4,7 @@ import io.devflow.board.internal.entity.AccountCleanupJobEntity;
 import io.devflow.board.internal.entity.AccountCleanupKind;
 import io.devflow.board.internal.repository.AccountCleanupJobRepository;
 import io.devflow.board.internal.repository.BoardAuditRepository;
+import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
@@ -59,6 +60,7 @@ public class AccountCleanupProcessor {
     private final CommentMentionRepository mentionRepository;
     private final TaskLinkRepository taskLinkRepository;
     private final BoardAuditRepository auditRepository;
+    private final BoardFilterPresetRepository filterPresetRepository;
     private final BoardRepository boardRepository;
     private final TaskChecklistItemRepository checklistItemRepository;
     private final TaskWatcherRepository watcherRepository;
@@ -79,6 +81,7 @@ public class AccountCleanupProcessor {
             CommentMentionRepository mentionRepository,
             TaskLinkRepository taskLinkRepository,
             BoardAuditRepository auditRepository,
+            BoardFilterPresetRepository filterPresetRepository,
             BoardRepository boardRepository,
             TaskChecklistItemRepository checklistItemRepository,
             TaskWatcherRepository watcherRepository,
@@ -95,6 +98,7 @@ public class AccountCleanupProcessor {
         this.mentionRepository = mentionRepository;
         this.taskLinkRepository = taskLinkRepository;
         this.auditRepository = auditRepository;
+        this.filterPresetRepository = filterPresetRepository;
         this.boardRepository = boardRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.watcherRepository = watcherRepository;
@@ -186,12 +190,15 @@ public class AccountCleanupProcessor {
                 int watchers = watcherRepository.deleteByUserId(subject);
                 int checklistItems = checklistItemRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int attachments = attachmentRepository.replaceUploader(subject, DeletedUser.ID);
+                int personalPresets = filterPresetRepository.deletePersonalPresetsByOwner(subject);
+                int boardPresets = filterPresetRepository.anonymiseBoardPresetOwner(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
-                        + " comments, " + mentions + " mentions and " + watchers + " watchers cleared, "
+                        + " comments, " + mentions + " mentions, " + watchers + " watchers and "
+                        + personalPresets + " personal filter presets cleared, "
                         + checklistItems + " checklist creators, " + links + " links, " + attachments
-                        + " attachments, " + archives + " archive actors and " + audits
-                        + " audit rows anonymised";
+                        + " attachments, " + boardPresets + " board filter presets, " + archives
+                        + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
                 // Global lock order: userWriteLock (already held exclusively) -> workspaceAttachmentLock

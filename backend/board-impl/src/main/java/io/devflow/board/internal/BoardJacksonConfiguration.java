@@ -8,18 +8,28 @@ import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import io.devflow.board.api.BoardBulkActionRequest;
+import io.devflow.board.api.BoardBulkActionType;
+import io.devflow.board.api.BoardFilterCriteria;
+import io.devflow.board.api.CreateBoardFilterPresetRequest;
 import io.devflow.board.api.CreateTaskRequest;
+import io.devflow.board.api.FilterDueOption;
+import io.devflow.board.api.FilterPresetScope;
 import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskLinkDirection;
+import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.UpdateTaskRequest;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registers strict JSON token deserializers for board task estimation and dependency requests
- * inside {@code board-impl} so {@code board-api} stays Jackson-free while rejecting float truncation,
- * string-to-int coercion, and numeric enum ordinals across POST, PUT, and PATCH.
+ * Registers strict JSON token deserializers for board DTOs inside {@code board-impl} so
+ * {@code board-api} stays Jackson-free while rejecting float truncation, string/number coercion,
+ * numeric enum ordinals, and unknown properties.
  */
 @Configuration
 class BoardJacksonConfiguration {
@@ -29,6 +39,13 @@ class BoardJacksonConfiguration {
         SimpleModule module = new SimpleModule("boardStrictEstimation");
         module.addDeserializer(TaskIssueType.class, new StrictStringEnumDeserializer<>(TaskIssueType.class));
         module.addDeserializer(TaskLinkDirection.class, new StrictStringEnumDeserializer<>(TaskLinkDirection.class));
+        module.addDeserializer(TaskPriority.class, new StrictStringEnumDeserializer<>(TaskPriority.class));
+        module.addDeserializer(FilterPresetScope.class, new StrictStringEnumDeserializer<>(FilterPresetScope.class));
+        module.addDeserializer(FilterDueOption.class, new StrictStringEnumDeserializer<>(FilterDueOption.class));
+        module.addDeserializer(BoardBulkActionType.class, new StrictStringEnumDeserializer<>(BoardBulkActionType.class));
+        module.addDeserializer(BoardFilterCriteria.class, new StrictBoardFilterCriteriaDeserializer());
+        module.addDeserializer(CreateBoardFilterPresetRequest.class, new StrictCreateFilterPresetRequestDeserializer());
+        module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());
         module.setMixInAnnotation(CreateTaskRequest.class, CreateTaskRequestMixIn.class);
         module.setMixInAnnotation(UpdateTaskRequest.class, UpdateTaskRequestMixIn.class);
         return module;
@@ -91,6 +108,223 @@ class BoardJacksonConfiguration {
             } catch (IllegalArgumentException invalid) {
                 return (E) context.handleWeirdStringValue(enumType, text, "Invalid value for " + enumType.getSimpleName());
             }
+        }
+    }
+
+    static final class StrictBoardFilterCriteriaDeserializer extends StdDeserializer<BoardFilterCriteria> {
+
+        StrictBoardFilterCriteriaDeserializer() {
+            super(BoardFilterCriteria.class);
+        }
+
+        @Override
+        public BoardFilterCriteria deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            if (parser.currentToken() == JsonToken.VALUE_NULL) {
+                return null;
+            }
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_FILTER_CRITERIA", "criteria must be a JSON object.");
+            }
+            String text = null;
+            String assigneeId = null;
+            TaskPriority priority = null;
+            List<UUID> labelIds = List.of();
+            FilterDueOption due = null;
+            TaskIssueType issueType = null;
+            Boolean blockedOnly = null;
+
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                switch (field) {
+                    case "text" -> text = readNullableStrictString(parser, valueToken, "INVALID_FILTER_CRITERIA",
+                            "criteria.text must be a string.");
+                    case "assigneeId" -> assigneeId = readNullableStrictString(parser, valueToken,
+                            "INVALID_FILTER_CRITERIA", "criteria.assigneeId must be a string.");
+                    case "priority" -> priority = readNullableStrictEnum(parser, valueToken, TaskPriority.class,
+                            "INVALID_FILTER_CRITERIA", "criteria.priority is invalid.");
+                    case "labelIds" -> labelIds = readNullableUuidList(parser, valueToken,
+                            "INVALID_FILTER_CRITERIA", "criteria.labelIds must be an array of valid UUIDs.");
+                    case "due" -> due = readNullableStrictEnum(parser, valueToken, FilterDueOption.class,
+                            "INVALID_FILTER_CRITERIA", "criteria.due is invalid.");
+                    case "issueType" -> issueType = readNullableStrictEnum(parser, valueToken, TaskIssueType.class,
+                            "INVALID_FILTER_CRITERIA", "criteria.issueType is invalid.");
+                    case "blockedOnly" -> blockedOnly = readNullableStrictBoolean(valueToken,
+                            "INVALID_FILTER_CRITERIA", "criteria.blockedOnly must be a boolean.");
+                    default -> throw BoardApiException.badRequest(
+                            "INVALID_FILTER_CRITERIA", "criteria contains an unsupported field.");
+                }
+            }
+            return new BoardFilterCriteria(text, assigneeId, priority, labelIds, due, issueType, blockedOnly);
+        }
+    }
+
+    static final class StrictCreateFilterPresetRequestDeserializer
+            extends StdDeserializer<CreateBoardFilterPresetRequest> {
+
+        StrictCreateFilterPresetRequestDeserializer() {
+            super(CreateBoardFilterPresetRequest.class);
+        }
+
+        @Override
+        public CreateBoardFilterPresetRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            String name = null;
+            FilterPresetScope scope = null;
+            BoardFilterCriteria criteria = null;
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                switch (field) {
+                    case "name" -> name = readNullableStrictString(parser, valueToken, "INVALID_REQUEST",
+                            "name must be a string.");
+                    case "scope" -> scope = readNullableStrictEnum(parser, valueToken, FilterPresetScope.class,
+                            "INVALID_FILTER_SCOPE", "scope must be USER or BOARD.");
+                    case "criteria" -> criteria = valueToken == JsonToken.VALUE_NULL
+                            ? null
+                            : context.readValue(parser, BoardFilterCriteria.class);
+                    default -> throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            return new CreateBoardFilterPresetRequest(name, scope, criteria);
+        }
+    }
+
+    static final class StrictBoardBulkActionRequestDeserializer extends StdDeserializer<BoardBulkActionRequest> {
+
+        StrictBoardBulkActionRequestDeserializer() {
+            super(BoardBulkActionRequest.class);
+        }
+
+        @Override
+        public BoardBulkActionRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            BoardBulkActionType action = null;
+            List<UUID> taskIds = null;
+            UUID destinationColumnId = null;
+            UUID assigneeId = null;
+            TaskPriority priority = null;
+            Boolean archived = null;
+
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                switch (field) {
+                    case "action" -> action = readNullableStrictEnum(parser, valueToken, BoardBulkActionType.class,
+                            "INVALID_BULK_ACTION", "action must be MOVE, ASSIGN, PRIORITY, or ARCHIVE.");
+                    case "taskIds" -> taskIds = valueToken == JsonToken.VALUE_NULL
+                            ? null
+                            : readUuidArrayStrict(parser, valueToken, "INVALID_TASK_IDS",
+                                    "taskIds must be an array of valid UUIDs.");
+                    case "destinationColumnId" -> destinationColumnId = readNullableUuid(parser, valueToken,
+                            "INVALID_REQUEST", "destinationColumnId must be a valid UUID.");
+                    case "assigneeId" -> assigneeId = readNullableUuid(parser, valueToken,
+                            "INVALID_ASSIGNEE", "assigneeId must be a valid UUID or null.");
+                    case "priority" -> priority = readNullableStrictEnum(parser, valueToken, TaskPriority.class,
+                            "INVALID_PRIORITY", "priority must be LOW, MEDIUM, HIGH, or URGENT.");
+                    case "archived" -> archived = readNullableStrictBoolean(valueToken,
+                            "INVALID_REQUEST", "archived must be a boolean.");
+                    default -> throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            return new BoardBulkActionRequest(action, taskIds, destinationColumnId, assigneeId, priority, archived);
+        }
+    }
+
+    private static String readNullableStrictString(
+            JsonParser parser, JsonToken token, String errorCode, String message) throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token != JsonToken.VALUE_STRING) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        return parser.getText();
+    }
+
+    private static Boolean readNullableStrictBoolean(JsonToken token, String errorCode, String message) {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token == JsonToken.VALUE_TRUE) {
+            return Boolean.TRUE;
+        }
+        if (token == JsonToken.VALUE_FALSE) {
+            return Boolean.FALSE;
+        }
+        throw BoardApiException.badRequest(errorCode, message);
+    }
+
+    private static <E extends Enum<E>> E readNullableStrictEnum(
+            JsonParser parser, JsonToken token, Class<E> enumType, String errorCode, String message)
+            throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token != JsonToken.VALUE_STRING) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        try {
+            return Enum.valueOf(enumType, parser.getText());
+        } catch (IllegalArgumentException invalid) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+    }
+
+    private static UUID readNullableUuid(JsonParser parser, JsonToken token, String errorCode, String message)
+            throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token != JsonToken.VALUE_STRING) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        return parseStrictUuid(parser.getText(), errorCode, message);
+    }
+
+    private static List<UUID> readNullableUuidList(
+            JsonParser parser, JsonToken token, String errorCode, String message) throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return List.of();
+        }
+        return readUuidArrayStrict(parser, token, errorCode, message);
+    }
+
+    private static List<UUID> readUuidArrayStrict(
+            JsonParser parser, JsonToken token, String errorCode, String message) throws IOException {
+        if (token != JsonToken.START_ARRAY) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        List<UUID> values = new ArrayList<>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw BoardApiException.badRequest(errorCode, message);
+            }
+            values.add(parseStrictUuid(parser.getText(), errorCode, message));
+        }
+        return values;
+    }
+
+    static UUID parseStrictUuid(String raw, String errorCode, String message) {
+        if (raw == null || raw.length() != 36) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        try {
+            UUID parsed = UUID.fromString(raw);
+            if (!parsed.toString().equalsIgnoreCase(raw)) {
+                throw BoardApiException.badRequest(errorCode, message);
+            }
+            return parsed;
+        } catch (IllegalArgumentException invalid) {
+            throw BoardApiException.badRequest(errorCode, message);
         }
     }
 }

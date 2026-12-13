@@ -40,6 +40,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
     Optional<TaskEntity> findByIdAndColumn_Board_Id(UUID id, UUID boardId);
 
     @EntityGraph(attributePaths = {"column", "column.board"})
+    List<TaskEntity> findByIdInAndColumn_Board_Id(java.util.Collection<UUID> ids, UUID boardId);
+
+    @EntityGraph(attributePaths = {"column", "column.board"})
     Page<TaskEntity> findAllByColumn_IdAndArchivedFalse(UUID columnId, Pageable pageable);
 
     @Query("""

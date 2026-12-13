@@ -15,6 +15,7 @@ import io.devflow.board.internal.dto.PatchColumnRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
+import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
@@ -43,6 +44,7 @@ public class BoardManagementService {
     private static final int MAX_DESCRIPTION_CODE_POINTS = 10_000;
 
     private final BoardRepository boardRepository;
+    private final BoardFilterPresetRepository filterPresetRepository;
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
     private final TaskLinkRepository taskLinkRepository;
@@ -58,6 +60,7 @@ public class BoardManagementService {
 
     public BoardManagementService(
             BoardRepository boardRepository,
+            BoardFilterPresetRepository filterPresetRepository,
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
             TaskLinkRepository taskLinkRepository,
@@ -71,6 +74,7 @@ public class BoardManagementService {
             TaskReferenceLifecycle taskReferences,
             AttachmentDeletionWorker attachmentDeletionWorker) {
         this.boardRepository = boardRepository;
+        this.filterPresetRepository = filterPresetRepository;
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
         this.taskLinkRepository = taskLinkRepository;
@@ -203,6 +207,7 @@ public class BoardManagementService {
         attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
         taskReferences.removeBoard(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
+        filterPresetRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);
         if (deleted != 1) {
             throw BoardApiException.notFound();

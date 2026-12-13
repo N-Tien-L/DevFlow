@@ -2,22 +2,27 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   confirmTaskAttachment,
   createBoard,
+  createBoardFilterPreset,
   createColumn,
   createTask,
   createTaskChecklistItem,
   createTaskLink,
   deleteBoard,
+  deleteBoardFilterPreset,
   deleteColumn,
   deleteTask,
   deleteTaskAttachment,
   deleteTaskChecklistItem,
   deleteTaskLink,
+  executeBoardBulkAction,
   getTaskAttachmentDownloadUrl,
   getTaskWatchers,
   inferAttachmentContentType,
+  listBoardFilterPresets,
   listTaskAttachments,
   listTaskChecklistItems,
   listTaskLinks,
+  moveTask,
   patchTaskEstimation,
   presignTaskAttachment,
   subscribeTaskWatcher,
@@ -309,5 +314,72 @@ describe('boardApi CRUD helpers', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('filter preset and bulk action API helpers target T-068 routes and forward AbortSignal', async () => {
+    const request = vi.fn().mockResolvedValue({}) as unknown as ApiRequest;
+    const controller = new AbortController();
+
+    await listBoardFilterPresets(request, 'board-1', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/boards/board-1/filter-presets', { signal: controller.signal });
+
+    await createBoardFilterPreset(request, 'board-1', {
+      name: '  Urgent Bugs  ',
+      scope: 'BOARD',
+      criteria: {
+        text: 'auth',
+        assigneeId: 'unassigned',
+        priority: 'URGENT',
+        labelIds: ['lbl-1'],
+        due: 'OVERDUE',
+        issueType: 'BUG',
+        blockedOnly: true,
+      },
+    }, controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/boards/board-1/filter-presets', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Urgent Bugs',
+        scope: 'BOARD',
+        criteria: {
+          text: 'auth',
+          assigneeId: 'unassigned',
+          priority: 'URGENT',
+          labelIds: ['lbl-1'],
+          due: 'OVERDUE',
+          issueType: 'BUG',
+          blockedOnly: true,
+        },
+      }),
+      signal: controller.signal,
+    });
+
+    await deleteBoardFilterPreset(request, 'board-1', 'preset-9', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/boards/board-1/filter-presets/preset-9', {
+      method: 'DELETE',
+      signal: controller.signal,
+    });
+
+    await executeBoardBulkAction(request, 'board-1', {
+      action: 'MOVE',
+      taskIds: ['t-1', 't-2'],
+      destinationColumnId: 'col-2',
+    }, controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/boards/board-1/bulk-actions', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'MOVE',
+        taskIds: ['t-1', 't-2'],
+        destinationColumnId: 'col-2',
+      }),
+      signal: controller.signal,
+    });
+
+    await moveTask(request, 't-1', 'col-1', 0, controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/t-1/move', {
+      method: 'PATCH',
+      body: JSON.stringify({ columnId: 'col-1', position: 0 }),
+      signal: controller.signal,
+    });
   });
 });
