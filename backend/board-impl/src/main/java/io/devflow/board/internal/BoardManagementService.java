@@ -17,6 +17,7 @@ import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
 import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
+import io.devflow.board.internal.repository.BoardCustomFieldRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
@@ -24,6 +25,7 @@ import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.BoardTaskTemplateRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
+import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
@@ -56,6 +58,8 @@ public class BoardManagementService {
     private static final int MAX_WIP_LIMIT = 500;
 
     private final BoardRepository boardRepository;
+    private final BoardCustomFieldRepository customFieldRepository;
+    private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final BoardFilterPresetRepository filterPresetRepository;
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
@@ -80,6 +84,8 @@ public class BoardManagementService {
 
     public BoardManagementService(
             BoardRepository boardRepository,
+            BoardCustomFieldRepository customFieldRepository,
+            TaskCustomFieldValueRepository customFieldValueRepository,
             BoardFilterPresetRepository filterPresetRepository,
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
@@ -102,6 +108,8 @@ public class BoardManagementService {
             AttachmentDeletionWorker attachmentDeletionWorker,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
+        this.customFieldRepository = customFieldRepository;
+        this.customFieldValueRepository = customFieldValueRepository;
         this.filterPresetRepository = filterPresetRepository;
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
@@ -243,6 +251,8 @@ public class BoardManagementService {
         attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
         taskReferences.removeBoard(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
+        customFieldValueRepository.deleteByBoardId(boardId);
+        customFieldRepository.deleteByBoardId(boardId);
         filterPresetRepository.deleteByBoardId(boardId);
         recurringTaskRunRepository.deleteByBoardId(boardId);
         recurringTaskRepository.deleteByBoardId(boardId);

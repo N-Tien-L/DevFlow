@@ -151,6 +151,10 @@ public class BoardAnalyticsService {
         }
     }
 
+    BoardProgressResponse computeBoardProgressSnapshot(UUID boardId, UUID workspaceId, String boardName, int days) {
+        return computeBoardProgress(new BoardContext(boardId, workspaceId, boardName), days);
+    }
+
     private BoardProgressResponse computeBoardProgress(BoardContext board, int days) {
         Instant now = clock.instant();
         LocalDate today = now.atZone(ZoneOffset.UTC).toLocalDate();

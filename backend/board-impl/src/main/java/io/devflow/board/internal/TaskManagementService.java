@@ -28,6 +28,7 @@ import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
+import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
@@ -82,6 +83,7 @@ public class TaskManagementService {
     private final TaskLinkRepository linkRepository;
     private final TaskChecklistReader checklistReader;
     private final TaskChecklistItemRepository checklistItemRepository;
+    private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final TaskWatcherRepository watcherRepository;
     private final TaskAttachmentReader attachmentReader;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
@@ -111,6 +113,7 @@ public class TaskManagementService {
             TaskLinkRepository linkRepository,
             TaskChecklistReader checklistReader,
             TaskChecklistItemRepository checklistItemRepository,
+            TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
             TaskAttachmentReader attachmentReader,
             AttachmentDeletionWorker attachmentDeletionWorker,
@@ -132,6 +135,7 @@ public class TaskManagementService {
         this.linkRepository = linkRepository;
         this.checklistReader = checklistReader;
         this.checklistItemRepository = checklistItemRepository;
+        this.customFieldValueRepository = customFieldValueRepository;
         this.watcherRepository = watcherRepository;
         this.attachmentReader = attachmentReader;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
@@ -606,6 +610,7 @@ public class TaskManagementService {
         taskReferences.removeTask(taskId);
         linkRepository.deleteByTaskId(taskId);
         checklistItemRepository.deleteByTaskId(taskId);
+        customFieldValueRepository.deleteByTaskId(taskId);
         watcherRepository.deleteByTaskId(taskId);
         transitionRepository.deleteByTaskId(taskId);
         automationExecutionRepository.clearTaskReference(taskId);

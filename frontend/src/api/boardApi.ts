@@ -11,6 +11,9 @@ import {
   type BoardAutomationRule,
   type BoardBulkActionRequest,
   type BoardBulkActionResponse,
+  type BoardCustomField,
+  type BoardExportDownload,
+  type BoardExportFormat,
   type BoardFilterCriteria,
   type BoardFilterPreset,
   type BoardFilterPresetListResponse,
@@ -24,6 +27,7 @@ import {
   type ColumnResponse,
   type ColumnStatusCategory,
   type CompleteSprintResponse,
+  type CustomFieldType,
   type DurationReportResponse,
   type FilterPresetScope,
   type MyTaskPageResponse,
@@ -37,6 +41,8 @@ import {
   type TaskAttachment,
   type TaskAttachmentDownloadResponse,
   type TaskAttachmentListResponse,
+  type TaskCustomFieldValueSubmission,
+  type TaskCustomFieldsResponse,
   type TaskTemplate,
   type TaskPageResponse,
   type TaskDetail,
@@ -56,6 +62,7 @@ import {
   type WorkspaceSummary,
   type WorkspaceTaskSearchPageResponse,
 } from '../types/board';
+import { parseProblemDetail, problemMessage } from './problemDetail';
 
 export type ApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -1271,4 +1278,230 @@ export function deleteBoardRecurringTask(
     method: 'DELETE',
     ...(signal ? { signal } : {}),
   });
+}
+
+// --- Custom Fields & Board Export (T-076) ---
+
+export function listBoardCustomFields(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BoardCustomField[]>(`/api/v1/boards/${boardId}/custom-fields`, { signal });
+}
+
+export function createBoardCustomField(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    fieldType: CustomFieldType;
+    options?: string[];
+    required?: boolean;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {
+    name: input.name.trim(),
+    fieldType: input.fieldType,
+    required: Boolean(input.required),
+  };
+  if (input.fieldType === 'SELECT' && input.options) {
+    payload.options = input.options.map((option) => option.trim());
+  }
+  return request<BoardCustomField>(`/api/v1/boards/${boardId}/custom-fields`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateBoardCustomField(
+  request: ApiRequest,
+  boardId: string,
+  fieldId: string,
+  patch: {
+    name?: string;
+    options?: string[];
+    required?: boolean;
+    position?: number;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.options !== undefined) payload.options = patch.options.map((option) => option.trim());
+  if (patch.required !== undefined) payload.required = patch.required;
+  if (patch.position !== undefined) payload.position = patch.position;
+  return request<BoardCustomField>(`/api/v1/boards/${boardId}/custom-fields/${fieldId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteBoardCustomField(
+  request: ApiRequest,
+  boardId: string,
+  fieldId: string,
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/boards/${boardId}/custom-fields/${fieldId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function getTaskCustomFields(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskCustomFieldsResponse>(`/api/v1/tasks/${taskId}/custom-fields`, { signal });
+}
+
+export function updateTaskCustomFields(
+  request: ApiRequest,
+  taskId: string,
+  values: TaskCustomFieldValueSubmission[],
+  signal?: AbortSignal,
+) {
+  return request<TaskCustomFieldsResponse>(`/api/v1/tasks/${taskId}/custom-fields`, {
+    method: 'PUT',
+    body: JSON.stringify({ values }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+function parseContentDispositionFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const quoted = /filename="([^"]+)"/i.exec(header);
+  const raw = quoted?.[1] ?? /filename=([^;\s]+)/i.exec(header)?.[1];
+  if (!raw) return fallback;
+  const safe = raw.replace(/[^a-zA-Z0-9._-]/g, '');
+  return safe || fallback;
+}
+
+const BOARD_EXPORT_TIMEOUT_MS = 60_000;
+const BLOB_URL_REVOKE_DELAY_MS = 10_000;
+
+function readBlobWithAbort(response: Response, signal: AbortSignal): Promise<Blob> {
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+  }
+  return new Promise<Blob>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('The operation was aborted.', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    response.blob().then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+export async function downloadBoardExport(
+  getValidAccessToken: (options?: { minValidityMs?: number; signal?: AbortSignal }) => Promise<string>,
+  boardId: string,
+  format: BoardExportFormat,
+  options: { days?: number; includeArchived?: boolean; signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<BoardExportDownload> {
+  const token = await getValidAccessToken({ signal: options.signal });
+  if (options.signal?.aborted) {
+    throw new DOMException('The operation was aborted.', 'AbortError');
+  }
+  const params = new URLSearchParams();
+  if (options.days !== undefined) params.set('days', String(options.days));
+  if (options.includeArchived !== undefined) params.set('includeArchived', String(options.includeArchived));
+  const qs = params.toString();
+  const path = `/api/v1/boards/${boardId}/export/${format}${qs ? `?${qs}` : ''}`;
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timeoutMs = options.timeoutMs ?? BOARD_EXPORT_TIMEOUT_MS;
+  const timeoutId = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: format === 'csv'
+            ? 'text/csv, application/problem+json'
+            : 'application/pdf, application/problem+json',
+        },
+        signal: controller.signal,
+      });
+    } catch (reason) {
+      if (options.signal?.aborted) {
+        throw reason;
+      }
+      if (timedOut) {
+        throw new ApiError('Xuất dữ liệu quá thời gian chờ. Vui lòng thử lại.', 0);
+      }
+      throw new ApiError('Không kết nối được máy chủ để xuất dữ liệu.', 0);
+    }
+
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') ?? '';
+      let body: unknown;
+      if (contentType.includes('json')) {
+        try {
+          body = await response.json();
+        } catch {
+          body = undefined;
+        }
+      }
+      const problem = parseProblemDetail(body, response.status, response.headers);
+      throw new ApiError(problemMessage(problem), response.status, problem);
+    }
+
+    let blob: Blob;
+    try {
+      blob = await readBlobWithAbort(response, controller.signal);
+    } catch (reason) {
+      if (options.signal?.aborted) {
+        throw reason;
+      }
+      if (timedOut) {
+        throw new ApiError('Xuất dữ liệu quá thời gian chờ. Vui lòng thử lại.', 0);
+      }
+      throw new ApiError('Không thể tải trọn vẹn tệp xuất dữ liệu. Vui lòng thử lại.', 0);
+    }
+
+    const fallback = `board.${format}`;
+    const filename = parseContentDispositionFilename(response.headers.get('content-disposition'), fallback);
+    const contentType = response.headers.get('content-type')
+      ?? (format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/pdf');
+    return { blob, filename, contentType };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    options.signal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  try {
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.rel = 'noopener';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), BLOB_URL_REVOKE_DELAY_MS);
+  }
 }

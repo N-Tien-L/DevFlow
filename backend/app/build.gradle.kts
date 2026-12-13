@@ -35,6 +35,8 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "apache-client")
     }
     testImplementation("software.amazon.awssdk:url-connection-client")
+    // Lets PDF export integration tests parse and verify generated OpenPDF documents (T-076).
+    testImplementation("com.github.librepdf:openpdf:2.0.3")
     testImplementation("com.h2database:h2")
     testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
     testImplementation("org.testcontainers:junit-jupiter")

@@ -14,23 +14,29 @@ import io.devflow.board.api.BoardBulkActionRequest;
 import io.devflow.board.api.BoardBulkActionType;
 import io.devflow.board.api.BoardFilterCriteria;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.CreateBoardCustomFieldRequest;
 import io.devflow.board.api.CreateBoardFilterPresetRequest;
 import io.devflow.board.api.CreateColumnRequest;
 import io.devflow.board.api.CreateSprintRequest;
 import io.devflow.board.api.CreateTaskRequest;
+import io.devflow.board.api.CustomFieldType;
 import io.devflow.board.api.FilterDueOption;
 import io.devflow.board.api.FilterPresetScope;
 import io.devflow.board.api.SprintStatus;
 import io.devflow.board.api.SprintUnfinishedAction;
 import io.devflow.board.api.StartSprintRequest;
+import io.devflow.board.api.TaskCustomFieldValueInput;
 import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskLinkDirection;
 import io.devflow.board.api.TaskPriority;
+import io.devflow.board.api.UpdateTaskCustomFieldValuesRequest;
 import io.devflow.board.api.UpdateTaskRequest;
+import io.devflow.board.internal.dto.PatchBoardCustomFieldRequest;
 import io.devflow.board.internal.dto.PatchColumnRequest;
 import io.devflow.board.internal.dto.PatchSprintRequest;
 import io.devflow.board.internal.dto.PatchTaskScheduleRequest;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -38,7 +44,9 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -63,11 +71,15 @@ class BoardJacksonConfiguration {
         module.addDeserializer(BoardBulkActionType.class, new StrictStringEnumDeserializer<>(BoardBulkActionType.class));
         module.addDeserializer(SprintStatus.class, new StrictStringEnumDeserializer<>(SprintStatus.class));
         module.addDeserializer(SprintUnfinishedAction.class, new StrictStringEnumDeserializer<>(SprintUnfinishedAction.class));
+        module.addDeserializer(CustomFieldType.class, new StrictStringEnumDeserializer<>(CustomFieldType.class));
         module.addDeserializer(BoardFilterCriteria.class, new StrictBoardFilterCriteriaDeserializer());
         module.addDeserializer(CreateBoardFilterPresetRequest.class, new StrictCreateFilterPresetRequestDeserializer());
         module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());
         module.setMixInAnnotation(CreateColumnRequest.class, CreateColumnRequestMixIn.class);
         module.setMixInAnnotation(PatchColumnRequest.class, PatchColumnRequestMixIn.class);
+        module.addDeserializer(CreateBoardCustomFieldRequest.class, new StrictCreateBoardCustomFieldRequestDeserializer());
+        module.addDeserializer(PatchBoardCustomFieldRequest.class, new StrictPatchBoardCustomFieldRequestDeserializer());
+        module.addDeserializer(UpdateTaskCustomFieldValuesRequest.class, new StrictUpdateTaskCustomFieldValuesRequestDeserializer());
         module.setMixInAnnotation(CreateTaskRequest.class, CreateTaskRequestMixIn.class);
         module.setMixInAnnotation(UpdateTaskRequest.class, UpdateTaskRequestMixIn.class);
         module.setMixInAnnotation(PatchTaskScheduleRequest.class, PatchTaskScheduleRequestMixIn.class);
@@ -408,6 +420,247 @@ class BoardJacksonConfiguration {
                 }
             }
             return new BoardBulkActionRequest(action, taskIds, destinationColumnId, assigneeId, priority, archived);
+        }
+    }
+
+    static final class StrictCreateBoardCustomFieldRequestDeserializer
+            extends StdDeserializer<CreateBoardCustomFieldRequest> {
+
+        StrictCreateBoardCustomFieldRequestDeserializer() {
+            super(CreateBoardCustomFieldRequest.class);
+        }
+
+        @Override
+        public CreateBoardCustomFieldRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            String name = null;
+            CustomFieldType fieldType = null;
+            List<String> options = null;
+            Boolean required = null;
+
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                switch (field) {
+                    case "name" -> name = readNullableStrictString(parser, valueToken,
+                            "CUSTOM_FIELD_NAME_REQUIRED", "name must be a string.");
+                    case "fieldType" -> fieldType = readNullableStrictEnum(parser, valueToken,
+                            CustomFieldType.class, "INVALID_CUSTOM_FIELD_TYPE",
+                            "fieldType must be TEXT, NUMBER, SELECT, or DATE.");
+                    case "options" -> options = readNullableStrictStringList(parser, valueToken,
+                            "INVALID_CUSTOM_FIELD_OPTIONS", "options must be an array of strings.");
+                    case "required" -> required = readNullableStrictBoolean(valueToken,
+                            "INVALID_REQUEST", "required must be a boolean.");
+                    default -> throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            return new CreateBoardCustomFieldRequest(name, fieldType, options, required);
+        }
+    }
+
+    static final class StrictPatchBoardCustomFieldRequestDeserializer
+            extends StdDeserializer<PatchBoardCustomFieldRequest> {
+
+        StrictPatchBoardCustomFieldRequestDeserializer() {
+            super(PatchBoardCustomFieldRequest.class);
+        }
+
+        @Override
+        public PatchBoardCustomFieldRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            String name = null;
+            CustomFieldType fieldType = null;
+            List<String> options = null;
+            Boolean required = null;
+            Integer position = null;
+            Set<String> suppliedFields = new LinkedHashSet<>();
+
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                switch (field) {
+                    case "name" -> {
+                        suppliedFields.add("name");
+                        name = readNullableStrictString(parser, valueToken,
+                                "CUSTOM_FIELD_NAME_REQUIRED", "name must be a string.");
+                    }
+                    case "fieldType" -> {
+                        suppliedFields.add("fieldType");
+                        fieldType = readNullableStrictEnum(parser, valueToken, CustomFieldType.class,
+                                "INVALID_CUSTOM_FIELD_TYPE",
+                                "fieldType must be TEXT, NUMBER, SELECT, or DATE.");
+                    }
+                    case "options" -> {
+                        suppliedFields.add("options");
+                        options = readNullableStrictStringList(parser, valueToken,
+                                "INVALID_CUSTOM_FIELD_OPTIONS", "options must be an array of strings.");
+                    }
+                    case "required" -> {
+                        suppliedFields.add("required");
+                        required = readNullableStrictBoolean(valueToken,
+                                "INVALID_REQUEST", "required must be a boolean.");
+                    }
+                    case "position" -> {
+                        suppliedFields.add("position");
+                        position = readNullableStrictInt(parser, valueToken,
+                                "INVALID_POSITION", "position must be an integer.");
+                    }
+                    default -> throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            return new PatchBoardCustomFieldRequest(name, fieldType, options, required, position, suppliedFields);
+        }
+    }
+
+    static final class StrictUpdateTaskCustomFieldValuesRequestDeserializer
+            extends StdDeserializer<UpdateTaskCustomFieldValuesRequest> {
+
+        private static final int MAX_ENTRIES = 50;
+        private static final int MAX_NUMBER_TEXT_LENGTH = 64;
+
+        StrictUpdateTaskCustomFieldValuesRequestDeserializer() {
+            super(UpdateTaskCustomFieldValuesRequest.class);
+        }
+
+        @Override
+        public UpdateTaskCustomFieldValuesRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            List<TaskCustomFieldValueInput> values = null;
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                if ("values".equals(field)) {
+                    values = readValueEntries(parser, valueToken);
+                } else {
+                    throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            if (values == null) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "values array is required.");
+            }
+            return new UpdateTaskCustomFieldValuesRequest(values);
+        }
+
+        private static List<TaskCustomFieldValueInput> readValueEntries(JsonParser parser, JsonToken token)
+                throws IOException {
+            if (token != JsonToken.START_ARRAY) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "values must be a JSON array.");
+            }
+            List<TaskCustomFieldValueInput> entries = new ArrayList<>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (entries.size() >= MAX_ENTRIES) {
+                    throw BoardApiException.badRequest("INVALID_REQUEST",
+                            "Too many custom field values in a single request.");
+                }
+                entries.add(readSingleEntry(parser));
+            }
+            return List.copyOf(entries);
+        }
+
+        private static TaskCustomFieldValueInput readSingleEntry(JsonParser parser) throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST",
+                        "Each custom field entry must be a JSON object.");
+            }
+            UUID fieldId = null;
+            boolean hasValue = false;
+            TaskCustomFieldValueInput parsedValue = null;
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String prop = parser.currentName();
+                JsonToken propToken = parser.nextToken();
+                switch (prop) {
+                    case "fieldId" -> fieldId = readNullableUuid(parser, propToken,
+                            "INVALID_CUSTOM_FIELD", "fieldId must be a valid UUID.");
+                    case "value" -> {
+                        hasValue = true;
+                        parsedValue = parseTypedValue(parser, propToken);
+                    }
+                    default -> throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            if (fieldId == null) {
+                throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD", "fieldId is required.");
+            }
+            if (!hasValue || parsedValue == null) {
+                throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_VALUE", "value is required.");
+            }
+            return new TaskCustomFieldValueInput(
+                    fieldId, parsedValue.valueKind(), parsedValue.stringValue(), parsedValue.numberValue());
+        }
+
+        private static TaskCustomFieldValueInput parseTypedValue(JsonParser parser, JsonToken token)
+                throws IOException {
+            return switch (token) {
+                case VALUE_NULL -> TaskCustomFieldValueInput.ofNull(null);
+                case VALUE_STRING -> TaskCustomFieldValueInput.ofString(null, parser.getText());
+                case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> {
+                    String rawNumber = parser.getText();
+                    if (rawNumber == null || rawNumber.length() > MAX_NUMBER_TEXT_LENGTH) {
+                        throw BoardApiException.badRequest("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE",
+                                "Number custom field value is out of range.");
+                    }
+                    BigDecimal number;
+                    try {
+                        number = new BigDecimal(rawNumber);
+                    } catch (NumberFormatException invalid) {
+                        throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_VALUE",
+                                "Number custom field value must be a finite JSON number.");
+                    }
+                    if (number.scale() < -32 || number.scale() > 32 || number.precision() > 32) {
+                        throw BoardApiException.badRequest("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE",
+                                "Number custom field value is out of range.");
+                    }
+                    yield TaskCustomFieldValueInput.ofNumber(null, number);
+                }
+                default -> throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_VALUE",
+                        "Custom field value has an unsupported JSON type.");
+            };
+        }
+    }
+
+    private static List<String> readNullableStrictStringList(
+            JsonParser parser, JsonToken token, String errorCode, String message) throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token != JsonToken.START_ARRAY) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        List<String> values = new ArrayList<>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw BoardApiException.badRequest(errorCode, message);
+            }
+            values.add(parser.getText());
+        }
+        return values;
+    }
+
+    private static Integer readNullableStrictInt(
+            JsonParser parser, JsonToken token, String errorCode, String message) throws IOException {
+        if (token == JsonToken.VALUE_NULL) {
+            return null;
+        }
+        if (token != JsonToken.VALUE_NUMBER_INT) {
+            throw BoardApiException.badRequest(errorCode, message);
+        }
+        try {
+            return parser.getIntValue();
+        } catch (InputCoercionException overflow) {
+            throw BoardApiException.badRequest(errorCode, message);
         }
     }
 

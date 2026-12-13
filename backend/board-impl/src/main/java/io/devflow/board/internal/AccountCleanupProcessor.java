@@ -13,6 +13,7 @@ import io.devflow.board.internal.repository.AccountCleanupJobRepository;
 import io.devflow.board.internal.repository.BoardAuditRepository;
 import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
 import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
+import io.devflow.board.internal.repository.BoardCustomFieldRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
@@ -23,6 +24,7 @@ import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskAttachmentRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
+import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
@@ -74,9 +76,11 @@ public class AccountCleanupProcessor {
     private final CommentMentionRepository mentionRepository;
     private final TaskLinkRepository taskLinkRepository;
     private final BoardAuditRepository auditRepository;
+    private final BoardCustomFieldRepository customFieldRepository;
     private final BoardFilterPresetRepository filterPresetRepository;
     private final BoardRepository boardRepository;
     private final TaskChecklistItemRepository checklistItemRepository;
+    private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final TaskWatcherRepository watcherRepository;
     private final TaskAttachmentRepository attachmentRepository;
     private final SprintRepository sprintRepository;
@@ -103,9 +107,11 @@ public class AccountCleanupProcessor {
             CommentMentionRepository mentionRepository,
             TaskLinkRepository taskLinkRepository,
             BoardAuditRepository auditRepository,
+            BoardCustomFieldRepository customFieldRepository,
             BoardFilterPresetRepository filterPresetRepository,
             BoardRepository boardRepository,
             TaskChecklistItemRepository checklistItemRepository,
+            TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
             TaskAttachmentRepository attachmentRepository,
             SprintRepository sprintRepository,
@@ -128,9 +134,11 @@ public class AccountCleanupProcessor {
         this.mentionRepository = mentionRepository;
         this.taskLinkRepository = taskLinkRepository;
         this.auditRepository = auditRepository;
+        this.customFieldRepository = customFieldRepository;
         this.filterPresetRepository = filterPresetRepository;
         this.boardRepository = boardRepository;
         this.checklistItemRepository = checklistItemRepository;
+        this.customFieldValueRepository = customFieldValueRepository;
         this.watcherRepository = watcherRepository;
         this.attachmentRepository = attachmentRepository;
         this.sprintRepository = sprintRepository;
@@ -236,6 +244,7 @@ public class AccountCleanupProcessor {
                 int taskTemplates = taskTemplateRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int recurringCreators = recurringTaskRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int recurringAssignees = recurringTaskRepository.unassignUser(subject);
+                int customFields = customFieldRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
                         + " comments, " + mentions + " mentions, " + watchers + " watchers and "
@@ -245,6 +254,7 @@ public class AccountCleanupProcessor {
                         + automationRules + " automation rules, " + scrubbedRuleConfigs + " rule configs, "
                         + taskTemplates + " task templates, " + recurringCreators + " recurring creators, "
                         + recurringAssignees + " recurring assignees, "
+                        + customFields + " custom fields, "
                         + archives + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
@@ -261,6 +271,8 @@ public class AccountCleanupProcessor {
                     automationExecutionRepository.deleteByBoardIdIn(boardIds);
                     automationRuleRepository.deleteByBoardIdIn(boardIds);
                     taskTemplateRepository.deleteByBoardIdIn(boardIds);
+                    customFieldValueRepository.deleteByBoardIdIn(boardIds);
+                    customFieldRepository.deleteByBoardIdIn(boardIds);
                     transitionRepository.deleteByBoardIdIn(boardIds);
                     sprintRepository.deleteByBoardIdIn(boardIds);
                 }

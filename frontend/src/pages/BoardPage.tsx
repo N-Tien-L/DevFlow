@@ -29,6 +29,8 @@ import { useNotificationSync } from '../hooks/useNotificationSync';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardCalendarView } from '../components/board/BoardCalendarView';
 import { BoardColumnView } from '../components/board/BoardColumnView';
+import { BoardCustomFieldsModal } from '../components/board/BoardCustomFieldsModal';
+import { BoardExportMenu } from '../components/board/BoardExportMenu';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardSubNav } from '../components/board/BoardSubNav';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
@@ -54,6 +56,7 @@ import {
   InfoIcon,
   KanbanIcon,
   LayoutGridIcon,
+  ListIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
@@ -232,6 +235,7 @@ export default function BoardPage() {
   const [labelsRefreshVersion, setLabelsRefreshVersion] = useState(0);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
   const [filterNow, setFilterNow] = useState(() => new Date());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -504,6 +508,7 @@ export default function BoardPage() {
       setSelectedTaskId(null);
       setSelectedTaskDeleted(false);
       setBoardSettingsOpen(false);
+      setCustomFieldsOpen(false);
       setColumnModal(null);
       setCreateTaskColumnId(null);
       setActionWarning((current) => (current && current.boardId === boardId ? current : null));
@@ -2320,6 +2325,21 @@ export default function BoardPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => setCustomFieldsOpen(true)}
+                    disabled={connectionStatus === 'offline'}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Xem và cấu hình trường tùy chỉnh của bảng"
+                  >
+                    <ListIcon className="size-3.5" />
+                    <span>Trường tùy chỉnh</span>
+                  </button>
+                  <BoardExportMenu
+                    key={`export:${board.id}`}
+                    boardId={board.id}
+                    disabled={connectionStatus === 'offline'}
+                  />
+                  <button
+                    type="button"
                     onClick={() => openBoardSettingsModal()}
                     disabled={connectionStatus === 'offline'}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
@@ -2883,6 +2903,19 @@ export default function BoardPage() {
                 onChanged={() => {
                   setLabelsRefreshVersion((version) => version + 1);
                   scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true });
+                }}
+              />
+            )}
+
+            {customFieldsOpen && (
+              <BoardCustomFieldsModal
+                key={`custom-fields:${board.id}`}
+                boardId={board.id}
+                isAdminOrOwner={canManageBoardPresets}
+                canManage={canManageBoardPresets && !board.archived && connectionStatus !== 'offline'}
+                onClose={() => setCustomFieldsOpen(false)}
+                onChanged={() => {
+                  setTaskDetailRefreshVersion((version) => version + 1);
                 }}
               />
             )}

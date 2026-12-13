@@ -19,6 +19,8 @@ dependencies {
     implementation("com.bucket4j:bucket4j-core:8.10.1")
     implementation("io.micrometer:micrometer-core")
     implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
+    implementation("com.github.librepdf:openpdf:2.0.3")
+    implementation("com.github.librepdf:openpdf-fonts-extra:2.0.3")
 
     // S3-compatible object storage client for task attachments (T-067: local MinIO & production Cloudflare R2).
     // Exclude Netty/Apache HTTP clients and use url-connection-client so it stays lightweight and virtual-thread safe.

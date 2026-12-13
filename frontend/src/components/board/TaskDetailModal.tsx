@@ -40,6 +40,7 @@ import {
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
+import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
@@ -1874,6 +1875,12 @@ export function TaskDetailModal({
                       canEdit={!isArchived && !saving}
                       catalogRefreshVersion={labelCatalogRefreshVersion}
                       onChange={(labels) => setTask((current) => current ? { ...current, labels } : current)}
+                    />
+
+                    <TaskCustomFieldsSection
+                      taskId={task.id}
+                      canEdit={!isArchived && !saving}
+                      refreshVersion={detailRefreshKey}
                     />
 
                     <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">

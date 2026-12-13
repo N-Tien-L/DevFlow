@@ -83,6 +83,11 @@ public final class BoardApiException extends RuntimeException {
                 "Only workspace admins or owners can manage recurring task schedules.", null);
     }
 
+    public static BoardApiException customFieldForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "CUSTOM_FIELD_FORBIDDEN",
+                "Only workspace admins or owners can manage board custom fields.", null);
+    }
+
     public static BoardApiException conflict(String code, String detail) {
         return new BoardApiException(HttpStatus.CONFLICT, code, detail, null);
     }
