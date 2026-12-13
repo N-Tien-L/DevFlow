@@ -619,7 +619,7 @@ class BoardJacksonConfiguration {
                         throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_VALUE",
                                 "Number custom field value must be a finite JSON number.");
                     }
-                    if (Math.abs(number.scale()) > 32 || number.precision() > 32) {
+                    if (number.scale() < -32 || number.scale() > 32 || number.precision() > 32) {
                         throw BoardApiException.badRequest("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE",
                                 "Number custom field value is out of range.");
                     }

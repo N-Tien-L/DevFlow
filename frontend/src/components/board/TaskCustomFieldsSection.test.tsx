@@ -190,4 +190,82 @@ describe('TaskCustomFieldsSection', () => {
     expect(container?.textContent).toContain('Công việc hoặc bảng đã lưu trữ');
     expect(container?.textContent).not.toContain('Archived');
   });
+
+  it('prevents Task A dirty drafts from leaking to Task B when refreshVersion > 0 and surfaces load errors with retry', async () => {
+    let failTask3 = true;
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-a/custom-fields') {
+        return {
+          taskId: 'task-a',
+          boardId: 'board-1',
+          fields: [
+            { fieldId: 'f-text', name: 'Môi trường', fieldType: 'TEXT', options: [], required: false, position: 0, value: 'Alpha Server', updatedAt: null },
+          ],
+        };
+      }
+      if (path === '/api/v1/tasks/task-b/custom-fields') {
+        return {
+          taskId: 'task-b',
+          boardId: 'board-1',
+          fields: [
+            { fieldId: 'f-text', name: 'Môi trường', fieldType: 'TEXT', options: [], required: false, position: 0, value: 'Beta Server', updatedAt: null },
+          ],
+        };
+      }
+      if (path === '/api/v1/tasks/task-c/custom-fields') {
+        if (failTask3) {
+          throw new ApiError('Server Error', 500);
+        }
+        return {
+          taskId: 'task-c',
+          boardId: 'board-1',
+          fields: [
+            { fieldId: 'f-text', name: 'Môi trường', fieldType: 'TEXT', options: [], required: false, position: 0, value: 'Gamma Server', updatedAt: null },
+          ],
+        };
+      }
+      throw new Error(`Unexpected ${path}`);
+    });
+
+    // Render Task A with refreshVersion > 0, then dirty the draft.
+    await act(async () => {
+      root?.render(<TaskCustomFieldsSection taskId="task-a" canEdit={true} refreshVersion={2} />);
+    });
+    await settle();
+    const inputA = container?.querySelector<HTMLInputElement>('#task-custom-field-f-text');
+    expect(inputA?.value).toBe('Alpha Server');
+
+    await act(async () => { setNativeValue(inputA!, 'Dirty Task A Draft'); });
+    expect(inputA?.value).toBe('Dirty Task A Draft');
+
+    // Same-task refreshVersion bump (2 -> 3) preserves Task A's dirty draft.
+    await act(async () => {
+      root?.render(<TaskCustomFieldsSection taskId="task-a" canEdit={true} refreshVersion={3} />);
+    });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('#task-custom-field-f-text')?.value).toBe('Dirty Task A Draft');
+
+    // Switch to Task B while refreshVersion > 0: Task A's dirty draft MUST NOT leak onto Task B.
+    await act(async () => {
+      root?.render(<TaskCustomFieldsSection taskId="task-b" canEdit={true} refreshVersion={3} />);
+    });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('#task-custom-field-f-text')?.value).toBe('Beta Server');
+
+    // Switch to Task C while refreshVersion > 0 and fail GET: Vietnamese error banner + retry button MUST render.
+    await act(async () => {
+      root?.render(<TaskCustomFieldsSection taskId="task-c" canEdit={true} refreshVersion={3} />);
+    });
+    await settle();
+    expect(container?.textContent).toContain('Không tải được trường tùy chỉnh.');
+    const retryBtn = Array.from(container?.querySelectorAll('button') ?? [])
+      .find((b) => b.textContent?.includes('Thử lại'));
+    expect(retryBtn).toBeTruthy();
+
+    // Clicking retry reloads Task C cleanly.
+    failTask3 = false;
+    await act(async () => { retryBtn?.click(); });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('#task-custom-field-f-text')?.value).toBe('Gamma Server');
+  });
 });

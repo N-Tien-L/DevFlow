@@ -112,7 +112,9 @@ public class BoardApiControllerAdvice {
                         "A task template with this name already exists on this board.", request);
             }
             if (cause instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())
-                    && sql.getMessage() != null && sql.getMessage().contains("uq_board_custom_fields_board_name")) {
+                    && sql.getMessage() != null
+                    && sql.getMessage().toLowerCase(java.util.Locale.ROOT)
+                            .contains("uq_board_custom_fields_board_name")) {
                 return response(HttpStatus.CONFLICT, "CUSTOM_FIELD_NAME_TAKEN",
                         "A custom field with this name already exists on the board.", request);
             }

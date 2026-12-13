@@ -135,14 +135,54 @@ class BoardPdfExporterTest {
         UUID workspaceId = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-13T10:00:00Z");
         BoardProgressResponse progress = new BoardProgressResponse(
-                boardId, workspaceId, now, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of());
+                boardId, workspaceId, now, 14, 1, 1, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of(), List.of());
 
+        UUID f1 = UUID.randomUUID();
+        UUID f2 = UUID.randomUUID();
+        UUID f3 = UUID.randomUUID();
+        UUID f4 = UUID.randomUUID();
+        UUID f5 = UUID.randomUUID();
         List<ExportCustomFieldDefinition> fiveFields = List.of(
-                new ExportCustomFieldDefinition(UUID.randomUUID(), "F1", CustomFieldType.TEXT, 0),
-                new ExportCustomFieldDefinition(UUID.randomUUID(), "F2", CustomFieldType.TEXT, 1),
-                new ExportCustomFieldDefinition(UUID.randomUUID(), "F3", CustomFieldType.TEXT, 2),
-                new ExportCustomFieldDefinition(UUID.randomUUID(), "F4", CustomFieldType.TEXT, 3),
-                new ExportCustomFieldDefinition(UUID.randomUUID(), "F5", CustomFieldType.TEXT, 4));
+                new ExportCustomFieldDefinition(f1, "F1", CustomFieldType.TEXT, 0),
+                new ExportCustomFieldDefinition(f2, "F2", CustomFieldType.NUMBER, 1),
+                new ExportCustomFieldDefinition(f3, "F3", CustomFieldType.SELECT, 2),
+                new ExportCustomFieldDefinition(f4, "F4", CustomFieldType.DATE, 3),
+                new ExportCustomFieldDefinition(f5, "F5", CustomFieldType.TEXT, 4));
+
+        List<ExportTaskRow> tasks = List.of(new ExportTaskRow(
+                UUID.randomUUID(),
+                "T-080",
+                "Combined Fields Task",
+                "Todo",
+                ColumnStatusCategory.TODO,
+                TaskPriority.MEDIUM,
+                TaskIssueType.TASK,
+                3,
+                null,
+                null,
+                false,
+                now,
+                now,
+                List.of(),
+                Map.of(
+                        f1, "Alpha",
+                        f2, "99",
+                        f3, "P1",
+                        f4, "2026-12-31",
+                        f5, "Extra")));
+
+        BoardExportSnapshot combinedSnapshot = new BoardExportSnapshot(
+                boardId, workspaceId, "Five Fields Board", false, now, 14, false, false, 5_000,
+                progress, fiveFields, tasks);
+
+        byte[] combinedPdf = exporter.render(combinedSnapshot, Map.of());
+        try (PdfReader reader = new PdfReader(combinedPdf)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1);
+            // Narrow table cells may wrap long hyphenated dates across lines (e.g., "2026-12-\n 31").
+            String normalized = text.replaceAll("-\\s+", "-").replaceAll("\\s+", " ");
+            assertThat(normalized).contains("Custom Fields");
+            assertThat(normalized).contains("F1: Alpha | F2: 99 | F3: P1 | F4: 2026-12-31 | F5: Extra");
+        }
 
         BoardExportSnapshot emptySnapshot = new BoardExportSnapshot(
                 boardId, workspaceId, "Empty Board", true, now, 14, false, false, 5_000,

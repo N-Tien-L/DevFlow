@@ -2,8 +2,11 @@ package io.devflow.board.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.devflow.board.api.CustomFieldType;
+import io.devflow.board.internal.BoardExportSnapshot.ExportCustomFieldDefinition;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Unit tests for OWASP CSV formula-injection neutralization and RFC 4180 encoding (T-076). */
@@ -60,5 +63,19 @@ class CsvExportSanitizerTest {
                 .isEqualTo("board");
         assertThat(CsvExportSanitizer.sanitizeFilenameSlug("a".repeat(120)).length())
                 .isLessThanOrEqualTo(60);
+    }
+
+    @Test
+    void disambiguatesCollidingCustomFieldCsvHeadersIteratively() {
+        List<ExportCustomFieldDefinition> fields = List.of(
+                new ExportCustomFieldDefinition(UUID.randomUUID(), "Priority (Custom)", CustomFieldType.TEXT, 0),
+                new ExportCustomFieldDefinition(UUID.randomUUID(), "Priority", CustomFieldType.TEXT, 1),
+                new ExportCustomFieldDefinition(UUID.randomUUID(), "Priority (Custom 2)", CustomFieldType.TEXT, 2));
+
+        List<String> headers = BoardCsvExporter.buildTaskHeaders(fields);
+
+        assertThat(headers).contains("Priority", "Priority (Custom)", "Priority (Custom 2)", "Priority (Custom 2) (Custom)");
+        assertThat(headers.stream().map(h -> h.toLowerCase(java.util.Locale.ROOT)).distinct().count())
+                .isEqualTo(headers.size());
     }
 }

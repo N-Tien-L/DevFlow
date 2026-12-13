@@ -14,6 +14,8 @@ import { ApiError } from '../types/board';
 
 describe('boardApi custom fields and export helpers', () => {
   afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -127,7 +129,62 @@ describe('boardApi custom fields and export helpers', () => {
     await expect(downloadBoardExport(getToken, 'board-1', 'csv')).rejects.toBeInstanceOf(ApiError);
   });
 
-  it('creates an object URL, triggers anchor download, and immediately revokes the URL', () => {
+  it('maps response.blob() network drops and export timeouts to ApiError(0) while preserving caller aborts', async () => {
+    const getToken = vi.fn(async () => 'jwt-token');
+
+    // Mid-stream response.blob() failure maps to ApiError(..., 0).
+    const brokenResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'text/csv;charset=UTF-8' }),
+      blob: vi.fn().mockRejectedValueOnce(new TypeError('stream interrupted')),
+    } as unknown as Response;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(brokenResponse);
+    await expect(downloadBoardExport(getToken, 'board-1', 'csv')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+    });
+
+    // Hanging response.blob() hits internal timeout and rejects with ApiError(..., 0).
+    vi.useFakeTimers();
+    const hangingResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/pdf' }),
+      blob: vi.fn(() => new Promise<Blob>(() => undefined)),
+    } as unknown as Response;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(hangingResponse);
+    const pendingExport = downloadBoardExport(getToken, 'board-1', 'pdf', { timeoutMs: 5_000 });
+    const expectation = expect(pendingExport).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await expectation;
+    vi.useRealTimers();
+
+    // Caller-initiated abort mid-fetch rethrows without wrapping in ApiError.
+    const callerController = new AbortController();
+    let fetchStarted!: () => void;
+    const fetchStartedPromise = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_input, init) => new Promise((_resolve, reject) => {
+      fetchStarted();
+      if (init?.signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    }));
+    const abortedExport = downloadBoardExport(getToken, 'board-1', 'csv', { signal: callerController.signal });
+    await fetchStartedPromise;
+    callerController.abort();
+    await expect(abortedExport).rejects.toSatisfy((reason: unknown) => !(reason instanceof ApiError));
+  });
+
+  it('creates an object URL, triggers anchor download, and defers URL revocation by 10 seconds', () => {
+    vi.useFakeTimers();
     const createObjectURL = vi.fn(() => 'blob:devflow-export-1');
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
@@ -137,6 +194,12 @@ describe('boardApi custom fields and export helpers', () => {
 
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(clickSpy).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(9_999);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:devflow-export-1');
   });
 });

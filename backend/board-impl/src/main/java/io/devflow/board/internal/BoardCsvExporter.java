@@ -119,7 +119,7 @@ class BoardCsvExporter {
         return CsvExportSanitizer.toUtf8WithBom(csv.toString());
     }
 
-    private static List<String> buildTaskHeaders(List<ExportCustomFieldDefinition> customFields) {
+    static List<String> buildTaskHeaders(List<ExportCustomFieldDefinition> customFields) {
         List<String> headers = new ArrayList<>(BASE_TASK_HEADERS.size() + customFields.size());
         Set<String> usedLower = new HashSet<>();
         for (String base : BASE_TASK_HEADERS) {
@@ -127,9 +127,14 @@ class BoardCsvExporter {
             usedLower.add(base.toLowerCase(Locale.ROOT));
         }
         for (ExportCustomFieldDefinition field : customFields) {
-            String candidate = field.name();
-            if (usedLower.contains(candidate.toLowerCase(Locale.ROOT))) {
-                candidate = candidate + " (Custom)";
+            String baseName = field.name();
+            String candidate = baseName;
+            int suffix = 1;
+            while (usedLower.contains(candidate.toLowerCase(Locale.ROOT))) {
+                candidate = suffix == 1
+                        ? baseName + " (Custom)"
+                        : baseName + " (Custom " + suffix + ")";
+                suffix++;
             }
             headers.add(candidate);
             usedLower.add(candidate.toLowerCase(Locale.ROOT));

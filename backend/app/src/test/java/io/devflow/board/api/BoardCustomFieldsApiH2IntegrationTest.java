@@ -317,13 +317,15 @@ class BoardCustomFieldsApiH2IntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CUSTOM_FIELD_TYPE_MISMATCH"));
 
-        // Number with > 4 decimal places or out of NUMERIC(18,4) bounds -> 400 CUSTOM_FIELD_NUMBER_OUT_OF_RANGE.
-        mvc.perform(put("/api/v1/tasks/{taskId}/custom-fields", taskId)
-                        .header("Authorization", bearer(memberId))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"values\":[{\"fieldId\":\"" + numberFieldId + "\",\"value\":1.12345}]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE"));
+        // Number with > 4 decimal places or out of NUMERIC(18,4) bounds (including Integer.MIN_VALUE scale overflow) -> 400.
+        for (String outOfRangeNumber : new String[] {"1.12345", "1e2147483648", "0e2147483648"}) {
+            mvc.perform(put("/api/v1/tasks/{taskId}/custom-fields", taskId)
+                            .header("Authorization", bearer(memberId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"values\":[{\"fieldId\":\"" + numberFieldId + "\",\"value\":" + outOfRangeNumber + "}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE"));
+        }
 
         // Unlisted SELECT option -> 400 INVALID_CUSTOM_FIELD_OPTION.
         mvc.perform(put("/api/v1/tasks/{taskId}/custom-fields", taskId)

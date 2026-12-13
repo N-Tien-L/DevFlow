@@ -116,6 +116,13 @@ class BoardExportApiH2IntegrationTest {
                         .content(valuesJson))
                 .andExpect(status().isOk());
 
+        // Insert a pre-1582 ISO date directly on the archived task to verify both W1 (excluded when
+        // includeArchived=false) and W2 (JDBC 4.2 LocalDate reads pre-1582 dates without Julian shift).
+        jdbc.update("""
+                INSERT INTO task_custom_field_values(id, task_id, field_id, date_value, updated_at)
+                VALUES (?, ?, ?, DATE '1200-03-15', CURRENT_TIMESTAMP)
+                """, UUID.randomUUID(), archivedTaskId, dateField);
+
         double csvBefore = exportMetric("csv", "success");
         double pdfBefore = exportMetric("pdf", "success");
 
@@ -144,8 +151,9 @@ class BoardExportApiH2IntegrationTest {
         assertThat(csvText).contains("'+1+1");
         assertThat(csvText).contains("2026-12-31");
         assertThat(csvText).doesNotContain("Archived Secret Task");
+        assertThat(csvText).doesNotContain("1200-03-15");
 
-        // 2. Export CSV with includeArchived=true includes archived task.
+        // 2. Export CSV with includeArchived=true includes archived task and its pre-1582 date verbatim.
         MvcResult archivedCsvResult = mvc.perform(
                         get("/api/v1/boards/{boardId}/export/csv?includeArchived=true", boardId)
                                 .header("Authorization", bearer(memberId)))
@@ -154,6 +162,7 @@ class BoardExportApiH2IntegrationTest {
         String archivedCsvText = new String(
                 archivedCsvResult.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(archivedCsvText).contains("Archived Secret Task");
+        assertThat(archivedCsvText).contains("1200-03-15");
 
         // 3. Export PDF returns valid %PDF- document containing Vietnamese board name, metrics & custom fields.
         MvcResult pdfResult = mvc.perform(get("/api/v1/boards/{boardId}/export/pdf", boardId)

@@ -26,6 +26,8 @@ describe('BoardExportMenu', () => {
     }
     container?.remove();
     container = null;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -47,7 +49,8 @@ describe('BoardExportMenu', () => {
     return getValidAccessToken;
   }
 
-  it('downloads authenticated CSV and PDF blobs and immediately revokes object URLs', async () => {
+  it('downloads authenticated CSV and PDF blobs and defers object URL revocation', async () => {
+    vi.useFakeTimers();
     const getToken = mockAuth('jwt-export-123');
     const createObjectURL = vi.fn(() => 'blob:export-url');
     const revokeObjectURL = vi.fn();
@@ -83,7 +86,7 @@ describe('BoardExportMenu', () => {
     const csvItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
       .find((b) => b.textContent?.includes('Xuất CSV'));
     await act(async () => { csvItem?.click(); });
-    await settle();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
 
     expect(getToken).toHaveBeenCalledTimes(1);
     expect(fetchSpy).toHaveBeenNthCalledWith(
@@ -94,15 +97,18 @@ describe('BoardExportMenu', () => {
       }),
     );
     expect(createObjectURL).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:export-url');
     expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:export-url');
 
     // Re-open menu and export PDF.
     await act(async () => { trigger?.click(); });
     const pdfItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
       .find((b) => b.textContent?.includes('Xuất PDF'));
     await act(async () => { pdfItem?.click(); });
-    await settle();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
 
     expect(fetchSpy).toHaveBeenNthCalledWith(
       2,
@@ -111,6 +117,8 @@ describe('BoardExportMenu', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer jwt-export-123' }),
       }),
     );
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 

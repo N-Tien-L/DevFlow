@@ -325,8 +325,9 @@ public class BoardCustomFieldService {
             // Explicit delete of child values guarantees H2 and PostgreSQL parity.
             valueRepository.deleteByFieldId(fieldId);
             fieldRepository.delete(target);
-            allFields.remove(target);
-            normalizeFieldPositions(allFields);
+            List<BoardCustomFieldEntity> remaining = new ArrayList<>(allFields);
+            remaining.remove(target);
+            normalizeFieldPositions(remaining);
             fieldRepository.flush();
 
             auditService.record(actorId, "DELETE", "BOARD", boardId, board.getWorkspaceId(),
@@ -622,11 +623,15 @@ public class BoardCustomFieldService {
     }
 
     static BigDecimal validateNumberValue(BigDecimal raw) {
-        BigDecimal normalized = normalizeNumberForDisplay(raw);
-        if (normalized == null) {
+        if (raw == null) {
             throw BoardApiException.badRequest("CUSTOM_FIELD_TYPE_MISMATCH",
                     "NUMBER custom field requires a numeric JSON value.");
         }
+        if (raw.scale() < -32 || raw.scale() > 32 || raw.precision() > 32) {
+            throw BoardApiException.badRequest("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE",
+                    "Number custom field value is out of range.");
+        }
+        BigDecimal normalized = normalizeNumberForDisplay(raw);
         if (normalized.scale() > MAX_NUMBER_SCALE) {
             throw BoardApiException.badRequest("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE",
                     "Number custom field supports at most 4 decimal places.");

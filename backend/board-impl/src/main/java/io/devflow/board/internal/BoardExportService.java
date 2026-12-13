@@ -10,7 +10,6 @@ import io.devflow.board.api.TaskPriority;
 import io.devflow.board.internal.BoardExportSnapshot.ExportCustomFieldDefinition;
 import io.devflow.board.internal.BoardExportSnapshot.ExportTaskRow;
 import java.math.BigDecimal;
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,6 +46,7 @@ public class BoardExportService {
     private static final Logger log = LoggerFactory.getLogger(BoardExportService.class);
 
     static final int MAX_EXPORT_TASKS = 5_000;
+    private static final int TASK_BATCH_CHUNK_SIZE = 1_000;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final AuthenticatedActorProvider actorProvider;
@@ -172,48 +172,6 @@ public class BoardExportService {
             fieldTypesById.put(field.id(), field.fieldType());
         }
 
-        // Batch-load labels for all tasks on this board in a single query (zero N+1).
-        Map<UUID, List<String>> labelsByTaskId = new HashMap<>();
-        jdbc.query("""
-                SELECT m.task_id, l.name
-                FROM task_tag_mappings m
-                JOIN task_tags l ON l.id = m.tag_id
-                WHERE l.board_id = :boardId
-                ORDER BY l.name ASC, l.id ASC
-                """, Map.of("boardId", board.boardId()), rs -> {
-            UUID taskId = rs.getObject("task_id", UUID.class);
-            labelsByTaskId.computeIfAbsent(taskId, ignored -> new ArrayList<>()).add(rs.getString("name"));
-        });
-
-        // Batch-load custom field values for this board in a single query (zero N+1).
-        Map<UUID, Map<UUID, String>> customValuesByTaskId = new HashMap<>();
-        if (!customFields.isEmpty()) {
-            jdbc.query("""
-                    SELECT v.task_id, v.field_id, v.text_value, v.number_value, v.select_value, v.date_value
-                    FROM task_custom_field_values v
-                    JOIN board_custom_fields f ON f.id = v.field_id
-                    WHERE f.board_id = :boardId
-                    """, Map.of("boardId", board.boardId()), rs -> {
-                UUID taskId = rs.getObject("task_id", UUID.class);
-                UUID fieldId = rs.getObject("field_id", UUID.class);
-                CustomFieldType fieldType = fieldTypesById.get(fieldId);
-                if (fieldType == null) {
-                    return;
-                }
-                String formatted = formatCustomFieldValue(
-                        fieldType,
-                        rs.getString("text_value"),
-                        rs.getBigDecimal("number_value"),
-                        rs.getString("select_value"),
-                        rs.getDate("date_value"));
-                if (formatted != null) {
-                    customValuesByTaskId
-                            .computeIfAbsent(taskId, ignored -> new HashMap<>())
-                            .put(fieldId, formatted);
-                }
-            });
-        }
-
         String archiveClause = includeArchived ? "" : " AND NOT t.is_archived";
         List<RawTaskRow> rawTasks = jdbc.query("""
                 SELECT t.id, t.task_number, t.title, c.name AS column_name, c.status_category,
@@ -244,6 +202,58 @@ public class BoardExportService {
 
         boolean truncated = rawTasks.size() > MAX_EXPORT_TASKS;
         int limit = truncated ? MAX_EXPORT_TASKS : rawTasks.size();
+        List<UUID> exportedTaskIds = new ArrayList<>(limit);
+        for (int index = 0; index < limit; index++) {
+            exportedTaskIds.add(rawTasks.get(index).id());
+        }
+
+        // Batch-load labels and custom field values strictly for the bounded exported task IDs in chunks of 1,000.
+        Map<UUID, List<String>> labelsByTaskId = new HashMap<>();
+        Map<UUID, Map<UUID, String>> customValuesByTaskId = new HashMap<>();
+        if (!exportedTaskIds.isEmpty()) {
+            for (int start = 0; start < exportedTaskIds.size(); start += TASK_BATCH_CHUNK_SIZE) {
+                List<UUID> chunk = exportedTaskIds.subList(
+                        start, Math.min(start + TASK_BATCH_CHUNK_SIZE, exportedTaskIds.size()));
+
+                jdbc.query("""
+                        SELECT m.task_id, l.name
+                        FROM task_tag_mappings m
+                        JOIN task_tags l ON l.id = m.tag_id
+                        WHERE l.board_id = :boardId AND m.task_id IN (:taskIds)
+                        ORDER BY l.name ASC, l.id ASC
+                        """, Map.of("boardId", board.boardId(), "taskIds", chunk), rs -> {
+                    UUID taskId = rs.getObject("task_id", UUID.class);
+                    labelsByTaskId.computeIfAbsent(taskId, ignored -> new ArrayList<>()).add(rs.getString("name"));
+                });
+
+                if (!customFields.isEmpty()) {
+                    jdbc.query("""
+                            SELECT v.task_id, v.field_id, v.text_value, v.number_value, v.select_value, v.date_value
+                            FROM task_custom_field_values v
+                            WHERE v.task_id IN (:taskIds)
+                            """, Map.of("taskIds", chunk), rs -> {
+                        UUID taskId = rs.getObject("task_id", UUID.class);
+                        UUID fieldId = rs.getObject("field_id", UUID.class);
+                        CustomFieldType fieldType = fieldTypesById.get(fieldId);
+                        if (fieldType == null) {
+                            return;
+                        }
+                        String formatted = formatCustomFieldValue(
+                                fieldType,
+                                rs.getString("text_value"),
+                                rs.getBigDecimal("number_value"),
+                                rs.getString("select_value"),
+                                rs.getObject("date_value", LocalDate.class));
+                        if (formatted != null) {
+                            customValuesByTaskId
+                                    .computeIfAbsent(taskId, ignored -> new HashMap<>())
+                                    .put(fieldId, formatted);
+                        }
+                    });
+                }
+            }
+        }
+
         List<ExportTaskRow> tasks = new ArrayList<>(limit);
         for (int index = 0; index < limit; index++) {
             RawTaskRow row = rawTasks.get(index);
@@ -330,7 +340,7 @@ public class BoardExportService {
             String textValue,
             BigDecimal numberValue,
             String selectValue,
-            Date dateValue) {
+            LocalDate dateValue) {
         return switch (fieldType) {
             case TEXT -> textValue;
             case NUMBER -> {
@@ -338,10 +348,7 @@ public class BoardExportService {
                 yield normalized == null ? null : normalized.toPlainString();
             }
             case SELECT -> selectValue;
-            case DATE -> {
-                LocalDate localDate = dateValue == null ? null : dateValue.toLocalDate();
-                yield localDate == null ? null : localDate.toString();
-            }
+            case DATE -> dateValue == null ? null : dateValue.toString();
         };
     }
 

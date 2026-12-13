@@ -82,13 +82,24 @@ class BoardCustomFieldJacksonTest {
                 .isInstanceOf(BoardApiException.class)
                 .satisfies(ex -> assertThat(((BoardApiException) ex).code()).isEqualTo("INVALID_CUSTOM_FIELD_VALUE"));
 
-        // Huge exponent DoS rejected immediately.
-        assertThatThrownBy(() -> mapper.readValue(
-                "{\"values\":[{\"fieldId\":\"" + f1 + "\",\"value\":1e99999999}]}",
-                UpdateTaskCustomFieldValuesRequest.class))
-                .isInstanceOf(BoardApiException.class)
-                .satisfies(ex -> assertThat(((BoardApiException) ex).code())
-                        .isEqualTo("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE"));
+        // Huge exponent DoS and Integer.MIN_VALUE scale overflow (Math.abs(Integer.MIN_VALUE) trap) rejected.
+        for (String dangerousNumber : new String[] {"1e99999999", "1e2147483648", "0e2147483648"}) {
+            assertThatThrownBy(() -> mapper.readValue(
+                    "{\"values\":[{\"fieldId\":\"" + f1 + "\",\"value\":" + dangerousNumber + "}]}",
+                    UpdateTaskCustomFieldValuesRequest.class))
+                    .isInstanceOf(BoardApiException.class)
+                    .satisfies(ex -> assertThat(((BoardApiException) ex).code())
+                            .isEqualTo("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE"));
+        }
+
+        // Defense-in-depth service guard also rejects Integer.MIN_VALUE scale directly without overflow or silent zero.
+        for (String dangerousNumber : new String[] {"1e2147483648", "0e2147483648"}) {
+            BigDecimal direct = new BigDecimal(dangerousNumber);
+            assertThatThrownBy(() -> BoardCustomFieldService.validateNumberValue(direct))
+                    .isInstanceOf(BoardApiException.class)
+                    .satisfies(ex -> assertThat(((BoardApiException) ex).code())
+                            .isEqualTo("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE"));
+        }
 
         // Unknown property inside entry rejected.
         assertThatThrownBy(() -> mapper.readValue(

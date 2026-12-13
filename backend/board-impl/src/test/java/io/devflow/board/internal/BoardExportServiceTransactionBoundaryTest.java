@@ -15,11 +15,13 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.board.api.BoardProgressResponse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,8 @@ class BoardExportServiceTransactionBoundaryTest {
         UUID boardId = UUID.randomUUID();
         UUID workspaceId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID assigneeId = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-13T10:00:00Z");
 
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
@@ -102,7 +106,7 @@ class BoardExportServiceTransactionBoundaryTest {
 
         when(authApi.findUsers(any())).thenAnswer(invocation -> {
             txActiveDuringAuthBatch.set(TransactionSynchronizationManager.isActualTransactionActive());
-            return Map.<UUID, UserSummary>of();
+            return Map.of(assigneeId, new UserSummary(assigneeId, "dev@devflow.vn", "Dev User"));
         });
         when(csvExporter.render(any(), any())).thenAnswer(invocation -> {
             txActiveDuringRender.set(TransactionSynchronizationManager.isActualTransactionActive());
@@ -123,6 +127,23 @@ class BoardExportServiceTransactionBoundaryTest {
                         when(rs.getBoolean("is_archived")).thenReturn(false);
                         return List.of(mapper.mapRow(rs, 0));
                     }
+                    if (sql != null && sql.contains("FROM tasks t")) {
+                        java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+                        when(rs.getObject("id", UUID.class)).thenReturn(taskId);
+                        when(rs.getObject("task_number")).thenReturn(76);
+                        when(rs.getString("title")).thenReturn("Export Task");
+                        when(rs.getString("column_name")).thenReturn("In Progress");
+                        when(rs.getString("status_category")).thenReturn("IN_PROGRESS");
+                        when(rs.getString("priority")).thenReturn("HIGH");
+                        when(rs.getString("issue_type")).thenReturn("FEATURE");
+                        when(rs.getObject("story_points")).thenReturn(3);
+                        when(rs.getObject("assignee_id", UUID.class)).thenReturn(assigneeId);
+                        when(rs.getTimestamp("due_date")).thenReturn(null);
+                        when(rs.getBoolean("is_archived")).thenReturn(false);
+                        when(rs.getTimestamp("created_at")).thenReturn(Timestamp.from(now));
+                        when(rs.getTimestamp("updated_at")).thenReturn(Timestamp.from(now));
+                        return List.of(mapper.mapRow(rs, 0));
+                    }
                     return List.of();
                 });
 
@@ -133,8 +154,10 @@ class BoardExportServiceTransactionBoundaryTest {
         BoardExportService.ExportedDocument exported = service.exportCsv(boardId, 14, false);
 
         assertThat(exported.filename()).isEqualTo("board-tx-board.csv");
+        assertThat(txActiveDuringAuthBatch.get()).isFalse();
         assertThat(txActiveDuringRender.get()).isFalse();
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+        verify(authApi).findUsers(Set.of(assigneeId));
         verify(csvExporter).render(any(), anyMap());
     }
 }

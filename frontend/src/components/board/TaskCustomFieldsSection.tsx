@@ -157,6 +157,7 @@ export function TaskCustomFieldsSection({
   const { request } = useAuth();
   const mountedRef = useRef(true);
   const activeTaskIdRef = useRef(taskId);
+  const loadedTaskIdRef = useRef<string | null>(null);
   const savingRef = useRef(false);
   const saveControllerRef = useRef<AbortController | null>(null);
   const fieldsRef = useRef<TaskCustomFieldEntry[]>([]);
@@ -189,8 +190,12 @@ export function TaskCustomFieldsSection({
     saveControllerRef.current?.abort();
     saveControllerRef.current = null;
     savingRef.current = false;
+    loadedTaskIdRef.current = null;
+    fieldsRef.current = [];
+    draftsRef.current = {};
     setFields([]);
     setDrafts({});
+    setLoading(true);
     setSaving(false);
     setSaveError(null);
     setSaveNotice(null);
@@ -221,6 +226,7 @@ export function TaskCustomFieldsSection({
           nextDrafts[entry.fieldId] = serverVal;
         }
       }
+      loadedTaskIdRef.current = requestedTaskId;
       setFields(nextFields);
       setDrafts(nextDrafts);
     } catch {
@@ -238,9 +244,9 @@ export function TaskCustomFieldsSection({
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchValues(controller.signal, refreshVersion > 0);
+    void fetchValues(controller.signal, loadedTaskIdRef.current === taskId);
     return () => controller.abort();
-  }, [fetchValues, refreshVersion]);
+  }, [fetchValues, refreshVersion, taskId]);
 
   const dirtyEntries = useMemo(() => (
     fields.filter((entry) => (drafts[entry.fieldId] ?? '') !== toDraftString(entry))
@@ -281,6 +287,7 @@ export function TaskCustomFieldsSection({
       for (const entry of nextFields) {
         nextDrafts[entry.fieldId] = toDraftString(entry);
       }
+      loadedTaskIdRef.current = requestedTaskId;
       setFields(nextFields);
       setDrafts(nextDrafts);
       setSaveNotice('Đã lưu trường tùy chỉnh.');
