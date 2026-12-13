@@ -15,6 +15,7 @@ import io.devflow.board.api.TaskPageResponse;
 import io.devflow.board.api.TaskResponse;
 import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.dto.PatchTaskEstimationRequest;
+import io.devflow.board.internal.dto.PatchTaskScheduleRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.SprintStatus;
@@ -172,7 +173,9 @@ public class TaskManagementService {
         Integer storyPoints = validateStoryPoints(request.getStoryPoints());
         UUID assigneeId = request.getAssigneeId();
         validateAssignee(assigneeId, board.getWorkspaceId());
-        Instant dueDate = normalizeDueDate(request.getDueDate());
+        Instant startDate = normalizeScheduleInstant(request.getStartDate(), "startDate");
+        Instant dueDate = normalizeScheduleInstant(request.getDueDate(), "dueDate");
+        validateScheduleRange(startDate, dueDate);
 
         List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         requireCapacity(tasks.size());
@@ -185,6 +188,7 @@ public class TaskManagementService {
         task.setIssueType(issueType);
         task.setStoryPoints(storyPoints);
         task.setAssigneeId(assigneeId);
+        task.setStartDate(startDate);
         task.setDueDate(dueDate);
         task.setBacklogRank(nextBacklogRank);
         task = taskRepository.saveAndFlush(task);
@@ -199,6 +203,9 @@ public class TaskManagementService {
         }
         if (assigneeId != null) {
             changedFields.add("assigneeId");
+        }
+        if (startDate != null) {
+            changedFields.add("startDate");
         }
         if (dueDate != null) {
             changedFields.add("dueDate");
@@ -372,7 +379,11 @@ public class TaskManagementService {
         if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
             validateAssignee(request.assigneeId(), board.getWorkspaceId());
         }
-        Instant dueDate = normalizeDueDate(request.dueDate());
+        Instant startDate = request.hasStartDate()
+                ? normalizeScheduleInstant(request.startDate(), "startDate")
+                : task.getStartDate();
+        Instant dueDate = normalizeScheduleInstant(request.dueDate(), "dueDate");
+        validateScheduleRange(startDate, dueDate);
         io.devflow.board.internal.entity.TaskIssueType issueType = task.getIssueType();
         if (request.hasIssueType()) {
             if (request.issueType() == null) {
@@ -401,6 +412,10 @@ public class TaskManagementService {
         if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
             task.setAssigneeId(request.assigneeId());
             changedFields.add("assigneeId");
+        }
+        if (!Objects.equals(task.getStartDate(), startDate)) {
+            task.setStartDate(startDate);
+            changedFields.add("startDate");
         }
         if (!Objects.equals(task.getDueDate(), dueDate)) {
             task.setDueDate(dueDate);
@@ -475,6 +490,62 @@ public class TaskManagementService {
                 task.setStoryPoints(nextPoints);
                 changedFields.add("storyPoints");
             }
+        }
+        if (!changedFields.isEmpty()) {
+            taskRepository.flush();
+            auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), changedFields);
+            UUID columnId = task.getColumn().getId();
+            realtimePublisher.publish(board.getId(), BoardMutationType.CARD_UPDATED,
+                    new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
+                            List.of(columnId), changedFields,
+                            List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+        }
+        return toResponse(task, board, labelReader.labelsForTask(taskId),
+                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                attachmentReader.countForTask(taskId));
+    }
+
+    @Transactional(timeout = 6)
+    public TaskResponse patchTaskSchedule(UUID taskId, PatchTaskScheduleRequest request, String ifMatch) {
+        UUID actorId = actorProvider.requireUserId();
+        UUID boardId = taskRepository.findBoardIdByTaskId(taskId).orElseThrow(BoardApiException::notFound);
+        BoardEntity board = lockAccessibleBoard(boardId, actorId);
+        requireActive(board);
+        TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElseThrow(BoardApiException::notFound);
+        if (!task.getColumn().getBoard().getId().equals(boardId)) {
+            throw BoardApiException.notFound();
+        }
+        requireActiveTask(task);
+        long expectedVersion = BoardEntityTag.require(ifMatch, "task", taskId);
+        if (task.getVersion() != expectedVersion) {
+            throw BoardApiException.preconditionFailed();
+        }
+        if (request == null) {
+            throw BoardApiException.badRequest("INVALID_REQUEST", "Schedule data is required.");
+        }
+        if (!request.unknownFields().isEmpty()) {
+            throw BoardApiException.badRequest("UNKNOWN_FIELDS", "The request contains unsupported fields.");
+        }
+        if (request.suppliedFields().isEmpty()) {
+            throw BoardApiException.badRequest("EMPTY_PATCH", "At least one supported field is required.");
+        }
+
+        Instant nextStart = request.isStartDatePresent()
+                ? normalizeScheduleInstant(request.startDate(), "startDate")
+                : task.getStartDate();
+        Instant nextDue = request.isDueDatePresent()
+                ? normalizeScheduleInstant(request.dueDate(), "dueDate")
+                : task.getDueDate();
+        validateScheduleRange(nextStart, nextDue);
+
+        List<String> changedFields = new ArrayList<>();
+        if (!Objects.equals(task.getStartDate(), nextStart)) {
+            task.setStartDate(nextStart);
+            changedFields.add("startDate");
+        }
+        if (!Objects.equals(task.getDueDate(), nextDue)) {
+            task.setDueDate(nextDue);
+            changedFields.add("dueDate");
         }
         if (!changedFields.isEmpty()) {
             taskRepository.flush();
@@ -625,18 +696,27 @@ public class TaskManagementService {
         return value;
     }
 
-    private static Instant normalizeDueDate(Instant dueDate) {
-        if (dueDate == null) {
+    private static Instant normalizeScheduleInstant(Instant value, String fieldName) {
+        if (value == null) {
             return null;
         }
         try {
-            int year = dueDate.atOffset(java.time.ZoneOffset.UTC).getYear();
+            int year = value.atOffset(java.time.ZoneOffset.UTC).getYear();
             if (year < 1 || year > 9999) {
-                throw BoardApiException.badRequest("INVALID_DUE_DATE", "dueDate must be between years 0001 and 9999.");
+                throw BoardApiException.badRequest(
+                        "INVALID_DATE_RANGE", fieldName + " must be between years 0001 and 9999.");
             }
-            return dueDate.truncatedTo(ChronoUnit.MICROS);
+            return value.truncatedTo(ChronoUnit.MICROS);
         } catch (DateTimeException exception) {
-            throw BoardApiException.badRequest("INVALID_DUE_DATE", "dueDate is outside the supported range.");
+            throw BoardApiException.badRequest(
+                    "INVALID_DATE_RANGE", fieldName + " is outside the supported range.");
+        }
+    }
+
+    private static void validateScheduleRange(Instant startDate, Instant dueDate) {
+        if (startDate != null && dueDate != null && startDate.isAfter(dueDate)) {
+            throw BoardApiException.badRequest(
+                    "INVALID_DATE_RANGE", "startDate must be on or before dueDate.");
         }
     }
 
@@ -686,7 +766,7 @@ public class TaskManagementService {
                 task.getArchivedAt(), task.getArchivedBy(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
                 checklistProgress.completed(), checklistProgress.total(), attachmentCount,
-                task.getSprintId(), task.getBacklogRank());
+                task.getSprintId(), task.getBacklogRank(), task.getStartDate());
     }
 
     private static TaskListItem toListItem(
@@ -702,7 +782,7 @@ public class TaskManagementService {
                 ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
                 checklistProgress.completed(), checklistProgress.total(), attachmentCount,
-                task.getSprintId(), task.getBacklogRank());
+                task.getSprintId(), task.getBacklogRank(), task.getStartDate());
     }
 
     private String nextTailBacklogRank(UUID boardId) {

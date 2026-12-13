@@ -422,4 +422,66 @@ describe('CreateTaskModal', () => {
     );
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
+
+  it('validates startDate <= dueDate inline and submits valid startDate on create (T-074)', async () => {
+    const onCreated = vi.fn();
+    const spy = vi.spyOn(boardApiModule, 'createTask').mockResolvedValue({
+      ...createdTask,
+      startDate: new Date('2026-12-08T09:00').toISOString(),
+      dueDate: new Date('2026-12-12T17:00').toISOString(),
+    });
+    mockAuth(async () => ({}));
+
+    await act(async () => {
+      root?.render(
+        <CreateTaskModal
+          columns={baseColumns}
+          initialColumnId="col-1"
+          workspaceMembers={baseMembers}
+          onClose={vi.fn()}
+          onCreated={onCreated}
+        />,
+      );
+    });
+    await settle();
+
+    const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
+    const startInput = container?.querySelector('#create-task-start-input') as HTMLInputElement;
+    const dueInput = container?.querySelector('#create-task-due-input') as HTMLInputElement;
+
+    // Inverted range blocked inline without network call.
+    await act(async () => {
+      setNativeValue(titleInput, 'Lên kế hoạch phát hành');
+      setNativeValue(startInput, '2026-12-15T10:00');
+      setNativeValue(dueInput, '2026-12-10T10:00');
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.');
+    expect(spy).not.toHaveBeenCalled();
+
+    // Valid range succeeds and sends startDate + dueDate.
+    await act(async () => {
+      setNativeValue(startInput, '2026-12-08T09:00');
+      setNativeValue(dueInput, '2026-12-12T17:00');
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(spy).toHaveBeenCalledWith(
+      expect.anything(),
+      'col-1',
+      expect.objectContaining({
+        title: 'Lên kế hoạch phát hành',
+        startDate: new Date('2026-12-08T09:00').toISOString(),
+        dueDate: new Date('2026-12-12T17:00').toISOString(),
+      }),
+    );
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
 });

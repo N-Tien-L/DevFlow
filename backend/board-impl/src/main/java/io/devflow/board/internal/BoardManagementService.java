@@ -22,13 +22,16 @@ import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -44,6 +47,8 @@ public class BoardManagementService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final int MAX_COLUMNS_PER_BOARD = 100;
     private static final int MAX_DESCRIPTION_CODE_POINTS = 10_000;
+    private static final int MIN_WIP_LIMIT = 1;
+    private static final int MAX_WIP_LIMIT = 500;
 
     private final BoardRepository boardRepository;
     private final BoardFilterPresetRepository filterPresetRepository;
@@ -61,6 +66,7 @@ public class BoardManagementService {
     private final EntityManager entityManager;
     private final TaskReferenceLifecycle taskReferences;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
+    private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     public BoardManagementService(
             BoardRepository boardRepository,
@@ -78,7 +84,8 @@ public class BoardManagementService {
             JdbcTemplate jdbcTemplate,
             EntityManager entityManager,
             TaskReferenceLifecycle taskReferences,
-            AttachmentDeletionWorker attachmentDeletionWorker) {
+            AttachmentDeletionWorker attachmentDeletionWorker,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
         this.filterPresetRepository = filterPresetRepository;
         this.columnRepository = columnRepository;
@@ -95,6 +102,7 @@ public class BoardManagementService {
         this.entityManager = entityManager;
         this.taskReferences = taskReferences;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
+        this.meterRegistryProvider = meterRegistryProvider;
     }
 
     @Transactional
@@ -237,6 +245,7 @@ public class BoardManagementService {
         if (request.statusCategory() == null) {
             throw BoardApiException.badRequest("STATUS_CATEGORY_REQUIRED", "statusCategory is required.");
         }
+        Integer wipLimit = validateWipLimit(request.wipLimit());
         rateLimiter.check(actorId);
 
         List<ColumnEntity> columns = columnRepository.findAllByBoard_IdOrderByPositionAscIdAsc(boardId);
@@ -245,12 +254,19 @@ public class BoardManagementService {
         }
         normalizePositions(columns);
         ColumnEntity column = new ColumnEntity(board, name, columns.size(), toEntityCategory(request.statusCategory()));
+        column.setWipLimit(wipLimit);
         column = columnRepository.saveAndFlush(column);
-        auditService.record(actorId, "CREATE", "COLUMN", column.getId(), board.getWorkspaceId(),
-                List.of("boardId", "name", "position", "statusCategory"));
+        List<String> auditFields = new ArrayList<>(List.of("boardId", "name", "position", "statusCategory"));
+        List<String> eventFields = new ArrayList<>(List.of("name", "position", "statusCategory"));
+        if (wipLimit != null) {
+            auditFields.add("wipLimit");
+            eventFields.add("wipLimit");
+            recordWipMetric("success");
+        }
+        auditService.record(actorId, "CREATE", "COLUMN", column.getId(), board.getWorkspaceId(), auditFields);
         realtimePublisher.publish(boardId, BoardMutationType.COLUMN_CREATED,
                 new BoardMutationData(null, column.getId(), null, null, null, column.getPosition(),
-                        List.of(column.getId()), List.of("name", "position", "statusCategory"),
+                        List.of(column.getId()), eventFields,
                         List.of(BoardRefreshTarget.COLUMNS)), actorId);
         return toResponse(column);
     }
@@ -307,6 +323,14 @@ public class BoardManagementService {
                 changedFields.add("statusCategory");
                 column.setStatusCategory(category);
             }
+        }
+        if (request.hasWipLimit()) {
+            Integer nextWipLimit = validateWipLimit(request.wipLimit());
+            if (!Objects.equals(nextWipLimit, column.getWipLimit())) {
+                changedFields.add("wipLimit");
+                column.setWipLimit(nextWipLimit);
+            }
+            recordWipMetric("success");
         }
 
         if (!changedFields.isEmpty()) {
@@ -496,9 +520,33 @@ public class BoardManagementService {
                 board.isArchived(), board.getCreatedAt(), board.getUpdatedAt(), columns);
     }
 
+    private Integer validateWipLimit(Integer wipLimit) {
+        if (wipLimit == null) {
+            return null;
+        }
+        if (wipLimit < MIN_WIP_LIMIT || wipLimit > MAX_WIP_LIMIT) {
+            recordWipMetric("invalid");
+            throw BoardApiException.badRequest(
+                    "INVALID_WIP_LIMIT",
+                    "wipLimit must be an integer between " + MIN_WIP_LIMIT + " and " + MAX_WIP_LIMIT + ", or null.");
+        }
+        return wipLimit;
+    }
+
+    private void recordWipMetric(String outcome) {
+        try {
+            MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+            if (registry != null) {
+                registry.counter("devflow.board.wip.updates", "outcome", outcome).increment();
+            }
+        } catch (RuntimeException ignored) {
+            // Observability failure must never break column mutations.
+        }
+    }
+
     private static ColumnResponse toResponse(ColumnEntity column) {
         return new ColumnResponse(column.getId(), column.getBoard().getId(), column.getName(), column.getPosition(),
                 ColumnStatusCategory.valueOf(column.getStatusCategory().name()),
-                column.getCreatedAt(), column.getUpdatedAt());
+                column.getCreatedAt(), column.getUpdatedAt(), column.getWipLimit());
     }
 }

@@ -13,7 +13,9 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import io.devflow.board.api.BoardBulkActionRequest;
 import io.devflow.board.api.BoardBulkActionType;
 import io.devflow.board.api.BoardFilterCriteria;
+import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.CreateBoardFilterPresetRequest;
+import io.devflow.board.api.CreateColumnRequest;
 import io.devflow.board.api.CreateSprintRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.FilterDueOption;
@@ -25,10 +27,16 @@ import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskLinkDirection;
 import io.devflow.board.api.TaskPriority;
 import io.devflow.board.api.UpdateTaskRequest;
+import io.devflow.board.internal.dto.PatchColumnRequest;
 import io.devflow.board.internal.dto.PatchSprintRequest;
+import io.devflow.board.internal.dto.PatchTaskScheduleRequest;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -46,6 +54,7 @@ class BoardJacksonConfiguration {
     @Bean
     Module boardStrictEstimationJacksonModule() {
         SimpleModule module = new SimpleModule("boardStrictEstimation");
+        module.addDeserializer(ColumnStatusCategory.class, new StrictStringEnumDeserializer<>(ColumnStatusCategory.class));
         module.addDeserializer(TaskIssueType.class, new StrictStringEnumDeserializer<>(TaskIssueType.class));
         module.addDeserializer(TaskLinkDirection.class, new StrictStringEnumDeserializer<>(TaskLinkDirection.class));
         module.addDeserializer(TaskPriority.class, new StrictStringEnumDeserializer<>(TaskPriority.class));
@@ -57,22 +66,60 @@ class BoardJacksonConfiguration {
         module.addDeserializer(BoardFilterCriteria.class, new StrictBoardFilterCriteriaDeserializer());
         module.addDeserializer(CreateBoardFilterPresetRequest.class, new StrictCreateFilterPresetRequestDeserializer());
         module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());
+        module.setMixInAnnotation(CreateColumnRequest.class, CreateColumnRequestMixIn.class);
+        module.setMixInAnnotation(PatchColumnRequest.class, PatchColumnRequestMixIn.class);
         module.setMixInAnnotation(CreateTaskRequest.class, CreateTaskRequestMixIn.class);
         module.setMixInAnnotation(UpdateTaskRequest.class, UpdateTaskRequestMixIn.class);
+        module.setMixInAnnotation(PatchTaskScheduleRequest.class, PatchTaskScheduleRequestMixIn.class);
         module.setMixInAnnotation(CreateSprintRequest.class, CreateSprintRequestMixIn.class);
         module.setMixInAnnotation(StartSprintRequest.class, StartSprintRequestMixIn.class);
         module.setMixInAnnotation(PatchSprintRequest.class, PatchSprintRequestMixIn.class);
         return module;
     }
 
+    abstract static class CreateColumnRequestMixIn {
+        @JsonCreator
+        CreateColumnRequestMixIn(
+                @JsonProperty("name") String name,
+                @JsonProperty("statusCategory") ColumnStatusCategory statusCategory,
+                @JsonProperty("wipLimit") @JsonDeserialize(using = StrictWipLimitDeserializer.class)
+                Integer wipLimit) {
+        }
+    }
+
+    abstract static class PatchColumnRequestMixIn {
+        @JsonDeserialize(using = StrictWipLimitDeserializer.class)
+        abstract void setWipLimit(Integer wipLimit);
+    }
+
     abstract static class CreateTaskRequestMixIn {
         @JsonDeserialize(using = StrictStoryPointsDeserializer.class)
         abstract void setStoryPoints(Integer storyPoints);
+
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setStartDate(Instant startDate);
+
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setDueDate(Instant dueDate);
     }
 
     abstract static class UpdateTaskRequestMixIn {
         @JsonDeserialize(using = StrictStoryPointsDeserializer.class)
         abstract void setStoryPoints(Integer storyPoints);
+
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setStartDate(Instant startDate);
+
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setDueDate(Instant dueDate);
+    }
+
+    abstract static class PatchTaskScheduleRequestMixIn {
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setStartDate(Instant startDate);
+
+        @JsonDeserialize(using = StrictIsoInstantDeserializer.class)
+        abstract void setDueDate(Instant dueDate);
     }
 
     abstract static class CreateSprintRequestMixIn {
@@ -104,6 +151,60 @@ class BoardJacksonConfiguration {
 
         @JsonDeserialize(using = StrictIsoLocalDateDeserializer.class)
         abstract void setEndDate(LocalDate endDate);
+    }
+
+    static final class StrictIsoInstantDeserializer extends StdDeserializer<Instant> {
+
+        private static final DateTimeFormatter STRICT_OFFSET_DATE_TIME =
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME.withResolverStyle(ResolverStyle.STRICT);
+
+        StrictIsoInstantDeserializer() {
+            super(Instant.class);
+        }
+
+        @Override
+        public Instant deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            JsonToken token = parser.currentToken();
+            if (token == JsonToken.VALUE_NULL) {
+                return null;
+            }
+            if (token != JsonToken.VALUE_STRING) {
+                return (Instant) context.handleUnexpectedToken(Instant.class, parser);
+            }
+            String text = parser.getText();
+            try {
+                return OffsetDateTime.parse(text, STRICT_OFFSET_DATE_TIME).toInstant();
+            } catch (DateTimeParseException invalid) {
+                return (Instant) context.handleWeirdStringValue(
+                        Instant.class, text, "Expected ISO-8601 timestamp with timezone offset");
+            }
+        }
+    }
+
+    static final class StrictWipLimitDeserializer extends StdDeserializer<Integer> {
+
+        private static final String INVALID_WIP_LIMIT_MESSAGE =
+                "wipLimit must be an integer between 1 and 500, or null.";
+
+        StrictWipLimitDeserializer() {
+            super(Integer.class);
+        }
+
+        @Override
+        public Integer deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            JsonToken token = parser.currentToken();
+            if (token == JsonToken.VALUE_NULL) {
+                return null;
+            }
+            if (token == JsonToken.VALUE_NUMBER_INT) {
+                try {
+                    return parser.getIntValue();
+                } catch (InputCoercionException overflow) {
+                    throw BoardApiException.badRequest("INVALID_WIP_LIMIT", INVALID_WIP_LIMIT_MESSAGE);
+                }
+            }
+            throw BoardApiException.badRequest("INVALID_WIP_LIMIT", INVALID_WIP_LIMIT_MESSAGE);
+        }
     }
 
     static final class StrictIsoLocalDateDeserializer extends StdDeserializer<LocalDate> {

@@ -202,4 +202,54 @@ describe('BoardColumnView column management actions', () => {
     });
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it('renders an accessible WIP overload warning without blocking Kanban add-task or card actions (T-074)', () => {
+    const taskC: TaskListItem = { ...taskA, id: 'task-3', taskKey: 'T-103', title: 'Task 3', position: 2 };
+    const onAddTask = vi.fn();
+    const onOpenTask = vi.fn();
+    renderColumn({
+      column: { ...column, wipLimit: 2, tasks: [taskA, taskB, taskC], totalElements: 3, complete: true },
+      visibleTasks: [taskA, taskB, taskC],
+      canManage: true,
+      canMoveCards: true,
+      onAddTask,
+      onOpenTask,
+    });
+
+    const warning = container?.querySelector('[data-testid="column-wip-warning"]');
+    expect(warning).not.toBeNull();
+    expect(warning?.getAttribute('role')).toBe('status');
+    expect(warning?.textContent).toContain('3/2');
+    expect(warning?.getAttribute('aria-label')).toContain('vượt giới hạn WIP: 3/2');
+
+    const section = container?.querySelector('section[aria-label="Cột Đang làm"]');
+    expect(section?.getAttribute('data-wip-exceeded')).toBe('true');
+
+    // Soft warning ONLY: adding tasks remains completely usable.
+    const addButton = container?.querySelector<HTMLButtonElement>('button[aria-label="Thêm công việc vào cột Đang làm"]');
+    expect(addButton?.disabled).toBe(false);
+    act(() => {
+      addButton?.click();
+    });
+    expect(onAddTask).toHaveBeenCalledWith('col-1');
+  });
+
+  it('renders neutral WIP badge when active tasks are within limit and removes warning when cleared (T-074)', () => {
+    renderColumn({
+      column: { ...column, wipLimit: 3, tasks: [taskA, taskB], totalElements: 2, complete: true },
+      visibleTasks: [taskA, taskB],
+    });
+
+    expect(container?.querySelector('[data-testid="column-wip-warning"]')).toBeNull();
+    const badge = container?.querySelector('[data-testid="column-wip-badge"]');
+    expect(badge?.textContent).toContain('2/3');
+
+    // Cleared wipLimit (null) renders normal count pill with no WIP warning.
+    renderColumn({
+      column: { ...column, wipLimit: null, tasks: [taskA, taskB], totalElements: 2, complete: true },
+      visibleTasks: [taskA, taskB],
+    });
+    expect(container?.querySelector('[data-testid="column-wip-warning"]')).toBeNull();
+    expect(container?.querySelector('[data-testid="column-wip-badge"]')).toBeNull();
+  });
 });

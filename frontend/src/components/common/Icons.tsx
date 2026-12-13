@@ -539,3 +539,29 @@ export function BookmarkIcon({ className, ...props }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronLeftIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+export function GanttChartIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" d="M4 5v14M4 19h16" />
+      <rect x="7" y="6.5" width="7" height="2.75" rx="1" />
+      <rect x="10" y="11.25" width="9" height="2.75" rx="1" />
+    </svg>
+  );
+}

@@ -4,6 +4,8 @@ import { ApiError, type ColumnStatusCategory } from '../types/board';
 export const BOARD_NAME_MAX_LENGTH = 255;
 export const BOARD_DESCRIPTION_MAX_LENGTH = 10_000;
 export const COLUMN_NAME_MAX_LENGTH = 100;
+export const COLUMN_WIP_LIMIT_MIN = 1;
+export const COLUMN_WIP_LIMIT_MAX = 500;
 export const TASK_TITLE_MAX_LENGTH = 255;
 export const TASK_DESCRIPTION_MAX_LENGTH = 10_000;
 
@@ -46,6 +48,40 @@ export function validateColumnName(value: string): string | undefined {
   return undefined;
 }
 
+export function validateColumnWipLimit(raw: string): { value: number | null; error?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { value: null };
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return {
+      value: null,
+      error: `Giới hạn WIP phải là số nguyên từ ${COLUMN_WIP_LIMIT_MIN} đến ${COLUMN_WIP_LIMIT_MAX} hoặc để trống.`,
+    };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < COLUMN_WIP_LIMIT_MIN || parsed > COLUMN_WIP_LIMIT_MAX) {
+    return {
+      value: null,
+      error: `Giới hạn WIP phải là số nguyên từ ${COLUMN_WIP_LIMIT_MIN} đến ${COLUMN_WIP_LIMIT_MAX} hoặc để trống.`,
+    };
+  }
+  return { value: parsed };
+}
+
+export function validateScheduleRange(startIso: string | null, dueIso: string | null): string | undefined {
+  if (!startIso || !dueIso) return undefined;
+  const startMs = Date.parse(startIso);
+  const dueMs = Date.parse(dueIso);
+  if (Number.isNaN(startMs) || Number.isNaN(dueMs)) {
+    return 'Ngày bắt đầu hoặc hạn hoàn thành không hợp lệ.';
+  }
+  if (startMs > dueMs) {
+    return 'Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.';
+  }
+  return undefined;
+}
+
 export function validateTaskTitle(value: string): string | undefined {
   const title = value.trim();
   if (!title) return 'Vui lòng nhập tiêu đề công việc.';
@@ -62,7 +98,14 @@ export function validateTaskDescription(value: string): string | undefined {
   return undefined;
 }
 
-export type BoardCrudField = 'boardName' | 'boardDescription' | 'columnName' | 'columnStatusCategory' | 'taskTitle' | 'taskDescription';
+export type BoardCrudField =
+  | 'boardName'
+  | 'boardDescription'
+  | 'columnName'
+  | 'columnStatusCategory'
+  | 'columnWipLimit'
+  | 'taskTitle'
+  | 'taskDescription';
 
 /**
  * Converts a server Bean Validation field key into localized Vietnamese copy (never renders raw English
@@ -78,6 +121,9 @@ export function localizedFieldError(field: BoardCrudField, value = ''): string {
       return validateColumnName(value) ?? `Tên cột không hợp lệ (tối đa ${COLUMN_NAME_MAX_LENGTH} ký tự và phải có ký tự hiển thị).`;
     case 'columnStatusCategory':
       return 'Vui lòng chọn nhóm trạng thái hợp lệ cho cột.';
+    case 'columnWipLimit':
+      return validateColumnWipLimit(value).error
+        ?? `Giới hạn WIP phải là số nguyên từ ${COLUMN_WIP_LIMIT_MIN} đến ${COLUMN_WIP_LIMIT_MAX} hoặc để trống.`;
     case 'taskTitle':
       return validateTaskTitle(value) ?? `Tiêu đề công việc không hợp lệ (tối đa ${TASK_TITLE_MAX_LENGTH} ký tự và phải có ký tự hiển thị).`;
     case 'taskDescription':
@@ -123,12 +169,22 @@ export function boardCrudErrorMessage(
         return 'Người phụ trách được chọn không còn thuộc workspace này.';
       case 'INVALID_DUE_DATE':
         return 'Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.';
+      case 'INVALID_DATE_RANGE':
+        return 'Khoảng thời gian không hợp lệ. Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.';
+      case 'INVALID_WIP_LIMIT':
+        return `Giới hạn WIP phải là số nguyên từ ${COLUMN_WIP_LIMIT_MIN} đến ${COLUMN_WIP_LIMIT_MAX} hoặc để trống.`;
       case 'INVALID_STORY_POINTS':
         return 'Story Points phải là một trong các giá trị 1, 2, 3, 5, 8, 13, 21 hoặc để trống.';
       case 'ISSUE_TYPE_REQUIRED':
         return 'Loại công việc không được để trống.';
+      case 'PRECONDITION_REQUIRED':
+        return 'Cần tải phiên bản mới nhất của công việc trước khi lưu.';
+      case 'TASK_CHANGED':
+        return 'Công việc đã được người khác cập nhật. Vui lòng tải lại trước khi thử tiếp.';
       case 'INVALID_IF_MATCH':
         return 'Phiên bản công việc (ETag) không hợp lệ. Vui lòng tải lại công việc.';
+      case 'DISCOVERY_UNAVAILABLE':
+        return 'Hệ thống đang bận khi tải dữ liệu lịch. Vui lòng thử lại sau.';
       case 'TASK_ARCHIVED':
         return 'Công việc đã lưu trữ nên không thể thay đổi.';
       case 'WORKSPACE_ACCESS_DENIED':

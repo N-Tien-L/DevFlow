@@ -12,6 +12,7 @@ import {
   type BoardPageResponse,
   type BoardProgressResponse,
   type BoardResponse,
+  type BoardScheduleResponse,
   type BurndownReportResponse,
   type CfdReportResponse,
   type ColumnResponse,
@@ -132,14 +133,17 @@ export function createColumn(
   input: {
     name: string;
     statusCategory: ColumnStatusCategory;
+    wipLimit?: number | null;
   },
 ) {
+  const payload: Record<string, unknown> = {
+    name: input.name.trim(),
+    statusCategory: input.statusCategory,
+  };
+  if (input.wipLimit !== undefined) payload.wipLimit = input.wipLimit;
   return request<ColumnResponse>(`/api/v1/boards/${boardId}/columns`, {
     method: 'POST',
-    body: JSON.stringify({
-      name: input.name.trim(),
-      statusCategory: input.statusCategory,
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -149,11 +153,13 @@ export function updateColumn(
   patch: {
     name?: string;
     statusCategory?: ColumnStatusCategory;
+    wipLimit?: number | null;
   },
 ) {
   const payload: Record<string, unknown> = {};
   if (patch.name !== undefined) payload.name = patch.name.trim();
   if (patch.statusCategory !== undefined) payload.statusCategory = patch.statusCategory;
+  if (patch.wipLimit !== undefined) payload.wipLimit = patch.wipLimit;
   return request<ColumnResponse>(`/api/v1/columns/${columnId}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -214,6 +220,7 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
   description: string | null;
   priority: TaskDetail['priority'];
   assigneeId: string | null;
+  startDate?: string | null;
   dueDate: string | null;
   issueType?: TaskIssueType;
   storyPoints?: number | null;
@@ -225,6 +232,44 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
     },
     body: JSON.stringify(input),
   });
+}
+
+export function patchTaskSchedule(
+  request: ApiRequest,
+  task: Pick<TaskDetail, 'id' | 'version'>,
+  patch: {
+    startDate?: string | null;
+    dueDate?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.startDate !== undefined) payload.startDate = patch.startDate;
+  if (patch.dueDate !== undefined) payload.dueDate = patch.dueDate;
+  return request<TaskDetail>(`/api/v1/tasks/${task.id}/schedule`, {
+    method: 'PATCH',
+    headers: {
+      'If-Match': `"task-${task.id}-v${task.version}"`,
+    },
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function getBoardSchedule(
+  request: ApiRequest,
+  boardId: string,
+  params?: { from?: string; to?: string },
+  signal?: AbortSignal,
+) {
+  const search = new URLSearchParams();
+  if (params?.from) search.set('from', params.from);
+  if (params?.to) search.set('to', params.to);
+  const query = search.toString();
+  return request<BoardScheduleResponse>(
+    `/api/v1/boards/${boardId}/schedule${query ? `?${query}` : ''}`,
+    { signal },
+  );
 }
 
 export function patchTaskEstimation(
@@ -331,6 +376,7 @@ export function createTask(
     description?: string | null;
     priority?: TaskPriority;
     assigneeId?: string | null;
+    startDate?: string | null;
     dueDate?: string | null;
     issueType?: TaskIssueType;
     storyPoints?: number | null;

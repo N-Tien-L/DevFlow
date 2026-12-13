@@ -8,7 +8,7 @@ export const FIBONACCI_STORY_POINTS = [1, 2, 3, 5, 8, 13, 21] as const;
 
 export type ColumnStatusCategory = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
-export type BoardViewMode = 'kanban' | 'list';
+export type BoardViewMode = 'kanban' | 'list' | 'timeline' | 'calendar';
 
 export type FilterPresetScope = 'USER' | 'BOARD';
 
@@ -100,6 +100,7 @@ export interface ColumnResponse {
   statusCategory: ColumnStatusCategory;
   createdAt: string;
   updatedAt: string;
+  wipLimit?: number | null;
 }
 
 export interface TaskLabel {
@@ -138,6 +139,7 @@ export interface TaskListItem {
   archived?: boolean;
   priority: TaskPriority;
   assigneeId: string | null;
+  startDate?: string | null;
   dueDate: string | null;
   position: number;
   statusCategory: ColumnStatusCategory;
@@ -471,6 +473,7 @@ export interface BacklogTaskItem {
   issueType: TaskIssueType;
   storyPoints: number | null;
   assigneeId: string | null;
+  startDate?: string | null;
   dueDate: string | null;
   sprintId: string | null;
   backlogRank: string | null;
@@ -609,6 +612,49 @@ export interface WorkloadReportResponse {
   unassignedOverdueCount: number;
   overloadedMemberCount: number;
   members: WorkloadMemberItem[];
+}
+
+export interface BoardScheduleColumnItem {
+  columnId: string;
+  name: string;
+  statusCategory: ColumnStatusCategory;
+  wipLimit: number | null;
+  activeTaskCount: number;
+  wipExceeded: boolean;
+}
+
+export interface BoardScheduleTaskItem {
+  id: string;
+  taskKey: string | null;
+  columnId: string;
+  columnName: string;
+  statusCategory: ColumnStatusCategory;
+  title: string;
+  priority: TaskPriority;
+  issueType: TaskIssueType;
+  storyPoints: number | null;
+  assigneeId: string | null;
+  startDate: string | null;
+  dueDate: string | null;
+  position: number;
+  version: number;
+  updatedAt: string;
+  labels: TaskLabel[];
+  blockedByCount: number;
+  blocked: boolean;
+  blockedByTaskIds: string[];
+}
+
+export interface BoardScheduleResponse {
+  boardId: string;
+  workspaceId: string;
+  from: string;
+  to: string;
+  generatedAt: string;
+  unscheduledCount: number;
+  truncated: boolean;
+  columns: BoardScheduleColumnItem[];
+  tasks: BoardScheduleTaskItem[];
 }
 
 export interface ProblemDetail {

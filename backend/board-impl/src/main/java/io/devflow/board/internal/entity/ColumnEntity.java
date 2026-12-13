@@ -33,6 +33,9 @@ public class ColumnEntity extends BaseEntity {
     @Column(name = "status_category", nullable = false, length = 50)
     private StatusCategory statusCategory;
 
+    @Column(name = "wip_limit")
+    private Integer wipLimit;
+
     @OneToMany(mappedBy = "column", cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE})
     private List<TaskEntity> tasks = new ArrayList<>();
 
@@ -89,6 +92,14 @@ public class ColumnEntity extends BaseEntity {
 
     public void setStatusCategory(StatusCategory statusCategory) {
         this.statusCategory = statusCategory;
+    }
+
+    public Integer getWipLimit() {
+        return wipLimit;
+    }
+
+    public void setWipLimit(Integer wipLimit) {
+        this.wipLimit = wipLimit;
     }
 
     public List<TaskEntity> getTasks() {

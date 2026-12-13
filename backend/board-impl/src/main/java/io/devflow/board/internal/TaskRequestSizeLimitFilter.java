@@ -33,6 +33,9 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
     private static final Pattern TASK_CREATE = Pattern.compile("^/api/v1/columns/[^/]+/tasks$");
     private static final Pattern TASK_ITEM = Pattern.compile("^/api/v1/tasks/[^/]+$");
     private static final Pattern TASK_MOVE = Pattern.compile("^/api/v1/tasks/[^/]+/move$");
+    private static final Pattern TASK_SCHEDULE = Pattern.compile("^/api/v1/tasks/[^/]+/schedule$");
+    private static final Pattern COLUMN_COLLECTION = Pattern.compile("^/api/v1/boards/[^/]+/columns$");
+    private static final Pattern COLUMN_ITEM = Pattern.compile("^/api/v1/columns/[^/]+$");
     private static final Pattern TASK_COMMENT = Pattern.compile("^/api/v1/tasks/[^/]+/comments$");
     private static final Pattern TASK_LINKS = Pattern.compile("^/api/v1/tasks/[^/]+/links$");
     private static final Pattern LABEL_COLLECTION = Pattern.compile("^/api/v1/boards/[^/]+/labels$");
@@ -107,6 +110,9 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || (("PUT".equals(method) || "PATCH".equals(method) || "DELETE".equals(method))
                         && TASK_ITEM.matcher(path).matches())
                 || ("PATCH".equals(method) && TASK_MOVE.matcher(path).matches())
+                || ("PATCH".equals(method) && TASK_SCHEDULE.matcher(path).matches())
+                || ("POST".equals(method) && COLUMN_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && COLUMN_ITEM.matcher(path).matches())
                 || ("POST".equals(method) && TASK_LINKS.matcher(path).matches())
                 || ("POST".equals(method) && LABEL_COLLECTION.matcher(path).matches())
                 || ("PATCH".equals(method) && LABEL_ITEM.matcher(path).matches())

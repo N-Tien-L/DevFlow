@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import type { BoardViewMode } from '../../types/board';
-import { KanbanIcon, ListIcon } from '../common/Icons';
+import { CalendarIcon, GanttChartIcon, KanbanIcon, ListIcon } from '../common/Icons';
 
 export interface BoardViewOption<TView extends string = BoardViewMode> {
   id: TView;
@@ -12,6 +12,8 @@ export interface BoardViewOption<TView extends string = BoardViewMode> {
 const DEFAULT_BOARD_VIEWS: readonly BoardViewOption<BoardViewMode>[] = [
   { id: 'kanban', label: 'Kanban', icon: <KanbanIcon className="size-3.5" /> },
   { id: 'list', label: 'Danh sách', icon: <ListIcon className="size-3.5" /> },
+  { id: 'timeline', label: 'Timeline', icon: <GanttChartIcon className="size-3.5" /> },
+  { id: 'calendar', label: 'Lịch', icon: <CalendarIcon className="size-3.5" /> },
 ];
 
 interface BoardViewSwitcherProps<TView extends string = BoardViewMode> {

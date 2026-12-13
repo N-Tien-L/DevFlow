@@ -21,9 +21,11 @@ public final class UpdateTaskRequest {
     private TaskPriority priority;
 
     private UUID assigneeId;
+    private Instant startDate;
     private Instant dueDate;
     private TaskIssueType issueType;
     private Integer storyPoints;
+    private boolean startDateProvided;
     private boolean issueTypeProvided;
     private boolean storyPointsProvided;
 
@@ -91,6 +93,19 @@ public final class UpdateTaskRequest {
         this.assigneeId = assigneeId;
     }
 
+    public Instant getStartDate() {
+        return startDate;
+    }
+
+    public Instant startDate() {
+        return startDate;
+    }
+
+    public void setStartDate(Instant startDate) {
+        this.startDateProvided = true;
+        this.startDate = startDate;
+    }
+
     public Instant getDueDate() {
         return dueDate;
     }
@@ -127,6 +142,10 @@ public final class UpdateTaskRequest {
     public void setStoryPoints(Integer storyPoints) {
         this.storyPointsProvided = true;
         this.storyPoints = storyPoints;
+    }
+
+    public boolean hasStartDate() {
+        return startDateProvided;
     }
 
     public boolean hasIssueType() {

@@ -17,6 +17,7 @@ import {
   TASK_DESCRIPTION_MAX_LENGTH,
   validateTaskTitle,
   validateTaskDescription,
+  validateScheduleRange,
   boardCrudErrorMessage,
   localizedFieldError,
 } from '../../board/boardValidation';
@@ -56,10 +57,13 @@ export function CreateTaskModal({
   const [issueType, setIssueType] = useState<TaskIssueType>('TASK');
   const [storyPoints, setStoryPoints] = useState<string>('');
   const [assigneeId, setAssigneeId] = useState('');
+  const [startLocal, setStartLocal] = useState('');
   const [dueLocal, setDueLocal] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
   const wait = useCountdown();
 
   useEffect(() => {
@@ -84,10 +88,11 @@ export function CreateTaskModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || wait.active) return;
+    if (busy || submittingRef.current || wait.active) return;
     setError(null);
     setTitleError(null);
     setDescriptionError(null);
+    setScheduleError(null);
 
     const titleProblem = validateTaskTitle(title);
     if (titleProblem) {
@@ -105,16 +110,33 @@ export function CreateTaskModal({
       return;
     }
 
+    let startDate: string | null = null;
+    if (startLocal.trim()) {
+      const parsed = new Date(startLocal);
+      if (!Number.isFinite(parsed.getTime())) {
+        setScheduleError('Ngày bắt đầu không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
+        return;
+      }
+      startDate = parsed.toISOString();
+    }
+
     let dueDate: string | null = null;
     if (dueLocal.trim()) {
       const parsed = new Date(dueLocal);
       if (!Number.isFinite(parsed.getTime())) {
-        setError('Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
+        setScheduleError('Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.');
         return;
       }
       dueDate = parsed.toISOString();
     }
 
+    const rangeProblem = validateScheduleRange(startDate, dueDate);
+    if (rangeProblem) {
+      setScheduleError(rangeProblem);
+      return;
+    }
+
+    submittingRef.current = true;
     setBusy(true);
     try {
       const created = await createTask(request, effectiveColumnId, {
@@ -122,6 +144,7 @@ export function CreateTaskModal({
         description: description.trim() ? description : null,
         priority,
         assigneeId: assigneeId || null,
+        ...(startDate ? { startDate } : {}),
         dueDate,
         issueType,
         storyPoints: storyPoints ? Number(storyPoints) : null,
@@ -139,6 +162,10 @@ export function CreateTaskModal({
         setDescriptionError(localizedFieldError('taskDescription', description));
         handledField = true;
       }
+      if (problemCode(reason) === 'INVALID_DATE_RANGE') {
+        setScheduleError('Ngày bắt đầu phải trước hoặc bằng hạn hoàn thành.');
+        handledField = true;
+      }
       if (problemCode(reason) === AuthErrorCode.RateLimitExceeded) {
         wait.start(retryAfterSeconds(reason) ?? 5);
       }
@@ -146,6 +173,7 @@ export function CreateTaskModal({
         setError(boardCrudErrorMessage(reason, 'Không tạo được công việc. Vui lòng thử lại.'));
       }
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };
@@ -316,21 +344,55 @@ export function CreateTaskModal({
               </label>
             </div>
 
-            {/* Hạn chót */}
-            <label className="block mb-4">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                <CalendarIcon className="size-3.5 text-slate-500" />
-                <span>Hạn chót</span>
-              </span>
-              <input
-                id="create-task-due-input"
-                type="datetime-local"
-                value={dueLocal}
-                onChange={(event) => setDueLocal(event.target.value)}
-                disabled={busy}
-                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
-              />
-            </label>
+            {/* Ngày bắt đầu & Hạn chót */}
+            <div className="mb-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <CalendarIcon className="size-3.5 text-slate-500" />
+                    <span>Ngày bắt đầu</span>
+                  </span>
+                  <input
+                    id="create-task-start-input"
+                    type="datetime-local"
+                    value={startLocal}
+                    onChange={(event) => {
+                      setStartLocal(event.target.value);
+                      setScheduleError(null);
+                    }}
+                    disabled={busy}
+                    aria-invalid={scheduleError ? true : undefined}
+                    aria-describedby={scheduleError ? 'create-task-schedule-error' : undefined}
+                    className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                    <CalendarIcon className="size-3.5 text-slate-500" />
+                    <span>Hạn chót</span>
+                  </span>
+                  <input
+                    id="create-task-due-input"
+                    type="datetime-local"
+                    value={dueLocal}
+                    onChange={(event) => {
+                      setDueLocal(event.target.value);
+                      setScheduleError(null);
+                    }}
+                    disabled={busy}
+                    aria-invalid={scheduleError ? true : undefined}
+                    aria-describedby={scheduleError ? 'create-task-schedule-error' : undefined}
+                    className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </label>
+              </div>
+              {scheduleError && (
+                <p id="create-task-schedule-error" className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700" role="alert">
+                  {scheduleError}
+                </p>
+              )}
+            </div>
 
             {/* Mô tả */}
             <label className="block mb-4">

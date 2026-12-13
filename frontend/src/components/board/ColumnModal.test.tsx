@@ -443,4 +443,74 @@ describe('ColumnModal', () => {
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('validates, saves, and clears optional per-column WIP limits (1..500) cleanly (T-074)', async () => {
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const calls: RequestCall[] = [];
+    mockAuth(async (path, init) => {
+      calls.push({ path, init });
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      return {
+        ...savedColumn,
+        wipLimit: body.wipLimit ?? null,
+      } satisfies ColumnResponse;
+    });
+
+    const column = columnWith({ wipLimit: 3, totalElements: 2, tasks: [emptyTask] });
+    await renderModal(
+      <ColumnModal mode="edit" column={column} onClose={onClose} onSaved={onSaved} onDeleted={vi.fn()} />,
+    );
+
+    const wipInput = container?.querySelector<HTMLInputElement>('#column-wip-limit');
+    expect(wipInput?.value).toBe('3');
+    expect(submitButton()?.disabled).toBe(true);
+
+    // Invalid WIP limit (0, 501, 2.5) is caught inline without calling the API.
+    for (const invalid of ['0', '501', '2.5']) {
+      await act(async () => {
+        setNativeValue(wipInput as HTMLInputElement, invalid);
+      });
+      await act(async () => {
+        submitButton()?.click();
+      });
+      await settle();
+      expect(container?.textContent).toContain('Giới hạn WIP phải là số nguyên từ 1 đến 500');
+      expect(wipInput?.getAttribute('aria-invalid')).toBe('true');
+      expect(calls).toHaveLength(0);
+    }
+
+    // Valid edit sends only wipLimit.
+    await act(async () => {
+      setNativeValue(wipInput as HTMLInputElement, '5');
+    });
+    await act(async () => {
+      submitButton()?.click();
+    });
+    await settle();
+
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ wipLimit: 5 });
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ wipLimit: 5 }));
+
+    // Clearing WIP limit sends explicit wipLimit: null.
+    calls.length = 0;
+    onSaved.mockClear();
+    onClose.mockClear();
+    await renderModal(
+      <ColumnModal mode="edit" column={columnWith({ wipLimit: 5 })} onClose={onClose} onSaved={onSaved} onDeleted={vi.fn()} />,
+    );
+    const clearBtn = findButton(container, 'Xóa giới hạn');
+    expect(clearBtn).toBeDefined();
+    await act(async () => {
+      clearBtn?.click();
+    });
+    await act(async () => {
+      submitButton()?.click();
+    });
+    await settle();
+
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ wipLimit: null });
+  });
 });
