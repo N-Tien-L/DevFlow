@@ -89,7 +89,7 @@ The `pipelineId` of `lookupCiFailure` SHALL accept the CI provider's run id, the
 - **THEN** the tool returns the summary of attempt 2 and names the attempt
 
 ### Requirement: getMyTasks lists the caller's open assigned tasks
-`getMyTasks(workspaceId?)` SHALL return the caller's assigned tasks that are not done, with the same fields and limits as below.
+`getMyTasks(workspaceId?)` SHALL return the caller's active assigned tasks that are not done, with the same fields and limits as below.
 
 - **Scope:** the given workspace (caller must be a member), or else every workspace the caller belongs to.
 - **Fields:** task id, title, status category, due date, workspace id and workspace name.
@@ -98,7 +98,7 @@ The `pipelineId` of `lookupCiFailure` SHALL accept the CI provider's run id, the
 
 #### Scenario: Tasks across all workspaces
 - **WHEN** a user with open tasks in two workspaces calls `getMyTasks` without a workspace id
-- **THEN** the result lists the open tasks of both workspaces ordered by due date, and excludes tasks in done columns and tasks assigned to others
+- **THEN** the result lists the open tasks of both workspaces ordered by due date, and excludes archived cards, tasks in done columns and tasks assigned to others
 
 #### Scenario: Workspace filter for a foreign workspace
 - **WHEN** a user calls `getMyTasks` with the id of a workspace they do not belong to
