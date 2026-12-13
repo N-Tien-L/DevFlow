@@ -224,7 +224,8 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
     @Test
     void executesRulesAcrossTriggersAndIsolatesFailingActionsWithoutRollingBackUserMutation() throws Exception {
         // Rule 1: TASK_CREATED -> ADD_LABEL(labelId)
-        createRule(adminId, "Auto Label New", "TASK_CREATED", Map.of(), "ADD_LABEL", Map.of("labelId", labelId));
+        UUID labelRuleId = createRuleAndReturnId(
+                adminId, "Auto Label New", "TASK_CREATED", Map.of(), "ADD_LABEL", Map.of("labelId", labelId));
         // Rule 2: TASK_MOVED_TO_CATEGORY(IN_REVIEW) -> SET_PRIORITY(HIGH)
         createRule(adminId, "Review High Priority", "TASK_MOVED_TO_CATEGORY",
                 Map.of("statusCategory", "IN_REVIEW"), "SET_PRIORITY", Map.of("priority", "HIGH"));
@@ -346,6 +347,48 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
         assertThat(meters.counter("devflow.board.automation.executions",
                 "trigger", "task_priority_changed", "action", "move_to_column", "outcome", "failed").count())
                 .isGreaterThanOrEqualTo(1.0);
+
+        // W2: Admin can still disable a broken rule after its referenced label was deleted,
+        // while re-enabling it without fixing the deleted label is rejected (400).
+        mvc.perform(patch("/api/v1/boards/{boardId}/automation-rules/{ruleId}", boardId, labelRuleId)
+                        .header("Authorization", bearer(adminId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(patch("/api/v1/boards/{boardId}/automation-rules/{ruleId}", boardId, labelRuleId)
+                        .header("Authorization", bearer(adminId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ACTION_CONFIG"));
+
+        // W3: In replaceTask updating both priority and assigneeId, if TASK_PRIORITY_CHANGED reassigns
+        // the task to another user, stale TASK_ASSIGNED for the overwritten assignee is NOT fired.
+        createRule(adminId, "Low Reassign Admin", "TASK_PRIORITY_CHANGED",
+                Map.of("priority", "LOW"), "ASSIGN_USER", Map.of("assigneeId", adminId));
+        createRule(adminId, "Comment On Member Assign", "TASK_ASSIGNED",
+                Map.of("assigneeId", memberId), "ADD_COMMENT", Map.of("content", "Should not fire for overwritten member"));
+
+        String latestEtag2 = mvc.perform(get("/api/v1/tasks/{taskId}", task2Id).header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("ETag");
+        mvc.perform(put("/api/v1/tasks/{taskId}", task2Id)
+                        .header("Authorization", bearer(memberId))
+                        .header("If-Match", latestEtag2)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "title", "Combined priority and assignee",
+                                "priority", "LOW",
+                                "assigneeId", memberId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assigneeId").value(adminId.toString()));
+
+        mvc.perform(get("/api/v1/tasks/{taskId}/comments", task2Id)
+                        .header("Authorization", bearer(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].content").value("Assigned for review"));
     }
 
     @Test
@@ -539,7 +582,13 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
     private void createRule(
             UUID actor, String name, String triggerType, Map<String, Object> triggerConfig,
             String actionType, Map<String, Object> actionConfig) throws Exception {
-        mvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
+        createRuleAndReturnId(actor, name, triggerType, triggerConfig, actionType, actionConfig);
+    }
+
+    private UUID createRuleAndReturnId(
+            UUID actor, String name, String triggerType, Map<String, Object> triggerConfig,
+            String actionType, Map<String, Object> actionConfig) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
                         .header("Authorization", bearer(actor))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
@@ -548,7 +597,9 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
                                 "triggerConfig", triggerConfig,
                                 "actionType", actionType,
                                 "actionConfig", actionConfig))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(json.readTree(result.getResponse().getContentAsString()).path("id").asText());
     }
 
     private UUID insertUser(String prefix) {

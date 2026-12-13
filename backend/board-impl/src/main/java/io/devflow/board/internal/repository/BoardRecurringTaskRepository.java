@@ -27,12 +27,41 @@ public interface BoardRecurringTaskRepository extends JpaRepository<BoardRecurri
 
     long countByBoardId(UUID boardId);
 
+    record DueScheduleCandidate(UUID id, UUID boardId, Instant nextRunAt) {
+    }
+
+    @Query("select r.boardId from BoardRecurringTaskEntity r where r.id = :id")
+    Optional<UUID> findBoardIdById(@Param("id") UUID id);
+
     @Query("""
-            select r.id from BoardRecurringTaskEntity r
-            where r.enabled = true and r.nextRunAt <= :now
+            select new io.devflow.board.internal.repository.BoardRecurringTaskRepository$DueScheduleCandidate(
+                r.id, r.boardId, r.nextRunAt)
+            from BoardRecurringTaskEntity r
+            join BoardEntity b on b.id = r.boardId
+            where r.enabled = true
+              and b.archived = false
+              and r.nextRunAt <= :now
             order by r.nextRunAt asc, r.id asc
             """)
-    List<UUID> findDueEnabledIds(@Param("now") Instant now, Pageable pageable);
+    List<DueScheduleCandidate> findDueEnabledCandidates(@Param("now") Instant now, Pageable pageable);
+
+    @Query("""
+            select new io.devflow.board.internal.repository.BoardRecurringTaskRepository$DueScheduleCandidate(
+                r.id, r.boardId, r.nextRunAt)
+            from BoardRecurringTaskEntity r
+            join BoardEntity b on b.id = r.boardId
+            where r.enabled = true
+              and b.archived = false
+              and r.nextRunAt <= :now
+              and (r.nextRunAt > :afterNextRunAt
+                   or (r.nextRunAt = :afterNextRunAt and r.id > :afterId))
+            order by r.nextRunAt asc, r.id asc
+            """)
+    List<DueScheduleCandidate> findDueEnabledCandidatesAfter(
+            @Param("now") Instant now,
+            @Param("afterNextRunAt") Instant afterNextRunAt,
+            @Param("afterId") UUID afterId,
+            Pageable pageable);
 
     /**
      * Claims a due recurring schedule row with {@code FOR UPDATE SKIP LOCKED}, returning empty

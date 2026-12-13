@@ -31,6 +31,10 @@ public class BoardAutomationMetrics {
                 "outcome", normalizeTag(outcome));
     }
 
+    public void recordAutomationExecutionAfterCommit(String trigger, String action, String outcome) {
+        runAfterCommit(() -> recordAutomationExecution(trigger, action, outcome));
+    }
+
     public void recordTemplateInstantiation(String kind, String outcome) {
         increment("devflow.board.templates.instantiations",
                 "kind", normalizeTag(kind),

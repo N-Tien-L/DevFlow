@@ -6,6 +6,7 @@ import io.devflow.board.internal.entity.BoardRecurringTaskRunEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
+import io.devflow.board.internal.repository.BoardRecurringTaskRepository.DueScheduleCandidate;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
@@ -32,18 +33,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Retry-safe, idempotent recurring task scheduler (T-075).
  *
- * <p>Each due schedule is claimed inside an isolated {@code REQUIRES_NEW} transaction (6s timeout)
- * via {@code FOR UPDATE SKIP LOCKED}, locks the owning Board, and writes a unique
- * {@code (recurring_task_id, scheduled_for)} receipt row into {@code board_recurring_task_runs}
- * BEFORE instantiating the task. Concurrent polls or retries for the same scheduled slot therefore
- * produce zero duplicate tasks.
+ * <p>Follows DevFlow's global lock hierarchy ({@code boards -> child rows}) inside an isolated
+ * {@code REQUIRES_NEW} transaction (6s timeout): locks the owning Board with
+ * {@code FOR UPDATE SKIP LOCKED} first, then claims the schedule with
+ * {@code FOR UPDATE SKIP LOCKED}, and writes a unique {@code (recurring_task_id, scheduled_for)}
+ * receipt row into {@code board_recurring_task_runs} BEFORE instantiating the task. Multi-tenant
+ * fairness is preserved by filtering archived boards in the due query, keyset-cursoring past
+ * skipped/failing rows within a bounded tick budget, and backing off full-column schedules.
  */
 @Component
 public class BoardRecurringTaskScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(BoardRecurringTaskScheduler.class);
-    private static final int BATCH_SIZE = 25;
+    private static final int PAGE_SIZE = 25;
+    private static final int MAX_EXECUTED_PER_TICK = 25;
+    private static final int MAX_SCANNED_PER_TICK = 100;
     private static final int WRITE_TX_TIMEOUT_SECONDS = 6;
+    private static final long FULL_COLUMN_BACKOFF_MINUTES = 5;
 
     private final BoardRecurringTaskRepository recurringRepository;
     private final BoardRecurringTaskRunRepository runRepository;
@@ -92,26 +98,51 @@ public class BoardRecurringTaskScheduler {
         runDueNow();
     }
 
-    /** Processes up to 25 due recurring task schedules as of the current clock instant. */
+    /** Processes up to 25 due recurring task schedules (scanning up to 100) as of the current clock instant. */
     public int runDueNow() {
         return runDueNow(clock.instant().truncatedTo(ChronoUnit.MICROS));
     }
 
-    /** Deterministic entrypoint used by tests to process all due recurring schedules as of {@code referenceNow}. */
+    /**
+     * Deterministic entrypoint used by tests to process due recurring schedules as of
+     * {@code referenceNow}, cursoring past skipped/failing rows so one tenant cannot starve others.
+     */
     public int runDueNow(Instant referenceNow) {
         Instant now = referenceNow.truncatedTo(ChronoUnit.MICROS);
-        List<UUID> dueIds;
-        try {
-            dueIds = recurringRepository.findDueEnabledIds(now, PageRequest.of(0, BATCH_SIZE));
-        } catch (RuntimeException exception) {
-            log.error("Recurring task due-schedule query failed exceptionType={}",
-                    exception.getClass().getSimpleName());
-            return 0;
-        }
         int created = 0;
-        for (UUID scheduleId : dueIds) {
-            if (executeDueSchedule(scheduleId, now)) {
-                created++;
+        int scanned = 0;
+        Instant cursorNextRunAt = null;
+        UUID cursorId = null;
+
+        while (created < MAX_EXECUTED_PER_TICK && scanned < MAX_SCANNED_PER_TICK) {
+            int pageLimit = Math.min(PAGE_SIZE, MAX_SCANNED_PER_TICK - scanned);
+            List<DueScheduleCandidate> batch;
+            try {
+                batch = cursorId == null
+                        ? recurringRepository.findDueEnabledCandidates(now, PageRequest.of(0, pageLimit))
+                        : recurringRepository.findDueEnabledCandidatesAfter(
+                                now, cursorNextRunAt, cursorId, PageRequest.of(0, pageLimit));
+            } catch (RuntimeException exception) {
+                log.error("Recurring task due-schedule query failed exceptionType={}",
+                        exception.getClass().getSimpleName());
+                return created;
+            }
+            if (batch.isEmpty()) {
+                break;
+            }
+            for (DueScheduleCandidate candidate : batch) {
+                scanned++;
+                cursorNextRunAt = candidate.nextRunAt();
+                cursorId = candidate.id();
+                if (executeDueSchedule(candidate.id(), candidate.boardId(), now)) {
+                    created++;
+                    if (created >= MAX_EXECUTED_PER_TICK) {
+                        break;
+                    }
+                }
+            }
+            if (batch.size() < pageLimit) {
+                break;
             }
         }
         return created;
@@ -119,21 +150,27 @@ public class BoardRecurringTaskScheduler {
 
     /** Executes one due schedule safely inside its own bounded REQUIRES_NEW transaction. */
     public boolean executeDueSchedule(UUID scheduleId, Instant referenceNow) {
+        return executeDueSchedule(scheduleId, null, referenceNow);
+    }
+
+    private boolean executeDueSchedule(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {
         Instant now = referenceNow.truncatedTo(ChronoUnit.MICROS);
         Instant[] claimedSlot = new Instant[1];
+        UUID[] resolvedBoardId = new UUID[]{boardIdHint};
         try {
             Boolean created = requiresNewTx.execute(status -> {
-                Optional<BoardRecurringTaskEntity> claimed = recurringRepository.claimForUpdate(scheduleId);
-                if (claimed.isEmpty()) {
+                UUID boardId = resolvedBoardId[0];
+                if (boardId == null) {
+                    boardId = recurringRepository.findBoardIdById(scheduleId).orElse(null);
+                    resolvedBoardId[0] = boardId;
+                }
+                if (boardId == null) {
                     metrics.recordRecurringRun("skipped");
                     return Boolean.FALSE;
                 }
-                BoardRecurringTaskEntity schedule = claimed.get();
-                if (!schedule.isEnabled() || schedule.getNextRunAt().isAfter(now)) {
-                    metrics.recordRecurringRun("skipped");
-                    return Boolean.FALSE;
-                }
-                BoardEntity board = boardRepository.findByIdForUpdate(schedule.getBoardId()).orElse(null);
+
+                // Global lock hierarchy: ALWAYS lock boards FIRST before locking child recurring rows.
+                BoardEntity board = boardRepository.findByIdForUpdateSkipLocked(boardId).orElse(null);
                 if (board == null) {
                     metrics.recordRecurringRun("skipped");
                     return Boolean.FALSE;
@@ -145,6 +182,20 @@ public class BoardRecurringTaskScheduler {
                             board.getId(), scheduleId);
                     return Boolean.FALSE;
                 }
+
+                Optional<BoardRecurringTaskEntity> claimed = recurringRepository.claimForUpdate(scheduleId);
+                if (claimed.isEmpty()) {
+                    metrics.recordRecurringRun("skipped");
+                    return Boolean.FALSE;
+                }
+                BoardRecurringTaskEntity schedule = claimed.get();
+                if (!schedule.getBoardId().equals(board.getId())
+                        || !schedule.isEnabled()
+                        || schedule.getNextRunAt().isAfter(now)) {
+                    metrics.recordRecurringRun("skipped");
+                    return Boolean.FALSE;
+                }
+
                 ColumnEntity column = columnRepository
                         .findByIdAndBoard_Id(schedule.getColumnId(), board.getId())
                         .orElse(null);
@@ -216,7 +267,7 @@ public class BoardRecurringTaskScheduler {
             if (slot != null && runRepository.existsByRecurringTaskIdAndScheduledFor(scheduleId, slot)) {
                 metrics.recordRecurringRun("duplicate_skipped");
                 log.info("Skipped duplicate recurring task slot scheduleId={} scheduledFor={}", scheduleId, slot);
-                advanceStaleScheduleAfterDuplicateReceipt(scheduleId, slot, now);
+                advanceStaleScheduleAfterDuplicateReceipt(scheduleId, resolvedBoardId[0], slot, now);
                 return false;
             }
             metrics.recordRecurringRun("failed");
@@ -226,6 +277,9 @@ public class BoardRecurringTaskScheduler {
         } catch (BoardApiException apiException) {
             metrics.recordRecurringRun("failed");
             log.warn("Recurring task execution rejected scheduleId={} code={}", scheduleId, apiException.code());
+            if ("TASK_LIMIT_REACHED".equals(apiException.code())) {
+                deferScheduleAfterCapacityLimit(scheduleId, resolvedBoardId[0], now);
+            }
             return false;
         } catch (RuntimeException exception) {
             metrics.recordRecurringRun("failed");
@@ -235,24 +289,58 @@ public class BoardRecurringTaskScheduler {
         }
     }
 
-    private void advanceStaleScheduleAfterDuplicateReceipt(UUID scheduleId, Instant completedSlot, Instant now) {
+    private void advanceStaleScheduleAfterDuplicateReceipt(
+            UUID scheduleId, UUID boardIdHint, Instant completedSlot, Instant now) {
         try {
-            requiresNewTx.executeWithoutResult(status -> recurringRepository.claimForUpdate(scheduleId).ifPresent(schedule -> {
-                if (completedSlot.equals(schedule.getNextRunAt().truncatedTo(ChronoUnit.MICROS))) {
-                    Instant nextFutureSlot = BoardRecurringTaskService.advanceToFutureSlot(
-                            schedule.getCadence(),
-                            schedule.getIntervalValue(),
-                            schedule.getDayOfWeek(),
-                            schedule.getDayOfMonth(),
-                            completedSlot,
-                            now);
-                    schedule.setLastRunAt(completedSlot);
-                    schedule.setNextRunAt(nextFutureSlot);
-                    recurringRepository.flush();
+            requiresNewTx.executeWithoutResult(status -> {
+                UUID boardId = boardIdHint != null
+                        ? boardIdHint
+                        : recurringRepository.findBoardIdById(scheduleId).orElse(null);
+                if (boardId == null || boardRepository.findByIdForUpdateSkipLocked(boardId).isEmpty()) {
+                    return;
                 }
-            }));
+                recurringRepository.claimForUpdate(scheduleId).ifPresent(schedule -> {
+                    if (schedule.getBoardId().equals(boardId)
+                            && completedSlot.equals(schedule.getNextRunAt().truncatedTo(ChronoUnit.MICROS))) {
+                        Instant nextFutureSlot = BoardRecurringTaskService.advanceToFutureSlot(
+                                schedule.getCadence(),
+                                schedule.getIntervalValue(),
+                                schedule.getDayOfWeek(),
+                                schedule.getDayOfMonth(),
+                                completedSlot,
+                                now);
+                        schedule.setLastRunAt(completedSlot);
+                        schedule.setNextRunAt(nextFutureSlot);
+                        recurringRepository.flush();
+                    }
+                });
+            });
         } catch (RuntimeException ignored) {
             // Next scheduler tick will safely reconcile.
+        }
+    }
+
+    private void deferScheduleAfterCapacityLimit(UUID scheduleId, UUID boardIdHint, Instant now) {
+        try {
+            requiresNewTx.executeWithoutResult(status -> {
+                UUID boardId = boardIdHint != null
+                        ? boardIdHint
+                        : recurringRepository.findBoardIdById(scheduleId).orElse(null);
+                if (boardId == null || boardRepository.findByIdForUpdateSkipLocked(boardId).isEmpty()) {
+                    return;
+                }
+                recurringRepository.claimForUpdate(scheduleId).ifPresent(schedule -> {
+                    Instant backoff = now.plus(FULL_COLUMN_BACKOFF_MINUTES, ChronoUnit.MINUTES);
+                    if (schedule.getBoardId().equals(boardId)
+                            && schedule.isEnabled()
+                            && !schedule.getNextRunAt().isAfter(now)) {
+                        schedule.setNextRunAt(backoff);
+                        recurringRepository.flush();
+                    }
+                });
+            });
+        } catch (RuntimeException ignored) {
+            // Best-effort backoff; next tick will continue cursoring cleanly.
         }
     }
 }

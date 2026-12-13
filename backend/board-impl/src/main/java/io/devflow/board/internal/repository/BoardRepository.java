@@ -13,6 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
+import org.springframework.data.jpa.repository.QueryHints;
 
 /** Persistence queries for boards, always supporting workspace-scoped reads. */
 @Repository
@@ -34,6 +36,16 @@ public interface BoardRepository extends JpaRepository<BoardEntity, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select board from BoardEntity board where board.id = :boardId")
     Optional<BoardEntity> findByIdForUpdate(@Param("boardId") UUID boardId);
+
+    /**
+     * Non-blocking board lock ({@code FOR UPDATE SKIP LOCKED}) used by background schedulers so
+     * they follow the global lock hierarchy ({@code boards -> child rows}) without blocking
+     * interactive board mutations.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
+    @Query("select board from BoardEntity board where board.id = :boardId")
+    Optional<BoardEntity> findByIdForUpdateSkipLocked(@Param("boardId") UUID boardId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from BoardEntity b where b.workspaceId = :workspaceId order by b.id asc")

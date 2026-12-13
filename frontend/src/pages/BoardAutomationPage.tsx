@@ -97,8 +97,10 @@ const EXECUTION_STATUS_META: Record<
 const EXECUTION_REASON_LABELS: Record<string, string> = {
   MAX_DEPTH_EXCEEDED: 'Đạt giới hạn độ sâu đệ quy',
   CYCLE_DETECTED: 'Phát hiện vòng lặp quy tắc',
+  COLUMN_NOT_CONFIGURED: 'Chưa cấu hình cột đích cho hành động',
   COLUMN_NOT_FOUND: 'Cột đích không còn tồn tại',
   TASK_LIMIT_REACHED: 'Cột đích đã đầy công việc',
+  PRIORITY_NOT_CONFIGURED: 'Chưa cấu hình độ ưu tiên cho hành động',
   LABEL_NOT_FOUND: 'Nhãn không còn tồn tại',
   TASK_LABEL_LIMIT_REACHED: 'Công việc đã đạt tối đa 10 nhãn',
   ASSIGNEE_NOT_MEMBER: 'Người phụ trách không còn trong workspace',
@@ -107,7 +109,24 @@ const EXECUTION_REASON_LABELS: Record<string, string> = {
   ALREADY_AT_PRIORITY: 'Công việc đã ở mức ưu tiên này',
   ALREADY_ASSIGNED: 'Công việc đã giao cho người này',
   LABEL_ALREADY_ATTACHED: 'Nhãn đã được gắn trước đó',
+  PERMISSION_CHECK_UNAVAILABLE: 'Tạm thời không kiểm tra được quyền thành viên',
+  SERVICE_UNAVAILABLE: 'Dịch vụ tạm thời không khả dụng',
+  ACTION_EXECUTION_ERROR: 'Không thể thực thi hành động tự động do lỗi hệ thống',
+  BOARD_ARCHIVED: 'Board đang ở trạng thái lưu trữ',
+  TASK_ARCHIVED: 'Công việc đã được lưu trữ',
 };
+
+function formatExecutionReason(
+  reason: string | null,
+  status: AutomationExecutionStatus,
+): string {
+  if (!reason) return '—';
+  const mapped = EXECUTION_REASON_LABELS[reason];
+  if (mapped) return mapped;
+  if (status === 'SKIPPED_DEPTH_LIMIT') return 'Bị chặn bởi giới hạn đệ quy';
+  if (status === 'FAILED') return 'Không thể thực thi hành động tự động';
+  return 'Đã xử lý tự động';
+}
 
 const CADENCE_LABELS: Record<RecurringCadence, string> = {
   DAILY: 'Hàng ngày',
@@ -397,19 +416,48 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
   };
 
   const openEditRuleForm = (rule: BoardAutomationRule) => {
+    const firstColumnId = board?.columns[0]?.id ?? '';
+    const firstMemberId = members[0]?.userId ?? '';
+    const firstLabelId = labels[0]?.id ?? '';
+
+    const savedTriggerCol = rule.triggerConfig.columnId;
+    const nextTriggerCol = savedTriggerCol
+      ? (columnsById.has(savedTriggerCol) ? savedTriggerCol : '')
+      : (rule.triggerType === 'TASK_MOVED_TO_COLUMN' ? '' : firstColumnId);
+
+    const savedTriggerAssignee = rule.triggerConfig.assigneeId;
+    const nextTriggerAssignee = savedTriggerAssignee && membersById.has(savedTriggerAssignee)
+      ? savedTriggerAssignee
+      : '';
+
+    const savedActionCol = rule.actionConfig.columnId;
+    const nextActionCol = savedActionCol
+      ? (columnsById.has(savedActionCol) ? savedActionCol : '')
+      : (rule.actionType === 'MOVE_TO_COLUMN' ? '' : firstColumnId);
+
+    const savedActionAssignee = rule.actionConfig.assigneeId;
+    const nextActionAssignee = savedActionAssignee
+      ? (membersById.has(savedActionAssignee) ? savedActionAssignee : '')
+      : (rule.actionType === 'ASSIGN_USER' ? '' : firstMemberId);
+
+    const savedActionLabel = rule.actionConfig.labelId;
+    const nextActionLabel = savedActionLabel
+      ? (labelsById.has(savedActionLabel) ? savedActionLabel : '')
+      : (rule.actionType === 'ADD_LABEL' ? '' : firstLabelId);
+
     setEditingRuleId(rule.id);
     setRuleName(rule.name);
     setRuleEnabled(rule.enabled);
     setTriggerType(rule.triggerType);
-    setTriggerColumnId(rule.triggerConfig.columnId ?? board?.columns[0]?.id ?? '');
+    setTriggerColumnId(nextTriggerCol);
     setTriggerCategory(rule.triggerConfig.statusCategory ?? 'IN_REVIEW');
     setTriggerPriority(rule.triggerConfig.priority ?? 'URGENT');
-    setTriggerAssigneeId(rule.triggerConfig.assigneeId ?? '');
+    setTriggerAssigneeId(nextTriggerAssignee);
     setActionType(rule.actionType);
-    setActionColumnId(rule.actionConfig.columnId ?? board?.columns[0]?.id ?? '');
+    setActionColumnId(nextActionCol);
     setActionPriority(rule.actionConfig.priority ?? 'HIGH');
-    setActionAssigneeId(rule.actionConfig.assigneeId ?? members[0]?.userId ?? '');
-    setActionLabelId(rule.actionConfig.labelId ?? labels[0]?.id ?? '');
+    setActionAssigneeId(nextActionAssignee);
+    setActionLabelId(nextActionLabel);
     setActionComment(rule.actionConfig.content ?? '');
     setRuleFormError(null);
     setRuleFormOpen(true);
@@ -592,6 +640,10 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       await deleteBoardTaskTemplate(request, boardId, templateId);
       if (!mountedRef.current) return;
       setTemplates((prev) => prev.filter((item) => item.id !== templateId));
+      setRecurringTasks((prev) =>
+        prev.map((schedule) => (schedule.templateId === templateId ? { ...schedule, templateId: null } : schedule)),
+      );
+      setRecTemplateId((prev) => (prev === templateId ? '' : prev));
     }, setActionError);
   };
 
@@ -619,13 +671,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
   const openEditRecurringForm = (schedule: RecurringTaskSchedule) => {
     setEditingRecurringId(schedule.id);
     setRecTitle(schedule.title);
-    setRecColumnId(schedule.columnId);
-    setRecTemplateId(schedule.templateId ?? '');
+    setRecColumnId(columnsById.has(schedule.columnId) ? schedule.columnId : '');
+    setRecTemplateId(schedule.templateId && templatesById.has(schedule.templateId) ? schedule.templateId : '');
     setRecDescription(schedule.description ?? '');
     setRecPriority(schedule.priority);
     setRecIssueType(schedule.issueType);
     setRecStoryPoints(schedule.storyPoints !== null ? String(schedule.storyPoints) : '');
-    setRecAssigneeId(schedule.assigneeId ?? '');
+    setRecAssigneeId(schedule.assigneeId && membersById.has(schedule.assigneeId) ? schedule.assigneeId : '');
     setRecCadence(schedule.cadence);
     setRecInterval(String(schedule.intervalValue));
     setRecDayOfWeek(String(schedule.dayOfWeek ?? 1));
@@ -634,6 +686,16 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     setRecEnabled(schedule.enabled);
     setRecFormError(null);
     setRecurringFormOpen(true);
+  };
+
+  const handleRecurringTemplateChange = (nextTemplateId: string) => {
+    setRecTemplateId(nextTemplateId);
+    const matched = nextTemplateId ? templatesById.get(nextTemplateId) : undefined;
+    if (matched) {
+      setRecIssueType(matched.defaultIssueType);
+      setRecPriority(matched.defaultPriority);
+      setRecStoryPoints(matched.defaultStoryPoints !== null ? String(matched.defaultStoryPoints) : '');
+    }
   };
 
   const handleRecurringSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -648,11 +710,29 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       setRecFormError('Vui lòng chọn cột đích.');
       return;
     }
-    const parsedInterval = Number.parseInt(recInterval, 10);
     const maxInterval = recCadence === 'DAILY' ? 30 : 12;
+    const parsedInterval = /^\d+$/.test(recInterval.trim()) ? Number.parseInt(recInterval.trim(), 10) : Number.NaN;
     if (!Number.isFinite(parsedInterval) || parsedInterval < 1 || parsedInterval > maxInterval) {
       setRecFormError(`Chu kỳ lặp phải là số nguyên từ 1 đến ${maxInterval}.`);
       return;
+    }
+
+    let parsedDayOfWeek: number | null = null;
+    if (recCadence === 'WEEKLY') {
+      parsedDayOfWeek = /^\d+$/.test(recDayOfWeek.trim()) ? Number.parseInt(recDayOfWeek.trim(), 10) : Number.NaN;
+      if (!Number.isFinite(parsedDayOfWeek) || parsedDayOfWeek < 1 || parsedDayOfWeek > 7) {
+        setRecFormError('Ngày trong tuần phải từ Thứ 2 đến Chủ nhật.');
+        return;
+      }
+    }
+
+    let parsedDayOfMonth: number | null = null;
+    if (recCadence === 'MONTHLY') {
+      parsedDayOfMonth = /^\d+$/.test(recDayOfMonth.trim()) ? Number.parseInt(recDayOfMonth.trim(), 10) : Number.NaN;
+      if (!Number.isFinite(parsedDayOfMonth) || parsedDayOfMonth < 1 || parsedDayOfMonth > 28) {
+        setRecFormError('Ngày trong tháng phải là số nguyên từ 1 đến 28.');
+        return;
+      }
     }
 
     let nextRunIso: string | null = null;
@@ -676,8 +756,8 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
       assigneeId: recAssigneeId || null,
       cadence: recCadence,
       intervalValue: parsedInterval,
-      dayOfWeek: recCadence === 'WEEKLY' ? Number.parseInt(recDayOfWeek, 10) : null,
-      dayOfMonth: recCadence === 'MONTHLY' ? Number.parseInt(recDayOfMonth, 10) : null,
+      dayOfWeek: parsedDayOfWeek,
+      dayOfMonth: parsedDayOfMonth,
       nextRunAt: nextRunIso,
       enabled: recEnabled,
     };
@@ -943,6 +1023,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {ruleFormOpen && canMutate && (
                     <form
                       onSubmit={handleRuleSubmit}
+                      noValidate
                       className="mb-5 space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"
                     >
                       <div className="flex items-center justify-between">
@@ -1017,6 +1098,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 onChange={(e) => setTriggerColumnId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
+                                <option value="">Chọn cột kích hoạt</option>
                                 {(board?.columns ?? []).map((col) => (
                                   <option key={col.id} value={col.id}>{col.name}</option>
                                 ))}
@@ -1098,6 +1180,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 onChange={(e) => setActionColumnId(e.target.value)}
                                 className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                               >
+                                <option value="">Chọn cột đích</option>
                                 {(board?.columns ?? []).map((col) => (
                                   <option key={col.id} value={col.id}>{col.name}</option>
                                 ))}
@@ -1301,7 +1384,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   <Badge tone={meta.tone}>{meta.label}</Badge>
                                 </td>
                                 <td className="py-2.5 text-slate-600">
-                                  {entry.reason ? (EXECUTION_REASON_LABELS[entry.reason] ?? entry.reason) : '—'}
+                                  {formatExecutionReason(entry.reason, entry.status)}
                                 </td>
                               </tr>
                             );
@@ -1346,6 +1429,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {templateFormOpen && canMutate && (
                     <form
                       onSubmit={handleTemplateSubmit}
+                      noValidate
                       className="mb-5 space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"
                     >
                       <div className="flex items-center justify-between">
@@ -1574,6 +1658,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                   {recurringFormOpen && canMutate && (
                     <form
                       onSubmit={handleRecurringSubmit}
+                      noValidate
                       className="mb-5 space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4"
                     >
                       <div className="flex items-center justify-between">
@@ -1620,6 +1705,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             onChange={(e) => setRecColumnId(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
+                            <option value="">Chọn cột đích</option>
                             {(board?.columns ?? []).map((col) => (
                               <option key={col.id} value={col.id}>{col.name}</option>
                             ))}
@@ -1688,7 +1774,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           <select
                             aria-label="Mẫu liên kết định kỳ"
                             value={recTemplateId}
-                            onChange={(e) => setRecTemplateId(e.target.value)}
+                            onChange={(e) => handleRecurringTemplateChange(e.target.value)}
                             className="mt-1 min-h-9 w-full rounded-xl border border-slate-300 bg-white px-2.5 text-xs"
                           >
                             <option value="">Không dùng mẫu</option>

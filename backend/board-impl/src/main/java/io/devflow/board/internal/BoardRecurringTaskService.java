@@ -310,21 +310,25 @@ public class BoardRecurringTaskService {
                 if (cursor.getDayOfWeek() != targetDay) {
                     cursor = cursor.with(TemporalAdjusters.nextOrSame(targetDay));
                 }
-                long weeksBehind = ChronoUnit.WEEKS.between(cursor, nowZdt);
-                long steps = weeksBehind >= 0 ? (weeksBehind / intervalValue) + 1 : 1;
-                cursor = cursor.plusWeeks(steps * intervalValue);
-                while (!cursor.toInstant().isAfter(now)) {
-                    cursor = cursor.plusWeeks(intervalValue);
+                if (!cursor.toInstant().isAfter(now)) {
+                    long weeksBehind = ChronoUnit.WEEKS.between(cursor, nowZdt);
+                    long steps = weeksBehind >= 0 ? (weeksBehind / intervalValue) + 1 : 1;
+                    cursor = cursor.plusWeeks(steps * intervalValue);
+                    while (!cursor.toInstant().isAfter(now)) {
+                        cursor = cursor.plusWeeks(intervalValue);
+                    }
                 }
             }
             case MONTHLY -> {
                 int targetDom = dayOfMonth == null ? 1 : dayOfMonth;
                 cursor = cursor.withDayOfMonth(targetDom);
-                long monthsBehind = ChronoUnit.MONTHS.between(cursor, nowZdt);
-                long steps = monthsBehind >= 0 ? (monthsBehind / intervalValue) + 1 : 1;
-                cursor = cursor.plusMonths(steps * intervalValue).withDayOfMonth(targetDom);
-                while (!cursor.toInstant().isAfter(now)) {
-                    cursor = cursor.plusMonths(intervalValue).withDayOfMonth(targetDom);
+                if (!cursor.toInstant().isAfter(now)) {
+                    long monthsBehind = ChronoUnit.MONTHS.between(cursor, nowZdt);
+                    long steps = monthsBehind >= 0 ? (monthsBehind / intervalValue) + 1 : 1;
+                    cursor = cursor.plusMonths(steps * intervalValue).withDayOfMonth(targetDom);
+                    while (!cursor.toInstant().isAfter(now)) {
+                        cursor = cursor.plusMonths(intervalValue).withDayOfMonth(targetDom);
+                    }
                 }
             }
         }

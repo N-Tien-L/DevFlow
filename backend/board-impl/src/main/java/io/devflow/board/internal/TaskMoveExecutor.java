@@ -58,10 +58,54 @@ public class TaskMoveExecutor {
         executeMove(task, board, destination, position, cause, actorId, sourceEventId, true, true);
     }
 
-    /** Executes an automated move without re-entering the root automation trigger; caller drives depth tracking. */
-    void moveForAutomation(TaskEntity task, BoardEntity board, ColumnEntity destination, UUID actorId) {
-        executeMove(task, board, destination, null,
-                TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null, true, false);
+    /**
+     * Records audit trail and publishes domain/STOMP events for an automated column move AFTER
+     * the database move has succeeded and its JDBC savepoint has been released.
+     */
+    void recordAndPublishAutomatedMove(
+            TaskEntity task,
+            BoardEntity board,
+            ColumnEntity sourceColumn,
+            ColumnEntity destination,
+            int fromPosition,
+            UUID actorId) {
+        UUID taskId = task.getId();
+        UUID sourceColumnId = sourceColumn.getId();
+        UUID destinationColumnId = destination.getId();
+        auditService.recordTaskMove(
+                actorId, taskId, board.getWorkspaceId(), sourceColumnId, destinationColumnId, null);
+        taskEventPublisher.publishStatusChanged(
+                taskId,
+                board.getId(),
+                board.getWorkspaceId(),
+                sourceColumnId,
+                destinationColumnId,
+                sourceColumn.getName(),
+                destination.getName(),
+                sourceColumn.getStatusCategory().name(),
+                destination.getStatusCategory().name(),
+                TaskStatusChangedEvent.StatusChangeCause.MANUAL,
+                actorId);
+
+        Set<UUID> affected = new LinkedHashSet<>();
+        affected.add(sourceColumnId);
+        affected.add(destinationColumnId);
+        boolean crossedDoneBoundary =
+                (sourceColumn.getStatusCategory() == StatusCategory.DONE)
+                        != (destination.getStatusCategory() == StatusCategory.DONE);
+        if (crossedDoneBoundary) {
+            affected.addAll(linkReader.activeDependentColumnIds(taskId));
+        }
+        realtimePublisher.publish(board.getId(), BoardMutationType.CARD_MOVED,
+                new BoardMutationData(taskId,
+                        null,
+                        sourceColumnId,
+                        destinationColumnId,
+                        fromPosition,
+                        task.getPosition(),
+                        List.copyOf(affected),
+                        List.of("columnId", "position"),
+                        List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
     }
 
     /**

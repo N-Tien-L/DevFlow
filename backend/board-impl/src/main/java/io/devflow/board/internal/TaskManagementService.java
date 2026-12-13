@@ -450,11 +450,15 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+            UUID updatedAssigneeId = task.getAssigneeId();
+            BoardAutomationEngine.AutomationChainContext automationContext = automationEngine.newChainContext();
             if (changedFields.contains("priority")) {
-                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
+                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId, automationContext);
             }
-            if (changedFields.contains("assigneeId") && task.getAssigneeId() != null) {
-                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
+            if (changedFields.contains("assigneeId")
+                    && updatedAssigneeId != null
+                    && Objects.equals(task.getAssigneeId(), updatedAssigneeId)) {
+                automationEngine.onTaskAssigned(board, task, updatedAssigneeId, actorId, automationContext);
             }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
@@ -518,12 +522,6 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
-            if (changedFields.contains("priority")) {
-                automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
-            }
-            if (changedFields.contains("assigneeId") && task.getAssigneeId() != null) {
-                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
-            }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),

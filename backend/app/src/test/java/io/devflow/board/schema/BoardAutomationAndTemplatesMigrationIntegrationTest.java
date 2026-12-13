@@ -226,6 +226,13 @@ class BoardAutomationAndTemplatesMigrationIntegrationTest {
                 "{\"assigneeId\":\"" + deletedUser + "\"}",
                 "{\"assigneeId\":\"" + deletedUser + "\"}",
                 deletedUser);
+        UUID ruleTriggerOnlyDeleted = appJdbc.queryForObject(
+                "INSERT INTO board_automation_rules(board_id, name, enabled, trigger_type, trigger_config_json, action_type, action_config_json, created_by) "
+                        + "VALUES (?, 'On Assigned Deleted Set Priority', true, 'TASK_ASSIGNED', ?, 'SET_PRIORITY', '{\"priority\":\"HIGH\"}', ?) RETURNING id",
+                UUID.class,
+                boardId,
+                "{\"assigneeId\":\"" + deletedUser + "\"}",
+                survivingUser);
         UUID ruleBySurvivor = appJdbc.queryForObject(
                 "INSERT INTO board_automation_rules(board_id, name, enabled, trigger_type, action_type, created_by) "
                         + "VALUES (?, 'Survivor Rule', true, 'TASK_CREATED', 'SET_PRIORITY', ?) RETURNING id",
@@ -263,6 +270,13 @@ class BoardAutomationAndTemplatesMigrationIntegrationTest {
                 .doesNotContain(deletedUser.toString());
         assertThat(appJdbc.queryForObject("SELECT created_by FROM board_automation_rules WHERE id = ?", UUID.class, ruleBySurvivor))
                 .isEqualTo(survivingUser);
+        // Trigger-only TASK_ASSIGNED(deletedUser) rule MUST be disabled so GDPR scrub never widens it to wildcard
+        assertThat(appJdbc.queryForObject("SELECT created_by FROM board_automation_rules WHERE id = ?", UUID.class, ruleTriggerOnlyDeleted))
+                .isEqualTo(survivingUser);
+        assertThat(appJdbc.queryForObject("SELECT enabled FROM board_automation_rules WHERE id = ?", Boolean.class, ruleTriggerOnlyDeleted))
+                .isFalse();
+        assertThat(appJdbc.queryForObject("SELECT trigger_config_json FROM board_automation_rules WHERE id = ?", String.class, ruleTriggerOnlyDeleted))
+                .doesNotContain(deletedUser.toString());
 
         assertThat(appJdbc.queryForObject("SELECT created_by FROM board_task_templates WHERE id = ?", UUID.class, tplByDeleted))
                 .isEqualTo(DeletedUser.ID);

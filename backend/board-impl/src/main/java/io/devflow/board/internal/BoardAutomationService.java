@@ -171,6 +171,11 @@ public class BoardAutomationService {
             rule.setEnabled(request.enabled());
         }
 
+        boolean triggerModified = request.hasTriggerType() || request.hasTriggerConfig();
+        boolean actionModified = request.hasActionType() || request.hasActionConfig();
+        boolean shouldValidateTrigger = triggerModified || rule.isEnabled();
+        boolean shouldValidateAction = actionModified || rule.isEnabled();
+
         AutomationTriggerType effectiveTriggerType = request.hasTriggerType()
                 ? request.triggerType()
                 : AutomationTriggerType.valueOf(rule.getTriggerType().name());
@@ -182,7 +187,9 @@ public class BoardAutomationService {
                 : (request.hasTriggerType()
                         ? AutomationTriggerConfig.empty()
                         : deserializeTriggerConfig(rule.getTriggerConfigJson()));
-        AutomationTriggerConfig validatedTrigger = validateTriggerConfig(board, effectiveTriggerType, rawTriggerConfig);
+        AutomationTriggerConfig effectiveTriggerConfig = shouldValidateTrigger
+                ? validateTriggerConfig(board, effectiveTriggerType, rawTriggerConfig)
+                : rawTriggerConfig;
 
         AutomationActionType effectiveActionType = request.hasActionType()
                 ? request.actionType()
@@ -195,19 +202,25 @@ public class BoardAutomationService {
                 : (request.hasActionType()
                         ? AutomationActionConfig.empty()
                         : deserializeActionConfig(rule.getActionConfigJson()));
-        AutomationActionConfig validatedAction = validateActionConfig(board, effectiveActionType, rawActionConfig);
+        AutomationActionConfig effectiveActionConfig = shouldValidateAction
+                ? validateActionConfig(board, effectiveActionType, rawActionConfig)
+                : rawActionConfig;
 
-        rule.setTriggerType(io.devflow.board.internal.entity.AutomationTriggerType.valueOf(effectiveTriggerType.name()));
-        rule.setTriggerConfigJson(serializeJson(validatedTrigger));
-        rule.setActionType(io.devflow.board.internal.entity.AutomationActionType.valueOf(effectiveActionType.name()));
-        rule.setActionConfigJson(serializeJson(validatedAction));
+        if (triggerModified) {
+            rule.setTriggerType(io.devflow.board.internal.entity.AutomationTriggerType.valueOf(effectiveTriggerType.name()));
+            rule.setTriggerConfigJson(serializeJson(effectiveTriggerConfig));
+        }
+        if (actionModified) {
+            rule.setActionType(io.devflow.board.internal.entity.AutomationActionType.valueOf(effectiveActionType.name()));
+            rule.setActionConfigJson(serializeJson(effectiveActionConfig));
+        }
 
         ruleRepository.flush();
         auditService.record(actorId, "UPDATE", "BOARD", boardId, board.getWorkspaceId(),
                 List.of("automationRules"));
         log.info("Board automation rule updated correlationId={} boardId={} ruleId={} enabled={}",
                 BoardRequestContext.correlationId(), boardId, ruleId, rule.isEnabled());
-        return toRuleResponse(rule, validatedTrigger, validatedAction);
+        return toRuleResponse(rule, effectiveTriggerConfig, effectiveActionConfig);
     }
 
     @Transactional(timeout = 6)

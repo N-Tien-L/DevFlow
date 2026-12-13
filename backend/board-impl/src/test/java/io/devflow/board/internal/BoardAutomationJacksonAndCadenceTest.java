@@ -133,5 +133,16 @@ class BoardAutomationJacksonAndCadenceTest {
                 Instant.parse("2026-01-28T07:00:00Z"), now);
         assertThat(monthlyNext).isAfter(now);
         assertThat(monthlyNext).isEqualTo(Instant.parse("2026-12-28T07:00:00Z"));
+
+        // Manually misaligned initial WEEKLY/MONTHLY dates land on the first aligned future slot without skipping it
+        Instant misalignedWeekly = BoardRecurringTaskService.advanceToFutureSlot(
+                io.devflow.board.internal.entity.RecurringCadence.WEEKLY, 1, 5, null,
+                Instant.parse("2026-12-13T09:00:00Z"), now); // Sunday -> Friday 2026-12-18 (> now)
+        assertThat(misalignedWeekly).isEqualTo(Instant.parse("2026-12-18T09:00:00Z"));
+
+        Instant misalignedMonthly = BoardRecurringTaskService.advanceToFutureSlot(
+                io.devflow.board.internal.entity.RecurringCadence.MONTHLY, 1, null, 20,
+                Instant.parse("2026-12-10T09:00:00Z"), now); // 10th -> 20th Dec 2026 (> now)
+        assertThat(misalignedMonthly).isEqualTo(Instant.parse("2026-12-20T09:00:00Z"));
     }
 }

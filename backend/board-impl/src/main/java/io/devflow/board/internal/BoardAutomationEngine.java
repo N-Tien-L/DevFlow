@@ -15,23 +15,26 @@ import io.devflow.board.internal.entity.BoardAutomationExecutionEntity;
 import io.devflow.board.internal.entity.BoardAutomationRuleEntity;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
-import io.devflow.board.internal.entity.CommentEntity;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
-import io.devflow.board.internal.entity.TaskLabelMappingEntity;
-import io.devflow.board.internal.entity.TaskLabelMappingId;
 import io.devflow.board.internal.entity.TaskPriority;
 import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
 import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
-import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.TaskLabelMappingRepository;
 import io.devflow.board.internal.repository.TaskLabelRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.DeletedUser;
+import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Savepoint;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +42,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.hibernate.Hibernate;
+import org.hibernate.Session;
 import org.jsoup.Jsoup;
 import org.jsoup.parser.Parser;
 import org.jsoup.safety.Safelist;
@@ -54,8 +59,14 @@ import org.springframework.stereotype.Component;
  * <p>Callers MUST hold the owning Board write lock inside an active transaction. Recursion depth
  * and visited {@code (ruleId, taskId)} cycles are tracked via an explicit call-stack
  * {@link AutomationChainContext} with zero {@code synchronized} blocks (virtual-thread safe).
- * Any failing rule action records {@link AutomationExecutionStatus#FAILED} without rolling back
- * the originating user mutation.
+ *
+ * <p>Each rule action flushes prior outer changes first and executes its database mutation inside a
+ * real JDBC {@link Savepoint} on the active transaction connection (never {@code REQUIRES_NEW},
+ * which would deadlock on the held Board lock, and never JPA {@code flush()} inside the failing
+ * branch, which would mark the JPA transaction rollback-only). On any SQL failure the savepoint is
+ * rolled back immediately, clearing PostgreSQL {@code 25P02} aborted subtransaction state while
+ * keeping Hibernate's persistence context clean so the originating user mutation commits and the
+ * {@link AutomationExecutionStatus#FAILED} log row is persisted.
  */
 @Component
 public class BoardAutomationEngine {
@@ -73,12 +84,12 @@ public class BoardAutomationEngine {
     private final TaskRepository taskRepository;
     private final TaskLabelRepository labelRepository;
     private final TaskLabelMappingRepository labelMappingRepository;
-    private final CommentRepository commentRepository;
     private final TaskMoveExecutor moveExecutor;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
     private final BoardAutomationMetrics metrics;
+    private final EntityManager entityManager;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final int maxDepth;
@@ -91,12 +102,12 @@ public class BoardAutomationEngine {
             TaskRepository taskRepository,
             TaskLabelRepository labelRepository,
             TaskLabelMappingRepository labelMappingRepository,
-            CommentRepository commentRepository,
             TaskMoveExecutor moveExecutor,
             WorkspaceMembershipPermissionService permissionService,
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
             BoardAutomationMetrics metrics,
+            EntityManager entityManager,
             ObjectMapper objectMapper,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.automation.max-depth:3}") int configuredMaxDepth,
@@ -107,12 +118,12 @@ public class BoardAutomationEngine {
         this.taskRepository = taskRepository;
         this.labelRepository = labelRepository;
         this.labelMappingRepository = labelMappingRepository;
-        this.commentRepository = commentRepository;
         this.moveExecutor = moveExecutor;
         this.permissionService = permissionService;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
         this.metrics = metrics;
+        this.entityManager = entityManager;
         this.objectMapper = objectMapper;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxDepth = Math.min(MAX_DEPTH_CAP, Math.max(MIN_DEPTH, configuredMaxDepth));
@@ -121,6 +132,10 @@ public class BoardAutomationEngine {
 
     int maxDepth() {
         return maxDepth;
+    }
+
+    AutomationChainContext newChainContext() {
+        return AutomationChainContext.root();
     }
 
     public void onTaskCreated(BoardEntity board, TaskEntity task, UUID actorId) {
@@ -139,16 +154,34 @@ public class BoardAutomationEngine {
     }
 
     public void onTaskPriorityChanged(BoardEntity board, TaskEntity task, TaskPriority newPriority, UUID actorId) {
+        onTaskPriorityChanged(board, task, newPriority, actorId, AutomationChainContext.root());
+    }
+
+    void onTaskPriorityChanged(
+            BoardEntity board,
+            TaskEntity task,
+            TaskPriority newPriority,
+            UUID actorId,
+            AutomationChainContext context) {
         evaluate(board, task, AutomationTriggerType.TASK_PRIORITY_CHANGED, null, null, newPriority, null, actorId,
-                AutomationChainContext.root());
+                context == null ? AutomationChainContext.root() : context);
     }
 
     public void onTaskAssigned(BoardEntity board, TaskEntity task, UUID newAssigneeId, UUID actorId) {
+        onTaskAssigned(board, task, newAssigneeId, actorId, AutomationChainContext.root());
+    }
+
+    void onTaskAssigned(
+            BoardEntity board,
+            TaskEntity task,
+            UUID newAssigneeId,
+            UUID actorId,
+            AutomationChainContext context) {
         if (newAssigneeId == null) {
             return;
         }
         evaluate(board, task, AutomationTriggerType.TASK_ASSIGNED, null, null, null, newAssigneeId, actorId,
-                AutomationChainContext.root());
+                context == null ? AutomationChainContext.root() : context);
     }
 
     public void onChecklistCompleted(BoardEntity board, TaskEntity task, UUID actorId) {
@@ -184,6 +217,10 @@ public class BoardAutomationEngine {
         if (board == null || board.isArchived() || task == null || task.isArchived()) {
             return;
         }
+        // Flush any pending outer changes before querying/running rules so every rule sees consistent
+        // database state and any savepoint rollback leaves the originating user mutation intact.
+        entityManager.flush();
+
         List<BoardAutomationRuleEntity> rules =
                 ruleRepository.findByBoardIdAndEnabledTrueAndTriggerTypeOrderByCreatedAtAscIdAsc(
                         board.getId(), triggerType);
@@ -266,21 +303,101 @@ public class BoardAutomationEngine {
                     AutomationExecutionStatus.FAILED, "COLUMN_NOT_FOUND", "failed");
             return;
         }
-        if (task.getColumn().getId().equals(destination.getId())) {
+        ColumnEntity sourceColumn = task.getColumn();
+        if (sourceColumn.getId().equals(destination.getId())) {
             recordExecution(board.getId(), rule, task.getId(), currentDepth,
                     AutomationExecutionStatus.SUCCEEDED, "ALREADY_IN_COLUMN", "succeeded");
             return;
         }
-        List<TaskEntity> destinationTasks =
-                taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(destination.getId());
-        if (destinationTasks.size() >= maxTasksPerColumn) {
+
+        UUID sourceColumnId = sourceColumn.getId();
+        int fromPosition = task.getPosition();
+        StatusCategory previousCategory = sourceColumn.getStatusCategory();
+        List<TaskEntity> sourceRemaining = taskRepository
+                .findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(sourceColumnId).stream()
+                .filter(candidate -> !candidate.getId().equals(task.getId()))
+                .toList();
+        List<TaskEntity> destinationWithoutTask = taskRepository
+                .findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(destination.getId()).stream()
+                .filter(candidate -> !candidate.getId().equals(task.getId()))
+                .toList();
+        if (destinationWithoutTask.size() >= maxTasksPerColumn) {
             recordExecution(board.getId(), rule, task.getId(), currentDepth,
                     AutomationExecutionStatus.FAILED, "TASK_LIMIT_REACHED", "failed");
             return;
         }
 
-        StatusCategory previousCategory = task.getColumn().getStatusCategory();
-        moveExecutor.moveForAutomation(task, board, destination, actorId);
+        int targetPosition = destinationWithoutTask.size();
+        Instant movedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        List<TaskEntity> reorderedTasks = new ArrayList<>();
+
+        boolean applied = executeInsideSavepoint(board.getId(), rule, task.getId(), connection -> {
+            Timestamp ts = Timestamp.from(movedAt);
+            try (PreparedStatement movePs = connection.prepareStatement(
+                    "UPDATE tasks SET column_id = ?, position = ?, last_manual_status_changed_at = ?, "
+                            + "version = version + 1, updated_at = ? WHERE id = ?")) {
+                movePs.setObject(1, destination.getId());
+                movePs.setInt(2, targetPosition);
+                movePs.setTimestamp(3, ts);
+                movePs.setTimestamp(4, ts);
+                movePs.setObject(5, task.getId());
+                movePs.executeUpdate();
+            }
+            try (PreparedStatement posPs = connection.prepareStatement(
+                    "UPDATE tasks SET position = ?, version = version + 1, updated_at = ? WHERE id = ?")) {
+                for (int i = 0; i < sourceRemaining.size(); i++) {
+                    TaskEntity candidate = sourceRemaining.get(i);
+                    if (candidate.getPosition() != i) {
+                        posPs.setInt(1, i);
+                        posPs.setTimestamp(2, ts);
+                        posPs.setObject(3, candidate.getId());
+                        posPs.executeUpdate();
+                        reorderedTasks.add(candidate);
+                    }
+                }
+                for (int i = 0; i < destinationWithoutTask.size(); i++) {
+                    TaskEntity candidate = destinationWithoutTask.get(i);
+                    if (candidate.getPosition() != i) {
+                        posPs.setInt(1, i);
+                        posPs.setTimestamp(2, ts);
+                        posPs.setObject(3, candidate.getId());
+                        posPs.executeUpdate();
+                        reorderedTasks.add(candidate);
+                    }
+                }
+            }
+            if (previousCategory != destination.getStatusCategory()) {
+                try (PreparedStatement transPs = connection.prepareStatement(
+                        "INSERT INTO task_status_transitions(id, board_id, task_id, from_category, to_category, occurred_at) "
+                                + "VALUES (?, ?, ?, ?, ?, ?)")) {
+                    transPs.setObject(1, UUID.randomUUID());
+                    transPs.setObject(2, board.getId());
+                    transPs.setObject(3, task.getId());
+                    transPs.setString(4, previousCategory.name());
+                    transPs.setString(5, destination.getStatusCategory().name());
+                    transPs.setTimestamp(6, ts);
+                    transPs.executeUpdate();
+                }
+            }
+        });
+        if (!applied) {
+            recordExecution(board.getId(), rule, task.getId(), currentDepth,
+                    AutomationExecutionStatus.FAILED, "ACTION_EXECUTION_ERROR", "failed");
+            return;
+        }
+
+        entityManager.refresh(task);
+        for (TaskEntity candidate : reorderedTasks) {
+            entityManager.refresh(candidate);
+        }
+        if (Hibernate.isInitialized(sourceColumn.getTasks())) {
+            sourceColumn.removeTask(task);
+        }
+        if (Hibernate.isInitialized(destination.getTasks()) && !destination.getTasks().contains(task)) {
+            destination.getTasks().add(task);
+        }
+
+        moveExecutor.recordAndPublishAutomatedMove(task, board, sourceColumn, destination, fromPosition, actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
         evaluateMoveTriggers(board, task, previousCategory, destination, actorId, nextContext);
@@ -305,8 +422,24 @@ public class BoardAutomationEngine {
                     AutomationExecutionStatus.SUCCEEDED, "ALREADY_AT_PRIORITY", "succeeded");
             return;
         }
-        task.setPriority(target);
-        taskRepository.flush();
+
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        boolean applied = executeInsideSavepoint(board.getId(), rule, task.getId(), connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "UPDATE tasks SET priority = ?, version = version + 1, updated_at = ? WHERE id = ?")) {
+                ps.setString(1, target.name());
+                ps.setTimestamp(2, Timestamp.from(now));
+                ps.setObject(3, task.getId());
+                ps.executeUpdate();
+            }
+        });
+        if (!applied) {
+            recordExecution(board.getId(), rule, task.getId(), currentDepth,
+                    AutomationExecutionStatus.FAILED, "ACTION_EXECUTION_ERROR", "failed");
+            return;
+        }
+
+        entityManager.refresh(task);
         UUID columnId = task.getColumn().getId();
         auditService.record(actorId, "UPDATE", "TASK", task.getId(), board.getWorkspaceId(), List.of("priority"));
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_UPDATED,
@@ -339,8 +472,24 @@ public class BoardAutomationEngine {
                     AutomationExecutionStatus.SUCCEEDED, "ALREADY_ASSIGNED", "succeeded");
             return;
         }
-        task.setAssigneeId(targetAssigneeId);
-        taskRepository.flush();
+
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        boolean applied = executeInsideSavepoint(board.getId(), rule, task.getId(), connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "UPDATE tasks SET assignee_id = ?, version = version + 1, updated_at = ? WHERE id = ?")) {
+                ps.setObject(1, targetAssigneeId);
+                ps.setTimestamp(2, Timestamp.from(now));
+                ps.setObject(3, task.getId());
+                ps.executeUpdate();
+            }
+        });
+        if (!applied) {
+            recordExecution(board.getId(), rule, task.getId(), currentDepth,
+                    AutomationExecutionStatus.FAILED, "ACTION_EXECUTION_ERROR", "failed");
+            return;
+        }
+
+        entityManager.refresh(task);
         UUID columnId = task.getColumn().getId();
         auditService.record(actorId, "UPDATE", "TASK", task.getId(), board.getWorkspaceId(), List.of("assigneeId"));
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_UPDATED,
@@ -377,7 +526,21 @@ public class BoardAutomationEngine {
                     AutomationExecutionStatus.FAILED, "TASK_LABEL_LIMIT_REACHED", "failed");
             return;
         }
-        labelMappingRepository.saveAndFlush(new TaskLabelMappingEntity(new TaskLabelMappingId(task.getId(), labelId)));
+
+        boolean applied = executeInsideSavepoint(board.getId(), rule, task.getId(), connection -> {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO task_tag_mappings(task_id, tag_id) VALUES (?, ?)")) {
+                ps.setObject(1, task.getId());
+                ps.setObject(2, labelId);
+                ps.executeUpdate();
+            }
+        });
+        if (!applied) {
+            recordExecution(board.getId(), rule, task.getId(), currentDepth,
+                    AutomationExecutionStatus.FAILED, "ACTION_EXECUTION_ERROR", "failed");
+            return;
+        }
+
         UUID columnId = task.getColumn().getId();
         auditService.record(actorId, "UPDATE", "TASK", task.getId(), board.getWorkspaceId(), List.of("labels"));
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_LABELS_CHANGED,
@@ -402,7 +565,29 @@ public class BoardAutomationEngine {
                     AutomationExecutionStatus.FAILED, "COMMENT_INVALID", "failed");
             return;
         }
-        commentRepository.saveAndFlush(new CommentEntity(task, actorId, content));
+
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        UUID commentId = UUID.randomUUID();
+        boolean applied = executeInsideSavepoint(board.getId(), rule, task.getId(), connection -> {
+            Timestamp ts = Timestamp.from(now);
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO task_comments(id, task_id, author_id, content, version, created_at, updated_at) "
+                            + "VALUES (?, ?, ?, ?, 0, ?, ?)")) {
+                ps.setObject(1, commentId);
+                ps.setObject(2, task.getId());
+                ps.setObject(3, actorId);
+                ps.setString(4, content);
+                ps.setTimestamp(5, ts);
+                ps.setTimestamp(6, ts);
+                ps.executeUpdate();
+            }
+        });
+        if (!applied) {
+            recordExecution(board.getId(), rule, task.getId(), currentDepth,
+                    AutomationExecutionStatus.FAILED, "ACTION_EXECUTION_ERROR", "failed");
+            return;
+        }
+
         UUID columnId = task.getColumn().getId();
         auditService.record(actorId, "UPDATE", "TASK", task.getId(), board.getWorkspaceId(), List.of("comments"));
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_UPDATED,
@@ -412,6 +597,64 @@ public class BoardAutomationEngine {
                 actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
+    }
+
+    /**
+     * Executes an automation action's SQL inside a real JDBC {@link Savepoint} on the active
+     * transaction connection. Any {@link SQLException} rolls back strictly to the savepoint so
+     * PostgreSQL {@code 25P02} aborted state is cleared immediately without tainting the outer
+     * JPA transaction or Hibernate persistence context.
+     */
+    private boolean executeInsideSavepoint(
+            UUID boardId, BoardAutomationRuleEntity rule, UUID taskId, JdbcAction action) {
+        entityManager.flush();
+        Session session = entityManager.unwrap(Session.class);
+        boolean[] succeeded = new boolean[1];
+        SQLException[] sqlFailure = new SQLException[1];
+        session.doWork(connection -> {
+            Savepoint savepoint = connection.setSavepoint();
+            try {
+                action.execute(connection);
+                releaseSavepointQuietly(connection, savepoint);
+                succeeded[0] = true;
+            } catch (SQLException exception) {
+                sqlFailure[0] = exception;
+                rollbackSavepoint(connection, savepoint);
+            } catch (RuntimeException exception) {
+                rollbackSavepoint(connection, savepoint);
+                throw exception;
+            }
+        });
+        if (!succeeded[0]) {
+            String sqlState = sqlFailure[0] != null ? sqlFailure[0].getSQLState() : "unknown";
+            log.warn("Board automation action rolled back to savepoint correlationId={} boardId={} ruleId={} taskId={} sqlState={}",
+                    BoardRequestContext.correlationId(), boardId, rule.getId(), taskId, sqlState);
+            return false;
+        }
+        return true;
+    }
+
+    private static void rollbackSavepoint(Connection connection, Savepoint savepoint) {
+        if (savepoint == null) {
+            return;
+        }
+        try {
+            connection.rollback(savepoint);
+        } catch (SQLException rollbackError) {
+            log.warn("Failed to rollback automation savepoint sqlState={}", rollbackError.getSQLState());
+        }
+        releaseSavepointQuietly(connection, savepoint);
+    }
+
+    private static void releaseSavepointQuietly(Connection connection, Savepoint savepoint) {
+        if (savepoint == null) {
+            return;
+        }
+        try {
+            connection.releaseSavepoint(savepoint);
+        } catch (SQLException ignored) {
+            // H2 automatically releases savepoints on rollback; ignore driver-specific no-ops.
+        }
     }
 
     private void recordExecution(
@@ -425,7 +668,8 @@ public class BoardAutomationEngine {
         Instant executedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         executionRepository.saveAndFlush(new BoardAutomationExecutionEntity(
                 boardId, rule.getId(), taskId, depth, status, safeReason(reason), executedAt));
-        metrics.recordAutomationExecution(rule.getTriggerType().name(), rule.getActionType().name(), metricOutcome);
+        metrics.recordAutomationExecutionAfterCommit(
+                rule.getTriggerType().name(), rule.getActionType().name(), metricOutcome);
         log.info("Board automation evaluated correlationId={} boardId={} ruleId={} taskId={} depth={} status={} reason={}",
                 BoardRequestContext.correlationId(), boardId, rule.getId(), taskId, depth, status,
                 reason == null ? "none" : safeReason(reason));
@@ -495,6 +739,11 @@ public class BoardAutomationEngine {
             return null;
         }
         return reason.length() > 255 ? reason.substring(0, 255) : reason;
+    }
+
+    @FunctionalInterface
+    private interface JdbcAction {
+        void execute(Connection connection) throws SQLException;
     }
 
     record RuleTaskKey(UUID ruleId, UUID taskId) {

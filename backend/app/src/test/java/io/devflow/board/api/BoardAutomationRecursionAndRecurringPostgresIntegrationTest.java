@@ -232,6 +232,123 @@ class BoardAutomationRecursionAndRecurringPostgresIntegrationTest {
         assertThat(reconciledNext).isAfter(runClock);
     }
 
+    @Test
+    void jdbcSavepointIsolatesRealPostgresSqlErrorInAutomationActionWithoutAbortingUserTransaction() throws Exception {
+        // Install a real PostgreSQL BEFORE INSERT trigger that raises P0001 on sentinel comment content.
+        jdbc.execute("""
+                CREATE OR REPLACE FUNCTION t075_fail_comment_trigger() RETURNS trigger AS $$
+                BEGIN
+                    IF NEW.content LIKE '%FORCE_SQL_FAIL%' THEN
+                        RAISE EXCEPTION 'simulated_comment_trigger_failure' USING ERRCODE = 'P0001';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $$ LANGUAGE plpgsql;
+                """);
+        jdbc.execute("""
+                DROP TRIGGER IF EXISTS trg_t075_fail_comment ON task_comments;
+                CREATE TRIGGER trg_t075_fail_comment
+                    BEFORE INSERT ON task_comments
+                    FOR EACH ROW EXECUTE FUNCTION t075_fail_comment_trigger();
+                """);
+        try {
+            // Rule 1 will hit the PostgreSQL SQL trigger error inside the savepoint.
+            mockMvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
+                            .header("Authorization", bearer(ownerId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "name", "Failing SQL Comment",
+                                    "triggerType", "TASK_CREATED",
+                                    "actionType", "ADD_COMMENT",
+                                    "actionConfig", Map.of("content", "Auto note FORCE_SQL_FAIL")))))
+                    .andExpect(status().isCreated());
+            // Rule 2 runs after Rule 1 in the SAME transaction and MUST still succeed!
+            mockMvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
+                            .header("Authorization", bearer(ownerId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "name", "Escalate After Failure",
+                                    "triggerType", "TASK_CREATED",
+                                    "actionType", "SET_PRIORITY",
+                                    "actionConfig", Map.of("priority", "URGENT")))))
+                    .andExpect(status().isCreated());
+
+            double failedBefore = metrics.counter("devflow.board.automation.executions",
+                    "trigger", "task_created", "action", "add_comment", "outcome", "failed").count();
+
+            // Originating user task creation MUST commit cleanly (201 Created, zero 25P02 / UnexpectedRollbackException).
+            MvcResult created = mockMvc.perform(post("/api/v1/columns/{columnId}/tasks", colStart)
+                            .header("Authorization", bearer(ownerId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Survives automation SQL failure\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.priority").value("URGENT"))
+                    .andReturn();
+            UUID taskId = UUID.fromString(json.readTree(created.getResponse().getContentAsString()).path("id").asText());
+
+            assertThat(jdbc.queryForObject("SELECT priority FROM tasks WHERE id = ?", String.class, taskId))
+                    .isEqualTo("URGENT");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_comments WHERE task_id = ?", Long.class, taskId))
+                    .isZero();
+
+            List<Map<String, Object>> execs = jdbc.queryForList(
+                    "SELECT status, reason FROM board_automation_executions WHERE board_id = ? AND trigger_task_id = ?",
+                    boardId, taskId);
+            assertThat(execs).hasSize(2);
+            assertThat(execs).anySatisfy(row -> {
+                assertThat(row.get("status")).isEqualTo("FAILED");
+                assertThat(row.get("reason")).isEqualTo("ACTION_EXECUTION_ERROR");
+            });
+            assertThat(execs).anySatisfy(row -> assertThat(row.get("status")).isEqualTo("SUCCEEDED"));
+            assertThat(metrics.counter("devflow.board.automation.executions",
+                    "trigger", "task_created", "action", "add_comment", "outcome", "failed").count())
+                    .isEqualTo(failedBefore + 1.0);
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS trg_t075_fail_comment ON task_comments");
+            jdbc.execute("DROP FUNCTION IF EXISTS t075_fail_comment_trigger()");
+        }
+    }
+
+    @Test
+    void archivedBoardWithManyDueSchedulesDoesNotStarveActiveBoardRecurringTasks() throws Exception {
+        UUID archivedBoard = createBoard(workspaceId, "Archived Flood Board", ownerId);
+        UUID archivedCol = createColumn(archivedBoard, "Backlog", "TODO", ownerId);
+
+        Instant runClock = Instant.parse("2026-12-13T12:00:00Z");
+        Instant earlierDue = Instant.parse("2026-12-01T08:00:00Z");
+        Instant activeDue = Instant.parse("2026-12-12T08:00:00Z");
+
+        // Insert 26 due schedules on the archived board with EARLIER next_run_at than the active board.
+        for (int i = 0; i < 26; i++) {
+            jdbc.update("""
+                    INSERT INTO board_recurring_tasks(
+                        board_id, column_id, title, cadence, interval_value, next_run_at, enabled, created_by)
+                    VALUES (?, ?, ?, 'DAILY', 1, ?, true, ?)
+                    """, archivedBoard, archivedCol, "Archived Schedule " + i,
+                    Timestamp.from(earlierDue.plusSeconds(i)), ownerId);
+        }
+        jdbc.update("UPDATE boards SET is_archived = true WHERE id = ?", archivedBoard);
+
+        // Insert 1 due schedule on the active board with a later next_run_at.
+        mockMvc.perform(post("/api/v1/boards/{boardId}/recurring-tasks", boardId)
+                        .header("Authorization", bearer(ownerId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "columnId", colStart,
+                                "title", "Active Board Unstarved Task",
+                                "cadence", "DAILY",
+                                "intervalValue", 1,
+                                "nextRunAt", activeDue.toString()))))
+                .andExpect(status().isCreated());
+
+        int created = recurringScheduler.runDueNow(runClock);
+        assertThat(created).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tasks WHERE column_id = ?", Long.class, colStart))
+                .isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tasks WHERE column_id = ?", Long.class, archivedCol))
+                .isZero();
+    }
+
     private void createMoveRule(String name, UUID fromCol, UUID toCol) throws Exception {
         mockMvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
                         .header("Authorization", bearer(ownerId))

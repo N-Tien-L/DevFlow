@@ -329,4 +329,152 @@ describe('BoardAutomationPage', () => {
     expect(container?.textContent).toContain('Board Hai · Tự động hóa');
     expect(container?.querySelector('#automation-panel-rules')).not.toBeNull();
   });
+
+  it('localizes all execution reasons without leaking English, clears deleted template links, normalizes orphaned rule targets, and validates recurring dayOfMonth inline', async () => {
+    setupMocks('ADMIN');
+    const customTpl: TaskTemplate = {
+      id: 'tpl-custom-1',
+      boardId: 'board-1',
+      name: 'Ops Checklist',
+      descriptionTemplate: '## Ops',
+      defaultIssueType: 'CHORE',
+      defaultPriority: 'URGENT',
+      defaultStoryPoints: 2,
+      checklistItems: ['Step 1'],
+      builtIn: false,
+      builtInKey: null,
+      createdBy: 'user-1',
+      createdAt: '2026-12-02T00:00:00Z',
+      updatedAt: '2026-12-02T00:00:00Z',
+    };
+    const orphanedRule: BoardAutomationRule = {
+      id: 'rule-orphan',
+      boardId: 'board-1',
+      name: 'Broken Label Rule',
+      enabled: false,
+      triggerType: 'TASK_MOVED_TO_COLUMN',
+      triggerConfig: { columnId: 'deleted-col-id', statusCategory: null, priority: null, assigneeId: null },
+      actionType: 'ADD_LABEL',
+      actionConfig: { columnId: null, priority: null, assigneeId: null, labelId: 'deleted-label-id', content: null },
+      createdBy: 'user-1',
+      createdAt: '2026-12-10T08:00:00Z',
+      updatedAt: '2026-12-10T08:00:00Z',
+    };
+    vi.spyOn(boardApi, 'listBoardAutomationRules').mockResolvedValue([orphanedRule]);
+    vi.spyOn(boardApi, 'listBoardAutomationExecutions').mockResolvedValue([
+      {
+        id: 'exec-err',
+        boardId: 'board-1',
+        ruleId: 'rule-orphan',
+        ruleName: 'Broken Label Rule',
+        triggerTaskId: 'task-9',
+        depth: 0,
+        status: 'FAILED',
+        reason: 'ACTION_EXECUTION_ERROR',
+        executedAt: '2026-12-12T09:05:00Z',
+      },
+      {
+        id: 'exec-unknown',
+        boardId: 'board-1',
+        ruleId: 'rule-orphan',
+        ruleName: 'Broken Label Rule',
+        triggerTaskId: 'task-10',
+        depth: 0,
+        status: 'FAILED',
+        reason: 'SOME_UNMAPPED_REASON',
+        executedAt: '2026-12-12T09:06:00Z',
+      },
+    ]);
+    vi.spyOn(boardApi, 'listBoardTaskTemplates').mockResolvedValue([...builtInTemplates, customTpl]);
+    vi.spyOn(boardApi, 'listBoardRecurringTasks').mockResolvedValue([
+      { ...sampleRecurring, id: 'rec-linked', templateId: customTpl.id, title: 'Linked Ops' },
+    ]);
+    vi.spyOn(boardApi, 'deleteBoardTaskTemplate').mockResolvedValue(undefined);
+    const createRecSpy = vi.spyOn(boardApi, 'createBoardRecurringTask');
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={['/boards/board-1/automation']}>
+          <Routes>
+            <Route path="/boards/:boardId/automation" element={<BoardAutomationPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+
+    // 1. Execution reasons are localized Vietnamese, never raw English codes
+    expect(container?.textContent).toContain('Không thể thực thi hành động tự động do lỗi hệ thống');
+    expect(container?.textContent).toContain('Không thể thực thi hành động tự động');
+    expect(container?.textContent).not.toContain('ACTION_EXECUTION_ERROR');
+    expect(container?.textContent).not.toContain('SOME_UNMAPPED_REASON');
+
+    // 2. Editing a rule with deleted column & label normalizes select values cleanly to ''
+    const editOrphanBtn = container?.querySelector<HTMLButtonElement>('button[aria-label="Sửa quy tắc Broken Label Rule"]');
+    await act(async () => {
+      editOrphanBtn?.click();
+    });
+    const triggerColSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Cột kích hoạt"]');
+    const actionLabelSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Nhãn hành động"]');
+    expect(triggerColSelect?.value).toBe('');
+    expect(actionLabelSelect?.value).toBe('');
+
+    // 3. Deleting custom template clears templateId on linked recurring schedules in local state
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('#automation-tab-templates')?.click();
+    });
+    const deleteTplBtn = container?.querySelector<HTMLButtonElement>('button[aria-label="Xóa mẫu Ops Checklist"]');
+    await act(async () => {
+      deleteTplBtn?.click();
+    });
+    await settle();
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('#automation-tab-recurring')?.click();
+    });
+    const editLinkedRecBtn = container?.querySelector<HTMLButtonElement>('button[aria-label="Sửa lịch Linked Ops"]');
+    await act(async () => {
+      editLinkedRecBtn?.click();
+    });
+    const tplSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Mẫu liên kết định kỳ"]');
+    expect(tplSelect?.value).toBe('');
+
+    // 4. Selecting Bug Report template applies its defaultIssueType/defaultPriority & validates MONTHLY dayOfMonth inline
+    const openNewRecBtn = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.includes('Tạo lịch định kỳ'),
+    );
+    await act(async () => {
+      openNewRecBtn?.click();
+    });
+    const recTplSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Mẫu liên kết định kỳ"]');
+    const recPrioritySelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Độ ưu tiên định kỳ"]');
+    const recIssueTypeSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Loại công việc định kỳ"]');
+    await act(async () => {
+      if (recTplSelect) {
+        recTplSelect.value = 'tpl-bug';
+        recTplSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    expect(recIssueTypeSelect?.value).toBe('BUG');
+    expect(recPrioritySelect?.value).toBe('HIGH');
+
+    const titleInput = container?.querySelector<HTMLInputElement>('input[placeholder*="phát hành cuối tuần"]');
+    const cadenceSelect = container?.querySelector<HTMLSelectElement>('select[aria-label="Chu kỳ lặp"]');
+    await act(async () => {
+      if (titleInput) setNativeValue(titleInput, 'Monthly Check');
+      if (cadenceSelect) {
+        cadenceSelect.value = 'MONTHLY';
+        cadenceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    const dayOfMonthInput = container?.querySelector<HTMLInputElement>('input[max="28"]');
+    await act(async () => {
+      if (dayOfMonthInput) setNativeValue(dayOfMonthInput, '31');
+    });
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    expect(container?.textContent).toContain('Ngày trong tháng phải là số nguyên từ 1 đến 28.');
+    expect(createRecSpy).not.toHaveBeenCalled();
+  });
 });

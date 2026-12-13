@@ -47,6 +47,8 @@ export function CreateTaskModal({
   const { request } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const submittingRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [columnId, setColumnId] = useState(
     () => columns.find((column) => column.id === initialColumnId)?.id ?? columns[0]?.id ?? '',
@@ -65,12 +67,22 @@ export function CreateTaskModal({
   const [titleError, setTitleError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const submittingRef = useRef(false);
-  const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [templateState, setTemplateState] = useState<{ boardId: string; items: TaskTemplate[] }>({
+    boardId: '',
+    items: [],
+  });
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const wait = useCountdown();
   const boardId = columns[0]?.boardId ?? '';
+  const templates = templateState.boardId === boardId ? templateState.items : [];
   const selectedTemplate = templates.find((item) => item.id === selectedTemplateId) ?? null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -87,8 +99,8 @@ export function CreateTaskModal({
     let active = true;
     void listBoardTaskTemplates(request, boardId, controller.signal)
       .then((result) => {
-        if (active && !controller.signal.aborted && Array.isArray(result)) {
-          setTemplates(result);
+        if (active && mountedRef.current && !controller.signal.aborted && Array.isArray(result)) {
+          setTemplateState({ boardId, items: result });
         }
       })
       .catch(() => {
@@ -115,7 +127,7 @@ export function CreateTaskModal({
   };
 
   const requestClose = useCallback(() => {
-    if (busy) return;
+    if (busy || submittingRef.current) return;
     dialogRef.current?.close?.();
     onClose();
   }, [busy, onClose]);
@@ -127,7 +139,7 @@ export function CreateTaskModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || submittingRef.current || wait.active) return;
+    if (submittingRef.current || busy || wait.active) return;
     setError(null);
     setTitleError(null);
     setDescriptionError(null);
@@ -174,7 +186,6 @@ export function CreateTaskModal({
       setScheduleError(rangeProblem);
       return;
     }
-
     submittingRef.current = true;
     setBusy(true);
     try {
@@ -199,9 +210,11 @@ export function CreateTaskModal({
           issueType,
           storyPoints: storyPoints ? Number(storyPoints) : null,
         });
+      if (!mountedRef.current) return;
       dialogRef.current?.close?.();
       onCreated(created);
     } catch (reason) {
+      if (!mountedRef.current) return;
       const errors = fieldErrors(reason);
       let handledField = false;
       if (errors.title) {
@@ -224,7 +237,9 @@ export function CreateTaskModal({
       }
     } finally {
       submittingRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 

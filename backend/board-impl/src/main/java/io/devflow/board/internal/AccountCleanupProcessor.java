@@ -280,6 +280,8 @@ public class AccountCleanupProcessor {
             String cleanedTrigger = scrubAssigneeId(rule.getTriggerConfigJson(), target);
             if (cleanedTrigger != null) {
                 rule.setTriggerConfigJson(cleanedTrigger);
+                // Disable so scrubbing a user-scoped TASK_ASSIGNED trigger never widens it to wildcard.
+                rule.setEnabled(false);
                 changed = true;
             }
             String cleanedAction = scrubAssigneeId(rule.getActionConfigJson(), target);
