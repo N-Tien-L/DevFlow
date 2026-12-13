@@ -7,27 +7,33 @@ import io.devflow.board.api.BoardMutationType;
 import io.devflow.board.api.BoardRefreshTarget;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.MoveTaskRequest;
+import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskListItem;
 import io.devflow.board.api.TaskLabelResponse;
 import io.devflow.board.api.TaskMoveResponse;
 import io.devflow.board.api.TaskPageResponse;
 import io.devflow.board.api.TaskResponse;
 import io.devflow.board.api.UpdateTaskRequest;
+import io.devflow.board.internal.dto.PatchTaskEstimationRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
@@ -48,6 +54,7 @@ public class TaskManagementService {
     private static final int MAX_ARCHIVE_OFFSET = 10_000;
     private static final int MAX_TITLE_CODE_POINTS = 255;
     private static final int MAX_DESCRIPTION_CODE_POINTS = 10_000;
+    private static final Set<Integer> ALLOWED_STORY_POINTS = Set.of(1, 2, 3, 5, 8, 13, 21);
 
     private final TaskRepository taskRepository;
     private final ColumnRepository columnRepository;
@@ -61,6 +68,9 @@ public class TaskManagementService {
     private final TaskReferenceLifecycle taskReferences;
     private final TaskMoveExecutor moveExecutor;
     private final TaskLabelReader labelReader;
+    private final TaskLinkReader linkReader;
+    private final TaskLinkRepository linkRepository;
+    private final EntityManager entityManager;
     private final int maxTasksPerColumn;
     private final Clock clock;
 
@@ -77,6 +87,9 @@ public class TaskManagementService {
             TaskReferenceLifecycle taskReferences,
             TaskMoveExecutor moveExecutor,
             TaskLabelReader labelReader,
+            TaskLinkReader linkReader,
+            TaskLinkRepository linkRepository,
+            EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) {
@@ -85,6 +98,9 @@ public class TaskManagementService {
         this.taskReferences = taskReferences;
         this.moveExecutor = moveExecutor;
         this.labelReader = labelReader;
+        this.linkReader = linkReader;
+        this.linkRepository = linkRepository;
+        this.entityManager = entityManager;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
         this.boardRepository = boardRepository;
@@ -116,9 +132,16 @@ public class TaskManagementService {
         if (request.isPriorityProvided() && request.getPriority() == null) {
             throw BoardApiException.badRequest("PRIORITY_REQUIRED", "priority cannot be null.");
         }
+        if (request.isIssueTypeProvided() && request.getIssueType() == null) {
+            throw BoardApiException.badRequest("ISSUE_TYPE_REQUIRED", "issueType cannot be null.");
+        }
         io.devflow.board.internal.entity.TaskPriority priority = request.getPriority() == null
                 ? io.devflow.board.internal.entity.TaskPriority.MEDIUM
                 : toEntityPriority(request.getPriority());
+        io.devflow.board.internal.entity.TaskIssueType issueType = request.getIssueType() == null
+                ? io.devflow.board.internal.entity.TaskIssueType.TASK
+                : toEntityIssueType(request.getIssueType());
+        Integer storyPoints = validateStoryPoints(request.getStoryPoints());
         UUID assigneeId = request.getAssigneeId();
         validateAssignee(assigneeId, board.getWorkspaceId());
         Instant dueDate = normalizeDueDate(request.getDueDate());
@@ -130,6 +153,8 @@ public class TaskManagementService {
         TaskEntity task = new TaskEntity(column, title, tasks.size());
         task.setDescription(description);
         task.setPriority(priority);
+        task.setIssueType(issueType);
+        task.setStoryPoints(storyPoints);
         task.setAssigneeId(assigneeId);
         task.setDueDate(dueDate);
         task = taskRepository.saveAndFlush(task);
@@ -143,13 +168,19 @@ public class TaskManagementService {
         if (dueDate != null) {
             changedFields.add("dueDate");
         }
+        if (request.isIssueTypeProvided()) {
+            changedFields.add("issueType");
+        }
+        if (storyPoints != null) {
+            changedFields.add("storyPoints");
+        }
         auditService.record(actorId, "CREATE", "TASK", task.getId(), board.getWorkspaceId(), changedFields);
         taskEventPublisher.publishCreated(
                 task.getId(), board.getId(), board.getWorkspaceId(), column.getId(), task.getDescription(), actorId);
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
-        return toResponse(task, board, List.of());
+        return toResponse(task, board, List.of(), 0);
     }
 
     @Transactional(readOnly = true)
@@ -166,11 +197,13 @@ public class TaskManagementService {
                 columnId,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("position"), Sort.Order.asc("id"))));
         List<TaskEntity> tasks = results.getContent();
-        Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(
-                tasks.stream().map(TaskEntity::getId).toList());
+        List<UUID> taskIds = tasks.stream().map(TaskEntity::getId).toList();
+        Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(taskIds);
+        Map<UUID, Integer> blockedByCountByTask = linkReader.blockedByCountByTaskIds(taskIds);
         return new TaskPageResponse(
                 tasks.stream().map(task -> toListItem(task,
-                        labelsByTask.getOrDefault(task.getId(), List.of()))).toList(),
+                        labelsByTask.getOrDefault(task.getId(), List.of()),
+                        blockedByCountByTask.getOrDefault(task.getId(), 0))).toList(),
                 results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages());
     }
 
@@ -180,7 +213,7 @@ public class TaskManagementService {
         TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElseThrow(BoardApiException::notFound);
         BoardEntity board = task.getColumn().getBoard();
         requireMember(actorId, board.getWorkspaceId());
-        return toResponse(task, board, labelReader.labelsForTask(taskId));
+        return toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId));
     }
 
     @Transactional(readOnly = true, timeout = 4)
@@ -212,7 +245,7 @@ public class TaskManagementService {
         var operation = archived ? BoardTaskMutationMetrics.Operation.ARCHIVE : BoardTaskMutationMetrics.Operation.RESTORE;
         if (task.isArchived() == archived) {
             mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.NO_OP);
-            return toResponse(task, board, labelReader.labelsForTask(taskId));
+            return toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId));
         }
         if (task.getVersion() != expectedVersion) {
             throw BoardApiException.preconditionFailed();
@@ -234,15 +267,18 @@ public class TaskManagementService {
         }
         normalizePositions(active);
         taskRepository.flush();
+        Set<UUID> affectedColumns = new LinkedHashSet<>();
+        affectedColumns.add(columnId);
+        affectedColumns.addAll(linkReader.activeDependentColumnIds(taskId));
         var changedFields = List.of("archived", "position");
         auditService.record(actorId, archived ? "ARCHIVE" : "RESTORE", "TASK", taskId,
                 board.getWorkspaceId(), changedFields);
         realtimePublisher.publish(boardId, archived ? BoardMutationType.CARD_ARCHIVED : BoardMutationType.CARD_RESTORED,
-                new BoardMutationData(taskId, columnId, null, null, previous, next, List.of(columnId), changedFields,
-                        List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                new BoardMutationData(taskId, columnId, null, null, previous, next, List.copyOf(affectedColumns),
+                        changedFields, List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
                                 BoardRefreshTarget.ARCHIVE_DRAWER)), actorId);
         mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.CHANGED);
-        return toResponse(task, board, labelReader.labelsForTask(taskId));
+        return toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId));
     }
 
     @Transactional
@@ -270,6 +306,18 @@ public class TaskManagementService {
             validateAssignee(request.assigneeId(), board.getWorkspaceId());
         }
         Instant dueDate = normalizeDueDate(request.dueDate());
+        io.devflow.board.internal.entity.TaskIssueType issueType = task.getIssueType();
+        if (request.hasIssueType()) {
+            if (request.issueType() == null) {
+                throw BoardApiException.badRequest("ISSUE_TYPE_REQUIRED", "issueType cannot be null.");
+            }
+            issueType = toEntityIssueType(request.issueType());
+        }
+        Integer storyPoints = task.getStoryPoints();
+        if (request.hasStoryPoints()) {
+            storyPoints = validateStoryPoints(request.storyPoints());
+        }
+
         List<String> changedFields = new ArrayList<>();
         if (!Objects.equals(task.getTitle(), title)) {
             task.setTitle(title);
@@ -291,6 +339,14 @@ public class TaskManagementService {
             task.setDueDate(dueDate);
             changedFields.add("dueDate");
         }
+        if (task.getIssueType() != issueType) {
+            task.setIssueType(issueType);
+            changedFields.add("issueType");
+        }
+        if (!Objects.equals(task.getStoryPoints(), storyPoints)) {
+            task.setStoryPoints(storyPoints);
+            changedFields.add("storyPoints");
+        }
         if (!changedFields.isEmpty()) {
             taskRepository.flush();
             auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), changedFields);
@@ -300,7 +356,67 @@ public class TaskManagementService {
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
         }
-        return toResponse(task, board, labelReader.labelsForTask(taskId));
+        return toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId));
+    }
+
+    @Transactional(timeout = 6)
+    public TaskResponse patchTaskEstimation(UUID taskId, PatchTaskEstimationRequest request, String ifMatch) {
+        UUID actorId = actorProvider.requireUserId();
+        UUID boardId = taskRepository.findBoardIdByTaskId(taskId).orElseThrow(BoardApiException::notFound);
+        BoardEntity board = lockAccessibleBoard(boardId, actorId);
+        requireActive(board);
+        TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElseThrow(BoardApiException::notFound);
+        if (!task.getColumn().getBoard().getId().equals(boardId)) {
+            throw BoardApiException.notFound();
+        }
+        requireActiveTask(task);
+        long expectedVersion = BoardEntityTag.require(ifMatch, "task", taskId);
+        if (task.getVersion() != expectedVersion) {
+            throw BoardApiException.preconditionFailed();
+        }
+        if (request == null) {
+            throw BoardApiException.badRequest("INVALID_REQUEST", "Estimation data is required.");
+        }
+        if (!request.unknownFields().isEmpty()) {
+            throw BoardApiException.badRequest("UNKNOWN_FIELDS", "The request contains unsupported fields.");
+        }
+        if (request.suppliedFields().isEmpty()) {
+            throw BoardApiException.badRequest("EMPTY_PATCH", "At least one supported field is required.");
+        }
+
+        List<String> changedFields = new ArrayList<>();
+        if (request.hasIssueType()) {
+            if (request.issueType() == null) {
+                throw BoardApiException.badRequest("ISSUE_TYPE_REQUIRED", "issueType cannot be null.");
+            }
+            io.devflow.board.internal.entity.TaskIssueType nextType = toEntityIssueType(request.issueType());
+            if (task.getIssueType() != nextType) {
+                task.setIssueType(nextType);
+                changedFields.add("issueType");
+            }
+        }
+        if (request.hasStoryPoints()) {
+            if (request.isInvalidStoryPoints()) {
+                throw BoardApiException.badRequest(
+                        "INVALID_STORY_POINTS",
+                        "storyPoints must be one of 1, 2, 3, 5, 8, 13, 21, or null.");
+            }
+            Integer nextPoints = validateStoryPoints(request.storyPoints());
+            if (!Objects.equals(task.getStoryPoints(), nextPoints)) {
+                task.setStoryPoints(nextPoints);
+                changedFields.add("storyPoints");
+            }
+        }
+        if (!changedFields.isEmpty()) {
+            taskRepository.flush();
+            auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), changedFields);
+            UUID columnId = task.getColumn().getId();
+            realtimePublisher.publish(board.getId(), BoardMutationType.CARD_UPDATED,
+                    new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
+                            List.of(columnId), changedFields,
+                            List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+        }
+        return toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId));
     }
 
     @Transactional
@@ -316,17 +432,21 @@ public class TaskManagementService {
         requireActiveTask(task);
         UUID columnId = task.getColumn().getId();
         int fromPosition = task.getPosition();
+        Set<UUID> affectedColumns = new LinkedHashSet<>();
+        affectedColumns.add(columnId);
+        affectedColumns.addAll(linkReader.activeDependentColumnIds(taskId));
         List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         task.getColumn().removeTask(task);
         taskReferences.removeTask(taskId);
+        linkRepository.deleteByTaskId(taskId);
         taskRepository.delete(task);
         tasks.removeIf(candidate -> candidate.getId().equals(taskId));
         normalizePositions(tasks);
         taskRepository.flush();
         auditService.record(actorId, "DELETE", "TASK", taskId, board.getWorkspaceId(),
-                List.of("task", "comments", "tagMappings", "position"));
+                List.of("task", "comments", "tagMappings", "links", "position"));
         realtimePublisher.publish(boardId, BoardMutationType.CARD_DELETED,
-                new BoardMutationData(taskId, columnId, null, null, fromPosition, null, List.of(columnId),
+                new BoardMutationData(taskId, columnId, null, null, fromPosition, null, List.copyOf(affectedColumns),
                         List.of("deleted", "position"),
                         List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
     }
@@ -350,7 +470,9 @@ public class TaskManagementService {
         UUID sourceColumnId = task.getColumn().getId();
         moveExecutor.move(task, board, destination, request.position(),
                 TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null);
-        return new TaskMoveResponse(toResponse(task, board, labelReader.labelsForTask(taskId)), sourceColumnId,
+        return new TaskMoveResponse(
+                toResponse(task, board, labelReader.labelsForTask(taskId), linkReader.blockedByCountForTask(taskId)),
+                sourceColumnId,
                 destination.getId());
     }
 
@@ -359,6 +481,7 @@ public class TaskManagementService {
                 .orElseThrow(BoardApiException::notFound);
         requireMember(actorId, workspaceId);
         BoardEntity board = boardRepository.findByIdForUpdate(boardId).orElseThrow(BoardApiException::notFound);
+        entityManager.refresh(board);
         requireMember(actorId, board.getWorkspaceId());
         return board;
     }
@@ -440,6 +563,18 @@ public class TaskManagementService {
         }
     }
 
+    private static Integer validateStoryPoints(Integer storyPoints) {
+        if (storyPoints == null) {
+            return null;
+        }
+        if (!ALLOWED_STORY_POINTS.contains(storyPoints)) {
+            throw BoardApiException.badRequest(
+                    "INVALID_STORY_POINTS",
+                    "storyPoints must be one of 1, 2, 3, 5, 8, 13, 21, or null.");
+        }
+        return storyPoints;
+    }
+
     private static io.devflow.board.internal.entity.TaskPriority toEntityPriority(
             io.devflow.board.api.TaskPriority priority) {
         return io.devflow.board.internal.entity.TaskPriority.valueOf(priority.name());
@@ -450,22 +585,33 @@ public class TaskManagementService {
         return io.devflow.board.api.TaskPriority.valueOf(priority.name());
     }
 
-    private static TaskResponse toResponse(TaskEntity task, BoardEntity board, List<TaskLabelResponse> labels) {
+    private static io.devflow.board.internal.entity.TaskIssueType toEntityIssueType(TaskIssueType issueType) {
+        return io.devflow.board.internal.entity.TaskIssueType.valueOf(issueType.name());
+    }
+
+    private static TaskIssueType toApiIssueType(io.devflow.board.internal.entity.TaskIssueType issueType) {
+        return issueType == null ? TaskIssueType.TASK : TaskIssueType.valueOf(issueType.name());
+    }
+
+    private static TaskResponse toResponse(
+            TaskEntity task, BoardEntity board, List<TaskLabelResponse> labels, int blockedByCount) {
         ColumnEntity column = task.getColumn();
         return new TaskResponse(
                 task.getId(), task.getTaskKey(), column.getId(), board.getId(), board.getWorkspaceId(), task.getTitle(),
                 task.getDescription(), toApiPriority(task.getPriority()), task.getAssigneeId(), task.getDueDate(),
                 task.getPosition(), ColumnStatusCategory.valueOf(column.getStatusCategory().name()),
                 task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), task.isArchived(),
-                task.getArchivedAt(), task.getArchivedBy(), labels);
+                task.getArchivedAt(), task.getArchivedBy(), labels,
+                toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0);
     }
 
-    private static TaskListItem toListItem(TaskEntity task, List<TaskLabelResponse> labels) {
+    private static TaskListItem toListItem(TaskEntity task, List<TaskLabelResponse> labels, int blockedByCount) {
         ColumnEntity column = task.getColumn();
         return new TaskListItem(
                 task.getId(), task.getTaskKey(), column.getId(), task.getTitle(), toApiPriority(task.getPriority()),
                 task.getAssigneeId(), task.getDueDate(), task.getPosition(),
-                ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels);
+                ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels,
+                toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0);
     }
 
     private static void normalizePositions(List<TaskEntity> tasks) {

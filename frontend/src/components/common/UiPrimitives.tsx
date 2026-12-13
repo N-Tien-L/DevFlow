@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { workspaceRoleLabel } from '../../auth/workspaceRole';
-import type { ColumnStatusCategory, TaskPriority } from '../../types/board';
-import { PrioritySignalIcon } from './Icons';
+import type { ColumnStatusCategory, TaskIssueType, TaskPriority } from '../../types/board';
+import { BanIcon, PrioritySignalIcon } from './Icons';
 
 export type BadgeTone = 'neutral' | 'brand' | 'info' | 'violet' | 'success' | 'warning' | 'danger';
 
@@ -63,6 +63,83 @@ export function PriorityBadge({ priority, className }: { priority: TaskPriority;
     >
       <PrioritySignalIcon priority={priority} />
       <span>{PRIORITY_LABEL[priority]}</span>
+    </span>
+  );
+}
+
+export const ISSUE_TYPE_LABEL: Record<TaskIssueType, string> = {
+  TASK: 'Task',
+  BUG: 'Bug',
+  FEATURE: 'Feature',
+  CHORE: 'Chore',
+};
+
+const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
+  TASK: 'bg-indigo-50/80 text-indigo-700 ring-indigo-200/80',
+  BUG: 'bg-rose-50 text-rose-700 ring-rose-200/90',
+  FEATURE: 'bg-emerald-50 text-emerald-700 ring-emerald-200/90',
+  CHORE: 'bg-slate-100 text-slate-700 ring-slate-200/90',
+};
+
+export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueType; className?: string }) {
+  return (
+    <span
+      data-testid="task-issue-type-badge"
+      data-issue-type={issueType}
+      className={clsx(
+        'inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide leading-4 ring-1 ring-inset',
+        ISSUE_TYPE_STYLE[issueType] ?? ISSUE_TYPE_STYLE.TASK,
+        className,
+      )}
+    >
+      {ISSUE_TYPE_LABEL[issueType] ?? issueType}
+    </span>
+  );
+}
+
+export function StoryPointsBadge({
+  storyPoints,
+  className,
+}: {
+  storyPoints: number | null | undefined;
+  className?: string;
+}) {
+  if (storyPoints === null || storyPoints === undefined) {
+    return null;
+  }
+  return (
+    <span
+      data-testid="task-story-points-badge"
+      title={`${storyPoints} story points`}
+      className={clsx(
+        'tabular-nums inline-flex shrink-0 items-center rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold leading-4 text-violet-700 ring-1 ring-inset ring-violet-200/80',
+        className,
+      )}
+    >
+      {storyPoints} pts
+    </span>
+  );
+}
+
+export function BlockedBadge({
+  blockedByCount,
+  className,
+}: {
+  blockedByCount?: number;
+  className?: string;
+}) {
+  const count = blockedByCount && blockedByCount > 0 ? blockedByCount : 1;
+  return (
+    <span
+      data-testid="task-blocked-badge"
+      title={`Đang bị chặn bởi ${count} công việc chưa hoàn thành`}
+      className={clsx(
+        'inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-100/90 px-1.5 py-0.5 text-[10px] font-bold leading-4 text-rose-800 ring-1 ring-inset ring-rose-300/90',
+        className,
+      )}
+    >
+      <BanIcon className="size-3 shrink-0" />
+      <span>{count > 1 ? `Blocked (${count})` : 'Blocked'}</span>
     </span>
   );
 }

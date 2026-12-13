@@ -3,9 +3,13 @@ import {
   createBoard,
   createColumn,
   createTask,
+  createTaskLink,
   deleteBoard,
   deleteColumn,
   deleteTask,
+  deleteTaskLink,
+  listTaskLinks,
+  patchTaskEstimation,
   updateBoard,
   updateColumn,
   type ApiRequest,
@@ -103,5 +107,60 @@ describe('boardApi CRUD helpers', () => {
     const request = vi.fn().mockResolvedValue(undefined) as unknown as ApiRequest;
     await deleteTask(request, 'task-7');
     expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-7', { method: 'DELETE' });
+  });
+
+  it('createTask supports additive issueType and storyPoints', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'task-2' }) as unknown as ApiRequest;
+    await createTask(request, 'col-1', {
+      title: 'Fix login race',
+      issueType: 'BUG',
+      storyPoints: 5,
+    });
+    expect(request).toHaveBeenCalledWith('/api/v1/columns/col-1/tasks', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'Fix login race',
+        issueType: 'BUG',
+        storyPoints: 5,
+      }),
+    });
+  });
+
+  it('patchTaskEstimation sends If-Match, omits undefined fields, and preserves explicit null storyPoints', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'task-1', version: 4 }) as unknown as ApiRequest;
+    await patchTaskEstimation(request, { id: 'task-1', version: 3 }, { issueType: 'FEATURE' });
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1', {
+      method: 'PATCH',
+      headers: { 'If-Match': '"task-task-1-v3"' },
+      body: JSON.stringify({ issueType: 'FEATURE' }),
+      signal: undefined,
+    });
+
+    await patchTaskEstimation(request, { id: 'task-1', version: 4 }, { storyPoints: null });
+    expect(request).toHaveBeenLastCalledWith('/api/v1/tasks/task-1', {
+      method: 'PATCH',
+      headers: { 'If-Match': '"task-task-1-v4"' },
+      body: JSON.stringify({ storyPoints: null }),
+      signal: undefined,
+    });
+  });
+
+  it('listTaskLinks, createTaskLink, and deleteTaskLink target /api/v1/tasks/:taskId/links', async () => {
+    const request = vi.fn().mockResolvedValue({}) as unknown as ApiRequest;
+    await listTaskLinks(request, 'task-1');
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/links', { signal: undefined });
+
+    await createTaskLink(request, 'task-1', { direction: 'BLOCKS', targetTaskId: 'task-2' });
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/links', {
+      method: 'POST',
+      body: JSON.stringify({ direction: 'BLOCKS', targetTaskId: 'task-2' }),
+      signal: undefined,
+    });
+
+    await deleteTaskLink(request, 'task-1', 'link-9');
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/links/link-9', {
+      method: 'DELETE',
+      signal: undefined,
+    });
   });
 });

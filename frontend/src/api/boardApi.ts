@@ -11,6 +11,10 @@ import type {
   MyTasksQuery,
   TaskPageResponse,
   TaskDetail,
+  TaskIssueType,
+  TaskLinkDirection,
+  TaskLinkResponse,
+  TaskLinksResponse,
   TaskListItem,
   TaskPriority,
   TaskCommentPage,
@@ -182,6 +186,8 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
   priority: TaskDetail['priority'];
   assigneeId: string | null;
   dueDate: string | null;
+  issueType?: TaskIssueType;
+  storyPoints?: number | null;
 }) {
   return request<TaskDetail>(`/api/v1/tasks/${task.id}`, {
     method: 'PUT',
@@ -189,6 +195,58 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
       'If-Match': `"task-${task.id}-v${task.version}"`,
     },
     body: JSON.stringify(input),
+  });
+}
+
+export function patchTaskEstimation(
+  request: ApiRequest,
+  task: Pick<TaskDetail, 'id' | 'version'>,
+  patch: {
+    issueType?: TaskIssueType;
+    storyPoints?: number | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.issueType !== undefined) payload.issueType = patch.issueType;
+  if (patch.storyPoints !== undefined) payload.storyPoints = patch.storyPoints;
+  return request<TaskDetail>(`/api/v1/tasks/${task.id}`, {
+    method: 'PATCH',
+    headers: {
+      'If-Match': `"task-${task.id}-v${task.version}"`,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export function listTaskLinks(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskLinksResponse>(`/api/v1/tasks/${taskId}/links`, { signal });
+}
+
+export function createTaskLink(
+  request: ApiRequest,
+  taskId: string,
+  input: {
+    direction: TaskLinkDirection;
+    targetTaskId: string;
+  },
+  signal?: AbortSignal,
+) {
+  return request<TaskLinkResponse>(`/api/v1/tasks/${taskId}/links`, {
+    method: 'POST',
+    body: JSON.stringify({
+      direction: input.direction,
+      targetTaskId: input.targetTaskId,
+    }),
+    signal,
+  });
+}
+
+export function deleteTaskLink(request: ApiRequest, taskId: string, linkId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/tasks/${taskId}/links/${linkId}`, {
+    method: 'DELETE',
+    signal,
   });
 }
 
@@ -245,6 +303,8 @@ export function createTask(
     priority?: TaskPriority;
     assigneeId?: string | null;
     dueDate?: string | null;
+    issueType?: TaskIssueType;
+    storyPoints?: number | null;
   },
 ) {
   return request<TaskListItem>(`/api/v1/columns/${columnId}/tasks`, {

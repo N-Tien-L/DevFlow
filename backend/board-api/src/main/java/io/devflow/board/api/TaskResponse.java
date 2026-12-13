@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Stable REST representation of one task without its comments or tag graph. */
+/** Stable REST representation of one task without its comments or full link graph. */
 public record TaskResponse(
         UUID id,
         String taskKey,
@@ -24,9 +24,17 @@ public record TaskResponse(
         boolean archived,
         Instant archivedAt,
         UUID archivedBy,
-        List<TaskLabelResponse> labels) {
+        List<TaskLabelResponse> labels,
+        TaskIssueType issueType,
+        Integer storyPoints,
+        int blockedByCount,
+        boolean blocked) {
 
     public TaskResponse {
         labels = labels == null ? List.of() : List.copyOf(labels);
+        issueType = issueType == null ? TaskIssueType.TASK : issueType;
+        if (blockedByCount < 0) {
+            throw new IllegalArgumentException("blockedByCount must not be negative");
+        }
     }
 }

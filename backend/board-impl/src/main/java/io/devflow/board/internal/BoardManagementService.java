@@ -17,6 +17,7 @@ import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ public class BoardManagementService {
     private final BoardRepository boardRepository;
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
+    private final TaskLinkRepository taskLinkRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardRateLimiter rateLimiter;
@@ -57,6 +59,7 @@ public class BoardManagementService {
             BoardRepository boardRepository,
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
+            TaskLinkRepository taskLinkRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             BoardRateLimiter rateLimiter,
@@ -68,6 +71,7 @@ public class BoardManagementService {
         this.boardRepository = boardRepository;
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
+        this.taskLinkRepository = taskLinkRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.rateLimiter = rateLimiter;
@@ -189,11 +193,12 @@ public class BoardManagementService {
         rateLimiter.check(actorId);
         UUID workspaceId = board.getWorkspaceId();
         auditService.record(actorId, "DELETE", "BOARD", boardId, workspaceId,
-                List.of("board", "columns", "tasks", "comments", "tags"));
+                List.of("board", "columns", "tasks", "comments", "tags", "links"));
         realtimePublisher.publish(boardId, BoardMutationType.BOARD_DELETED,
                 new BoardMutationData(null, null, null, null, null, null, List.of(), List.of("deleted"),
                         List.of(BoardRefreshTarget.BOARD)), actorId);
         taskReferences.removeBoard(boardId);
+        taskLinkRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);
         if (deleted != 1) {
             throw BoardApiException.notFound();

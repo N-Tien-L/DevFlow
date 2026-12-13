@@ -16,6 +16,9 @@ const FIELD_LABELS: Record<string, string> = {
   statusCategory: 'nhóm trạng thái',
   archived: 'trạng thái lưu trữ',
   workspaceId: 'workspace',
+  issueType: 'loại công việc',
+  storyPoints: 'story points',
+  links: 'liên kết phụ thuộc',
 };
 
 export function resolveActivityActorName(
@@ -61,6 +64,10 @@ export function describeActivityAction(item: BoardActivityItem, includeResource 
       return `đã khôi phục ${target}`;
     case 'REORDER':
       return `đã sắp xếp lại ${target}`;
+    case 'LINK_CREATED':
+      return `đã thêm liên kết phụ thuộc cho ${target}`;
+    case 'LINK_DELETED':
+      return `đã gỡ liên kết phụ thuộc khỏi ${target}`;
     case 'MOVE': {
       const from = item.sourceColumnName ?? 'cột trước';
       const to = item.destinationColumnName ?? 'cột mới';

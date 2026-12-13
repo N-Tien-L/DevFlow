@@ -1,5 +1,11 @@
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
+export type TaskIssueType = 'TASK' | 'BUG' | 'FEATURE' | 'CHORE';
+
+export type TaskLinkDirection = 'BLOCKS' | 'BLOCKED_BY';
+
+export const FIBONACCI_STORY_POINTS = [1, 2, 3, 5, 8, 13, 21] as const;
+
 export type ColumnStatusCategory = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
 export interface UserSummary {
@@ -58,6 +64,41 @@ export interface TaskListItem {
   statusCategory: ColumnStatusCategory;
   updatedAt: string;
   labels: TaskLabel[];
+  issueType?: TaskIssueType;
+  storyPoints?: number | null;
+  blockedByCount?: number;
+  blocked?: boolean;
+}
+
+export interface TaskLinkItem {
+  linkId: string;
+  taskId: string;
+  taskKey: string | null;
+  title: string;
+  columnId: string;
+  statusCategory: ColumnStatusCategory;
+  issueType: TaskIssueType;
+  storyPoints: number | null;
+  archived: boolean;
+  createdAt: string;
+}
+
+export interface TaskLinkResponse {
+  id: string;
+  boardId: string;
+  blockerTaskId: string;
+  blockedTaskId: string;
+  direction: TaskLinkDirection;
+  target: TaskLinkItem;
+  createdAt: string;
+}
+
+export interface TaskLinksResponse {
+  taskId: string;
+  blockedByCount: number;
+  blocked: boolean;
+  blocks: TaskLinkItem[];
+  blockedBy: TaskLinkItem[];
 }
 
 export interface TaskDetail extends TaskListItem {
@@ -336,6 +377,10 @@ export class ApiError extends Error {
 
 export function isTaskPriority(value: string): value is TaskPriority {
   return ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(value);
+}
+
+export function isTaskIssueType(value: string): value is TaskIssueType {
+  return ['TASK', 'BUG', 'FEATURE', 'CHORE'].includes(value);
 }
 
 export function isColumnStatusCategory(value: string): value is ColumnStatusCategory {

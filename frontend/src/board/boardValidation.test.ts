@@ -50,6 +50,9 @@ describe('boardValidation', () => {
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'BOARD_ARCHIVED' }))).toContain('lưu trữ');
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'COLUMN_LIMIT_REACHED' }))).toContain('100 cột');
     expect(boardCrudErrorMessage(new ApiError('raw', 409, { code: 'TASK_LIMIT_REACHED' }))).toContain('giới hạn');
+    expect(boardCrudErrorMessage(new ApiError('raw', 400, { code: 'INVALID_STORY_POINTS' }))).toContain('1, 2, 3, 5, 8, 13, 21');
+    expect(boardCrudErrorMessage(new ApiError('raw', 400, { code: 'ISSUE_TYPE_REQUIRED' }))).toContain('Loại công việc');
+    expect(boardCrudErrorMessage(new ApiError('raw', 400, { code: 'INVALID_IF_MATCH' }))).toContain('ETag');
     expect(
       boardCrudErrorMessage(new ApiError('raw', 429, { code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 12 })),
     ).toContain('12 giây');

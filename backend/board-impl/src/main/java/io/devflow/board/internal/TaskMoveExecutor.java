@@ -16,16 +16,19 @@ public class TaskMoveExecutor {
     private final BoardAuditService auditService;
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
+    private final TaskLinkReader linkReader;
     private final int maxTasksPerColumn;
 
     public TaskMoveExecutor(TaskRepository taskRepository, BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher, BoardRealtimePublisher realtimePublisher,
+            TaskLinkReader linkReader,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) throw new IllegalArgumentException("Maximum tasks per column must be positive");
         this.taskRepository = taskRepository;
         this.auditService = auditService;
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
+        this.linkReader = linkReader;
         this.maxTasksPerColumn = maxTasksPerColumn;
     }
 
@@ -96,9 +99,21 @@ public class TaskMoveExecutor {
         }
         if (changed) {
             BoardMutationType type = sameColumn ? BoardMutationType.CARD_REORDERED : BoardMutationType.CARD_MOVED;
-            List<UUID> affectedColumns = sameColumn
-                    ? List.of(sourceColumnId)
-                    : List.of(sourceColumnId, destinationColumnId);
+            List<UUID> affectedColumns;
+            if (sameColumn) {
+                affectedColumns = List.of(sourceColumnId);
+            } else {
+                Set<UUID> affected = new LinkedHashSet<>();
+                affected.add(sourceColumnId);
+                affected.add(destinationColumnId);
+                boolean crossedDoneBoundary =
+                        (sourceColumn.getStatusCategory() == StatusCategory.DONE)
+                                != (destination.getStatusCategory() == StatusCategory.DONE);
+                if (crossedDoneBoundary) {
+                    affected.addAll(linkReader.activeDependentColumnIds(taskId));
+                }
+                affectedColumns = List.copyOf(affected);
+            }
             List<String> changedFields = sameColumn
                     ? List.of("position")
                     : List.of("columnId", "position");

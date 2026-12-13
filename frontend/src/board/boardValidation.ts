@@ -123,6 +123,14 @@ export function boardCrudErrorMessage(
         return 'Người phụ trách được chọn không còn thuộc workspace này.';
       case 'INVALID_DUE_DATE':
         return 'Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.';
+      case 'INVALID_STORY_POINTS':
+        return 'Story Points phải là một trong các giá trị 1, 2, 3, 5, 8, 13, 21 hoặc để trống.';
+      case 'ISSUE_TYPE_REQUIRED':
+        return 'Loại công việc không được để trống.';
+      case 'INVALID_IF_MATCH':
+        return 'Phiên bản công việc (ETag) không hợp lệ. Vui lòng tải lại công việc.';
+      case 'TASK_ARCHIVED':
+        return 'Công việc đã lưu trữ nên không thể thay đổi.';
       case 'WORKSPACE_ACCESS_DENIED':
         return 'Bạn không có quyền thao tác trong workspace này.';
       case 'RESOURCE_NOT_FOUND':

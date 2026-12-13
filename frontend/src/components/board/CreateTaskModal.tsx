@@ -3,7 +3,14 @@ import type { FormEvent, SyntheticEvent } from 'react';
 import { createTask } from '../../api/boardApi';
 import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
-import { type ColumnResponse, type TaskListItem, type TaskPriority, type WorkspaceMember } from '../../types/board';
+import {
+  FIBONACCI_STORY_POINTS,
+  type ColumnResponse,
+  type TaskIssueType,
+  type TaskListItem,
+  type TaskPriority,
+  type WorkspaceMember,
+} from '../../types/board';
 import { useCountdown } from '../../hooks/useCountdown';
 import {
   TASK_TITLE_MAX_LENGTH,
@@ -14,7 +21,7 @@ import {
   localizedFieldError,
 } from '../../board/boardValidation';
 import { AlertCircleIcon, CalendarIcon, PlusIcon, XIcon } from '../common/Icons';
-import { LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
+import { ISSUE_TYPE_LABEL, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
 
 export interface CreateTaskModalProps {
   columns: ColumnResponse[];
@@ -25,6 +32,7 @@ export interface CreateTaskModalProps {
 }
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 
 export function CreateTaskModal({
   columns,
@@ -45,6 +53,8 @@ export function CreateTaskModal({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
+  const [issueType, setIssueType] = useState<TaskIssueType>('TASK');
+  const [storyPoints, setStoryPoints] = useState<string>('');
   const [assigneeId, setAssigneeId] = useState('');
   const [dueLocal, setDueLocal] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +123,8 @@ export function CreateTaskModal({
         priority,
         assigneeId: assigneeId || null,
         dueDate,
+        issueType,
+        storyPoints: storyPoints ? Number(storyPoints) : null,
       });
       dialogRef.current?.close?.();
       onCreated(created);
@@ -263,6 +275,46 @@ export function CreateTaskModal({
                 ))}
               </select>
             </label>
+
+            {/* Loại công việc & Story Points */}
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Loại công việc
+                </span>
+                <select
+                  id="create-task-issue-type"
+                  aria-label="Loại công việc"
+                  value={issueType}
+                  onChange={(event) => setIssueType(event.target.value as TaskIssueType)}
+                  disabled={busy}
+                  className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                >
+                  {ISSUE_TYPES.map((item) => (
+                    <option key={item} value={item}>{ISSUE_TYPE_LABEL[item]}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Story Points
+                </span>
+                <select
+                  id="create-task-story-points"
+                  aria-label="Story Points"
+                  value={storyPoints}
+                  onChange={(event) => setStoryPoints(event.target.value)}
+                  disabled={busy}
+                  className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                >
+                  <option value="">Chưa ước lượng</option>
+                  {FIBONACCI_STORY_POINTS.map((points) => (
+                    <option key={points} value={String(points)}>{points}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
 
             {/* Hạn chót */}
             <label className="block mb-4">
