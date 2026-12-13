@@ -129,8 +129,9 @@ class KanbanSchemaIntegrationTest {
         assertThat(scalarLong("SELECT COUNT(*) FROM flyway_schema_history WHERE version = '27' AND success"))
                 .isEqualTo(1);
         assertThat(foreignKeyNames()).containsExactlyInAnyOrder(
-                "fk_columns_board", "fk_tasks_column", "fk_task_comments_task", "fk_task_comment_mentions_comment",
-                "fk_task_tags_board", "fk_task_tag_mappings_task", "fk_task_tag_mappings_tag");
+                "fk_columns_board", "fk_tasks_column", "fk_tasks_sprint", "fk_task_comments_task",
+                "fk_task_comment_mentions_comment", "fk_task_tags_board", "fk_task_tag_mappings_task",
+                "fk_task_tag_mappings_tag");
     }
 
     @Test
