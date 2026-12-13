@@ -8,6 +8,7 @@ import io.devflow.board.api.TaskSummary;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.repository.TaskWatcherRepository;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -27,10 +28,15 @@ public class BoardService implements BoardApi {
 
     private final TaskRepository taskRepository;
     private final BoardRepository boardRepository;
+    private final TaskWatcherRepository watcherRepository;
 
-    public BoardService(TaskRepository taskRepository, BoardRepository boardRepository) {
+    public BoardService(
+            TaskRepository taskRepository,
+            BoardRepository boardRepository,
+            TaskWatcherRepository watcherRepository) {
         this.taskRepository = taskRepository;
         this.boardRepository = boardRepository;
+        this.watcherRepository = watcherRepository;
     }
 
     @Override
@@ -74,6 +80,14 @@ public class BoardService implements BoardApi {
                 .map(row -> new TaskDeadlineCandidate(row.taskId(), row.workspaceId(), row.assigneeId(),
                         row.dueDate(), ColumnStatusCategory.valueOf(row.statusCategory().name())))
                 .toList();
+    }
+
+    @Override
+    public List<UUID> findTaskWatcherIds(UUID taskId) {
+        if (taskId == null) {
+            return List.of();
+        }
+        return watcherRepository.findWatcherUserIdsByTaskId(taskId);
     }
 
     private TaskSummary toSummary(TaskEntity task) {

@@ -37,6 +37,9 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
     private static final Pattern TASK_LINKS = Pattern.compile("^/api/v1/tasks/[^/]+/links$");
     private static final Pattern LABEL_COLLECTION = Pattern.compile("^/api/v1/boards/[^/]+/labels$");
     private static final Pattern LABEL_ITEM = Pattern.compile("^/api/v1/boards/[^/]+/labels/[^/]+$");
+    private static final Pattern TASK_CHECKLIST_COLLECTION = Pattern.compile("^/api/v1/tasks/[^/]+/checklist-items$");
+    private static final Pattern TASK_CHECKLIST_ITEM = Pattern.compile("^/api/v1/tasks/[^/]+/checklist-items/[^/]+$");
+    private static final Pattern TASK_WATCHERS = Pattern.compile("^/api/v1/tasks/[^/]+/watchers$");
 
     private static final Pattern TASK_COMMENT_ITEM = Pattern.compile("^/api/v1/tasks/[^/]+/comments/[^/]+$");
 
@@ -86,7 +89,10 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("PATCH".equals(method) && TASK_MOVE.matcher(path).matches())
                 || ("POST".equals(method) && TASK_LINKS.matcher(path).matches())
                 || ("POST".equals(method) && LABEL_COLLECTION.matcher(path).matches())
-                || ("PATCH".equals(method) && LABEL_ITEM.matcher(path).matches());
+                || ("PATCH".equals(method) && LABEL_ITEM.matcher(path).matches())
+                || ("POST".equals(method) && TASK_CHECKLIST_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && TASK_CHECKLIST_ITEM.matcher(path).matches())
+                || ("POST".equals(method) && TASK_WATCHERS.matcher(path).matches());
     }
 
     private static String requestPath(HttpServletRequest request) {

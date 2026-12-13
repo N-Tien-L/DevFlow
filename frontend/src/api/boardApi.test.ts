@@ -3,15 +3,22 @@ import {
   createBoard,
   createColumn,
   createTask,
+  createTaskChecklistItem,
   createTaskLink,
   deleteBoard,
   deleteColumn,
   deleteTask,
+  deleteTaskChecklistItem,
   deleteTaskLink,
+  getTaskWatchers,
+  listTaskChecklistItems,
   listTaskLinks,
   patchTaskEstimation,
+  subscribeTaskWatcher,
+  unsubscribeTaskWatcher,
   updateBoard,
   updateColumn,
+  updateTaskChecklistItem,
   type ApiRequest,
 } from './boardApi';
 
@@ -161,6 +168,58 @@ describe('boardApi CRUD helpers', () => {
     expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/links/link-9', {
       method: 'DELETE',
       signal: undefined,
+    });
+  });
+
+  it('checklist API helpers hit task-scoped checklist endpoints and trim titles', async () => {
+    const request = vi.fn().mockResolvedValue([]) as unknown as ApiRequest;
+    const controller = new AbortController();
+
+    await listTaskChecklistItems(request, 'task-1', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/checklist-items', { signal: controller.signal });
+
+    await createTaskChecklistItem(request, 'task-1', '  Viết unit test  ');
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/checklist-items', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'Viết unit test' }),
+    });
+
+    await updateTaskChecklistItem(request, 'task-1', 'item-9', { completed: true });
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/checklist-items/item-9', {
+      method: 'PATCH',
+      body: JSON.stringify({ completed: true }),
+    });
+
+    await updateTaskChecklistItem(request, 'task-1', 'item-9', { title: '  Đổi tên  ', position: 0 });
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/checklist-items/item-9', {
+      method: 'PATCH',
+      body: JSON.stringify({ title: 'Đổi tên', position: 0 }),
+    });
+
+    await deleteTaskChecklistItem(request, 'task-1', 'item-9', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/checklist-items/item-9', {
+      method: 'DELETE',
+      signal: controller.signal,
+    });
+  });
+
+  it('watcher API helpers call GET/POST/DELETE /api/v1/tasks/:taskId/watchers', async () => {
+    const request = vi.fn().mockResolvedValue({ taskId: 'task-1', watcherCount: 1, watching: true, watcherIds: ['u-1'] }) as unknown as ApiRequest;
+    const controller = new AbortController();
+
+    await getTaskWatchers(request, 'task-1', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/watchers', { signal: controller.signal });
+
+    await subscribeTaskWatcher(request, 'task-1', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/watchers', {
+      method: 'POST',
+      signal: controller.signal,
+    });
+
+    await unsubscribeTaskWatcher(request, 'task-1', controller.signal);
+    expect(request).toHaveBeenCalledWith('/api/v1/tasks/task-1/watchers', {
+      method: 'DELETE',
+      signal: controller.signal,
     });
   });
 });

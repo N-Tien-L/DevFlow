@@ -17,6 +17,8 @@ import type {
   TaskLinksResponse,
   TaskListItem,
   TaskPriority,
+  TaskChecklistItem,
+  TaskWatchersResponse,
   TaskCommentPage,
   TaskComment,
   TaskCommentMention,
@@ -359,6 +361,61 @@ export function attachTaskLabel(request: ApiRequest, taskId: string, labelId: st
 
 export function detachTaskLabel(request: ApiRequest, taskId: string, labelId: string) {
   return request<void>(`/api/v1/tasks/${taskId}/labels/${labelId}`, { method: 'DELETE' });
+}
+
+export function listTaskChecklistItems(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskChecklistItem[]>(`/api/v1/tasks/${taskId}/checklist-items`, { signal });
+}
+
+export function createTaskChecklistItem(request: ApiRequest, taskId: string, title: string, signal?: AbortSignal) {
+  return request<TaskChecklistItem>(`/api/v1/tasks/${taskId}/checklist-items`, {
+    method: 'POST',
+    body: JSON.stringify({ title: title.trim() }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateTaskChecklistItem(
+  request: ApiRequest,
+  taskId: string,
+  itemId: string,
+  patch: { title?: string; completed?: boolean; position?: number },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.title !== undefined) payload.title = patch.title.trim();
+  if (patch.completed !== undefined) payload.completed = patch.completed;
+  if (patch.position !== undefined) payload.position = patch.position;
+  return request<TaskChecklistItem>(`/api/v1/tasks/${taskId}/checklist-items/${itemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteTaskChecklistItem(request: ApiRequest, taskId: string, itemId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/tasks/${taskId}/checklist-items/${itemId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function getTaskWatchers(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskWatchersResponse>(`/api/v1/tasks/${taskId}/watchers`, { signal });
+}
+
+export function subscribeTaskWatcher(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskWatchersResponse>(`/api/v1/tasks/${taskId}/watchers`, {
+    method: 'POST',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function unsubscribeTaskWatcher(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/tasks/${taskId}/watchers`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
 }
 
 export function getBoardProgress(

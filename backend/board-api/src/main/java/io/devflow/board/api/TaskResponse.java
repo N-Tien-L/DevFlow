@@ -28,13 +28,18 @@ public record TaskResponse(
         TaskIssueType issueType,
         Integer storyPoints,
         int blockedByCount,
-        boolean blocked) {
+        boolean blocked,
+        int checklistCompleted,
+        int checklistTotal) {
 
     public TaskResponse {
         labels = labels == null ? List.of() : List.copyOf(labels);
         issueType = issueType == null ? TaskIssueType.TASK : issueType;
         if (blockedByCount < 0) {
             throw new IllegalArgumentException("blockedByCount must not be negative");
+        }
+        if (checklistCompleted < 0 || checklistTotal < 0 || checklistCompleted > checklistTotal) {
+            throw new IllegalArgumentException("Checklist progress counts must be non-negative and completed <= total");
         }
     }
 }

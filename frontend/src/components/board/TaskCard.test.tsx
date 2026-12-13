@@ -113,12 +113,15 @@ describe('TaskCard & TaskGitBadges', () => {
     container = null;
   });
 
-  function renderCard(gitSummary?: TaskGitSummary, options?: { disabled?: boolean; onOpenTask?: TaskCardProps['onOpenTask'] }) {
+  function renderCard(
+    gitSummary?: TaskGitSummary,
+    options?: { disabled?: boolean; onOpenTask?: TaskCardProps['onOpenTask']; taskOverrides?: Partial<TaskListItem> },
+  ) {
     const onOpenTask = options?.onOpenTask ?? vi.fn<TaskCardProps['onOpenTask']>();
     act(() => {
       root?.render(
         <TaskCard
-          task={baseTask}
+          task={{ ...baseTask, ...options?.taskOverrides }}
           column={baseColumn}
           columns={[baseColumn, otherColumn]}
           gitSummary={gitSummary}
@@ -315,5 +318,20 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(container?.querySelector('[data-testid="task-issue-type-badge"]')?.getAttribute('data-issue-type')).toBe('FEATURE');
     expect(container?.querySelector('[data-testid="task-story-points-badge"]')).toBeNull();
     expect(container?.querySelector('[data-testid="task-blocked-badge"]')).toBeNull();
+  });
+
+  it('omits checklist counter when total is 0 and renders live x/y progress badge with completion styling (T-065)', () => {
+    renderCard(undefined, { taskOverrides: { checklistCompleted: 0, checklistTotal: 0 } });
+    expect(container?.querySelector('[data-testid="task-checklist-badge"]')).toBeNull();
+
+    renderCard(undefined, { taskOverrides: { checklistCompleted: 1, checklistTotal: 3 } });
+    const partialBadge = container?.querySelector('[data-testid="task-checklist-badge"]');
+    expect(partialBadge?.textContent).toContain('1/3');
+    expect(partialBadge?.className).toContain('slate');
+
+    renderCard(undefined, { taskOverrides: { checklistCompleted: 3, checklistTotal: 3 } });
+    const doneBadge = container?.querySelector('[data-testid="task-checklist-badge"]');
+    expect(doneBadge?.textContent).toContain('3/3');
+    expect(doneBadge?.className).toContain('emerald');
   });
 });

@@ -129,6 +129,7 @@ export default function BoardPage() {
   const [archiveDrawerBoardId, setArchiveDrawerBoardId] = useState<string | null>(null);
   const [archiveRefreshVersion, setArchiveRefreshVersion] = useState(0);
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
+  const [checklistRefreshVersion, setChecklistRefreshVersion] = useState(0);
   const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
   const [linksRefreshVersion, setLinksRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
@@ -525,6 +526,7 @@ export default function BoardPage() {
               setTaskDetailRefreshVersion((version) => version + 1);
             }
             if (scopes.refreshComments && selectedTaskIdRef.current) setCommentsRefreshVersion((version) => version + 1);
+            if (scopes.refreshChecklist && selectedTaskIdRef.current) setChecklistRefreshVersion((version) => version + 1);
             const result = scopes.full || scopes.refreshColumns.size > 0
               ? await reconcileBoardSnapshot(scopes)
               : 'current';
@@ -733,6 +735,8 @@ export default function BoardPage() {
     scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER');
     scopes.refreshTaskDetail = refresh.has('TASK_DETAIL') && selectedTaskMatches;
     scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
+    scopes.refreshChecklist = scopes.refreshTaskDetail
+      && (message.type === 'CARD_CHECKLIST_CHANGED' || message.data.changedFields.includes('checklist'));
     scheduleBoardSync(scopes);
   }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
 
@@ -756,7 +760,7 @@ export default function BoardPage() {
       setGitActivityRefreshVersion((version) => version + 1);
       setLinksRefreshVersion((version) => version + 1);
     }
-    scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen });
+    scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen, refreshChecklist: modalOpen });
     if (connectionResyncTimerRef.current !== undefined) window.clearTimeout(connectionResyncTimerRef.current);
     connectionResyncTimerRef.current = window.setTimeout(() => {
       connectionResyncTimerRef.current = undefined;
@@ -1440,10 +1444,26 @@ export default function BoardPage() {
           storyPoints: updated.storyPoints !== undefined ? updated.storyPoints : task.storyPoints,
           blockedByCount: updated.blockedByCount ?? task.blockedByCount,
           blocked: updated.blocked ?? task.blocked,
+          checklistCompleted: updated.checklistCompleted ?? task.checklistCompleted,
+          checklistTotal: updated.checklistTotal ?? task.checklistTotal,
         } : task),
       })),
     } : value);
   };
+
+  const handleChecklistProgressChange = useCallback((taskId: string, completed: number, total: number) => {
+    setBoard((value) => value ? {
+      ...value,
+      columns: value.columns.map((column) => ({
+        ...column,
+        tasks: column.tasks.map((task) => task.id === taskId ? {
+          ...task,
+          checklistCompleted: completed,
+          checklistTotal: total,
+        } : task),
+      })),
+    } : value);
+  }, []);
 
   const isAssignedToMeActive = Boolean(user?.id && assigneeFilter === user.id);
 
@@ -2138,6 +2158,7 @@ export default function BoardPage() {
                   boardTasks={boardTasksForLinks}
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
+                  checklistRefreshVersion={checklistRefreshVersion}
                   gitActivityRefreshVersion={gitActivityRefreshVersion}
                   labelCatalogRefreshVersion={labelsRefreshVersion}
                   linksRefreshVersion={linksRefreshVersion}
@@ -2149,6 +2170,7 @@ export default function BoardPage() {
                     setSelectedTaskId(nextTaskId);
                   }}
                   onLinksChanged={handleLinksChanged}
+                  onChecklistProgressChange={handleChecklistProgressChange}
                   onClose={closeTaskModal}
                   onSaved={handleTaskSaved}
                   onDeleted={handleTaskDeleted}

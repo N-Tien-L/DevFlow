@@ -4,6 +4,7 @@ import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.UUID;
@@ -110,6 +111,25 @@ public class TaskEventPublisher {
         registerAfterCommit(event);
     }
 
+    public void publishWatcherSubscribed(
+            UUID taskId,
+            UUID boardId,
+            UUID workspaceId,
+            UUID watcherUserId,
+            UUID actorId) {
+        requireTransactionSynchronization();
+        TaskWatcherSubscribedEvent event = new TaskWatcherSubscribedEvent(
+                UUID.randomUUID(),
+                taskId,
+                boardId,
+                workspaceId,
+                watcherUserId,
+                actorId,
+                BoardRequestContext.correlationId(),
+                java.time.Instant.now());
+        registerAfterCommit(event);
+    }
+
     private static void requireTransactionSynchronization() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 || !TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -149,6 +169,12 @@ public class TaskEventPublisher {
                         eventType, commented.eventId(), commented.taskId(), commented.boardId(),
                         commented.workspaceId(), commented.commentId(), commented.actorId(),
                         commented.assigneeId(), commented.mentionedUserIds().size());
+            } else if (event instanceof TaskWatcherSubscribedEvent subscribed) {
+                log.info("Dispatched task event type={} eventId={} taskId={} boardId={} workspaceId={} "
+                                + "watcherUserId={} actorId={} correlationId={}",
+                        eventType, subscribed.eventId(), subscribed.taskId(), subscribed.boardId(),
+                        subscribed.workspaceId(), subscribed.watcherUserId(), subscribed.actorId(),
+                        subscribed.correlationId());
             }
         } catch (RuntimeException exception) {
             outcome = "failure";
@@ -163,6 +189,9 @@ public class TaskEventPublisher {
             } else if (event instanceof TaskCommentedEvent commented) {
                 eventId = commented.eventId();
                 taskId = commented.taskId();
+            } else if (event instanceof TaskWatcherSubscribedEvent subscribed) {
+                eventId = subscribed.eventId();
+                taskId = subscribed.taskId();
             } else {
                 eventId = null;
                 taskId = null;

@@ -61,4 +61,9 @@ public class TestBoardDirectory implements BoardApi {
     public Optional<BoardSummary> findBoard(UUID boardId) {
         return Optional.empty();
     }
+
+    @Override
+    public List<UUID> findTaskWatcherIds(UUID taskId) {
+        return List.of();
+    }
 }

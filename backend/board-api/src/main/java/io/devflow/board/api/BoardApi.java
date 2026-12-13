@@ -37,4 +37,10 @@ public interface BoardApi {
      *                                  {@code limit} is outside 1..5000
      */
     List<TaskDeadlineCandidate> findOpenAssignedTasksDueBetween(Instant from, Instant to, int limit);
+
+    /**
+     * Read-only lookup of user IDs watching one task, used by Notification to fan out task alerts to watchers
+     * without crossing module internals (T-065). Returns an empty list when {@code taskId} is null or has no watchers.
+     */
+    List<UUID> findTaskWatcherIds(UUID taskId);
 }

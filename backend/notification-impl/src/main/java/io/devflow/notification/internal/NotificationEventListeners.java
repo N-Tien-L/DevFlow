@@ -12,9 +12,13 @@ import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -24,7 +28,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/** Only assignees are currently resolvable through the public Board API. */
+/** Delivers in-app and realtime alerts to assignees, mentioned members, and task watchers via BoardApi. */
 @Component
 public class NotificationEventListeners {
     private static final Logger log = LoggerFactory.getLogger(NotificationEventListeners.class);
@@ -48,55 +52,100 @@ public class NotificationEventListeners {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskCreatedEvent event) {
         consume(event, event.taskId(), event.eventId(), event.actorId(), "Task assigned",
-                "A task has been assigned to you.");
+                "A task has been assigned to you.", false);
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskStatusChangedEvent event) {
         consume(event, event.taskId(), event.eventId(), event.actorId(), "Task status changed",
-                "The status of your task has changed.");
+                "The status of your task has changed.", true);
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(GitPrOpenedEvent event) {
         consume(event, event.taskId(), null, event.actorId(), "Pull request opened",
-                "A pull request linked to your task has been opened.");
+                "A pull request linked to your task has been opened.", true);
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(GitPrMergedEvent event) {
         consume(event, event.taskId(), null, event.actorId(), "Pull request merged",
-                "A pull request linked to your task has been merged.");
+                "A pull request linked to your task has been merged.", true);
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(CiFailureSummarizedEvent event) {
         consume(event, event.relatedTaskId(), null, null, "CI failure analyzed",
-                "A CI failure linked to your task has been analyzed. Open the task to review it.");
+                "A CI failure linked to your task has been analyzed. Open the task to review it.", true);
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(RiskDeadlineFlaggedEvent event) {
         consume(event, event.taskId(), null, null, "Deadline at risk",
-                "Your task has a deadline risk. Open the task to review it.");
+                "Your task has a deadline risk. Open the task to review it.", true);
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void on(TaskWatcherSubscribedEvent event) {
+        String outcome = "skipped";
+        try {
+            if (event.watcherUserId().equals(event.actorId())) {
+                return;
+            }
+            if (!auth.isWorkspaceMember(event.watcherUserId(), event.workspaceId())) {
+                return;
+            }
+            service.deliver(
+                    event.watcherUserId(),
+                    event.eventId(),
+                    event.workspaceId(),
+                    event.taskId(),
+                    event.eventType(),
+                    "Added as task watcher",
+                    "You were added as a watcher on a task. You will receive updates when it changes.");
+            outcome = "success";
+        } catch (RuntimeException exception) {
+            outcome = "failure";
+            log.error("Notification event consumer failed type={} exceptionType={}",
+                    event.eventType(), exception.getClass().getSimpleName());
+        } finally {
+            recordConsumeMetric(event, outcome);
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskCommentedEvent event) {
         boolean failed = false;
-        Set<UUID> delivered = new HashSet<>();
+        Set<UUID> seen = new HashSet<>();
         for (UUID mentionedId : event.mentionedUserIds()) {
-            if (mentionedId.equals(event.actorId())) {
+            if (mentionedId == null || mentionedId.equals(event.actorId()) || !seen.add(mentionedId)) {
                 continue;
             }
             try {
-                if (deliverIfMember(event, mentionedId, "task.comment_mentioned", "Comment mention",
-                        "You were mentioned in a comment on " + event.taskKey() + ": " + event.excerpt())) {
-                    delivered.add(mentionedId);
-                }
+                deliverIfMember(event, mentionedId, "task.comment_mentioned", "Comment mention",
+                        "You were mentioned in a comment on " + event.taskKey() + ": " + event.excerpt());
             } catch (RuntimeException exception) {
                 failed = true;
             }
         }
         UUID assigneeId = event.assigneeId();
-        if (assigneeId != null && !assigneeId.equals(event.actorId()) && !delivered.contains(assigneeId)) {
+        if (assigneeId != null && !assigneeId.equals(event.actorId()) && seen.add(assigneeId)) {
             try {
                 deliverIfMember(event, assigneeId, "task.commented", "New task comment",
+                        "A new comment was added to " + event.taskKey() + ": " + event.excerpt());
+            } catch (RuntimeException exception) {
+                failed = true;
+            }
+        }
+        List<UUID> watcherIds = List.of();
+        try {
+            watcherIds = Objects.requireNonNullElse(board.findTaskWatcherIds(event.taskId()), List.<UUID>of());
+        } catch (RuntimeException exception) {
+            failed = true;
+            log.error("Notification watcher lookup failed type={} exceptionType={}",
+                    event.eventType(), exception.getClass().getSimpleName());
+        }
+        for (UUID watcherId : watcherIds) {
+            if (watcherId == null || watcherId.equals(event.actorId()) || !seen.add(watcherId)) {
+                continue;
+            }
+            try {
+                deliverIfMember(event, watcherId, "task.commented", "New task comment",
                         "A new comment was added to " + event.taskKey() + ": " + event.excerpt());
             } catch (RuntimeException exception) {
                 failed = true;
@@ -133,37 +182,68 @@ public class NotificationEventListeners {
         }
     }
 
-    private void consume(DevFlowEvent event, UUID taskId, UUID eventId, UUID actorId, String title, String content) {
+    private void consume(DevFlowEvent event, UUID taskId, UUID eventId, UUID actorId, String title, String content,
+            boolean includeWatchers) {
         String outcome = "skipped";
         try {
             if (taskId == null) { return; }
             var task = board.findTask(taskId);
             if (task.isEmpty()) { return; }
             var summary = task.get();
-            UUID recipient = summary.assigneeId();
             // Webhooks/background Git events must use their producer-supplied identity,
             // never whichever request principal happens to publish them.
             boolean gitEvent = event instanceof GitPrOpenedEvent || event instanceof GitPrMergedEvent
                     || event instanceof TaskStatusChangedEvent status
                             && status.cause() == TaskStatusChangedEvent.StatusChangeCause.GIT;
             UUID actor = actorId == null && !gitEvent ? currentActor() : actorId;
-            if (recipient == null || recipient.equals(actor)
-                    || !auth.isWorkspaceMember(recipient, summary.projectId())) { return; }
+
+            Set<UUID> recipients = new LinkedHashSet<>();
+            if (summary.assigneeId() != null) {
+                recipients.add(summary.assigneeId());
+            }
+            boolean failed = false;
+            if (includeWatchers) {
+                try {
+                    for (UUID watcherId : Objects.requireNonNullElse(board.findTaskWatcherIds(taskId), List.<UUID>of())) {
+                        if (watcherId != null) {
+                            recipients.add(watcherId);
+                        }
+                    }
+                } catch (RuntimeException exception) {
+                    failed = true;
+                    log.error("Notification watcher lookup failed type={} exceptionType={}",
+                            event.eventType(), exception.getClass().getSimpleName());
+                }
+            }
+
             UUID stableId = eventId == null ? legacyEventId(event) : eventId;
-            service.deliver(recipient, stableId, summary.projectId(), taskId, event.eventType(), title, content);
-            outcome = "success";
+            boolean deliveredAny = false;
+            for (UUID recipient : recipients) {
+                if (recipient.equals(actor)) {
+                    continue;
+                }
+                try {
+                    if (!auth.isWorkspaceMember(recipient, summary.projectId())) {
+                        continue;
+                    }
+                    service.deliver(recipient, stableId, summary.projectId(), taskId,
+                            event.eventType(), title, content);
+                    deliveredAny = true;
+                } catch (RuntimeException exception) {
+                    failed = true;
+                    // Never log event payloads, content, exception messages, or user identities.
+                    log.error("Notification event consumer failed type={} exceptionType={}",
+                            event.eventType(), exception.getClass().getSimpleName());
+                }
+            }
+            outcome = failed ? "failure" : (deliveredAny ? "success" : "skipped");
         } catch (RuntimeException exception) {
             outcome = "failure";
             // Never log event payloads, content, exception messages, or user identities.
             log.error("Notification event consumer failed type={} exceptionType={}",
                     event.eventType(), exception.getClass().getSimpleName());
         } finally {
-            try {
-                metrics.counter("devflow.task.events.consume", "eventType", event.eventType(),
-                        "consumer", "notification", "outcome", outcome).increment();
-            } catch (RuntimeException exception) {
-                log.warn("Notification consumer metric unavailable type={}", event.eventType());
-            }
+            recordConsumeMetric(event, outcome);
         }
     }
 
