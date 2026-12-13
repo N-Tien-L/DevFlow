@@ -9,7 +9,7 @@ ALTER TABLE tasks
 
 CREATE INDEX idx_tasks_schedule_dates
     ON tasks (column_id, start_date, due_date)
-    WHERE is_archived = FALSE;
+    WHERE is_archived = FALSE AND (start_date IS NOT NULL OR due_date IS NOT NULL);
 
 ALTER TABLE columns
     ADD COLUMN wip_limit INTEGER NULL,

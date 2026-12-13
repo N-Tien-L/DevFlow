@@ -19,7 +19,7 @@ See `proposal.md` for motivation. Wave 2 (`T-068`) introduced a generic `BoardVi
 
 ### D1. Task schedule field and ETag-protected schedule PATCH
 
-Add `tasks.start_date TIMESTAMPTZ NULL` with DB constraint `ck_tasks_schedule_range CHECK (start_date IS NULL OR due_date IS NULL OR start_date <= due_date)` and partial index `idx_tasks_schedule_dates ON tasks (column_id, start_date, due_date) WHERE is_archived = FALSE`.
+Add `tasks.start_date TIMESTAMPTZ NULL` with DB constraint `ck_tasks_schedule_range CHECK (start_date IS NULL OR due_date IS NULL OR start_date <= due_date)` and partial index `idx_tasks_schedule_dates ON tasks (column_id, start_date, due_date) WHERE is_archived = FALSE AND (start_date IS NOT NULL OR due_date IS NOT NULL)`.
 - Extend `CreateTaskRequest`, `UpdateTaskRequest`, `TaskResponse`, and `TaskListItem` additively with `Instant startDate` (preserving backward-compatible overloaded constructors).
 - Add `PATCH /api/v1/tasks/{taskId}/schedule` (`PatchTaskScheduleRequest` supporting explicit `startDatePresent`/`startDate` and `dueDatePresent`/`dueDate` so callers can set or clear either date independently), protected by `If-Match` (`BoardEntityTag.require`), `TaskMutationRequestGuard`, `TaskRequestSizeLimitFilter`, and Board write lock (`findByIdForUpdate`, 6s timeout).
 - Validate both `startDate` and `dueDate` years in `1..9999` and `startDate <= dueDate` (`400 INVALID_DATE_RANGE`). Emit `CARD_UPDATED` (`changedFields: ["startDate", "dueDate"]`) after commit.
