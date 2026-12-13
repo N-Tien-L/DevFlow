@@ -1,30 +1,35 @@
-import type {
-  ArchivedCardPage,
-  BoardActivityPageResponse,
-  BoardLabel,
-  BoardPageResponse,
-  BoardProgressResponse,
-  BoardResponse,
-  ColumnResponse,
-  ColumnStatusCategory,
-  MyTaskPageResponse,
-  MyTasksQuery,
-  TaskPageResponse,
-  TaskDetail,
-  TaskIssueType,
-  TaskLinkDirection,
-  TaskLinkResponse,
-  TaskLinksResponse,
-  TaskListItem,
-  TaskPriority,
-  TaskChecklistItem,
-  TaskWatchersResponse,
-  TaskCommentPage,
-  TaskComment,
-  TaskCommentMention,
-  WorkspaceMemberPage,
-  WorkspaceSummary,
-  WorkspaceTaskSearchPageResponse,
+import {
+  ApiError,
+  type ArchivedCardPage,
+  type BoardActivityPageResponse,
+  type BoardLabel,
+  type BoardPageResponse,
+  type BoardProgressResponse,
+  type BoardResponse,
+  type ColumnResponse,
+  type ColumnStatusCategory,
+  type MyTaskPageResponse,
+  type MyTasksQuery,
+  type PresignTaskAttachmentResponse,
+  type TaskAttachment,
+  type TaskAttachmentDownloadResponse,
+  type TaskAttachmentListResponse,
+  type TaskPageResponse,
+  type TaskDetail,
+  type TaskIssueType,
+  type TaskLinkDirection,
+  type TaskLinkResponse,
+  type TaskLinksResponse,
+  type TaskListItem,
+  type TaskPriority,
+  type TaskChecklistItem,
+  type TaskWatchersResponse,
+  type TaskCommentPage,
+  type TaskComment,
+  type TaskCommentMention,
+  type WorkspaceMemberPage,
+  type WorkspaceSummary,
+  type WorkspaceTaskSearchPageResponse,
 } from '../types/board';
 
 export type ApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -484,4 +489,162 @@ export function listMyTasks(request: ApiRequest, query: MyTasksQuery = {}, signa
   params.set('page', String(query.page ?? 0));
   params.set('size', String(query.size ?? 20));
   return request<MyTaskPageResponse>(`/api/v1/tasks/me?${params.toString()}`, { signal });
+}
+
+const FALLBACK_MIME_BY_EXTENSION: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+  zip: 'application/zip',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  log: 'text/plain',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  json: 'application/json',
+};
+
+export function inferAttachmentContentType(file: Pick<File, 'name' | 'type'>): string {
+  const explicit = file.type.trim().toLowerCase();
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot > 0 && dot < file.name.length - 1 ? file.name.slice(dot + 1).toLowerCase() : '';
+  if (explicit === 'application/x-zip-compressed' && ext === 'zip') {
+    return 'application/zip';
+  }
+  if (explicit === 'application/vnd.ms-excel' && ext === 'csv') {
+    return 'text/csv';
+  }
+  if (explicit) return explicit;
+  if (ext && FALLBACK_MIME_BY_EXTENSION[ext]) {
+    return FALLBACK_MIME_BY_EXTENSION[ext];
+  }
+  return 'application/octet-stream';
+}
+
+export function listTaskAttachments(request: ApiRequest, taskId: string, signal?: AbortSignal) {
+  return request<TaskAttachmentListResponse>(`/api/v1/tasks/${taskId}/attachments`, { signal });
+}
+
+export function presignTaskAttachment(
+  request: ApiRequest,
+  taskId: string,
+  input: { filename: string; contentType: string; byteSize: number },
+  signal?: AbortSignal,
+) {
+  return request<PresignTaskAttachmentResponse>(`/api/v1/tasks/${taskId}/attachments/presign`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    signal,
+  });
+}
+
+export function confirmTaskAttachment(
+  request: ApiRequest,
+  taskId: string,
+  attachmentId: string,
+  signal?: AbortSignal,
+) {
+  return request<TaskAttachment>(`/api/v1/tasks/${taskId}/attachments`, {
+    method: 'POST',
+    body: JSON.stringify({ attachmentId }),
+    signal,
+  });
+}
+
+export function getTaskAttachmentDownloadUrl(
+  request: ApiRequest,
+  attachmentId: string,
+  disposition: 'attachment' | 'inline' = 'attachment',
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ disposition });
+  return request<TaskAttachmentDownloadResponse>(
+    `/api/v1/attachments/${attachmentId}/download?${params.toString()}`,
+    { signal },
+  );
+}
+
+export function deleteTaskAttachment(request: ApiRequest, attachmentId: string, signal?: AbortSignal) {
+  return request<void>(`/api/v1/attachments/${attachmentId}`, {
+    method: 'DELETE',
+    signal,
+  });
+}
+
+function assertSafeHttpUrl(url: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new ApiError('Liên kết tải lên không hợp lệ.', 400, {
+      status: 400,
+      code: 'INVALID_UPLOAD_URL',
+    });
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new ApiError('Liên kết tải lên không hợp lệ.', 400, {
+      status: 400,
+      code: 'INVALID_UPLOAD_URL',
+    });
+  }
+}
+
+export async function uploadFileToPresignedUrl(
+  uploadUrl: string,
+  file: Blob,
+  requiredHeaders: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  assertSafeHttpUrl(uploadUrl);
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(requiredHeaders)) {
+    if (key.toLowerCase() !== 'content-length') {
+      headers[key] = value;
+    }
+  }
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers,
+    body: file,
+    credentials: 'omit',
+    signal,
+  });
+  if (!response.ok) {
+    throw new ApiError(
+      'Không thể tải tệp lên kho lưu trữ. Liên kết tải lên có thể đã hết hạn hoặc kho lưu trữ đang bận.',
+      response.status,
+      { status: response.status, code: 'STORAGE_UPLOAD_FAILED' },
+    );
+  }
+}
+
+export async function uploadTaskAttachment(
+  request: ApiRequest,
+  taskId: string,
+  file: File,
+  options?: {
+    signal?: AbortSignal;
+    onStageChange?: (stage: 'presigning' | 'uploading' | 'confirming') => void;
+  },
+): Promise<TaskAttachment> {
+  const signal = options?.signal;
+  options?.onStageChange?.('presigning');
+  const presigned = await presignTaskAttachment(
+    request,
+    taskId,
+    {
+      filename: file.name,
+      contentType: inferAttachmentContentType(file),
+      byteSize: file.size,
+    },
+    signal,
+  );
+  options?.onStageChange?.('uploading');
+  await uploadFileToPresignedUrl(presigned.uploadUrl, file, presigned.requiredHeaders, signal);
+  options?.onStageChange?.('confirming');
+  return confirmTaskAttachment(request, taskId, presigned.attachmentId, signal);
 }

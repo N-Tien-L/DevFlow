@@ -7,6 +7,7 @@ import io.devflow.board.internal.repository.BoardAuditRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
+import io.devflow.board.internal.repository.TaskAttachmentRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -61,6 +62,9 @@ public class AccountCleanupProcessor {
     private final BoardRepository boardRepository;
     private final TaskChecklistItemRepository checklistItemRepository;
     private final TaskWatcherRepository watcherRepository;
+    private final TaskAttachmentRepository attachmentRepository;
+    private final AttachmentDeletionWorker attachmentDeletionWorker;
+    private final WorkspaceAttachmentLock workspaceAttachmentLock;
     private final UserWriteLock userWriteLock;
     private final TransactionTemplate transactionTemplate;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
@@ -78,6 +82,9 @@ public class AccountCleanupProcessor {
             BoardRepository boardRepository,
             TaskChecklistItemRepository checklistItemRepository,
             TaskWatcherRepository watcherRepository,
+            TaskAttachmentRepository attachmentRepository,
+            AttachmentDeletionWorker attachmentDeletionWorker,
+            WorkspaceAttachmentLock workspaceAttachmentLock,
             UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
@@ -91,6 +98,9 @@ public class AccountCleanupProcessor {
         this.boardRepository = boardRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.watcherRepository = watcherRepository;
+        this.attachmentRepository = attachmentRepository;
+        this.attachmentDeletionWorker = attachmentDeletionWorker;
+        this.workspaceAttachmentLock = workspaceAttachmentLock;
         this.userWriteLock = userWriteLock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -175,16 +185,24 @@ public class AccountCleanupProcessor {
                 int links = taskLinkRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int watchers = watcherRepository.deleteByUserId(subject);
                 int checklistItems = checklistItemRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int attachments = attachmentRepository.replaceUploader(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
                         + " comments, " + mentions + " mentions and " + watchers + " watchers cleared, "
-                        + checklistItems + " checklist creators, " + links + " links, " + archives
-                        + " archive actors and " + audits + " audit rows anonymised";
+                        + checklistItems + " checklist creators, " + links + " links, " + attachments
+                        + " attachments, " + archives + " archive actors and " + audits
+                        + " audit rows anonymised";
             }
             case WORKSPACE -> {
+                // Global lock order: userWriteLock (already held exclusively) -> workspaceAttachmentLock
+                // -> board row locks (ordered by id asc) -> attachment/audit/board deletes.
+                workspaceAttachmentLock.lock(subject);
+                boardRepository.findAllByWorkspaceIdOrderByIdAscForUpdate(subject);
+                int attachments = attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(subject);
                 int audits = auditRepository.deleteByWorkspaceId(subject);
                 int boards = boardRepository.deleteByWorkspaceId(subject);
-                yield "workspace " + subject + ": " + boards + " boards and " + audits + " audit rows deleted";
+                yield "workspace " + subject + ": " + boards + " boards, " + attachments
+                        + " attachments queued for deletion and " + audits + " audit rows deleted";
             }
         };
     }

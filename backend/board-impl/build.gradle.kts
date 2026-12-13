@@ -18,6 +18,16 @@ dependencies {
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("com.bucket4j:bucket4j-core:8.10.1")
     implementation("io.micrometer:micrometer-core")
+    implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")
+
+    // S3-compatible object storage client for task attachments (T-067: local MinIO & production Cloudflare R2).
+    // Exclude Netty/Apache HTTP clients and use url-connection-client so it stays lightweight and virtual-thread safe.
+    implementation(platform("software.amazon.awssdk:bom:2.29.52"))
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.flywaydb:flyway-core")

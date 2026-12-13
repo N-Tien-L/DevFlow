@@ -130,6 +130,7 @@ export default function BoardPage() {
   const [archiveRefreshVersion, setArchiveRefreshVersion] = useState(0);
   const [commentsRefreshVersion, setCommentsRefreshVersion] = useState(0);
   const [checklistRefreshVersion, setChecklistRefreshVersion] = useState(0);
+  const [attachmentsRefreshVersion, setAttachmentsRefreshVersion] = useState(0);
   const [gitActivityRefreshVersion, setGitActivityRefreshVersion] = useState(0);
   const [linksRefreshVersion, setLinksRefreshVersion] = useState(0);
   const [gitFullRefreshVersion, setGitFullRefreshVersion] = useState(0);
@@ -527,6 +528,9 @@ export default function BoardPage() {
             }
             if (scopes.refreshComments && selectedTaskIdRef.current) setCommentsRefreshVersion((version) => version + 1);
             if (scopes.refreshChecklist && selectedTaskIdRef.current) setChecklistRefreshVersion((version) => version + 1);
+            if (scopes.refreshAttachments && selectedTaskIdRef.current) {
+              setAttachmentsRefreshVersion((version) => version + 1);
+            }
             const result = scopes.full || scopes.refreshColumns.size > 0
               ? await reconcileBoardSnapshot(scopes)
               : 'current';
@@ -737,6 +741,9 @@ export default function BoardPage() {
     scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
     scopes.refreshChecklist = scopes.refreshTaskDetail
       && (message.type === 'CARD_CHECKLIST_CHANGED' || message.data.changedFields.includes('checklist'));
+    scopes.refreshAttachments = (
+      message.type === 'CARD_ATTACHMENTS_CHANGED' || message.data.changedFields.includes('attachments')
+    ) && selectedTaskMatches;
     scheduleBoardSync(scopes);
   }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
 
@@ -760,7 +767,14 @@ export default function BoardPage() {
       setGitActivityRefreshVersion((version) => version + 1);
       setLinksRefreshVersion((version) => version + 1);
     }
-    scheduleBoardSync({ ...emptyBoardSyncScopes(), full: true, refreshTaskDetail: modalOpen, refreshComments: modalOpen, refreshChecklist: modalOpen });
+    scheduleBoardSync({
+      ...emptyBoardSyncScopes(),
+      full: true,
+      refreshTaskDetail: modalOpen,
+      refreshComments: modalOpen,
+      refreshChecklist: modalOpen,
+      refreshAttachments: modalOpen,
+    });
     if (connectionResyncTimerRef.current !== undefined) window.clearTimeout(connectionResyncTimerRef.current);
     connectionResyncTimerRef.current = window.setTimeout(() => {
       connectionResyncTimerRef.current = undefined;
@@ -2159,6 +2173,7 @@ export default function BoardPage() {
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
                   checklistRefreshVersion={checklistRefreshVersion}
+                  attachmentsRefreshVersion={attachmentsRefreshVersion}
                   gitActivityRefreshVersion={gitActivityRefreshVersion}
                   labelCatalogRefreshVersion={labelsRefreshVersion}
                   linksRefreshVersion={linksRefreshVersion}

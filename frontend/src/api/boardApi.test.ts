@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  confirmTaskAttachment,
   createBoard,
   createColumn,
   createTask,
@@ -8,17 +9,24 @@ import {
   deleteBoard,
   deleteColumn,
   deleteTask,
+  deleteTaskAttachment,
   deleteTaskChecklistItem,
   deleteTaskLink,
+  getTaskAttachmentDownloadUrl,
   getTaskWatchers,
+  inferAttachmentContentType,
+  listTaskAttachments,
   listTaskChecklistItems,
   listTaskLinks,
   patchTaskEstimation,
+  presignTaskAttachment,
   subscribeTaskWatcher,
   unsubscribeTaskWatcher,
   updateBoard,
   updateColumn,
   updateTaskChecklistItem,
+  uploadFileToPresignedUrl,
+  uploadTaskAttachment,
   type ApiRequest,
 } from './boardApi';
 
@@ -221,5 +229,85 @@ describe('boardApi CRUD helpers', () => {
       method: 'DELETE',
       signal: controller.signal,
     });
+  });
+
+  it('supports presign, direct PUT upload, confirm, list, download, and delete attachment APIs', async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const request = vi.fn(async (path: string) => {
+        if (path.endsWith('/attachments/presign')) {
+          return {
+            attachmentId: 'att-1',
+            uploadUrl: 'http://localhost:9000/bucket/key?sig=abc',
+            expiresAt: '2026-12-13T04:10:00Z',
+            requiredHeaders: { 'Content-Type': 'text/markdown', 'Content-Length': '5' },
+            sanitizedFilename: 'notes.md',
+            contentType: 'text/markdown',
+            byteSize: 5,
+          };
+        }
+        if (path.endsWith('/attachments')) {
+          return {
+            id: 'att-1',
+            taskId: 'task-1',
+            filename: 'notes.md',
+            contentType: 'text/markdown',
+            byteSize: 5,
+            uploaderId: 'user-1',
+            createdAt: '2026-12-13T04:05:00Z',
+            image: false,
+          };
+        }
+        return {};
+      }) as unknown as ApiRequest;
+
+      const file = new File(['hello'], 'notes.md', { type: '' });
+      expect(inferAttachmentContentType(file)).toBe('text/markdown');
+      expect(inferAttachmentContentType({ name: 'bundle.zip', type: 'application/x-zip-compressed' }))
+        .toBe('application/zip');
+      expect(inferAttachmentContentType({ name: 'report.CSV', type: 'application/vnd.ms-excel' }))
+        .toBe('text/csv');
+      expect(inferAttachmentContentType({ name: 'legacy.xls', type: 'application/vnd.ms-excel' }))
+        .toBe('application/vnd.ms-excel');
+
+      const stages: string[] = [];
+      const confirmed = await uploadTaskAttachment(request, 'task-1', file, {
+        onStageChange: (stage) => stages.push(stage),
+      });
+      expect(stages).toEqual(['presigning', 'uploading', 'confirming']);
+      expect(confirmed.id).toBe('att-1');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, putInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect((putInit.headers as Record<string, string>)['Content-Type']).toBe('text/markdown');
+      expect((putInit.headers as Record<string, string>)['Content-Length']).toBeUndefined();
+      expect(putInit.credentials).toBe('omit');
+
+      await listTaskAttachments(request, 'task-1');
+      await presignTaskAttachment(request, 'task-1', { filename: 'a.png', contentType: 'image/png', byteSize: 10 });
+      await confirmTaskAttachment(request, 'task-1', 'att-1');
+      await getTaskAttachmentDownloadUrl(request, 'att-1', 'inline');
+      await deleteTaskAttachment(request, 'att-1');
+      await uploadFileToPresignedUrl('http://localhost:9000/bucket/k', file, { 'Content-Type': 'text/markdown' });
+
+      expect(request).toHaveBeenCalledWith('/api/v1/attachments/att-1/download?disposition=inline', { signal: undefined });
+      expect(request).toHaveBeenCalledWith('/api/v1/attachments/att-1', { method: 'DELETE', signal: undefined });
+
+      // Non-http(s) upload URLs are rejected before calling fetch
+      await expect(
+        uploadFileToPresignedUrl('javascript:alert(1)', file, { 'Content-Type': 'text/markdown' }),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        uploadFileToPresignedUrl('file:///etc/passwd', file, { 'Content-Type': 'text/markdown' }),
+      ).rejects.toMatchObject({ status: 400 });
+      await expect(
+        uploadFileToPresignedUrl('not-a-valid-url', file, { 'Content-Type': 'text/markdown' }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

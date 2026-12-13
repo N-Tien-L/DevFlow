@@ -35,6 +35,14 @@ public final class BoardApiException extends RuntimeException {
         return new BoardApiException(HttpStatus.BAD_REQUEST, code, detail, null);
     }
 
+    public static BoardApiException payloadTooLarge(String code, String detail) {
+        return new BoardApiException(HttpStatus.PAYLOAD_TOO_LARGE, code, detail, null);
+    }
+
+    public static BoardApiException serviceUnavailable(String code, String detail) {
+        return new BoardApiException(HttpStatus.SERVICE_UNAVAILABLE, code, detail, null);
+    }
+
     public static BoardApiException preconditionRequired() {
         return new BoardApiException(HttpStatus.PRECONDITION_REQUIRED, "PRECONDITION_REQUIRED",
                 "Fetch the latest task before saving changes.", null);

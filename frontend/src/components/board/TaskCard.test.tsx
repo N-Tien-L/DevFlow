@@ -334,4 +334,15 @@ describe('TaskCard & TaskGitBadges', () => {
     expect(doneBadge?.textContent).toContain('3/3');
     expect(doneBadge?.className).toContain('emerald');
   });
+
+  it('renders attachment count badge only when task has attachments (T-067)', () => {
+    renderCard(undefined, { taskOverrides: { attachmentCount: 0 } });
+    expect(container?.querySelector('[data-testid="task-attachment-count"]')).toBeNull();
+
+    renderCard(undefined, { taskOverrides: { attachmentCount: 3 } });
+    const badge = container?.querySelector('[data-testid="task-attachment-count"]');
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toContain('3');
+    expect(badge?.getAttribute('aria-label')).toBe('3 tệp đính kèm');
+  });
 });

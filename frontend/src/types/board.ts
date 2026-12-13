@@ -88,6 +88,7 @@ export interface TaskListItem {
   blocked?: boolean;
   checklistCompleted?: number;
   checklistTotal?: number;
+  attachmentCount?: number;
 }
 
 export interface TaskLinkItem {
@@ -189,6 +190,44 @@ export interface TaskCommentPage {
   size: number;
   totalElements: number;
   totalPages: number;
+}
+
+export interface TaskAttachment {
+  id: string;
+  taskId: string;
+  filename: string;
+  contentType: string;
+  byteSize: number;
+  uploaderId: string;
+  createdAt: string;
+  image: boolean;
+}
+
+export interface TaskAttachmentListResponse {
+  items: TaskAttachment[];
+  workspaceUsedBytes: number;
+  workspaceQuotaBytes: number;
+  maxFileBytes: number;
+  maxAttachmentsPerTask: number;
+}
+
+export interface PresignTaskAttachmentResponse {
+  attachmentId: string;
+  uploadUrl: string;
+  expiresAt: string;
+  requiredHeaders: Record<string, string>;
+  sanitizedFilename: string;
+  contentType: string;
+  byteSize: number;
+}
+
+export interface TaskAttachmentDownloadResponse {
+  attachmentId: string;
+  downloadUrl: string;
+  expiresAt: string;
+  contentType: string;
+  filename: string;
+  byteSize: number;
 }
 
 export interface TaskPageResponse {

@@ -75,6 +75,8 @@ public class TaskManagementService {
     private final TaskChecklistReader checklistReader;
     private final TaskChecklistItemRepository checklistItemRepository;
     private final TaskWatcherRepository watcherRepository;
+    private final TaskAttachmentReader attachmentReader;
+    private final AttachmentDeletionWorker attachmentDeletionWorker;
     private final EntityManager entityManager;
     private final int maxTasksPerColumn;
     private final Clock clock;
@@ -97,6 +99,8 @@ public class TaskManagementService {
             TaskChecklistReader checklistReader,
             TaskChecklistItemRepository checklistItemRepository,
             TaskWatcherRepository watcherRepository,
+            TaskAttachmentReader attachmentReader,
+            AttachmentDeletionWorker attachmentDeletionWorker,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -111,6 +115,8 @@ public class TaskManagementService {
         this.checklistReader = checklistReader;
         this.checklistItemRepository = checklistItemRepository;
         this.watcherRepository = watcherRepository;
+        this.attachmentReader = attachmentReader;
+        this.attachmentDeletionWorker = attachmentDeletionWorker;
         this.entityManager = entityManager;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
@@ -191,7 +197,7 @@ public class TaskManagementService {
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
-        return toResponse(task, board, List.of(), 0, TaskChecklistReader.Progress.ZERO);
+        return toResponse(task, board, List.of(), 0, TaskChecklistReader.Progress.ZERO, 0);
     }
 
     @Transactional(readOnly = true)
@@ -212,11 +218,13 @@ public class TaskManagementService {
         Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(taskIds);
         Map<UUID, Integer> blockedByCountByTask = linkReader.blockedByCountByTaskIds(taskIds);
         Map<UUID, TaskChecklistReader.Progress> checklistByTask = checklistReader.progressByTaskIds(taskIds);
+        Map<UUID, Integer> attachmentCountsByTask = attachmentReader.countsByTaskIds(taskIds);
         return new TaskPageResponse(
                 tasks.stream().map(task -> toListItem(task,
                         labelsByTask.getOrDefault(task.getId(), List.of()),
                         blockedByCountByTask.getOrDefault(task.getId(), 0),
-                        checklistByTask.getOrDefault(task.getId(), TaskChecklistReader.Progress.ZERO))).toList(),
+                        checklistByTask.getOrDefault(task.getId(), TaskChecklistReader.Progress.ZERO),
+                        attachmentCountsByTask.getOrDefault(task.getId(), 0))).toList(),
                 results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages());
     }
 
@@ -227,7 +235,8 @@ public class TaskManagementService {
         BoardEntity board = task.getColumn().getBoard();
         requireMember(actorId, board.getWorkspaceId());
         return toResponse(task, board, labelReader.labelsForTask(taskId),
-                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId));
+                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                attachmentReader.countForTask(taskId));
     }
 
     @Transactional(readOnly = true, timeout = 4)
@@ -260,7 +269,8 @@ public class TaskManagementService {
         if (task.isArchived() == archived) {
             mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.NO_OP);
             return toResponse(task, board, labelReader.labelsForTask(taskId),
-                    linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId));
+                    linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                    attachmentReader.countForTask(taskId));
         }
         if (task.getVersion() != expectedVersion) {
             throw BoardApiException.preconditionFailed();
@@ -294,7 +304,8 @@ public class TaskManagementService {
                                 BoardRefreshTarget.ARCHIVE_DRAWER)), actorId);
         mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.CHANGED);
         return toResponse(task, board, labelReader.labelsForTask(taskId),
-                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId));
+                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                attachmentReader.countForTask(taskId));
     }
 
     @Transactional
@@ -373,7 +384,8 @@ public class TaskManagementService {
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
-                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId));
+                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                attachmentReader.countForTask(taskId));
     }
 
     @Transactional(timeout = 6)
@@ -434,7 +446,8 @@ public class TaskManagementService {
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
-                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId));
+                linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                attachmentReader.countForTask(taskId));
     }
 
     @Transactional
@@ -455,6 +468,7 @@ public class TaskManagementService {
         affectedColumns.addAll(linkReader.activeDependentColumnIds(taskId));
         List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         task.getColumn().removeTask(task);
+        attachmentDeletionWorker.enqueueForTaskAndDeleteMetadata(taskId);
         taskReferences.removeTask(taskId);
         linkRepository.deleteByTaskId(taskId);
         checklistItemRepository.deleteByTaskId(taskId);
@@ -464,7 +478,7 @@ public class TaskManagementService {
         normalizePositions(tasks);
         taskRepository.flush();
         auditService.record(actorId, "DELETE", "TASK", taskId, board.getWorkspaceId(),
-                List.of("task", "comments", "tagMappings", "links", "position"));
+                List.of("task", "comments", "attachments", "tagMappings", "links", "position"));
         realtimePublisher.publish(boardId, BoardMutationType.CARD_DELETED,
                 new BoardMutationData(taskId, columnId, null, null, fromPosition, null, List.copyOf(affectedColumns),
                         List.of("deleted", "position"),
@@ -492,7 +506,8 @@ public class TaskManagementService {
                 TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null);
         return new TaskMoveResponse(
                 toResponse(task, board, labelReader.labelsForTask(taskId),
-                        linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId)),
+                        linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
+                        attachmentReader.countForTask(taskId)),
                 sourceColumnId,
                 destination.getId());
     }
@@ -619,7 +634,8 @@ public class TaskManagementService {
             BoardEntity board,
             List<TaskLabelResponse> labels,
             int blockedByCount,
-            TaskChecklistReader.Progress checklistProgress) {
+            TaskChecklistReader.Progress checklistProgress,
+            int attachmentCount) {
         ColumnEntity column = task.getColumn();
         return new TaskResponse(
                 task.getId(), task.getTaskKey(), column.getId(), board.getId(), board.getWorkspaceId(), task.getTitle(),
@@ -628,21 +644,22 @@ public class TaskManagementService {
                 task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), task.isArchived(),
                 task.getArchivedAt(), task.getArchivedBy(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
-                checklistProgress.completed(), checklistProgress.total());
+                checklistProgress.completed(), checklistProgress.total(), attachmentCount);
     }
 
     private static TaskListItem toListItem(
             TaskEntity task,
             List<TaskLabelResponse> labels,
             int blockedByCount,
-            TaskChecklistReader.Progress checklistProgress) {
+            TaskChecklistReader.Progress checklistProgress,
+            int attachmentCount) {
         ColumnEntity column = task.getColumn();
         return new TaskListItem(
                 task.getId(), task.getTaskKey(), column.getId(), task.getTitle(), toApiPriority(task.getPriority()),
                 task.getAssigneeId(), task.getDueDate(), task.getPosition(),
                 ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
-                checklistProgress.completed(), checklistProgress.total());
+                checklistProgress.completed(), checklistProgress.total(), attachmentCount);
     }
 
     private static void normalizePositions(List<TaskEntity> tasks) {

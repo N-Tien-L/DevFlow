@@ -45,6 +45,15 @@ devflow:
   gitci:
     outbox:
       worker-enabled: false
+  storage:
+    enabled: true
+    mode: memory
+    presign-ttl-seconds: 300
+    max-file-bytes: 10485760
+    max-attachments-per-task: 20
+    workspace-quota-bytes: 262144000
+    cleanup:
+      worker-enabled: false
   # Tests never call a real provider: force the deterministic fallback ChatModel.
   ai:
     provider: deterministic

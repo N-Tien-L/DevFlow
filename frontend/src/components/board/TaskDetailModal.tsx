@@ -38,6 +38,7 @@ import {
   StoryPointsBadge,
 } from '../common/UiPrimitives';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
+import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
@@ -180,6 +181,7 @@ interface TaskDetailModalProps {
   detailRefreshVersion?: number;
   commentsRefreshVersion?: number;
   checklistRefreshVersion?: number;
+  attachmentsRefreshVersion?: number;
   gitActivityRefreshVersion?: number;
   labelCatalogRefreshVersion?: number;
   linksRefreshVersion?: number;
@@ -201,6 +203,7 @@ export function TaskDetailModal({
   detailRefreshVersion = 0,
   commentsRefreshVersion = 0,
   checklistRefreshVersion = 0,
+  attachmentsRefreshVersion = 0,
   gitActivityRefreshVersion = 0,
   labelCatalogRefreshVersion = 0,
   linksRefreshVersion = 0,
@@ -520,8 +523,9 @@ export function TaskDetailModal({
           || currentTask.blocked !== latest.blocked
           || currentTask.checklistCompleted !== latest.checklistCompleted
           || currentTask.checklistTotal !== latest.checklistTotal
+          || currentTask.attachmentCount !== latest.attachmentCount
         ) {
-          // Label, dependency, and checklist updates do not bump the task version, so keep the dirty draft
+          // Label, dependency, checklist, and attachment updates do not bump the task version, so keep the dirty draft
           // while merging authoritative metadata into the open detail.
           setTask((current) => current ? {
             ...current,
@@ -530,6 +534,7 @@ export function TaskDetailModal({
             blocked: latest.blocked,
             checklistCompleted: latest.checklistCompleted,
             checklistTotal: latest.checklistTotal,
+            attachmentCount: latest.attachmentCount,
           } : current);
         }
         return;
@@ -1383,6 +1388,15 @@ export function TaskDetailModal({
                       if (relatedColumnId) columns.add(relatedColumnId);
                       onLinksChanged([...columns]);
                     }}
+                  />
+
+                  {/* Attachments Card (T-067) */}
+                  <TaskAttachmentsSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    refreshVersion={attachmentsRefreshVersion}
+                    onCountChanged={(attachmentCount) =>
+                      setTask((current) => current ? { ...current, attachmentCount } : current)}
                   />
 
                   {/* Comments Card */}
