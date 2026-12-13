@@ -47,6 +47,7 @@ public class TaskChecklistService {
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskChecklistMetrics metrics;
+    private final BoardAutomationEngine automationEngine;
     private final EntityManager entityManager;
 
     public TaskChecklistService(
@@ -58,6 +59,7 @@ public class TaskChecklistService {
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
             TaskChecklistMetrics metrics,
+            BoardAutomationEngine automationEngine,
             EntityManager entityManager) {
         this.checklistRepository = checklistRepository;
         this.taskRepository = taskRepository;
@@ -67,6 +69,7 @@ public class TaskChecklistService {
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
         this.metrics = metrics;
+        this.automationEngine = automationEngine;
         this.entityManager = entityManager;
     }
 
@@ -133,6 +136,7 @@ public class TaskChecklistService {
                 throw BoardApiException.notFound();
             }
             TaskChecklistItemEntity target = items.get(currentIndex);
+            boolean wasAllCompleted = !items.isEmpty() && items.stream().allMatch(TaskChecklistItemEntity::isCompleted);
             boolean changed = false;
 
             if (request.hasTitle()) {
@@ -176,6 +180,11 @@ public class TaskChecklistService {
                 checklistRepository.flush();
                 auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), List.of("checklist"));
                 publishChecklistChanged(board.getId(), task, actorId);
+                boolean isNowAllCompleted = !items.isEmpty()
+                        && items.stream().allMatch(TaskChecklistItemEntity::isCompleted);
+                if (!wasAllCompleted && isNowAllCompleted) {
+                    automationEngine.onChecklistCompleted(board, task, actorId);
+                }
                 metrics.recordChecklistAfterCommit("update", "success");
                 log.info("Updated checklist item correlationId={} taskId={} boardId={} itemCount={}",
                         BoardRequestContext.correlationId(), taskId, board.getId(), items.size());
@@ -203,6 +212,7 @@ public class TaskChecklistService {
             if (index < 0) {
                 throw BoardApiException.notFound();
             }
+            boolean wasAllCompleted = !items.isEmpty() && items.stream().allMatch(TaskChecklistItemEntity::isCompleted);
             TaskChecklistItemEntity target = items.remove(index);
             checklistRepository.delete(target);
             normalizePositions(items);
@@ -210,6 +220,11 @@ public class TaskChecklistService {
 
             auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(), List.of("checklist"));
             publishChecklistChanged(board.getId(), task, actorId);
+            boolean isNowAllCompleted = !items.isEmpty()
+                    && items.stream().allMatch(TaskChecklistItemEntity::isCompleted);
+            if (!wasAllCompleted && isNowAllCompleted) {
+                automationEngine.onChecklistCompleted(board, task, actorId);
+            }
             metrics.recordChecklistAfterCommit("delete", "success");
             log.info("Deleted checklist item correlationId={} taskId={} boardId={} itemCount={}",
                     BoardRequestContext.correlationId(), taskId, board.getId(), items.size());

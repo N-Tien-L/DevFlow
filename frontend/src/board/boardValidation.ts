@@ -187,6 +187,38 @@ export function boardCrudErrorMessage(
         return 'Hệ thống đang bận khi tải dữ liệu lịch. Vui lòng thử lại sau.';
       case 'TASK_ARCHIVED':
         return 'Công việc đã lưu trữ nên không thể thay đổi.';
+      case 'AUTOMATION_FORBIDDEN':
+        return 'Chỉ quản trị viên hoặc chủ sở hữu workspace mới có thể quản lý quy tắc tự động.';
+      case 'AUTOMATION_RULE_LIMIT_REACHED':
+        return 'Board đã đạt giới hạn tối đa 50 quy tắc tự động.';
+      case 'INVALID_TRIGGER_TYPE':
+      case 'INVALID_TRIGGER_CONFIG':
+        return 'Cấu hình điều kiện kích hoạt (trigger) chưa hợp lệ hoặc đối tượng không thuộc board này.';
+      case 'INVALID_ACTION_TYPE':
+      case 'INVALID_ACTION_CONFIG':
+        return 'Cấu hình hành động tự động (action) chưa hợp lệ hoặc đối tượng không thuộc board này.';
+      case 'TASK_TEMPLATE_FORBIDDEN':
+        return 'Chỉ quản trị viên hoặc chủ sở hữu workspace mới có thể quản lý mẫu công việc.';
+      case 'BUILT_IN_TEMPLATE_IMMUTABLE':
+        return 'Mẫu mặc định (Bug / Feature) không thể chỉnh sửa hoặc xóa.';
+      case 'TASK_TEMPLATE_LIMIT_REACHED':
+        return 'Board đã đạt giới hạn tối đa 30 mẫu công việc tùy chỉnh.';
+      case 'TASK_TEMPLATE_NAME_TAKEN':
+        return 'Tên mẫu công việc đã tồn tại trên board này.';
+      case 'TEMPLATE_CHECKLIST_LIMIT_EXCEEDED':
+        return 'Mỗi mẫu công việc chỉ được chứa tối đa 20 mục checklist.';
+      case 'TEMPLATE_CHECKLIST_ITEM_INVALID':
+        return 'Mục checklist trong mẫu phải có nội dung hiển thị (tối đa 200 ký tự).';
+      case 'INVALID_TEMPLATE':
+        return 'Mẫu công việc được chọn không hợp lệ hoặc không thuộc board này.';
+      case 'RECURRING_TASK_FORBIDDEN':
+        return 'Chỉ quản trị viên hoặc chủ sở hữu workspace mới có thể quản lý công việc định kỳ.';
+      case 'RECURRING_TASK_LIMIT_REACHED':
+        return 'Board đã đạt giới hạn tối đa 30 lịch công việc định kỳ.';
+      case 'INVALID_RECURRENCE_CONFIG':
+        return 'Cấu hình chu kỳ lặp chưa hợp lệ (Hàng ngày: 1–30 ngày; Hàng tuần: thứ 2–CN; Hàng tháng: ngày 1–28).';
+      case 'INVALID_COLUMN':
+        return 'Cột được chọn không còn tồn tại trên board này.';
       case 'WORKSPACE_ACCESS_DENIED':
         return 'Bạn không có quyền thao tác trong workspace này.';
       case 'RESOURCE_NOT_FOUND':

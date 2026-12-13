@@ -42,6 +42,12 @@ devflow:
   # T-050: do not wait for running jobs when a test context closes.
   scheduling:
     await-termination-seconds: 0
+  board:
+    automation:
+      max-depth: 3
+    recurring:
+      enabled: false
+      poll-interval: PT1M
   gitci:
     outbox:
       worker-enabled: false

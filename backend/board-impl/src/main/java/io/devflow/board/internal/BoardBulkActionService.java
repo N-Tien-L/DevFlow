@@ -63,6 +63,7 @@ public class BoardBulkActionService {
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
     private final BoardListAndBulkMetrics metrics;
+    private final BoardAutomationEngine automationEngine;
     private final EntityManager entityManager;
     private final Clock clock;
     private final int maxTasksPerColumn;
@@ -79,6 +80,7 @@ public class BoardBulkActionService {
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
             BoardListAndBulkMetrics metrics,
+            BoardAutomationEngine automationEngine,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -96,6 +98,7 @@ public class BoardBulkActionService {
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
         this.metrics = metrics;
+        this.automationEngine = automationEngine;
         this.entityManager = entityManager;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxTasksPerColumn = maxTasksPerColumn;
@@ -237,6 +240,9 @@ public class BoardBulkActionService {
                             affectedColumnIds.add(task.getColumn().getId());
                             changedFields.add("assigneeId");
                             anyChanged = true;
+                            if (task.getAssigneeId() != null) {
+                                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
+                            }
                         }
                         results.add(BulkTaskItemResult.succeeded(taskId));
                         succeededCount++;
@@ -256,6 +262,7 @@ public class BoardBulkActionService {
                             affectedColumnIds.add(task.getColumn().getId());
                             changedFields.add("priority");
                             anyChanged = true;
+                            automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
                         }
                         results.add(BulkTaskItemResult.succeeded(taskId));
                         succeededCount++;

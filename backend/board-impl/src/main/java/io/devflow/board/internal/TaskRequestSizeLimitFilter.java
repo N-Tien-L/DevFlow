@@ -65,6 +65,20 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
             Pattern.compile("^/api/v1/sprints/[^/]+/start$");
     private static final Pattern SPRINT_COMPLETE =
             Pattern.compile("^/api/v1/sprints/[^/]+/complete$");
+    private static final Pattern AUTOMATION_RULE_COLLECTION =
+            Pattern.compile("^/api/v1/boards/[^/]+/automation-rules$");
+    private static final Pattern AUTOMATION_RULE_ITEM =
+            Pattern.compile("^/api/v1/boards/[^/]+/automation-rules/[^/]+$");
+    private static final Pattern TASK_TEMPLATE_COLLECTION =
+            Pattern.compile("^/api/v1/boards/[^/]+/task-templates$");
+    private static final Pattern TASK_TEMPLATE_ITEM =
+            Pattern.compile("^/api/v1/boards/[^/]+/task-templates/[^/]+$");
+    private static final Pattern TASK_CREATE_FROM_TEMPLATE =
+            Pattern.compile("^/api/v1/columns/[^/]+/tasks/from-template$");
+    private static final Pattern RECURRING_TASK_COLLECTION =
+            Pattern.compile("^/api/v1/boards/[^/]+/recurring-tasks$");
+    private static final Pattern RECURRING_TASK_ITEM =
+            Pattern.compile("^/api/v1/boards/[^/]+/recurring-tasks/[^/]+$");
 
     private final ObjectMapper objectMapper;
     private final int maxBytes;
@@ -128,7 +142,14 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("PATCH".equals(method) && SPRINT_ITEM.matcher(path).matches())
                 || (("POST".equals(method) || "DELETE".equals(method)) && SPRINT_TASKS.matcher(path).matches())
                 || ("POST".equals(method) && SPRINT_START.matcher(path).matches())
-                || ("POST".equals(method) && SPRINT_COMPLETE.matcher(path).matches());
+                || ("POST".equals(method) && SPRINT_COMPLETE.matcher(path).matches())
+                || ("POST".equals(method) && AUTOMATION_RULE_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && AUTOMATION_RULE_ITEM.matcher(path).matches())
+                || ("POST".equals(method) && TASK_TEMPLATE_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && TASK_TEMPLATE_ITEM.matcher(path).matches())
+                || ("POST".equals(method) && TASK_CREATE_FROM_TEMPLATE.matcher(path).matches())
+                || ("POST".equals(method) && RECURRING_TASK_COLLECTION.matcher(path).matches())
+                || ("PATCH".equals(method) && RECURRING_TASK_ITEM.matcher(path).matches());
     }
 
     private static String requestPath(HttpServletRequest request) {

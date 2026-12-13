@@ -68,6 +68,21 @@ public final class BoardApiException extends RuntimeException {
                 "Only workspace admins or owners can manage board-level filter presets.", null);
     }
 
+    public static BoardApiException automationForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "AUTOMATION_FORBIDDEN",
+                "Only workspace admins or owners can manage board automation rules.", null);
+    }
+
+    public static BoardApiException taskTemplateForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "TASK_TEMPLATE_FORBIDDEN",
+                "Only workspace admins or owners can manage board task templates.", null);
+    }
+
+    public static BoardApiException recurringTaskForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "RECURRING_TASK_FORBIDDEN",
+                "Only workspace admins or owners can manage recurring task schedules.", null);
+    }
+
     public static BoardApiException conflict(String code, String detail) {
         return new BoardApiException(HttpStatus.CONFLICT, code, detail, null);
     }

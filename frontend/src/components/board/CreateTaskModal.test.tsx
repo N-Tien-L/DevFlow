@@ -484,4 +484,109 @@ describe('CreateTaskModal', () => {
     );
     expect(onCreated).toHaveBeenCalledTimes(1);
   });
+
+  it('loads built-in Bug/Feature templates, pre-fills defaults, and creates atomically via createTaskFromTemplate (T-075)', async () => {
+    const onCreated = vi.fn();
+    vi.spyOn(boardApiModule, 'listBoardTaskTemplates').mockResolvedValue([
+      {
+        id: 'tpl-bug-1',
+        boardId: 'board-1',
+        name: 'Bug Report',
+        descriptionTemplate: '## Mô tả lỗi\nChi tiết bước tái hiện',
+        defaultIssueType: 'BUG',
+        defaultPriority: 'HIGH',
+        defaultStoryPoints: 3,
+        checklistItems: ['Tái hiện lỗi', 'Viết test'],
+        builtIn: true,
+        builtInKey: 'BUG',
+        createdBy: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'tpl-feature-1',
+        boardId: 'board-1',
+        name: 'Feature Request',
+        descriptionTemplate: '## Mục tiêu tính năng',
+        defaultIssueType: 'FEATURE',
+        defaultPriority: 'MEDIUM',
+        defaultStoryPoints: 5,
+        checklistItems: ['Thiết kế API'],
+        builtIn: true,
+        builtInKey: 'FEATURE',
+        createdBy: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+    ]);
+    const fromTemplateSpy = vi.spyOn(boardApiModule, 'createTaskFromTemplate').mockResolvedValue({
+      ...createdTask,
+      boardId: 'board-1',
+      workspaceId: 'ws-1',
+      description: '## Mô tả lỗi\nChi tiết bước tái hiện',
+      createdAt: '2026-12-12T08:00:00Z',
+      version: 0,
+      archived: false,
+      archivedAt: null,
+      archivedBy: null,
+      issueType: 'BUG',
+      priority: 'HIGH',
+      storyPoints: 3,
+      checklistTotal: 2,
+      checklistCompleted: 0,
+    });
+    mockAuth(async () => ({}));
+
+    await act(async () => {
+      root?.render(
+        <CreateTaskModal
+          columns={baseColumns}
+          initialColumnId="col-1"
+          workspaceMembers={baseMembers}
+          onClose={vi.fn()}
+          onCreated={onCreated}
+        />,
+      );
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Dùng mẫu (Bug / Feature / Tùy chỉnh)');
+    const bugButton = Array.from(container?.querySelectorAll('button') ?? []).find(
+      (btn) => btn.textContent?.includes('Bug Report'),
+    );
+    expect(bugButton).not.toBeUndefined();
+
+    await act(async () => {
+      bugButton?.click();
+    });
+
+    expect(container?.textContent).toContain('2 mục checklist');
+    const issueTypeSelect = container?.querySelector('#create-task-issue-type') as HTMLSelectElement;
+    const storyPointsSelect = container?.querySelector('#create-task-story-points') as HTMLSelectElement;
+    expect(issueTypeSelect.value).toBe('BUG');
+    expect(storyPointsSelect.value).toBe('3');
+
+    const titleInput = container?.querySelector('input[required]') as HTMLInputElement;
+    await act(async () => {
+      setNativeValue(titleInput, 'Sửa lỗi 500 khi đăng nhập');
+    });
+
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+    await settle();
+
+    expect(fromTemplateSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      'col-1',
+      expect.objectContaining({
+        templateId: 'tpl-bug-1',
+        title: 'Sửa lỗi 500 khi đăng nhập',
+        issueType: 'BUG',
+        priority: 'HIGH',
+        storyPoints: 3,
+      }),
+    );
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
 });

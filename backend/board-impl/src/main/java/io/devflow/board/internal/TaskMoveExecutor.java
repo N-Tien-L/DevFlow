@@ -22,6 +22,7 @@ public class TaskMoveExecutor {
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskLinkReader linkReader;
+    private final ObjectProvider<BoardAutomationEngine> automationEngineProvider;
     private final Clock clock;
     private final int maxTasksPerColumn;
 
@@ -37,6 +38,7 @@ public class TaskMoveExecutor {
             BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher, BoardRealtimePublisher realtimePublisher,
             TaskLinkReader linkReader,
+            ObjectProvider<BoardAutomationEngine> automationEngineProvider,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) throw new IllegalArgumentException("Maximum tasks per column must be positive");
@@ -46,13 +48,64 @@ public class TaskMoveExecutor {
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
         this.linkReader = linkReader;
+        this.automationEngineProvider = automationEngineProvider;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxTasksPerColumn = maxTasksPerColumn;
     }
 
     public void move(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
             TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
-        executeMove(task, board, destination, position, cause, actorId, sourceEventId, true);
+        executeMove(task, board, destination, position, cause, actorId, sourceEventId, true, true);
+    }
+
+    /**
+     * Records audit trail and publishes domain/STOMP events for an automated column move AFTER
+     * the database move has succeeded and its JDBC savepoint has been released.
+     */
+    void recordAndPublishAutomatedMove(
+            TaskEntity task,
+            BoardEntity board,
+            ColumnEntity sourceColumn,
+            ColumnEntity destination,
+            int fromPosition,
+            UUID actorId) {
+        UUID taskId = task.getId();
+        UUID sourceColumnId = sourceColumn.getId();
+        UUID destinationColumnId = destination.getId();
+        auditService.recordTaskMove(
+                actorId, taskId, board.getWorkspaceId(), sourceColumnId, destinationColumnId, null);
+        taskEventPublisher.publishStatusChanged(
+                taskId,
+                board.getId(),
+                board.getWorkspaceId(),
+                sourceColumnId,
+                destinationColumnId,
+                sourceColumn.getName(),
+                destination.getName(),
+                sourceColumn.getStatusCategory().name(),
+                destination.getStatusCategory().name(),
+                TaskStatusChangedEvent.StatusChangeCause.MANUAL,
+                actorId);
+
+        Set<UUID> affected = new LinkedHashSet<>();
+        affected.add(sourceColumnId);
+        affected.add(destinationColumnId);
+        boolean crossedDoneBoundary =
+                (sourceColumn.getStatusCategory() == StatusCategory.DONE)
+                        != (destination.getStatusCategory() == StatusCategory.DONE);
+        if (crossedDoneBoundary) {
+            affected.addAll(linkReader.activeDependentColumnIds(taskId));
+        }
+        realtimePublisher.publish(board.getId(), BoardMutationType.CARD_MOVED,
+                new BoardMutationData(taskId,
+                        null,
+                        sourceColumnId,
+                        destinationColumnId,
+                        fromPosition,
+                        task.getPosition(),
+                        List.copyOf(affected),
+                        List.of("columnId", "position"),
+                        List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
     }
 
     /**
@@ -62,12 +115,12 @@ public class TaskMoveExecutor {
      */
     public MoveResult moveWithoutRealtime(TaskEntity task, BoardEntity board, ColumnEntity destination,
             Integer position, TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
-        return executeMove(task, board, destination, position, cause, actorId, sourceEventId, false);
+        return executeMove(task, board, destination, position, cause, actorId, sourceEventId, false, true);
     }
 
     private MoveResult executeMove(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
             TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId,
-            boolean publishRealtime) {
+            boolean publishRealtime, boolean evaluateAutomation) {
         UUID taskId = task.getId();
         if (!task.getColumn().getBoard().getId().equals(board.getId())
                 || !destination.getBoard().getId().equals(board.getId())) {
@@ -172,6 +225,12 @@ public class TaskMoveExecutor {
                             List.copyOf(affected),
                             changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
+        }
+        if (evaluateAutomation && !sameColumn) {
+            BoardAutomationEngine engine = automationEngineProvider.getIfAvailable();
+            if (engine != null) {
+                engine.onTaskMoved(board, task, sourceColumn, destination, actorId);
+            }
         }
         return new MoveResult(true, affected);
     }

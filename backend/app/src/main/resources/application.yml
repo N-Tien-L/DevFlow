@@ -161,6 +161,12 @@ devflow:
     git:
       # Enable only after V17, producer/consumer rollout and board-category preflight.
       auto-transition-enabled: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:false}
+    # T-075: Butler-lite automation recursion depth limit (clamped 1..5) and recurring task scheduler.
+    automation:
+      max-depth: ${BOARD_AUTOMATION_MAX_DEPTH:3}
+    recurring:
+      enabled: ${BOARD_RECURRING_ENABLED:true}
+      poll-interval: ${BOARD_RECURRING_POLL_INTERVAL:PT1M}
   # S3-compatible object storage for task attachments (T-067: MinIO locally, Cloudflare R2 in production).
   storage:
     enabled: ${STORAGE_ENABLED:true}
