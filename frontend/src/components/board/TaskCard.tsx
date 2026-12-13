@@ -6,6 +6,7 @@ import type { TaskGitSummary } from '../../types/gitci';
 import {
   ArrowRightLeftIcon,
   CalendarIcon,
+  CheckSquareIcon,
   GripVerticalIcon,
   UserIcon,
   XIcon,
@@ -56,6 +57,9 @@ export function TaskCard({
   const now = Date.now();
   const overdue = Boolean(dueDate && !isDone && dueDate.getTime() < now);
   const dueSoon = Boolean(dueDate && !isDone && !overdue && dueDate.getTime() - now <= 48 * 3600_000);
+  const checklistTotal = task.checklistTotal ?? 0;
+  const checklistCompleted = Math.min(task.checklistCompleted ?? 0, checklistTotal);
+  const checklistDone = checklistTotal > 0 && checklistCompleted === checklistTotal;
 
   const movableTargets = columns.filter((item) => item.id !== column.id && item.complete);
   const canQuickMove = !disabled && movableTargets.length > 0;
@@ -169,27 +173,45 @@ export function TaskCard({
           </span>
         )}
 
-        {dueDate && (
-          <span
-            className={clsx(
-              'tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
-              overdue
-                ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/90'
-                : dueSoon
-                  ? 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/90'
-                  : isDone
-                    ? 'bg-emerald-50/70 text-emerald-700'
-                    : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200/70',
-            )}
-            title={overdue ? 'Đã quá hạn hoàn thành' : `Hạn hoàn thành: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(dueDate)}`}
-          >
-            <CalendarIcon className="size-3" />
-            <span>
-              {new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'short' }).format(dueDate)}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {checklistTotal > 0 && (
+            <span
+              data-testid="task-checklist-badge"
+              className={clsx(
+                'tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+                checklistDone
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/90'
+                  : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200/70',
+              )}
+              aria-label={`Hoàn thành ${checklistCompleted}/${checklistTotal} mục kiểm tra`}
+              title={`Hoàn thành ${checklistCompleted}/${checklistTotal} mục kiểm tra`}
+            >
+              <CheckSquareIcon className="size-3" />
+              <span>{checklistCompleted}/{checklistTotal}</span>
             </span>
-            {overdue && <span className="font-bold">· Trễ</span>}
-          </span>
-        )}
+          )}
+          {dueDate && (
+            <span
+              className={clsx(
+                'tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+                overdue
+                  ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/90'
+                  : dueSoon
+                    ? 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200/90'
+                    : isDone
+                      ? 'bg-emerald-50/70 text-emerald-700'
+                      : 'bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200/70',
+              )}
+              title={overdue ? 'Đã quá hạn hoàn thành' : `Hạn hoàn thành: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(dueDate)}`}
+            >
+              <CalendarIcon className="size-3" />
+              <span>
+                {new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'short' }).format(dueDate)}
+              </span>
+              {overdue && <span className="font-bold">· Trễ</span>}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Row 3b: Git Commits, Pull Requests & CI Status Badges (T-026) */}

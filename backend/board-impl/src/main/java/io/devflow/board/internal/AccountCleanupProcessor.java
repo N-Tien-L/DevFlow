@@ -7,8 +7,10 @@ import io.devflow.board.internal.repository.BoardAuditRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
+import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.repository.TaskWatcherRepository;
 import io.devflow.common.event.DeletedUser;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -57,6 +59,8 @@ public class AccountCleanupProcessor {
     private final TaskLinkRepository taskLinkRepository;
     private final BoardAuditRepository auditRepository;
     private final BoardRepository boardRepository;
+    private final TaskChecklistItemRepository checklistItemRepository;
+    private final TaskWatcherRepository watcherRepository;
     private final UserWriteLock userWriteLock;
     private final TransactionTemplate transactionTemplate;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
@@ -72,6 +76,8 @@ public class AccountCleanupProcessor {
             TaskLinkRepository taskLinkRepository,
             BoardAuditRepository auditRepository,
             BoardRepository boardRepository,
+            TaskChecklistItemRepository checklistItemRepository,
+            TaskWatcherRepository watcherRepository,
             UserWriteLock userWriteLock,
             PlatformTransactionManager transactionManager,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
@@ -83,6 +89,8 @@ public class AccountCleanupProcessor {
         this.taskLinkRepository = taskLinkRepository;
         this.auditRepository = auditRepository;
         this.boardRepository = boardRepository;
+        this.checklistItemRepository = checklistItemRepository;
+        this.watcherRepository = watcherRepository;
         this.userWriteLock = userWriteLock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -165,10 +173,13 @@ public class AccountCleanupProcessor {
                 int comments = commentRepository.replaceAuthor(subject, DeletedUser.ID);
                 int mentions = mentionRepository.deleteByUserId(subject);
                 int links = taskLinkRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int watchers = watcherRepository.deleteByUserId(subject);
+                int checklistItems = checklistItemRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
-                        + " comments and " + mentions + " mentions cleared, " + archives + " archive actors, "
-                        + links + " links and " + audits + " audit rows anonymised";
+                        + " comments, " + mentions + " mentions and " + watchers + " watchers cleared, "
+                        + checklistItems + " checklist creators, " + links + " links, " + archives
+                        + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
                 int audits = auditRepository.deleteByWorkspaceId(subject);

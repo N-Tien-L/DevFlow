@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
-import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, updateTaskDetail } from '../../api/boardApi';
+import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, getTaskWatchers, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, subscribeTaskWatcher, unsubscribeTaskWatcher, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, FIBONACCI_STORY_POINTS, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { ApiError, FIBONACCI_STORY_POINTS, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -38,6 +38,7 @@ import {
   StoryPointsBadge,
 } from '../common/UiPrimitives';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
+import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
@@ -178,6 +179,7 @@ interface TaskDetailModalProps {
   boardTasks?: Array<Pick<TaskListItem, 'id' | 'taskKey' | 'title' | 'statusCategory'>>;
   detailRefreshVersion?: number;
   commentsRefreshVersion?: number;
+  checklistRefreshVersion?: number;
   gitActivityRefreshVersion?: number;
   labelCatalogRefreshVersion?: number;
   linksRefreshVersion?: number;
@@ -186,6 +188,7 @@ interface TaskDetailModalProps {
   onArchiveChanged?(task: TaskDetail): void;
   onSelectTask?(taskId: string): void;
   onLinksChanged?(affectedColumnIds: string[]): void;
+  onChecklistProgressChange?(taskId: string, completed: number, total: number): void;
   onClose(): void;
   onSaved(task: TaskDetail): void;
   onDeleted?(taskId: string): void;
@@ -197,6 +200,7 @@ export function TaskDetailModal({
   boardTasks = [],
   detailRefreshVersion = 0,
   commentsRefreshVersion = 0,
+  checklistRefreshVersion = 0,
   gitActivityRefreshVersion = 0,
   labelCatalogRefreshVersion = 0,
   linksRefreshVersion = 0,
@@ -205,6 +209,7 @@ export function TaskDetailModal({
   onArchiveChanged,
   onSelectTask,
   onLinksChanged,
+  onChecklistProgressChange,
   onClose,
   onSaved,
   onDeleted,
@@ -265,6 +270,15 @@ export function TaskDetailModal({
   const [localDetailRefreshVersion, setLocalDetailRefreshVersion] = useState(0);
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
   const [localLinksRefreshVersion, setLocalLinksRefreshVersion] = useState(0);
+  const [watchers, setWatchers] = useState<TaskWatchersResponse | null>(null);
+  const [watchersLoading, setWatchersLoading] = useState(false);
+  const [watchersLoadFailed, setWatchersLoadFailed] = useState(false);
+  const [watchersReloadKey, setWatchersReloadKey] = useState(0);
+  const [watcherBusy, setWatcherBusy] = useState(false);
+  const [watcherError, setWatcherError] = useState<string | null>(null);
+  const watcherWait = useCountdown();
+  const watcherControllerRef = useRef<AbortController | null>(null);
+  const activeTaskIdRef = useRef(taskId);
   const taskRef = useRef(task);
   const draftRef = useRef(draft);
   const commentPageRef = useRef(commentPage);
@@ -280,6 +294,7 @@ export function TaskDetailModal({
   taskRef.current = task;
   draftRef.current = draft;
   commentPageRef.current = commentPage;
+  activeTaskIdRef.current = taskId;
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
@@ -300,6 +315,8 @@ export function TaskDetailModal({
       estimationControllerRef.current = null;
       savingRef.current = false;
     }
+    watcherControllerRef.current?.abort();
+    watcherControllerRef.current = null;
   }, [taskId]);
 
   const loadTask = useCallback(async (signal?: AbortSignal) => {
@@ -342,6 +359,10 @@ export function TaskDetailModal({
     setMentionQuery(null);
     setMentionResults([]);
     setMentionError(null);
+    setWatchers(null);
+    setWatchersLoadFailed(false);
+    setWatcherError(null);
+    setWatcherBusy(false);
   }, [taskId]);
 
   useEffect(() => {
@@ -442,6 +463,38 @@ export function TaskDetailModal({
   }, [remoteDeleted, remoteUnavailable, request, taskId]);
 
   useEffect(() => {
+    if (remoteDeleted || remoteUnavailable) {
+      setWatchersLoading(false);
+      return undefined;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setWatchersLoading(true);
+    setWatchersLoadFailed(false);
+    setWatcherError(null);
+    void getTaskWatchers(request, taskId, controller.signal)
+      .then((result) => {
+        if (!active) return;
+        if (result && typeof result.watcherCount === 'number') {
+          setWatchers(result);
+          setWatchersLoadFailed(false);
+        }
+      })
+      .catch(() => {
+        if (active && !controller.signal.aborted) {
+          setWatchersLoadFailed(true);
+        }
+      })
+      .finally(() => {
+        if (active) setWatchersLoading(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [remoteDeleted, remoteUnavailable, request, taskId, watchersReloadKey]);
+
+  useEffect(() => {
     if (detailRefreshKey === 0 || remoteDeleted || remoteUnavailable) return;
     const controller = new AbortController();
     const base = taskRef.current;
@@ -465,14 +518,18 @@ export function TaskDetailModal({
           JSON.stringify(currentTask.labels) !== JSON.stringify(latest.labels)
           || currentTask.blockedByCount !== latest.blockedByCount
           || currentTask.blocked !== latest.blocked
+          || currentTask.checklistCompleted !== latest.checklistCompleted
+          || currentTask.checklistTotal !== latest.checklistTotal
         ) {
-          // Label and dependency changes do not bump the task version, so keep the dirty draft
-          // while merging authoritative label and blocked metadata into the open detail.
+          // Label, dependency, and checklist updates do not bump the task version, so keep the dirty draft
+          // while merging authoritative metadata into the open detail.
           setTask((current) => current ? {
             ...current,
             labels: latest.labels,
             blockedByCount: latest.blockedByCount,
             blocked: latest.blocked,
+            checklistCompleted: latest.checklistCompleted,
+            checklistTotal: latest.checklistTotal,
           } : current);
         }
         return;
@@ -952,6 +1009,67 @@ export function TaskDetailModal({
     requestClose();
   };
 
+  const handleChecklistProgressChange = useCallback((completed: number, total: number) => {
+    setTask((current) => current ? { ...current, checklistCompleted: completed, checklistTotal: total } : current);
+    onChecklistProgressChange?.(taskId, completed, total);
+  }, [onChecklistProgressChange, taskId]);
+
+  const toggleWatch = async () => {
+    if (!task || remoteDeleted || remoteUnavailable || watcherBusy || watcherWait.active || watchersLoading) return;
+    if (watchersLoadFailed && watchers === null) {
+      setWatchersReloadKey((value) => value + 1);
+      return;
+    }
+    if (isArchived) return;
+    const requestTaskId = task.id;
+    watcherControllerRef.current?.abort();
+    const controller = new AbortController();
+    watcherControllerRef.current = controller;
+    const currentlyWatching = Boolean(watchers?.watching);
+    setWatcherBusy(true);
+    setWatcherError(null);
+    try {
+      if (currentlyWatching) {
+        await unsubscribeTaskWatcher(request, requestTaskId, controller.signal);
+        if (controller.signal.aborted || activeTaskIdRef.current !== requestTaskId) return;
+        setWatchers((current) => {
+          const remainingIds = (current?.watcherIds ?? []).filter((id) => id !== user?.id);
+          return {
+            taskId: requestTaskId,
+            watching: false,
+            watcherCount: Math.max(0, (current?.watcherCount ?? 1) - 1),
+            watcherIds: remainingIds,
+          };
+        });
+      } else {
+        const updated = await subscribeTaskWatcher(request, requestTaskId, controller.signal);
+        if (controller.signal.aborted || activeTaskIdRef.current !== requestTaskId) return;
+        setWatchers(updated);
+      }
+    } catch (reason) {
+      if (controller.signal.aborted || activeTaskIdRef.current !== requestTaskId) return;
+      const code = problemCode(reason);
+      if (code === 'WATCHER_LIMIT_REACHED') {
+        setWatcherError('Công việc đã đạt tối đa 100 người theo dõi.');
+      } else if (code === 'TASK_ARCHIVED' || code === 'BOARD_ARCHIVED') {
+        setWatcherError('Công việc hoặc bảng đã lưu trữ nên không thể đổi trạng thái theo dõi.');
+      } else if (code === 'RATE_LIMIT_EXCEEDED' || (reason instanceof ApiError && reason.status === 429)) {
+        const waitSeconds = retryAfterSeconds(reason) ?? 5;
+        watcherWait.start(waitSeconds);
+        setWatcherError(`Bạn thao tác quá nhanh. Thử lại sau ${waitSeconds} giây.`);
+      } else {
+        setWatcherError(errorText(reason));
+      }
+    } finally {
+      if (watcherControllerRef.current === controller) {
+        watcherControllerRef.current = null;
+      }
+      if (!controller.signal.aborted && activeTaskIdRef.current === requestTaskId) {
+        setWatcherBusy(false);
+      }
+    }
+  };
+
   const selectedAssignee = draft?.assigneeId ? membersById.get(draft.assigneeId) : undefined;
 
   return (
@@ -998,14 +1116,60 @@ export function TaskDetailModal({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={requestClose}
-            className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            aria-label="Đóng cửa sổ chi tiết"
-          >
-            <XIcon className="size-5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {!loading && task && (
+              <button
+                type="button"
+                data-testid="task-watcher-toggle"
+                aria-pressed={watchersLoadFailed && watchers === null ? undefined : Boolean(watchers?.watching)}
+                disabled={remoteDeleted || remoteUnavailable || (isArchived && !(watchersLoadFailed && watchers === null)) || watcherBusy || watcherWait.active || watchersLoading}
+                onClick={() => void toggleWatch()}
+                title={watchersLoadFailed && watchers === null
+                  ? 'Không tải được trạng thái theo dõi — nhấn để thử lại'
+                  : undefined}
+                className={clsx(
+                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55',
+                  watchers?.watching
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80'
+                    : watchersLoadFailed && watchers === null
+                      ? 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                {watcherBusy || watchersLoading
+                  ? <LoadingSpinner className="size-3.5" />
+                  : watchersLoadFailed && watchers === null
+                    ? <RefreshIcon className="size-3.5" />
+                    : <EyeIcon className="size-3.5" />}
+                <span>
+                  {watcherWait.active
+                    ? `Chờ ${watcherWait.remaining}s`
+                    : watchersLoadFailed && watchers === null
+                      ? 'Thử tải theo dõi'
+                      : watchers?.watching
+                        ? 'Đang theo dõi'
+                        : 'Theo dõi'}
+                </span>
+                <span
+                  data-testid="task-watcher-count"
+                  className={clsx(
+                    'tabular-nums rounded-full px-1.5 py-0.5 text-[11px] font-bold',
+                    watchers?.watching ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600',
+                  )}
+                >
+                  {watchers !== null ? watchers.watcherCount : watchersLoadFailed ? '–' : 0}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={requestClose}
+              className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              aria-label="Đóng cửa sổ chi tiết"
+            >
+              <XIcon className="size-5" />
+            </button>
+          </div>
         </header>
 
         {/* Loading State */}
@@ -1041,8 +1205,14 @@ export function TaskDetailModal({
           <form onSubmit={(event) => void saveTask(event)} className="flex min-h-0 flex-1 flex-col">
             <div className="devflow-scroll min-h-0 flex-1 overflow-y-auto">
               {/* Conflict / Error / Success Alert Strip at Top of Scroll Area */}
-              {(error || notice) && (
+              {(error || watcherError || notice) && (
                 <div className="space-y-2.5 px-4 pt-4 sm:px-6">
+                  {watcherError && (
+                    <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-900" role="alert">
+                      <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                      <span>{watcherError}</span>
+                    </div>
+                  )}
                   {error && (
                     <div
                       className={clsx(
@@ -1181,7 +1351,15 @@ export function TaskDetailModal({
                     </div>
                   </section>
 
-                  {/* Dependencies Card */}
+                  {/* Checklist Card (T-065) */}
+                  <TaskChecklistSection
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    refreshVersion={checklistRefreshVersion}
+                    onProgressChange={handleChecklistProgressChange}
+                  />
+
+                  {/* Dependencies Card (T-066) */}
                   <TaskDependenciesSection
                     taskId={task.id}
                     canEdit={!isArchived && !saving}

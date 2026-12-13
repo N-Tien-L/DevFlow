@@ -108,4 +108,41 @@ class TaskEventsTest {
                 eventId, correlationId, null, occurredAt));
         assertEquals("actorId", exception.getMessage());
     }
+
+    @Test
+    void validatesTaskWatcherSubscribedEventContract() {
+        UUID eventId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        UUID boardId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID watcherUserId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID correlationId = UUID.randomUUID();
+        Instant occurredAt = Instant.parse("2026-12-13T00:00:00Z");
+
+        TaskWatcherSubscribedEvent event = new TaskWatcherSubscribedEvent(
+                eventId, taskId, boardId, workspaceId, watcherUserId, actorId, correlationId, occurredAt);
+
+        assertInstanceOf(DevFlowEvent.class, event);
+        assertEquals(EventTypes.TASK_WATCHER_SUBSCRIBED, event.eventType());
+        assertEquals("task.watcher_subscribed", event.eventType());
+        assertEquals(eventId, event.eventId());
+        assertEquals(taskId, event.taskId());
+        assertEquals(boardId, event.boardId());
+        assertEquals(workspaceId, event.workspaceId());
+        assertEquals(watcherUserId, event.watcherUserId());
+        assertEquals(actorId, event.actorId());
+        assertEquals(correlationId, event.correlationId());
+        assertEquals(occurredAt, event.occurredAt());
+
+        NullPointerException missingWatcher = assertThrows(NullPointerException.class,
+                () -> new TaskWatcherSubscribedEvent(
+                        eventId, taskId, boardId, workspaceId, null, actorId, correlationId, occurredAt));
+        assertEquals("watcherUserId", missingWatcher.getMessage());
+
+        NullPointerException missingCorrelation = assertThrows(NullPointerException.class,
+                () -> new TaskWatcherSubscribedEvent(
+                        eventId, taskId, boardId, workspaceId, watcherUserId, actorId, null, occurredAt));
+        assertEquals("correlationId", missingCorrelation.getMessage());
+    }
 }

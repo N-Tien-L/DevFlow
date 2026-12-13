@@ -22,6 +22,9 @@ public final class EventTypes {
     /** Published by Board, Git &amp; CI. Consumed by Notification, AI service. */
     public static final String TASK_STATUS_CHANGED = "task.status_changed";
 
+    /** Best-effort after-commit watcher subscription event published by Board. Consumed by Notification. */
+    public static final String TASK_WATCHER_SUBSCRIBED = "task.watcher_subscribed";
+
     /** Published by Git &amp; CI. Consumed by Board. */
     public static final String GIT_COMMIT_LINKED = "git.commit_linked";
 

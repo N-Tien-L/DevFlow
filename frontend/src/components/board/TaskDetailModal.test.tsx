@@ -805,4 +805,148 @@ describe('TaskDetailModal', () => {
       .toBe('Bản nháp đang sửa');
     expect(container?.textContent).not.toContain('Công việc đã được cập nhật ở nơi khác');
   });
+
+  it('toggles task watcher subscription state and displays watcher count and cap errors (T-065)', async () => {
+    let watching = false;
+    let watcherIds = ['user-2'];
+    let rejectWithCap = false;
+
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === '/api/v1/tasks/task-1/checklist-items') return [];
+      if (path === '/api/v1/tasks/task-1/watchers' && !init?.method) {
+        return { taskId: 'task-1', watcherCount: watcherIds.length, watching, watcherIds };
+      }
+      if (path === '/api/v1/tasks/task-1/watchers' && init?.method === 'POST') {
+        if (rejectWithCap) {
+          throw new ApiError('Limit reached', 409, { code: 'WATCHER_LIMIT_REACHED' });
+        }
+        watching = true;
+        watcherIds = ['user-2', 'user-1'];
+        return { taskId: 'task-1', watcherCount: watcherIds.length, watching, watcherIds };
+      }
+      if (path === '/api/v1/tasks/task-1/watchers' && init?.method === 'DELETE') {
+        watching = false;
+        watcherIds = ['user-2'];
+        return undefined;
+      }
+      if (path.includes('/labels')) return [];
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="task-watcher-toggle"]');
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(toggle?.textContent).toContain('Theo dõi');
+    expect(container?.querySelector('[data-testid="task-watcher-count"]')?.textContent).toBe('1');
+
+    // Subscribe -> watching=true, count=2
+    await act(async () => toggle?.click());
+    await settle();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle?.textContent).toContain('Đang theo dõi');
+    expect(container?.querySelector('[data-testid="task-watcher-count"]')?.textContent).toBe('2');
+
+    // Unsubscribe -> watching=false, count=1
+    await act(async () => toggle?.click());
+    await settle();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(container?.querySelector('[data-testid="task-watcher-count"]')?.textContent).toBe('1');
+
+    // Cap conflict displays safe localized error without flipping state
+    rejectWithCap = true;
+    await act(async () => toggle?.click());
+    await settle();
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(container?.textContent).toContain('tối đa 100 người theo dõi');
+  });
+
+  it('shows retry fallback instead of zero when initial watcher load fails and retries cleanly (T-065)', async () => {
+    let watcherAttempts = 0;
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === '/api/v1/tasks/task-1/checklist-items') return [];
+      if (path === '/api/v1/tasks/task-1/watchers' && !init?.method) {
+        watcherAttempts += 1;
+        if (watcherAttempts === 1) {
+          throw new ApiError('Service unavailable', 503);
+        }
+        return { taskId: 'task-1', watcherCount: 3, watching: true, watcherIds: ['user-1', 'user-2', 'user-3'] };
+      }
+      if (path.includes('/labels')) return [];
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="task-watcher-toggle"]');
+    expect(toggle?.textContent).toContain('Thử tải theo dõi');
+    expect(toggle?.getAttribute('aria-pressed')).toBeNull();
+    expect(container?.querySelector('[data-testid="task-watcher-count"]')?.textContent).toBe('–');
+
+    // Clicking retries GET /watchers instead of blindly firing POST
+    await act(async () => toggle?.click());
+    await settle();
+    expect(watcherAttempts).toBe(2);
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle?.textContent).toContain('Đang theo dõi');
+    expect(container?.querySelector('[data-testid="task-watcher-count"]')?.textContent).toBe('3');
+  });
+
+  it('aborts in-flight watcher toggle mutation cleanly on unmount without updating unmounted state (T-065)', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    let resolveToggle!: () => void;
+    const pendingToggle = new Promise<void>((resolve) => {
+      resolveToggle = resolve;
+    });
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === '/api/v1/tasks/task-1/checklist-items') return [];
+      if (path === '/api/v1/tasks/task-1/watchers' && !init?.method) {
+        return { taskId: 'task-1', watcherCount: 1, watching: true, watcherIds: ['user-1'] };
+      }
+      if (path === '/api/v1/tasks/task-1/watchers' && init?.method === 'DELETE') {
+        capturedSignal = init.signal ?? undefined;
+        return pendingToggle;
+      }
+      if (path.includes('/labels')) return [];
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected path ${path}`);
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const toggle = container?.querySelector<HTMLButtonElement>('[data-testid="task-watcher-toggle"]');
+    await act(async () => { toggle?.click(); });
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    await act(async () => {
+      root?.unmount();
+      root = null;
+    });
+    expect(capturedSignal?.aborted).toBe(true);
+
+    await act(async () => { resolveToggle(); });
+    await settle();
+  });
 });

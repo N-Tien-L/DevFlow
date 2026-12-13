@@ -388,6 +388,12 @@ describe('BoardPage CRUD integration', () => {
       if (path === `/api/v1/tasks/${TASK_NEW}/links`) {
         return { taskId: TASK_NEW, blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
       }
+      if (path === `/api/v1/tasks/${TASK_NEW}/checklist-items`) {
+        return [];
+      }
+      if (path === `/api/v1/tasks/${TASK_NEW}/watchers`) {
+        return { taskId: TASK_NEW, watcherCount: 0, watching: false, watcherIds: [] };
+      }
       if (path.startsWith(`/api/v1/tasks/${TASK_NEW}/activity`)) {
         return { items: [], page: 0, size: 15, totalElements: 0, totalPages: 0 };
       }
@@ -845,6 +851,13 @@ describe('BoardPage CRUD integration', () => {
       if (path === detailPath && method === 'GET') return pendingDetail;
       if (path.startsWith(`${detailPath}/comments`) || path.startsWith(`${detailPath}/activity`)) {
         return columnPage;
+      }
+      if (path === `${detailPath}/links`) {
+        return { taskId: TASK_NEW, blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
+      }
+      if (path === `${detailPath}/checklist-items`) return [];
+      if (path === `${detailPath}/watchers`) {
+        return { taskId: TASK_NEW, watcherCount: 0, watching: false, watcherIds: [] };
       }
       if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
       return {};

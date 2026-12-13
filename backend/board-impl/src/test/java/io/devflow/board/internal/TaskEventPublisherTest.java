@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.UUID;
@@ -110,6 +111,34 @@ class TaskEventPublisherTest {
         assertThat(event.assigneeId()).isEqualTo(assigneeId);
         assertThat(event.mentionedUserIds()).containsExactly(mentionedId);
         assertThat(event.excerpt()).hasSize(160);
+        assertThat(event.occurredAt()).isNotNull();
+    }
+
+    @Test
+    void publishesWatcherSubscribedSnapshotOnlyAfterCommit() {
+        startTransactionSynchronization();
+        UUID taskId = UUID.randomUUID();
+        UUID boardId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID watcherUserId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+
+        publisher.publishWatcherSubscribed(taskId, boardId, workspaceId, watcherUserId, actorId);
+
+        verify(eventBus, never()).publishEvent(any(Object.class));
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(eventBus).publishEvent(captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(TaskWatcherSubscribedEvent.class);
+        TaskWatcherSubscribedEvent event = (TaskWatcherSubscribedEvent) captor.getValue();
+        assertThat(event.taskId()).isEqualTo(taskId);
+        assertThat(event.boardId()).isEqualTo(boardId);
+        assertThat(event.workspaceId()).isEqualTo(workspaceId);
+        assertThat(event.watcherUserId()).isEqualTo(watcherUserId);
+        assertThat(event.actorId()).isEqualTo(actorId);
+        assertThat(event.eventId()).isNotNull();
+        assertThat(event.correlationId()).isNotNull();
         assertThat(event.occurredAt()).isNotNull();
     }
 

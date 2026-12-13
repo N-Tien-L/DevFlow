@@ -51,6 +51,24 @@ export interface BoardLabel extends TaskLabel {
   boardId: string;
 }
 
+export interface TaskChecklistItem {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  position: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskWatchersResponse {
+  taskId: string;
+  watcherCount: number;
+  watching: boolean;
+  watcherIds: string[];
+}
+
 export interface TaskListItem {
   id: string;
   taskKey: string;
@@ -68,6 +86,8 @@ export interface TaskListItem {
   storyPoints?: number | null;
   blockedByCount?: number;
   blocked?: boolean;
+  checklistCompleted?: number;
+  checklistTotal?: number;
 }
 
 export interface TaskLinkItem {

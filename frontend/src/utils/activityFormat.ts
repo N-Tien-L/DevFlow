@@ -19,6 +19,8 @@ const FIELD_LABELS: Record<string, string> = {
   issueType: 'loại công việc',
   storyPoints: 'story points',
   links: 'liên kết phụ thuộc',
+  checklist: 'danh sách công việc con',
+  watchers: 'người theo dõi',
 };
 
 export function resolveActivityActorName(

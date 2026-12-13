@@ -78,6 +78,23 @@ export function ChevronDownIcon({ className, ...props }: IconProps) {
   );
 }
 
+export function ChevronUpIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m18 15-6-6-6 6" />
+    </svg>
+  );
+}
+
+export function CheckSquareIcon({ className, ...props }: IconProps) {
+  return (
+    <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true" {...props}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="m8.5 12.2 2.4 2.4 4.8-5" />
+    </svg>
+  );
+}
+
 export function ArrowRightIcon({ className, ...props }: IconProps) {
   return (
     <svg className={clsx('size-4', className)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true" {...props}>
