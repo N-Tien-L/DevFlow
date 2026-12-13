@@ -47,6 +47,12 @@ public class TaskEntity extends BaseEntity {
     @Column(name = "story_points")
     private Integer storyPoints;
 
+    @Column(name = "sprint_id")
+    private UUID sprintId;
+
+    @Column(name = "backlog_rank", length = 64)
+    private String backlogRank;
+
     @Column(name = "assignee_id")
     private UUID assigneeId;
 
@@ -189,6 +195,22 @@ public class TaskEntity extends BaseEntity {
 
     public void setStoryPoints(Integer storyPoints) {
         this.storyPoints = storyPoints;
+    }
+
+    public UUID getSprintId() {
+        return sprintId;
+    }
+
+    public void setSprintId(UUID sprintId) {
+        this.sprintId = sprintId;
+    }
+
+    public String getBacklogRank() {
+        return backlogRank;
+    }
+
+    public void setBacklogRank(String backlogRank) {
+        this.backlogRank = backlogRank;
     }
 
     public UUID getAssigneeId() {

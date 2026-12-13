@@ -1,6 +1,7 @@
 import {
   ApiError,
   type ArchivedCardPage,
+  type BacklogResponse,
   type BoardActivityPageResponse,
   type BoardBulkActionRequest,
   type BoardBulkActionResponse,
@@ -11,12 +12,19 @@ import {
   type BoardPageResponse,
   type BoardProgressResponse,
   type BoardResponse,
+  type BurndownReportResponse,
+  type CfdReportResponse,
   type ColumnResponse,
   type ColumnStatusCategory,
+  type CompleteSprintResponse,
+  type DurationReportResponse,
   type FilterPresetScope,
   type MyTaskPageResponse,
   type MyTasksQuery,
   type PresignTaskAttachmentResponse,
+  type ReorderBacklogTaskResponse,
+  type SprintResponse,
+  type SprintUnfinishedAction,
   type TaskAttachment,
   type TaskAttachmentDownloadResponse,
   type TaskAttachmentListResponse,
@@ -33,6 +41,7 @@ import {
   type TaskCommentPage,
   type TaskComment,
   type TaskCommentMention,
+  type WorkloadReportResponse,
   type WorkspaceMemberPage,
   type WorkspaceSummary,
   type WorkspaceTaskSearchPageResponse,
@@ -718,4 +727,211 @@ export function executeBoardBulkAction(
     body: JSON.stringify(payload),
     ...(signal ? { signal } : {}),
   });
+}
+
+// --- Backlog & Sprints (T-069) ---
+
+export function getBoardBacklog(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BacklogResponse>(`/api/v1/boards/${boardId}/backlog`, { signal });
+}
+
+export function reorderBacklogTask(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    taskId: string;
+    previousTaskId?: string | null;
+    nextTaskId?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  return request<ReorderBacklogTaskResponse>(`/api/v1/boards/${boardId}/backlog/rank`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      taskId: input.taskId,
+      previousTaskId: input.previousTaskId ?? null,
+      nextTaskId: input.nextTaskId ?? null,
+    }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function listBoardSprints(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<SprintResponse[]>(`/api/v1/boards/${boardId}/sprints`, { signal });
+}
+
+export function createSprint(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    goal?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = { name: input.name.trim() };
+  if (input.goal !== undefined) payload.goal = input.goal;
+  if (input.startDate !== undefined) payload.startDate = input.startDate || null;
+  if (input.endDate !== undefined) payload.endDate = input.endDate || null;
+  return request<SprintResponse>(`/api/v1/boards/${boardId}/sprints`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function updateSprint(
+  request: ApiRequest,
+  sprintId: string,
+  patch: {
+    name?: string;
+    goal?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.name !== undefined) payload.name = patch.name.trim();
+  if (patch.goal !== undefined) payload.goal = patch.goal;
+  if (patch.startDate !== undefined) payload.startDate = patch.startDate || null;
+  if (patch.endDate !== undefined) payload.endDate = patch.endDate || null;
+  return request<SprintResponse>(`/api/v1/sprints/${sprintId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function assignTasksToSprint(
+  request: ApiRequest,
+  sprintId: string,
+  taskIds: string[],
+  signal?: AbortSignal,
+) {
+  return request<SprintResponse>(`/api/v1/sprints/${sprintId}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify({ taskIds }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function removeTasksFromSprint(
+  request: ApiRequest,
+  sprintId: string,
+  taskIds: string[],
+  signal?: AbortSignal,
+) {
+  return request<SprintResponse>(`/api/v1/sprints/${sprintId}/tasks`, {
+    method: 'DELETE',
+    body: JSON.stringify({ taskIds }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function startSprint(
+  request: ApiRequest,
+  sprintId: string,
+  input?: {
+    startDate?: string | null;
+    endDate?: string | null;
+    goal?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const hasBody = input && (input.startDate !== undefined || input.endDate !== undefined || input.goal !== undefined);
+  return request<SprintResponse>(`/api/v1/sprints/${sprintId}/start`, {
+    method: 'POST',
+    ...(hasBody ? { body: JSON.stringify(input) } : {}),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function completeSprint(
+  request: ApiRequest,
+  sprintId: string,
+  input: {
+    unfinishedAction: SprintUnfinishedAction;
+    targetSprintId?: string | null;
+  },
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = { unfinishedAction: input.unfinishedAction };
+  if (input.unfinishedAction === 'MOVE_TO_NEXT_SPRINT' && input.targetSprintId) {
+    payload.targetSprintId = input.targetSprintId;
+  }
+  return request<CompleteSprintResponse>(`/api/v1/sprints/${sprintId}/complete`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+// --- Advanced Progress & Workload Reports (T-069) ---
+
+export function getCycleTimeReport(
+  request: ApiRequest,
+  boardId: string,
+  options: { days?: number; sprintId?: string } = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (options.days !== undefined) params.set('days', String(options.days));
+  if (options.sprintId) params.set('sprintId', options.sprintId);
+  const qs = params.toString();
+  return request<DurationReportResponse>(`/api/v1/boards/${boardId}/reports/cycle-time${qs ? `?${qs}` : ''}`, { signal });
+}
+
+export function getLeadTimeReport(
+  request: ApiRequest,
+  boardId: string,
+  options: { days?: number; sprintId?: string } = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (options.days !== undefined) params.set('days', String(options.days));
+  if (options.sprintId) params.set('sprintId', options.sprintId);
+  const qs = params.toString();
+  return request<DurationReportResponse>(`/api/v1/boards/${boardId}/reports/lead-time${qs ? `?${qs}` : ''}`, { signal });
+}
+
+export function getCfdReport(
+  request: ApiRequest,
+  boardId: string,
+  options: { days?: number; sprintId?: string } = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (options.days !== undefined) params.set('days', String(options.days));
+  if (options.sprintId) params.set('sprintId', options.sprintId);
+  const qs = params.toString();
+  return request<CfdReportResponse>(`/api/v1/boards/${boardId}/reports/cfd${qs ? `?${qs}` : ''}`, { signal });
+}
+
+export function getBurndownReport(
+  request: ApiRequest,
+  boardId: string,
+  sprintId?: string,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (sprintId) params.set('sprintId', sprintId);
+  const qs = params.toString();
+  return request<BurndownReportResponse>(`/api/v1/boards/${boardId}/reports/burndown${qs ? `?${qs}` : ''}`, { signal });
+}
+
+export function getWorkloadReport(
+  request: ApiRequest,
+  boardId: string,
+  options: { sprintId?: string; maxTasks?: number; maxPoints?: number } = {},
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  if (options.sprintId) params.set('sprintId', options.sprintId);
+  if (options.maxTasks !== undefined) params.set('maxTasks', String(options.maxTasks));
+  if (options.maxPoints !== undefined) params.set('maxPoints', String(options.maxPoints));
+  const qs = params.toString();
+  return request<WorkloadReportResponse>(`/api/v1/boards/${boardId}/reports/workload${qs ? `?${qs}` : ''}`, { signal });
 }

@@ -7,5 +7,7 @@ public enum BoardRefreshTarget {
     TASK_LISTS,
     TASK_DETAIL,
     LABEL_CATALOG,
-    ARCHIVE_DRAWER
+    ARCHIVE_DRAWER,
+    SPRINTS,
+    BACKLOG
 }

@@ -321,4 +321,69 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             where task.archivedBy = :userId
             """)
     int scrubArchiveActor(@Param("userId") UUID userId);
+
+    @Query("""
+            select task from TaskEntity task
+            join fetch task.column column
+            where column.board.id = :boardId
+              and task.archived = false
+              and task.sprintId is null
+            order by case when task.backlogRank is null then 1 else 0 end asc,
+                     task.backlogRank asc,
+                     task.createdAt asc,
+                     task.id asc
+            """)
+    List<TaskEntity> findActiveBacklogByBoardId(@Param("boardId") UUID boardId);
+
+    @Query("""
+            select max(task.backlogRank) from TaskEntity task
+            join task.column column
+            where column.board.id = :boardId
+              and task.archived = false
+              and task.sprintId is null
+              and task.backlogRank is not null
+            """)
+    Optional<String> findMaxActiveBacklogRankByBoardId(@Param("boardId") UUID boardId);
+
+    @Query("""
+            select task from TaskEntity task
+            join fetch task.column column
+            where column.board.id = :boardId
+              and task.archived = false
+              and task.sprintId = :sprintId
+            order by case when task.backlogRank is null then 1 else 0 end asc,
+                     task.backlogRank asc,
+                     column.position asc,
+                     task.position asc,
+                     task.id asc
+            """)
+    List<TaskEntity> findActiveByBoardIdAndSprintId(
+            @Param("boardId") UUID boardId,
+            @Param("sprintId") UUID sprintId);
+
+    @Query("""
+            select task from TaskEntity task
+            join fetch task.column column
+            where column.board.id = :boardId
+              and task.archived = false
+              and task.sprintId in :sprintIds
+            order by case when task.backlogRank is null then 1 else 0 end asc,
+                     task.backlogRank asc,
+                     column.position asc,
+                     task.position asc,
+                     task.id asc
+            """)
+    List<TaskEntity> findActiveByBoardIdAndSprintIdIn(
+            @Param("boardId") UUID boardId,
+            @Param("sprintIds") java.util.Collection<UUID> sprintIds);
+
+    @Query("""
+            select task from TaskEntity task
+            join fetch task.column column
+            where column.board.id = :boardId
+              and task.id in :taskIds
+            """)
+    List<TaskEntity> findAllByBoardIdAndIdIn(
+            @Param("boardId") UUID boardId,
+            @Param("taskIds") java.util.Collection<UUID> taskIds);
 }

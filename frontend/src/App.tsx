@@ -7,7 +7,9 @@ import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
 import { GlobalSearch } from './components/search/GlobalSearch';
 import AccountPage from './pages/AccountPage';
+import BacklogSprintPage from './pages/BacklogSprintPage';
 import BoardPage from './pages/BoardPage';
+import BoardReportsPage from './pages/BoardReportsPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import GitHubCallbackPage from './pages/GitHubCallbackPage';
@@ -83,6 +85,8 @@ function AuthenticatedApp() {
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
+        <Route path="/boards/:boardId/backlog" element={<RequireAuth><BacklogSprintPage /></RequireAuth>} />
+        <Route path="/boards/:boardId/reports" element={<RequireAuth><BoardReportsPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/repositories" element={<RequireAuth><RepositoryConnectionsPage /></RequireAuth>} />
         <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />

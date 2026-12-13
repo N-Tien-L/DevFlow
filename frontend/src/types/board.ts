@@ -150,6 +150,8 @@ export interface TaskListItem {
   checklistCompleted?: number;
   checklistTotal?: number;
   attachmentCount?: number;
+  sprintId?: string | null;
+  backlogRank?: string | null;
 }
 
 export interface TaskLinkItem {
@@ -452,6 +454,161 @@ export interface BoardProgressResponse {
   columns: BoardProgressColumnMetric[];
   priorities: BoardProgressPriorityMetric[];
   dailySeries: BoardProgressDayPoint[];
+}
+
+export type SprintStatus = 'PLANNED' | 'ACTIVE' | 'COMPLETED';
+
+export type SprintUnfinishedAction = 'MOVE_TO_BACKLOG' | 'MOVE_TO_NEXT_SPRINT';
+
+export interface BacklogTaskItem {
+  id: string;
+  taskKey: string | null;
+  columnId: string;
+  columnName: string;
+  statusCategory: ColumnStatusCategory;
+  title: string;
+  priority: TaskPriority;
+  issueType: TaskIssueType;
+  storyPoints: number | null;
+  assigneeId: string | null;
+  dueDate: string | null;
+  sprintId: string | null;
+  backlogRank: string | null;
+  labels: TaskLabel[];
+  blockedByCount: number;
+  blocked: boolean;
+  checklistCompleted: number;
+  checklistTotal: number;
+  attachmentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BacklogResponse {
+  boardId: string;
+  workspaceId: string;
+  totalCount: number;
+  totalStoryPoints: number;
+  items: BacklogTaskItem[];
+}
+
+export interface ReorderBacklogTaskResponse {
+  taskId: string;
+  boardId: string;
+  backlogRank: string;
+  rebalanced: boolean;
+}
+
+export interface SprintResponse {
+  id: string;
+  boardId: string;
+  name: string;
+  goal: string | null;
+  status: SprintStatus;
+  startDate: string | null;
+  endDate: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  totalTaskCount: number;
+  doneTaskCount: number;
+  totalStoryPoints: number;
+  doneStoryPoints: number;
+  tasks: BacklogTaskItem[];
+}
+
+export interface CompleteSprintResponse {
+  sprint: SprintResponse;
+  completedTaskCount: number;
+  completedStoryPoints: number;
+  movedTaskCount: number;
+  movedStoryPoints: number;
+  unfinishedAction: SprintUnfinishedAction;
+  targetSprintId: string | null;
+}
+
+export interface DurationHistogramBucket {
+  label: string;
+  minHours: number;
+  maxHours: number | null;
+  count: number;
+}
+
+export interface DurationReportResponse {
+  boardId: string;
+  sprintId: string | null;
+  generatedAt: string;
+  windowDays: number;
+  completedCount: number;
+  averageHours: number;
+  medianHours: number;
+  p85Hours: number;
+  histogram: DurationHistogramBucket[];
+}
+
+export interface CfdDayPoint {
+  date: string;
+  todoCount: number;
+  inProgressCount: number;
+  inReviewCount: number;
+  doneCount: number;
+}
+
+export interface CfdReportResponse {
+  boardId: string;
+  sprintId: string | null;
+  generatedAt: string;
+  windowDays: number;
+  series: CfdDayPoint[];
+}
+
+export interface BurndownDayPoint {
+  date: string;
+  idealRemainingPoints: number;
+  actualRemainingPoints: number | null;
+  idealRemainingTasks: number;
+  actualRemainingTasks: number | null;
+}
+
+export interface BurndownReportResponse {
+  boardId: string;
+  sprintId: string | null;
+  sprintName: string | null;
+  sprintStatus: SprintStatus | null;
+  startDate: string | null;
+  endDate: string | null;
+  generatedAt: string;
+  totalTasks: number;
+  completedTasks: number;
+  totalStoryPoints: number;
+  completedStoryPoints: number;
+  series: BurndownDayPoint[];
+}
+
+export interface WorkloadMemberItem {
+  assigneeId: string;
+  assigneeName: string | null;
+  taskCount: number;
+  storyPoints: number;
+  overdueCount: number;
+  overloaded: boolean;
+}
+
+export interface WorkloadReportResponse {
+  boardId: string;
+  sprintId: string | null;
+  generatedAt: string;
+  maxTasksThreshold: number;
+  maxPointsThreshold: number;
+  totalActiveTasks: number;
+  totalActiveStoryPoints: number;
+  unassignedTaskCount: number;
+  unassignedStoryPoints: number;
+  unassignedOverdueCount: number;
+  overloadedMemberCount: number;
+  members: WorkloadMemberItem[];
 }
 
 export interface ProblemDetail {

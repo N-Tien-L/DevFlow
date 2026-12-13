@@ -15,6 +15,8 @@ import io.devflow.board.api.CreateBoardFilterPresetRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.FilterDueOption;
 import io.devflow.board.api.FilterPresetScope;
+import io.devflow.board.api.SprintStatus;
+import io.devflow.board.api.SprintUnfinishedAction;
 import io.devflow.board.api.TaskIssueType;
 import io.devflow.board.api.TaskLinkDirection;
 import io.devflow.board.api.TaskPriority;
@@ -43,6 +45,8 @@ class BoardJacksonConfiguration {
         module.addDeserializer(FilterPresetScope.class, new StrictStringEnumDeserializer<>(FilterPresetScope.class));
         module.addDeserializer(FilterDueOption.class, new StrictStringEnumDeserializer<>(FilterDueOption.class));
         module.addDeserializer(BoardBulkActionType.class, new StrictStringEnumDeserializer<>(BoardBulkActionType.class));
+        module.addDeserializer(SprintStatus.class, new StrictStringEnumDeserializer<>(SprintStatus.class));
+        module.addDeserializer(SprintUnfinishedAction.class, new StrictStringEnumDeserializer<>(SprintUnfinishedAction.class));
         module.addDeserializer(BoardFilterCriteria.class, new StrictBoardFilterCriteriaDeserializer());
         module.addDeserializer(CreateBoardFilterPresetRequest.class, new StrictCreateFilterPresetRequestDeserializer());
         module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());

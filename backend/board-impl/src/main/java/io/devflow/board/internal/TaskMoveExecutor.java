@@ -3,9 +3,13 @@ package io.devflow.board.internal;
 import io.devflow.board.api.*;
 import io.devflow.board.internal.entity.*;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +17,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class TaskMoveExecutor {
     private final TaskRepository taskRepository;
+    private final TaskStatusTransitionRepository transitionRepository;
     private final BoardAuditService auditService;
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskLinkReader linkReader;
+    private final Clock clock;
     private final int maxTasksPerColumn;
 
     /** Summary of a single executed move, used by bulk callers that coalesce STOMP invalidations. */
@@ -26,16 +32,21 @@ public class TaskMoveExecutor {
         }
     }
 
-    public TaskMoveExecutor(TaskRepository taskRepository, BoardAuditService auditService,
+    public TaskMoveExecutor(TaskRepository taskRepository,
+            TaskStatusTransitionRepository transitionRepository,
+            BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher, BoardRealtimePublisher realtimePublisher,
             TaskLinkReader linkReader,
+            ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
         if (maxTasksPerColumn < 1) throw new IllegalArgumentException("Maximum tasks per column must be positive");
         this.taskRepository = taskRepository;
+        this.transitionRepository = transitionRepository;
         this.auditService = auditService;
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
         this.linkReader = linkReader;
+        this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxTasksPerColumn = maxTasksPerColumn;
     }
 
@@ -89,9 +100,18 @@ public class TaskMoveExecutor {
         boolean changed = !sameColumn || !sameOrder(sourceTasks, reorderedDestination);
 
         if (!sameColumn) {
+            Instant movedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
             task.moveTo(destination);
             if (cause == TaskStatusChangedEvent.StatusChangeCause.MANUAL) {
-                task.setLastManualStatusChangedAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+                task.setLastManualStatusChangedAt(movedAt);
+            }
+            if (sourceColumn.getStatusCategory() != destination.getStatusCategory()) {
+                transitionRepository.save(new TaskStatusTransitionEntity(
+                        board.getId(),
+                        taskId,
+                        sourceColumn.getStatusCategory(),
+                        destination.getStatusCategory(),
+                        movedAt));
             }
             normalizePositions(sourceRemaining);
         }

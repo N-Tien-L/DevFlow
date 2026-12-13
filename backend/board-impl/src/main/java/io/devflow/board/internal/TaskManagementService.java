@@ -18,11 +18,13 @@ import io.devflow.board.internal.dto.PatchTaskEstimationRequest;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
 import io.devflow.board.internal.entity.TaskEntity;
+import io.devflow.board.internal.entity.TaskStatusTransitionEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
+import io.devflow.board.internal.repository.TaskStatusTransitionRepository;
 import io.devflow.board.internal.repository.TaskWatcherRepository;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import jakarta.persistence.EntityManager;
@@ -77,6 +79,7 @@ public class TaskManagementService {
     private final TaskWatcherRepository watcherRepository;
     private final TaskAttachmentReader attachmentReader;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
+    private final TaskStatusTransitionRepository transitionRepository;
     private final EntityManager entityManager;
     private final int maxTasksPerColumn;
     private final Clock clock;
@@ -101,6 +104,7 @@ public class TaskManagementService {
             TaskWatcherRepository watcherRepository,
             TaskAttachmentReader attachmentReader,
             AttachmentDeletionWorker attachmentDeletionWorker,
+            TaskStatusTransitionRepository transitionRepository,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -117,6 +121,7 @@ public class TaskManagementService {
         this.watcherRepository = watcherRepository;
         this.attachmentReader = attachmentReader;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
+        this.transitionRepository = transitionRepository;
         this.entityManager = entityManager;
         this.taskRepository = taskRepository;
         this.columnRepository = columnRepository;
@@ -166,6 +171,7 @@ public class TaskManagementService {
         List<TaskEntity> tasks = taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
         requireCapacity(tasks.size());
         normalizePositions(tasks);
+        String nextBacklogRank = nextTailBacklogRank(boardId);
 
         TaskEntity task = new TaskEntity(column, title, tasks.size());
         task.setDescription(description);
@@ -174,7 +180,13 @@ public class TaskManagementService {
         task.setStoryPoints(storyPoints);
         task.setAssigneeId(assigneeId);
         task.setDueDate(dueDate);
+        task.setBacklogRank(nextBacklogRank);
         task = taskRepository.saveAndFlush(task);
+        Instant initialOccurredAt = task.getCreatedAt() != null
+                ? task.getCreatedAt()
+                : clock.instant().truncatedTo(ChronoUnit.MICROS);
+        transitionRepository.save(new TaskStatusTransitionEntity(
+                board.getId(), task.getId(), null, column.getStatusCategory(), initialOccurredAt));
         List<String> changedFields = new ArrayList<>(List.of("title", "priority", "position", "columnId"));
         if (description != null) {
             changedFields.add("description");
@@ -473,6 +485,7 @@ public class TaskManagementService {
         linkRepository.deleteByTaskId(taskId);
         checklistItemRepository.deleteByTaskId(taskId);
         watcherRepository.deleteByTaskId(taskId);
+        transitionRepository.deleteByTaskId(taskId);
         taskRepository.delete(task);
         tasks.removeIf(candidate -> candidate.getId().equals(taskId));
         normalizePositions(tasks);
@@ -644,7 +657,8 @@ public class TaskManagementService {
                 task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), task.isArchived(),
                 task.getArchivedAt(), task.getArchivedBy(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
-                checklistProgress.completed(), checklistProgress.total(), attachmentCount);
+                checklistProgress.completed(), checklistProgress.total(), attachmentCount,
+                task.getSprintId(), task.getBacklogRank());
     }
 
     private static TaskListItem toListItem(
@@ -659,7 +673,22 @@ public class TaskManagementService {
                 task.getAssigneeId(), task.getDueDate(), task.getPosition(),
                 ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
-                checklistProgress.completed(), checklistProgress.total(), attachmentCount);
+                checklistProgress.completed(), checklistProgress.total(), attachmentCount,
+                task.getSprintId(), task.getBacklogRank());
+    }
+
+    private String nextTailBacklogRank(UUID boardId) {
+        String maxRank = taskRepository.findMaxActiveBacklogRankByBoardId(boardId).orElse(null);
+        var candidate = LexoRankUtil.tryBetween(maxRank, null);
+        if (candidate.isPresent()) {
+            return candidate.get();
+        }
+        List<TaskEntity> backlog = taskRepository.findActiveBacklogByBoardId(boardId);
+        List<String> fresh = LexoRankUtil.generateInitialRanks(backlog.size() + 1);
+        for (int i = 0; i < backlog.size(); i++) {
+            backlog.get(i).setBacklogRank(fresh.get(i));
+        }
+        return fresh.get(backlog.size());
     }
 
     private static void normalizePositions(List<TaskEntity> tasks) {

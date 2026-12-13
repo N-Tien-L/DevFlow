@@ -23,7 +23,9 @@ public record TaskListItem(
         boolean blocked,
         int checklistCompleted,
         int checklistTotal,
-        int attachmentCount) {
+        int attachmentCount,
+        UUID sprintId,
+        String backlogRank) {
 
     public TaskListItem(
             UUID id,
@@ -38,7 +40,7 @@ public record TaskListItem(
             Instant updatedAt,
             List<TaskLabelResponse> labels) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
-                updatedAt, labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0);
+                updatedAt, labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0, null, null);
     }
 
     public TaskListItem(
@@ -61,7 +63,31 @@ public record TaskListItem(
             int checklistTotal) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
                 updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
-                checklistCompleted, checklistTotal, 0);
+                checklistCompleted, checklistTotal, 0, null, null);
+    }
+
+    public TaskListItem(
+            UUID id,
+            String taskKey,
+            UUID columnId,
+            String title,
+            TaskPriority priority,
+            UUID assigneeId,
+            Instant dueDate,
+            int position,
+            ColumnStatusCategory statusCategory,
+            Instant updatedAt,
+            List<TaskLabelResponse> labels,
+            TaskIssueType issueType,
+            Integer storyPoints,
+            int blockedByCount,
+            boolean blocked,
+            int checklistCompleted,
+            int checklistTotal,
+            int attachmentCount) {
+        this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
+                updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
+                checklistCompleted, checklistTotal, attachmentCount, null, null);
     }
 
     public TaskListItem {

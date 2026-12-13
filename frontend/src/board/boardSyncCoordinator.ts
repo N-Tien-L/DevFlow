@@ -13,6 +13,8 @@ export interface BoardSyncScopes {
   refreshChecklist?: boolean;
   refreshAttachments?: boolean;
   refreshArchive?: boolean;
+  refreshSprints?: boolean;
+  refreshBacklog?: boolean;
 }
 
 export interface TaskColumnSnapshot {
@@ -33,13 +35,16 @@ export function mergeBoardSyncScopes(target: BoardSyncScopes, incoming: BoardSyn
   target.refreshChecklist ||= incoming.refreshChecklist;
   target.refreshAttachments ||= incoming.refreshAttachments;
   target.refreshArchive ||= incoming.refreshArchive;
+  target.refreshSprints ||= incoming.refreshSprints;
+  target.refreshBacklog ||= incoming.refreshBacklog;
   incoming.refreshColumns.forEach((id) => target.refreshColumns.add(id));
 }
 
 export function hasBoardSyncWork(scopes: BoardSyncScopes) {
   return scopes.full || scopes.refreshColumns.size > 0 || scopes.refreshTaskDetail
     || scopes.refreshComments || Boolean(scopes.refreshChecklist)
-    || Boolean(scopes.refreshAttachments) || Boolean(scopes.refreshArchive);
+    || Boolean(scopes.refreshAttachments) || Boolean(scopes.refreshArchive)
+    || Boolean(scopes.refreshSprints) || Boolean(scopes.refreshBacklog);
 }
 
 /**

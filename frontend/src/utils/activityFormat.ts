@@ -21,6 +21,8 @@ const FIELD_LABELS: Record<string, string> = {
   links: 'liên kết phụ thuộc',
   checklist: 'danh sách công việc con',
   watchers: 'người theo dõi',
+  backlogRank: 'thứ tự backlog',
+  sprints: 'sprint',
 };
 
 export function resolveActivityActorName(
