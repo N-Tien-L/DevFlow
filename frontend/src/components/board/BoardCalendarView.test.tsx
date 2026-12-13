@@ -150,19 +150,23 @@ describe('BoardCalendarView', () => {
     const overflowBtn = dayCell?.querySelector<HTMLButtonElement>('[data-testid="calendar-day-overflow"]');
     expect(overflowBtn?.textContent).toContain('+1 khác');
 
-    // Opening overflow popover lists all 4 tasks and clicking the 4th opens TaskDetailModal.
+    // Opening overflow popover lists all 4 tasks and passes the trigger button (not unmounted menu item) to onOpenTask.
+    expect(overflowBtn?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(overflowBtn?.getAttribute('aria-expanded')).toBe('false');
     await act(async () => {
       overflowBtn?.click();
     });
-    const popover = container?.querySelector('[data-testid="calendar-overflow-popover"]');
+    expect(overflowBtn?.getAttribute('aria-expanded')).toBe('true');
+    const popover = container?.querySelector<HTMLDivElement>('[data-testid="calendar-overflow-popover"]');
     expect(popover).not.toBeNull();
+    expect(document.activeElement).toBe(popover);
     expect(popover?.textContent).toContain('Task Bốn (overflow)');
     const task4Btn = Array.from(popover?.querySelectorAll<HTMLButtonElement>('button') ?? [])
       .find((btn) => btn.textContent?.includes('Task Bốn (overflow)'));
     await act(async () => {
       task4Btn?.click();
     });
-    expect(props.onOpenTask).toHaveBeenCalledWith('t-4', task4Btn);
+    expect(props.onOpenTask).toHaveBeenCalledWith('t-4', overflowBtn);
 
     // Navigating to next month and switching to week mode updates heading cleanly.
     await act(async () => {
@@ -213,5 +217,49 @@ describe('BoardCalendarView', () => {
     await settle();
     expect(container?.querySelector('[data-testid="calendar-error-banner"]')).toBeNull();
     expect(container?.querySelector('[data-testid="calendar-grid"]')).not.toBeNull();
+  });
+
+  it('dismisses overflow popover on Escape and outside pointerdown, restores focus, auto-closes when empty, and renders truncated banner', async () => {
+    mockAuth(async () => ({ ...sampleSchedule, truncated: true }));
+    await renderView();
+
+    // W3: Truncated amber status banner renders cleanly.
+    const truncatedBanner = container?.querySelector('[data-testid="calendar-truncated-banner"]');
+    expect(truncatedBanner).not.toBeNull();
+    expect(truncatedBanner?.getAttribute('role')).toBe('status');
+    expect(truncatedBanner?.textContent).toContain('2.000');
+
+    const overflowBtn = container?.querySelector<HTMLButtonElement>('[data-testid="calendar-day-overflow"]');
+    expect(overflowBtn).not.toBeNull();
+
+    // Open and dismiss via document Escape -> popover closes and focus returns to trigger button.
+    await act(async () => {
+      overflowBtn?.click();
+    });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).toBeNull();
+    expect(document.activeElement).toBe(overflowBtn);
+
+    // Re-open and dismiss via outside pointerdown -> popover closes.
+    await act(async () => {
+      overflowBtn?.click();
+    });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).not.toBeNull();
+    const heading = container?.querySelector<HTMLElement>('[data-testid="calendar-period-heading"]');
+    await act(async () => {
+      heading?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).toBeNull();
+
+    // Re-open and filter out all tasks -> popover auto-closes cleanly.
+    await act(async () => {
+      overflowBtn?.click();
+    });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).not.toBeNull();
+    await renderView({ filters: { ...EMPTY_BOARD_FILTERS, text: 'non-existent-task-query' } });
+    expect(container?.querySelector('[data-testid="calendar-overflow-popover"]')).toBeNull();
   });
 });

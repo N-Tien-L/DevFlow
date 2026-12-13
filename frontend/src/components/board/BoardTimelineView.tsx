@@ -68,6 +68,10 @@ interface EditingScheduleState {
   task: BoardScheduleTaskItem;
   startLocal: string;
   dueLocal: string;
+  originalStartLocal: string;
+  originalDueLocal: string;
+  originalStartIso: string | null;
+  originalDueIso: string | null;
 }
 
 export function BoardTimelineView({
@@ -95,6 +99,7 @@ export function BoardTimelineView({
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorSuccess, setEditorSuccess] = useState<string | null>(null);
+  const [editorNotice, setEditorNotice] = useState<string | null>(null);
 
   const loadWait = useCountdown();
   const startLoadWait = loadWait.start;
@@ -169,14 +174,57 @@ export function BoardTimelineView({
     [schedule?.tasks],
   );
 
+  // Reconcile an open quick schedule editor whenever the board schedule refreshes (e.g., STOMP or 412 recovery).
+  useEffect(() => {
+    if (!editing || !schedule || savingSchedule) return;
+    const refreshed = schedule.tasks.find((item) => item.id === editing.task.id);
+    if (!refreshed) {
+      setEditing(null);
+      setEditorError(null);
+      setEditorNotice('Công việc đang chỉnh lịch không còn nằm trong kỳ xem này hoặc đã được lưu trữ/xóa.');
+      return;
+    }
+    if (
+      refreshed.version === editing.task.version
+      && refreshed.title === editing.task.title
+      && refreshed.startDate === editing.task.startDate
+      && refreshed.dueDate === editing.task.dueDate
+    ) {
+      return;
+    }
+    const nextOriginalStartLocal = toDateTimeLocalInput(refreshed.startDate);
+    const nextOriginalDueLocal = toDateTimeLocalInput(refreshed.dueDate);
+    setEditing((current) => {
+      if (!current || current.task.id !== refreshed.id) return current;
+      const startUnedited = current.startLocal === current.originalStartLocal;
+      const dueUnedited = current.dueLocal === current.originalDueLocal;
+      return {
+        task: refreshed,
+        startLocal: startUnedited ? nextOriginalStartLocal : current.startLocal,
+        dueLocal: dueUnedited ? nextOriginalDueLocal : current.dueLocal,
+        originalStartLocal: nextOriginalStartLocal,
+        originalDueLocal: nextOriginalDueLocal,
+        originalStartIso: refreshed.startDate,
+        originalDueIso: refreshed.dueDate,
+      };
+    });
+  }, [editing, savingSchedule, schedule]);
+
   const openEditor = useCallback((task: BoardScheduleTaskItem) => {
-    if (!canEdit || boardArchived) return;
+    if (!canEdit || boardArchived || savingScheduleRef.current) return;
     setEditorError(null);
     setEditorSuccess(null);
+    setEditorNotice(null);
+    const startLocal = toDateTimeLocalInput(task.startDate);
+    const dueLocal = toDateTimeLocalInput(task.dueDate);
     setEditing({
       task,
-      startLocal: toDateTimeLocalInput(task.startDate),
-      dueLocal: toDateTimeLocalInput(task.dueDate),
+      startLocal,
+      dueLocal,
+      originalStartLocal: startLocal,
+      originalDueLocal: dueLocal,
+      originalStartIso: task.startDate,
+      originalDueIso: task.dueDate,
     });
   }, [boardArchived, canEdit]);
 
@@ -191,23 +239,40 @@ export function BoardTimelineView({
     if (!editing || savingScheduleRef.current || saveWait.active || !canEdit || boardArchived) return;
     setEditorError(null);
     setEditorSuccess(null);
+    setEditorNotice(null);
 
     const targetTask = editing.task;
-    let nextStart: string | null = null;
-    if (editing.startLocal.trim()) {
+    let nextStart: string | null;
+    if (editing.startLocal === editing.originalStartLocal) {
+      nextStart = editing.originalStartIso;
+    } else if (!editing.startLocal.trim()) {
+      nextStart = null;
+    } else {
       const parsed = new Date(editing.startLocal);
       if (!Number.isFinite(parsed.getTime())) {
         setEditorError('Ngày bắt đầu không hợp lệ.');
         return;
       }
+      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.startLocal) {
+        setEditorError('Thời gian bắt đầu không hợp lệ trong múi giờ hiện tại.');
+        return;
+      }
       nextStart = parsed.toISOString();
     }
 
-    let nextDue: string | null = null;
-    if (editing.dueLocal.trim()) {
+    let nextDue: string | null;
+    if (editing.dueLocal === editing.originalDueLocal) {
+      nextDue = editing.originalDueIso;
+    } else if (!editing.dueLocal.trim()) {
+      nextDue = null;
+    } else {
       const parsed = new Date(editing.dueLocal);
       if (!Number.isFinite(parsed.getTime())) {
         setEditorError('Hạn hoàn thành không hợp lệ.');
+        return;
+      }
+      if (toDateTimeLocalInput(parsed.toISOString()) !== editing.dueLocal) {
+        setEditorError('Thời gian hoàn thành không hợp lệ trong múi giờ hiện tại.');
         return;
       }
       nextDue = parsed.toISOString();
@@ -241,7 +306,7 @@ export function BoardTimelineView({
       if (problemCode(reason) === AuthErrorCode.RateLimitExceeded || (reason instanceof ApiError && reason.status === 429)) {
         saveWait.start(retryAfterSeconds(reason) ?? 5);
       }
-      if (reason instanceof ApiError && reason.status === 412) {
+      if (reason instanceof ApiError && (reason.status === 412 || reason.status === 409)) {
         setReloadNonce((n) => n + 1);
       }
       setEditorError(boardCrudErrorMessage(reason, 'Không cập nhật được lịch công việc. Vui lòng thử lại.'));
@@ -255,6 +320,8 @@ export function BoardTimelineView({
       }
     }
   };
+
+  const editorReadOnly = !canEdit || boardArchived;
 
   const totalDays = timelineWindow.days.length;
   const todayIndex = timelineWindow.days.findIndex((day) => isSameLocalDay(day, now));
@@ -417,6 +484,24 @@ export function BoardTimelineView({
       )}
 
       {/* Feedback & Error Banners */}
+      {editorNotice && (
+        <div
+          role="status"
+          data-testid="timeline-editor-notice"
+          className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900"
+        >
+          <span>{editorNotice}</span>
+          <button
+            type="button"
+            onClick={() => setEditorNotice(null)}
+            aria-label="Đóng thông báo"
+            className="grid size-6 place-items-center rounded-md text-amber-700 hover:bg-amber-100"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </div>
+      )}
+
       {editorSuccess && (
         <div
           role="status"
@@ -504,7 +589,7 @@ export function BoardTimelineView({
             <label className="block">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700">Ngày bắt đầu</span>
-                {editing.startLocal && !savingSchedule && (
+                {editing.startLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
                     onClick={() => setEditing((current) => current ? { ...current, startLocal: '' } : current)}
@@ -517,20 +602,20 @@ export function BoardTimelineView({
               <input
                 id="timeline-edit-start"
                 type="datetime-local"
-                disabled={savingSchedule}
+                disabled={savingSchedule || editorReadOnly}
                 value={editing.startLocal}
                 onChange={(event) => {
                   setEditing((current) => current ? { ...current, startLocal: event.target.value } : current);
                   setEditorError(null);
                 }}
-                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
               />
             </label>
 
             <label className="block">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-700">Hạn hoàn thành</span>
-                {editing.dueLocal && !savingSchedule && (
+                {editing.dueLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
                     onClick={() => setEditing((current) => current ? { ...current, dueLocal: '' } : current)}
@@ -543,13 +628,13 @@ export function BoardTimelineView({
               <input
                 id="timeline-edit-due"
                 type="datetime-local"
-                disabled={savingSchedule}
+                disabled={savingSchedule || editorReadOnly}
                 value={editing.dueLocal}
                 onChange={(event) => {
                   setEditing((current) => current ? { ...current, dueLocal: event.target.value } : current);
                   setEditorError(null);
                 }}
-                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15"
+                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
               />
             </label>
           </div>
@@ -565,7 +650,7 @@ export function BoardTimelineView({
             </button>
             <button
               type="submit"
-              disabled={savingSchedule || saveWait.active}
+              disabled={savingSchedule || saveWait.active || editorReadOnly}
               className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700 disabled:opacity-50"
             >
               {savingSchedule && <LoadingSpinner className="size-3.5 text-white" />}
@@ -596,7 +681,7 @@ export function BoardTimelineView({
             <div key={row} className="h-10 animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none" aria-hidden="true" />
           ))}
         </div>
-      ) : visibleTasks.length === 0 ? (
+      ) : !schedule && displayError ? null : visibleTasks.length === 0 ? (
         <EmptyStatePanel
           icon={<GanttChartIcon className="size-6" />}
           title={
@@ -685,8 +770,11 @@ export function BoardTimelineView({
                 const blockerKeys = task.blockedByTaskIds
                   .map((id) => tasksById.get(id)?.taskKey)
                   .filter((key): key is string => Boolean(key));
+                const remainingBlockers = Math.max(0, task.blockedByCount - blockerKeys.length);
                 const blockerTooltip = blockerKeys.length > 0
-                  ? `Đang bị chặn bởi ${blockerKeys.join(', ')}`
+                  ? remainingBlockers > 0
+                    ? `Đang bị chặn bởi ${blockerKeys.join(', ')} (+${remainingBlockers} công việc khác)`
+                    : `Đang bị chặn bởi ${blockerKeys.join(', ')}`
                   : `Đang bị chặn bởi ${task.blockedByCount} công việc chưa hoàn thành`;
 
                 return (
@@ -743,8 +831,9 @@ export function BoardTimelineView({
                             data-testid={`timeline-edit-schedule-${task.id}`}
                             aria-label={`Chỉnh lịch ${task.taskKey ?? task.title}`}
                             title="Chỉnh ngày bắt đầu / hạn hoàn thành"
+                            disabled={savingSchedule}
                             onClick={() => openEditor(task)}
-                            className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <EditPencilIcon className="size-3.5" />
                           </button>
@@ -795,8 +884,8 @@ export function BoardTimelineView({
                         title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title} (${formatShortDayMonth(span.startDay)} → ${formatShortDayMonth(span.endDay)})${overdue ? ' · Quá hạn' : ''}${task.blocked ? ` · ${blockerTooltip}` : ''}`}
                         className={clsx(
                           'absolute top-2 z-20 flex h-8 min-w-[26px] items-center gap-1.5 overflow-hidden border px-2 text-left text-[11px] font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                          continuesLeft ? 'rounded-l-none border-l-dashed' : 'rounded-l-lg',
-                          continuesRight ? 'rounded-r-none border-r-dashed' : 'rounded-r-lg',
+                          continuesLeft ? 'rounded-l-none [border-left-style:dashed]' : 'rounded-l-lg',
+                          continuesRight ? 'rounded-r-none [border-right-style:dashed]' : 'rounded-r-lg',
                           overdue
                             ? 'border-rose-400 bg-rose-100/95 text-rose-950 hover:bg-rose-200/80'
                             : BAR_TONE_BY_STATUS[task.statusCategory] ?? BAR_TONE_BY_STATUS.TODO,

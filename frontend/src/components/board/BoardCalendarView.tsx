@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { getBoardSchedule } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
@@ -81,6 +81,8 @@ export function BoardCalendarView({
   const fetchSequenceRef = useRef(0);
   const activeBoardIdRef = useRef(boardId);
   activeBoardIdRef.current = boardId;
+  const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const overflowPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const grid = useMemo(() => getCalendarGrid(anchorDate, calendarMode), [anchorDate, calendarMode]);
   const queryFrom = useMemo(() => formatIsoDate(addLocalDays(grid.start, -1)), [grid.start]);
@@ -168,6 +170,48 @@ export function BoardCalendarView({
   const overflowDayDate = overflowDayKey
     ? grid.days.find((day) => formatIsoDate(day) === overflowDayKey) ?? null
     : null;
+  const overflowOpen = Boolean(overflowDayKey && overflowDayDate && overflowTasks.length > 0);
+
+  const closeOverflow = useCallback((restoreFocus: boolean) => {
+    setOverflowDayKey(null);
+    if (restoreFocus && overflowTriggerRef.current?.isConnected) {
+      overflowTriggerRef.current.focus();
+    }
+  }, []);
+
+  // Auto-close overflow popover if filters/STOMP remove all tasks for the selected day.
+  useEffect(() => {
+    if (overflowDayKey !== null && overflowTasks.length === 0) {
+      closeOverflow(true);
+    }
+  }, [closeOverflow, overflowDayKey, overflowTasks.length]);
+
+  // Focus popover on open and support Escape + outside-click dismissal while open.
+  useEffect(() => {
+    if (!overflowOpen) return;
+    overflowPopoverRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeOverflow(true);
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (overflowPopoverRef.current?.contains(target)) return;
+      if (overflowTriggerRef.current?.contains(target)) return;
+      closeOverflow(true);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [closeOverflow, overflowOpen]);
 
   return (
     <section
@@ -317,6 +361,16 @@ export function BoardCalendarView({
         </div>
       )}
 
+      {schedule?.truncated && (
+        <div
+          role="status"
+          data-testid="calendar-truncated-banner"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900"
+        >
+          Hiển thị tối đa 2.000 công việc đầu tiên trong khoảng thời gian này. Hãy thu hẹp kỳ xem hoặc dùng bộ lọc.
+        </div>
+      )}
+
       {/* Loading Skeleton */}
       {loading && !schedule ? (
         <div
@@ -445,7 +499,12 @@ export function BoardCalendarView({
                           <button
                             type="button"
                             data-testid="calendar-day-overflow"
-                            onClick={() => setOverflowDayKey((current) => (current === dayKey ? null : dayKey))}
+                            aria-expanded={overflowDayKey === dayKey}
+                            aria-haspopup="dialog"
+                            onClick={(event) => {
+                              overflowTriggerRef.current = event.currentTarget;
+                              setOverflowDayKey((current) => (current === dayKey ? null : dayKey));
+                            }}
                             className="w-full rounded-lg px-1.5 py-0.5 text-left text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                           >
                             +{hiddenCount} khác
@@ -460,18 +519,14 @@ export function BoardCalendarView({
           </div>
 
           {/* Accessible Day Overflow Popover */}
-          {overflowDayKey && overflowDayDate && (
+          {overflowOpen && overflowDayDate && (
             <div
+              ref={overflowPopoverRef}
+              tabIndex={-1}
               role="dialog"
               aria-label={`Tất cả công việc ngày ${formatShortDayMonth(overflowDayDate)}`}
               data-testid="calendar-overflow-popover"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setOverflowDayKey(null);
-                }
-              }}
-              className="rounded-2xl border border-indigo-200/90 bg-white p-4 shadow-lg"
+              className="rounded-2xl border border-indigo-200/90 bg-white p-4 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                 <h3 className="text-sm font-bold text-slate-900">
@@ -479,7 +534,7 @@ export function BoardCalendarView({
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setOverflowDayKey(null)}
+                  onClick={() => closeOverflow(true)}
                   aria-label="Đóng danh sách ngày"
                   className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
@@ -494,8 +549,9 @@ export function BoardCalendarView({
                       <button
                         type="button"
                         onClick={(event) => {
+                          const returnFocusTarget = overflowTriggerRef.current ?? event.currentTarget;
                           setOverflowDayKey(null);
-                          onOpenTask(task.id, event.currentTarget);
+                          onOpenTask(task.id, returnFocusTarget);
                         }}
                         className={clsx(
                           'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',

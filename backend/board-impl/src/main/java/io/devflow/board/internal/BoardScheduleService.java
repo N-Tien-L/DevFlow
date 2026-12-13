@@ -31,12 +31,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -115,6 +117,12 @@ public class BoardScheduleService {
             return readTx.execute(ignored -> loadSchedule(boardId, workspaceId, window));
         } catch (BoardApiException ex) {
             outcome = outcomeFor(ex);
+            throw ex;
+        } catch (QueryTimeoutException | TransactionTimedOutException ex) {
+            outcome = "timeout";
+            throw ex;
+        } catch (RuntimeException ex) {
+            outcome = "error";
             throw ex;
         } finally {
             recordMetrics(outcome, startNanos);

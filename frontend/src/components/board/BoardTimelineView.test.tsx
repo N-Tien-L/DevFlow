@@ -315,4 +315,127 @@ describe('BoardTimelineView', () => {
     expect(banner?.textContent).toContain('Bạn thao tác quá nhanh');
     expect(banner?.textContent).not.toContain('Raw English rate limit detail');
   });
+
+  it('recovers from 412 TASK_CHANGED by refreshing ETag version, preserves untouched timestamps, and guards in-flight edit swaps', async () => {
+    let scheduleVersion = 3;
+    const patchHeaders: string[] = [];
+    const patchBodies: Array<Record<string, unknown>> = [];
+    let releaseSecondPatch!: () => void;
+    const preciseStartIso = '2026-12-05T09:00:45.123Z';
+
+    const buildSchedule = (): BoardScheduleResponse => ({
+      ...sampleSchedule,
+      tasks: [
+        {
+          ...sampleSchedule.tasks[0],
+          startDate: preciseStartIso,
+          version: scheduleVersion,
+        },
+        {
+          ...sampleSchedule.tasks[1],
+          blockedByCount: 3,
+          blocked: true,
+          blockedByTaskIds: [TASK_1],
+        },
+      ],
+    });
+
+    mockAuth(async (path, init) => {
+      if (init?.method === 'PATCH' && path === `/api/v1/tasks/${TASK_1}/schedule`) {
+        const headers = (init.headers ?? {}) as Record<string, string>;
+        patchHeaders.push(headers['If-Match']);
+        patchBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        if (patchHeaders.length === 1) {
+          scheduleVersion = 4;
+          throw new ApiError('Precondition Failed', 412, {
+            status: 412,
+            code: 'TASK_CHANGED',
+            detail: 'Version mismatch',
+          });
+        }
+        await new Promise<void>((resolve) => {
+          releaseSecondPatch = resolve;
+        });
+        return {
+          id: TASK_1,
+          taskKey: 'T-010',
+          boardId: BOARD_ID,
+          workspaceId: sampleSchedule.workspaceId,
+          columnId: COL_TODO,
+          title: 'Thiết kế kiến trúc timeline',
+          description: null,
+          priority: 'HIGH',
+          assigneeId: USER_1,
+          startDate: preciseStartIso,
+          dueDate: new Date('2026-12-16T17:00').toISOString(),
+          position: 0,
+          statusCategory: 'TODO',
+          createdAt: '2026-12-01T00:00:00Z',
+          updatedAt: '2026-12-13T09:10:00Z',
+          version: 5,
+          archived: false,
+          archivedAt: null,
+          archivedBy: null,
+          labels: [],
+        } satisfies TaskDetail;
+      }
+      return buildSchedule();
+    });
+
+    const props = await renderView();
+
+    // Nit 3: blocked tooltip appends (+N công việc khác) when blockedByCount exceeds visible blockerKeys.
+    const blockedBadge = container?.querySelector('[data-testid="timeline-blocked-badge"]');
+    expect(blockedBadge?.getAttribute('title')).toContain('(+2 công việc khác)');
+
+    // Open editor on TASK_1 and change ONLY dueDate (leaving startDate untouched to verify Nit 1).
+    await act(async () => {
+      container?.querySelector<HTMLButtonElement>(`[data-testid="timeline-edit-schedule-${TASK_1}"]`)?.click();
+    });
+    await settle();
+
+    const editor = container?.querySelector('[data-testid="timeline-schedule-editor"]') as HTMLFormElement;
+    const dueInput = editor.querySelector<HTMLInputElement>('#timeline-edit-due') as HTMLInputElement;
+    const saveBtn = editor.querySelector<HTMLButtonElement>('button[type="submit"]') as HTMLButtonElement;
+
+    await act(async () => {
+      setNativeValue(dueInput, '2026-12-16T17:00');
+    });
+    // First submit hits 412 with v3 and triggers schedule reload to v4.
+    await act(async () => {
+      saveBtn.click();
+    });
+    await settle();
+    expect(patchHeaders).toEqual([`"task-${TASK_1}-v3"`]);
+    expect(editor.textContent).toContain('đã được người khác cập nhật');
+
+    // Second submit uses refreshed ETag v4 and preserves untouched startDate seconds precision.
+    await act(async () => {
+      saveBtn.click();
+    });
+    await settle();
+    expect(patchHeaders).toEqual([`"task-${TASK_1}-v3"`, `"task-${TASK_1}-v4"`]);
+    expect(patchBodies[1].startDate).toBe(preciseStartIso);
+
+    // While PATCH is in flight, row edit buttons are disabled so switching to TASK_2 is blocked.
+    const task2EditBtn = container?.querySelector<HTMLButtonElement>(`[data-testid="timeline-edit-schedule-${TASK_2}"]`);
+    expect(task2EditBtn?.disabled).toBe(true);
+
+    await act(async () => {
+      releaseSecondPatch();
+    });
+    await settle();
+    expect(props.onScheduleUpdated).toHaveBeenCalledTimes(1);
+    expect(container?.querySelector('[data-testid="timeline-schedule-editor"]')).toBeNull();
+  });
+
+  it('suppresses EmptyStatePanel when initial schedule load fails with an error (Nit 4)', async () => {
+    mockAuth(async () => {
+      throw new ApiError('Server Error', 500, { status: 500, code: 'INTERNAL_ERROR' });
+    });
+
+    await renderView();
+    expect(container?.querySelector('[data-testid="timeline-error-banner"]')).not.toBeNull();
+    expect(container?.textContent).not.toContain('Chưa có công việc có lịch trong kỳ này');
+  });
 });
