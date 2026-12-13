@@ -54,6 +54,7 @@ public class BoardManagementService {
     private final JdbcTemplate jdbcTemplate;
     private final EntityManager entityManager;
     private final TaskReferenceLifecycle taskReferences;
+    private final AttachmentDeletionWorker attachmentDeletionWorker;
 
     public BoardManagementService(
             BoardRepository boardRepository,
@@ -67,7 +68,8 @@ public class BoardManagementService {
             BoardRealtimePublisher realtimePublisher,
             JdbcTemplate jdbcTemplate,
             EntityManager entityManager,
-            TaskReferenceLifecycle taskReferences) {
+            TaskReferenceLifecycle taskReferences,
+            AttachmentDeletionWorker attachmentDeletionWorker) {
         this.boardRepository = boardRepository;
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
@@ -80,6 +82,7 @@ public class BoardManagementService {
         this.jdbcTemplate = jdbcTemplate;
         this.entityManager = entityManager;
         this.taskReferences = taskReferences;
+        this.attachmentDeletionWorker = attachmentDeletionWorker;
     }
 
     @Transactional
@@ -193,10 +196,11 @@ public class BoardManagementService {
         rateLimiter.check(actorId);
         UUID workspaceId = board.getWorkspaceId();
         auditService.record(actorId, "DELETE", "BOARD", boardId, workspaceId,
-                List.of("board", "columns", "tasks", "comments", "tags", "links"));
+                List.of("board", "columns", "tasks", "comments", "attachments", "tags", "links"));
         realtimePublisher.publish(boardId, BoardMutationType.BOARD_DELETED,
                 new BoardMutationData(null, null, null, null, null, null, List.of(), List.of("deleted"),
                         List.of(BoardRefreshTarget.BOARD)), actorId);
+        attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
         taskReferences.removeBoard(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);

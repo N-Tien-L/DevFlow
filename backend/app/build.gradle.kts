@@ -28,6 +28,13 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     // Lets API tests stub the auth module's JavaMailSender (jakarta.mail types are not exported by auth-impl).
     testImplementation("org.springframework.boot:spring-boot-starter-mail")
+    // Lets MinIO Testcontainers integration tests create buckets and verify real object deletion in MinIO (T-067).
+    testImplementation(platform("software.amazon.awssdk:bom:2.29.52"))
+    testImplementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+    }
+    testImplementation("software.amazon.awssdk:url-connection-client")
     testImplementation("com.h2database:h2")
     testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
     testImplementation("org.testcontainers:junit-jupiter")

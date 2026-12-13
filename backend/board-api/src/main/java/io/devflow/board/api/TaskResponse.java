@@ -30,7 +30,64 @@ public record TaskResponse(
         int blockedByCount,
         boolean blocked,
         int checklistCompleted,
-        int checklistTotal) {
+        int checklistTotal,
+        int attachmentCount) {
+
+    public TaskResponse(
+            UUID id,
+            String taskKey,
+            UUID columnId,
+            UUID boardId,
+            UUID workspaceId,
+            String title,
+            String description,
+            TaskPriority priority,
+            UUID assigneeId,
+            Instant dueDate,
+            int position,
+            ColumnStatusCategory statusCategory,
+            Instant createdAt,
+            Instant updatedAt,
+            long version,
+            boolean archived,
+            Instant archivedAt,
+            UUID archivedBy,
+            List<TaskLabelResponse> labels) {
+        this(id, taskKey, columnId, boardId, workspaceId, title, description, priority, assigneeId, dueDate,
+                position, statusCategory, createdAt, updatedAt, version, archived, archivedAt, archivedBy,
+                labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0);
+    }
+
+    public TaskResponse(
+            UUID id,
+            String taskKey,
+            UUID columnId,
+            UUID boardId,
+            UUID workspaceId,
+            String title,
+            String description,
+            TaskPriority priority,
+            UUID assigneeId,
+            Instant dueDate,
+            int position,
+            ColumnStatusCategory statusCategory,
+            Instant createdAt,
+            Instant updatedAt,
+            long version,
+            boolean archived,
+            Instant archivedAt,
+            UUID archivedBy,
+            List<TaskLabelResponse> labels,
+            TaskIssueType issueType,
+            Integer storyPoints,
+            int blockedByCount,
+            boolean blocked,
+            int checklistCompleted,
+            int checklistTotal) {
+        this(id, taskKey, columnId, boardId, workspaceId, title, description, priority, assigneeId, dueDate,
+                position, statusCategory, createdAt, updatedAt, version, archived, archivedAt, archivedBy,
+                labels, issueType, storyPoints, blockedByCount, blocked, checklistCompleted, checklistTotal, 0);
+    }
 
     public TaskResponse {
         labels = labels == null ? List.of() : List.copyOf(labels);
@@ -40,6 +97,9 @@ public record TaskResponse(
         }
         if (checklistCompleted < 0 || checklistTotal < 0 || checklistCompleted > checklistTotal) {
             throw new IllegalArgumentException("Checklist progress counts must be non-negative and completed <= total");
+        }
+        if (attachmentCount < 0) {
+            attachmentCount = 0;
         }
     }
 }

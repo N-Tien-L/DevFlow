@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { parseBoardMutationMessage } from './boardMutation';
+
+const BOARD_ID = '22222222-2222-4222-8222-222222222222';
+const EVENT_ID = '11111111-1111-4111-8111-111111111111';
+const CORR_ID = '33333333-3333-4333-8333-333333333333';
+const ACTOR_ID = '44444444-4444-4444-8444-444444444444';
+const TASK_ID = '55555555-5555-4555-8555-555555555555';
+const COL_ID = '66666666-6666-4666-8666-666666666666';
+
+describe('parseBoardMutationMessage', () => {
+  it('accepts CARD_ATTACHMENTS_CHANGED board mutations', () => {
+    const parsed = parseBoardMutationMessage(
+      JSON.stringify({
+        schemaVersion: 1,
+        eventId: EVENT_ID,
+        type: 'CARD_ATTACHMENTS_CHANGED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-12-13T04:00:00Z',
+        correlationId: CORR_ID,
+        actorId: ACTOR_ID,
+        data: {
+          taskId: TASK_ID,
+          columnId: COL_ID,
+          sourceColumnId: null,
+          destinationColumnId: null,
+          fromPosition: null,
+          toPosition: null,
+          affectedColumnIds: [COL_ID],
+          changedFields: ['attachments'],
+          refresh: ['TASK_LISTS', 'TASK_DETAIL'],
+        },
+      }),
+      BOARD_ID,
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.type).toBe('CARD_ATTACHMENTS_CHANGED');
+    expect(parsed?.data.taskId).toBe(TASK_ID);
+    expect(parsed?.data.refresh).toEqual(['TASK_LISTS', 'TASK_DETAIL']);
+  });
+});

@@ -139,6 +139,10 @@ logging:
     # GitHub protocol diagnostics would include credentials or signed archive URLs.
     org.apache.hc.client5.http.wire: off
     org.apache.hc.client5.http.headers: off
+    # S3/R2 SDK wire and signer diagnostics would leak presigned URLs or signing keys (T-067).
+    software.amazon.awssdk.request: warn
+    software.amazon.awssdk.http: warn
+    software.amazon.awssdk.auth.signer: warn
 
 devflow:
   # The scheduler behind every @Scheduled job (T-050, SchedulingConfiguration): platform threads named
@@ -157,6 +161,30 @@ devflow:
     git:
       # Enable only after V17, producer/consumer rollout and board-category preflight.
       auto-transition-enabled: ${BOARD_GIT_AUTO_TRANSITION_ENABLED:false}
+  # S3-compatible object storage for task attachments (T-067: MinIO locally, Cloudflare R2 in production).
+  storage:
+    enabled: ${STORAGE_ENABLED:true}
+    mode: ${STORAGE_MODE:s3}
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:http://localhost:9000}
+    bucket: ${STORAGE_BUCKET:devflow-attachments}
+    region: ${STORAGE_REGION:auto}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    path-style-access: ${STORAGE_PATH_STYLE_ACCESS:true}
+    connect-timeout: 2s
+    read-timeout: 5s
+    presign-ttl-seconds: ${STORAGE_PRESIGN_TTL_SECONDS:300}
+    max-file-bytes: ${STORAGE_MAX_FILE_BYTES:10485760}
+    max-attachments-per-task: ${STORAGE_MAX_ATTACHMENTS_PER_TASK:20}
+    workspace-quota-bytes: ${STORAGE_WORKSPACE_QUOTA_BYTES:262144000}
+    rate-limit:
+      capacity: ${STORAGE_RATE_LIMIT_CAPACITY:30}
+      refill-seconds: ${STORAGE_RATE_LIMIT_REFILL_SECONDS:60}
+    cleanup:
+      worker-enabled: ${STORAGE_CLEANUP_WORKER_ENABLED:true}
+      retry-delay: ${STORAGE_CLEANUP_RETRY_DELAY:PT1M}
+      pending-sweep-delay: ${STORAGE_PENDING_SWEEP_DELAY:PT2M}
   gitci:
     read:
       rate-limit:
@@ -394,6 +422,13 @@ resilience4j:
         exponential-backoff-multiplier: 2
         retry-exceptions:
           - org.springframework.mail.MailException
+      objectStorage:
+        max-attempts: 3
+        wait-duration: 300ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - io.devflow.board.internal.storage.ObjectStorageUnavailableException
   circuitbreaker:
     instances:
       verificationEmail:
@@ -432,4 +467,13 @@ resilience4j:
         # A rejected token is a client error, not a Siteverify outage.
         ignore-exceptions:
           - io.devflow.auth.internal.exception.BotChallengeFailedException
+      objectStorage:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        ignore-exceptions:
+          - io.devflow.board.internal.storage.ObjectNotFoundException
+          - io.devflow.board.internal.storage.ObjectPreconditionFailedException
 

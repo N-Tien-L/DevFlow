@@ -8,6 +8,7 @@ import {
   CalendarIcon,
   CheckSquareIcon,
   GripVerticalIcon,
+  PaperclipIcon,
   UserIcon,
   XIcon,
 } from '../common/Icons';
@@ -188,6 +189,18 @@ export function TaskCard({
             >
               <CheckSquareIcon className="size-3" />
               <span>{checklistCompleted}/{checklistTotal}</span>
+            </span>
+          )}
+
+          {(task.attachmentCount ?? 0) > 0 && (
+            <span
+              data-testid="task-attachment-count"
+              className="tabular-nums inline-flex items-center gap-1 rounded-md bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200/70"
+              title={`${task.attachmentCount} tệp đính kèm`}
+              aria-label={`${task.attachmentCount} tệp đính kèm`}
+            >
+              <PaperclipIcon className="size-3 text-slate-500" />
+              <span>{task.attachmentCount}</span>
             </span>
           )}
           {dueDate && (

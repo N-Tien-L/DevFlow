@@ -35,6 +35,10 @@ public interface BoardRepository extends JpaRepository<BoardEntity, UUID> {
     @Query("select board from BoardEntity board where board.id = :boardId")
     Optional<BoardEntity> findByIdForUpdate(@Param("boardId") UUID boardId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from BoardEntity b where b.workspaceId = :workspaceId order by b.id asc")
+    List<BoardEntity> findAllByWorkspaceIdOrderByIdAscForUpdate(@Param("workspaceId") UUID workspaceId);
+
     /**
      * Deletes every board of a deleted workspace (T-009); columns, tasks, comments and tags go with them through
      * {@code ON DELETE CASCADE}.
