@@ -283,6 +283,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
       message.type === 'SPRINT_UPDATED'
       || message.type === 'BACKLOG_UPDATED'
       || message.type === 'BOARD_UPDATED'
+      || message.type === 'BOARD_BULK_MUTATED'
       || message.type.startsWith('CARD_')
     ) {
       const isSelfEcho = Boolean(message.actorId && user?.id && message.actorId === user.id);

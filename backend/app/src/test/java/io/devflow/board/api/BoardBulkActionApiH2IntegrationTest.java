@@ -177,10 +177,14 @@ class BoardBulkActionApiH2IntegrationTest {
         assertThat(jdbc.queryForObject("SELECT position FROM tasks WHERE id = ?", Integer.class, task2)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT position FROM tasks WHERE id = ?", Integer.class, task3)).isEqualTo(0);
 
-        // Two TaskStatusChangedEvents emitted after commit.
+        // Two TaskStatusChangedEvents emitted after commit, and status transitions recorded for T-069 reports.
         assertThat(statusEvents.events()).hasSize(2);
         assertThat(statusEvents.events().stream().map(TaskStatusChangedEvent::taskId))
                 .containsExactlyInAnyOrder(task1, task2);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM task_status_transitions WHERE board_id = ? AND from_category = 'TODO' AND to_category = 'DONE' AND task_id IN (?, ?)",
+                Long.class, boardId, task1, task2))
+                .isEqualTo(2L);
 
         // Exactly ONE coalesced BOARD_BULK_MUTATED STOMP frame, and ZERO individual CARD_MOVED frames.
         verify(broadcaster, times(1)).broadcast(argThat(message ->
@@ -467,6 +471,48 @@ class BoardBulkActionApiH2IntegrationTest {
                         && message.boardId().equals(boardId)
                         && message.data().affectedColumnIds()
                                 .containsAll(List.of(todoColumnId, doneColumnId, inProgressColumnId))));
+    }
+
+    @Test
+    void bulkRestoreUnlinksUnfinishedTasksFromCompletedSprintsAndAssignsBacklogRank() throws Exception {
+        UUID completedSprintId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO sprints(id, board_id, name, status, created_by, created_at, updated_at)
+                VALUES (?, ?, 'Completed Sprint', 'COMPLETED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, completedSprintId, boardId, memberId);
+
+        UUID archivedTodoInCompleted = insertTask(todoColumnId, "Unfinished Archived", 0, true);
+        UUID archivedDoneInCompleted = insertTask(doneColumnId, "Done Archived", 0, true);
+        jdbc.update("UPDATE tasks SET sprint_id = ?, backlog_rank = NULL WHERE id IN (?, ?)",
+                completedSprintId, archivedTodoInCompleted, archivedDoneInCompleted);
+
+        mvc.perform(post("/api/v1/boards/{boardId}/bulk-actions", boardId)
+                        .header("Authorization", bearer(memberId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "action", "ARCHIVE",
+                                "taskIds", List.of(archivedTodoInCompleted.toString(), archivedDoneInCompleted.toString()),
+                                "archived", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.succeededCount").value(2))
+                .andExpect(jsonPath("$.failedCount").value(0));
+
+        // Unfinished task restored from COMPLETED sprint is unlinked to backlog with a valid LexoRank.
+        assertThat(jdbc.queryForObject("SELECT sprint_id FROM tasks WHERE id = ?", UUID.class, archivedTodoInCompleted))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT backlog_rank FROM tasks WHERE id = ?", String.class, archivedTodoInCompleted))
+                .isNotBlank();
+
+        // DONE task retains its historical COMPLETED sprint link for burndown/velocity accuracy.
+        assertThat(jdbc.queryForObject("SELECT sprint_id FROM tasks WHERE id = ?", UUID.class, archivedDoneInCompleted))
+                .isEqualTo(completedSprintId);
+
+        verify(broadcaster, times(1)).broadcast(argThat(message ->
+                message.type() == BoardMutationType.BOARD_BULK_MUTATED
+                        && message.data().refresh().containsAll(List.of(
+                                BoardRefreshTarget.TASK_LISTS,
+                                BoardRefreshTarget.SPRINTS,
+                                BoardRefreshTarget.BACKLOG))));
     }
 
     private double bulkMetric(String action, String outcome) {

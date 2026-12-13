@@ -10,10 +10,14 @@ import io.devflow.board.api.BulkTaskItemResult;
 import io.devflow.board.api.BulkTaskOutcomeStatus;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.ColumnEntity;
+import io.devflow.board.internal.entity.SprintEntity;
+import io.devflow.board.internal.entity.SprintStatus;
+import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.entity.TaskPriority;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
+import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import jakarta.persistence.EntityManager;
@@ -51,6 +55,7 @@ public class BoardBulkActionService {
     private final BoardRepository boardRepository;
     private final ColumnRepository columnRepository;
     private final TaskRepository taskRepository;
+    private final SprintRepository sprintRepository;
     private final AuthenticatedActorProvider actorProvider;
     private final WorkspaceMembershipPermissionService permissionService;
     private final TaskMoveExecutor moveExecutor;
@@ -66,6 +71,7 @@ public class BoardBulkActionService {
             BoardRepository boardRepository,
             ColumnRepository columnRepository,
             TaskRepository taskRepository,
+            SprintRepository sprintRepository,
             AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService,
             TaskMoveExecutor moveExecutor,
@@ -82,6 +88,7 @@ public class BoardBulkActionService {
         this.boardRepository = boardRepository;
         this.columnRepository = columnRepository;
         this.taskRepository = taskRepository;
+        this.sprintRepository = sprintRepository;
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.moveExecutor = moveExecutor;
@@ -142,12 +149,35 @@ public class BoardBulkActionService {
                 tasksById.put(task.getId(), task);
             }
 
+            // Pre-load any referenced sprints once when bulk-restoring so unfinished tasks are never trapped in COMPLETED sprints.
+            Set<UUID> completedSprintIds = Set.of();
+            if (request.action() == BoardBulkActionType.ARCHIVE && !targetArchived) {
+                Set<UUID> referencedSprintIds = new LinkedHashSet<>();
+                for (TaskEntity task : tasksById.values()) {
+                    if (task.isArchived()
+                            && task.getSprintId() != null
+                            && task.getColumn().getStatusCategory() != StatusCategory.DONE) {
+                        referencedSprintIds.add(task.getSprintId());
+                    }
+                }
+                if (!referencedSprintIds.isEmpty()) {
+                    Set<UUID> completed = new LinkedHashSet<>();
+                    for (SprintEntity sprint : sprintRepository.findAllById(referencedSprintIds)) {
+                        if (boardId.equals(sprint.getBoardId()) && sprint.getStatus() == SprintStatus.COMPLETED) {
+                            completed.add(sprint.getId());
+                        }
+                    }
+                    completedSprintIds = completed;
+                }
+            }
+
             List<BulkTaskItemResult> results = new ArrayList<>(distinctTaskIds.size());
             Set<UUID> affectedColumnIds = new LinkedHashSet<>();
             Set<String> changedFields = new LinkedHashSet<>();
             int succeededCount = 0;
             int failedCount = 0;
             boolean anyChanged = false;
+            boolean anyUnlinkedFromCompletedSprint = false;
 
             for (UUID taskId : distinctTaskIds) {
                 TaskEntity task = tasksById.get(taskId);
@@ -239,6 +269,7 @@ public class BoardBulkActionService {
                         UUID columnId = task.getColumn().getId();
                         List<TaskEntity> active =
                                 taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId);
+                        boolean unlinkedFromCompletedSprint = false;
                         if (targetArchived) {
                             task.archive(clock.instant().truncatedTo(ChronoUnit.MICROS), actorId);
                             active.remove(task);
@@ -249,7 +280,21 @@ public class BoardBulkActionService {
                                 failedCount++;
                                 continue;
                             }
+                            boolean unlinkCompletedSprint = task.getSprintId() != null
+                                    && task.getColumn().getStatusCategory() != StatusCategory.DONE
+                                    && completedSprintIds.contains(task.getSprintId());
+                            boolean needsBacklogRank = unlinkCompletedSprint
+                                    || (task.getSprintId() == null && LexoRankUtil.needsRebalance(task.getBacklogRank()));
+                            String restoredBacklogRank = needsBacklogRank ? nextTailBacklogRank(boardId) : null;
                             task.restore();
+                            if (unlinkCompletedSprint) {
+                                task.setSprintId(null);
+                                task.setBacklogRank(restoredBacklogRank);
+                                unlinkedFromCompletedSprint = true;
+                                anyUnlinkedFromCompletedSprint = true;
+                            } else if (restoredBacklogRank != null) {
+                                task.setBacklogRank(restoredBacklogRank);
+                            }
                             active.add(task);
                         }
                         normalizePositions(active);
@@ -258,8 +303,15 @@ public class BoardBulkActionService {
                         affectedColumnIds.addAll(linkReader.activeDependentColumnIds(taskId));
                         changedFields.add("archived");
                         changedFields.add("position");
+                        if (unlinkedFromCompletedSprint) {
+                            changedFields.add("sprintId");
+                            changedFields.add("backlogRank");
+                        }
+                        List<String> auditFields = unlinkedFromCompletedSprint
+                                ? List.of("archived", "position", "sprintId", "backlogRank")
+                                : List.of("archived", "position");
                         auditService.record(actorId, targetArchived ? "ARCHIVE" : "RESTORE", "TASK", taskId,
-                                board.getWorkspaceId(), List.of("archived", "position"));
+                                board.getWorkspaceId(), auditFields);
                         anyChanged = true;
                         results.add(BulkTaskItemResult.succeeded(taskId));
                         succeededCount++;
@@ -268,6 +320,12 @@ public class BoardBulkActionService {
             }
 
             if (anyChanged) {
+                List<BoardRefreshTarget> refreshTargets = anyUnlinkedFromCompletedSprint
+                        ? List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                                BoardRefreshTarget.ARCHIVE_DRAWER, BoardRefreshTarget.SPRINTS,
+                                BoardRefreshTarget.BACKLOG)
+                        : List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
+                                BoardRefreshTarget.ARCHIVE_DRAWER);
                 realtimePublisher.publish(boardId, BoardMutationType.BOARD_BULK_MUTATED,
                         new BoardMutationData(
                                 null,
@@ -278,8 +336,7 @@ public class BoardBulkActionService {
                                 null,
                                 List.copyOf(affectedColumnIds),
                                 List.copyOf(changedFields),
-                                List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL,
-                                        BoardRefreshTarget.ARCHIVE_DRAWER)),
+                                refreshTargets),
                         actorId);
             }
 
@@ -334,6 +391,20 @@ public class BoardBulkActionService {
             deduplicated.add(id);
         }
         return new ArrayList<>(deduplicated);
+    }
+
+    private String nextTailBacklogRank(UUID boardId) {
+        String maxRank = taskRepository.findMaxActiveBacklogRankByBoardId(boardId).orElse(null);
+        var candidate = LexoRankUtil.tryBetween(maxRank, null);
+        if (candidate.isPresent()) {
+            return candidate.get();
+        }
+        List<TaskEntity> backlog = taskRepository.findActiveBacklogByBoardId(boardId);
+        List<String> fresh = LexoRankUtil.generateInitialRanks(backlog.size() + 1);
+        for (int i = 0; i < backlog.size(); i++) {
+            backlog.get(i).setBacklogRank(fresh.get(i));
+        }
+        return fresh.get(backlog.size());
     }
 
     private static void normalizePositions(List<TaskEntity> tasks) {
