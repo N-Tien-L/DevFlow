@@ -63,6 +63,11 @@ public final class BoardApiException extends RuntimeException {
                 "You do not have permission to change this comment.", null);
     }
 
+    public static BoardApiException filterPresetForbidden() {
+        return new BoardApiException(HttpStatus.FORBIDDEN, "FILTER_PRESET_FORBIDDEN",
+                "Only workspace admins or owners can manage board-level filter presets.", null);
+    }
+
     public static BoardApiException conflict(String code, String detail) {
         return new BoardApiException(HttpStatus.CONFLICT, code, detail, null);
     }

@@ -19,6 +19,13 @@ public class TaskMoveExecutor {
     private final TaskLinkReader linkReader;
     private final int maxTasksPerColumn;
 
+    /** Summary of a single executed move, used by bulk callers that coalesce STOMP invalidations. */
+    public record MoveResult(boolean changed, Set<UUID> affectedColumnIds) {
+        public MoveResult {
+            affectedColumnIds = affectedColumnIds == null ? Set.of() : Set.copyOf(affectedColumnIds);
+        }
+    }
+
     public TaskMoveExecutor(TaskRepository taskRepository, BoardAuditService auditService,
             TaskEventPublisher taskEventPublisher, BoardRealtimePublisher realtimePublisher,
             TaskLinkReader linkReader,
@@ -34,6 +41,22 @@ public class TaskMoveExecutor {
 
     public void move(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
             TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
+        executeMove(task, board, destination, position, cause, actorId, sourceEventId, true);
+    }
+
+    /**
+     * Executes a task move with full position normalization, audit trail, and after-commit
+     * {@link TaskStatusChangedEvent} emission, without broadcasting an individual STOMP frame so
+     * bulk operations can coalesce affected columns into one {@code BOARD_BULK_MUTATED} frame.
+     */
+    public MoveResult moveWithoutRealtime(TaskEntity task, BoardEntity board, ColumnEntity destination,
+            Integer position, TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
+        return executeMove(task, board, destination, position, cause, actorId, sourceEventId, false);
+    }
+
+    private MoveResult executeMove(TaskEntity task, BoardEntity board, ColumnEntity destination, Integer position,
+            TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId,
+            boolean publishRealtime) {
         UUID taskId = task.getId();
         if (!task.getColumn().getBoard().getId().equals(board.getId())
                 || !destination.getBoard().getId().equals(board.getId())) {
@@ -97,23 +120,25 @@ public class TaskMoveExecutor {
                     cause,
                     actorId);
         }
-        if (changed) {
-            BoardMutationType type = sameColumn ? BoardMutationType.CARD_REORDERED : BoardMutationType.CARD_MOVED;
-            List<UUID> affectedColumns;
-            if (sameColumn) {
-                affectedColumns = List.of(sourceColumnId);
-            } else {
-                Set<UUID> affected = new LinkedHashSet<>();
-                affected.add(sourceColumnId);
-                affected.add(destinationColumnId);
-                boolean crossedDoneBoundary =
-                        (sourceColumn.getStatusCategory() == StatusCategory.DONE)
-                                != (destination.getStatusCategory() == StatusCategory.DONE);
-                if (crossedDoneBoundary) {
-                    affected.addAll(linkReader.activeDependentColumnIds(taskId));
-                }
-                affectedColumns = List.copyOf(affected);
+        if (!changed) {
+            return new MoveResult(false, Set.of());
+        }
+
+        Set<UUID> affected = new LinkedHashSet<>();
+        if (sameColumn) {
+            affected.add(sourceColumnId);
+        } else {
+            affected.add(sourceColumnId);
+            affected.add(destinationColumnId);
+            boolean crossedDoneBoundary =
+                    (sourceColumn.getStatusCategory() == StatusCategory.DONE)
+                            != (destination.getStatusCategory() == StatusCategory.DONE);
+            if (crossedDoneBoundary) {
+                affected.addAll(linkReader.activeDependentColumnIds(taskId));
             }
+        }
+        if (publishRealtime) {
+            BoardMutationType type = sameColumn ? BoardMutationType.CARD_REORDERED : BoardMutationType.CARD_MOVED;
             List<String> changedFields = sameColumn
                     ? List.of("position")
                     : List.of("columnId", "position");
@@ -124,11 +149,11 @@ public class TaskMoveExecutor {
                             destinationColumnId,
                             fromPosition,
                             task.getPosition(),
-                            affectedColumns,
+                            List.copyOf(affected),
                             changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
         }
-
+        return new MoveResult(true, affected);
     }
 
     private void requireCapacity(int existingCount) {
@@ -136,6 +161,7 @@ public class TaskMoveExecutor {
             throw BoardApiException.conflict("TASK_LIMIT_REACHED", "The destination column is full.");
         }
     }
+
     private static void normalizePositions(List<TaskEntity> tasks) {
         for (int index = 0; index < tasks.size(); index++) {
             tasks.get(index).setPosition(index);

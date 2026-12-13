@@ -5,7 +5,22 @@ import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/react
 import { isSortable } from '@dnd-kit/react/sortable';
 import clsx from 'clsx';
 import { applyColumnOrder, cloneColumns, locateTask, moveTaskBefore, reorderColumnById } from '../board/mutations';
-import { createColumn, getBoard, getTaskDetail, listBoardLabels, listBoards, listWorkspaceMembers, listWorkspaces, moveTask, reorderColumn } from '../api/boardApi';
+import {
+  createBoardFilterPreset,
+  createColumn,
+  deleteBoardFilterPreset,
+  executeBoardBulkAction,
+  getBoard,
+  getTaskDetail,
+  listBoardFilterPresets,
+  listBoardLabels,
+  listBoards,
+  listWorkspaceMembers,
+  listWorkspaces,
+  moveTask,
+  reorderColumn,
+  setTaskArchived,
+} from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { writeWorkspacePreference } from '../board/workspacePreference';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
@@ -15,10 +30,15 @@ import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
+import { BoardListView } from '../components/board/BoardListView';
 import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
+import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
+import { BulkActionToolbar, MAX_BULK_SELECTION, type BulkActionSubmission } from '../components/board/BulkActionToolbar';
 import { ColumnModal } from '../components/board/ColumnModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
 import { CreateTaskModal } from '../components/board/CreateTaskModal';
+import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
+import { UndoToast, type UndoToastItem } from '../components/board/UndoToast';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
   AlertCircleIcon,
@@ -45,16 +65,96 @@ import {
   PRIORITY_LABEL,
   RoleBadge,
 } from '../components/common/UiPrimitives';
-import { emptyBoardSyncScopes, fetchBoardSnapshot, fetchEveryTaskPage, hasBoardSyncWork, mapWithConcurrency, MAX_PAGES_PER_COLUMN, mergeBoardSyncScopes, type BoardSyncScopes } from '../board/boardSyncCoordinator';
+import {
+  emptyBoardSyncScopes,
+  fetchBoardSnapshot,
+  fetchEveryTaskPage,
+  hasBoardSyncWork,
+  mapWithConcurrency,
+  MAX_PAGES_PER_COLUMN,
+  mergeBoardSyncScopes,
+  scopesFromBoardMutation,
+  type BoardSyncScopes,
+} from '../board/boardSyncCoordinator';
+import { bulkActionErrorMessage, bulkItemFailureLabel, undoErrorMessage } from '../board/boardBulkErrors';
 import { DEFAULT_KANBAN_COLUMNS, boardCrudErrorMessage } from '../board/boardValidation';
-import { activeFilterCount as countActiveFilters, filterBoardTasks, type DueFilter } from '../board/boardFilters';
+import {
+  activeFilterCount as countActiveFilters,
+  criteriaToFilterState,
+  filterBoardTasks,
+  type DueFilter,
+} from '../board/boardFilters';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { retryAfterSeconds } from '../api/problemDetail';
 import { retryDelayMs } from '../api/retryDelay';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
-import { ApiError, type BoardColumn, type BoardLabel, type BoardPageResponse, type BoardResponse, type BoardState, type BoardSummary, type ColumnResponse, type TaskDetail, type TaskListItem, type TaskPriority, type WorkspaceMember, type WorkspaceSummary } from '../types/board';
+import {
+  ApiError,
+  type BoardColumn,
+  type BoardFilterCriteria,
+  type BoardFilterPreset,
+  type BoardLabel,
+  type BoardPageResponse,
+  type BoardResponse,
+  type BoardState,
+  type BoardSummary,
+  type BoardViewMode,
+  type ColumnResponse,
+  type FilterPresetScope,
+  type TaskDetail,
+  type TaskIssueType,
+  type TaskListItem,
+  type TaskPriority,
+  type WorkspaceMember,
+  type WorkspaceSummary,
+} from '../types/board';
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
+const ISSUE_TYPE_FILTER_LABEL: Record<TaskIssueType, string> = {
+  TASK: 'Task',
+  BUG: 'Bug',
+  FEATURE: 'Feature',
+  CHORE: 'Chore',
+};
+
+type UndoEntry = UndoToastItem & (
+  | {
+    kind: 'SINGLE_MOVE';
+    boardId: string;
+    taskId: string;
+    fromColumnId: string;
+    fromPosition: number;
+    toColumnId: string;
+  }
+  | {
+    kind: 'SINGLE_ARCHIVE';
+    boardId: string;
+    taskId: string;
+    columnId: string;
+    version: number;
+  }
+  | {
+    kind: 'BULK_MOVE';
+    boardId: string;
+    destinationColumnId: string;
+    entries: Array<{ taskId: string; fromColumnId: string; fromPosition: number }>;
+  }
+  | {
+    kind: 'BULK_ARCHIVE';
+    boardId: string;
+    taskIds: string[];
+    affectedColumnIds: string[];
+  }
+);
+
+function sortFilterPresets(presets: readonly BoardFilterPreset[]): BoardFilterPreset[] {
+  return [...presets].sort((left, right) => {
+    if (left.scope !== right.scope) return left.scope === 'BOARD' ? -1 : 1;
+    const byName = left.name.localeCompare(right.name, 'vi', { sensitivity: 'base' });
+    return byName !== 0 ? byName : left.id.localeCompare(right.id);
+  });
+}
 
 interface DragData extends Record<string, unknown> {
   kind: 'task' | 'column';
@@ -112,7 +212,20 @@ export default function BoardPage() {
   const [priorityFilter, setPriorityFilter] = useState('');
   const [labelFilterIds, setLabelFilterIds] = useState<string[]>([]);
   const [dueFilter, setDueFilter] = useState<DueFilter>('');
+  const [issueTypeFilter, setIssueTypeFilter] = useState<'' | TaskIssueType>('');
+  const [blockedOnlyFilter, setBlockedOnlyFilter] = useState(false);
+  const [viewMode, setViewMode] = useState<BoardViewMode>('kanban');
+  const [filterPresets, setFilterPresets] = useState<BoardFilterPreset[]>([]);
+  const [loadingPresets, setLoadingPresets] = useState(false);
+  const [presetsError, setPresetsError] = useState<string | null>(null);
+  const [presetsRefreshVersion, setPresetsRefreshVersion] = useState(0);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState<{ tone: 'success' | 'warning' | 'error'; message: string } | null>(null);
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+  const [undoing, setUndoing] = useState(false);
   const [boardLabels, setBoardLabels] = useState<BoardLabel[]>([]);
+  const [labelsLoadedBoardId, setLabelsLoadedBoardId] = useState<string | null>(null);
   const [labelsRefreshVersion, setLabelsRefreshVersion] = useState(0);
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
@@ -178,6 +291,8 @@ export default function BoardPage() {
   const debounceStartedAtRef = useRef(0);
   const reconciliationControllerRef = useRef<AbortController | null>(null);
   const initialLoadControllerRef = useRef<AbortController | null>(null);
+  const bulkControllerRef = useRef<AbortController | null>(null);
+  const undoControllerRef = useRef<AbortController | null>(null);
   const selectedTaskIdRef = useRef(selectedTaskId);
   const lastLinksStompRef = useRef<{ at: number; columns: Set<string> } | null>(null);
   const columnLoadSequenceRef = useRef(new Map<string, number>());
@@ -191,7 +306,9 @@ export default function BoardPage() {
     priority: priorityFilter as TaskPriority | '',
     labelIds: labelFilterIds,
     due: dueFilter,
-  }), [assigneeFilter, dueFilter, filterText, labelFilterIds, priorityFilter]);
+    issueType: issueTypeFilter,
+    blockedOnly: blockedOnlyFilter,
+  }), [assigneeFilter, blockedOnlyFilter, dueFilter, filterText, issueTypeFilter, labelFilterIds, priorityFilter]);
   const activeFilterCount = countActiveFilters(filterState);
   const filtersActive = activeFilterCount > 0;
   const allTasksComplete = Boolean(board?.columns.every((column) => column.complete));
@@ -199,6 +316,9 @@ export default function BoardPage() {
     () => workspaces.find((ws) => ws.id === workspaceId) ?? null,
     [workspaceId, workspaces],
   );
+  const canManageBoardPresets = activeWorkspace?.role === 'ADMIN' || activeWorkspace?.role === 'OWNER';
+  const labelsLoaded = Boolean(boardId && labelsLoadedBoardId === boardId);
+  const validLabelIdSet = useMemo(() => new Set(boardLabels.map((label) => label.id)), [boardLabels]);
   const membersById = useMemo(
     () => new Map(workspaceMembers.map((member) => [member.userId, member])),
     [workspaceMembers],
@@ -207,6 +327,12 @@ export default function BoardPage() {
     () => [...new Set((board?.columns ?? []).flatMap((column) => column.tasks.map((task) => task.assigneeId).filter((id): id is string => Boolean(id))))].sort(),
     [board],
   );
+  const assigneeFilterOptions = useMemo(() => {
+    if (assigneeFilter && assigneeFilter !== 'unassigned' && !allAssignees.includes(assigneeFilter)) {
+      return [assigneeFilter, ...allAssignees];
+    }
+    return allAssignees;
+  }, [allAssignees, assigneeFilter]);
   boardRef.current = board;
   syncBlockedRef.current = syncBlocked;
   selectedTaskIdRef.current = selectedTaskId;
@@ -678,14 +804,8 @@ export default function BoardPage() {
       };
     }
 
-    const scopes = emptyBoardSyncScopes();
-    scopes.full = refresh.has('BOARD') || refresh.has('COLUMNS') || message.type.startsWith('COLUMN_');
-    if (refresh.has('TASK_LISTS')) {
-      for (const columnId of message.data.affectedColumnIds) scopes.refreshColumns.add(columnId);
-      if (scopes.refreshColumns.size === 0) scopes.full = true;
-    }
     const selectedTaskColumnId = selectedTaskId
-      ? locateTask(boardRef.current?.columns ?? [], selectedTaskId)?.columnId
+      ? locateTask(boardRef.current?.columns ?? [], selectedTaskId)?.columnId ?? null
       : null;
     const selectedTaskColumnAffected = Boolean(
       selectedTaskColumnId && message.data.affectedColumnIds.includes(selectedTaskColumnId),
@@ -718,32 +838,19 @@ export default function BoardPage() {
           || message.type === 'CARD_ARCHIVED'
           || message.type === 'CARD_RESTORED'
           || message.type === 'CARD_DELETED'
+          || message.type === 'BOARD_BULK_MUTATED'
         ))
-      ),
-    );
-    const nullTaskIdAffectsSelected = !message.data.taskId && Boolean(selectedTaskId) && (
-      !selectedTaskColumnId
-      || message.data.affectedColumnIds.length === 0
-      || selectedTaskColumnAffected
-    );
-    const selectedTaskMatches = Boolean(
-      selectedTaskId && (
-        message.data.taskId === selectedTaskId
-        || nullTaskIdAffectsSelected
-        || selectedTaskDependencyAffected
       ),
     );
     if (selectedTaskDependencyAffected) {
       setLinksRefreshVersion((version) => version + 1);
     }
-    scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER');
-    scopes.refreshTaskDetail = refresh.has('TASK_DETAIL') && selectedTaskMatches;
-    scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
-    scopes.refreshChecklist = scopes.refreshTaskDetail
-      && (message.type === 'CARD_CHECKLIST_CHANGED' || message.data.changedFields.includes('checklist'));
-    scopes.refreshAttachments = (
-      message.type === 'CARD_ATTACHMENTS_CHANGED' || message.data.changedFields.includes('attachments')
-    ) && selectedTaskMatches;
+    const scopes = scopesFromBoardMutation(
+      message,
+      selectedTaskId,
+      selectedTaskColumnId,
+      selectedTaskDependencyAffected,
+    );
     scheduleBoardSync(scopes);
   }, [navigate, refreshSubsetGitSummaries, request, scheduleBoardSync, selectedTaskId]);
 
@@ -844,7 +951,52 @@ export default function BoardPage() {
 
   useEffect(() => {
     setLabelFilterIds([]);
+    setSelectedTaskIds(new Set());
+    setBulkBusy(false);
+    setBulkFeedback(null);
+    setUndoEntry(null);
+    setUndoing(false);
+    bulkControllerRef.current?.abort();
+    bulkControllerRef.current = null;
+    undoControllerRef.current?.abort();
+    undoControllerRef.current = null;
+    return () => {
+      bulkControllerRef.current?.abort();
+      bulkControllerRef.current = null;
+      undoControllerRef.current?.abort();
+      undoControllerRef.current = null;
+    };
   }, [boardId]);
+
+  useEffect(() => {
+    if (!authReady || !user || !boardId) {
+      setFilterPresets([]);
+      setPresetsError(null);
+      setLoadingPresets(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoadingPresets(true);
+    setPresetsError(null);
+    listBoardFilterPresets(request, boardId, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        const loaded = Array.isArray(response?.presets) ? response.presets : [];
+        setFilterPresets(sortFilterPresets(loaded));
+      })
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status === 404) {
+          setFilterPresets([]);
+          return;
+        }
+        setPresetsError('Không tải được danh sách bộ lọc đã lưu.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPresets(false);
+      });
+    return () => controller.abort();
+  }, [authReady, boardId, presetsRefreshVersion, request, sessionGeneration, user]);
 
   useEffect(() => {
     if (!authReady || !user || !boardId) return undefined;
@@ -855,6 +1007,7 @@ export default function BoardPage() {
         if (controller.signal.aborted) return;
         const labels = Array.isArray(response) ? response : [];
         setBoardLabels(labels);
+        setLabelsLoadedBoardId(boardId);
         // A catalog deletion must not leave a dangling selection behind.
         setLabelFilterIds((current) => current.filter((id) => labels.some((label) => label.id === id)));
       })
@@ -862,6 +1015,7 @@ export default function BoardPage() {
         if (controller.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 404) {
           setBoardLabels([]);
+          setLabelsLoadedBoardId(boardId);
           return;
         }
         setLabelsError('Không tải được danh sách nhãn của bảng.');
@@ -947,8 +1101,28 @@ export default function BoardPage() {
     try {
       await moveTask(request, taskId, position.columnId, position.index);
       committed = true;
-      if (generation === generationRef.current) scheduleBoardSync({ full: false, refreshColumns: new Set([previous.columnId, position.columnId]), refreshTaskDetail: false, refreshComments: false });
-      if (generation === generationRef.current) setNotice('Đã lưu vị trí. Đang đồng bộ board…');
+      if (generation === generationRef.current) {
+        scheduleBoardSync({ full: false, refreshColumns: new Set([previous.columnId, position.columnId]), refreshTaskDetail: false, refreshComments: false });
+        setNotice('Đã lưu vị trí. Đang đồng bộ board…');
+        const movedTask = fromColumn.tasks.find((item) => item.id === taskId);
+        const currentBoardId = boardIdRef.current;
+        if (currentBoardId) {
+          const taskLabel = movedTask?.taskKey ?? 'công việc';
+          const moveSummary = previous.columnId === position.columnId
+            ? `Đã đổi vị trí ${taskLabel} trong cột ${toColumn.name}`
+            : `Đã chuyển ${taskLabel} sang ${toColumn.name}`;
+          setUndoEntry({
+            id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            label: moveSummary,
+            kind: 'SINGLE_MOVE',
+            boardId: currentBoardId,
+            taskId,
+            fromColumnId: previous.columnId,
+            fromPosition: previous.index,
+            toColumnId: position.columnId,
+          });
+        }
+      }
     } catch (reason) {
       const uncertain = committed || (reason instanceof ApiError && reason.uncertain);
       const concurrentRemoteChange = eventRevisionRef.current !== startingEventRevision;
@@ -1399,15 +1573,378 @@ export default function BoardPage() {
     setPriorityFilter('');
     setLabelFilterIds([]);
     setDueFilter('');
+    setIssueTypeFilter('');
+    setBlockedOnlyFilter(false);
   };
 
+  const visibleBoardTaskIds = useMemo(
+    () => activeColumns.flatMap((column) => column.visibleTasks.map((task) => task.id)),
+    [activeColumns],
+  );
+
+  useEffect(() => {
+    const validIds = new Set(visibleBoardTaskIds);
+    setSelectedTaskIds((current) => {
+      if (current.size === 0) return current;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of current) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [visibleBoardTaskIds]);
+
+  const handleViewModeChange = useCallback((nextView: BoardViewMode) => {
+    setViewMode(nextView);
+    if (nextView !== 'list') {
+      setSelectedTaskIds(new Set());
+      setBulkFeedback(null);
+    }
+  }, []);
+
+  const handleApplyFilterPreset = useCallback((preset: BoardFilterPreset) => {
+    const next = criteriaToFilterState(preset.criteria, labelsLoaded ? validLabelIdSet : undefined);
+    setFilterText(next.text);
+    setAssigneeFilter(next.assigneeId);
+    setPriorityFilter(next.priority);
+    setLabelFilterIds([...next.labelIds]);
+    setDueFilter(next.due);
+    setIssueTypeFilter(next.issueType ?? '');
+    setBlockedOnlyFilter(Boolean(next.blockedOnly));
+  }, [labelsLoaded, validLabelIdSet]);
+
+  const handleSaveFilterPreset = useCallback(async (
+    input: { name: string; scope: FilterPresetScope; criteria: BoardFilterCriteria },
+    signal: AbortSignal,
+  ) => {
+    const activeBoardId = boardIdRef.current;
+    if (!activeBoardId) return;
+    const created = await createBoardFilterPreset(request, activeBoardId, input, signal);
+    if (signal.aborted || boardIdRef.current !== activeBoardId) return;
+    setFilterPresets((current) => sortFilterPresets([
+      ...current.filter((item) => item.id !== created.id),
+      created,
+    ]));
+  }, [request]);
+
+  const handleDeleteFilterPreset = useCallback(async (presetId: string, signal: AbortSignal) => {
+    const activeBoardId = boardIdRef.current;
+    if (!activeBoardId) return;
+    await deleteBoardFilterPreset(request, activeBoardId, presetId, signal);
+    if (signal.aborted || boardIdRef.current !== activeBoardId) return;
+    setFilterPresets((current) => current.filter((item) => item.id !== presetId));
+  }, [request]);
+
+  const handleToggleTaskSelection = useCallback((taskId: string) => {
+    setSelectedTaskIds((current) => {
+      const next = new Set(current);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else if (next.size < MAX_BULK_SELECTION) {
+        next.add(taskId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelectAllVisible = useCallback((visibleIds: string[]) => {
+    setSelectedTaskIds((current) => {
+      if (visibleIds.length === 0) return current;
+      const allSelected = visibleIds.every((id) => current.has(id));
+      const atCapWithSelection = current.size >= MAX_BULK_SELECTION && visibleIds.some((id) => current.has(id));
+      const next = new Set(current);
+      if (allSelected || atCapWithSelection) {
+        for (const id of visibleIds) next.delete(id);
+      } else {
+        for (const id of visibleIds) {
+          if (next.size >= MAX_BULK_SELECTION) break;
+          next.add(id);
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleExecuteBulkAction = useCallback(async (submission: BulkActionSubmission) => {
+    const currentBoard = boardRef.current;
+    if (!currentBoard || bulkControllerRef.current) return;
+    const targetBoardId = currentBoard.id;
+    const taskIds = [...selectedTaskIds].slice(0, MAX_BULK_SELECTION);
+    if (taskIds.length === 0) return;
+
+    const snapshotsByTaskId = new Map<string, { taskId: string; columnId: string; position: number }>();
+    for (const column of currentBoard.columns) {
+      column.tasks.forEach((task, index) => {
+        if (selectedTaskIds.has(task.id)) {
+          snapshotsByTaskId.set(task.id, { taskId: task.id, columnId: column.id, position: index });
+        }
+      });
+    }
+
+    const controller = new AbortController();
+    bulkControllerRef.current = controller;
+    setBulkBusy(true);
+    setBulkFeedback(null);
+    setActionWarning(null);
+    try {
+      const response = await executeBoardBulkAction(
+        request,
+        targetBoardId,
+        {
+          action: submission.action,
+          taskIds,
+          ...(submission.destinationColumnId !== undefined ? { destinationColumnId: submission.destinationColumnId } : {}),
+          ...(submission.assigneeId !== undefined ? { assigneeId: submission.assigneeId } : {}),
+          ...(submission.priority !== undefined ? { priority: submission.priority } : {}),
+          ...(submission.archived !== undefined ? { archived: submission.archived } : {}),
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+
+      const succeededIds = new Set(
+        response.results.filter((item) => item.status === 'SUCCEEDED').map((item) => item.taskId),
+      );
+      const failedItems = response.results.filter((item) => item.status === 'FAILED');
+
+      setSelectedTaskIds((current) => {
+        const next = new Set(current);
+        for (const id of succeededIds) next.delete(id);
+        return next;
+      });
+
+      const affectedColumns = new Set<string>();
+      for (const id of succeededIds) {
+        const snap = snapshotsByTaskId.get(id);
+        if (snap) affectedColumns.add(snap.columnId);
+      }
+      if (submission.destinationColumnId) affectedColumns.add(submission.destinationColumnId);
+
+      scheduleBoardSync({
+        ...emptyBoardSyncScopes(),
+        full: affectedColumns.size === 0,
+        refreshColumns: affectedColumns,
+        refreshArchive: submission.action === 'ARCHIVE',
+        refreshTaskDetail: Boolean(selectedTaskIdRef.current && succeededIds.has(selectedTaskIdRef.current)),
+      });
+
+      if (failedItems.length === 0) {
+        setBulkFeedback({
+          tone: 'success',
+          message: `Đã cập nhật thành công ${response.succeededCount}/${response.totalCount} công việc.`,
+        });
+      } else {
+        const reasons = [...new Set(failedItems.map((item) => bulkItemFailureLabel(item)))].join(', ');
+        setBulkFeedback({
+          tone: response.succeededCount > 0 ? 'warning' : 'error',
+          message: `Thành công ${response.succeededCount}/${response.totalCount} công việc. ${response.failedCount} công việc thất bại (${reasons}).`,
+        });
+      }
+
+      if (submission.action === 'MOVE' && submission.destinationColumnId && succeededIds.size > 0) {
+        const movedEntries = [...succeededIds]
+          .map((id) => snapshotsByTaskId.get(id))
+          .filter((entry): entry is { taskId: string; columnId: string; position: number } =>
+            Boolean(entry && entry.columnId !== submission.destinationColumnId),
+          )
+          .map((entry) => ({
+            taskId: entry.taskId,
+            fromColumnId: entry.columnId,
+            fromPosition: entry.position,
+          }));
+        if (movedEntries.length > 0) {
+          const destName = currentBoard.columns.find((col) => col.id === submission.destinationColumnId)?.name ?? 'cột mới';
+          setUndoEntry({
+            id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            label: `Đã chuyển ${movedEntries.length} công việc sang ${destName}`,
+            kind: 'BULK_MOVE',
+            boardId: targetBoardId,
+            destinationColumnId: submission.destinationColumnId,
+            entries: movedEntries,
+          });
+        }
+      } else if (submission.action === 'ARCHIVE' && submission.archived !== false && succeededIds.size > 0) {
+        setUndoEntry({
+          id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          label: `Đã lưu trữ ${succeededIds.size} công việc`,
+          kind: 'BULK_ARCHIVE',
+          boardId: targetBoardId,
+          taskIds: [...succeededIds],
+          affectedColumnIds: [...affectedColumns],
+        });
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted && boardIdRef.current === targetBoardId) {
+        setBulkFeedback({
+          tone: 'error',
+          message: bulkActionErrorMessage(reason),
+        });
+      }
+    } finally {
+      if (!controller.signal.aborted && boardIdRef.current === targetBoardId) {
+        setBulkBusy(false);
+      }
+      if (bulkControllerRef.current === controller) {
+        bulkControllerRef.current = null;
+      }
+    }
+  }, [request, scheduleBoardSync, selectedTaskIds]);
+
+  const handleDismissUndo = useCallback((entryId: string) => {
+    setUndoEntry((current) => (current?.id === entryId ? null : current));
+  }, []);
+
+  const handleUndoAction = useCallback(async (toastItem: UndoToastItem) => {
+    const entry = undoEntry;
+    if (!entry || entry.id !== toastItem.id || undoControllerRef.current) return;
+    const targetBoardId = entry.boardId;
+
+    const controller = new AbortController();
+    undoControllerRef.current = controller;
+    setUndoing(true);
+    setActionWarning(null);
+    try {
+      if (entry.kind === 'SINGLE_MOVE') {
+        await moveTask(request, entry.taskId, entry.fromColumnId, entry.fromPosition, controller.signal);
+        if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+        scheduleBoardSync({
+          ...emptyBoardSyncScopes(),
+          refreshColumns: new Set([entry.fromColumnId, entry.toColumnId]),
+        });
+        setNotice('Đã hoàn tác di chuyển công việc.');
+      } else if (entry.kind === 'SINGLE_ARCHIVE') {
+        await setTaskArchived(request, { id: entry.taskId, version: entry.version }, false, controller.signal);
+        if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+        scheduleBoardSync({
+          ...emptyBoardSyncScopes(),
+          refreshColumns: new Set([entry.columnId]),
+          refreshArchive: true,
+          refreshTaskDetail: selectedTaskIdRef.current === entry.taskId,
+        });
+        setNotice('Đã khôi phục công việc từ lưu trữ.');
+      } else if (entry.kind === 'BULK_MOVE') {
+        const ordered = [...entry.entries].sort((left, right) => left.fromPosition - right.fromPosition);
+        const affected = new Set<string>([entry.destinationColumnId]);
+        if (ordered.length <= 5) {
+          for (const item of ordered) {
+            if (controller.signal.aborted) return;
+            affected.add(item.fromColumnId);
+            await moveTask(request, item.taskId, item.fromColumnId, item.fromPosition, controller.signal);
+          }
+          if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+          scheduleBoardSync({
+            ...emptyBoardSyncScopes(),
+            refreshColumns: affected,
+          });
+          setNotice('Đã hoàn tác di chuyển hàng loạt.');
+        } else {
+          const groupedByColumn = new Map<string, string[]>();
+          for (const item of ordered) {
+            affected.add(item.fromColumnId);
+            const list = groupedByColumn.get(item.fromColumnId);
+            if (list) list.push(item.taskId);
+            else groupedByColumn.set(item.fromColumnId, [item.taskId]);
+          }
+          let totalCount = 0;
+          let succeededCount = 0;
+          let failedCount = 0;
+          for (const [sourceColumnId, groupTaskIds] of groupedByColumn) {
+            if (controller.signal.aborted) return;
+            const res = await executeBoardBulkAction(
+              request,
+              targetBoardId,
+              { action: 'MOVE', taskIds: groupTaskIds, destinationColumnId: sourceColumnId },
+              controller.signal,
+            );
+            totalCount += res.totalCount;
+            succeededCount += res.succeededCount;
+            failedCount += res.failedCount;
+          }
+          if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+          scheduleBoardSync({
+            ...emptyBoardSyncScopes(),
+            refreshColumns: affected,
+          });
+          if (failedCount > 0) {
+            setActionWarning({
+              boardId: targetBoardId,
+              message: `Chỉ hoàn tác được ${succeededCount}/${totalCount} công việc. Dữ liệu bảng đã được đồng bộ lại.`,
+            });
+          } else {
+            setNotice('Đã hoàn tác di chuyển hàng loạt.');
+          }
+        }
+      } else if (entry.kind === 'BULK_ARCHIVE') {
+        const result = await executeBoardBulkAction(
+          request,
+          targetBoardId,
+          { action: 'ARCHIVE', taskIds: entry.taskIds, archived: false },
+          controller.signal,
+        );
+        if (controller.signal.aborted || boardIdRef.current !== targetBoardId) return;
+        scheduleBoardSync({
+          ...emptyBoardSyncScopes(),
+          full: entry.affectedColumnIds.length === 0,
+          refreshColumns: new Set(entry.affectedColumnIds),
+          refreshArchive: true,
+        });
+        if (result.failedCount > 0) {
+          setActionWarning({
+            boardId: targetBoardId,
+            message: `Chỉ khôi phục được ${result.succeededCount}/${result.totalCount} công việc. Dữ liệu bảng đã được đồng bộ lại.`,
+          });
+        } else {
+          setNotice('Đã hoàn tác lưu trữ hàng loạt.');
+        }
+      }
+      setUndoEntry(null);
+    } catch (reason) {
+      if (!controller.signal.aborted && boardIdRef.current === targetBoardId) {
+        setUndoEntry(null);
+        setActionWarning({
+          boardId: targetBoardId,
+          message: undoErrorMessage(reason),
+        });
+        scheduleBoardSync({
+          ...emptyBoardSyncScopes(),
+          full: true,
+          refreshArchive: entry.kind === 'SINGLE_ARCHIVE' || entry.kind === 'BULK_ARCHIVE',
+        });
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setUndoing(false);
+      }
+      if (undoControllerRef.current === controller) {
+        undoControllerRef.current = null;
+      }
+    }
+  }, [request, scheduleBoardSync, undoEntry]);
+
   const handleArchiveChanged = (task: TaskDetail) => {
+    const closingModal = task.archived && selectedTaskIdRef.current === task.id;
     scheduleBoardSync({
       ...emptyBoardSyncScopes(),
       refreshColumns: new Set([task.columnId]),
       refreshArchive: true,
-      refreshTaskDetail: selectedTaskId === task.id,
+      refreshTaskDetail: !closingModal && selectedTaskId === task.id,
     });
+    if (task.archived && boardIdRef.current === task.boardId) {
+      setUndoEntry({
+        id: `undo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        label: `Đã lưu trữ ${task.taskKey || task.title}`,
+        kind: 'SINGLE_ARCHIVE',
+        boardId: task.boardId,
+        taskId: task.id,
+        columnId: task.columnId,
+        version: task.version,
+      });
+      if (closingModal) {
+        closeTaskModal();
+      }
+    }
   };
 
   const handleLinksChanged = useCallback((affectedColumnIds: string[]) => {
@@ -1694,6 +2231,7 @@ export default function BoardPage() {
 
               {boardMetrics && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
                   <div
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs"
                     title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}
@@ -1822,16 +2360,16 @@ export default function BoardPage() {
                     aria-controls="board-secondary-filters"
                     className={clsx(
                       'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden',
-                      mobileFiltersOpen || assigneeFilter || priorityFilter || dueFilter || labelFilterIds.length > 0
+                      mobileFiltersOpen || assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0
                         ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
                     )}
                   >
                     <FilterIcon className="size-3.5" />
                     <span>Lọc</span>
-                    {(assigneeFilter || priorityFilter || dueFilter || labelFilterIds.length > 0) && (
+                    {(assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0) && (
                       <span className="tabular-nums grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
-                        {[assigneeFilter, priorityFilter, dueFilter, labelFilterIds.length > 0 ? 'labels' : ''].filter(Boolean).length}
+                        {[assigneeFilter, priorityFilter, dueFilter, issueTypeFilter, blockedOnlyFilter ? 'blocked' : '', labelFilterIds.length > 0 ? 'labels' : ''].filter(Boolean).length}
                       </span>
                     )}
                   </button>
@@ -1871,7 +2409,7 @@ export default function BoardPage() {
                     >
                       <option value="">Mọi người phụ trách</option>
                       <option value="unassigned">Chưa giao</option>
-                      {allAssignees.map((id) => {
+                      {assigneeFilterOptions.map((id) => {
                         const m = membersById.get(id);
                         const label = id === user?.id
                           ? `${m?.fullName ? `${m.fullName} (Tôi)` : 'Được giao cho tôi'}`
@@ -1908,6 +2446,34 @@ export default function BoardPage() {
                       <option value="THIS_WEEK">Tuần này</option>
                     </select>
                   </label>
+
+                  <label className="min-w-0">
+                    <span className="sr-only">Lọc theo loại công việc</span>
+                    <select
+                      className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-36"
+                      value={issueTypeFilter}
+                      onChange={(event) => setIssueTypeFilter(event.target.value as '' | TaskIssueType)}
+                    >
+                      <option value="">Mọi loại</option>
+                      {ISSUE_TYPES.map((type) => (
+                        <option key={type} value={type}>{ISSUE_TYPE_FILTER_LABEL[type]}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <button
+                    type="button"
+                    aria-pressed={blockedOnlyFilter}
+                    onClick={() => setBlockedOnlyFilter((current) => !current)}
+                    className={clsx(
+                      'inline-flex min-h-10 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                      blockedOnlyFilter
+                        ? 'border-rose-300 bg-rose-50 text-rose-700'
+                        : 'border-slate-200/90 bg-slate-50/80 text-slate-700 hover:border-slate-300 hover:bg-white',
+                    )}
+                  >
+                    Đang bị chặn
+                  </button>
 
                   {boardLabels.length > 0 && (
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:basis-full" role="group" aria-label="Lọc theo nhãn">
@@ -1953,14 +2519,31 @@ export default function BoardPage() {
                 </div>
               </div>
 
-              {(filtersActive || !allTasksComplete) && (
+              <FilterPresetsBar
+                key={board.id}
+                presets={filterPresets}
+                loading={loadingPresets}
+                loadError={presetsError}
+                currentFilters={filterState}
+                currentUserId={user?.id}
+                canManageBoardPresets={canManageBoardPresets}
+                disabled={board.archived || connectionStatus === 'offline'}
+                validLabelIds={labelsLoaded ? validLabelIdSet : undefined}
+                onApplyPreset={handleApplyFilterPreset}
+                onSavePreset={handleSaveFilterPreset}
+                onDeletePreset={handleDeleteFilterPreset}
+                onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
+              />
+
+              {(filtersActive || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-1 pt-2 text-[11px] font-medium">
                   {filtersActive && boardMetrics && (
                     <span className="text-indigo-700">
-                      Đang hiển thị <strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong> công việc khớp lọc · kéo thả tạm khóa khi đang lọc.
+                      Đang hiển thị <strong className="tabular-nums">{boardMetrics.visibleCount}/{boardMetrics.totalLoaded}</strong> công việc khớp lọc
+                      {viewMode === 'kanban' ? ' · kéo thả tạm khóa khi đang lọc.' : '.'}
                     </span>
                   )}
-                  {!allTasksComplete && (
+                  {viewMode === 'kanban' && !allTasksComplete && (
                     <span className="text-amber-800">
                       Một số cột chưa tải hết công việc; dùng nút “Tải tiếp” trên cột để xem toàn board.
                     </span>
@@ -2046,6 +2629,20 @@ export default function BoardPage() {
               {connectionStatus === 'connected' && !syncBlocked ? 'Đồng bộ realtime đang hoạt động. Dữ liệu đã đối soát.' : ''}
             </p>
 
+            {viewMode === 'list' && board.columns.length > 0 && (
+              <BulkActionToolbar
+                selectedCount={selectedTaskIds.size}
+                columns={board.columns}
+                members={workspaceMembers}
+                busy={bulkBusy}
+                disabled={board.archived || pending || syncBlocked || connectionStatus !== 'connected'}
+                feedback={bulkFeedback}
+                onExecute={(submission) => void handleExecuteBulkAction(submission)}
+                onClearSelection={() => setSelectedTaskIds(new Set())}
+                onDismissFeedback={() => setBulkFeedback(null)}
+              />
+            )}
+
             {board.columns.length === 0 ? (
               board.archived ? (
                 <EmptyStatePanel
@@ -2085,6 +2682,22 @@ export default function BoardPage() {
                   )}
                 />
               )
+            ) : viewMode === 'list' ? (
+              <BoardListView
+                columns={activeColumns}
+                membersById={membersById}
+                currentUserId={user?.id}
+                selectedTaskIds={selectedTaskIds}
+                selectionEnabled={!board.archived && !bulkBusy && connectionStatus !== 'offline'}
+                filtersActive={filtersActive}
+                now={filterNow}
+                onToggleTaskSelection={handleToggleTaskSelection}
+                onToggleSelectAllVisible={handleToggleSelectAllVisible}
+                onOpenTask={openTaskModal}
+                onClearFilters={clearFilters}
+                onRetryColumn={(columnId) => void loadColumn(columnId, generationRef.current)}
+                onLoadMoreColumn={(columnId) => void loadColumn(columnId, generationRef.current, false)}
+              />
             ) : (
               /* Only the Kanban lane track scrolls horizontally when needed */
               <DragDropProvider<DragData> onDragStart={handleDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
@@ -2128,6 +2741,16 @@ export default function BoardPage() {
                   )}
                 </div>
               </DragDropProvider>
+            )}
+
+            {undoEntry && undoEntry.boardId === board.id && (
+              <UndoToast
+                key={undoEntry.id}
+                item={undoEntry}
+                undoing={undoing}
+                onUndo={(toastItem) => void handleUndoAction(toastItem)}
+                onDismiss={handleDismissUndo}
+              />
             )}
 
             <p className="sr-only" aria-live="assertive">

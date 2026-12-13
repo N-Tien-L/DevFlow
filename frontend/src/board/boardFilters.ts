@@ -1,4 +1,4 @@
-import type { TaskListItem, TaskPriority } from '../types/board';
+import type { BoardFilterCriteria, TaskIssueType, TaskListItem, TaskPriority } from '../types/board';
 
 export type DueFilter = '' | 'OVERDUE' | 'TODAY' | 'THIS_WEEK';
 
@@ -11,6 +11,10 @@ export interface BoardFilterState {
   /** A card matches when it carries at least one of the selected labels. */
   labelIds: readonly string[];
   due: DueFilter;
+  /** Optional issue type filter (used by saved filter presets and table/list views). */
+  issueType?: '' | TaskIssueType;
+  /** Optional blocked-only filter. */
+  blockedOnly?: boolean;
 }
 
 export const EMPTY_BOARD_FILTERS: BoardFilterState = {
@@ -19,6 +23,8 @@ export const EMPTY_BOARD_FILTERS: BoardFilterState = {
   priority: '',
   labelIds: [],
   due: '',
+  issueType: '',
+  blockedOnly: false,
 };
 
 /** Local midnight for the browser's calendar, so DST boundaries stay correct. */
@@ -67,7 +73,7 @@ function matchesLabels(task: TaskListItem, labelIds: readonly string[]): boolean
   return labelIds.some((labelId) => taskLabelIds.has(labelId));
 }
 
-/** Shared predicate for the text, assignee, priority, label and due-date filters. */
+/** Shared predicate for the text, assignee, priority, label, due-date, issue-type and blocked filters. */
 export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterState, now: Date = new Date()): boolean {
   if (task.archived) return false;
   const term = filters.text.trim().toLocaleLowerCase();
@@ -81,6 +87,8 @@ export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterStat
     return false;
   }
   if (filters.priority && task.priority !== filters.priority) return false;
+  if (filters.issueType && (task.issueType ?? 'TASK') !== filters.issueType) return false;
+  if (filters.blockedOnly && !(task.blocked || (task.blockedByCount ?? 0) > 0)) return false;
   if (!matchesLabels(task, filters.labelIds)) return false;
   return matchesDue(task, filters.due, now);
 }
@@ -99,5 +107,54 @@ export function activeFilterCount(filters: BoardFilterState): number {
     + (filters.assigneeId ? 1 : 0)
     + (filters.priority ? 1 : 0)
     + (filters.labelIds.length > 0 ? 1 : 0)
-    + (filters.due ? 1 : 0);
+    + (filters.due ? 1 : 0)
+    + (filters.issueType ? 1 : 0)
+    + (filters.blockedOnly ? 1 : 0);
+}
+
+export function filterStateToCriteria(filters: BoardFilterState): BoardFilterCriteria {
+  const trimmedText = filters.text.trim();
+  return {
+    text: trimmedText.length > 0 ? trimmedText : null,
+    assigneeId: filters.assigneeId ? filters.assigneeId : null,
+    priority: filters.priority ? filters.priority : null,
+    labelIds: [...new Set(filters.labelIds)],
+    due: filters.due ? filters.due : null,
+    issueType: filters.issueType ? filters.issueType : null,
+    blockedOnly: filters.blockedOnly ? true : null,
+  };
+}
+
+export function criteriaToFilterState(
+  criteria: BoardFilterCriteria,
+  validLabelIds?: ReadonlySet<string>,
+): BoardFilterState {
+  const rawLabels = Array.isArray(criteria.labelIds) ? criteria.labelIds : [];
+  const labelIds = validLabelIds
+    ? rawLabels.filter((id) => validLabelIds.has(id))
+    : [...rawLabels];
+  return {
+    text: criteria.text ?? '',
+    assigneeId: criteria.assigneeId ?? '',
+    priority: criteria.priority ?? '',
+    labelIds: [...new Set(labelIds)],
+    due: criteria.due ?? '',
+    issueType: criteria.issueType ?? '',
+    blockedOnly: Boolean(criteria.blockedOnly),
+  };
+}
+
+export function areFilterStatesEqual(left: BoardFilterState, right: BoardFilterState): boolean {
+  const leftLabels = [...new Set(left.labelIds)].sort();
+  const rightLabels = [...new Set(right.labelIds)].sort();
+  if (leftLabels.length !== rightLabels.length) return false;
+  for (let i = 0; i < leftLabels.length; i += 1) {
+    if (leftLabels[i] !== rightLabels[i]) return false;
+  }
+  return left.text.trim() === right.text.trim()
+    && left.assigneeId === right.assigneeId
+    && left.priority === right.priority
+    && left.due === right.due
+    && (left.issueType ?? '') === (right.issueType ?? '')
+    && Boolean(left.blockedOnly) === Boolean(right.blockedOnly);
 }

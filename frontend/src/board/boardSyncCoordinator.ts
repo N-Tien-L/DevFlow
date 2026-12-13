@@ -1,4 +1,5 @@
 import { getBoard, listTasks } from '../api/boardApi';
+import type { BoardMutationMessage } from '../realtime/boardMutation';
 import type { BoardResponse, TaskListItem, TaskPageResponse } from '../types/board';
 
 export const MAX_PAGES_PER_COLUMN = 50;
@@ -39,6 +40,53 @@ export function hasBoardSyncWork(scopes: BoardSyncScopes) {
   return scopes.full || scopes.refreshColumns.size > 0 || scopes.refreshTaskDetail
     || scopes.refreshComments || Boolean(scopes.refreshChecklist)
     || Boolean(scopes.refreshAttachments) || Boolean(scopes.refreshArchive);
+}
+
+/**
+ * Translates an authoritative STOMP board mutation message into minimal refresh scopes.
+ * Coalesced {@code BOARD_BULK_MUTATED} frames refresh every affected column once (or the whole
+ * board when no column list was supplied) plus the open task detail and archive drawer when relevant.
+ */
+export function scopesFromBoardMutation(
+  message: BoardMutationMessage,
+  selectedTaskId: string | null,
+  selectedTaskColumnId: string | null,
+  selectedTaskDependencyAffected: boolean,
+): BoardSyncScopes {
+  const refresh = new Set(message.data.refresh);
+  const scopes = emptyBoardSyncScopes();
+  scopes.full = refresh.has('BOARD') || refresh.has('COLUMNS') || message.type.startsWith('COLUMN_');
+  if (refresh.has('TASK_LISTS') || message.type === 'BOARD_BULK_MUTATED') {
+    for (const columnId of message.data.affectedColumnIds) scopes.refreshColumns.add(columnId);
+    if (scopes.refreshColumns.size === 0) scopes.full = true;
+  }
+
+  const selectedTaskColumnAffected = Boolean(
+    selectedTaskColumnId && message.data.affectedColumnIds.includes(selectedTaskColumnId),
+  );
+  const nullTaskIdAffectsSelected = !message.data.taskId && Boolean(selectedTaskId) && (
+    !selectedTaskColumnId
+    || message.data.affectedColumnIds.length === 0
+    || selectedTaskColumnAffected
+  );
+  const selectedTaskMatches = Boolean(
+    selectedTaskId && (
+      message.data.taskId === selectedTaskId
+      || nullTaskIdAffectsSelected
+      || selectedTaskDependencyAffected
+    ),
+  );
+
+  scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER')
+    || (message.type === 'BOARD_BULK_MUTATED' && message.data.changedFields.includes('archived'));
+  scopes.refreshTaskDetail = (refresh.has('TASK_DETAIL') || message.type === 'BOARD_BULK_MUTATED') && selectedTaskMatches;
+  scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
+  scopes.refreshChecklist = scopes.refreshTaskDetail
+    && (message.type === 'CARD_CHECKLIST_CHANGED' || message.data.changedFields.includes('checklist'));
+  scopes.refreshAttachments = (
+    message.type === 'CARD_ATTACHMENTS_CHANGED' || message.data.changedFields.includes('attachments')
+  ) && selectedTaskMatches;
+  return scopes;
 }
 
 export async function mapWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {

@@ -8,6 +8,67 @@ export const FIBONACCI_STORY_POINTS = [1, 2, 3, 5, 8, 13, 21] as const;
 
 export type ColumnStatusCategory = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
 
+export type BoardViewMode = 'kanban' | 'list';
+
+export type FilterPresetScope = 'USER' | 'BOARD';
+
+export type FilterDueOption = 'OVERDUE' | 'TODAY' | 'THIS_WEEK';
+
+export interface BoardFilterCriteria {
+  text: string | null;
+  assigneeId: string | null;
+  priority: TaskPriority | null;
+  labelIds: string[];
+  due: FilterDueOption | null;
+  issueType: TaskIssueType | null;
+  blockedOnly: boolean | null;
+}
+
+export interface BoardFilterPreset {
+  id: string;
+  boardId: string;
+  ownerUserId: string;
+  scope: FilterPresetScope;
+  name: string;
+  criteria: BoardFilterCriteria;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BoardFilterPresetListResponse {
+  boardId: string;
+  presets: BoardFilterPreset[];
+}
+
+export type BoardBulkActionType = 'MOVE' | 'ASSIGN' | 'PRIORITY' | 'ARCHIVE';
+
+export type BulkTaskOutcomeStatus = 'SUCCEEDED' | 'FAILED';
+
+export interface BoardBulkActionRequest {
+  action: BoardBulkActionType;
+  taskIds: string[];
+  destinationColumnId?: string | null;
+  assigneeId?: string | null;
+  priority?: TaskPriority | null;
+  archived?: boolean | null;
+}
+
+export interface BulkTaskItemResult {
+  taskId: string;
+  status: BulkTaskOutcomeStatus;
+  errorCode: string | null;
+  message: string | null;
+}
+
+export interface BoardBulkActionResponse {
+  boardId: string;
+  action: BoardBulkActionType;
+  totalCount: number;
+  succeededCount: number;
+  failedCount: number;
+  results: BulkTaskItemResult[];
+}
+
 export interface UserSummary {
   id: string;
   email: string;

@@ -2,12 +2,18 @@ import {
   ApiError,
   type ArchivedCardPage,
   type BoardActivityPageResponse,
+  type BoardBulkActionRequest,
+  type BoardBulkActionResponse,
+  type BoardFilterCriteria,
+  type BoardFilterPreset,
+  type BoardFilterPresetListResponse,
   type BoardLabel,
   type BoardPageResponse,
   type BoardProgressResponse,
   type BoardResponse,
   type ColumnResponse,
   type ColumnStatusCategory,
+  type FilterPresetScope,
   type MyTaskPageResponse,
   type MyTasksQuery,
   type PresignTaskAttachmentResponse,
@@ -155,10 +161,17 @@ export function listTasks(request: ApiRequest, columnId: string, page: number, s
   return request<TaskPageResponse>(`/api/v1/columns/${columnId}/tasks?page=${page}&size=100`, { signal });
 }
 
-export function moveTask(request: ApiRequest, taskId: string, columnId: string, position: number) {
+export function moveTask(
+  request: ApiRequest,
+  taskId: string,
+  columnId: string,
+  position: number,
+  signal?: AbortSignal,
+) {
   return request(`/api/v1/tasks/${taskId}/move`, {
     method: 'PATCH',
     body: JSON.stringify({ columnId, position }),
+    ...(signal ? { signal } : {}),
   });
 }
 
@@ -647,4 +660,62 @@ export async function uploadTaskAttachment(
   await uploadFileToPresignedUrl(presigned.uploadUrl, file, presigned.requiredHeaders, signal);
   options?.onStageChange?.('confirming');
   return confirmTaskAttachment(request, taskId, presigned.attachmentId, signal);
+}
+
+export function listBoardFilterPresets(request: ApiRequest, boardId: string, signal?: AbortSignal) {
+  return request<BoardFilterPresetListResponse>(`/api/v1/boards/${boardId}/filter-presets`, { signal });
+}
+
+export function createBoardFilterPreset(
+  request: ApiRequest,
+  boardId: string,
+  input: {
+    name: string;
+    scope: FilterPresetScope;
+    criteria: BoardFilterCriteria;
+  },
+  signal?: AbortSignal,
+) {
+  return request<BoardFilterPreset>(`/api/v1/boards/${boardId}/filter-presets`, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: input.name.trim(),
+      scope: input.scope,
+      criteria: input.criteria,
+    }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function deleteBoardFilterPreset(
+  request: ApiRequest,
+  boardId: string,
+  presetId: string,
+  signal?: AbortSignal,
+) {
+  return request<void>(`/api/v1/boards/${boardId}/filter-presets/${presetId}`, {
+    method: 'DELETE',
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function executeBoardBulkAction(
+  request: ApiRequest,
+  boardId: string,
+  input: BoardBulkActionRequest,
+  signal?: AbortSignal,
+) {
+  const payload: Record<string, unknown> = {
+    action: input.action,
+    taskIds: input.taskIds,
+  };
+  if (input.destinationColumnId !== undefined) payload.destinationColumnId = input.destinationColumnId;
+  if (input.assigneeId !== undefined) payload.assigneeId = input.assigneeId;
+  if (input.priority !== undefined) payload.priority = input.priority;
+  if (input.archived !== undefined) payload.archived = input.archived;
+  return request<BoardBulkActionResponse>(`/api/v1/boards/${boardId}/bulk-actions`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
+  });
 }
