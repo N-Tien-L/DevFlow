@@ -68,11 +68,11 @@ public class BoardOutboundAuthorizationInterceptor implements ExecutorChannelInt
                 && subscriptionRegistry.isAuthorized(
                         sessionId, identity, subscriptionId, target.boardId(), target.presence());
         if (!registered) {
-            // If the session's JWT expired while still registered, evict stale presence so peers don't see a ghost.
-            if (identity != null && canonical && !identity.expiresAt().isAfter(java.time.Instant.now())) {
-                BoardSubscription expired = subscriptionRegistry.unregisterAndReturn(sessionId, subscriptionId);
-                if (expired != null && expired.presence() && presenceService != null) {
-                    presenceService.unregisterSubscription(sessionId, subscriptionId);
+            // Since expiresAt is per-session, evict the entire expired session so no sibling /presence sub lingers.
+            if (identity != null && !identity.expiresAt().isAfter(java.time.Instant.now())) {
+                subscriptionRegistry.unregisterSession(sessionId);
+                if (presenceService != null) {
+                    presenceService.unregisterSession(sessionId);
                 }
             }
             record("denied");

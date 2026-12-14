@@ -105,11 +105,14 @@ public class BoardSubscriptionRegistry {
 
     @EventListener
     public synchronized void onDisconnect(SessionDisconnectEvent event) {
-        sessions.remove(event.getSessionId());
+        unregisterSession(event.getSessionId());
     }
 
     public synchronized void onDisconnect(StompHeaderAccessor accessor) {
-        String sessionId = accessor.getSessionId();
+        unregisterSession(accessor.getSessionId());
+    }
+
+    public synchronized void unregisterSession(String sessionId) {
         if (sessionId != null) {
             sessions.remove(sessionId);
         }

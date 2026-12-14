@@ -91,11 +91,16 @@ public class BoardPresenceService {
         SubscriptionKey key = new SubscriptionKey(sessionId, subscriptionId);
         PresenceRegistration registration = new PresenceRegistration(boardId, workspaceId, userId, expiresAt);
 
+        AtomicReference<PresenceRegistration> replaced = new AtomicReference<>();
         sessionRegistrations.compute(sessionId, (sid, subs) -> {
             ConcurrentHashMap<String, PresenceRegistration> map = subs == null ? new ConcurrentHashMap<>() : subs;
-            map.put(subscriptionId, registration);
+            replaced.set(map.put(subscriptionId, registration));
             return map;
         });
+        PresenceRegistration previous = replaced.get();
+        if (previous != null && (!previous.boardId().equals(boardId) || !previous.userId().equals(userId))) {
+            removeKeyAndBroadcast(previous.boardId(), previous.userId(), key, "leave");
+        }
 
         AtomicBoolean userJoined = new AtomicBoolean(false);
         AtomicReference<List<UUID>> snapshotHolder = new AtomicReference<>();
@@ -137,6 +142,29 @@ public class BoardPresenceService {
         }
         removeKeyAndBroadcast(registration.boardId(), registration.userId(),
                 new SubscriptionKey(sessionId, subscriptionId), "leave");
+    }
+
+    /**
+     * Removes a presence subscription only if it still targets {@code expectedBoardId}/{@code expectedUserId},
+     * cleaning any key on {@code expectedBoardId} without disturbing a newer subscription reusing {@code subscriptionId}.
+     */
+    void unregisterSubscriptionIfMatches(
+            String sessionId, String subscriptionId, UUID expectedBoardId, UUID expectedUserId) {
+        if (!StringUtils.hasText(sessionId) || !StringUtils.hasText(subscriptionId)
+                || expectedBoardId == null || expectedUserId == null) {
+            return;
+        }
+        SubscriptionKey key = new SubscriptionKey(sessionId, subscriptionId);
+        sessionRegistrations.computeIfPresent(sessionId, (sid, subs) -> {
+            PresenceRegistration current = subs.get(subscriptionId);
+            if (current != null
+                    && expectedBoardId.equals(current.boardId())
+                    && expectedUserId.equals(current.userId())) {
+                subs.remove(subscriptionId, current);
+            }
+            return subs.isEmpty() ? null : subs;
+        });
+        removeKeyAndBroadcast(expectedBoardId, expectedUserId, key, "leave");
     }
 
     /** Removes every presence subscription belonging to a disconnected STOMP session. */
@@ -280,7 +308,7 @@ public class BoardPresenceService {
 
     private void pruneExpiredAndRevokedForBoard(UUID boardId, UUID workspaceId, UUID verifiedActorId) {
         Instant now = clock.instant();
-        List<SubscriptionKey> expiredKeys = new ArrayList<>();
+        List<PruneCandidate> staleCandidates = new ArrayList<>();
         Set<UUID> candidateUsers = new HashSet<>();
 
         ConcurrentHashMap<UUID, Set<SubscriptionKey>> users = boardUserSessions.get(boardId);
@@ -293,14 +321,25 @@ public class BoardPresenceService {
             for (SubscriptionKey key : entry.getValue()) {
                 ConcurrentHashMap<String, PresenceRegistration> subs = sessionRegistrations.get(key.sessionId());
                 PresenceRegistration reg = subs == null ? null : subs.get(key.subscriptionId());
-                if (reg == null || !reg.expiresAt().isAfter(now)) {
-                    expiredKeys.add(key);
+                if (reg == null || !reg.boardId().equals(boardId) || !reg.userId().equals(userId)) {
+                    // Orphaned key in boardUserSessions with no matching registration: prune directly without touching newer subs.
+                    staleCandidates.add(new PruneCandidate(userId, key, null));
+                } else if (!reg.expiresAt().isAfter(now)) {
+                    staleCandidates.add(new PruneCandidate(userId, key, reg));
                 }
             }
         }
-        for (SubscriptionKey expired : expiredKeys) {
-            subscriptionRegistry.unregister(expired.sessionId(), expired.subscriptionId());
-            unregisterSubscription(expired.sessionId(), expired.subscriptionId());
+        for (PruneCandidate candidate : staleCandidates) {
+            SubscriptionKey key = candidate.key();
+            PresenceRegistration expiredReg = candidate.expiredRegistration();
+            if (expiredReg != null) {
+                subscriptionRegistry.unregister(key.sessionId(), key.subscriptionId());
+                sessionRegistrations.computeIfPresent(key.sessionId(), (sid, subs) -> {
+                    subs.remove(key.subscriptionId(), expiredReg);
+                    return subs.isEmpty() ? null : subs;
+                });
+            }
+            removeKeyAndBroadcast(boardId, candidate.userId(), key, "leave");
         }
 
         // Recheck workspace membership outside any lock/transaction so removed members never linger as ghosts.
@@ -333,13 +372,10 @@ public class BoardPresenceService {
         AtomicReference<List<UUID>> snapshotHolder = new AtomicReference<>();
         boardUserSessions.computeIfPresent(boardId, (bid, users) -> {
             Set<SubscriptionKey> keys = users.get(userId);
-            if (keys != null) {
-                keys.remove(key);
-                if (keys.isEmpty()) {
-                    users.remove(userId, keys);
-                    userLeft.set(true);
-                    snapshotHolder.set(sortedUsers(users));
-                }
+            if (keys != null && keys.remove(key) && keys.isEmpty()) {
+                users.remove(userId, keys);
+                userLeft.set(true);
+                snapshotHolder.set(sortedUsers(users));
             }
             return users.isEmpty() ? null : users;
         });
@@ -390,5 +426,8 @@ public class BoardPresenceService {
     }
 
     private record PresenceRegistration(UUID boardId, UUID workspaceId, UUID userId, Instant expiresAt) {
+    }
+
+    private record PruneCandidate(UUID userId, SubscriptionKey key, PresenceRegistration expiredRegistration) {
     }
 }

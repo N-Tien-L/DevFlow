@@ -3,8 +3,11 @@ package io.devflow.board.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.devflow.board.api.CommentReactionEmoji;
 import io.devflow.board.internal.AccountCleanupProcessor;
 import io.devflow.board.internal.entity.AccountCleanupKind;
+import io.devflow.board.internal.repository.CommentReactionAggregateRow;
+import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
@@ -55,6 +58,7 @@ class TaskCommentReactionsMigrationTest {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AccountCleanupProcessor accountCleanupProcessor;
+    @Autowired private TaskCommentReactionRepository reactionRepository;
     @Autowired private PlatformTransactionManager transactionManager;
 
     @Test
@@ -95,6 +99,43 @@ class TaskCommentReactionsMigrationTest {
                 INSERT INTO task_comment_reactions(comment_id, user_id, emoji)
                 VALUES (?, ?, 'THUMBS_UP')
                 """, commentA1, userB);
+
+        // Verify Hibernate 6 JPQL SUM(CASE ...) projection coerces PostgreSQL NUMERIC cleanly into long counts.
+        List<CommentReactionAggregateRow> aggregatesForA = reactionRepository.aggregateByCommentIds(
+                List.of(commentA1, commentA2), userA);
+        assertThat(aggregatesForA).hasSize(6);
+        assertThat(aggregatesForA)
+                .filteredOn(row -> row.emoji() == CommentReactionEmoji.THUMBS_UP)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.commentId()).isEqualTo(commentA1);
+                    assertThat(row.count()).isEqualTo(2L);
+                    assertThat(row.viewerCount()).isEqualTo(1L);
+                });
+        assertThat(aggregatesForA)
+                .filteredOn(row -> row.emoji() == CommentReactionEmoji.HEART)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.count()).isEqualTo(1L);
+                    assertThat(row.viewerCount()).isEqualTo(1L);
+                });
+
+        List<CommentReactionAggregateRow> aggregatesForB = reactionRepository.aggregateByCommentIds(
+                List.of(commentA1), userB);
+        assertThat(aggregatesForB)
+                .filteredOn(row -> row.emoji() == CommentReactionEmoji.THUMBS_UP)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.count()).isEqualTo(2L);
+                    assertThat(row.viewerCount()).isEqualTo(1L);
+                });
+        assertThat(aggregatesForB)
+                .filteredOn(row -> row.emoji() == CommentReactionEmoji.HEART)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.count()).isEqualTo(1L);
+                    assertThat(row.viewerCount()).isEqualTo(0L);
+                });
 
         // Unlisted or lowercase emoji rejected by CHECK constraint (23514).
         assertSqlState("23514", () -> jdbc.update("""

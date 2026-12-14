@@ -217,7 +217,6 @@ public class TaskCommentReactionService {
             case 400 -> "invalid";
             case 401, 403, 404 -> "denied";
             case 409 -> "conflict";
-            case 429 -> "rate_limited";
             default -> "error";
         };
     }

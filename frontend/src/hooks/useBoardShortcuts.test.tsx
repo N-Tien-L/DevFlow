@@ -102,6 +102,10 @@ describe('useBoardShortcuts and KeyboardShortcutsHelpModal', () => {
     fire('/');
     expect(onFocusSearch).toHaveBeenCalledTimes(1);
 
+    // International keyboard layouts where '/' requires Shift still focus search.
+    fire('/', { shiftKey: true });
+    expect(onFocusSearch).toHaveBeenCalledTimes(2);
+
     fire('n');
     expect(onNewTask).toHaveBeenCalledTimes(1);
 

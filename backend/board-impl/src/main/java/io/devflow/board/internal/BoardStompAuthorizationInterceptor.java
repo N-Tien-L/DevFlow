@@ -111,9 +111,10 @@ public class BoardStompAuthorizationInterceptor implements ExecutorChannelInterc
                 sessionId,
                 subscriptionId,
                 identity.expiresAt());
-        // Guard against a concurrent UNSUBSCRIBE/DISCONNECT racing with afterMessageHandled on another inbound thread.
-        if (subscriptionRegistry.find(sessionId, subscriptionId) == null) {
-            presenceService.unregisterSubscription(sessionId, subscriptionId);
+        // Guard against concurrent UNSUBSCRIBE/DISCONNECT or same-subscriptionId reuse on another board/topic.
+        if (!active.equals(subscriptionRegistry.find(sessionId, subscriptionId))) {
+            presenceService.unregisterSubscriptionIfMatches(
+                    sessionId, subscriptionId, active.boardId(), identity.userId());
         }
     }
 

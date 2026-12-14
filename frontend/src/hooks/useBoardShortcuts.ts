@@ -145,15 +145,17 @@ export function useBoardShortcuts({
         return;
       }
 
+      if (event.key === '/') {
+        event.preventDefault();
+        current.onFocusSearch();
+        return;
+      }
+
       if (event.shiftKey) {
         return;
       }
 
       switch (event.key) {
-        case '/':
-          event.preventDefault();
-          current.onFocusSearch();
-          break;
         case 'n':
         case 'N':
           if (current.canCreateTask) {

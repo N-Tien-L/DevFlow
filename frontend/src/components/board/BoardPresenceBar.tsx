@@ -55,8 +55,10 @@ export function BoardPresenceBar({
     setHydratedSnapshot(null);
   }, [boardId]);
 
+  const isOffline = connectionStatus === 'offline';
+
   useEffect(() => {
-    if (!authReady || !user || !boardId || connectionStatus === 'offline') {
+    if (!authReady || !user || !boardId || isOffline) {
       return undefined;
     }
     const targetBoardId = boardId;
@@ -72,7 +74,7 @@ export function BoardPresenceBar({
         // Non-blocking presence hydration failure degrades gracefully without disrupting board workflows.
       });
     return () => controller.abort();
-  }, [authReady, boardId, connectionStatus, reconnectVersion, request, sessionGeneration, user]);
+  }, [authReady, boardId, isOffline, reconnectVersion, request, sessionGeneration, user]);
 
   const activeUserIds = useMemo(() => {
     const validLive = liveSnapshot && liveSnapshot.boardId === boardId ? liveSnapshot : null;

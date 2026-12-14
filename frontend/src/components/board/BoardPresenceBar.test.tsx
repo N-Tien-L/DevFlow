@@ -152,6 +152,62 @@ describe('BoardPresenceBar and parseBoardPresenceMessage', () => {
     expect(container?.querySelector('[data-testid="presence-connection-status"]')?.textContent).toContain('Reconnecting…');
   });
 
+  it('does not re-fetch GET /presence on non-offline connectionStatus churn, and re-hydrates on reconnectVersion bump or offline recovery', async () => {
+    const hydrated: BoardPresenceResponse = {
+      boardId: BOARD_A,
+      activeUserIds: [USER_1],
+      memberCount: 1,
+      updatedAt: '2026-12-14T10:00:00Z',
+    };
+    requestMock.mockResolvedValue(hydrated);
+
+    const renderWith = (
+      connectionStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'error' | 'offline',
+      reconnectVersion = 0,
+    ) => (
+      <I18nProvider initialLocale="en">
+        <BoardPresenceBar
+          boardId={BOARD_A}
+          currentUserId={USER_1}
+          membersById={MEMBERS}
+          connectionStatus={connectionStatus}
+          liveSnapshot={null}
+          reconnectVersion={reconnectVersion}
+        />
+      </I18nProvider>
+    );
+
+    await act(async () => {
+      root?.render(renderWith('idle', 0));
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
+    // Non-offline status churn must not abort or re-fetch GET /presence.
+    for (const status of ['connecting', 'connected', 'reconnecting', 'error'] as const) {
+      await act(async () => {
+        root?.render(renderWith(status, 0));
+      });
+    }
+    expect(requestMock).toHaveBeenCalledTimes(1);
+
+    // Bumping reconnectVersion on STOMP reconnect triggers a fresh hydration.
+    await act(async () => {
+      root?.render(renderWith('connected', 1));
+    });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+
+    // Going offline skips fetching; returning online triggers a fresh hydration.
+    await act(async () => {
+      root?.render(renderWith('offline', 1));
+    });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      root?.render(renderWith('connected', 1));
+    });
+    expect(requestMock).toHaveBeenCalledTimes(3);
+  });
+
   it('validates STOMP presence payloads strictly and rejects cross-board or malformed frames', () => {
     const validBody = JSON.stringify({
       boardId: BOARD_A,

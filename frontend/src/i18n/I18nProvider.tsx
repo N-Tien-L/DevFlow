@@ -81,12 +81,8 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
   }, []);
 
   const toggleLocale = useCallback(() => {
-    setLocaleState((current) => {
-      const next: Locale = current === 'vi' ? 'en' : 'vi';
-      writeStoredLocale(next);
-      return next;
-    });
-  }, []);
+    setLocale(locale === 'vi' ? 'en' : 'vi');
+  }, [locale, setLocale]);
 
   const t = useCallback(
     (key: MessageKey, params?: MessageParams) => formatMessage(locale, key, params),

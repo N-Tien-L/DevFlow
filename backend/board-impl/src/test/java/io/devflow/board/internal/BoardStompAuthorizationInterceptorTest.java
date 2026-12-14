@@ -166,6 +166,74 @@ class BoardStompAuthorizationInterceptorTest {
         verify(presenceService).unregisterSubscription("s-mem", "sub-p1");
     }
 
+    @Test
+    void afterMessageHandledCleansUpWhenSubscriptionIdIsReusedForAnotherBoardOrTopic() {
+        BoardPresenceService presenceService = mock(BoardPresenceService.class);
+        BoardStompAuthorizationInterceptor presenceInterceptor = new BoardStompAuthorizationInterceptor(
+                boardRepository, permissionService, subscriptionRegistry, presenceService, meterRegistryProvider);
+
+        UUID memberId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID boardA = UUID.randomUUID();
+        UUID boardB = UUID.randomUUID();
+        when(boardRepository.findWorkspaceIdByBoardId(boardA)).thenReturn(Optional.of(workspaceId));
+        when(boardRepository.findWorkspaceIdByBoardId(boardB)).thenReturn(Optional.of(workspaceId));
+        when(permissionService.isMember(memberId, workspaceId)).thenReturn(true);
+
+        AuthenticatedSession memberSession = new AuthenticatedSession(memberId, Instant.now().plusSeconds(60));
+        Message<byte[]> subBoardAPresence = subscribeMessage("s-race", "sub-1", boardA + "/presence", memberSession);
+        presenceInterceptor.preSend(subBoardAPresence, null);
+
+        // Simulate concurrent UNSUBSCRIBE + SUBSCRIBE reusing sub-1 for boardB's mutation topic while register runs.
+        org.mockito.Mockito.doAnswer(invocation -> {
+            subscriptionRegistry.unregister("s-race", "sub-1");
+            subscriptionRegistry.register("s-race", memberSession, "sub-1",
+                    new BoardSubscription(boardB, workspaceId, false));
+            return null;
+        }).when(presenceService).registerSubscription(
+                boardA, workspaceId, memberId, "s-race", "sub-1", memberSession.expiresAt());
+
+        AbstractBrokerMessageHandler brokerHandler = mock(AbstractBrokerMessageHandler.class);
+        presenceInterceptor.afterMessageHandled(subBoardAPresence, null, brokerHandler, null);
+
+        verify(presenceService).unregisterSubscriptionIfMatches("s-race", "sub-1", boardA, memberId);
+    }
+
+    @Test
+    void outboundInterceptorEvictsEntireExpiredSessionIncludingSiblingPresenceSubscription() {
+        BoardPresenceService presenceService = mock(BoardPresenceService.class);
+        BoardOutboundAuthorizationInterceptor outboundInterceptor = new BoardOutboundAuthorizationInterceptor(
+                subscriptionRegistry, permissionService, presenceService, meterRegistryProvider);
+
+        UUID userId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID boardId = UUID.randomUUID();
+        AuthenticatedSession expiredSession = new AuthenticatedSession(userId, Instant.now().minusSeconds(1));
+
+        // Session holds both a board mutation sub and a sibling /presence sub.
+        subscriptionRegistry.register("s-exp", expiredSession, "sub-mut",
+                new BoardSubscription(boardId, workspaceId, false));
+        subscriptionRegistry.register("s-exp", expiredSession, "sub-pres",
+                new BoardSubscription(boardId, workspaceId, true));
+
+        org.springframework.messaging.simp.SimpMessageHeaderAccessor outboundAccessor =
+                org.springframework.messaging.simp.SimpMessageHeaderAccessor.create(
+                        org.springframework.messaging.simp.SimpMessageType.MESSAGE);
+        outboundAccessor.setSessionId("s-exp");
+        outboundAccessor.setSubscriptionId("sub-mut");
+        outboundAccessor.setDestination("/topic/boards/" + boardId);
+        outboundAccessor.setLeaveMutable(true);
+
+        Message<?> result = outboundInterceptor.beforeHandle(
+                MessageBuilder.createMessage(new byte[0], outboundAccessor.getMessageHeaders()), null, null);
+
+        assertThat(result).isNull();
+        assertThat(subscriptionRegistry.find("s-exp", "sub-mut")).isNull();
+        assertThat(subscriptionRegistry.find("s-exp", "sub-pres")).isNull();
+        assertThat(subscriptionRegistry.activeSessionCount()).isZero();
+        verify(presenceService).unregisterSession("s-exp");
+    }
+
     private static Message<byte[]> unsubscribeMessage(String sessionId, String subscriptionId) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
         accessor.setSessionId(sessionId);

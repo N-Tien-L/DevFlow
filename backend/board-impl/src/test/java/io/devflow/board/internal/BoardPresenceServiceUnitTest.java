@@ -129,6 +129,66 @@ class BoardPresenceServiceUnitTest {
     }
 
     @Test
+    void prunesOrphanedBoardUserSessionEntryMissingFromSessionRegistrations() throws Exception {
+        BoardPresenceService service = newService();
+        UUID boardId = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID caller = UUID.randomUUID();
+        UUID orphanUser = UUID.randomUUID();
+
+        when(actorProvider.requireUserId()).thenReturn(caller);
+        when(boardRepository.findWorkspaceIdByBoardId(boardId)).thenReturn(Optional.of(workspaceId));
+        when(permissionService.isMember(caller, workspaceId)).thenReturn(true);
+        when(permissionService.isMember(orphanUser, workspaceId)).thenReturn(true);
+
+        Instant future = clock.instant().plusSeconds(300);
+        service.registerSubscription(boardId, workspaceId, caller, "s-caller", "sub-c", future);
+        service.registerSubscription(boardId, workspaceId, orphanUser, "s-orphan", "sub-o", future);
+        org.mockito.Mockito.clearInvocations(messagingTemplate);
+
+        // Simulate a corrupted/orphaned sessionRegistrations entry so only boardUserSessions retains the key.
+        var field = BoardPresenceService.class.getDeclaredField("sessionRegistrations");
+        field.setAccessible(true);
+        ((java.util.Map<?, ?>) field.get(service)).remove("s-orphan");
+
+        BoardPresenceResponse response = service.getBoardPresence(boardId);
+        assertThat(response.activeUserIds()).containsExactly(caller);
+        assertThat(service.snapshotUserIds(boardId)).containsExactly(caller);
+        verify(messagingTemplate, times(1)).convertAndSend(
+                eq("/topic/boards/" + boardId + "/presence"), any(BoardPresenceResponse.class));
+    }
+
+    @Test
+    void reusingSameSubscriptionIdOnAnotherBoardEvictsPriorBoardAndConditionalUnregisterKeepsNewBoard() {
+        BoardPresenceService service = newService();
+        UUID boardA = UUID.randomUUID();
+        UUID boardB = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Instant future = clock.instant().plusSeconds(300);
+
+        service.registerSubscription(boardA, workspaceId, userId, "s-1", "sub-1", future);
+        assertThat(service.snapshotUserIds(boardA)).containsExactly(userId);
+
+        // Reusing sub-1 on boardB evicts userId from boardA and broadcasts leave on boardA + join on boardB.
+        service.registerSubscription(boardB, workspaceId, userId, "s-1", "sub-1", future);
+        assertThat(service.snapshotUserIds(boardA)).isEmpty();
+        assertThat(service.snapshotUserIds(boardB)).containsExactly(userId);
+        verify(messagingTemplate, times(2)).convertAndSend(
+                eq("/topic/boards/" + boardA + "/presence"), any(BoardPresenceResponse.class));
+        verify(messagingTemplate, times(1)).convertAndSend(
+                eq("/topic/boards/" + boardB + "/presence"), any(BoardPresenceResponse.class));
+
+        // Conditional cleanup for stale boardA does NOT clobber the active registration on boardB.
+        service.unregisterSubscriptionIfMatches("s-1", "sub-1", boardA, userId);
+        assertThat(service.snapshotUserIds(boardB)).containsExactly(userId);
+
+        // Conditional cleanup for matching boardB removes it cleanly.
+        service.unregisterSubscriptionIfMatches("s-1", "sub-1", boardB, userId);
+        assertThat(service.snapshotUserIds(boardB)).isEmpty();
+    }
+
+    @Test
     void evictBoardDropsStateWithoutBroadcasting() {
         BoardPresenceService service = newService();
         UUID boardId = UUID.randomUUID();

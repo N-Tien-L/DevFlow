@@ -1349,15 +1349,14 @@ export default function BoardPage() {
   }, [restoreModalReturnFocus]);
 
   const toggleShortcutsHelpModal = useCallback(() => {
-    setShortcutsHelpOpen((open) => {
-      if (open) {
-        restoreModalReturnFocus();
-        return false;
-      }
-      rememberModalTrigger();
-      return true;
-    });
-  }, [rememberModalTrigger, restoreModalReturnFocus]);
+    if (shortcutsHelpOpen) {
+      setShortcutsHelpOpen(false);
+      restoreModalReturnFocus();
+      return;
+    }
+    rememberModalTrigger();
+    setShortcutsHelpOpen(true);
+  }, [rememberModalTrigger, restoreModalReturnFocus, shortcutsHelpOpen]);
 
   const upsertBoardSummary = useCallback((summary: BoardSummary) => {
     setBoards((items) => {

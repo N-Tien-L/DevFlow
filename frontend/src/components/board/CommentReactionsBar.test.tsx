@@ -76,13 +76,16 @@ describe('CommentReactionsBar', () => {
     });
 
     const thumbsUpBtn = container?.querySelector(`[data-testid="reaction-chip-${COMMENT_1}-THUMBS_UP"]`) as HTMLButtonElement;
+    const heartBtn = container?.querySelector(`[data-testid="reaction-chip-${COMMENT_1}-HEART"]`) as HTMLButtonElement;
     expect(thumbsUpBtn).not.toBeNull();
+    expect(heartBtn).not.toBeNull();
     expect(thumbsUpBtn.getAttribute('aria-pressed')).toBe('false');
 
-    // Double-click rapidly: synchronous ref guard blocks second click and never aborts the in-flight request!
+    // Double-click or clicking another emoji on the same comment while in flight is blocked without aborting!
     await act(async () => {
       thumbsUpBtn.click();
       thumbsUpBtn.click();
+      heartBtn.click();
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
     const signal = (requestMock.mock.calls[0]?.[1] as RequestInit | undefined)?.signal;
@@ -192,5 +195,52 @@ describe('CommentReactionsBar', () => {
     const errorEl = container?.querySelector(`[data-testid="reaction-error-${COMMENT_1}"]`);
     expect(errorEl?.textContent).toBe('Archived tasks or boards cannot be reacted to.');
     expect(errorEl?.textContent).not.toContain('Restore the card');
+  });
+
+  it('clears 429 rate-limit cooldown when switching taskId without remounting', async () => {
+    const onUpdated = vi.fn();
+    requestMock.mockRejectedValueOnce(new ApiError('Too many requests', 429, {
+      status: 429,
+      code: 'RATE_LIMIT_EXCEEDED',
+      retryAfterSeconds: 30,
+    }));
+
+    await act(async () => {
+      root?.render(
+        <I18nProvider initialLocale="en">
+          <CommentReactionsBar
+            taskId={TASK_1}
+            commentId={COMMENT_1}
+            reactions={[]}
+            onUpdated={onUpdated}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const chipBefore = container?.querySelector(`[data-testid="reaction-chip-${COMMENT_1}-THUMBS_UP"]`) as HTMLButtonElement;
+    await act(async () => {
+      chipBefore.click();
+    });
+    expect(chipBefore.disabled).toBe(true);
+    expect(container?.querySelector(`[data-testid="reaction-error-${COMMENT_1}"]`)?.textContent).toContain('30s');
+
+    // Switching taskId clears both error and cooldown immediately.
+    await act(async () => {
+      root?.render(
+        <I18nProvider initialLocale="en">
+          <CommentReactionsBar
+            taskId={TASK_2}
+            commentId={COMMENT_1}
+            reactions={[]}
+            onUpdated={onUpdated}
+          />
+        </I18nProvider>,
+      );
+    });
+
+    const chipAfter = container?.querySelector(`[data-testid="reaction-chip-${COMMENT_1}-THUMBS_UP"]`) as HTMLButtonElement;
+    expect(chipAfter.disabled).toBe(false);
+    expect(container?.querySelector(`[data-testid="reaction-error-${COMMENT_1}"]`)).toBeNull();
   });
 });

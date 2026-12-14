@@ -42,39 +42,35 @@ export function CommentReactionsBar({
   const { request } = useAuth();
   const { t } = useI18n();
   const cooldown = useCountdown();
-  const [busyEmojis, setBusyEmojis] = useState<ReadonlySet<CommentReactionEmoji>>(() => new Set());
+  const { start: startCooldown } = cooldown;
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const targetKey = `${taskId}:${commentId}`;
   const activeTargetRef = useRef(targetKey);
   activeTargetRef.current = targetKey;
-  const busyEmojisRef = useRef<Set<CommentReactionEmoji>>(new Set());
-  const controllersRef = useRef<Set<AbortController>>(new Set());
+  const busyRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
-    const controllers = controllersRef.current;
-    const busySet = busyEmojisRef.current;
     return () => {
       mountedRef.current = false;
-      for (const controller of controllers) {
-        controller.abort();
-      }
-      controllers.clear();
-      busySet.clear();
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+      busyRef.current = false;
     };
   }, []);
 
   useEffect(() => {
-    for (const controller of controllersRef.current) {
-      controller.abort();
-    }
-    controllersRef.current.clear();
-    busyEmojisRef.current.clear();
-    setBusyEmojis(new Set());
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    busyRef.current = false;
+    setBusy(false);
     setError(null);
-  }, [targetKey]);
+    startCooldown(0);
+  }, [targetKey, startCooldown]);
 
   const byEmoji = useMemo(() => {
     const map = new Map<CommentReactionEmoji, CommentReactionSummary>();
@@ -106,17 +102,17 @@ export function CommentReactionsBar({
   };
 
   const handleToggle = async (emoji: CommentReactionEmoji) => {
-    if (disabled || cooldown.active || busyEmojisRef.current.has(emoji)) {
+    if (disabled || cooldown.active || busyRef.current) {
       return;
     }
     const requestTarget = activeTargetRef.current;
     const currentlyReacted = Boolean(byEmoji.get(emoji)?.reactedByMe);
-    busyEmojisRef.current.add(emoji);
-    setBusyEmojis(new Set(busyEmojisRef.current));
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
 
     const controller = new AbortController();
-    controllersRef.current.add(controller);
+    controllerRef.current = controller;
 
     try {
       const response = currentlyReacted
@@ -132,10 +128,12 @@ export function CommentReactionsBar({
       }
       setError(formatReactionError(reason));
     } finally {
-      controllersRef.current.delete(controller);
-      busyEmojisRef.current.delete(emoji);
-      if (mountedRef.current && activeTargetRef.current === requestTarget) {
-        setBusyEmojis(new Set(busyEmojisRef.current));
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        busyRef.current = false;
+        if (mountedRef.current && activeTargetRef.current === requestTarget) {
+          setBusy(false);
+        }
       }
     }
   };
@@ -151,7 +149,6 @@ export function CommentReactionsBar({
           const summary = byEmoji.get(option.emoji);
           const count = summary?.count ?? 0;
           const reacted = Boolean(summary?.reactedByMe);
-          const isBusy = busyEmojis.has(option.emoji);
           const label = t(option.labelKey);
           const ariaLabel = reacted
             ? t('reactions.removeAria', { label, count })
@@ -167,7 +164,7 @@ export function CommentReactionsBar({
               aria-pressed={reacted}
               aria-label={ariaLabel}
               title={label}
-              disabled={disabled || cooldown.active || isBusy}
+              disabled={disabled || cooldown.active || busy}
               onClick={() => void handleToggle(option.emoji)}
               className={clsx(
                 'inline-flex min-h-7 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55',
