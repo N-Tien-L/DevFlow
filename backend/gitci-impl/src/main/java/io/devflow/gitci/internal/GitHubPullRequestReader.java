@@ -123,7 +123,7 @@ class GitHubPullRequestReader {
             long installationId = binding.installationId();
             requireQuota(installationId);
             ProviderRequest request = (operation, path, credential, body) ->
-                    request(installationId, operation, path, credential, body, deadline);
+                    request(binding, operation, path, credential, body, deadline);
             String token = tokens.token(binding,
                     (path, jwt, body) -> request.call("token", path, jwt, body),
                     () -> deadline - System.nanoTime());
@@ -272,7 +272,9 @@ class GitHubPullRequestReader {
         }
     }
 
-    private Reply request(long installationId, String endpoint, String path, String token, String body, long deadline) {
+    private Reply request(GitHubPullRequestAppProperties.Binding binding, String endpoint, String path,
+                          String token, String body, long deadline) {
+        long installationId = binding.installationId();
         long start = System.nanoTime();
         String result = "invalid";
         try {
@@ -285,6 +287,9 @@ class GitHubPullRequestReader {
                 try {
                     return exchange.exchange(path, token, body, Duration.ofNanos(nanos));
                 } catch (ProviderFailure ex) {
+                    if (ex.category() == UNAUTHORIZED && body == null) {
+                        tokens.invalidate(binding, token);
+                    }
                     if (ex.category() == QUOTA) {
                         Instant retryAt = ex.retryAt() == null ? clock.instant().plusSeconds(60) : ex.retryAt();
                         installationCooldowns.merge(installationId, retryAt,

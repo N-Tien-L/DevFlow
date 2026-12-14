@@ -85,6 +85,18 @@ class GitHubPullRequestReaderTest {
     }
 
     @Test
+    void invalidInstallationTokenIsReplacedOnNextRead() throws Exception {
+        var reader = reader(81, 81, false, Failure.UNAUTHORIZED);
+        var first = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        assertThat(first.reviewAvailability()).isEqualTo(UNAVAILABLE);
+        assertThat(paths).hasSize(2);
+
+        var second = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        assertThat(second.reviewAvailability()).isEqualTo(AVAILABLE);
+        assertThat(paths.get(2)).isEqualTo("/app/installations/909/access_tokens");
+    }
+
+    @Test
     void doesNotRetryRejectedMetadataOrFetchEitherSource() throws Exception {
         var result = reader(81, 81, false, Failure.REJECTED)
                 .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));

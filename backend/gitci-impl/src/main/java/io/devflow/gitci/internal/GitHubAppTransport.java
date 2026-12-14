@@ -56,6 +56,7 @@ final class GitHubAppTransport implements AutoCloseable {
             int status = response.statusCode();
             if (status / 100 != 2) {
                 Failure failure = switch (status) {
+                    case 401 -> Failure.UNAUTHORIZED;
                     case 429 -> Failure.QUOTA;
                     case 403 -> response.headers().firstValue("Retry-After").isPresent()
                             || response.headers().firstValue("X-RateLimit-Remaining").filter("0"::equals).isPresent()
@@ -151,7 +152,7 @@ final class GitHubAppTransport implements AutoCloseable {
         Reply exchange(String path, String credential, String body, Duration timeout) throws IOException;
     }
 
-    enum Failure { TRANSIENT, REJECTED, QUOTA, COOLDOWN, INVALID, CIRCUIT_OPEN, BUDGET, INTERRUPTED, BUSY }
+    enum Failure { TRANSIENT, UNAUTHORIZED, REJECTED, QUOTA, COOLDOWN, INVALID, CIRCUIT_OPEN, BUDGET, INTERRUPTED, BUSY }
 
     static final class ProviderFailure extends RuntimeException {
         private final Failure category;

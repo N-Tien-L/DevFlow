@@ -91,6 +91,17 @@ final class GitHubAppInstallationTokens {
         throw new ProviderFailure(BUDGET);
     }
 
+    void invalidate(Binding binding, String rejectedToken) {
+        var current = entries.get(binding);
+        if (current == null || !current.isDone() || current.isCompletedExceptionally()) {
+            return;
+        }
+        // A late 401 must never evict a concurrent replacement.
+        if (current.resultNow().value().equals(rejectedToken)) {
+            entries.remove(binding, current);
+        }
+    }
+
     private Token mint(Binding binding, Mint exchange) {
         String body = "{\"repository_ids\":[" + binding.repositoryId()
                 + "],\"permissions\":{\"checks\":\"read\",\"pull_requests\":\"read\"}}";
