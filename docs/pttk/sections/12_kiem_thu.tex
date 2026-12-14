@@ -12,85 +12,61 @@
 Bảng~\ref{tab:qa-pyramid} trình bày bảy nhóm kiểm tra, từ quan hệ phụ thuộc giữa các mô-đun đến hành vi của toàn hệ thống. Để lặp lại cùng một tình huống, nhóm dùng mô hình cho kết quả cố định (\texttt{AI\_PROVIDER=deterministic}) hoặc dịch vụ HTTP giả lập. Kết quả này giúp đánh giá cách DevFlow xử lý phản hồi. Việc đánh giá chất lượng câu trả lời của mô hình thực cần phép thử riêng.
 
 \begingroup
-\footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.42}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering\small
+  \centering\footnotesize
   \caption{Chiến lược đảm bảo chất lượng 7 tầng của DevFlow}
   \label{tab:qa-pyramid}
-  \begin{tabularx}{\textwidth}{L{2.35cm} L{3.15cm} Y L{2.7cm}}
+  \begin{tabular}{>{\centering\arraybackslash}m{2.15cm}>{\centering\arraybackslash}m{3.15cm}>{\raggedright\arraybackslash}m{6.85cm}>{\centering\arraybackslash}m{3.2cm}}
     \rowcolor{black}
-    \tablehead{Tầng QA} & \tablehead{Công cụ \& Môi trường} & \tablehead{Phạm vi kiểm chứng chính} & \tablehead{Cổng \& Ngưỡng đạt} \\
-    1. Unit Test Backend & \texttt{JUnit 5}, \texttt{Mockito} & Logic lõi 5 module: JWT/BCrypt, lọc miền email (\texttt{BR-01}), parser \texttt{T-XXX} (\texttt{BR-06}), máy trạng thái Git (\texttt{BR-07}), lọc bí mật log CI (\texttt{BR-09}), quy tắc rủi ro. & Mọi PR; coverage nghiệp vụ lõi $\geq 75\%$ (\texttt{NFR-07}). \\
+    \multicolumn{1}{c}{\tablehead{Tầng kiểm thử}} & \multicolumn{1}{c}{\tablehead{Công cụ và môi trường}} & \multicolumn{1}{c}{\tablehead{Phạm vi kiểm chứng chính}} & \multicolumn{1}{c}{\tablehead{Điều kiện đạt}}\\
+    \textbf{1. Đơn vị backend} & JUnit 5\newline Mockito & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Xác thực JWT, BCrypt và lọc miền email (BR-01).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Nhận diện mã T-XXX và chuyển trạng thái thẻ (BR-06, BR-07).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Lọc bí mật từ log CI (BR-09) và dự báo trễ hạn. & \textbf{Mỗi PR}\newline Độ bao phủ nghiệp vụ lõi $\geq 75\%$ (NFR-07).\\
     \rowcolor{pttkRowAlt}
-    2. Kiến trúc \& Ranh giới & Gradle \texttt{:verify\allowbreak ModuleBoundaries}, \texttt{ModuleBoundary\allowbreak ArchitectureTest} & Luật 5 module (\texttt{:common} độc lập, \texttt{*-api} chỉ phụ thuộc \texttt{:common}, cấm \texttt{impl -> impl} và cấm import gói \texttt{internal}). & Tự động trong \texttt{./gradlew check}; \texttt{0} vi phạm (\texttt{NFR-07}). \\
-    3. Integration \& Contract & \texttt{Spring Boot Test}, \texttt{MockMvc}, H2 + \texttt{Testcontainers} PG 17 & Hợp đồng REST \texttt{ProblemDetail} (RFC 9457), khóa ETag/Board (\texttt{BR-04}), Flyway (\texttt{ddl-auto=validate}), chuỗi \texttt{DevFlowEvent} + Outbox, STOMP, MCP SSE. & CI trên mọi PR; \texttt{100\%} pass, chạy lặp ổn định (không flaky). \\
+    \textbf{2. Kiến trúc} & Gradle\newline :verifyModule\newline Boundaries\newline ModuleBoundary\newline ArchitectureTest & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra tính độc lập của \texttt{:common}. Mô-đun \texttt{*-api} chỉ được phụ thuộc vào \texttt{:common}.\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Phát hiện phụ thuộc giữa các mô-đun triển khai và truy cập gói \texttt{internal} của mô-đun khác. & \textbf{Mỗi lần chạy}\newline ./gradlew check\newline Không có vi phạm (NFR-07).\\
+    \textbf{3. Tích hợp và hợp đồng API} & Spring Boot Test\newline MockMvc, H2\newline Testcontainers\newline PostgreSQL 17 & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra phản hồi lỗi ProblemDetail (RFC 9457), ETag và khóa bảng (BR-04).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Đối chiếu lược đồ Flyway với thực thể.\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra luồng DevFlowEvent, outbox, STOMP và MCP qua SSE. & \textbf{Mỗi PR}\newline Tất cả phép thử đều đạt qua các lần chạy.\\
     \rowcolor{pttkRowAlt}
-    4. Frontend Component & \texttt{Vitest}, \texttt{React Testing Library}, \texttt{ESLint}, \texttt{tsc -b} & \texttt{BoardPage}, \texttt{TaskCard}, \texttt{TaskDetailModal}, \texttt{ChatPanel}/\texttt{TaskProposalCard} (\texttt{BR-08}), \texttt{NotificationBell}, \texttt{AuthProvider}, xử lý \texttt{ProblemDetail}. & Mọi PR; \texttt{0} lỗi lint/type, \texttt{100\%} test đạt. \\
-    5. End-to-End \& Smoke & \texttt{Playwright}, \texttt{smoke-test.sh}, \texttt{postdeploy-\allowbreak check.sh} & Luồng E2E trình duyệt (đăng ký, kéo thả đồng bộ 2 phiên, webhook GitHub, AI chat, MCP) và kiểm tra hậu triển khai \texttt{:8080}/\texttt{:8081}. & Trước release Staging và sau deploy Production; \texttt{100\%} xanh. \\
+    \textbf{4. Thành phần giao diện} & Vitest, React Testing Library\newline ESLint, tsc -b & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Thao tác trên bảng, thẻ và cửa sổ chi tiết.\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra bước xác nhận đề xuất trong khung chat trước khi tạo thẻ (BR-08).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra phiên đăng nhập, thông báo và lỗi ProblemDetail. & \textbf{Mỗi PR}\newline Tất cả phép thử đều đạt. Không có lỗi kiểu dữ liệu hay lỗi ESLint.\\
+    \textbf{5. Toàn trình và kiểm tra nhanh} & Playwright\newline smoke-test.sh\newline postdeploy-check.sh & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Đăng ký và kéo thả thẻ giữa hai phiên.\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra webhook GitHub, hội thoại AI và truy vấn qua MCP.\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra cổng 8080 và 8081 sau triển khai. & \textbf{Trước khi đưa lên staging và sau khi triển khai chính thức}\newline Tất cả các bước đều đạt.\\
     \rowcolor{pttkRowAlt}
-    6. Hiệu năng \& Tải & \texttt{k6}, \texttt{WireMock} stub LLM, profile \texttt{loadtest} & Đo CRUD p95 $< 200$ ms, tải bảng 200 thẻ $< 1{,}5$ s (\texttt{NFR-01}), chịu tải $\geq 300$ CCU (\texttt{NFR-02}), virtual threads và phát đồng bộ (broadcast) STOMP. & Trước mốc phát hành; lỗi \texttt{5xx} $< 0{,}5\%$, không cạn HikariCP. \\
-    7. Bảo mật \& Lạm dụng & Bộ kịch bản OWASP Top 10 (REST, STOMP, MCP) & Chống IDOR chéo Workspace (\texttt{403}/\texttt{404}, \texttt{BR-03}), Turnstile, vượt hạn mức Bucket4j (\texttt{429}), giả mạo/lặp HMAC (\texttt{401}/\texttt{403} sai chữ ký, \texttt{204} bỏ qua lần gửi lặp, \texttt{BR-05}), lọc bí mật AI (\texttt{BR-09}), \texttt{token\_version} (\texttt{BR-02}). & PR tác động đến \texttt{auth}/\texttt{gitci}/\texttt{ai} và trước release; \texttt{0} lỗi High/Critical. \\
+    \textbf{6. Hiệu năng và tải} & k6, WireMock\newline Giả lập LLM với cấu hình loadtest & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra p95 của CRUD dưới 200 ms và thời gian tải bảng 200 thẻ dưới 1,5 giây (NFR-01).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Thử với ít nhất 300 người dùng đồng thời (NFR-02). Theo dõi luồng ảo và tốc độ phát tin STOMP. & \textbf{Trước phát hành}\newline Tỷ lệ lỗi 5xx dưới 0,5\%. HikariCP còn kết nối khả dụng.\\
+    \textbf{7. Bảo mật và chống lạm dụng} & OWASP Top 10\newline REST, STOMP và MCP & \hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Chặn truy cập chéo Workspace (403 hoặc 404, BR-03). Kiểm tra Turnstile và giới hạn Bucket4j (429).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Từ chối chữ ký HMAC sai (401 hoặc 403), bỏ qua webhook trùng (204, BR-05).\par\hangindent=1em\hangafter=1\makebox[1em][l]{\textbullet}Kiểm tra phiên bản token (BR-02) và lọc bí mật trước khi gửi AI (BR-09). & \textbf{Khi sửa auth, gitci, ai và trước phát hành}\newline Không còn lỗi mức cao hay nghiêm trọng.\\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 \endgroup
 
 \subsection{Kịch bản kiểm thử tiêu biểu (Test Cases)}
 
-Bảng~\ref{tab:test-cases} nêu điều kiện, thao tác và kết quả mong đợi của tám kịch bản (TC-01--TC-08). Các tình huống gồm truy cập sai Workspace, hai người cùng sửa thẻ và GitHub gửi lặp sự kiện. Kết quả mong đợi là căn cứ để đánh giá khi chạy thử.
+Bảng~\ref{tab:test-cases} nêu điều kiện, thao tác và kết quả mong đợi của tám kịch bản (TC-01--TC-08). Các tình huống gồm truy cập sai Workspace, hai người cùng sửa thẻ và GitHub gửi lặp sự kiện. Mỗi bước thao tác và kết quả tương ứng được đánh cùng số trong một kịch bản.
 
 \begingroup
-\footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.25}
 \setlength{\tabcolsep}{4pt}
-\begin{longtable}{L{1.05cm} L{2.35cm} L{5.45cm} L{5.9cm}}
+\begin{table}[!htbp]
+  \centering\footnotesize
   \caption{Bộ kịch bản kiểm thử tiêu biểu (\texttt{TC-01}--\texttt{TC-08})}
-  \label{tab:test-cases} \\
-  \rowcolor{black}
-  \tablehead{Mã TC} & \tablehead{Liên kết} & \tablehead{Tiền điều kiện \& Đầu vào} & \tablehead{Kết quả kỳ vọng \& Tiêu chí đạt} \\
-  \endfirsthead
-  \multicolumn{4}{l}{\footnotesize\textit{Bảng~\ref{tab:test-cases} (tiếp theo)}} \\[2pt]
-  \rowcolor{black}
-  \tablehead{Mã TC} & \tablehead{Liên kết} & \tablehead{Tiền điều kiện \& Đầu vào} & \tablehead{Kết quả kỳ vọng \& Tiêu chí đạt} \\
-  \endhead
-  \midrule
-  \multicolumn{4}{r}{\footnotesize\textit{Xem tiếp trang sau}} \\
-  \endfoot
-  \bottomrule
-  \endlastfoot
-  \texttt{TC-01} & \texttt{FR-01}, \texttt{FR-03}, \texttt{BR-01}, \texttt{BR-02}, \texttt{NFR-04} &
-  Bật Turnstile và lọc tên miền. Gửi \texttt{POST /auth/register} miền dùng một lần, rồi gửi 4 lượt liên tiếp từ 1 IP (vượt \texttt{3/10m}); thực hiện \texttt{reset-password} rồi dùng JWT cũ gọi API. &
-  Tên miền email dùng một lần trả \texttt{400} (\texttt{ProblemDetail}); lượt thứ 4 trả \texttt{429} kèm \texttt{Retry-After}; token hợp lệ kích hoạt đúng 1 lần (\texttt{200}); reset tăng \texttt{token\_version}, từ chối JWT cũ \texttt{401} và đóng socket STOMP cục bộ. \\
-  \rowcolor{pttkRowAlt}
-  \texttt{TC-02} & \texttt{FR-04}, \texttt{FR-20}, \texttt{BR-03}, \texttt{NFR-04} &
-  User A là \texttt{MEMBER} ở Workspace X; User B là \texttt{OWNER} ở Workspace Y (Board B1, thẻ \texttt{T-010}). A gọi REST đọc B1/sửa \texttt{T-010}, đăng ký STOMP \texttt{/topic/boards/\{B1\}}, mời \texttt{ADMIN} vào X và dùng PAT gọi MCP \texttt{queryProject(Y, ...)}. &
-  Mọi truy cập chéo Workspace qua REST, STOMP, MCP bị chặn phía server (\texttt{403}/\texttt{404} hoặc MCP \texttt{FORBIDDEN}) qua \texttt{workspace.\allowbreak membership\_check\_requested}; \texttt{MEMBER} bị chặn mời thành viên (\texttt{403}); không lộ dữ liệu Y. \\
-  \texttt{TC-03} & \texttt{FR-07}, \texttt{FR-08}, \texttt{BR-04}, \texttt{NFR-01}, \texttt{NFR-08} &
-  Hai phiên A, B cùng đọc thẻ \texttt{T-012} (\texttt{ETag: "task-<uuid>-v1"}). A cập nhật lên \texttt{v2}; B gửi \texttt{PUT /tasks/\{id\}} với \texttt{If-Match} cũ (\texttt{v1}) và một lượt thiếu \texttt{If-Match}; đồng thời gửi hai lệnh \texttt{PATCH /move} tranh chấp khóa Board. &
-  Thiếu \texttt{If-Match} trả \texttt{428} (\texttt{PRECONDITION\_REQUIRED}); lệch ETag trả \texttt{412} (\texttt{TASK\_CHANGED}, \texttt{application/problem+json}); tranh chấp khóa Board trả \texttt{409 Conflict} (\texttt{BOARD\_BUSY}/\texttt{DATA\_CONFLICT}); thứ tự cột toàn vẹn. \\
-  \rowcolor{pttkRowAlt}
-  \texttt{TC-04} & \texttt{FR-09}, \texttt{FR-21}, \texttt{NFR-01}, \texttt{NFR-04} &
-  Hai thành viên A, B mở \texttt{SC-07}, đăng ký \texttt{/topic/boards/\{boardId\}} qua \texttt{/ws}; B đăng ký \texttt{/user/queue/notifications}. A kéo thẻ \texttt{T-015} (giao cho B) sang \texttt{In Progress}. &
-  Sau commit DB, B nhận khung \texttt{CARD\_MOVED} với độ trễ $< 300$ ms và nhận thông báo chưa đọc trên hàng đợi cá nhân; tài khoản ngoài Workspace bị từ chối đăng ký kênh bảng. \\
-  \texttt{TC-05} & \texttt{FR-12}, \texttt{FR-13}, \texttt{FR-14}, \texttt{BR-05}, \texttt{BR-06}, \texttt{BR-07} &
-  Bật auto-move; thẻ \texttt{T-024} ở \texttt{To Do}. Gửi \texttt{POST /gitci/webhook/github}: (1) HMAC sai; (2) \texttt{push} hợp lệ chứa \texttt{\#T-024} rồi phát lại cùng \texttt{X-GitHub-Delivery}; (3) PR \texttt{opened}/\texttt{merged}, kèm commit cũ hơn mốc đổi cột thủ công. &
-  (1) trả \texttt{401}, không ghi DB; (2) trả \texttt{204}, lưu \texttt{github\_webhook\_receipts} và \texttt{git\_domain\_event\_outbox}, chuyển sang \texttt{In Progress}, bỏ qua lần gửi lặp; (3) tiến \texttt{In Review} $\rightarrow$ \texttt{Done}, bỏ qua sự kiện cũ, không lùi \texttt{Done}. \\
-  \rowcolor{pttkRowAlt}
-  \texttt{TC-06} & \texttt{FR-15}, \texttt{FR-16}, \texttt{BR-09}, \texttt{NFR-08} &
-  Gửi webhook \texttt{workflow\_run} thất bại với log $> 32$ KiB chứa API key và Bearer token mẫu. Kế tiếp cấu hình stub LLM trả lỗi \texttt{503}/timeout vượt ngưỡng ngắt mạch (\texttt{OPEN}, tỷ lệ lỗi \texttt{50\%} trên 20 lần gọi). &
-  Bộ lọc \texttt{BR-09} che sạch bí mật và cắt gọn log trước khi gửi LLM; lưu tóm tắt ($\leq 100$ từ) duy nhất vào \texttt{ai\_ci\_summaries}; Resilience4j ngắt mạch (\texttt{OPEN}, \texttt{30 s}), \texttt{aiProvider} báo \texttt{DEGRADED}, luồng Board không gián đoạn. \\
-  \texttt{TC-07} & \texttt{FR-17}, \texttt{FR-18}, \texttt{BR-08}, \texttt{NFR-05} &
-  Thành viên mở \texttt{SC-09} (\texttt{ChatPanel}) trên Board, gọi \texttt{POST /ai/task-breakdown}. Kiểm tra bảng \texttt{tasks} trước và sau khi chọn cột đích rồi nhấn xác nhận tạo thẻ trên \texttt{TaskProposalCard}. &
-  AI trả 3--5 đề xuất đúng schema; trước xác nhận, số dòng \texttt{tasks} tăng \texttt{0} (\texttt{BR-08}); sau xác nhận, Board API kiểm tra quyền, tạo nguyên tử các thẻ con đúng cột, phát \texttt{task.created} và đồng bộ STOMP. \\
-  \rowcolor{pttkRowAlt}
-  \texttt{TC-08} & \texttt{FR-05}, \texttt{BR-10}, \texttt{NFR-10} &
-  User A có bình luận, audit, thẻ được giao tại Workspace nhóm (đã chuyển quyền \texttt{OWNER} cho B), một Workspace cá nhân và thông báo riêng. A xác thực lại rồi gọi \texttt{DELETE /api/v1/auth/me}. &
-  Ghi \texttt{account\_deletion\_audit}, phát \texttt{user.account\_deleted} và \texttt{workspace.deleted}; xóa cascade \texttt{notifications}; job \texttt{board\_account\_cleanup\_jobs} đặt \texttt{assignee\_id = NULL}, thay tác giả bằng \texttt{DeletedUser.ID}, giữ dữ liệu nhóm. \\
-\end{longtable}
+  \label{tab:test-cases}
+  \begin{tabular}{>{\centering\arraybackslash}m{2.05cm}>{\centering\arraybackslash}m{2.6cm}>{\raggedright\arraybackslash}m{5.2cm}>{\raggedright\arraybackslash}m{5.5cm}}
+    \rowcolor{black}
+    \multicolumn{1}{c}{\tablehead{Kịch bản}} & \multicolumn{1}{c}{\tablehead{Yêu cầu}} & \multicolumn{1}{c}{\tablehead{Điều kiện và thao tác}} & \multicolumn{1}{c}{\tablehead{Kết quả mong đợi}}\\
+    \textbf{TC-01}\newline Xác thực & FR-01, FR-03\newline BR-01, BR-02\newline NFR-04 & \textbf{1.} Bật Turnstile và bộ lọc miền. Gọi \texttt{POST /auth/register} với email dùng một lần.\newline \textbf{2.} Gửi 4 yêu cầu đăng ký từ cùng IP trong 10 phút.\newline \textbf{3.} Dùng mã xác minh hai lần, đặt lại mật khẩu rồi thử JWT cũ. & \textbf{1.} Từ chối miền email, trả 400 kèm ProblemDetail.\newline \textbf{2.} Lần thứ tư trả 429 kèm Retry-After.\newline \textbf{3.} Mã chỉ có hiệu lực một lần (200). Sau khi đặt lại mật khẩu, \texttt{token\_version} tăng, JWT cũ bị từ chối (401) và kết nối STOMP cục bộ đóng.\\
+    \rowcolor{pttkRowAlt}
+    \textbf{TC-02}\newline Phân quyền & FR-04, FR-20\newline BR-03\newline NFR-04 & \textbf{1.} A là MEMBER của X, B là OWNER của Y. A đọc bảng B1 và sửa thẻ T-010 của Y qua REST.\newline \textbf{2.} A đăng ký kênh STOMP của B1 và dùng PAT gọi \texttt{queryProject} cho Y.\newline \textbf{3.} A mời một ADMIN vào X. & \textbf{1.} Máy chủ kiểm tra tư cách thành viên và từ chối truy cập (403 hoặc 404).\newline \textbf{2.} STOMP từ chối đăng ký. MCP trả \texttt{FORBIDDEN}. A không thấy dữ liệu của Y.\newline \textbf{3.} Từ chối lời mời (403).\\
+    \textbf{TC-03}\newline Sửa đồng thời & FR-07, FR-08\newline BR-04\newline NFR-01, NFR-08 & \textbf{1.} A và B đọc T-012 ở phiên bản 1. A cập nhật lên phiên bản 2. B gửi PUT thiếu \texttt{If-Match}.\newline \textbf{2.} B gửi lại với ETag của phiên bản 1.\newline \textbf{3.} Gửi hai yêu cầu PATCH chuyển thẻ tranh chấp khóa bảng. & \textbf{1.} Thiếu điều kiện cập nhật, trả 428 (\texttt{PRECONDITION\_REQUIRED}).\newline \textbf{2.} Phiên bản cũ, trả 412 (\texttt{TASK\_CHANGED}) theo dạng \texttt{application/problem+json}.\newline \textbf{3.} Trả 409 (\texttt{BOARD\_BUSY} hoặc \texttt{DATA\_CONFLICT}). Thứ tự cột vẫn đúng.\\
+    \rowcolor{pttkRowAlt}
+    \textbf{TC-04}\newline Đồng bộ & FR-09, FR-21\newline NFR-01, NFR-04 & \textbf{1.} A và B mở SC-07, đăng ký kênh bảng. B đăng ký \texttt{/user/queue/notifications}. A kéo thẻ T-015 của B sang In Progress.\newline \textbf{2.} Người ngoài Workspace đăng ký kênh bảng. & \textbf{1.} Sau khi giao dịch hoàn tất, B nhận \texttt{CARD\_MOVED} trong dưới 300 ms và một thông báo chưa đọc.\newline \textbf{2.} Máy chủ từ chối đăng ký.\\
+    \textbf{TC-05}\newline Webhook Git & FR-12, FR-13\newline FR-14, BR-05\newline BR-06, BR-07 & \textbf{1.} Bật tự chuyển thẻ. Gửi \texttt{POST /gitci/webhook/github} sai HMAC.\newline \textbf{2.} Gửi push hợp lệ chứa \texttt{\#T-024} ở To Do, rồi gửi lại cùng mã \texttt{X-GitHub-Delivery}.\newline \textbf{3.} Mở và hợp nhất PR. Gửi commit cũ hơn lần đổi cột thủ công. & \textbf{1.} Trả 401, không ghi dữ liệu.\newline \textbf{2.} Trả 204, lưu biên nhận và sự kiện outbox. Thẻ sang In Progress đúng một lần.\newline \textbf{3.} Thẻ lần lượt sang In Review và Done. Sự kiện cũ không làm thẻ lùi trạng thái.\\
+    \rowcolor{pttkRowAlt}
+    \textbf{TC-06}\newline Xử lý lỗi CI & FR-15, FR-16\newline BR-09\newline NFR-08 & \textbf{1.} Gửi \texttt{workflow\_run} thất bại với nhật ký trên 32 KiB chứa khóa API và Bearer token mẫu.\newline \textbf{2.} Giả lập lỗi 503 hoặc quá thời gian chờ để tỷ lệ lỗi vượt 50\% trong 20 lần gọi. & \textbf{1.} Lọc bí mật và rút gọn nhật ký trước khi gửi AI. Chỉ lưu một bản tóm tắt tối đa 100 từ vào \texttt{ai\_ci\_summaries}.\newline \textbf{2.} Ngắt mạch 30 giây, \texttt{aiProvider} báo \texttt{DEGRADED}. Bảng vẫn hoạt động.\\
+    \textbf{TC-07}\newline Tạo thẻ với AI & FR-17, FR-18\newline BR-08\newline NFR-05 & \textbf{1.} Mở SC-09 và gọi \texttt{POST /ai/task-breakdown}. Kiểm tra bảng \texttt{tasks} trước khi xác nhận.\newline \textbf{2.} Chọn cột đích và xác nhận tạo thẻ. & \textbf{1.} AI trả 3--5 đề xuất đúng cấu trúc. Chưa có thẻ mới.\newline \textbf{2.} Sau khi kiểm tra quyền, hệ thống tạo toàn bộ thẻ trong một giao dịch, đúng cột, phát \texttt{task.created} và đồng bộ qua STOMP.\\
+    \rowcolor{pttkRowAlt}
+    \textbf{TC-08}\newline Xóa tài khoản & FR-05, BR-10\newline NFR-10 & \textbf{1.} A có Workspace cá nhân, thông báo, bình luận, nhật ký và thẻ trong nhóm. A chuyển quyền sở hữu nhóm cho B.\newline \textbf{2.} A xác thực lại và gọi \texttt{DELETE /api/v1/auth/me}. & \textbf{1.} B giữ quyền sở hữu Workspace nhóm.\newline \textbf{2.} Ghi \texttt{account\_deletion\_audit}, phát \texttt{user.account\_deleted} và \texttt{workspace.deleted}, xóa thông báo cá nhân. Tác vụ \texttt{board\_account\_cleanup\_jobs} đặt \texttt{assignee\_id} về NULL, thay tác giả bằng \texttt{DeletedUser.ID} và giữ dữ liệu nhóm.\\
+    \bottomrule
+  \end{tabular}
+\end{table}
 \endgroup
 
 \subsection{Ma trận truy xuất yêu cầu (RTM)}

@@ -107,28 +107,27 @@ Hình~\ref{fig:erd-gitci-ai} gồm 11 bảng của \texttt{gitci} và 3 bảng c
 
 \subsubsection{Danh mục 35 bảng chuẩn theo năm module}
 
-Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thuộc năm module kèm khóa chính, vai trò nghiệp vụ và các tham chiếu mềm liên module.
+Bảng~\ref{tab:table-inventory} nhóm 35 bảng theo mô-đun sở hữu. Dấu ngoặc đơn bao quanh các cột tạo thành một khóa chính ghép. Hai trường \texttt{created\_at} và \texttt{updated\_at} trong Bảng~\ref{tab:dd-workspace-members} và Bảng~\ref{tab:dd-tasks} mặc định nhận giá trị \texttt{CURRENT\_TIMESTAMP}.
 
 \begingroup
-\footnotesize
-\setstretch{0.96}
-\renewcommand{\arraystretch}{0.99}
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.04}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering\small
+  \centering\footnotesize
   \caption{Danh mục 35 bảng dữ liệu chuẩn theo năm module}\label{tab:table-inventory}
-  \begin{tabularx}{\textwidth}{L{2.55cm} L{7.15cm} Y}
+  \begin{tabular}{>{\centering\arraybackslash}m{2.1cm}>{\centering\arraybackslash}m{5.3cm}>{\centering\arraybackslash}m{3.7cm}>{\raggedright\arraybackslash}m{4.25cm}}
     \rowcolor{black}
-    \tablehead{Module và PK} & \tablehead{Danh mục bảng sở hữu (35 bảng)} & \tablehead{Vai trò và tham chiếu mềm}\\
-    \texttt{auth} (10)\newline PK: \texttt{id}; \texttt{(identity\_\allowbreak id, email)} & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{account\_deletion\_audit}, \texttt{user\_identities}, \texttt{user\_identity\_emails}, \texttt{oauth\_flows} & Tài khoản, \texttt{token\_version}, tenant, lời mời, PAT, GitHub OAuth, nhật ký xóa GDPR. Không có tham chiếu mềm.\\
+    \multicolumn{1}{c}{\tablehead{Mô-đun}} & \multicolumn{1}{c}{\tablehead{Tên bảng}} & \multicolumn{1}{c}{\tablehead{Khóa chính}} & \multicolumn{1}{c}{\tablehead{Vai trò và liên kết}}\\
+    \texttt{auth}\newline 10 bảng & \texttt{users}\newline \texttt{workspaces}\newline \texttt{workspace\_members}\newline \texttt{verification\_tokens}\newline \texttt{workspace\_invitations}\newline \texttt{personal\_access\_tokens}\newline \texttt{account\_deletion\_audit}\newline \texttt{user\_identities}\newline \texttt{user\_identity\_emails}\newline \texttt{oauth\_flows} & \texttt{id}\newline \texttt{(identity\_id, email)} & Tài khoản, Workspace, lời mời, mã truy cập cá nhân, GitHub OAuth và nhật ký xóa tài khoản.\newline Không có tham chiếu mềm.\\
     \rowcolor{pttkRowAlt}
-    \texttt{board} (10)\newline PK: \texttt{id}; \texttt{(task\_id, tag\_id)}; \texttt{workspace\_\allowbreak id}; \texttt{event\_id} & \texttt{boards}, \texttt{columns}, \texttt{tasks}, \texttt{task\_comments}, \texttt{task\_tags}, \texttt{task\_tag\_mappings}, \texttt{board\_audit\_events}, \texttt{board\_account\_cleanup\_jobs}, \texttt{board\_task\_key\_counters}, \texttt{board\_git\_event\_receipts} & Kanban, thẻ, bình luận, nhãn, mã \texttt{T-XXX}, kiểm toán, sổ nhận Git, tác vụ GDPR. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id}, \texttt{repository\_id}.\\
-    \texttt{gitci} (11)\newline PK: \texttt{id}; \texttt{(commit\_id, task\_id)}; \texttt{(pull\_request\_\allowbreak id, task\_id)}; \texttt{pipeline\_id} & \texttt{repositories}, \texttt{git\_commits}, \texttt{pull\_requests}, \texttt{ci\_pipelines}, \texttt{ci\_failures}, \texttt{github\_webhook\_receipts}, \texttt{git\_commit\_task\_links}, \texttt{git\_pull\_request\_task\_links}, \texttt{git\_domain\_event\_outbox}, \texttt{ci\_failure\_event\_outbox}, \texttt{ci\_log\_fetch\_jobs} & Kho mã, loại bỏ webhook trùng, liên kết commit/PR, lỗi CI lọc bí mật, tác vụ log, outbox. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{task\_id}, \texttt{related\_task\_id}.\\
+    \texttt{board}\newline 10 bảng & \texttt{boards}\newline \texttt{columns}\newline \texttt{tasks}\newline \texttt{task\_comments}\newline \texttt{task\_tags}\newline \texttt{task\_tag\_mappings}\newline \texttt{board\_audit\_events}\newline \texttt{board\_account\_cleanup\_jobs}\newline \texttt{board\_task\_key\_counters}\newline \texttt{board\_git\_event\_receipts} & \texttt{id}\newline \texttt{(task\_id, tag\_id)}\newline \texttt{workspace\_id}\newline \texttt{event\_id} & Bảng Kanban, thẻ, nhãn, bình luận, mã T-XXX, nhật ký, sự kiện Git và tác vụ dọn dữ liệu.\newline \textbf{Tham chiếu mềm}\newline \texttt{workspace\_id}, \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id}, \texttt{repository\_id}\\
+    \texttt{gitci}\newline 11 bảng & \texttt{repositories}\newline \texttt{git\_commits}\newline \texttt{pull\_requests}\newline \texttt{ci\_pipelines}\newline \texttt{ci\_failures}\newline \texttt{github\_webhook\_receipts}\newline \texttt{git\_commit\_task\_links}\newline \texttt{git\_pull\_request\_task\_links}\newline \texttt{git\_domain\_event\_outbox}\newline \texttt{ci\_failure\_event\_outbox}\newline \texttt{ci\_log\_fetch\_jobs} & \texttt{id}\newline \texttt{(commit\_id, task\_id)}\newline \texttt{(pull\_request\_id,}\newline \texttt{task\_id)}\newline \texttt{pipeline\_id} & Kho mã, webhook, liên kết commit và PR với thẻ, nhật ký lỗi CI đã lọc và hàng đợi sự kiện.\newline \textbf{Tham chiếu mềm}\newline \texttt{workspace\_id}, \texttt{task\_id}, \texttt{related\_task\_id}\\
     \rowcolor{pttkRowAlt}
-    \texttt{ai} (3)\newline PK: \texttt{id}; \texttt{task\_id}; \texttt{(task\_id, due\_date, assignee\_\allowbreak id)} & \texttt{ai\_ci\_summaries}, \texttt{ai\_task\_completions}, \texttt{ai\_deadline\_risk\_flags} & Tóm tắt CI cho MCP, tốc độ hoàn thành (velocity) 14 ngày, cảnh báo trễ hạn. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{assignee\_id}.\\
-    \texttt{notification} (1)\newline PK: \texttt{id} & \texttt{notifications} & Thông báo in-app chống trùng \texttt{(event\_id, recipient\_id)}. FK \texttt{recipient\_id}; tham chiếu mềm: \texttt{workspace\_id}, \texttt{reference\_id}.\\
+    \texttt{ai}\newline 3 bảng & \texttt{ai\_ci\_summaries}\newline \texttt{ai\_task\_completions}\newline \texttt{ai\_deadline\_risk\_flags} & \texttt{id}\newline \texttt{task\_id}\newline \texttt{(task\_id, due\_date,}\newline \texttt{assignee\_id)} & Tóm tắt lỗi CI, tốc độ hoàn thành trong 14 ngày và nguy cơ trễ hạn.\newline \textbf{Tham chiếu mềm}\newline \texttt{workspace\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{assignee\_id}\\
+    \texttt{notification}\newline 1 bảng & \texttt{notifications} & \texttt{id} & Thông báo theo người nhận. Cặp (event\_id, recipient\_id) chống trùng. recipient\_id là khóa ngoại.\newline \textbf{Tham chiếu mềm}\newline \texttt{workspace\_id}, \texttt{reference\_id}\\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 \endgroup
 
@@ -137,25 +136,26 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \textbf{1. Bảng thành viên (\texttt{workspace\_members}).} Mỗi dòng trong Bảng~\ref{tab:dd-workspace-members} mô tả một thuộc tính của quan hệ giữa người dùng và Workspace. Ràng buộc duy nhất trên cặp \texttt{workspace\_id} và \texttt{user\_id} ngăn cùng một người được ghi nhận hai lần trong một Workspace (BR-03).
 
 \begingroup
-\footnotesize
-\setstretch{0.97}
-\renewcommand{\arraystretch}{1.00}
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.24}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\footnotesize
   \caption{Đặc tả bảng \texttt{workspace\_members} (Module \texttt{auth})}\label{tab:dd-workspace-members}
-  \begin{tabularx}{\textwidth}{L{2.8cm} L{2.2cm} L{3.6cm} Y}
+  \begin{tabular}{>{\centering\arraybackslash}m{3.35cm}>{\centering\arraybackslash}m{2.6cm}>{\centering\arraybackslash}m{3.15cm}>{\raggedright\arraybackslash}m{6.25cm}}
     \rowcolor{black}
-    \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
-    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
+    \multicolumn{1}{c}{\tablehead{Tên cột}} & \multicolumn{1}{c}{\tablehead{Kiểu dữ liệu}} & \multicolumn{1}{c}{\tablehead{Ràng buộc}} & \multicolumn{1}{c}{\tablehead{Ý nghĩa nghiệp vụ}}\\
+    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Mã thành viên do \texttt{gen\_random\_uuid()} tạo.\\
     \rowcolor{pttkRowAlt}
-    \texttt{workspace\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{workspaces(id) ON DELETE CASCADE}; cô lập tenant.\\
-    \texttt{user\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{users(id) ON DELETE CASCADE}; tự xóa theo \texttt{BR-10}.\\
+    \texttt{workspace\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & Liên kết với \texttt{workspaces(id)}. Khi xóa Workspace, hệ thống xóa tư cách thành viên.\\
+    \texttt{user\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & Liên kết với \texttt{users(id)}. Khi xóa tài khoản, hệ thống xóa tư cách thành viên (BR-10).\\
     \rowcolor{pttkRowAlt}
-    \texttt{role} & \texttt{VARCHAR(50)} & \texttt{NOT NULL, DEF 'MEMBER'} & \texttt{OWNER}, \texttt{ADMIN}, \texttt{MEMBER} (\texttt{FR-04}, Phần~\ref{sec:pttk-security}).\\
-    \texttt{created\_at}, \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm gia nhập và cập nhật vai trò (\texttt{CURRENT\_TIMESTAMP}).\\
+    \texttt{role} & \texttt{VARCHAR(50)} & \texttt{NOT NULL}\newline \texttt{DEFAULT 'MEMBER'} & Vai trò trong Workspace gồm \texttt{OWNER}, \texttt{ADMIN} và \texttt{MEMBER} (FR-04).\\
+    \texttt{created\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm người dùng gia nhập Workspace.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm cập nhật thông tin thành viên gần nhất.\\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 \endgroup
 
@@ -163,35 +163,42 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \textbf{2. Bảng \texttt{tasks} (Module \texttt{board}).} Bảng~\ref{tab:dd-tasks} mô tả mã thẻ cố định trong Workspace (BR-06), phiên bản chống ghi đè (BR-04) và thời điểm đổi cột thủ công dùng để nhận diện sự kiện Git cũ (BR-07).
 
 \begingroup
-\footnotesize
-\setstretch{0.97}
-\renewcommand{\arraystretch}{1.00}
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.14}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering\small
+  \centering\footnotesize
   \caption{Đặc tả bảng \texttt{tasks} (Module \texttt{board})}\label{tab:dd-tasks}
-  \begin{tabularx}{\textwidth}{L{3.2cm} L{2.5cm} L{3.3cm} Y}
+  \begin{tabular}{>{\centering\arraybackslash}m{3.35cm}>{\centering\arraybackslash}m{2.6cm}>{\centering\arraybackslash}m{3.15cm}>{\raggedright\arraybackslash}m{6.25cm}}
     \rowcolor{black}
-    \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
-    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
+    \multicolumn{1}{c}{\tablehead{Tên cột}} & \multicolumn{1}{c}{\tablehead{Kiểu dữ liệu}} & \multicolumn{1}{c}{\tablehead{Ràng buộc}} & \multicolumn{1}{c}{\tablehead{Ý nghĩa nghiệp vụ}}\\
+    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Mã thẻ do \texttt{gen\_random\_uuid()} tạo.\\
     \rowcolor{pttkRowAlt}
-    \texttt{column\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{columns(id) CASCADE}; xác định \texttt{status\_category}.\\
-    \texttt{title}, \texttt{description} & \texttt{VARCHAR(255)}, \texttt{TEXT} & \texttt{title NOT NULL} & Tiêu đề và mô tả Markdown (\texttt{FR-07}).\\
+    \texttt{column\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & Xóa cột \texttt{columns(id)} sẽ xóa thẻ thuộc cột.\\
+    \texttt{title} & \texttt{VARCHAR(255)} & \texttt{NOT NULL} & Tiêu đề thẻ, tối đa 255 ký tự (FR-07).\\
     \rowcolor{pttkRowAlt}
-    \texttt{position}, \texttt{priority} & \texttt{INT}, \texttt{VARCHAR(50)} & \texttt{>= 0}; \texttt{DEF 'MEDIUM'} & Thứ tự kéo thả (\texttt{FR-08}); mức \texttt{LOW}--\texttt{URGENT}.\\
-    \texttt{assignee\_id}, \texttt{due\_date} & \texttt{UUID}, \texttt{TIMESTAMPTZ} & \texttt{NULL} & Tham chiếu mềm \texttt{users.id} (\texttt{BR-10}); hạn chót phục vụ quét rủi ro (\texttt{FR-19}).\\
+    \texttt{description} & \texttt{TEXT} & \texttt{NULL} & Mô tả công việc theo định dạng Markdown.\\
+    \texttt{position} & \texttt{INT} & \texttt{NOT NULL, >= 0} & Vị trí của thẻ trong cột sau khi kéo thả (FR-08).\\
     \rowcolor{pttkRowAlt}
-    \texttt{version} & \texttt{BIGINT} & \texttt{NOT NULL, DEF 0} & Khóa lạc quan tạo ETag/\texttt{If-Match} (\texttt{BR-04}).\\
-    \texttt{key\_workspace\_id}, \texttt{task\_number} & \texttt{UUID}, \texttt{INT} & \texttt{NOT NULL, 1..9999} & Khóa bất biến \texttt{uq\_tasks\_workspace\_number} (\texttt{T-XXX}, \texttt{BR-06}).\\
+    \texttt{priority} & \texttt{VARCHAR(50)} & \texttt{NOT NULL}\newline \texttt{DEFAULT 'MEDIUM'} & Mức ưu tiên gồm \texttt{LOW}, \texttt{MEDIUM}, \texttt{HIGH} và \texttt{URGENT}.\\
+    \texttt{assignee\_id} & \texttt{UUID} & \texttt{NULL} & Tham chiếu mềm đến \texttt{users.id} của người phụ trách (BR-10).\\
     \rowcolor{pttkRowAlt}
-    \texttt{last\_manual\_\allowbreak status\_\allowbreak changed\_at} & \texttt{TIMESTAMPTZ} & \texttt{NULL} & Thời điểm đổi cột thủ công, chặn sự kiện Git cũ ghi đè (\texttt{BR-07}).\\
-    \texttt{created\_at}, \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm khởi tạo và cập nhật (\texttt{CURRENT\_TIMESTAMP}).\\
+    \texttt{due\_date} & \texttt{TIMESTAMPTZ} & \texttt{NULL} & Hạn hoàn thành để dự báo trễ hạn (FR-19).\\
+    \texttt{version} & \texttt{BIGINT} & \texttt{NOT NULL}\newline \texttt{DEFAULT 0} & Đối chiếu ETag với \texttt{If-Match} (BR-04).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{key\_workspace\_id} & \texttt{UUID} & \texttt{NOT NULL} & Workspace cấp mã thẻ cố định (BR-06).\\
+    \texttt{task\_number} & \texttt{INT} & \texttt{NOT NULL}\newline \texttt{1..9999} & Số duy nhất trong Workspace để tạo mã \texttt{T-XXX}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{last\_manual\_}\newline \texttt{status\_changed\_at} & \texttt{TIMESTAMPTZ} & \texttt{NULL} & Mốc đổi cột thủ công gần nhất để loại bỏ sự kiện Git cũ (BR-07).\\
+    \texttt{created\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm tạo thẻ.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Thời điểm cập nhật thẻ gần nhất.\\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 \endgroup
 
-\textbf{3. Bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci}).} Bảng~\ref{tab:dd-git-outbox} hiện thực Transactional Outbox (\texttt{ADR-004}) ghi chung giao dịch với \texttt{github\_webhook\_receipts} (\texttt{BR-05}). Luồng xử lý lỗi CI dùng mẫu tương ứng qua \texttt{ci\_failures} (\texttt{raw\_log\_snippet} lọc bí mật \texttt{BR-09}, \texttt{log\_status}, \texttt{ai\_summary}) và \texttt{ci\_failure\_\allowbreak event\_outbox}.
+\textbf{3. Hàng đợi sự kiện Git.} Mô-đun \texttt{gitci} ghi sự kiện ở Bảng~\ref{tab:dd-git-outbox} và biên nhận \texttt{github\_webhook\_receipts} trong cùng giao dịch (ADR-004, BR-05). Với lỗi CI, hệ thống lọc bí mật trong nhật ký (BR-09) rồi ghi \texttt{ci\_failures} và \texttt{ci\_failure\_event\_outbox} theo cùng cơ chế.
 
 \begingroup
 \footnotesize
