@@ -16,7 +16,7 @@ Bảng~\ref{tab:functional-reqs} dùng hai mức ưu tiên của phương pháp 
   \centering
   \caption{Yêu cầu chức năng theo MoSCoW}\label{tab:functional-reqs}
   \begin{tabularx}{\textwidth}{L{1.3cm} Y L{2.1cm} c}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Yêu cầu} & \tablehead{Module chính} & \tablehead{Ưu tiên}\\
     FR-01 & Đăng ký qua email, xác thực bằng token một lần. Kiểm tra tên miền email và Turnstile theo cấu hình. & auth & M \\
     FR-02 & Đăng nhập, làm mới mã xác thực phiên JWT (JSON Web Token) và xem hồ sơ. Có thể đăng nhập hoặc đăng ký qua GitHub OAuth nếu được bật. & auth & M \\
@@ -38,7 +38,7 @@ Bảng~\ref{tab:functional-reqs} dùng hai mức ưu tiên của phương pháp 
   \ContinuedFloat
   \caption[]{Yêu cầu chức năng theo MoSCoW (tiếp)}
   \begin{tabularx}{\textwidth}{L{1.3cm} Y L{2.1cm} c}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Yêu cầu} & \tablehead{Module chính} & \tablehead{Ưu tiên}\\
     FR-12 & Nhận webhook GitHub có chữ ký HMAC SHA-256 và chống xử lý trùng. & gitci & M \\
     FR-13 & Nhận diện mã task từ nhánh, commit hoặc tiêu đề PR rồi liên kết trong đúng Workspace. & gitci, board & M \\
@@ -83,7 +83,7 @@ Bảng~\ref{tab:nfr} nhóm các yêu cầu chất lượng theo ISO/IEC 25010:20
   \centering
   \caption{Yêu cầu phi chức năng và tiêu chí kiểm chứng}\label{tab:nfr}
   \begin{tabularx}{\textwidth}{L{1.6cm} L{3.2cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Nhóm} & \tablehead{Mục tiêu hoặc cơ chế hiện hành}\\
     NFR-01 & Hiệu năng & Mục tiêu CRUD p95 dưới 200 ms và tải bảng 200 thẻ dưới 1,5 giây. Kiểm tra với kịch bản tải và dữ liệu cố định. \\
     NFR-02 & Mở rộng & Mục tiêu 300 người dùng đồng thời trên một instance. Kết quả phụ thuộc kịch bản tải, cấu hình HikariCP và các bộ đệm nội bộ. \\
@@ -109,7 +109,7 @@ Bảng~\ref{tab:nfr} nhóm các yêu cầu chất lượng theo ISO/IEC 25010:20
   \centering
   \caption{Quy tắc nghiệp vụ cốt lõi}\label{tab:business-rules}
   \begin{tabularx}{\textwidth}{L{1.5cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Quy tắc}\\
     BR-01 & Chuẩn hóa email, chặn miền dùng một lần và kiểm tra MX khi được bật. Nếu DNS không kết luận được, vẫn yêu cầu xác thực hộp thư. Token mặc định hết hạn sau 24 giờ. GitHub OAuth dùng email do GitHub xác minh khi được bật. \\
     BR-02 & Đặt lại mật khẩu tăng \texttt{token\_version}. JWT cũ bị từ chối khi phiên bản được kiểm tra. Socket đang mở đóng sau commit tại instance xử lý, còn socket trên instance khác chịu giới hạn của cache và hạn token. \\
@@ -137,7 +137,7 @@ Hình~\ref{fig:tobe} mô tả cách nhóm theo dõi một thẻ sau khi kết n�
   \caption{Thuật ngữ dùng trong yêu cầu}
   \label{tab:glossary}
   \begin{tabularx}{\textwidth}{L{3.6cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Thuật ngữ} & \tablehead{Nghĩa trong DevFlow} \\
     Workspace & Phạm vi thành viên, phân quyền và cách ly dữ liệu. \\
     \rowcolor{pttkRowAlt}

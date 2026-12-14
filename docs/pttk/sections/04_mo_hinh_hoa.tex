@@ -28,7 +28,7 @@ Ngoài người dùng trực tiếp, trợ lý lập trình trong IDE có thể 
   \centering\small
   \caption{Tác nhân, mô-đun và yêu cầu của từng trường hợp sử dụng}\label{tab:uc-summary}
   \begin{tabularx}{\textwidth}{L{1.1cm} Y L{2.7cm} L{2.35cm} L{2.55cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Tên Use Case} & \tablehead{Tác nhân chính} & \tablehead{Module} & \tablehead{FR / BR liên kết}\\
     \texttt{UC01} & Đăng ký tài khoản và xác thực Email & Lập trình viên & \texttt{auth} & \texttt{FR-01}; \texttt{BR-01}\\
     \rowcolor{pttkRowAlt}
@@ -66,11 +66,11 @@ UC05 mô tả cách cập nhật thẻ khi nhiều người cùng thao tác. UC0
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{L{2.55cm} L{13.35cm}}
   \caption{UC05. Cập nhật thẻ và đồng bộ bảng Kanban}\label{tab:uc05}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endfirsthead
   \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc05})}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endhead
   \bottomrule
@@ -104,11 +104,11 @@ UC05 mô tả cách cập nhật thẻ khi nhiều người cùng thao tác. UC0
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{L{2.55cm} L{13.35cm}}
   \caption{UC06. Nhận sự kiện GitHub và tự động chuyển thẻ}\label{tab:uc06}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endfirsthead
   \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc06})}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endhead
   \bottomrule
@@ -144,11 +144,11 @@ UC05 mô tả cách cập nhật thẻ khi nhiều người cùng thao tác. UC0
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{L{2.55cm} L{13.35cm}}
   \caption{UC07. Lọc nhật ký CI và tóm tắt lỗi bằng AI}\label{tab:uc07}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endfirsthead
   \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc07})}\\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
   \endhead
   \bottomrule
@@ -217,7 +217,7 @@ Ví dụ, nếu thẻ đã ở In Review mà sự kiện liên kết commit mớ
   \centering\small
   \caption{Điều kiện chuyển trạng thái thẻ (BR-03, BR-04, BR-07)}\label{tab:state-transitions}
   \begin{tabularx}{\textwidth}{L{2.05cm} L{2.55cm} L{4.0cm} L{2.05cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Nguồn} & \tablehead{Sự kiện / Trigger} & \tablehead{Điều kiện bảo vệ (Guard / BR)} & \tablehead{Đích} & \tablehead{Hành động \& Domain Event}\\
     \texttt{[*]} (Tạo mới) & \texttt{POST /columns/\allowbreak \{colId\}/tasks} & Thành viên (\texttt{BR-03}), Board chưa lưu trữ, dữ liệu hợp lệ. & \texttt{TODO} (cột chọn) & Cấp \texttt{T-XXX}, \texttt{version = 0}, audit, phát \texttt{task.created} + STOMP.\\
     \rowcolor{pttkRowAlt}
@@ -250,7 +250,7 @@ Mỗi nhóm nghiệp vụ có phạm vi trách nhiệm riêng (Bounded Context) 
   \centering\footnotesize
   \caption{Đối tượng và sự kiện của từng mô-đun}\label{tab:ddd-contexts}
   \begin{tabularx}{\textwidth}{L{2.15cm} L{3.45cm} L{2.85cm} L{3.25cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mô-đun} & \tablehead{Đối tượng quản lý} & \tablehead{Giao diện công khai} & \tablehead{Sự kiện gửi và nhận} & \tablehead{Trách nhiệm}\\
     \texttt{auth}\newline (Xác thực \& Workspace) & \textit{Root:} \texttt{User}, \texttt{Workspace}. \textit{Entity:} \texttt{Workspace\allowbreak Member}, \texttt{Verification\allowbreak Token}, \texttt{Personal\allowbreak AccessToken}, \texttt{UserIdentity}. \textit{VO:} \texttt{WorkspaceRole}, \texttt{TokenVersion}. & \texttt{AuthApi} (\texttt{findUser}, \texttt{isWorkspace\allowbreak Member}, \texttt{findWorkspaces\allowbreak ForUser}, \texttt{findUserIdBy\allowbreak GitHubId}). & \textit{Phát:} \texttt{user.account\_\allowbreak deleted}, \texttt{workspace.\allowbreak deleted}. \textit{Nhận:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}. & \textbf{Upstream / OHS:} Cấp danh tính, phân quyền đa tenant và xóa GDPR (\texttt{BR-03}, \texttt{BR-10}).\\
     \rowcolor{pttkRowAlt}

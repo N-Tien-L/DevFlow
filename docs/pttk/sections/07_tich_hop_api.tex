@@ -13,7 +13,7 @@ Bảng dưới ghi đường dẫn tương đối sau tiền tố \texttt{/api/v
 
 {\small
 \begin{tabularx}{\textwidth}{L{6.7cm}YY}
-\rowcolor{pttkNavy}\tablehead{Phương thức và đường dẫn} & \tablehead{Kết quả chính} & \tablehead{Quyền}\\
+\rowcolor{black}\tablehead{Phương thức và đường dẫn} & \tablehead{Kết quả chính} & \tablehead{Quyền}\\
 POST \texttt{/auth/register}, \texttt{/auth/verify-email} & Đăng ký 201, xác thực 200. & Công khai; kiểm tra bot khi đăng ký theo cấu hình.\\
 POST \texttt{/auth/login}, \texttt{/auth/refresh} & 200 với token phiên. & Thông tin đăng nhập hoặc refresh JWT hợp lệ.\\
 POST \texttt{/auth/forgot-password}, \texttt{/auth/reset-password} & 202 khi yêu cầu thư, 200 khi đổi mật khẩu. & Công khai; token đặt lại cho bước đổi mật khẩu.\\
@@ -33,7 +33,7 @@ Trình duyệt mở kết nối tại \texttt{/ws} từ địa chỉ được ph
 
 {\small
 \begin{tabularx}{\textwidth}{L{5.4cm}YY}
-\rowcolor{pttkNavy}\tablehead{Frame và đích} & \tablehead{Dữ liệu hoặc tác dụng} & \tablehead{Quyền thực thi}\\
+\rowcolor{black}\tablehead{Frame và đích} & \tablehead{Dữ liệu hoặc tác dụng} & \tablehead{Quyền thực thi}\\
 SUBSCRIBE \texttt{/topic/boards/\{boardId\}} & Thay đổi board, cột, task; tín hiệu làm mới Git/CI. & Thành viên Workspace chứa board.\\
 SEND \texttt{/app/chat}, \texttt{/app/chat/cancel} & Bắt đầu hoặc hủy lượt trả lời. & Phiên JWT hợp lệ; kiểm tra Workspace khi hỏi, hủy theo lượt của người dùng.\\
 SUBSCRIBE \texttt{/user/queue/chat} & Phản hồi AI theo lượt và mã yêu cầu. & Đích cá nhân của người dùng đã xác thực.\\
@@ -44,7 +44,7 @@ Với MCP, IDE mở \texttt{GET /sse} và gửi JSON-RPC đến \texttt{POST /mc
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.5cm}YY}
-\rowcolor{pttkNavy}\tablehead{Tool} & \tablehead{Tham số và kết quả} & \tablehead{Điều kiện bổ sung}\\
+\rowcolor{black}\tablehead{Tool} & \tablehead{Tham số và kết quả} & \tablehead{Điều kiện bổ sung}\\
 \texttt{queryProject} & \texttt{projectId} là UUID Workspace, \texttt{question} là câu hỏi. Trả văn bản. & Membership và hạn mức AI dùng chung với Web Chat.\\
 \texttt{lookupCiFailure} & \texttt{workspaceId}, \texttt{pipelineId} của provider. Đọc tóm tắt lần thất bại mới nhất. & Membership trong Workspace, cần có tóm tắt đã lưu.\\
 \texttt{getMyTasks} & \texttt{workspaceId} tùy chọn. Liệt kê thẻ mở được giao cho chủ PAT, ưu tiên hạn gần. & Workspace chỉ định phải thuộc người dùng; nếu bỏ qua, chỉ đọc các Workspace người dùng tham gia.\\
@@ -105,7 +105,7 @@ Bảng dưới dùng tên sự kiện trong \texttt{EventTypes}. Khi một mô-�
 
 {\small\setstretch{1.01}\renewcommand{\arraystretch}{1.04}
 \begin{tabularx}{\textwidth}{L{4.2cm}L{2.4cm}YY}
-\rowcolor{pttkNavy}\tablehead{Sự kiện} & \tablehead{Bên phát / nhận} & \tablehead{Dữ liệu chính} & \tablehead{Giao nhận}\\
+\rowcolor{black}\tablehead{Sự kiện} & \tablehead{Bên phát / nhận} & \tablehead{Dữ liệu chính} & \tablehead{Giao nhận}\\
 \texttt{workspace.}\newline\nolinkurl{membership_check_requested} & Board / Auth & Actor, Workspace, correlation ID. & Đồng bộ, đúng một quyết định; lỗi thì từ chối.\\
 \texttt{task.}\newline\nolinkurl{references_resolve_requested} & Git/CI / Board & Workspace gắn repo, tập khóa task. & Đồng bộ trong giao dịch receipt; trả ánh xạ khóa sang UUID.\\
 \nolinkurl{task.references_removed} & Board / Git/CI, AI & Lô UUID task bị xóa. & Cùng giao dịch xóa; dọn liên kết Git và dữ liệu rủi ro.\\
@@ -137,7 +137,7 @@ Khi nhận lần chạy Actions thất bại, Git/CI lưu định danh run/attem
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.4cm}YY}
-\rowcolor{pttkNavy}\tablehead{Tích hợp} & \tablehead{Khi gọi và dữ liệu} & \tablehead{Xử lý lỗi}\\
+\rowcolor{black}\tablehead{Tích hợp} & \tablehead{Khi gọi và dữ liệu} & \tablehead{Xử lý lỗi}\\
 LLM & Spring AI gọi endpoint tương thích OpenAI theo môi trường. Gửi prompt đã giới hạn. & Timeout, retry lỗi tạm thời, circuit breaker; xem Phần 11.\\
 Email & Auth gửi SMTP sau commit cho xác minh, lời mời và đặt lại mật khẩu. Local dùng Mailpit. & Executor và timeout SMTP; người dùng có thể yêu cầu lại theo hạn mức.\\
 Turnstile & Backend Auth gửi token challenge tới Siteverify khi bật kiểm tra. & Thất bại xác thực hoặc dịch vụ lỗi thì từ chối luồng được bảo vệ.\\

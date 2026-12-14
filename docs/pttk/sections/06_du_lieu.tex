@@ -21,7 +21,7 @@ Trong cùng một mô-đun, khóa ngoại bảo đảm bản ghi được tham c
   \centering
   \caption{So sánh khóa ngoại cứng nội miền và tham chiếu mềm liên module}\label{tab:fk-vs-softref}
   \begin{tabularx}{\textwidth}{L{2.6cm} Y Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Tiêu chí} & \tablehead{Khóa ngoại cứng (\texttt{REFERENCES})} & \tablehead{Tham chiếu mềm (\texttt{UUID} thuần)}\\
     Lưu trữ và khóa & 16 byte UUID kèm ràng buộc \texttt{pg\_constraint}; giữ khóa \texttt{FOR KEY SHARE} khi ghi. & 16 byte UUID thụ động, ghi trực tiếp bảng con không tạo tranh chấp khóa bảng cha.\\
     \rowcolor{pttkRowAlt}
@@ -68,7 +68,7 @@ Hình~\ref{fig:erd-gitci-ai} gồm 11 bảng của \texttt{gitci} và 3 bảng c
   \centering\small
   \caption{Ma trận tham chiếu liên module và cơ chế đồng bộ nhất quán}\label{tab:softref-matrix}
   \begin{tabularx}{\textwidth}{L{3.55cm} L{2.65cm} L{2.45cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Bảng nguồn (Module)} & \tablehead{Cột tham chiếu} & \tablehead{Đích (Module)} & \tablehead{Cơ chế xác thực và đồng bộ}\\
     \texttt{boards}, \texttt{board\_audit\_\allowbreak events}, \texttt{board\_task\_\allowbreak key\_counters} (\texttt{board}) & \texttt{workspace\_id} & \texttt{workspaces} (\texttt{auth}) & Kiểm tra \texttt{workspace.\allowbreak membership\_check\_requested} (\texttt{BR-03}); xóa theo \texttt{workspace.deleted}.\\
     \rowcolor{pttkRowAlt}
@@ -99,7 +99,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
   \centering\small
   \caption{Danh mục 35 bảng dữ liệu chuẩn theo năm module}\label{tab:table-inventory}
   \begin{tabularx}{\textwidth}{L{2.55cm} L{7.15cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Module và PK} & \tablehead{Danh mục bảng sở hữu (35 bảng)} & \tablehead{Vai trò và tham chiếu mềm}\\
     \texttt{auth} (10)\newline PK: \texttt{id}; \texttt{(identity\_\allowbreak id, email)} & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{account\_deletion\_audit}, \texttt{user\_identities}, \texttt{user\_identity\_emails}, \texttt{oauth\_flows} & Tài khoản, \texttt{token\_version}, tenant, lời mời, PAT, GitHub OAuth, nhật ký xóa GDPR. Không có tham chiếu mềm.\\
     \rowcolor{pttkRowAlt}
@@ -126,7 +126,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
   \centering
   \caption{Đặc tả bảng \texttt{workspace\_members} (Module \texttt{auth})}\label{tab:dd-workspace-members}
   \begin{tabularx}{\textwidth}{L{2.8cm} L{2.2cm} L{3.6cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
     \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
     \rowcolor{pttkRowAlt}
@@ -151,7 +151,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
   \centering\small
   \caption{Đặc tả bảng \texttt{tasks} (Module \texttt{board})}\label{tab:dd-tasks}
   \begin{tabularx}{\textwidth}{L{3.2cm} L{2.5cm} L{3.3cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
     \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
     \rowcolor{pttkRowAlt}
@@ -182,7 +182,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
   \centering
   \caption{Đặc tả bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci})}\label{tab:dd-git-outbox}
   \begin{tabularx}{\textwidth}{L{3.2cm} L{2.4cm} L{3.2cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
     \texttt{id}, \texttt{repository\_id} & \texttt{UUID}, \texttt{UUID} & \texttt{PK}; \texttt{FK CASCADE} & \texttt{eventId} ghi \texttt{board\_git\_event\_receipts}; FK \texttt{repositories}.\\
     \rowcolor{pttkRowAlt}
@@ -217,7 +217,7 @@ Mục tiêu NFR-01 là ít nhất 95\% yêu cầu tạo, đọc, sửa, xóa có
   \centering\small
   \caption{Chiến lược đánh chỉ mục cốt lõi theo luồng truy cập}\label{tab:index-strategy}
   \begin{tabularx}{\textwidth}{L{2.75cm} L{5.45cm} L{1.75cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Bảng} & \tablehead{Tên và cột chỉ mục} & \tablehead{Loại} & \tablehead{Mục tiêu hiệu năng / BR}\\
     \texttt{columns}, \texttt{tasks} & \texttt{idx\_columns\_board\_\allowbreak position(board\_id, position)}; \texttt{idx\_tasks\_column\_\allowbreak position(column\_id, position)} & Kết hợp & Tải bảng 200 thẻ $< 1{,}5$ giây, kéo thả mượt (\texttt{NFR-01}, \texttt{FR-08}).\\
     \rowcolor{pttkRowAlt}
@@ -247,7 +247,7 @@ Bảng~\ref{tab:concurrency-security} cho biết PostgreSQL và ứng dụng ph�
   \centering
   \caption{Cơ chế kiểm soát đồng thời và bảo mật tại tầng lưu trữ}\label{tab:concurrency-security}
   \begin{tabularx}{\textwidth}{L{3.1cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Cơ chế} & \tablehead{Thực thi tại tầng dữ liệu và mã phản hồi}\\
     Khóa lạc quan (\texttt{BR-04}) & \texttt{PUT /api/v1/tasks/\{taskId\}} đối chiếu \texttt{tasks.version} với \texttt{If-Match} (\texttt{ETag} \texttt{"task-<uuid>-v<n>"}). Thiếu trả \texttt{428}; sai phiên bản trả \texttt{412} (\texttt{TASK\_CHANGED}).\\
     \rowcolor{pttkRowAlt}
@@ -275,7 +275,7 @@ PostgreSQL 17 lưu dữ liệu lâu dài. Caffeine lưu tạm dữ liệu thư�
   \centering
   \caption{Chiến lược lưu trữ, bộ nhớ đệm và lộ trình mở rộng}\label{tab:storage-strategy}
   \begin{tabularx}{\textwidth}{L{2.2cm} L{4.2cm} Y L{3.5cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Thành phần} & \tablehead{Công nghệ và cấu hình} & \tablehead{Phạm vi dữ liệu} & \tablehead{Lộ trình (\texttt{ADR-006})}\\
     CSDL chính & PostgreSQL 17, HikariCP (\texttt{pool=20}, timeout 5 giây, \texttt{open-in-view=false}). & 35 bảng nghiệp vụ, Markdown, JSON \texttt{board\_audit\_events}. & Read replica và tách DB theo module.\\
     \rowcolor{pttkRowAlt}
@@ -305,7 +305,7 @@ Khi nhận \texttt{DELETE /api/v1/auth/me}, hệ thống yêu cầu người dù
   \centering\small
   \caption{Lưu giữ và xóa dữ liệu (BR-10, NFR-10)}\label{tab:retention-gdpr}
   \begin{tabularx}{\textwidth}{L{2.7cm} L{5.4cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Nhóm dữ liệu} & \tablehead{Lưu giữ và dọn dẹp định kỳ} & \tablehead{Xử lý xóa tài khoản / Workspace (\texttt{BR-10})}\\
     Kiểm toán (\texttt{board\_audit\_\allowbreak events}, \texttt{account\_\allowbreak deletion\_audit}) & Lưu $\geq 12$ tháng (\texttt{NFR-10}); \texttt{account\_deletion\_audit} chỉ giữ IP rút gọn \texttt{/24} hoặc \texttt{/48}, không lưu PII. & Đổi \texttt{actor\_id} sang \texttt{DeletedUser.ID}; xóa theo \texttt{workspace.deleted}.\\
     \rowcolor{pttkRowAlt}

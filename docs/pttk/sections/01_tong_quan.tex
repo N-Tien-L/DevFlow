@@ -11,7 +11,7 @@ Nếu quy trình tích hợp liên tục (Continuous Integration, CI) trên GitH
   \caption{Vấn đề nghiệp vụ và hướng xử lý}
   \label{tab:problem-statement}
   \begin{tabularx}{\textwidth}{L{4.0cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Vấn đề} & \tablehead{Hướng xử lý} \\
     Thẻ chưa phản ánh tiến độ & Khi nhóm bật tính năng tự động, DevFlow chuyển thẻ theo sự kiện Git hợp lệ. \\
     \rowcolor{pttkRowAlt}
@@ -32,7 +32,7 @@ Bảng~\ref{tab:okr-kpi} nêu mục tiêu cho sáu tháng đầu vận hành. C�
   \caption{Mục tiêu và cách đo}
   \label{tab:okr-kpi}
   \begin{tabularx}{\textwidth}{L{0.8cm} L{3.2cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Hiện trạng giả định} & \tablehead{Mục tiêu và cách đo} \\
     O1 & 49/72 người thường quên cập nhật thẻ &
     Tự động chuyển thẻ trong ít nhất 85\% trường hợp đủ điều kiện. Đối chiếu sự kiện Git với lịch sử chuyển cột trên bảng. \\
@@ -56,7 +56,7 @@ Bảng~\ref{tab:okr-kpi} nêu mục tiêu cho sáu tháng đầu vận hành. C�
   \caption{Phạm vi dự án theo mức ưu tiên}
   \label{tab:scope}
   \begin{tabularx}{\textwidth}{L{3.0cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mức} & \tablehead{Nội dung} \\
     Phiên bản tối thiểu (MVP) & Quản lý tài khoản, thành viên và bảng Kanban theo thời gian thực. Nhận sự kiện từ GitHub qua webhook, liên kết thẻ, tự chuyển cột khi được bật, tóm tắt lỗi CI, chia nhỏ công việc, hỏi đáp với AI và thông báo trong ứng dụng. \\
     \rowcolor{pttkRowAlt}
@@ -76,7 +76,7 @@ Chủ Workspace quản lý thành viên và bảng. Lập trình viên xử lý 
   \caption{Trách nhiệm trong hoạt động nghiệp vụ và kỹ thuật}
   \label{tab:raci}
   \begin{tabularx}{\textwidth}{Y c c c c c}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Hoạt động} & \tablehead{Chủ WS} & \tablehead{Dev dùng} & \tablehead{Dev 1} & \tablehead{Dev 2} & \tablehead{BA} \\
     Tạo Workspace, mời thành viên, lập Board & R/A & I & C & C & I \\
     \rowcolor{pttkRowAlt}
@@ -105,7 +105,7 @@ Chủ Workspace quản lý thành viên và bảng. Lập trình viên xử lý 
   \caption{Kịch bản chi phí và lợi ích cho nhóm năm người trong một năm}
   \label{tab:cost-benefit}
   \begin{tabularx}{\textwidth}{Y L{5.1cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Giả định} & \tablehead{Ước tính} \\
     Backend và PostgreSQL, 12 USD/tháng & 3.600.000 VNĐ/năm \\
     \rowcolor{pttkRowAlt}
@@ -125,7 +125,7 @@ Theo giả định trong Bảng~\ref{tab:cost-benefit}, năm người tiết ki�
   \caption{Rủi ro chính và biện pháp kiểm soát}
   \label{tab:risks}
   \begin{tabularx}{\textwidth}{L{0.8cm} L{4.1cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Mã} & \tablehead{Rủi ro} & \tablehead{Kiểm soát} \\
     R1 & Dịch vụ AI chậm hoặc hết hạn mức & Giới hạn thời gian chờ và số lần thử lại. Tạm ngừng gửi yêu cầu nếu lỗi kéo dài. \\
     \rowcolor{pttkRowAlt}

@@ -7,7 +7,7 @@ Dữ liệu cần được bảo vệ khi đi từ trình duyệt, IDE hoặc Gi
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.5cm}YY}
-\rowcolor{pttkNavy}\tablehead{Nhóm STRIDE} & \tablehead{Tình huống} & \tablehead{Kiểm soát đã triển khai}\\
+\rowcolor{black}\tablehead{Nhóm STRIDE} & \tablehead{Tình huống} & \tablehead{Kiểm soát đã triển khai}\\
 S -- Giả mạo & Dùng phiên hết hiệu lực, giả danh GitHub hoặc người gọi MCP. & JWT có kiểm tra phiên bản, PAT ràng buộc danh tính, HMAC theo repository. OAuth dùng state, PKCE và ràng buộc trình duyệt.\\
 T -- Sửa đổi & Thay đổi payload webhook hoặc ghi đè nội dung thẻ cũ. & Kiểm chữ ký trên byte gốc, chống giao lặp qua receipt; PUT task kiểm ETag, move tuần tự hóa bằng khóa board.\\
 R -- Chối bỏ & Người dùng hoặc tác nhân Git phủ nhận thay đổi thẻ. & Audit Board ghi actor khi xác định được, thời điểm, đối tượng, trường đổi và nguồn sự kiện Git với thao tác tự động.\\
@@ -23,7 +23,7 @@ Khi một người sửa thẻ, máy chủ lần theo thẻ, cột và bảng đ
 
 {\small
 \begin{tabularx}{\textwidth}{Y L{2.25cm}L{2.25cm}L{2.25cm}}
-\rowcolor{pttkNavy}\tablehead{Thao tác trong Workspace} & \tablehead{OWNER} & \tablehead{ADMIN} & \tablehead{MEMBER}\\
+\rowcolor{black}\tablehead{Thao tác trong Workspace} & \tablehead{OWNER} & \tablehead{ADMIN} & \tablehead{MEMBER}\\
 Đọc Workspace, danh sách thành viên và Board & Có & Có & Có\\
 Tạo/sửa/xóa Board, cột, task; bình luận và chuyển thẻ & Có & Có & Có\\
 Hỏi AI và dùng truy vấn MCP trong Workspace & Có & Có & Có\\
@@ -52,7 +52,7 @@ PAT dành cho MCP, được tiết lộ một lần khi cấp. CSDL lưu prefix 
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.0cm}Y}
-\rowcolor{pttkNavy}\tablehead{Lớp} & \tablehead{Kiểm soát}\\
+\rowcolor{black}\tablehead{Lớp} & \tablehead{Kiểm soát}\\
 Tiếp nhận công khai & Đăng ký và quên mật khẩu dùng Turnstile Siteverify khi bật. Đăng ký chuẩn hóa email, kiểm email dùng một lần và DNS MX theo chính sách BR-01. Các luồng Auth nhạy cảm có hạn mức; yêu cầu gửi lại hoặc quên mật khẩu trả thông điệp chung.\\
 Mutation có JWT & Bean Validation và kiểm quyền phía server; mutation Board áp hạn mức người dùng, xác minh trạng thái board trước khi ghi.\\
 Webhook / MCP / AI & Giới hạn body và số request webhook đang xử lý. MCP giới hạn theo PAT, có hạn mức lỗi theo IP. AI áp quota theo người dùng và giới hạn số lượt chat chạy đồng thời.\\
@@ -70,7 +70,7 @@ Nếu cả Workspace bị xóa, \texttt{board} dọn bảng, cột, thẻ và nh
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.25cm}YY}
-\rowcolor{pttkNavy}\tablehead{Căn cứ / mục tiêu} & \tablehead{Đáp ứng kỹ thuật hiện có} & \tablehead{Việc xác nhận khi vận hành}\\
+\rowcolor{black}\tablehead{Căn cứ / mục tiêu} & \tablehead{Đáp ứng kỹ thuật hiện có} & \tablehead{Việc xác nhận khi vận hành}\\
 \href{https://vanban.chinhphu.vn/?docid=214590\&pageid=27160}{Luật 91/2025/QH15} và \href{https://vanban.chinhphu.vn/?docid=216387\&pageid=27160}{Nghị định 356/2025/NĐ-CP} & Giới hạn truy cập, xóa tài khoản, giảm dữ liệu trước khi gửi log CI cho LLM. & Xác định mục đích/căn cứ xử lý, thông báo cho chủ thể, đánh giá luồng dữ liệu ra ngoài và lập hồ sơ tương ứng khi áp dụng.\\
 \href{https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng}{GDPR, Điều 3 và 17} & Xóa tài khoản và xử lý liên kết định danh có cấu trúc. & Xác định phạm vi áp dụng, trường hợp ngoại lệ, quy trình yêu cầu xóa và cách xử lý bản sao lưu, log, nội dung do người dùng nhập.\\
 NFR-10 & Audit nghiệp vụ và MDC hiện có; kênh AI hạn chế dữ liệu log CI. & Chính sách lưu audit tối thiểu 12 tháng theo mục tiêu nội bộ, quyền truy cập log, log JSON và xác minh dữ liệu được loại bỏ đúng hạn.\\

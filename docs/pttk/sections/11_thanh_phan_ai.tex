@@ -7,7 +7,7 @@ DevFlow dùng mô hình ngôn ngữ để tóm tắt lỗi CI, chia nhỏ yêu c
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.15cm}YY}
-\rowcolor{pttkNavy}\tablehead{Tình huống} & \tablehead{Đầu vào và cách xử lý} & \tablehead{Kết quả và người dùng}\\
+\rowcolor{black}\tablehead{Tình huống} & \tablehead{Đầu vào và cách xử lý} & \tablehead{Kết quả và người dùng}\\
 FR-16 / UC07\newline Tóm tắt lỗi CI & Git/CI cung cấp mã lần chạy, số lần thử và đoạn nhật ký đã lọc. Mô hình nêu dấu hiệu lỗi và nguyên nhân có thể xảy ra. & DevFlow lưu tóm tắt dạng Markdown cho từng lần thử. Người dùng tra cứu qua MCP theo Workspace và mã lần chạy.\\
 FR-17 / UC08\newline Phân rã yêu cầu & Người dùng nhập mô tả yêu cầu hoặc lỗi; LLM trả danh sách có cấu trúc, backend kiểm trường và kích thước. & ChatPanel hiển thị đề xuất. Người dùng chọn cột và xác nhận trên thẻ đề xuất để gọi API tạo thẻ thông thường.\\
 FR-18 / UC09\newline Hỏi đáp dự án & Câu hỏi và ảnh chụp ngữ cảnh task trong Workspace, gồm số lượng theo trạng thái và danh sách giới hạn. & REST trả câu trả lời; ChatPanel nhận qua STOMP. \texttt{queryProject} trong MCP dùng cùng dịch vụ hỏi đáp.\\
@@ -34,7 +34,7 @@ Hệ thống bỏ qua thẻ đã hoàn thành và bảng đã lưu trữ. Để 
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.3cm}Y}
-\rowcolor{pttkNavy}\tablehead{Hạng mục} & \tablehead{Đặc tả}\\
+\rowcolor{black}\tablehead{Hạng mục} & \tablehead{Đặc tả}\\
 Phạm vi & LLM sinh văn bản có ngữ cảnh: hỏi đáp Workspace, phân rã công việc và hỗ trợ đọc lỗi CI. Người dùng kiểm tra lại nhận định và quyết định thao tác.\\
 Adapter và phiên bản & Spring AI dùng giao diện \texttt{ChatModel}; ID model do môi trường cấu hình. Kết quả có thể thay đổi theo model, prompt và dữ liệu đầu vào.\\
 Dữ liệu đầu vào & Câu hỏi và bản tóm tắt Board; mô tả phân rã; trích đoạn log CI đã lọc/cắt. Workspace và định danh actor dùng để thực thi phạm vi truy cập.\\
@@ -48,7 +48,7 @@ Giới hạn & Ngữ cảnh theo danh sách có giới hạn; log thiếu hoặc
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.3cm}Y}
-\rowcolor{pttkNavy}\tablehead{Môi trường} & \tablehead{Chế độ và cấu hình}\\
+\rowcolor{black}\tablehead{Môi trường} & \tablehead{Chế độ và cấu hình}\\
 CI, local mặc định & \texttt{AI\_PROVIDER=deterministic}. \texttt{DeterministicChatModel} dùng kết quả quy định trước để chạy offline. Test tích hợp kết nối provider dùng HTTP stub.\\
 Thử tính năng & \texttt{AI\_PROVIDER=gemini}, \texttt{GEMINI\_MODEL} mặc định \texttt{gemini-3.5-flash-lite}. Dùng \texttt{GEMINI\_API\_KEY} và endpoint tương thích OpenAI.\\
 Smoke và triển khai dự kiến & \texttt{AI\_PROVIDER=openai}, \texttt{OPENAI\_MODEL} mặc định \texttt{gpt-4o-mini}, khóa từ secrets môi trường. Đặt \texttt{AI\_REQUIRE\_PROVIDER=true} cho deploy cần provider thật và kiểm tra cấu hình khi khởi động.\\
@@ -61,7 +61,7 @@ Mặc định, mỗi câu trả lời có tối đa 1.024 đơn vị văn bản 
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.4cm}Y}
-\rowcolor{pttkNavy}\tablehead{Kiểm soát} & \tablehead{Hành vi và cách kiểm}\\
+\rowcolor{black}\tablehead{Kiểm soát} & \tablehead{Hành vi và cách kiểm}\\
 Phạm vi truy cập & Kiểm membership trước khi lấy ngữ cảnh Board hoặc tóm tắt. Test thử Workspace ngoài quyền qua REST, STOMP và MCP.\\
 Lọc log (BR-09) & Loại thông tin nhạy cảm theo bộ lọc và giới hạn kích thước trước khi gửi. Kiểm log dài, chuỗi bí mật mẫu và trạng thái thiếu log.\\
 Dữ liệu trong prompt & Dùng chỉ dẫn bám ngữ cảnh, kiểm độ dài và cấu trúc câu trả lời; coi văn bản task/log là dữ liệu đầu vào. Kiểm câu chứa chỉ thị gây nhiễu và đáp án khi thiếu bằng chứng.\\

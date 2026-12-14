@@ -7,7 +7,7 @@ Nhóm xem xét hai cách tổ chức năm mô-đun nghiệp vụ. Với kiến t
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.6cm}YY}
-\rowcolor{pttkNavy}\tablehead{Tiêu chí} & \tablehead{Modular Monolith} & \tablehead{Microservices}\\
+\rowcolor{black}\tablehead{Tiêu chí} & \tablehead{Modular Monolith} & \tablehead{Microservices}\\
 Phát hành & Một backend và một chuỗi migration. & Phát hành theo dịch vụ, phải quản lý tương thích hợp đồng.\\
 Giao dịch & Commit cùng CSDL khi nghiệp vụ cần tính nguyên tử. & Đồng bộ liên dịch vụ cần sự kiện bền vững hoặc bù trừ.\\
 Mở rộng & Tăng tài nguyên backend, giới hạn riêng từng nhóm việc. & Tăng độc lập công suất AI và webhook, thêm chi phí mạng và giám sát phân tán.\\
@@ -21,7 +21,7 @@ Mỗi mô-đun gồm hai dự án Gradle. Dự án \texttt{-api} khai báo giao 
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.25cm}YY}
-\rowcolor{pttkNavy}\tablehead{Module} & \tablehead{Trách nhiệm} & \tablehead{Bảng sở hữu tiêu biểu}\\
+\rowcolor{black}\tablehead{Module} & \tablehead{Trách nhiệm} & \tablehead{Bảng sở hữu tiêu biểu}\\
 \texttt{auth} & Tài khoản, phiên, Workspace, lời mời, PAT, danh tính GitHub. & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{personal\_access\_tokens}.\\
 \texttt{board} & Board, cột, thẻ, bình luận, audit và đồng bộ Kanban. & \texttt{boards}, \texttt{columns}, \texttt{tasks}, \texttt{task\_comments}, \texttt{board\_audit\_events}.\\
 \texttt{gitci} & Webhook, liên kết commit/PR, ghi nhận CI và tải log. & \texttt{repositories}, \texttt{github\_webhook\_receipts}, \texttt{ci\_failures}, \texttt{git\_domain\_event\_outbox}.\\
@@ -63,7 +63,7 @@ Tác vụ dọn dữ liệu tài khoản được lưu để thử lại. Cảnh
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.05cm}L{5.0cm}Y}
-\rowcolor{pttkNavy}\tablehead{Tầng} & \tablehead{Công nghệ} & \tablehead{Vai trò}\\
+\rowcolor{black}\tablehead{Tầng} & \tablehead{Công nghệ} & \tablehead{Vai trò}\\
 Web & React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4 & SPA phát hành riêng, Kanban và ChatPanel dùng chung API.\\
 Backend & Java 21, Spring Boot 3.4.5, Spring MVC, Security, WebSocket STOMP & HTTP, xác thực và broker STOMP trong tiến trình.\\
 AI/IDE & Spring AI 1.0.0, Resilience4j, MCP SSE & Adapter mô hình và lớp truy cập IDE.\\
@@ -74,7 +74,7 @@ Cloud & Cloudflare Pages và backend/DB trên PaaS & Phương án triển khai. 
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.9cm}Y}
-\rowcolor{pttkNavy}\tablehead{Thuộc tính} & \tablehead{Chiến thuật và mức xác nhận}\\
+\rowcolor{black}\tablehead{Thuộc tính} & \tablehead{Chiến thuật và mức xác nhận}\\
 NFR-01, NFR-02 & Chỉ mục, phân trang, pool DB hữu hạn, cache Caffeine cho kiểm tra phiên. T-050 bật virtual threads cho HTTP, giữ pool hữu hạn cho STOMP và giới hạn công việc nền theo luồng. p95 CRUD dưới 200 ms, bảng 200 thẻ dưới 1,5 giây và 300 người dùng đồng thời là mục tiêu đo.\\
 NFR-03, NFR-08 & Health và metrics tách cổng; timeout, retry lỗi tạm thời và circuit breaker cho luồng gọi LLM; Problem Details cho API. SLO 99,5\%/tháng là mục tiêu vận hành.\\
 NFR-04, NFR-10 & JWT có phiên bản, HMAC, hạn mức và kiểm tra quyền theo tài nguyên. Thực thi và yêu cầu tuân thủ được đối chiếu ở Phần~\ref{sec:pttk-security}.\\
@@ -92,7 +92,7 @@ Nếu cần vận hành AI độc lập, nhóm dự kiến chuẩn hóa giao di�
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.05cm}Y}
-\rowcolor{pttkNavy}\tablehead{Mã} & \tablehead{Quyết định đã chấp nhận}\\
+\rowcolor{black}\tablehead{Mã} & \tablehead{Quyết định đã chấp nhận}\\
 ADR-001 & Modular Monolith trên Java 21 cho giai đoạn hiện tại.\\
 ADR-002 & Phân quyền sở hữu dữ liệu theo module trên một PostgreSQL, ưu tiên UUID mềm qua ranh giới. Cụm từ Database-per-Module chỉ ranh giới logic.\\
 ADR-003 & Spring Security quản lý JWT stateless và \texttt{token\_version}; phương án cân nhắc là Supabase Auth.\\

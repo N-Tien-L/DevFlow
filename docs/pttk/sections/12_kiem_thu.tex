@@ -21,7 +21,7 @@ Bảng~\ref{tab:qa-pyramid} trình bày bảy nhóm kiểm tra, từ quan hệ p
   \caption{Chiến lược đảm bảo chất lượng 7 tầng của DevFlow}
   \label{tab:qa-pyramid}
   \begin{tabularx}{\textwidth}{L{2.35cm} L{3.15cm} Y L{2.7cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Tầng QA} & \tablehead{Công cụ \& Môi trường} & \tablehead{Phạm vi kiểm chứng chính} & \tablehead{Cổng \& Ngưỡng đạt} \\
     1. Unit Test Backend & \texttt{JUnit 5}, \texttt{Mockito} & Logic lõi 5 module: JWT/BCrypt, lọc miền email (\texttt{BR-01}), parser \texttt{T-XXX} (\texttt{BR-06}), máy trạng thái Git (\texttt{BR-07}), lọc bí mật log CI (\texttt{BR-09}), quy tắc rủi ro. & Mọi PR; coverage nghiệp vụ lõi $\geq 75\%$ (\texttt{NFR-07}). \\
     \rowcolor{pttkRowAlt}
@@ -50,11 +50,11 @@ Bảng~\ref{tab:test-cases} nêu điều kiện, thao tác và kết quả mong 
 \begin{longtable}{L{1.05cm} L{2.35cm} L{5.45cm} L{5.9cm}}
   \caption{Bộ kịch bản kiểm thử tiêu biểu (\texttt{TC-01}--\texttt{TC-08})}
   \label{tab:test-cases} \\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Mã TC} & \tablehead{Liên kết} & \tablehead{Tiền điều kiện \& Đầu vào} & \tablehead{Kết quả kỳ vọng \& Tiêu chí đạt} \\
   \endfirsthead
   \multicolumn{4}{l}{\footnotesize\textit{Bảng~\ref{tab:test-cases} (tiếp theo)}} \\[2pt]
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Mã TC} & \tablehead{Liên kết} & \tablehead{Tiền điều kiện \& Đầu vào} & \tablehead{Kết quả kỳ vọng \& Tiêu chí đạt} \\
   \endhead
   \midrule
@@ -105,11 +105,11 @@ Bảng~\ref{tab:test-cases} nêu điều kiện, thao tác và kết quả mong 
 \begin{longtable}{L{1.6cm} L{1.2cm} L{1.3cm} L{4.7cm} L{2.3cm} L{3.8cm}}
   \caption{Ma trận truy xuất yêu cầu toàn hệ thống (RTM)}
   \label{tab:rtm} \\
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Mã YC} & \tablehead{UC} & \tablehead{BR} & \tablehead{Module \& Thành phần thiết kế} & \tablehead{Kiểm thử} & \tablehead{Chỉ số nghiệm thu} \\
   \endfirsthead
   \multicolumn{6}{l}{\footnotesize\textit{Bảng~\ref{tab:rtm} (tiếp theo)}} \\[2pt]
-  \rowcolor{pttkNavy}
+  \rowcolor{black}
   \tablehead{Mã YC} & \tablehead{UC} & \tablehead{BR} & \tablehead{Module \& Thành phần thiết kế} & \tablehead{Kiểm thử} & \tablehead{Chỉ số nghiệm thu} \\
   \endhead
   \midrule
@@ -206,7 +206,7 @@ Bảng~\ref{tab:dod} nêu sáu tiêu chí nhóm cần kiểm tra trước khi h�
   \caption{Bộ tiêu chí hoàn thành (Definition of Done) chuẩn SaaS của DevFlow}
   \label{tab:dod}
   \begin{tabularx}{\textwidth}{L{3.0cm} Y L{3.2cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Cổng chất lượng} & \tablehead{Tiêu chí nghiệm thu bắt buộc} & \tablehead{NFR / Lệnh kiểm chứng} \\
     1. Kiến trúc \& Ranh giới & Không có phụ thuộc \texttt{impl -> impl} hay import nội bộ chéo module; giao tiếp chỉ qua \texttt{DevFlowEvent} hoặc \texttt{-api}. & \texttt{NFR-07}; \texttt{:verify\allowbreak ModuleBoundaries} \\
     \rowcolor{pttkRowAlt}

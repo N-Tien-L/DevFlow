@@ -35,7 +35,7 @@ Bảng~\ref{tab:devops-envs} so sánh cấu hình khi phát triển, kiểm th�
   \caption{So sánh cấu hình ba môi trường vận hành của DevFlow}
   \label{tab:devops-envs}
   \begin{tabularx}{\textwidth}{L{2.2cm} L{3.95cm} L{4.35cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Khía cạnh} & \tablehead{Local / Dev} & \tablehead{CI / Staging} & \tablehead{Production} \\
     Compute \& Hosting & Docker Compose 6 container (\texttt{frontend} \texttt{:3000}/Vite \texttt{:5173}, \texttt{backend} \texttt{:8080}/\texttt{:8081}). & Runner \texttt{ubuntu-latest} và cụm PaaS Staging chạy image multi-stage bằng tài khoản không đặc quyền (non-root). & Cloudflare Pages (SPA) + \texttt{backend} trên Managed PaaS (TLS 1.3, shutdown \texttt{65 s}). \\
     \rowcolor{pttkRowAlt}
@@ -63,7 +63,7 @@ Với PR và các lần đẩy mã lên \texttt{develop} hoặc \texttt{main}, G
   \caption{Năm giai đoạn đề xuất để kiểm tra và phát hành DevFlow}
   \label{tab:cicd-pipeline}
   \begin{tabularx}{\textwidth}{L{2.45cm} L{4.1cm} Y L{2.65cm}}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Giai đoạn} & \tablehead{Công cụ \& Lệnh} & \tablehead{Kiểm soát chính} & \tablehead{Điều kiện vượt cổng} \\
     1. Cổng tĩnh \& Kiến trúc & \texttt{./gradlew :verify\allowbreak ModuleBoundaries}, \texttt{npm run lint}, \texttt{tsc -b} & Cưỡng chế luật 5 module (cấm \texttt{impl -> impl}), kiểm tra ESLint và kiểu TypeScript. & \texttt{0} lỗi ranh giới (\texttt{NFR-07}), \texttt{0} lỗi lint/type. \\
     \rowcolor{pttkRowAlt}
@@ -93,7 +93,7 @@ Cứ 15 giây, Prometheus thu thập chỉ số và đánh giá các quy tắc c
   \caption{Chỉ số đo lường (SLI), mục tiêu mức dịch vụ (SLO) và cảnh báo}
   \label{tab:slo-sli}
   \begin{tabularx}{\textwidth}{L{2.85cm} L{2.85cm} L{1.75cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Chỉ số (SLI)} & \tablehead{Mục tiêu (SLO)} & \tablehead{NFR} & \tablehead{Nguồn đo \& Ngưỡng cảnh báo} \\
     Độ sẵn sàng API & $\geq 99{,}5\%$/tháng & \texttt{NFR-03} & \texttt{up\{job="devflow-backend"\}}, probe \texttt{/api/v1/auth/health}, \texttt{:8081/actuator/health}; báo khi gián đoạn $> 1$ phút. \\
     \rowcolor{pttkRowAlt}
@@ -121,7 +121,7 @@ Nếu xảy ra sự cố, mục tiêu NFR-09 là mất tối đa 15 phút dữ l
   \caption{Chiến lược sao lưu, phục hồi thảm họa và quản lý vòng đời cấu hình}
   \label{tab:backup-dr}
   \begin{tabularx}{\textwidth}{L{3.1cm} L{2.85cm} Y}
-    \rowcolor{pttkNavy}
+    \rowcolor{black}
     \tablehead{Hạng mục} & \tablehead{Mục tiêu / Chu kỳ} & \tablehead{Cơ chế kỹ thuật \& Kiểm chứng} \\
     Sao lưu liên tục (PITR) & \texttt{RPO} $\leq 15$ phút (\texttt{NFR-09}) & Lưu trữ liên tục WAL (Write-Ahead Logging) của Managed PostgreSQL 17 kết hợp snapshot sao lưu mã hóa hằng ngày lưu giữ \texttt{30} ngày ở vùng tách biệt. \\
     \rowcolor{pttkRowAlt}
