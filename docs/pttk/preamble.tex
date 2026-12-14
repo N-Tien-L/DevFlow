@@ -16,17 +16,8 @@
 
 % --- Font tiếng Việt UTF-8 (XeLaTeX) ---
 \usepackage{fontspec}
-\IfFontExistsTF{Segoe UI}{
-  \setmainfont{Segoe UI}[
-    BoldFont={Segoe UI Bold},
-    ItalicFont={Segoe UI Italic},
-    BoldItalicFont={Segoe UI Bold Italic}
-  ]
-  \setsansfont{Segoe UI}
-}{
-  \setmainfont{Noto Sans}
-  \setsansfont{Noto Sans}
-}
+\setmainfont{Times New Roman}
+\setsansfont{Times New Roman}
 \IfFontExistsTF{Cascadia Mono}{
   \setmonofont{Cascadia Mono}[Scale=0.86]
 }{
@@ -36,6 +27,7 @@
 % --- Giãn dòng & Đoạn văn ---
 \usepackage{setspace}
 \setstretch{1.22}
+\setlength{\emergencystretch}{3em}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
 
@@ -46,20 +38,15 @@
 \renewcommand{\figurename}{Hình}
 \renewcommand{\tablename}{Bảng}
 
-% --- Bảng màu chuẩn DevFlow PTTK (tối đa 2 màu chủ đạo + trung tính) ---
+% --- Chữ và đường kẻ màu đen, nền xen kẽ màu xám ---
 \usepackage[table]{xcolor}
-\definecolor{pttkNavy}{HTML}{1F3A5F}
-\definecolor{pttkNavySoft}{HTML}{EBF1F6}
-\definecolor{pttkTeal}{HTML}{0F766E}
-\definecolor{pttkTealSoft}{HTML}{E6F4F1}
-\definecolor{pttkAction}{HTML}{D9731A}
-\definecolor{pttkActionSoft}{HTML}{FEF3E7}
-\definecolor{pttkDanger}{HTML}{B42318}
-\definecolor{pttkSurface}{HTML}{F4F6F8}
-\definecolor{pttkRowAlt}{HTML}{F8FAFC}
-\definecolor{pttkBorder}{HTML}{CBD5E1}
-\definecolor{pttkText}{HTML}{1E293B}
-\definecolor{pttkMuted}{HTML}{64748B}
+\colorlet{pttkNavy}{black}
+\colorlet{pttkTeal}{black}
+\colorlet{pttkText}{black}
+\colorlet{pttkMuted}{black}
+\colorlet{pttkBorder}{black}
+\colorlet{pttkSurface}{black!5}
+\colorlet{pttkRowAlt}{black!4}
 
 \color{pttkText}
 
@@ -78,6 +65,7 @@
 % --- Định dạng Caption Hình & Bảng ---
 \usepackage{caption}
 \captionsetup{
+  justification=centering,
   font={small},
   labelfont={bf, color=pttkNavy},
   textfont={color=pttkText},
@@ -88,7 +76,7 @@
 \usepackage{titlesec}
 
 \titleformat{\section}
-  {\Large\bfseries\color{pttkNavy}}
+  {\centering\Large\bfseries\color{pttkNavy}}
   {Phần \thesection.}
   {0.5em}
   {}
@@ -179,7 +167,7 @@
 % Bắt đầu 1 Phần lớn trên trang mới
 \newcommand{\pttkPart}[1]{\clearpage\section{#1}}
 
-% Ô tiêu đề bảng chữ trắng trên nền Navy
+% Ô tiêu đề bảng chữ trắng trên nền đen
 \newcommand{\tablehead}[1]{\textbf{\textcolor{white}{#1}}}
 
 % Cột tabularx căn trái không bị khoảng trắng kéo giãn xấu

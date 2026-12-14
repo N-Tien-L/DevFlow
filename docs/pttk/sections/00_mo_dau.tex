@@ -1,17 +1,18 @@
 % ==============================================================================
-% 00_mo_dau.tex — Trang bìa, Thông tin tài liệu, Lịch sử phiên bản & Phê duyệt
+% 00_mo_dau.tex — Trang bìa, Thông tin tài liệu & Phê duyệt
 % Phụ trách: Thành viên 3 (Tiến duyệt cuối)
 % Ngân sách trang: 2 trang (chưa tính Mục lục tự động)
 % ==============================================================================
 
 \begin{titlepage}
   \thispagestyle{empty}
+  \centering
   \vspace*{0.8cm}
 
   {\small\bfseries\color{pttkTeal} BÁO CÁO ĐỒ ÁN MÔN HỌC \;\textbar\; PHÂN TÍCH THIẾT KẾ HỆ THỐNG THÔNG TIN}
 
   \vspace{0.6cm}
-  {\color{pttkNavy}\rule{\textwidth}{2.5pt}}
+  {\color{pttkNavy}\rule{\textwidth}{2.5pt}\par}
   \vspace{0.8cm}
 
   {\Huge\bfseries\color{pttkNavy} HỒ SƠ PHÂN TÍCH THIẾT KẾ}\\[0.35cm]
@@ -20,7 +21,7 @@
   {\large\color{pttkText} Nền tảng quản lý công việc và theo dõi tiến độ phát triển phần mềm}
 
   \vspace{0.6cm}
-  {\color{pttkBorder}\rule{\textwidth}{0.8pt}}
+  {\color{pttkBorder}\rule{\textwidth}{0.8pt}\par}
   \vspace{0.5cm}
 
   {\normalsize\color{pttkMuted}
@@ -28,10 +29,10 @@
 
   \vspace{1.2cm}
 
-  \begin{tabularx}{\textwidth}{L{4.2cm} Y}
+  \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{4.2cm} >{\centering\arraybackslash}X}
     \rowcolor{black}
     \tablehead{Thông tin} & \tablehead{Giá trị} \\
-    Mã tài liệu & \texttt{DF-PTTK-01} \\
+    Mã tài liệu & DF-PTTK-01 \\
     \rowcolor{pttkRowAlt}
     Phiên bản & \pttkVersion \\
     Ngày lập & 01/12/2026 \\

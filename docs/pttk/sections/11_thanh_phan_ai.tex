@@ -73,7 +73,7 @@ Lỗi upstream & Timeout, retry có backoff với lỗi tạm thời, circuit br
 \subsubsection{Bộ đối chiếu nghiệm thu}
 
 \begin{itemize}
-\item Tóm tắt CI: so với log gốc đã lọc, tìm đúng dòng lỗi và nêu nguyên nhân dưới dạng nhận định có căn cứ; kiểm cách xử lý log thiếu. Đối chiếu \nolinkurl{CiSummaryStoredLogIntegrationTest} và \nolinkurl{CiSummaryValidatorTest}.
+\item Tóm tắt CI: so với log gốc đã lọc, tìm đúng dòng lỗi và nêu nguyên nhân dưới dạng nhận định có căn cứ; kiểm cách xử lý log thiếu. Đối chiếu \nolinkurl{CiSummaryStoredLogIntegrationTest} và \texttt{CiSummary\allowbreak ValidatorTest}.
 \item Phân rã: kiểm schema, tính cụ thể và có thể thực hiện của từng đề xuất. Đối chiếu hợp đồng provider trong \nolinkurl{TaskBreakdownProviderIntegrationTest}.
 \item Hỏi đáp: so câu trả lời với số liệu hoặc task có thật trong Workspace; kiểm quyền, thứ tự mảnh và cách kết thúc chat với \nolinkurl{ChatStompIntegrationTest} và \nolinkurl{McpServerIntegrationTest}.
 \item Rủi ro: kiểm ngưỡng thời gian, chọn mức cao nhất và chống phát lặp. Kiểm thử PostgreSQL đối chiếu cờ đã lưu. Đánh giá độ hữu ích của cảnh báo bằng dữ liệu sau triển khai.

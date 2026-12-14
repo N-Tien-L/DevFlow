@@ -171,7 +171,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \end{table}
 \endgroup
 
-\textbf{3. Bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci}).} Bảng~\ref{tab:dd-git-outbox} hiện thực Transactional Outbox (\texttt{ADR-004}) ghi chung giao dịch với \texttt{github\_webhook\_receipts} (\texttt{BR-05}). Luồng xử lý lỗi CI dùng mẫu tương ứng qua \texttt{ci\_failures} (\texttt{raw\_log\_snippet} lọc bí mật \texttt{BR-09}, \texttt{log\_status}, \texttt{ai\_summary}) và \texttt{ci\_failure\_event\_outbox}.
+\textbf{3. Bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci}).} Bảng~\ref{tab:dd-git-outbox} hiện thực Transactional Outbox (\texttt{ADR-004}) ghi chung giao dịch với \texttt{github\_webhook\_receipts} (\texttt{BR-05}). Luồng xử lý lỗi CI dùng mẫu tương ứng qua \texttt{ci\_failures} (\texttt{raw\_log\_snippet} lọc bí mật \texttt{BR-09}, \texttt{log\_status}, \texttt{ai\_summary}) và \texttt{ci\_failure\_\allowbreak event\_outbox}.
 
 \begingroup
 \footnotesize
@@ -202,6 +202,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \end{table}
 \endgroup
 
+\clearpage
 \subsection{Chỉ mục, toàn vẹn dữ liệu và kiểm soát đồng thời}
 
 \subsubsection{Chiến lược đánh chỉ mục cho mục tiêu hiệu năng (\texttt{NFR-01})}
@@ -290,7 +291,7 @@ PostgreSQL 17 lưu dữ liệu lâu dài. Caffeine lưu tạm dữ liệu thư�
 
 \subsubsection{Quản lý di trú lược đồ với Flyway}
 
-Flyway áp dụng các tệp \texttt{V<n>\_\_<snake\_case>.sql} trong \nolinkurl{backend/app/src/main/resources/db/migration/} theo thứ tự phiên bản. Nhóm giữ nguyên tệp đã hợp nhất để các môi trường có cùng mã kiểm tra. Khi thay đổi cấu trúc lớn, nhóm thêm bảng hoặc cột mới, chuyển dữ liệu cũ sang và kiểm tra kết quả trước khi bỏ cấu trúc cũ (Expand--Contract).
+Trong thư mục \nolinkurl{backend/app/src/main/resources/db/migration/}, Flyway áp dụng các tệp \texttt{V<n>\_\_<snake\_case>.sql} theo thứ tự phiên bản. Nhóm giữ nguyên tệp đã hợp nhất để các môi trường có cùng mã kiểm tra. Khi thay đổi cấu trúc lớn, nhóm thêm bảng hoặc cột mới, chuyển dữ liệu cũ sang và kiểm tra kết quả trước khi bỏ cấu trúc cũ (Expand--Contract).
 
 \subsubsection{Lưu nhật ký và xóa dữ liệu tài khoản (BR-10, NFR-10)}
 
