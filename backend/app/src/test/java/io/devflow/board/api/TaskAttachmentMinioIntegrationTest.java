@@ -45,6 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -95,7 +96,8 @@ class TaskAttachmentMinioIntegrationTest {
 
     @Container
     private static final GenericContainer<?> MINIO =
-            new GenericContainer<>("minio/minio:RELEASE.2024-05-10T01-41-38Z")
+            new GenericContainer<>(new ImageFromDockerfile()
+                    .withFileFromClasspath("Dockerfile", "minio/Dockerfile"))
                     .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
                     .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
                     .withCommand("server /data")
