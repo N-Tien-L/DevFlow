@@ -16,20 +16,20 @@ DevFlow áp dụng chiến lược kiểm thử 7 tầng kết hợp cổng ki�
 \setstretch{1.03}
 \renewcommand{\arraystretch}{1.12}
 \setlength{\tabcolsep}{4pt}
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \caption{Chiến lược đảm bảo chất lượng 7 tầng của DevFlow}
   \label{tab:qa-pyramid}
-  \begin{tabularx}{\textwidth}{L{2.35cm} L{2.95cm} Y L{2.7cm}}
+  \begin{tabularx}{\textwidth}{L{2.35cm} L{3.15cm} Y L{2.7cm}}
     \rowcolor{pttkNavy}
     \tablehead{Tầng QA} & \tablehead{Công cụ \& Môi trường} & \tablehead{Phạm vi kiểm chứng chính} & \tablehead{Cổng \& Ngưỡng đạt} \\
     1. Unit Test Backend & \texttt{JUnit 5}, \texttt{Mockito} & Logic lõi 5 module: JWT/BCrypt, lọc miền email (\texttt{BR-01}), parser \texttt{T-XXX} (\texttt{BR-06}), máy trạng thái Git (\texttt{BR-07}), lọc bí mật log CI (\texttt{BR-09}), quy tắc rủi ro. & Mọi PR; coverage nghiệp vụ lõi $\geq 75\%$ (\texttt{NFR-07}). \\
     \rowcolor{pttkRowAlt}
-    2. Kiến trúc \& Ranh giới & Gradle \texttt{:verifyModuleBoundaries}, \texttt{ModuleBoundaryArchitectureTest} & Luật 5 module (\texttt{:common} độc lập, \texttt{*-api} chỉ phụ thuộc \texttt{:common}, cấm \texttt{impl -> impl} và cấm import gói \texttt{internal}). & Tự động trong \texttt{./gradlew check}; \texttt{0} vi phạm (\texttt{NFR-07}). \\
+    2. Kiến trúc \& Ranh giới & Gradle \texttt{:verify\allowbreak ModuleBoundaries}, \texttt{ModuleBoundary\allowbreak ArchitectureTest} & Luật 5 module (\texttt{:common} độc lập, \texttt{*-api} chỉ phụ thuộc \texttt{:common}, cấm \texttt{impl -> impl} và cấm import gói \texttt{internal}). & Tự động trong \texttt{./gradlew check}; \texttt{0} vi phạm (\texttt{NFR-07}). \\
     3. Integration \& Contract & \texttt{Spring Boot Test}, \texttt{MockMvc}, H2 + \texttt{Testcontainers} PG 17 & Hợp đồng REST \texttt{ProblemDetail} (RFC 9457), khóa ETag/Board (\texttt{BR-04}), Flyway (\texttt{ddl-auto=validate}), chuỗi \texttt{DevFlowEvent} + Outbox, STOMP, MCP SSE. & CI trên mọi PR; \texttt{100\%} pass, chạy lặp ổn định (không flaky). \\
     \rowcolor{pttkRowAlt}
     4. Frontend Component & \texttt{Vitest}, \texttt{React Testing Library}, \texttt{ESLint}, \texttt{tsc -b} & \texttt{BoardPage}, \texttt{TaskCard}, \texttt{TaskDetailModal}, \texttt{ChatPanel}/\texttt{TaskProposalCard} (\texttt{BR-08}), \texttt{NotificationBell}, \texttt{AuthProvider}, xử lý \texttt{ProblemDetail}. & Mọi PR; \texttt{0} lỗi lint/type, \texttt{100\%} test đạt. \\
-    5. End-to-End \& Smoke & \texttt{Playwright}, \texttt{smoke-test.sh}, \texttt{postdeploy-check.sh} & Luồng E2E trình duyệt (đăng ký, kéo thả đồng bộ 2 phiên, webhook GitHub, AI chat, MCP) và kiểm tra hậu triển khai \texttt{:8080}/\texttt{:8081}. & Trước release Staging và sau deploy Production; \texttt{100\%} xanh. \\
+    5. End-to-End \& Smoke & \texttt{Playwright}, \texttt{smoke-test.sh}, \texttt{postdeploy-\allowbreak check.sh} & Luồng E2E trình duyệt (đăng ký, kéo thả đồng bộ 2 phiên, webhook GitHub, AI chat, MCP) và kiểm tra hậu triển khai \texttt{:8080}/\texttt{:8081}. & Trước release Staging và sau deploy Production; \texttt{100\%} xanh. \\
     \rowcolor{pttkRowAlt}
     6. Hiệu năng \& Tải & \texttt{k6}, \texttt{WireMock} stub LLM, profile \texttt{loadtest} & Đo CRUD p95 $< 200$ ms, tải bảng 200 thẻ $< 1{,}5$ s (\texttt{NFR-01}), chịu tải $\geq 300$ CCU (\texttt{NFR-02}), virtual threads và phát đồng bộ (broadcast) STOMP. & Trước mốc phát hành; lỗi \texttt{5xx} $< 0{,}5\%$, không cạn HikariCP. \\
     7. Bảo mật \& Lạm dụng & Bộ kịch bản OWASP Top 10 (REST, STOMP, MCP) & Chống IDOR chéo Workspace (\texttt{403}/\texttt{404}, \texttt{BR-03}), Turnstile, vượt hạn mức Bucket4j (\texttt{429}), giả mạo/lặp HMAC (\texttt{401}/\texttt{403} sai chữ ký, \texttt{204} khử trùng lặp, \texttt{BR-05}), lọc bí mật AI (\texttt{BR-09}), \texttt{token\_version} (\texttt{BR-02}). & PR tác động đến \texttt{auth}/\texttt{gitci}/\texttt{ai} và trước release; \texttt{0} lỗi High/Critical. \\
@@ -186,7 +186,7 @@ Bảng~\ref{tab:rtm} truy xuất hai chiều toàn bộ \texttt{FR-01}--\texttt{
   \texttt{0} lỗi High/Critical; audit $\geq 12$ tháng; \texttt{0} PII/token trong log. \\
   \rowcolor{pttkRowAlt}
   \texttt{NFR-05}, \texttt{NFR-06}, \texttt{NFR-07} & \texttt{UC03}, \texttt{UC04}, \texttt{UC05}, \texttt{UC08} & --- &
-  SPA React 19 (WCAG 2.1 AA), \texttt{:verifyModuleBoundaries}, \texttt{ModuleBoundaryArchitectureTest}. &
+  SPA React 19 (WCAG 2.1 AA), \texttt{:verify\allowbreak ModuleBoundaries}, \texttt{ModuleBoundary\allowbreak ArchitectureTest}. &
   \texttt{TC-07}; Tầng 1, 2, 4, 5 &
   Onboarding $< 3$ phút, SUS $\geq 75$; tương phản $\geq 4{,}5:1$; \texttt{0} lỗi boundary, coverage $\geq 75\%$. \\
 \end{longtable}
@@ -201,14 +201,14 @@ Mọi thay đổi chỉ được hợp nhất vào \texttt{develop} và đưa v�
 \setstretch{1.03}
 \renewcommand{\arraystretch}{1.12}
 \setlength{\tabcolsep}{4pt}
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \caption{Bộ tiêu chí hoàn thành (Definition of Done) chuẩn SaaS của DevFlow}
   \label{tab:dod}
-  \begin{tabularx}{\textwidth}{L{3.0cm} Y L{3.0cm}}
+  \begin{tabularx}{\textwidth}{L{3.0cm} Y L{3.2cm}}
     \rowcolor{pttkNavy}
     \tablehead{Cổng chất lượng} & \tablehead{Tiêu chí nghiệm thu bắt buộc} & \tablehead{NFR / Lệnh kiểm chứng} \\
-    1. Kiến trúc \& Ranh giới & Không có phụ thuộc \texttt{impl -> impl} hay import nội bộ chéo module; giao tiếp chỉ qua \texttt{DevFlowEvent} hoặc \texttt{-api}. & \texttt{NFR-07}; \texttt{:verifyModuleBoundaries} \\
+    1. Kiến trúc \& Ranh giới & Không có phụ thuộc \texttt{impl -> impl} hay import nội bộ chéo module; giao tiếp chỉ qua \texttt{DevFlowEvent} hoặc \texttt{-api}. & \texttt{NFR-07}; \texttt{:verify\allowbreak ModuleBoundaries} \\
     \rowcolor{pttkRowAlt}
     2. Kiểm thử \& Build xanh & Unit test lõi đạt $\geq 75\%$, integration test PostgreSQL 17 Testcontainers pass \texttt{100\%}, Frontend \texttt{lint}/\texttt{test}/\texttt{build} \texttt{0} lỗi. & \texttt{NFR-07}; \texttt{./gradlew check}, \texttt{npm run build} \\
     3. Validation \& Lỗi chuẩn & Mọi DTO áp dụng Jakarta Bean Validation (\texttt{@Valid}, \texttt{@NotBlank}, \texttt{@Size}) và làm sạch phía server; lỗi trả \texttt{ProblemDetail} (RFC 9457), không lộ stack trace. & \texttt{NFR-04}, \texttt{NFR-08} \\
