@@ -19,6 +19,7 @@ import {
   type BoardFilterPresetListResponse,
   type BoardLabel,
   type BoardPageResponse,
+  type BoardPresenceResponse,
   type BoardProgressResponse,
   type BoardResponse,
   type BoardScheduleResponse,
@@ -26,6 +27,8 @@ import {
   type CfdReportResponse,
   type ColumnResponse,
   type ColumnStatusCategory,
+  type CommentReactionEmoji,
+  type CommentReactionsResponse,
   type CompleteSprintResponse,
   type CustomFieldType,
   type DurationReportResponse,
@@ -1504,4 +1507,45 @@ export function triggerBlobDownload(blob: Blob, filename: string) {
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), BLOB_URL_REVOKE_DELAY_MS);
   }
+}
+
+export function getBoardPresence(
+  request: ApiRequest,
+  boardId: string,
+  signal?: AbortSignal,
+): Promise<BoardPresenceResponse> {
+  return request<BoardPresenceResponse>(`/api/v1/boards/${encodeURIComponent(boardId)}/presence`, { signal });
+}
+
+export function addCommentReaction(
+  request: ApiRequest,
+  taskId: string,
+  commentId: string,
+  emoji: CommentReactionEmoji,
+  signal?: AbortSignal,
+): Promise<CommentReactionsResponse> {
+  return request<CommentReactionsResponse>(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}/reactions`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+      signal,
+    },
+  );
+}
+
+export function removeCommentReaction(
+  request: ApiRequest,
+  taskId: string,
+  commentId: string,
+  emoji: CommentReactionEmoji,
+  signal?: AbortSignal,
+): Promise<CommentReactionsResponse> {
+  return request<CommentReactionsResponse>(
+    `/api/v1/tasks/${encodeURIComponent(taskId)}/comments/${encodeURIComponent(commentId)}/reactions/${encodeURIComponent(emoji)}`,
+    {
+      method: 'DELETE',
+      signal,
+    },
+  );
 }

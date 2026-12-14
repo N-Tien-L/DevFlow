@@ -24,6 +24,7 @@ import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskAttachmentRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
+import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -74,6 +75,7 @@ public class AccountCleanupProcessor {
     private final TaskRepository taskRepository;
     private final CommentRepository commentRepository;
     private final CommentMentionRepository mentionRepository;
+    private final TaskCommentReactionRepository commentReactionRepository;
     private final TaskLinkRepository taskLinkRepository;
     private final BoardAuditRepository auditRepository;
     private final BoardCustomFieldRepository customFieldRepository;
@@ -105,6 +107,7 @@ public class AccountCleanupProcessor {
             TaskRepository taskRepository,
             CommentRepository commentRepository,
             CommentMentionRepository mentionRepository,
+            TaskCommentReactionRepository commentReactionRepository,
             TaskLinkRepository taskLinkRepository,
             BoardAuditRepository auditRepository,
             BoardCustomFieldRepository customFieldRepository,
@@ -132,6 +135,7 @@ public class AccountCleanupProcessor {
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
         this.mentionRepository = mentionRepository;
+        this.commentReactionRepository = commentReactionRepository;
         this.taskLinkRepository = taskLinkRepository;
         this.auditRepository = auditRepository;
         this.customFieldRepository = customFieldRepository;
@@ -232,6 +236,7 @@ public class AccountCleanupProcessor {
                 int archives = taskRepository.scrubArchiveActor(subject);
                 int comments = commentRepository.replaceAuthor(subject, DeletedUser.ID);
                 int mentions = mentionRepository.deleteByUserId(subject);
+                int commentReactions = commentReactionRepository.deleteByUserId(subject);
                 int links = taskLinkRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int watchers = watcherRepository.deleteByUserId(subject);
                 int checklistItems = checklistItemRepository.anonymiseCreator(subject, DeletedUser.ID);
@@ -247,7 +252,8 @@ public class AccountCleanupProcessor {
                 int customFields = customFieldRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
-                        + " comments, " + mentions + " mentions, " + watchers + " watchers and "
+                        + " comments, " + mentions + " mentions, " + commentReactions
+                        + " comment reactions, " + watchers + " watchers and "
                         + personalPresets + " personal filter presets cleared, "
                         + checklistItems + " checklist creators, " + links + " links, " + attachments
                         + " attachments, " + boardPresets + " board filter presets, " + sprints + " sprints, "
@@ -266,6 +272,7 @@ public class AccountCleanupProcessor {
                 int attachments = attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(subject);
                 int audits = auditRepository.deleteByWorkspaceId(subject);
                 if (!boardIds.isEmpty()) {
+                    commentReactionRepository.deleteByBoardIdIn(boardIds);
                     recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
                     recurringTaskRepository.deleteByBoardIdIn(boardIds);
                     automationExecutionRepository.deleteByBoardIdIn(boardIds);

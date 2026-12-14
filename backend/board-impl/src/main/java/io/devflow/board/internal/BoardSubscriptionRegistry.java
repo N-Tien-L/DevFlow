@@ -51,20 +51,45 @@ public class BoardSubscriptionRegistry {
     }
 
     public synchronized void unregister(String sessionId, String subscriptionId) {
+        unregisterAndReturn(sessionId, subscriptionId);
+    }
+
+    public synchronized BoardSubscription unregisterAndReturn(String sessionId, String subscriptionId) {
         if (sessionId == null || subscriptionId == null) {
-            return;
+            return null;
         }
         SessionSubscriptions session = sessions.get(sessionId);
-        if (session != null) {
-            session.subscriptions.remove(subscriptionId);
-            if (session.subscriptions.isEmpty()) {
-                sessions.remove(sessionId, session);
-            }
+        if (session == null) {
+            return null;
         }
+        BoardSubscription removed = session.subscriptions.remove(subscriptionId);
+        if (session.subscriptions.isEmpty()) {
+            sessions.remove(sessionId, session);
+        }
+        return removed;
+    }
+
+    public synchronized void unregisterUserFromBoard(java.util.UUID userId, java.util.UUID boardId) {
+        if (userId == null || boardId == null) {
+            return;
+        }
+        sessions.entrySet().removeIf(entry -> {
+            SessionSubscriptions session = entry.getValue();
+            if (!userId.equals(session.identity.userId())) {
+                return false;
+            }
+            session.subscriptions.entrySet().removeIf(sub -> boardId.equals(sub.getValue().boardId()));
+            return session.subscriptions.isEmpty();
+        });
     }
 
     public boolean isAuthorized(String sessionId, AuthenticatedSession identity,
             String subscriptionId, java.util.UUID boardId) {
+        return isAuthorized(sessionId, identity, subscriptionId, boardId, false);
+    }
+
+    public boolean isAuthorized(String sessionId, AuthenticatedSession identity,
+            String subscriptionId, java.util.UUID boardId, boolean presence) {
         if (sessionId == null || identity == null || !identity.expiresAt().isAfter(java.time.Instant.now())) {
             return false;
         }
@@ -73,7 +98,9 @@ public class BoardSubscriptionRegistry {
             return false;
         }
         BoardSubscription subscription = session.subscriptions.get(subscriptionId);
-        return subscription != null && subscription.boardId().equals(boardId);
+        return subscription != null
+                && subscription.boardId().equals(boardId)
+                && subscription.presence() == presence;
     }
 
     @EventListener

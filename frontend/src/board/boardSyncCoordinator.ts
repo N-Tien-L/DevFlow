@@ -85,7 +85,10 @@ export function scopesFromBoardMutation(
   scopes.refreshArchive = refresh.has('ARCHIVE_DRAWER')
     || (message.type === 'BOARD_BULK_MUTATED' && message.data.changedFields.includes('archived'));
   scopes.refreshTaskDetail = (refresh.has('TASK_DETAIL') || message.type === 'BOARD_BULK_MUTATED') && selectedTaskMatches;
-  scopes.refreshComments = scopes.refreshTaskDetail && message.data.changedFields.includes('comments');
+  scopes.refreshComments = scopes.refreshTaskDetail && (
+    message.data.changedFields.includes('comments')
+    || message.data.changedFields.includes('commentReactions')
+  );
   scopes.refreshChecklist = scopes.refreshTaskDetail
     && (message.type === 'CARD_CHECKLIST_CHANGED' || message.data.changedFields.includes('checklist'));
   scopes.refreshAttachments = (

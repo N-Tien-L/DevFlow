@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import clsx from 'clsx';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { BoardViewMode } from '../../types/board';
 import { CalendarIcon, GanttChartIcon, KanbanIcon, ListIcon } from '../common/Icons';
 
@@ -9,13 +10,6 @@ export interface BoardViewOption<TView extends string = BoardViewMode> {
   icon: ReactNode;
 }
 
-const DEFAULT_BOARD_VIEWS: readonly BoardViewOption<BoardViewMode>[] = [
-  { id: 'kanban', label: 'Kanban', icon: <KanbanIcon className="size-3.5" /> },
-  { id: 'list', label: 'Danh sách', icon: <ListIcon className="size-3.5" /> },
-  { id: 'timeline', label: 'Timeline', icon: <GanttChartIcon className="size-3.5" /> },
-  { id: 'calendar', label: 'Lịch', icon: <CalendarIcon className="size-3.5" /> },
-];
-
 interface BoardViewSwitcherProps<TView extends string = BoardViewMode> {
   value: TView;
   onChange: (nextView: NoInfer<TView>) => void;
@@ -24,25 +18,37 @@ interface BoardViewSwitcherProps<TView extends string = BoardViewMode> {
 }
 
 /**
- * Extensible view-mode toggle for BoardPage (T-068 Kanban | List; ready for T-074 Timeline | Calendar).
+ * Extensible view-mode toggle for BoardPage (Kanban | List | Timeline | Calendar).
  */
 export function BoardViewSwitcher<TView extends string = BoardViewMode>({
   value,
   onChange,
-  views = DEFAULT_BOARD_VIEWS as readonly BoardViewOption<TView>[],
+  views,
   className,
 }: BoardViewSwitcherProps<TView>) {
+  const { t } = useI18n();
+  const defaultViews = useMemo<readonly BoardViewOption<BoardViewMode>[]>(
+    () => [
+      { id: 'kanban', label: t('viewSwitcher.kanban'), icon: <KanbanIcon className="size-3.5" /> },
+      { id: 'list', label: t('viewSwitcher.list'), icon: <ListIcon className="size-3.5" /> },
+      { id: 'timeline', label: t('viewSwitcher.timeline'), icon: <GanttChartIcon className="size-3.5" /> },
+      { id: 'calendar', label: t('viewSwitcher.calendar'), icon: <CalendarIcon className="size-3.5" /> },
+    ],
+    [t],
+  );
+  const resolvedViews = (views ?? defaultViews) as readonly BoardViewOption<TView>[];
+
   return (
     <div
       role="tablist"
-      aria-label="Chế độ xem bảng"
+      aria-label={t('viewSwitcher.ariaLabel')}
       data-testid="board-view-switcher"
       className={clsx(
         'inline-flex items-center rounded-xl border border-slate-200/90 bg-white p-0.5 shadow-2xs',
         className,
       )}
     >
-      {views.map((view) => {
+      {resolvedViews.map((view) => {
         const active = view.id === value;
         return (
           <button

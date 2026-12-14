@@ -24,14 +24,17 @@ import {
 import { useAuth } from '../auth/AuthProvider';
 import { writeWorkspacePreference } from '../board/workspacePreference';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
+import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
 import { useNotificationSync } from '../hooks/useNotificationSync';
+import { useI18n } from '../i18n/I18nProvider';
 import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
 import { BoardCalendarView } from '../components/board/BoardCalendarView';
 import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardCustomFieldsModal } from '../components/board/BoardCustomFieldsModal';
 import { BoardExportMenu } from '../components/board/BoardExportMenu';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
+import { BoardPresenceBar } from '../components/board/BoardPresenceBar';
 import { BoardSubNav } from '../components/board/BoardSubNav';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
@@ -43,6 +46,7 @@ import { ColumnModal } from '../components/board/ColumnModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
 import { CreateTaskModal } from '../components/board/CreateTaskModal';
 import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
+import { KeyboardShortcutsHelpModal } from '../components/board/KeyboardShortcutsHelpModal';
 import { UndoToast, type UndoToastItem } from '../components/board/UndoToast';
 import { BoardTopBar } from '../components/layout/BoardTopBar';
 import {
@@ -101,6 +105,7 @@ import {
   type BoardFilterPreset,
   type BoardLabel,
   type BoardPageResponse,
+  type BoardPresenceResponse,
   type BoardResponse,
   type BoardState,
   type BoardSummary,
@@ -200,6 +205,7 @@ export default function BoardPage() {
   const requestedWorkspaceId = searchParams.get('workspace');
   const taskParam = searchParams.get('task');
   const { user, ready: authReady, request, signOut, getValidAccessToken, sessionGeneration } = useAuth();
+  const { t } = useI18n();
   useNotificationSync();
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
@@ -236,6 +242,10 @@ export default function BoardPage() {
   const [labelsError, setLabelsError] = useState<string | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
+  const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
+  const [presenceSnapshot, setPresenceSnapshot] = useState<BoardPresenceResponse | null>(null);
+  const [presenceReconnectVersion, setPresenceReconnectVersion] = useState(0);
+  const boardSearchInputRef = useRef<HTMLInputElement>(null);
   const [filterNow, setFilterNow] = useState(() => new Date());
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -881,6 +891,7 @@ export default function BoardPage() {
   }, []);
 
   const handleConnected = useCallback(() => {
+    setPresenceReconnectVersion((version) => version + 1);
     // Events missed while disconnected may include the open task's detail, comments, links, or Git activity.
     const modalOpen = Boolean(selectedTaskIdRef.current);
     if (modalOpen) {
@@ -910,12 +921,17 @@ export default function BoardPage() {
     }, 2_000);
   }, [scheduleBoardSync]);
 
+  const handlePresenceMessage = useCallback((snapshot: BoardPresenceResponse) => {
+    setPresenceSnapshot(snapshot);
+  }, []);
+
   const realtime = useBoardSync({
     boardId,
     enabled: authReady && Boolean(user),
     sessionGeneration,
     getValidAccessToken,
     onMessage: handleBoardMutation,
+    onPresenceMessage: handlePresenceMessage,
     onMalformedMessage: handleMalformedBoardMessage,
     onConnected: handleConnected,
     onStatus: handleConnectionStatus,
@@ -969,6 +985,8 @@ export default function BoardPage() {
     setBulkFeedback(null);
     setUndoEntry(null);
     setUndoing(false);
+    setPresenceSnapshot(null);
+    setShortcutsHelpOpen(false);
     bulkControllerRef.current?.abort();
     bulkControllerRef.current = null;
     undoControllerRef.current?.abort();
@@ -1324,6 +1342,22 @@ export default function BoardPage() {
     setCreateTaskColumnId(null);
     restoreModalReturnFocus();
   }, [restoreModalReturnFocus]);
+
+  const closeShortcutsHelpModal = useCallback(() => {
+    setShortcutsHelpOpen(false);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const toggleShortcutsHelpModal = useCallback(() => {
+    setShortcutsHelpOpen((open) => {
+      if (open) {
+        restoreModalReturnFocus();
+        return false;
+      }
+      rememberModalTrigger();
+      return true;
+    });
+  }, [rememberModalTrigger, restoreModalReturnFocus]);
 
   const upsertBoardSummary = useCallback((summary: BoardSummary) => {
     setBoards((items) => {
@@ -2077,6 +2111,39 @@ export default function BoardPage() {
     ? board?.columns.find((column) => column.id === columnModal.columnId) ?? null
     : null;
   const canManageBoard = Boolean(board && !board.archived && !pending && connectionStatus !== 'offline');
+  const firstColumnId = board?.columns[0]?.id ?? null;
+  const isOtherModalOpen = Boolean(
+    selectedTaskId
+    || createTaskColumnId
+    || createBoardOpen
+    || boardSettingsOpen
+    || columnModal
+    || labelsOpen
+    || customFieldsOpen
+    || archiveDrawerBoardId,
+  );
+
+  useBoardShortcuts({
+    enabled: Boolean(board),
+    canCreateTask: Boolean(board && !board.archived && firstColumnId && connectionStatus !== 'offline'),
+    helpOpen: shortcutsHelpOpen,
+    isOtherModalOpen,
+    onNewTask: () => {
+      if (firstColumnId) {
+        openCreateTaskModal(firstColumnId);
+      }
+    },
+    onFocusSearch: () => {
+      const input = boardSearchInputRef.current;
+      if (input) {
+        input.focus();
+        input.select?.();
+      }
+    },
+    onSwitchView: handleViewModeChange,
+    onToggleHelp: toggleShortcutsHelpModal,
+    onCloseHelp: closeShortcutsHelpModal,
+  });
 
   return (
     <main className="min-h-screen overflow-x-clip bg-[#f4f6fa] text-slate-900">
@@ -2111,7 +2178,7 @@ export default function BoardPage() {
               onClick={() => boardId ? void loadBoard(boardId) : window.location.reload()}
             >
               <RefreshIcon className="size-3.5" />
-              <span>Thử tải lại</span>
+              <span>{t('common.reload')}</span>
             </button>
           </div>
         )}
@@ -2129,7 +2196,7 @@ export default function BoardPage() {
             <button
               type="button"
               onClick={() => setActionWarning(null)}
-              aria-label="Đóng cảnh báo"
+              aria-label={t('board.dismissWarning')}
               className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
               <XIcon className="size-4" />
@@ -2242,7 +2309,7 @@ export default function BoardPage() {
                   {board.archived && (
                     <Badge tone="warning">
                       <ArchiveIcon className="size-3" />
-                      <span>Đã lưu trữ · Chỉ xem</span>
+                      <span>{t('common.archivedReadOnly')}</span>
                     </Badge>
                   )}
                   {activeWorkspace && (
@@ -2259,15 +2326,24 @@ export default function BoardPage() {
 
               {boardMetrics && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <BoardPresenceBar
+                    key={`presence:${board.id}`}
+                    boardId={board.id}
+                    currentUserId={user?.id}
+                    membersById={membersById}
+                    connectionStatus={connectionStatus}
+                    liveSnapshot={presenceSnapshot}
+                    reconnectVersion={presenceReconnectVersion}
+                  />
                   <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
                   <div
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs"
-                    title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}
+                    title={t('board.completedTitle', { done: boardMetrics.doneCount, total: boardMetrics.totalLoaded })}
                   >
                     <span className="tabular-nums font-bold text-slate-900">
                       {boardMetrics.doneCount}/{boardMetrics.totalLoaded}
                     </span>
-                    <span className="text-slate-500">hoàn thành</span>
+                    <span className="text-slate-500">{t('board.completedSuffix')}</span>
                     <span className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                       <span
                         className="block h-full rounded-full bg-emerald-500 transition-all"
@@ -2277,11 +2353,11 @@ export default function BoardPage() {
                   </div>
                   {boardMetrics.overdueCount > 0 && (
                     <Badge tone="danger" className="py-1 text-xs">
-                      <span className="tabular-nums">{boardMetrics.overdueCount} quá hạn</span>
+                      <span className="tabular-nums">{t('board.overdueCount', { count: boardMetrics.overdueCount })}</span>
                     </Badge>
                   )}
                   <span className="tabular-nums hidden rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-semibold text-slate-600 shadow-2xs sm:inline-flex">
-                    {board.columns.length} cột · {boardMetrics.totalLoaded} công việc
+                    {t('board.columnsAndTasks', { columns: board.columns.length, tasks: boardMetrics.totalLoaded })}
                   </span>
                   <button
                     type="button"
@@ -2296,7 +2372,7 @@ export default function BoardPage() {
                     )}
                   >
                     <BarChartIcon className="size-3.5" />
-                    <span>Tiến độ &amp; Hoạt động</span>
+                    <span>{t('board.insights')}</span>
                   </button>
                   <button type="button"
                     onClick={(event) => {
@@ -2306,17 +2382,17 @@ export default function BoardPage() {
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     <ArchiveIcon className="size-3.5" />
-                    <span>Thẻ đã lưu trữ</span>
+                    <span>{t('board.archivedCards')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setLabelsOpen(true)}
                     disabled={connectionStatus === 'offline'}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và quản lý nhãn của bảng"
+                    title={t('board.labelsTitle')}
                   >
                     <TagIcon className="size-3.5" />
-                    <span>Nhãn</span>
+                    <span>{t('board.labels')}</span>
                     {boardLabels.length > 0 && (
                       <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
                         {boardLabels.length}
@@ -2328,10 +2404,10 @@ export default function BoardPage() {
                     onClick={() => setCustomFieldsOpen(true)}
                     disabled={connectionStatus === 'offline'}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và cấu hình trường tùy chỉnh của bảng"
+                    title={t('board.customFieldsTitle')}
                   >
                     <ListIcon className="size-3.5" />
-                    <span>Trường tùy chỉnh</span>
+                    <span>{t('board.customFields')}</span>
                   </button>
                   <BoardExportMenu
                     key={`export:${board.id}`}
@@ -2340,12 +2416,23 @@ export default function BoardPage() {
                   />
                   <button
                     type="button"
+                    onClick={toggleShortcutsHelpModal}
+                    title={t('board.shortcutsTitle')}
+                    aria-label={t('board.shortcutsTitle')}
+                    data-testid="board-shortcuts-trigger"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <kbd className="font-mono-code rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">?</kbd>
+                    <span className="hidden xl:inline">{t('board.shortcuts')}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openBoardSettingsModal()}
                     disabled={connectionStatus === 'offline'}
                     className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <SettingsIcon className="size-3.5" />
-                    <span>Cài đặt board</span>
+                    <span>{t('board.settings')}</span>
                   </button>
                 </div>
               )}
@@ -2367,19 +2454,20 @@ export default function BoardPage() {
             {/* Compact Responsive Filter Toolbar */}
             <section
               className="mb-3.5 rounded-2xl border border-slate-200/90 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:mb-4 sm:p-2.5"
-              aria-label="Bộ lọc công việc"
+              aria-label={t('board.filters.ariaLabel')}
             >
               <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
                 {/* Search + Mobile Filter Toggle */}
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <div className="relative min-w-0 flex-1">
-                    <label className="sr-only" htmlFor="board-task-search">Tìm công việc theo mã hoặc tiêu đề</label>
+                    <label className="sr-only" htmlFor="board-task-search">{t('board.filters.searchLabel')}</label>
                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                     <input
+                      ref={boardSearchInputRef}
                       id="board-task-search"
                       type="search"
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15"
-                      placeholder="Tìm theo mã (T-048) hoặc tiêu đề…"
+                      placeholder={t('board.filters.searchPlaceholder')}
                       value={filterText}
                       onChange={(event) => setFilterText(event.target.value)}
                     />
@@ -2387,7 +2475,7 @@ export default function BoardPage() {
                       <button
                         type="button"
                         onClick={() => setFilterText('')}
-                        aria-label="Xóa từ khóa tìm kiếm"
+                        aria-label={t('board.filters.clearSearch')}
                         className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
                         <XIcon className="size-3.5" />
@@ -2409,7 +2497,7 @@ export default function BoardPage() {
                     )}
                   >
                     <FilterIcon className="size-3.5" />
-                    <span>Lọc</span>
+                    <span>{t('board.filters.mobileToggle')}</span>
                     {(assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0) && (
                       <span className="tabular-nums grid size-4 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
                         {[assigneeFilter, priorityFilter, dueFilter, issueTypeFilter, blockedOnlyFilter ? 'blocked' : '', labelFilterIds.length > 0 ? 'labels' : ''].filter(Boolean).length}
@@ -2439,19 +2527,19 @@ export default function BoardPage() {
                       )}
                     >
                       <UserIcon className="size-3.5" />
-                      <span>Việc của tôi</span>
+                      <span>{t('board.filters.assignedToMe')}</span>
                     </button>
                   )}
 
                   <label className="min-w-0">
-                    <span className="sr-only">Lọc theo người phụ trách</span>
+                    <span className="sr-only">{t('board.filters.assigneeLabel')}</span>
                     <select
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-48"
                       value={assigneeFilter}
                       onChange={(event) => setAssigneeFilter(event.target.value)}
                     >
-                      <option value="">Mọi người phụ trách</option>
-                      <option value="unassigned">Chưa giao</option>
+                      <option value="">{t('board.filters.allAssignees')}</option>
+                      <option value="unassigned">{t('board.filters.unassigned')}</option>
                       {assigneeFilterOptions.map((id) => {
                         const m = membersById.get(id);
                         const label = id === user?.id
@@ -2463,13 +2551,13 @@ export default function BoardPage() {
                   </label>
 
                   <label className="min-w-0">
-                    <span className="sr-only">Lọc theo độ ưu tiên</span>
+                    <span className="sr-only">{t('board.filters.priorityLabel')}</span>
                     <select
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-40"
                       value={priorityFilter}
                       onChange={(event) => setPriorityFilter(event.target.value)}
                     >
-                      <option value="">Mọi độ ưu tiên</option>
+                      <option value="">{t('board.filters.allPriorities')}</option>
                       {PRIORITIES.map((priority) => (
                         <option key={priority} value={priority}>{PRIORITY_LABEL[priority]}</option>
                       ))}
@@ -2477,27 +2565,27 @@ export default function BoardPage() {
                   </label>
 
                   <label className="min-w-0">
-                    <span className="sr-only">Lọc theo hạn hoàn thành</span>
+                    <span className="sr-only">{t('board.filters.dueLabel')}</span>
                     <select
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-44"
                       value={dueFilter}
                       onChange={(event) => setDueFilter(event.target.value as DueFilter)}
                     >
-                      <option value="">Mọi hạn hoàn thành</option>
-                      <option value="OVERDUE">Quá hạn (chưa xong)</option>
-                      <option value="TODAY">Hôm nay</option>
-                      <option value="THIS_WEEK">Tuần này</option>
+                      <option value="">{t('board.filters.allDue')}</option>
+                      <option value="OVERDUE">{t('board.filters.dueOverdue')}</option>
+                      <option value="TODAY">{t('board.filters.dueToday')}</option>
+                      <option value="THIS_WEEK">{t('board.filters.dueThisWeek')}</option>
                     </select>
                   </label>
 
                   <label className="min-w-0">
-                    <span className="sr-only">Lọc theo loại công việc</span>
+                    <span className="sr-only">{t('board.filters.issueTypeLabel')}</span>
                     <select
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 md:w-36"
                       value={issueTypeFilter}
                       onChange={(event) => setIssueTypeFilter(event.target.value as '' | TaskIssueType)}
                     >
-                      <option value="">Mọi loại</option>
+                      <option value="">{t('board.filters.allIssueTypes')}</option>
                       {ISSUE_TYPES.map((type) => (
                         <option key={type} value={type}>{ISSUE_TYPE_FILTER_LABEL[type]}</option>
                       ))}
@@ -2515,11 +2603,11 @@ export default function BoardPage() {
                         : 'border-slate-200/90 bg-slate-50/80 text-slate-700 hover:border-slate-300 hover:bg-white',
                     )}
                   >
-                    Đang bị chặn
+                    {t('board.filters.blockedOnly')}
                   </button>
 
                   {boardLabels.length > 0 && (
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:basis-full" role="group" aria-label="Lọc theo nhãn">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:basis-full" role="group" aria-label={t('board.filters.labelsGroup')}>
                       {boardLabels.map((label) => {
                         const selected = labelFilterIds.includes(label.id);
                         return (
@@ -2556,7 +2644,7 @@ export default function BoardPage() {
                       className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl px-3 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <XIcon className="size-3.5" />
-                      <span>Xóa lọc ({activeFilterCount})</span>
+                      <span>{t('board.filters.clearAll', { count: activeFilterCount })}</span>
                     </button>
                   )}
                 </div>
@@ -2804,7 +2892,7 @@ export default function BoardPage() {
                       className="flex min-h-14 w-[min(86vw,300px)] shrink-0 snap-start items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/60 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-indigo-400 hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-[280px]"
                     >
                       <PlusIcon className="size-4" />
-                      <span>Thêm cột</span>
+                      <span>{t('board.addColumn')}</span>
                     </button>
                   )}
                 </div>
@@ -2949,6 +3037,10 @@ export default function BoardPage() {
                 onClose={closeCreateTaskModal}
                 onCreated={handleTaskCreated}
               />
+            )}
+
+            {shortcutsHelpOpen && (
+              <KeyboardShortcutsHelpModal onClose={closeShortcutsHelpModal} />
             )}
           </>
         )}

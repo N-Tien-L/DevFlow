@@ -10,10 +10,12 @@ import com.fasterxml.jackson.databind.Module;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
+import io.devflow.board.api.AddCommentReactionRequest;
 import io.devflow.board.api.BoardBulkActionRequest;
 import io.devflow.board.api.BoardBulkActionType;
 import io.devflow.board.api.BoardFilterCriteria;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.CommentReactionEmoji;
 import io.devflow.board.api.CreateBoardCustomFieldRequest;
 import io.devflow.board.api.CreateBoardFilterPresetRequest;
 import io.devflow.board.api.CreateColumnRequest;
@@ -72,6 +74,8 @@ class BoardJacksonConfiguration {
         module.addDeserializer(SprintStatus.class, new StrictStringEnumDeserializer<>(SprintStatus.class));
         module.addDeserializer(SprintUnfinishedAction.class, new StrictStringEnumDeserializer<>(SprintUnfinishedAction.class));
         module.addDeserializer(CustomFieldType.class, new StrictStringEnumDeserializer<>(CustomFieldType.class));
+        module.addDeserializer(CommentReactionEmoji.class, new StrictStringEnumDeserializer<>(CommentReactionEmoji.class));
+        module.addDeserializer(AddCommentReactionRequest.class, new StrictAddCommentReactionRequestDeserializer());
         module.addDeserializer(BoardFilterCriteria.class, new StrictBoardFilterCriteriaDeserializer());
         module.addDeserializer(CreateBoardFilterPresetRequest.class, new StrictCreateFilterPresetRequestDeserializer());
         module.addDeserializer(BoardBulkActionRequest.class, new StrictBoardBulkActionRequestDeserializer());
@@ -647,6 +651,41 @@ class BoardJacksonConfiguration {
             values.add(parser.getText());
         }
         return values;
+    }
+
+    static final class StrictAddCommentReactionRequestDeserializer
+            extends StdDeserializer<AddCommentReactionRequest> {
+
+        private static final String INVALID_EMOJI_MESSAGE =
+                "emoji must be one of THUMBS_UP, HEART, LAUGH, HOORAY, ROCKET, EYES.";
+
+        StrictAddCommentReactionRequestDeserializer() {
+            super(AddCommentReactionRequest.class);
+        }
+
+        @Override
+        public AddCommentReactionRequest deserialize(JsonParser parser, DeserializationContext context)
+                throws IOException {
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw BoardApiException.badRequest("INVALID_REQUEST", "Request body must be a JSON object.");
+            }
+            CommentReactionEmoji emoji = null;
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String field = parser.currentName();
+                JsonToken valueToken = parser.nextToken();
+                if ("emoji".equals(field)) {
+                    emoji = readNullableStrictEnum(parser, valueToken, CommentReactionEmoji.class,
+                            "INVALID_REACTION_EMOJI", INVALID_EMOJI_MESSAGE);
+                } else {
+                    throw BoardApiException.badRequest(
+                            "UNKNOWN_FIELDS", "The request contains unsupported fields.");
+                }
+            }
+            if (emoji == null) {
+                throw BoardApiException.badRequest("INVALID_REACTION_EMOJI", INVALID_EMOJI_MESSAGE);
+            }
+            return new AddCommentReactionRequest(emoji);
+        }
     }
 
     private static Integer readNullableStrictInt(

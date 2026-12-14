@@ -237,12 +237,34 @@ export interface TaskCommentMention {
   end: number;
 }
 
+export type CommentReactionEmoji = 'THUMBS_UP' | 'HEART' | 'LAUGH' | 'HOORAY' | 'ROCKET' | 'EYES';
+
+export interface CommentReactionSummary {
+  emoji: CommentReactionEmoji;
+  count: number;
+  reactedByMe: boolean;
+}
+
+export interface CommentReactionsResponse {
+  taskId: string;
+  commentId: string;
+  reactions: CommentReactionSummary[];
+}
+
+export interface BoardPresenceResponse {
+  boardId: string;
+  activeUserIds: string[];
+  memberCount: number;
+  updatedAt: string;
+}
+
 export interface TaskComment {
   id: string;
   taskId: string;
   authorId: string;
   content: string;
   mentions?: TaskCommentMention[];
+  reactions?: CommentReactionSummary[];
   createdAt: string;
   updatedAt: string;
   editedAt: string | null;

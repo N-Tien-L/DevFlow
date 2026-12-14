@@ -25,6 +25,7 @@ import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.BoardTaskTemplateRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
+import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -45,6 +46,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 /** Board and column use cases. All authorization decisions are delegated to Auth by typed event. */
@@ -59,6 +62,7 @@ public class BoardManagementService {
 
     private final BoardRepository boardRepository;
     private final BoardCustomFieldRepository customFieldRepository;
+    private final TaskCommentReactionRepository commentReactionRepository;
     private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final BoardFilterPresetRepository filterPresetRepository;
     private final ColumnRepository columnRepository;
@@ -80,11 +84,13 @@ public class BoardManagementService {
     private final EntityManager entityManager;
     private final TaskReferenceLifecycle taskReferences;
     private final AttachmentDeletionWorker attachmentDeletionWorker;
+    private final BoardPresenceService boardPresenceService;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
     public BoardManagementService(
             BoardRepository boardRepository,
             BoardCustomFieldRepository customFieldRepository,
+            TaskCommentReactionRepository commentReactionRepository,
             TaskCustomFieldValueRepository customFieldValueRepository,
             BoardFilterPresetRepository filterPresetRepository,
             ColumnRepository columnRepository,
@@ -106,9 +112,11 @@ public class BoardManagementService {
             EntityManager entityManager,
             TaskReferenceLifecycle taskReferences,
             AttachmentDeletionWorker attachmentDeletionWorker,
+            BoardPresenceService boardPresenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
         this.customFieldRepository = customFieldRepository;
+        this.commentReactionRepository = commentReactionRepository;
         this.customFieldValueRepository = customFieldValueRepository;
         this.filterPresetRepository = filterPresetRepository;
         this.columnRepository = columnRepository;
@@ -130,6 +138,7 @@ public class BoardManagementService {
         this.entityManager = entityManager;
         this.taskReferences = taskReferences;
         this.attachmentDeletionWorker = attachmentDeletionWorker;
+        this.boardPresenceService = boardPresenceService;
         this.meterRegistryProvider = meterRegistryProvider;
     }
 
@@ -250,6 +259,7 @@ public class BoardManagementService {
                         List.of(BoardRefreshTarget.BOARD)), actorId);
         attachmentDeletionWorker.enqueueForBoardAndDeleteMetadata(boardId);
         taskReferences.removeBoard(boardId);
+        commentReactionRepository.deleteByBoardId(boardId);
         taskLinkRepository.deleteByBoardId(boardId);
         customFieldValueRepository.deleteByBoardId(boardId);
         customFieldRepository.deleteByBoardId(boardId);
@@ -266,6 +276,14 @@ public class BoardManagementService {
             throw BoardApiException.notFound();
         }
         entityManager.clear();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    boardPresenceService.evictBoard(boardId);
+                }
+            });
+        }
     }
 
     @Transactional
