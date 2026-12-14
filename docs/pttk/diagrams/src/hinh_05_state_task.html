@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Máy trạng thái thực thể Task theo columns.status_category (BR-07)</title>
+<style>
+  @page { size: 1280px 540px; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 540px; background: #ffffff; overflow: hidden; }
+  main, svg { display: block; width: 1280px; height: 540px; }
+  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; }
+  .st-todo { fill: #EBF1F6; stroke: #1F3A5F; stroke-width: 2.2; }
+  .st-mid { fill: #E6F4F1; stroke: #0F766E; stroke-width: 2.2; }
+  .st-done { fill: #0F766E; stroke: #0B5D56; stroke-width: 2.2; }
+  .st-title { font-size: 16px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+  .st-title-mid { font-size: 16px; font-weight: 700; fill: #0F766E; text-anchor: middle; }
+  .st-title-done { font-size: 16.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+  .st-sub { font-size: 12.8px; font-weight: 500; fill: #475569; text-anchor: middle; }
+  .st-sub-done { font-size: 12.8px; font-weight: 500; fill: #CCFBF1; text-anchor: middle; }
+  .git-fwd { fill: none; stroke: #0F766E; stroke-width: 2.3; }
+  .git-skip { fill: none; stroke: #0F766E; stroke-width: 1.9; stroke-dasharray: 7 4; stroke-linejoin: round; }
+  .man-arc { fill: none; stroke: #D9731A; stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; }
+  .del-line { fill: none; stroke: #64748B; stroke-width: 1.9; }
+  .lbl-git { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 12.5px; font-weight: 600; fill: #0F766E; text-anchor: middle; paint-order: stroke; stroke: #FFFFFF; stroke-width: 8px; stroke-linejoin: round; }
+  .lbl-man { font-size: 13.2px; font-weight: 600; fill: #9A4D0B; text-anchor: middle; paint-order: stroke; stroke: #FFFFFF; stroke-width: 8px; stroke-linejoin: round; }
+  .lbl-muted { font-size: 12.5px; font-weight: 600; fill: #475569; text-anchor: middle; paint-order: stroke; stroke: #FFFFFF; stroke-width: 6px; stroke-linejoin: round; }
+  .badge-done { fill: #FEF3E7; stroke: #D9731A; stroke-width: 1.6; }
+  .badge-txt { font-size: 12px; font-weight: 700; fill: #9A4D0B; text-anchor: middle; }
+  .legend-bg { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1.2; }
+  .legend-txt { font-size: 12.4px; font-weight: 500; fill: #1E293B; }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1280 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Máy trạng thái thực thể Task theo 4 danh mục cột chuẩn: TODO, IN_PROGRESS, IN_REVIEW, DONE">
+  <defs>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#D9731A"/>
+    </marker>
+    <marker id="arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#1F3A5F"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== TOP GIT SKIP RAILS (3 CLEAN ROUNDED TIERS, ZERO LABEL COLLISIONS) ==================== -->
+  <!-- Tier 3 (y=46): TODO -> DONE (git.pr_merged) — turns down cleanly at x=1004, strictly left of badge (x=1020) -->
+  <path class="git-skip" d="M 206 218 V 58 Q 206 46 218 46 H 992 Q 1004 46 1004 58 V 210" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="595" y="50">git.pr_merged (chuyển nhảy bước · BR-07)</text>
+
+  <!-- Tier 2 (y=104): IN_PROGRESS -> DONE (git.pr_merged) -->
+  <path class="git-skip" d="M 552 218 V 116 Q 552 104 564 104 H 1044 Q 1056 104 1056 116 V 210" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="804" y="108">git.pr_merged (chuyển nhảy bước)</text>
+
+  <!-- Tier 1 (y=162): TODO -> IN_REVIEW (git.pr_opened) -->
+  <path class="git-skip" d="M 256 218 V 174 Q 256 162 268 162 H 750 Q 762 162 762 174 V 210" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="454" y="166">git.pr_opened (chuyển nhảy bước)</text>
+
+  <!-- Crisp retention guard badge cleanly in top-right corner, 100% clear of all rails -->
+  <line x1="1126" y1="62" x2="1126" y2="218" stroke="#D9731A" stroke-width="1.7" stroke-dasharray="4 3"/>
+  <rect class="badge-done" x="1020" y="24" width="244" height="38" rx="9"/>
+  <text class="badge-txt" x="1142" y="48">Giữ DONE trước sự kiện Git · BR-07</text>
+
+  <!-- ==================== HORIZONTAL FORWARD ARROWS (CENTERLINE y=256) ==================== -->
+  <!-- Start dot -> TODO -->
+  <circle cx="44" cy="256" r="14" fill="#1F3A5F"/>
+  <path d="M 58 256 H 138" fill="none" stroke="#1F3A5F" stroke-width="2.2" marker-end="url(#arr-navy)"/>
+  <text class="lbl-muted" x="98" y="242">Tạo thẻ</text>
+  <text class="lbl-muted" x="98" y="276" style="font-size:11.5px">POST /tasks</text>
+
+  <!-- TODO -> IN_PROGRESS -->
+  <path class="git-fwd" d="M 316 256 H 420" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="370" y="243">git.commit</text>
+  <text class="lbl-git" x="370" y="275">_linked</text>
+
+  <!-- IN_PROGRESS -> IN_REVIEW -->
+  <path class="git-fwd" d="M 596 256 H 700" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="650" y="243">git.pr_opened</text>
+
+  <!-- IN_REVIEW -> DONE -->
+  <path class="git-fwd" d="M 876 256 H 980" marker-end="url(#arr-teal)"/>
+  <text class="lbl-git" x="930" y="243">git.pr_merged</text>
+
+  <!-- DONE -> Terminal bullseye (Đã xóa) -->
+  <path class="del-line" d="M 1154 256 H 1212" marker-end="url(#arr-gray)"/>
+  <text class="lbl-muted" x="1184" y="242" style="font-size:11.8px">Xóa thẻ</text>
+  <circle cx="1236" cy="256" r="16" fill="#FFFFFF" stroke="#1F3A5F" stroke-width="2.2"/>
+  <circle cx="1236" cy="256" r="9.5" fill="#1F3A5F"/>
+  <text class="lbl-muted" x="1236" y="292">Đã xóa</text>
+
+  <!-- ==================== 4 HORIZONTAL STATE PILLS (y=218..294, h=76, w=170) ==================== -->
+  <g>
+    <!-- TODO -->
+    <rect class="st-todo" x="146" y="218" width="170" height="76" rx="18"/>
+    <text class="st-title" x="231" y="250">TODO</text>
+    <text class="st-sub" x="231" y="274">(Backlog / To Do)</text>
+
+    <!-- IN_PROGRESS -->
+    <rect class="st-mid" x="426" y="218" width="170" height="76" rx="18"/>
+    <text class="st-title-mid" x="511" y="250">IN_PROGRESS</text>
+    <text class="st-sub" x="511" y="274">(Đang thực hiện)</text>
+
+    <!-- IN_REVIEW -->
+    <rect class="st-mid" x="706" y="218" width="170" height="76" rx="18"/>
+    <text class="st-title-mid" x="791" y="250">IN_REVIEW</text>
+    <text class="st-sub" x="791" y="274">(Chờ rà soát)</text>
+
+    <!-- DONE (Solid Teal, bold white text) -->
+    <rect class="st-done" x="986" y="218" width="168" height="76" rx="18"/>
+    <text class="st-title-done" x="1070" y="250">DONE</text>
+    <text class="st-sub-done" x="1070" y="274">(Hoàn thành)</text>
+  </g>
+
+  <!-- ==================== BOTTOM MANUAL RAILS (2 CLEAN SEPARATED TIERS, ZERO GRAZING) ==================== -->
+  <!-- Inner bottom rail (y=356): Manual 2-way move across TODO <-> IN_PROGRESS <-> IN_REVIEW -->
+  <path class="man-arc" d="M 256 302 V 344 Q 256 356 268 356 H 779 Q 791 356 791 344 V 302" marker-start="url(#arr-amber)" marker-end="url(#arr-amber)"/>
+  <path class="man-arc" d="M 511 356 V 302" marker-end="url(#arr-amber)"/>
+  <text class="lbl-man" x="524" y="361">Chuyển hai chiều thủ công giữa các cột (PATCH /tasks/{id}/move · khóa mức Board · BR-04)</text>
+
+  <!-- Outer bottom rail (y=424): Manual reopen from DONE back to TODO / IN_PROGRESS -->
+  <path class="man-arc" d="M 1070 294 V 412 Q 1070 424 1058 424 H 218 Q 206 424 206 412 V 302" marker-end="url(#arr-amber)"/>
+  <text class="lbl-man" x="638" y="429">Mở lại thẻ thủ công từ DONE (cập nhật mốc đổi cột thủ công · chặn ghi nếu is_archived = true → 409)</text>
+
+  <!-- ==================== COMPACT 1-LINE LEGEND STRIP (y=474..520) ==================== -->
+  <rect class="legend-bg" x="20" y="474" width="1240" height="46" rx="10"/>
+  <path class="git-fwd" d="M 34 497 H 70" marker-end="url(#arr-teal)"/>
+  <text class="legend-txt" x="80" y="502">Tự động hóa Git liền kề</text>
+
+  <path class="git-skip" d="M 236 497 H 272" marker-end="url(#arr-teal)"/>
+  <text class="legend-txt" x="282" y="502">Nhảy bước Git (auto-move bật · cột đích duy nhất · chưa trùng receipt · mới hơn mốc đổi cột thủ công)</text>
+
+  <path class="man-arc" d="M 914 497 H 950" marker-end="url(#arr-amber)"/>
+  <text class="legend-txt" x="960" y="502">Thủ công 2 chiều (OWNER / ADMIN / MEMBER)</text>
+</svg>
+</main>
+</body>
+</html>

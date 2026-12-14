@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hình 10b — Kiến trúc triển khai DevFlow trên môi trường Local / Dev bằng Docker Compose</title>
+<style>
+  @page { size: 1280px 580px; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 580px; background: #FFFFFF; overflow: hidden; }
+  main, svg { display: block; width: 1280px; height: 580px; }
+  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; fill: #1E293B; }
+
+  .actor-pill { fill: #1F3A5F; stroke: #152945; stroke-width: 1.5; }
+  .actor-title { font-size: 14.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+  .actor-sub { font-size: 12.5px; fill: #CBD5E1; text-anchor: middle; }
+
+  .docker-box { fill: #F8FAFC; stroke: #94A3B8; stroke-width: 1.8; }
+  .docker-title { font-size: 15.5px; font-weight: 700; fill: #1F3A5F; text-anchor: end; }
+
+  .card { fill: #FFFFFF; stroke: #1F3A5F; stroke-width: 1.8; }
+  .card-teal { fill: #FFFFFF; stroke: #0F766E; stroke-width: 1.8; }
+  .card-amber { fill: #FFFFFF; stroke: #D9731A; stroke-width: 1.8; }
+  .card-slate { fill: #FFFFFF; stroke: #64748B; stroke-width: 1.8; }
+  .card-db { fill: #EBF1F6; stroke: #1F3A5F; stroke-width: 1.8; }
+
+  .head-navy { fill: #1F3A5F; }
+  .head-teal { fill: #0F766E; }
+  .head-amber { fill: #D9731A; }
+  .head-slate { fill: #475569; }
+
+  .cname { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 14.5px; font-weight: 700; fill: #FFFFFF; }
+  .cport { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 13px; font-weight: 600; fill: #E2E8F0; text-anchor: end; }
+  .cline { font-size: 13.8px; fill: #1E293B; }
+  .cmeta { font-size: 13px; fill: #475569; }
+
+  .arrow-solid { fill: none; stroke: #1F3A5F; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .arrow-dash { fill: none; stroke: #0F766E; stroke-width: 2; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+  .arrow-slate { fill: none; stroke: #475569; stroke-width: 1.9; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+
+  .elbl { font-size: 13px; font-weight: 600; fill: #1F3A5F; paint-order: stroke; stroke: #F8FAFC; stroke-width: 5px; stroke-linejoin: round; text-anchor: middle; }
+  .elbl-top { paint-order: stroke; stroke: #FFFFFF; stroke-width: 5px; }
+  .elbl-teal { font-size: 13px; font-weight: 600; fill: #0F766E; paint-order: stroke; stroke: #F8FAFC; stroke-width: 5px; stroke-linejoin: round; text-anchor: middle; }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1280 580" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc triển khai DevFlow trên môi trường Local và Dev bằng Docker Compose">
+  <defs>
+    <marker id="arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F3A5F"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== DEVELOPER WORKSTATION ACTORS ==================== -->
+  <g>
+    <rect class="actor-pill" x="52" y="14" width="308" height="56" rx="28"/>
+    <text class="actor-title" x="206" y="39">Trình duyệt Web</text>
+    <text class="actor-sub" x="206" y="58">:3000 (Nginx) / :5173 (Vite)</text>
+  </g>
+
+  <g>
+    <rect class="actor-pill" x="506" y="14" width="268" height="56" rx="28"/>
+    <text class="actor-title" x="640" y="39">IDE · MCP Client</text>
+    <text class="actor-sub" x="640" y="58">Cursor / Claude Code (SSE)</text>
+  </g>
+
+  <!-- ==================== DOCKER COMPOSE CONTAINER ==================== -->
+  <rect class="docker-box" x="20" y="118" width="1240" height="446" rx="16"/>
+  <text class="docker-title" x="1234" y="148">Docker Compose · Mạng nội bộ devflow-net — 6 container</text>
+
+  <!-- ==================== ROW 1 CARDS (y = 172 .. 310, h = 138) ==================== -->
+  <!-- 1. frontend (Col 1: x = 46..366, w = 320) -->
+  <g>
+    <rect class="card-teal" x="46" y="172" width="320" height="138" rx="10"/>
+    <path class="head-teal" d="M 46 182 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="62" y="195">frontend</text>
+    <text class="cport" x="350" y="195">:3000 / :5173</text>
+    <text class="cline" x="62" y="234">• Nginx + React 19 SPA</text>
+    <text class="cline" x="62" y="261">• Vite dev proxy /api → :8080</text>
+    <text class="cmeta" x="62" y="288">• Chặn /actuator (trả 404)</text>
+  </g>
+
+  <!-- 2. backend (Col 2: x = 480..800, w = 320) -->
+  <g>
+    <rect class="card" x="480" y="172" width="320" height="138" rx="10"/>
+    <path class="head-navy" d="M 480 182 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="496" y="195">backend</text>
+    <text class="cport" x="784" y="195">:8080 | :8081</text>
+    <text class="cline" x="496" y="234">• :8080 công khai (REST · WS · MCP)</text>
+    <text class="cline" x="496" y="261">• :8081 nội bộ (Actuator / Metrics)</text>
+    <text class="cmeta" x="496" y="288">• Spring Boot 3.4.5 · Virtual Threads</text>
+  </g>
+
+  <!-- 3. prometheus (Col 3: x = 914..1234, w = 320) -->
+  <g>
+    <rect class="card-slate" x="914" y="172" width="320" height="138" rx="10"/>
+    <path class="head-slate" d="M 914 182 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="930" y="195">prometheus</text>
+    <text class="cport" x="1218" y="195">:9090</text>
+    <text class="cline" x="930" y="234">• Scrape :8081 mỗi 15 giây</text>
+    <text class="cline" x="930" y="261">• Nạp luật cảnh báo alerts.yml</text>
+    <text class="cmeta" x="930" y="288">• Chỉ thu thập trong devflow-net</text>
+  </g>
+
+  <!-- ==================== ROW 2 CARDS (y = 402 .. 540, h = 138) ==================== -->
+  <!-- 4. mailpit (Col 1: x = 46..366, w = 320) -->
+  <g>
+    <rect class="card-slate" x="46" y="402" width="320" height="138" rx="10"/>
+    <path class="head-slate" d="M 46 412 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="62" y="425">mailpit</text>
+    <text class="cport" x="350" y="425">:1025 / UI :8025</text>
+    <text class="cline" x="62" y="464">• Máy chủ SMTP Dev cục bộ</text>
+    <text class="cline" x="62" y="491">• Hộp thư xem xác thực &amp; lời mời</text>
+    <text class="cmeta" x="62" y="518">• Giao diện web http://localhost:8025</text>
+  </g>
+
+  <!-- 5. db (Col 2: x = 480..800, w = 320) -->
+  <g>
+    <rect class="card-db" x="480" y="402" width="320" height="138" rx="10"/>
+    <path class="head-navy" d="M 480 412 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="496" y="425">db</text>
+    <text class="cport" x="784" y="425">PostgreSQL 17 · :5432</text>
+    <text class="cline" x="496" y="464">• postgres:17-alpine · Flyway V1–V24</text>
+    <text class="cline" x="496" y="491">• Volume bền vững: pgdata</text>
+    <text class="cmeta" x="496" y="518">• Healthcheck: pg_isready -U devflow</text>
+  </g>
+
+  <!-- 6. grafana (Col 3: x = 914..1234, w = 320) -->
+  <g>
+    <rect class="card-amber" x="914" y="402" width="320" height="138" rx="10"/>
+    <path class="head-amber" d="M 914 412 a 10 10 0 0 1 10 -10 h 300 a 10 10 0 0 1 10 10 v 24 h -320 z"/>
+    <text class="cname" x="930" y="425">grafana</text>
+    <text class="cport" x="1218" y="425">:3001</text>
+    <text class="cline" x="930" y="464">• Dashboard tự động nạp sẵn</text>
+    <text class="cline" x="930" y="491">• System Overview &amp; JVM Metrics</text>
+    <text class="cmeta" x="930" y="518">• Volume bền vững: grafana-data</text>
+  </g>
+
+  <!-- ==================== CONNECTORS & LABELS ==================== -->
+  <!-- 1. Browser -> frontend -->
+  <path class="arrow-solid" d="M 206 70 V 170" marker-end="url(#arr-navy)"/>
+  <text class="elbl elbl-top" x="282" y="99">HTTP :3000 / :5173</text>
+
+  <!-- 2. IDE -> backend -->
+  <path class="arrow-solid" d="M 640 70 V 170" marker-end="url(#arr-navy)"/>
+  <text class="elbl elbl-top" x="718" y="99">SSE / PAT (:8080)</text>
+
+  <!-- 3. frontend -> backend -->
+  <path class="arrow-solid" d="M 366 241 H 478" marker-end="url(#arr-navy)"/>
+  <text class="elbl" x="422" y="226">HTTP / WS / SSE</text>
+
+  <!-- 4. backend -> db -->
+  <path class="arrow-solid" d="M 640 310 V 400" marker-end="url(#arr-navy)"/>
+  <text class="elbl" x="698" y="361">JDBC :5432</text>
+
+  <!-- 5. backend -> mailpit -->
+  <path class="arrow-slate" d="M 548 310 V 356 H 206 V 400" marker-end="url(#arr-slate)"/>
+  <text class="elbl" x="378" y="346" style="fill:#475569">SMTP :1025</text>
+
+  <!-- 6. prometheus -> backend (scrape :8081 internal) -->
+  <path class="arrow-dash" d="M 914 241 H 802" marker-end="url(#arr-teal)"/>
+  <text class="elbl-teal" x="858" y="229">Scrape :8081</text>
+  <text class="elbl-teal" x="858" y="261">nội bộ</text>
+
+  <!-- 7. grafana -> prometheus -->
+  <path class="arrow-solid" d="M 1074 402 V 312" marker-end="url(#arr-navy)"/>
+  <text class="elbl" x="1146" y="361">Truy vấn metrics</text>
+</svg>
+</main>
+</body>
+</html>

@@ -7,17 +7,17 @@
 \pttkPart{Mô hình hóa phân tích}
 \label{sec:pttk-modeling}
 
-Phần này chuyển hóa 22 yêu cầu chức năng (\texttt{FR-01}--\texttt{FR-22}) và 10 quy tắc nghiệp vụ (\texttt{BR-01}--\texttt{BR-10}) thành các mô hình phân tích nhất quán về tác nhân, ba kịch bản nghiệp vụ lõi, hai luồng tương tác liên module, máy trạng thái \texttt{Task} và năm ngữ cảnh miền DDD.
+Phần này chuyển hóa 22 yêu cầu chức năng (\texttt{FR-01}--\texttt{FR-22}) và 10 quy tắc nghiệp vụ (\texttt{BR-01}--\texttt{BR-10}) thành các mô hình phân tích nhất quán về tác nhân, ba kịch bản nghiệp vụ lõi, ba luồng tương tác liên module, máy trạng thái \texttt{Task} và năm miền nghiệp vụ độc lập (Bounded Context) theo DDD.
 
 \subsection{Biểu đồ Use Case tổng quát}
 
-Hình~\ref{fig:usecase} hệ thống hóa 12 Use Case (\texttt{UC01}--\texttt{UC12}) trên năm module nghiệp vụ (\texttt{auth}, \texttt{board}, \texttt{gitci}, \texttt{ai}, \texttt{notification}); chi tiết ma trận phân quyền tài nguyên nằm tại Phần~\ref{sec:pttk-security}.
+Hình~\ref{fig:usecase} hệ thống hóa toàn bộ 12 Use Case (\texttt{UC01}--\texttt{UC12}) của DevFlow trên năm module nghiệp vụ (\texttt{auth}, \texttt{board}, \texttt{gitci}, \texttt{ai}, \texttt{notification}); ma trận phân quyền chi tiết theo vai trò và phạm vi tài nguyên được trình bày tại Phần~\ref{sec:pttk-security}.
 
-\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Biểu đồ Use Case tổng quát của DevFlow (UC01--UC12)}{fig:usecase}{0.92}
+\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Biểu đồ Use Case tổng quát của DevFlow (UC01--UC12)}{fig:usecase}{0.96}
 
-DevFlow phục vụ bốn nhóm tác nhân chính khớp Phần 3: \textit{Lập trình viên} (\texttt{MEMBER}) thao tác bảng Kanban, bình luận, tiến độ, trợ lý AI và thông báo; \textit{Chủ Workspace / Trưởng nhóm} (\texttt{OWNER}, \texttt{ADMIN}) kế thừa quyền thành viên và bổ sung quản trị Workspace, mời thành viên (\texttt{FR-04}), cấu hình bảng/cột (\texttt{FR-06}) và điều phối outbox Git/CI.
+DevFlow phục vụ bốn nhóm tác nhân chính khớp Phần 3: \textit{Lập trình viên} (\texttt{MEMBER}) thao tác bảng Kanban, bình luận, tiến độ, trợ lý AI và thông báo; \textit{Chủ Workspace / Trưởng nhóm} (\texttt{OWNER}, \texttt{ADMIN}) kế thừa toàn bộ quyền của \texttt{MEMBER} và bổ sung quản trị Workspace, mời thành viên (\texttt{FR-04}), cấu hình bảng/cột (\texttt{FR-06}) cùng điều phối hàng đợi outbox Git/CI.
 
-\textit{AI Coding Agent trong IDE} (\texttt{Cursor}, \texttt{Claude Code}) gọi cổng MCP/SSE bằng Personal Access Token (\texttt{PAT}) dưới danh tính chủ token (\texttt{UC10}). \textit{Hệ thống bên ngoài} gồm \texttt{GitHub / GitHub Actions} gửi webhook kích hoạt \texttt{UC06}--\texttt{UC07}, cùng dịch vụ phụ trợ là nhà cung cấp \texttt{LLM} (Spring AI), \texttt{SMTP} và \texttt{Cloudflare Turnstile}. Bảng~\ref{tab:uc-summary} ánh xạ 12 Use Case trên sáu cụm nghiệp vụ sang module và yêu cầu liên kết.
+\textit{AI Coding Agent trong IDE} (\texttt{Cursor}, \texttt{Claude Code}) gọi cổng MCP/SSE bằng Personal Access Token (\texttt{PAT}) dưới danh tính chủ token (\texttt{UC10}). Nhóm \textit{Hệ thống bên ngoài} gồm \texttt{GitHub / GitHub Actions} gửi webhook kích hoạt \texttt{UC06}--\texttt{UC07}, cùng các dịch vụ phụ trợ là nhà cung cấp \texttt{LLM} (Spring AI), \texttt{SMTP} và \texttt{Cloudflare Turnstile}. Bảng~\ref{tab:uc-summary} ánh xạ chi tiết 12 Use Case sang tác nhân, module xử lý và mã yêu cầu liên kết.
 
 \begingroup
 \footnotesize
@@ -36,7 +36,7 @@ DevFlow phục vụ bốn nhóm tác nhân chính khớp Phần 3: \textit{Lập
     \texttt{UC03} & Quản lý Workspace, mời thành viên và xóa tài khoản & Chủ Workspace / Lead & \texttt{auth}, \texttt{board}, \texttt{notification} & \texttt{FR-04}, \texttt{FR-05}; \texttt{BR-03}, \texttt{BR-10}\\
     \rowcolor{pttkRowAlt}
     \texttt{UC04} & Quản lý Board và cột trạng thái & Chủ Workspace / Lead & \texttt{board} & \texttt{FR-06}; \texttt{BR-03}\\
-    \texttt{UC05} & Tạo, cập nhật, bình luận và kéo thả Task (real-time) & Lập trình viên / Lead & \texttt{board}, \texttt{notification} & \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}\\
+    \texttt{UC05} & Tạo, cập nhật, bình luận và kéo thả Task (thời gian thực) & Lập trình viên / Lead & \texttt{board}, \texttt{notification} & \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}\\
     \rowcolor{pttkRowAlt}
     \texttt{UC06} & Tiếp nhận Git Webhook và tự động cập nhật Task & GitHub / Actions & \texttt{gitci}, \texttt{board}, \texttt{notification} & \texttt{FR-12}--\texttt{FR-14}; \texttt{BR-05}--\texttt{BR-07}\\
     \texttt{UC07} & Tiếp nhận lỗi CI/CD và tự động tóm tắt bằng AI & GitHub Actions, AI & \texttt{gitci}, \texttt{ai}, \texttt{notification} & \texttt{FR-15}, \texttt{FR-16}; \texttt{BR-05}, \texttt{BR-09}\\
@@ -77,20 +77,20 @@ Ba Use Case \texttt{UC05}, \texttt{UC06} và \texttt{UC07} tập trung các ràn
   \endfoot
   \textbf{Mã, Tác nhân \& YC} & \texttt{UC05} | Chính: \texttt{MEMBER}, \texttt{OWNER}/\texttt{ADMIN}; Phụ: \texttt{auth}, \texttt{notification}, phiên STOMP khác | \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}; \texttt{NFR-01} (CRUD $p95 < 200$\,ms, 200 thẻ $< 1{,}5$\,s), \texttt{NFR-04}, \texttt{NFR-06}, \texttt{NFR-08}.\\
   \rowcolor{pttkRowAlt}
-  \textbf{Tiền điều kiện} & Access JWT hợp lệ (\texttt{tv} khớp \texttt{users.token\_version}), thành viên Workspace (\texttt{BR-03}), Board chưa lưu trữ (\texttt{is\_archived = false}) và SPA đăng ký STOMP \texttt{/topic/boards/\{boardId\}}.\\
+  \textbf{Tiền điều kiện} & Access JWT hợp lệ (\texttt{tv} khớp \texttt{users.token\_version}), là thành viên Workspace (\texttt{BR-03}), Board chưa lưu trữ (\texttt{is\_archived = false}) và SPA đăng ký STOMP \texttt{/topic/boards/\{boardId\}}.\\
   \textbf{Hậu điều kiện} & Cập nhật nguyên tử \texttt{tasks}/\texttt{task\_comments}; tăng \texttt{tasks.version} khi sửa nội dung; lưu \texttt{board\_audit\_events}; phát sự kiện miền sau commit và đồng bộ STOMP tức thì.\\
   \rowcolor{pttkRowAlt}
   \textbf{Luồng sự kiện chính} & \begin{enumerate}
     \item Client đọc thẻ qua \texttt{GET /api/v1/tasks/\{taskId\}} và lưu header \texttt{ETag} (\texttt{"task-<uuid>-v<n>"}).
     \item \textit{Sửa nội dung:} Gửi \texttt{PUT /api/v1/tasks/\{taskId\}} kèm \texttt{If-Match}; \texttt{board} gọi đồng bộ \texttt{workspace.membership\_check\_requested} (\texttt{BR-03}), chạy Bean Validation, xác minh \texttt{assignee\_id} và đối chiếu \texttt{If-Match} với \texttt{tasks.version} (\texttt{BR-04}).
-    \item \textit{Kéo thả / phím tắt (\texttt{NFR-06}):} Gửi \texttt{PATCH /api/v1/tasks/\{taskId\}/move} (\texttt{columnId}, \texttt{position}); service kiểm cột đích cùng Board, khóa hàng Board tuần tự hóa thứ tự thẻ và cập nhật \texttt{last\_manual\_status\_changed\_at} khi đổi cột.
+    \item \textit{Kéo thả / phím tắt (\texttt{NFR-06}):} Gửi \texttt{PATCH /api/v1/tasks/\{taskId\}/move} (\texttt{columnId}, \texttt{position}); service kiểm tra cột đích cùng Board, khóa hàng Board tuần tự hóa thứ tự thẻ và cập nhật \texttt{last\_manual\_status\_changed\_at} khi đổi cột.
     \item Commit nguyên tử \texttt{tasks} cùng \texttt{board\_audit\_events} (\texttt{MANUAL}, \texttt{changed\_fields}, \texttt{correlation\_id}).
-    \item Sau commit, phát STOMP \texttt{CARD\_UPDATED}/\texttt{CARD\_MOVED} tới \texttt{/topic/boards/\{boardId\}} và publish \texttt{task.status\_changed}/\texttt{task.created} sang \texttt{notification} và \texttt{ai}.
+    \item Sau commit, phát STOMP \texttt{CARD\_UPDATED}/\texttt{CARD\_MOVED} tới \texttt{/topic/boards/\{boardId\}} và phát \texttt{task.status\_changed}/\texttt{task.created} sang \texttt{notification} và \texttt{ai}.
   \end{enumerate}\\
   \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
     \item \texttt{A1}: \texttt{POST /columns/\{columnId\}/tasks} cấp mã \texttt{T-XXX} qua \texttt{board\_task\_key\_counters} (\texttt{201}, \texttt{version = 0}); \texttt{POST /tasks/\{taskId\}/comments} trả \texttt{201}.
     \item \texttt{E1} (\texttt{BR-04}): \texttt{PUT} thiếu \texttt{If-Match} trả \texttt{428} (\texttt{PRECONDITION\_REQUIRED}); lệch ETag trả \texttt{412} (\texttt{TASK\_CHANGED}, \texttt{application/problem+json}). \texttt{PATCH /move} tranh chấp khóa trả \texttt{409} (\texttt{BOARD\_BUSY}/\texttt{DATA\_CONFLICT}); Board lưu trữ trả \texttt{409} (\texttt{BOARD\_ARCHIVED}).
-    \item \texttt{E2} (\texttt{BR-03}): Ngoài Workspace trả \texttt{403}/\texttt{404}; sai dữ liệu hoặc cột khác Board trả \texttt{400}/\texttt{422}; vượt hạn mức trả \texttt{429}.
+    \item \texttt{E2} (\texttt{BR-03}): Ngoài Workspace trả \texttt{403}/\texttt{404}; dữ liệu không hợp lệ hoặc cột khác Board trả \texttt{400}/\texttt{422}; vượt hạn mức trả \texttt{429}.
   \end{itemize}\\
 \end{longtable}
 \endgroup
@@ -120,17 +120,17 @@ Ba Use Case \texttt{UC05}, \texttt{UC06} và \texttt{UC07} tập trung các ràn
   \rowcolor{pttkRowAlt}
   \textbf{Luồng sự kiện chính} & \begin{enumerate}
     \item GitHub gửi \texttt{POST /api/v1/gitci/webhook/github?repositoryId=\{repoId\}} kèm \texttt{X-Hub-Signature-256}, \texttt{X-GitHub-Delivery}, \texttt{X-GitHub-Event}.
-    \item \texttt{gitci} kiểm định dạng/kích thước, xác thực HMAC SHA-256 trên byte gốc và khử trùng qua \texttt{github\_webhook\_receipts} (\texttt{BR-05}).
-    \item Tách mã \texttt{T-XXX} / \texttt{\#T-XXX} (3--4 chữ số, bỏ mã 0 theo \texttt{BR-06}) từ nhánh/commit/PR, phát đồng bộ \texttt{task.references\_resolve\_requested} sang \texttt{board} lấy UUID Task hợp lệ.
-    \item Commit nguyên tử receipt, commit/PR, liên kết task và dòng \texttt{git\_domain\_event\_outbox} (\texttt{ADR-004}); trả ngay \texttt{204 No Content}.
-    \item Worker rút lô $\leq 10$ dòng (\texttt{FOR UPDATE SKIP LOCKED}, lease 120\,s), tra \texttt{actorId} qua \texttt{AuthApi}, phát \texttt{git.commit\_linked}, \texttt{git.pr\_opened} hoặc \texttt{git.pr\_merged}.
-    \item Listener \texttt{board} mở giao dịch \texttt{REQUIRES\_NEW}, khóa Board, kiểm \texttt{board\_git\_event\_receipts}, đối chiếu \texttt{occurredAt} $>$ \texttt{last\_manual\_status\_changed\_at} và quy tắc một chiều (\texttt{BR-07}): commit $\rightarrow$ \texttt{IN\_PROGRESS}, PR mở $\rightarrow$ \texttt{IN\_REVIEW}, merge $\rightarrow$ \texttt{DONE}.
-    \item Cập nhật cột/vị trí, ghi audit \texttt{GIT} cùng receipt, commit rồi phát STOMP \texttt{CARD\_MOVED}, \texttt{task.status\_changed} và đẩy \texttt{/user/queue/notifications} (trừ \texttt{actorId}).
+    \item \texttt{gitci} kiểm tra định dạng và kích thước gói tin, xác thực HMAC SHA-256 trên byte gốc và khử trùng qua \texttt{github\_webhook\_receipts} (\texttt{BR-05}).
+    \item Tách mã \texttt{T-XXX} / \texttt{\#T-XXX} (3--4 chữ số, loại bỏ mã 0 theo \texttt{BR-06}) từ nhánh/commit/PR, phát đồng bộ \texttt{task.references\_resolve\_requested} sang \texttt{board} để phân giải UUID Task hợp lệ.
+    \item Commit nguyên tử receipt, commit/PR, liên kết task và bản ghi \texttt{git\_domain\_event\_outbox} (\texttt{ADR-004}); trả ngay \texttt{204 No Content}.
+    \item Worker lấy lô $\leq 10$ bản ghi (\texttt{FOR UPDATE SKIP LOCKED}, lease 120\,s), tra cứu \texttt{actorId} qua \texttt{AuthApi}, phát \texttt{git.commit\_linked}, \texttt{git.pr\_opened} hoặc \texttt{git.pr\_merged}.
+    \item Listener \texttt{board} mở giao dịch \texttt{REQUIRES\_NEW}, khóa hàng Board, kiểm tra \texttt{board\_git\_event\_receipts}, đối chiếu \texttt{occurredAt} $>$ \texttt{last\_manual\_status\_changed\_at} và quy tắc một chiều (\texttt{BR-07}): commit $\rightarrow$ \texttt{IN\_PROGRESS}, PR mở $\rightarrow$ \texttt{IN\_REVIEW}, merge $\rightarrow$ \texttt{DONE}.
+    \item Cập nhật cột/vị trí, ghi audit \texttt{GIT} cùng receipt, commit rồi phát STOMP \texttt{CARD\_MOVED}, \texttt{task.status\_changed} và đẩy \texttt{/user/queue/notifications} (loại trừ \texttt{actorId}).
   \end{enumerate}\\
   \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
-    \item \texttt{A1} (\texttt{BR-05}, \texttt{BR-07}): \texttt{ping} trả \texttt{200}; delivery trùng trả \texttt{204}. Thẻ \texttt{DONE}, sự kiện cũ (\texttt{STALE\_MANUAL}) hoặc thiếu/trùng cột đích bỏ qua chuyển cột nhưng vẫn phát \texttt{git.task\_activity\_changed} làm mới huy hiệu.
-    \item \texttt{E1} (\texttt{NFR-04}): Sai HMAC trả \texttt{401}/\texttt{403} (\texttt{ProblemDetail}); quá hạn mức trả \texttt{429}, quá tải trả \texttt{503} kèm \texttt{Retry-After}.
-    \item \texttt{E2} (\texttt{ADR-004}): Cột đầy (\texttt{TARGET\_FULL}) hoặc quá giờ khóa giữ outbox thử lại backoff có jitter (tối đa 8 lần trước khi chuyển \texttt{FAILED} để \texttt{OWNER}/\texttt{ADMIN} requeue).
+    \item \texttt{A1} (\texttt{BR-05}, \texttt{BR-07}): \texttt{ping} trả \texttt{200}; delivery trùng trả \texttt{204}. Thẻ \texttt{DONE}, sự kiện cũ (\texttt{STALE\_MANUAL}) hoặc thiếu/trùng cột đích bỏ qua chuyển cột nhưng vẫn phát \texttt{git.task\_activity\_changed} để cập nhật nhãn trạng thái (badge) Git.
+    \item \texttt{E1} (\texttt{NFR-04}): Sai HMAC trả \texttt{401}/\texttt{403} (\texttt{ProblemDetail}); vượt hạn mức trả \texttt{429}, quá tải trả \texttt{503} kèm \texttt{Retry-After}.
+    \item \texttt{E2} (\texttt{ADR-004}): Cột đầy (\texttt{TARGET\_FULL}) hoặc hết thời gian chờ khóa thì giữ lại bản ghi outbox để thử lại theo backoff có jitter (tối đa 8 lần trước khi chuyển \texttt{FAILED} để \texttt{OWNER}/\texttt{ADMIN} requeue).
   \end{itemize}\\
 \end{longtable}
 \endgroup
@@ -156,53 +156,57 @@ Ba Use Case \texttt{UC05}, \texttt{UC06} và \texttt{UC07} tập trung các ràn
   \textbf{Mã, Tác nhân \& YC} & \texttt{UC07} | Chính: \texttt{GitHub Actions} (\texttt{workflow\_run}), \texttt{ai}; Phụ: \texttt{LLM} (Spring AI), \texttt{notification}, AI Coding Agent (MCP \texttt{UC10}) | \texttt{FR-15}, \texttt{FR-16}; \texttt{BR-05}, \texttt{BR-08}, \texttt{BR-09}; \texttt{NFR-04}, \texttt{NFR-08}; \texttt{ADR-004}, \texttt{ADR-005}.\\
   \rowcolor{pttkRowAlt}
   \textbf{Tiền điều kiện} & Repository cấu hình webhook \texttt{workflow\_run} và quyền đọc GitHub Actions API (read-only); luồng tải log và tóm tắt CI bật; \texttt{ai} đã khởi tạo \texttt{ChatModel}.\\
-  \textbf{Hậu điều kiện} & Lưu lần lỗi độc lập theo \texttt{(pipeline\_id, run\_attempt)} tại \texttt{ci\_pipelines}/\texttt{ci\_failures}; đoạn log lọc đạt \texttt{READY}; tóm tắt ($\leq 100$ từ) lưu trong \texttt{ai\_ci\_summaries} phục vụ thẻ và MCP \texttt{lookupCiFailure}.\\
+  \textbf{Hậu điều kiện} & Lưu lần lỗi độc lập theo \texttt{(pipeline\_id, run\_attempt)} tại \texttt{ci\_pipelines}/\texttt{ci\_failures}; đoạn log lọc đạt \texttt{READY}; bản tóm tắt ($\leq 100$ từ) lưu trong \texttt{ai\_ci\_summaries} phục vụ thẻ và MCP \texttt{lookupCiFailure}.\\
   \rowcolor{pttkRowAlt}
   \textbf{Luồng sự kiện chính} & \begin{enumerate}
     \item GitHub Actions gửi \texttt{workflow\_run} (\texttt{completed}, \texttt{failure}) tới \texttt{POST /api/v1/gitci/webhook/github?repositoryId=\{repoId\}}.
     \item \texttt{gitci} xác thực HMAC SHA-256 và khử trùng qua \texttt{github\_webhook\_receipts} (\texttt{BR-05}), commit nguyên tử \texttt{ci\_pipelines}, \texttt{ci\_failures} (\texttt{PENDING}) cùng \texttt{ci\_log\_fetch\_jobs}, rồi trả \texttt{204}.
     \item Worker ngoài giao dịch tải log đúng \texttt{run\_attempt} qua GitHub Actions API, giới hạn chuyển hướng theo \texttt{archive-hosts}.
-    \item Bộ lọc \texttt{gitci} che chuỗi bí mật (API key, Bearer token, mật khẩu) và cắt gọn trong ngân sách byte (\texttt{BR-09}).
+    \item Bộ lọc \texttt{gitci} che chuỗi bí mật (API key, Bearer token, mật khẩu) và cắt gọn trong giới hạn byte (\texttt{BR-09}).
     \item Commit nguyên tử \texttt{ci\_failures} (\texttt{READY}, digest, hạn lưu) cùng \texttt{ci\_failure\_event\_outbox}; phát \texttt{git.task\_activity\_changed}.
     \item Worker phát \texttt{ci.failure\_detected}; \texttt{ai} chuyển sang executor riêng, gọi đồng bộ \texttt{ci.failure\_log\_read\_requested} về \texttt{gitci} lấy đoạn log đã lọc.
-    \item \texttt{ai} dựng prompt chống prompt injection và gọi \texttt{ChatModel} qua Resilience4j: timeout (5\,s kết nối / 20\,s đọc), retry backoff và Circuit Breaker (\texttt{NFR-08}).
+    \item \texttt{ai} xây dựng prompt chống prompt injection và gọi \texttt{ChatModel} qua Resilience4j: timeout (5\,s kết nối / 20\,s đọc), retry backoff và Circuit Breaker (\texttt{NFR-08}).
     \item Kiểm duyệt cấu trúc/độ dài, lưu \texttt{ai\_ci\_summaries} theo mã \texttt{attempt} (idempotent) và phát \texttt{ci.failure\_summarized} đẩy \texttt{/user/queue/notifications}.
   \end{enumerate}\\
   \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
-    \item \texttt{A1}: \texttt{conclusion = success} chỉ ghi \texttt{SUCCESS} vào \texttt{ci\_pipelines}, làm mới huy hiệu CI và không gọi LLM; giữ nguyên lịch sử lần lỗi trước.
-    \item \texttt{E1}: \texttt{PERMISSION\_DENIED}, \texttt{ARCHIVE\_HOST\_BLOCKED} hoặc \texttt{UNAVAILABLE} ghi trên \texttt{ci\_failures}/\texttt{ci\_log\_fetch\_jobs}; lỗi gián đoạn thử lại tối đa 8 lần.
+    \item \texttt{A1}: \texttt{conclusion = success} chỉ ghi \texttt{SUCCESS} vào \texttt{ci\_pipelines}, cập nhật badge CI và không gọi LLM; giữ nguyên lịch sử lần lỗi trước.
+    \item \texttt{E1}: \texttt{PERMISSION\_DENIED}, \texttt{ARCHIVE\_HOST\_BLOCKED} hoặc \texttt{UNAVAILABLE} ghi trên \texttt{ci\_failures}/\texttt{ci\_log\_fetch\_jobs}; lỗi tạm thời thử lại tối đa 8 lần.
     \item \texttt{E2} (\texttt{NFR-08}): Provider trả \texttt{429}/\texttt{5xx} hoặc quá 20\,s kích hoạt Circuit Breaker và fallback (hoặc \texttt{DeterministicChatModel} offline), bảo toàn nguyên vẹn \texttt{ci\_failures}.
   \end{itemize}\\
 \end{longtable}
 \endgroup
 
-\subsection{Biểu đồ tuần tự cho hai luồng tương tác liên module}
+\subsection{Biểu đồ tuần tự cho ba luồng tương tác liên module}
 
-Hai biểu đồ tuần tự đặc tả trao đổi thông điệp xuyên module trên kiến trúc Modular Monolith hướng sự kiện (\texttt{ADR-001}, \texttt{ADR-004}), tách giao dịch tiếp nhận ngắn khỏi xử lý nền qua Outbox, Executor và Resilience4j.
+Ba biểu đồ tuần tự dưới đây tách bạch từng luồng tương tác liên module cốt lõi trên kiến trúc Modular Monolith hướng sự kiện (\texttt{ADR-001}, \texttt{ADR-004}), tách giao dịch tiếp nhận ngắn khỏi xử lý bất đồng bộ qua Outbox, Executor và Resilience4j.
 
-\subsubsection{Luồng 1: Tiếp nhận GitHub Webhook đến Board, AI và Notification (UC06, UC07)}
+\subsubsection{Luồng 1: Tiếp nhận GitHub Webhook và tự động chuyển cột Kanban (UC06)}
 
-\pttkfigure{diagrams/out/hinh_04_sequence_git.pdf}{Biểu đồ tuần tự tiếp nhận GitHub Webhook và xử lý qua Board, AI và Notification}{fig:seq-git}{0.84}
+\pttkfigure{diagrams/out/hinh_04_sequence_git.pdf}{Biểu đồ tuần tự tiếp nhận GitHub Webhook và tự động chuyển cột Kanban (UC06)}{fig:seq-git}{1.0}
 
-Hình~\ref{fig:seq-git} bắt đầu bằng pha tiếp nhận đồng bộ: \texttt{gitci} xác thực HMAC và kiểm \texttt{github\_webhook\_receipts} (\texttt{BR-05}), gọi đồng bộ \texttt{task.references\_resolve\_requested} khi có mã \texttt{T-XXX} (\texttt{BR-06}), rồi commit receipt cùng outbox/job và trả \texttt{204}.
+Hình~\ref{fig:seq-git} tách giai đoạn tiếp nhận đồng bộ (xác thực HMAC, kiểm tra \texttt{github\_webhook\_receipts} theo \texttt{BR-05}, phân giải mã \texttt{T-XXX} qua \texttt{task.references\_resolve\_requested}, commit outbox và trả ngay \texttt{204}) khỏi tiến trình nền: worker đọc hàng đợi \texttt{git\_domain\_event\_outbox} (\texttt{SKIP LOCKED}) phát sự kiện commit/PR để \texttt{board} kiểm tra \texttt{BR-07}, chuyển cột, đẩy STOMP \texttt{/topic/boards/\{boardId\}} và \texttt{task.status\_changed} tới \texttt{notification}.
 
-Sau commit, nhánh \texttt{UC06} rút \texttt{git\_domain\_event\_outbox} để \texttt{board} chuyển cột theo \texttt{BR-07}, ghi \texttt{board\_git\_event\_receipts}/audit và phát STOMP + \texttt{task.status\_changed} sang \texttt{notification}. Nhánh \texttt{UC07} tải log GitHub API, lọc bí mật (\texttt{BR-09}), phát \texttt{ci.failure\_detected} để \texttt{ai} đọc đoạn log qua \texttt{ci.failure\_log\_read\_requested}, gọi LLM qua Resilience4j, lưu \texttt{ai\_ci\_summaries} và phát \texttt{ci.failure\_summarized}.
+\subsubsection{Luồng 2: Tiếp nhận lỗi GitHub Actions, lọc bí mật và tóm tắt bằng AI (UC07)}
 
-\subsubsection{Luồng 2: Phân rã công việc bằng AI và xác nhận tạo thẻ 1-click (UC08)}
+\pttkfigure{diagrams/out/hinh_04b_sequence_ci_ai.pdf}{Biểu đồ tuần tự tiếp nhận lỗi GitHub Actions, lọc bí mật và tóm tắt bằng AI (UC07)}{fig:seq-ci-ai}{1.0}
 
-\pttkfigure{diagrams/out/hinh_04b_sequence_ai_subtask.pdf}{Biểu đồ tuần tự phân rã công việc bằng AI và xác nhận tạo thẻ 1-click (UC08)}{fig:seq-ai-subtask}{0.86}
+Hình~\ref{fig:seq-ci-ai} tách riêng luồng chẩn đoán lỗi CI: \texttt{gitci} xác thực HMAC, lưu \texttt{ci\_failures} (\texttt{PENDING}) cùng job tải log và trả \texttt{204}; worker tải log GitHub API, che bí mật và cắt gọn (\texttt{BR-09}), phát \texttt{ci.failure\_detected}. Module \texttt{ai} đọc đồng bộ \texttt{ci.failure\_log\_read\_requested}, gọi \texttt{ChatModel} qua Resilience4j (timeout 20\,s, retry, CB theo \texttt{NFR-08}), lưu \texttt{ai\_ci\_summaries} và phát \texttt{ci.failure\_summarized}.
 
-Hình~\ref{fig:seq-ai-subtask} tách bạch suy luận AI khỏi quyền ghi dữ liệu bảng (\texttt{BR-08}, \texttt{ADR-005}). Từ \texttt{ChatPanel}, \texttt{ai} xác minh quyền Workspace qua \texttt{auth} (\texttt{BR-03}), kiểm hạn mức AI, đọc ngữ cảnh Board qua \texttt{BoardApi} và gọi \texttt{LLM} qua Resilience4j (\texttt{BR-09}, \texttt{NFR-08}) để trả thẻ đề xuất \texttt{TaskProposalCard} (3--5 đầu việc) hoặc phản hồi RFC~9457/fallback mà không ghi DB của \texttt{board}.
+\subsubsection{Luồng 3: Phân rã công việc bằng AI và xác nhận tạo thẻ 1-click (UC08)}
 
-Chỉ khi người dùng chọn cột và xác nhận 1-click, SPA gọi \texttt{POST /api/v1/columns/\{columnId\}/tasks}; \texttt{board} kiểm quyền độc lập qua \texttt{workspace.membership\_check\_requested}, cấp mã \texttt{T-XXX} (\texttt{version = 0}), lưu \texttt{tasks}/audit, trả \texttt{201} kèm \texttt{ETag}, phát STOMP \texttt{/topic/boards/\{boardId\}} và \texttt{task.created} sang \texttt{notification}.
+\pttkfigure{diagrams/out/hinh_04c_sequence_ai_subtask.pdf}{Biểu đồ tuần tự phân rã công việc bằng AI và xác nhận tạo thẻ 1-click (UC08)}{fig:seq-ai-subtask}{1.0}
+
+Hình~\ref{fig:seq-ai-subtask} tách bạch hai giai đoạn theo \texttt{BR-08} và \texttt{ADR-005}. Ở giai đoạn đề xuất, \texttt{ai} kiểm tra membership qua \texttt{auth} (\texttt{BR-03}), kiểm tra hạn mức AI, truy vấn ngữ cảnh bảng/cột qua \texttt{BoardApi}, chuẩn hóa prompt theo giới hạn token (\texttt{BR-09}) và gọi \texttt{LLM} qua Resilience4j để trả \texttt{TaskProposalCard} mà không ghi DB \texttt{board}.
+
+Ở giai đoạn xác nhận 1-click, \texttt{POST /api/v1/columns/\{columnId\}/tasks} kiểm tra quyền độc lập qua \texttt{workspace.membership\_check\_requested}, cấp mã \texttt{T-XXX} (\texttt{version = 0}), trả \texttt{201} kèm \texttt{ETag}, đẩy STOMP và phát \texttt{task.created} sang \texttt{notification}.
 
 \subsection{Biểu đồ trạng thái của thực thể Công việc (Task)}
 
-Vòng đời \texttt{Task} ánh xạ theo bốn danh mục \texttt{columns.status\_category}: \texttt{TODO} (gồm \textit{Backlog}, \textit{To Do}), \texttt{IN\_PROGRESS}, \texttt{IN\_REVIEW} và \texttt{DONE}. Hình~\ref{fig:state-task} biểu diễn song song luồng tiến một chiều của Git và thao tác thủ công hai chiều.
+Vòng đời \texttt{Task} ánh xạ theo bốn danh mục \texttt{columns.status\_category}: \texttt{TODO} (gồm \textit{Backlog}, \textit{To Do}), \texttt{IN\_PROGRESS}, \texttt{IN\_REVIEW} và \texttt{DONE}. Hình~\ref{fig:state-task} biểu diễn song song các chuyển tiếp tiến một chiều từ tự động hóa Git ở nhánh trên và thao tác thủ công hai chiều ở nhánh dưới.
 
-\pttkfigure{diagrams/out/hinh_05_state_task.pdf}{Máy trạng thái công việc theo danh mục cột trạng thái}{fig:state-task}{0.82}
+\pttkfigure{diagrams/out/hinh_05_state_task.pdf}{Máy trạng thái công việc theo danh mục cột trạng thái}{fig:state-task}{1.0}
 
-Mũi tên nét liền biểu diễn chuỗi tiến độ Git chuẩn (\texttt{git.commit\_linked} $\rightarrow$ \texttt{IN\_PROGRESS}, \texttt{git.pr\_opened} $\rightarrow$ \texttt{IN\_REVIEW}, \texttt{git.pr\_merged} $\rightarrow$ \texttt{DONE}); nét đứt là chuyển nhảy cóc. Trạng thái đích \texttt{DONE} giữ nguyên trước sự kiện Git (\texttt{BR-07}), ngăn kéo lùi thẻ hoàn thành. Bảng~\ref{tab:state-transitions} đặc tả chuyển tiếp hợp lệ và điều kiện từ chối.
+Nhánh trên thể hiện chuỗi tiến độ Git (\texttt{git.commit\_linked} $\rightarrow$ \texttt{IN\_PROGRESS}, \texttt{git.pr\_opened} $\rightarrow$ \texttt{IN\_REVIEW}, \texttt{git.pr\_merged} $\rightarrow$ \texttt{DONE}); trạng thái \texttt{DONE} giữ nguyên trước sự kiện Git (\texttt{BR-07}), ngăn việc kéo lùi trạng thái thẻ đã hoàn thành. Nhánh dưới là thao tác \texttt{PATCH /tasks/\{id\}/move} chuyển hai chiều và mở lại từ \texttt{DONE} (\texttt{BR-04}). Bảng~\ref{tab:state-transitions} đặc tả chuyển tiếp và điều kiện từ chối.
 
 \begingroup
 \footnotesize
@@ -217,25 +221,25 @@ Mũi tên nét liền biểu diễn chuỗi tiến độ Git chuẩn (\texttt{gi
     \tablehead{Nguồn} & \tablehead{Sự kiện / Trigger} & \tablehead{Điều kiện bảo vệ (Guard / BR)} & \tablehead{Đích} & \tablehead{Hành động \& Domain Event}\\
     \texttt{[*]} (Tạo mới) & \texttt{POST /columns/\allowbreak \{colId\}/tasks} & Thành viên (\texttt{BR-03}), Board chưa lưu trữ, dữ liệu hợp lệ. & \texttt{TODO} (cột chọn) & Cấp \texttt{T-XXX}, \texttt{version = 0}, audit, phát \texttt{task.created} + STOMP.\\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO} & \texttt{git.commit\_\allowbreak linked} & Auto-move bật, cột \texttt{IN\_PROGRESS} duy nhất, chưa trùng receipt, \texttt{occurredAt} $>$ mốc tay (\texttt{BR-07}). & \texttt{IN\_PROGRESS} & Đổi cột, ghi \texttt{board\_git\_\allowbreak event\_receipts} + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
+    \texttt{TODO} & \texttt{git.commit\_\allowbreak linked} & Auto-move bật, cột \texttt{IN\_PROGRESS} duy nhất, chưa trùng receipt, \texttt{occurredAt} $>$ mốc đổi cột thủ công (\texttt{BR-07}). & \texttt{IN\_PROGRESS} & Đổi cột, ghi \texttt{board\_git\_\allowbreak event\_receipts} + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
     \texttt{TODO}, \texttt{IN\_PROGRESS} & \texttt{git.pr\_opened} & Thỏa \texttt{BR-07} và có đúng một cột \texttt{IN\_REVIEW} cùng Board. & \texttt{IN\_REVIEW} & Đổi cột đích, ghi receipt + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
     \rowcolor{pttkRowAlt}
     \texttt{TODO}--\texttt{IN\_REVIEW} & \texttt{git.pr\_merged} & Thỏa \texttt{BR-07} và có đúng một cột \texttt{DONE} cùng Board. & \texttt{DONE} & Đổi cột đích, ghi receipt + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} (\texttt{ai} ghi hoàn thành) + STOMP.\\
     \texttt{DONE} & Mọi sự kiện \texttt{git.*} & Quy tắc giữ \texttt{DONE} hoặc sự kiện cũ/lặp (\texttt{BR-07}). & \texttt{DONE} (giữ) & Bỏ qua (\texttt{NOOP}/\texttt{STALE\_MANUAL}/\texttt{DUPLICATE}), phát \texttt{git.task\_activity\_\allowbreak changed}.\\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO}--\texttt{DONE} & \texttt{PATCH /tasks/\allowbreak \{id\}/move} (thủ công) & Thành viên (\texttt{BR-03}), cùng Board, chưa lưu trữ, giành khóa Board (\texttt{BR-04}). & Cột đích (2 chiều) & Đổi cột/vị trí, ghi \texttt{last\_manual\_\allowbreak status\_changed\_at}, audit \texttt{MANUAL}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
+    \texttt{TODO}--\texttt{DONE} & \texttt{PATCH /tasks/\allowbreak \{id\}/move} (thủ công) & Thành viên (\texttt{BR-03}), cùng Board, chưa lưu trữ, chiếm khóa mức Board (\texttt{BR-04}). & Cột đích (2 chiều) & Đổi cột/vị trí, ghi \texttt{last\_manual\_\allowbreak status\_changed\_at}, audit \texttt{MANUAL}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
     \texttt{TODO}--\texttt{DONE} & \texttt{PATCH /move} khi khóa bận / lưu trữ & Tranh chấp khóa (\texttt{BR-04}) hoặc \texttt{boards.is\_archived = true}. & Từ chối & Hoàn tác giao dịch, trả \texttt{409} (\texttt{BOARD\_BUSY}, \texttt{DATA\_CONFLICT} hoặc \texttt{BOARD\_ARCHIVED}).\\
     \rowcolor{pttkRowAlt}
     \texttt{TODO}--\texttt{DONE} & \texttt{PATCH}/\texttt{PUT} sai quyền / phạm vi / ETag & Ngoài Workspace (\texttt{BR-03}), khác Board hoặc thiếu/lệch \texttt{If-Match} (\texttt{BR-04}). & Từ chối & Trả \texttt{403}/\texttt{404} (IDOR), \texttt{400}/\texttt{422} (phạm vi), \texttt{428} (thiếu \texttt{If-Match}), \texttt{412} (\texttt{TASK\_CHANGED}).\\
-    \texttt{TODO}--\texttt{DONE} & \texttt{DELETE /tasks/\allowbreak \{id\}} / xóa Board & Thành viên (\texttt{BR-03}), Board chưa lưu trữ. & \texttt{[*]} (Xóa) & Xóa thẻ, phát đồng bộ \texttt{task.references\_\allowbreak removed} (\texttt{gitci}, \texttt{ai} dọn liên kết/cờ rủi ro) + STOMP.\\
+    \texttt{TODO}--\texttt{DONE} & \texttt{DELETE /tasks/\allowbreak \{id\}} / xóa Board & Thành viên (\texttt{BR-03}), Board chưa lưu trữ. & \texttt{[*]} (Đã xóa) & Xóa thẻ, phát đồng bộ \texttt{task.references\_\allowbreak removed} (\texttt{gitci}, \texttt{ai} dọn liên kết/cờ rủi ro) + STOMP.\\
     \bottomrule
   \end{tabularx}
 \end{table}
 \endgroup
 
-\subsection{Mô hình miền nghiệp vụ (DDD Bounded Contexts và Aggregates)}
+\subsection{Mô hình miền nghiệp vụ (DDD Bounded Context và Aggregate)}
 
-DevFlow phân rã nghiệp vụ thành năm Ngữ cảnh giới hạn (\textit{Bounded Contexts}), ánh xạ 1--1 với năm cặp dự án Gradle (\texttt{-api}/\texttt{-impl}, \texttt{ADR-001}) và 35 bảng dữ liệu logic trên PostgreSQL 17 (\texttt{ADR-002}). Bảng~\ref{tab:ddd-contexts} tổng hợp Aggregate Root, thực thể/VO, hợp đồng \texttt{-api}, sự kiện miền và Context Map.
+DevFlow phân rã nghiệp vụ thành năm miền nghiệp vụ độc lập (\textit{Bounded Context}), ánh xạ 1--1 với năm cặp dự án Gradle (\texttt{-api}/\texttt{-impl}, \texttt{ADR-001}) và 35 bảng dữ liệu logic trên PostgreSQL 17 (\texttt{ADR-002}). Bảng~\ref{tab:ddd-contexts} tổng hợp Aggregate Root, thực thể/VO, hợp đồng \texttt{-api}, sự kiện miền và Context Map.
 
 \begingroup
 \footnotesize
@@ -244,13 +248,13 @@ DevFlow phân rã nghiệp vụ thành năm Ngữ cảnh giới hạn (\textit{B
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
   \centering
-  \caption{Phân rã năm Bounded Contexts, Aggregates và Context Map của DevFlow}\label{tab:ddd-contexts}
+  \caption{Phân rã năm Bounded Context, Aggregate và Context Map của DevFlow}\label{tab:ddd-contexts}
   \begin{tabularx}{\textwidth}{L{1.85cm} L{3.55cm} L{2.85cm} L{3.35cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Context} & \tablehead{Aggregate Root, Entity \& VO} & \tablehead{Hợp đồng \texttt{-api}} & \tablehead{Domain Event (Phát / Nhận)} & \tablehead{Context Map}\\
     \texttt{auth}\newline (Xác thực \& Workspace) & \textit{Root:} \texttt{User}, \texttt{Workspace}. \textit{Entity:} \texttt{WorkspaceMember}, \texttt{VerificationToken}, \texttt{PersonalAccessToken}, \texttt{UserIdentity}. \textit{VO:} \texttt{WorkspaceRole}, \texttt{TokenVersion}. & \texttt{AuthApi} (\texttt{findUser}, \texttt{isWorkspace\allowbreak Member}, \texttt{findWorkspaces\allowbreak ForUser}, \texttt{findUserIdBy\allowbreak GitHubId}). & \textit{Phát:} \texttt{user.account\_\allowbreak deleted}, \texttt{workspace.\allowbreak deleted}. \textit{Nhận:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}. & \textbf{Upstream / OHS:} Cấp danh tính, phân quyền đa tenant và xóa GDPR (\texttt{BR-03}, \texttt{BR-10}).\\
     \rowcolor{pttkRowAlt}
-    \texttt{board}\newline (Kanban \& Công việc) & \textit{Root:} \texttt{Board}, \texttt{Task}. \textit{Entity:} \texttt{Column}, \texttt{TaskComment}, \texttt{BoardAuditEvent}, \texttt{BoardGitEventReceipt}. \textit{VO:} \texttt{ColumnStatus\allowbreak Category}, \texttt{TaskKey}, \texttt{ETagVersion}. & \texttt{BoardApi} (\texttt{findTasksBy\allowbreak Project}, \texttt{findTask}, \texttt{findOpenAssigned\allowbreak TasksDueBetween}). & \textit{Phát:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}, \texttt{task.created}, \texttt{task.status\_\allowbreak changed}, \texttt{task.references\_\allowbreak removed}. \textit{Nhận:} \texttt{task.references\_\allowbreak resolve\_requested}, \texttt{git.*}, \texttt{user/workspace.\allowbreak deleted}. & \textbf{Core Domain:} Sở hữu duy nhất quyền ghi bảng/thẻ; chống lặp bằng receipt; cấp đọc cho \texttt{ai}.\\
+    \texttt{board}\newline (Kanban \& Công việc) & \textit{Root:} \texttt{Board}, \texttt{Task}. \textit{Entity:} \texttt{Column}, \texttt{TaskComment}, \texttt{BoardAuditEvent}, \texttt{BoardGitEventReceipt}. \textit{VO:} \texttt{ColumnStatus\allowbreak Category}, \texttt{TaskKey}, \texttt{ETagVersion}. & \texttt{BoardApi} (\texttt{findTasksBy\allowbreak Project}, \texttt{findTask}, \texttt{findOpenAssigned\allowbreak TasksDueBetween}). & \textit{Phát:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}, \texttt{task.created}, \texttt{task.status\_\allowbreak changed}, \texttt{task.references\_\allowbreak removed}. \textit{Nhận:} \texttt{task.references\_\allowbreak resolve\_requested}, \texttt{git.*}, \texttt{user/workspace.\allowbreak deleted}. & \textbf{Core Domain:} Sở hữu duy nhất quyền ghi bảng/thẻ; chống lặp bằng receipt; cung cấp truy vấn đọc cho \texttt{ai}.\\
     \texttt{gitci}\newline (Git \& CI/CD) & \textit{Root:} \texttt{Repository}, \texttt{CiPipeline}. \textit{Entity:} \texttt{GitCommit}, \texttt{PullRequest}, \texttt{CiFailure}, \texttt{GitHubWebhookReceipt}, \texttt{GitDomainEventOutbox}. \textit{VO:} \texttt{RedactedLogExcerpt}. & \texttt{TaskGitSummary}, \texttt{TaskGitActivity\allowbreak Response}, \texttt{GitOutboxFailed\allowbreak Item} (đọc log CI qua sự kiện đồng bộ). & \textit{Phát:} \texttt{task.references\_\allowbreak resolve\_requested}, \texttt{git.commit\_\allowbreak linked}, \texttt{git.pr\_opened}, \texttt{git.pr\_merged}, \texttt{ci.failure\_\allowbreak detected}. \textit{Nhận:} \texttt{ci.failure\_log\_\allowbreak read\_requested}, \texttt{task.references\_\allowbreak removed}, \texttt{workspace.\allowbreak deleted}. & \textbf{Anti-Corruption Layer:} Cô lập payload GitHub/Actions, lọc bí mật (\texttt{BR-09}) và phát Outbox (\texttt{ADR-004}).\\
     \rowcolor{pttkRowAlt}
     \texttt{ai}\newline (Trợ lý AI \& MCP) & \textit{Root:} \texttt{AiCiSummary}, \texttt{AiDeadlineRiskFlag}. \textit{Entity:} \texttt{AiTaskCompletion}. \textit{VO:} \texttt{TaskBreakdown\allowbreak Proposal}, \texttt{RiskLevel}. & \texttt{AiServiceApi} (\texttt{answerProject\allowbreak Query}, \texttt{proposeTask\allowbreak Breakdown}, \texttt{lookupCiFailure\allowbreak Summary}, \texttt{getMyTasks}). & \textit{Phát:} \texttt{ci.failure\_log\_\allowbreak read\_requested}, \texttt{ci.failure\_\allowbreak summarized}, \texttt{risk.deadline\_\allowbreak flagged}. \textit{Nhận:} \texttt{ci.failure\_\allowbreak detected}, \texttt{task.*}, \texttt{workspace.\allowbreak deleted}. & \textbf{Shared Intelligence:} Bộ não chung Web Chat và MCP (\texttt{ADR-005}); chỉ đề xuất, không ghi \texttt{board} (\texttt{BR-08}).\\
@@ -260,4 +264,4 @@ DevFlow phân rã nghiệp vụ thành năm Ngữ cảnh giới hạn (\textit{B
 \end{table}
 \endgroup
 
-Ranh giới năm Bounded Contexts được cưỡng chế tự động bằng Gradle \texttt{:verifyModuleBoundaries} (\texttt{NFR-07}), cấm phụ thuộc \texttt{-impl} sang \texttt{-impl}. Liên kết liên miền dùng tham chiếu mềm UUID (\texttt{ADR-002}, Phần~\ref{sec:pttk-data}), còn tương tác ghi đi qua \texttt{DevFlowEvent} tại Phần~\ref{sec:pttk-api} và kiến trúc tại Phần~\ref{sec:pttk-architecture}.
+Ranh giới năm Bounded Context được cưỡng chế tự động bằng Gradle \texttt{:verifyModuleBoundaries} (\texttt{NFR-07}), cấm phụ thuộc \texttt{-impl} sang \texttt{-impl}. Liên kết giữa các Bounded Context dùng tham chiếu mềm UUID (\texttt{ADR-002}, Phần~\ref{sec:pttk-data}), còn tương tác ghi liên module đi qua \texttt{DevFlowEvent} tại Phần~\ref{sec:pttk-api} và kiến trúc tại Phần~\ref{sec:pttk-architecture}.

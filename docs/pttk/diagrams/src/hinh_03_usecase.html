@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Biểu đồ Use Case tổng quát DevFlow (UC01–UC12)</title>
+<style>
+  @page { size: 1200px 860px; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 1200px; height: 860px; background: #ffffff; overflow: hidden; }
+  main, svg { display: block; width: 1200px; height: 860px; }
+  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; }
+  .sys-box { fill: #F8FAFC; stroke: #0F766E; stroke-width: 2.2; }
+  .sys-bar { fill: #0F766E; }
+  .sys-title { font-size: 16.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+  .actor { fill: #FEF3E7; stroke: #D9731A; stroke-width: 2; }
+  .actor-title { font-size: 14.5px; font-weight: 700; fill: #7C2D12; text-anchor: middle; }
+  .actor-sub { font-size: 12.2px; font-weight: 600; fill: #9A4D0B; text-anchor: middle; }
+  .uc { fill: #FFFFFF; stroke: #0F766E; stroke-width: 1.8; }
+  .uc-hl { fill: #E6F4F1; stroke: #0F766E; stroke-width: 1.8; }
+  .uc-code { font-size: 13.8px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+  .uc-lbl { font-size: 13.5px; font-weight: 500; fill: #1E293B; text-anchor: middle; }
+  .conn { fill: none; stroke: #475569; stroke-width: 1.7; stroke-linejoin: round; }
+  .conn-lead { fill: none; stroke: #1F3A5F; stroke-width: 1.8; stroke-linejoin: round; }
+  .conn-ext { fill: none; stroke: #0F766E; stroke-width: 1.7; stroke-linejoin: round; }
+  .inherit { fill: none; stroke: #D9731A; stroke-width: 1.9; stroke-dasharray: 6 4; }
+  .inh-lbl { font-size: 12.5px; font-weight: 600; fill: #9A4D0B; text-anchor: middle; paint-order: stroke; stroke: #FFFFFF; stroke-width: 9px; stroke-linejoin: round; }
+  .grp-tag { font-size: 11.5px; font-weight: 600; fill: #64748B; }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1200 860" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Biểu đồ Use Case tổng quát của hệ thống DevFlow gồm 4 tác nhân và 12 Use Case UC01–UC12">
+  <defs>
+    <!-- UML Generalization hollow triangle -->
+    <marker id="uml-gen" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="11" markerHeight="11" orient="auto">
+      <path d="M 1 1 L 12 7 L 1 13 Z" fill="#FFFFFF" stroke="#D9731A" stroke-width="1.8"/>
+    </marker>
+    <marker id="dot" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="5" markerHeight="5">
+      <circle cx="4" cy="4" r="3" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== SYSTEM BOUNDARY ==================== -->
+  <rect class="sys-box" x="322" y="18" width="858" height="824" rx="16"/>
+  <path class="sys-bar" d="M 322 34 q 0 -16 16 -16 h 826 q 16 0 16 16 v 26 h -858 z"/>
+  <text class="sys-title" x="751" y="45">Hệ thống DevFlow (UC01 – UC12)</text>
+
+  <!-- ==================== CONNECTORS (ZERO CROSSINGS, ROUTED STRICTLY IN CORRIDORS) ==================== -->
+  <!-- 1. Chủ Workspace / Lead -> UC03 & UC04 (top corridor y=78) -->
+  <g class="conn-lead">
+    <path d="M 272 134 H 302 V 78 H 964 V 96"/>
+    <path d="M 538 78 V 96"/>
+  </g>
+
+  <!-- UML Generalization: Chủ Workspace / Lead inherits Lập trình viên -->
+  <path class="inherit" d="M 146 172 V 300" marker-end="url(#uml-gen)"/>
+  <text class="inh-lbl" x="146" y="238">«kế thừa quyền thành viên»</text>
+
+  <!-- 2. Lập trình viên -> UC01, UC02 (corridor y=200), UC05, UC12 (corridor y=322), UC08, UC09 (corridor y=444), UC11 (straight y=624) -->
+  <g class="conn">
+    <!-- Main vertical trunk at x=298 spanning y=200..624 -->
+    <path d="M 272 340 H 298"/>
+    <path d="M 298 200 V 624"/>
+    <!-- Row 2: UC01 & UC02 -->
+    <path d="M 298 200 H 964 V 218"/>
+    <path d="M 538 200 V 218"/>
+    <!-- Row 3: UC05 & UC12 -->
+    <path d="M 298 322 H 964 V 340"/>
+    <path d="M 538 322 V 340"/>
+    <!-- Row 4: UC08 & UC09 -->
+    <path d="M 298 444 H 964 V 462"/>
+    <path d="M 538 444 V 462"/>
+    <!-- Row 5 Col A: UC11 -->
+    <path d="M 298 624 H 356"/>
+  </g>
+
+  <!-- 3. GitHub / GitHub Actions -> UC06 (Row 5 Col B) & UC07 (Row 6 Col A) via corridor y=684 -->
+  <g class="conn-ext">
+    <path d="M 272 684 H 964 V 664"/>
+    <path d="M 538 684 V 706"/>
+  </g>
+
+  <!-- 4. AI Coding Agent (IDE) -> UC10 (Row 6 Col B) via bottom corridor y=808 -->
+  <g class="conn-ext">
+    <path d="M 272 786 H 298 V 810 H 964 V 786"/>
+  </g>
+
+  <!-- ==================== 4 ACTORS (LEFT COLUMN, WARM AMBER PILLS) ==================== -->
+  <!-- Actor 1: Chủ Workspace / Lead -->
+  <g>
+    <rect class="actor" x="20" y="96" width="252" height="76" rx="14"/>
+    <text class="actor-title" x="146" y="128">Chủ Workspace / Lead</text>
+    <text class="actor-sub" x="146" y="152">(OWNER · ADMIN)</text>
+  </g>
+
+  <!-- Actor 2: Lập trình viên -->
+  <g>
+    <rect class="actor" x="20" y="302" width="252" height="76" rx="14"/>
+    <text class="actor-title" x="146" y="334">Lập trình viên</text>
+    <text class="actor-sub" x="146" y="358">(MEMBER)</text>
+  </g>
+
+  <!-- Actor 3: GitHub / GitHub Actions -->
+  <g>
+    <rect class="actor" x="20" y="646" width="252" height="76" rx="14"/>
+    <text class="actor-title" x="146" y="678">GitHub / GitHub Actions</text>
+    <text class="actor-sub" x="146" y="702">(Hệ thống Git/CI)</text>
+  </g>
+
+  <!-- Actor 4: AI Coding Agent (IDE · MCP) -->
+  <g>
+    <rect class="actor" x="20" y="748" width="252" height="76" rx="14"/>
+    <text class="actor-title" x="146" y="780">AI Coding Agent</text>
+    <text class="actor-sub" x="146" y="804">(IDE · MCP Client)</text>
+  </g>
+
+  <!-- ==================== 12 INDIVIDUAL USE CASE ELLIPSES (2 COLUMNS × 6 ROWS) ==================== -->
+  <!-- Row 1 (cy = 136): UC03 & UC04 -->
+  <g>
+    <ellipse class="uc" cx="538" cy="136" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="131">UC03 · Quản lý Workspace</text>
+    <text class="uc-lbl" x="538" y="152">và mời thành viên (FR-04, FR-05)</text>
+
+    <ellipse class="uc" cx="964" cy="136" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="131">UC04 · Quản lý Board</text>
+    <text class="uc-lbl" x="964" y="152">và các cột trạng thái (FR-06)</text>
+  </g>
+
+  <!-- Row 2 (cy = 258): UC01 & UC02 -->
+  <g>
+    <ellipse class="uc" cx="538" cy="258" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="253">UC01 · Đăng ký tài khoản</text>
+    <text class="uc-lbl" x="538" y="274">và xác thực Email (FR-01)</text>
+
+    <ellipse class="uc" cx="964" cy="258" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="253">UC02 · Đăng nhập, quản lý phiên</text>
+    <text class="uc-lbl" x="964" y="274">và đặt lại mật khẩu (FR-02, FR-03)</text>
+  </g>
+
+  <!-- Row 3 (cy = 380): UC05 & UC12 -->
+  <g>
+    <ellipse class="uc-hl" cx="538" cy="380" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="375">UC05 · Quản lý, bình luận</text>
+    <text class="uc-lbl" x="538" y="396">và kéo thả Task real-time (FR-07..11)</text>
+
+    <ellipse class="uc" cx="964" cy="380" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="375">UC12 · Xem bảng thống kê</text>
+    <text class="uc-lbl" x="964" y="396">tiến độ dự án (FR-22)</text>
+  </g>
+
+  <!-- Row 4 (cy = 502): UC08 & UC09 -->
+  <g>
+    <ellipse class="uc-hl" cx="538" cy="502" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="497">UC08 · Phân rã yêu cầu thành</text>
+    <text class="uc-lbl" x="538" y="518">Subtasks AI &amp; tạo thẻ 1-click (FR-17)</text>
+
+    <ellipse class="uc" cx="964" cy="502" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="497">UC09 · Hỏi đáp ngữ cảnh dự án</text>
+    <text class="uc-lbl" x="964" y="518">qua ChatPanel thời gian thực (FR-18)</text>
+  </g>
+
+  <!-- Row 5 (cy = 624): UC11 & UC06 -->
+  <g>
+    <ellipse class="uc" cx="538" cy="624" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="619">UC11 · Nhận thông báo real-time</text>
+    <text class="uc-lbl" x="538" y="640">và cảnh báo trễ hạn (FR-19, FR-21)</text>
+
+    <ellipse class="uc-hl" cx="964" cy="624" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="619">UC06 · Tiếp nhận Git Webhook</text>
+    <text class="uc-lbl" x="964" y="640">và tự động cập nhật Task (FR-12..14)</text>
+  </g>
+
+  <!-- Row 6 (cy = 746): UC07 & UC10 -->
+  <g>
+    <ellipse class="uc-hl" cx="538" cy="746" rx="182" ry="40"/>
+    <text class="uc-code" x="538" y="741">UC07 · Tiếp nhận lỗi CI/CD</text>
+    <text class="uc-lbl" x="538" y="762">và tóm tắt nguyên nhân AI (FR-15..16)</text>
+
+    <ellipse class="uc" cx="964" cy="746" rx="182" ry="40"/>
+    <text class="uc-code" x="964" y="741">UC10 · Truy vấn dự án &amp; lỗi CI</text>
+    <text class="uc-lbl" x="964" y="762">từ IDE qua MCP Server (FR-20)</text>
+  </g>
+</svg>
+</main>
+</body>
+</html>

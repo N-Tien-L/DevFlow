@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hình 10a — Kiến trúc triển khai DevFlow trên môi trường Production Cloud</title>
+<style>
+  @page { size: 1280px 800px; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 800px; background: #FFFFFF; overflow: hidden; }
+  main, svg { display: block; width: 1280px; height: 800px; }
+  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; fill: #1E293B; }
+
+  .actor-pill { fill: #1F3A5F; stroke: #152945; stroke-width: 1.5; }
+  .actor-title { font-size: 15px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+  .actor-sub { font-size: 12.8px; fill: #CBD5E1; text-anchor: middle; }
+
+  .edge-box { fill: #FEF3E7; stroke: #D9731A; stroke-width: 2; }
+  .edge-title { font-size: 15px; font-weight: 700; fill: #9A3412; text-anchor: middle; }
+  .edge-sub { font-size: 13.5px; font-weight: 500; fill: #7C2D12; text-anchor: middle; }
+
+  .cloud-box { fill: #F8FAFC; stroke: #94A3B8; stroke-width: 1.8; }
+  .cloud-title { font-size: 15.5px; font-weight: 700; fill: #1F3A5F; text-anchor: start; }
+
+  .paas-zone { fill: #E6F4F1; stroke: #0F766E; stroke-width: 1.8; }
+  .paas-title { font-size: 14.5px; font-weight: 700; fill: #0F766E; text-anchor: start; }
+
+  .data-zone { fill: #EBF1F6; stroke: #1F3A5F; stroke-width: 1.8; }
+  .data-title { font-size: 14.5px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+
+  .svc-card { fill: #FFFFFF; stroke: #1F3A5F; stroke-width: 2; }
+  .svc-head { fill: #1F3A5F; }
+  .svc-head-txt { font-size: 14.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+  .svc-bullet { font-size: 13.6px; fill: #1E293B; }
+  .svc-note-bg { fill: #EBF1F6; stroke: #CBD5E1; stroke-width: 1; }
+  .svc-note-txt { font-size: 12.6px; font-weight: 600; fill: #1F3A5F; text-anchor: middle; }
+
+  .cyl { fill: #FFFFFF; stroke: #1F3A5F; stroke-width: 1.8; }
+  .cyl-title { font-size: 14px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+  .cyl-sub { font-size: 13.2px; fill: #1E293B; text-anchor: middle; }
+  .cyl-meta { font-size: 12.4px; fill: #475569; text-anchor: middle; }
+
+  .obs-box { fill: #FFFFFF; stroke: #64748B; stroke-width: 1.8; }
+  .obs-head { fill: #F1F5F9; stroke: #CBD5E1; stroke-width: 1; }
+  .obs-title { font-size: 14.5px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+  .obs-item { font-size: 13.5px; fill: #1E293B; }
+
+  .ext-box { fill: #FFFFFF; stroke: #64748B; stroke-width: 1.8; stroke-dasharray: 6 4; }
+  .ext-head { fill: #FEF3E7; stroke: #D9731A; stroke-width: 1.2; }
+  .ext-title { font-size: 14.5px; font-weight: 700; fill: #9A3412; text-anchor: middle; }
+  .ext-card { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1.2; }
+  .ext-name { font-size: 13.6px; font-weight: 700; fill: #1F3A5F; }
+  .ext-meta { font-size: 12.4px; fill: #475569; }
+
+  .arrow-solid { fill: none; stroke: #1F3A5F; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .arrow-dash { fill: none; stroke: #475569; stroke-width: 1.9; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+  .arrow-teal { fill: none; stroke: #0F766E; stroke-width: 2; stroke-dasharray: 6 4; stroke-linecap: round; stroke-linejoin: round; }
+
+  .elbl { font-size: 13.2px; font-weight: 600; fill: #1F3A5F; paint-order: stroke; stroke: #FFFFFF; stroke-width: 5px; stroke-linejoin: round; }
+  .elbl-c { text-anchor: middle; }
+  .elbl-muted { font-size: 13px; font-weight: 600; fill: #475569; paint-order: stroke; stroke: #F8FAFC; stroke-width: 5px; stroke-linejoin: round; }
+  .elbl-teal { font-size: 13px; font-weight: 600; fill: #0F766E; paint-order: stroke; stroke: #F8FAFC; stroke-width: 5px; stroke-linejoin: round; text-anchor: middle; }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc triển khai DevFlow trên môi trường Production Cloud">
+  <defs>
+    <marker id="arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F3A5F"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== MAIN PRODUCTION CLOUD CONTAINER ==================== -->
+  <rect class="cloud-box" x="20" y="248" width="944" height="534" rx="16"/>
+  <text class="cloud-title" x="44" y="276">Môi trường Production Cloud (TLS 1.3 &amp; Mạng riêng)</text>
+
+  <!-- Upper-left Light-Teal Zone: Managed PaaS -->
+  <rect class="paas-zone" x="42" y="294" width="530" height="224" rx="14"/>
+  <text class="paas-title" x="62" y="319">Cụm ứng dụng — Managed PaaS</text>
+
+  <!-- Lower-left Light-Blue Zone: Managed Data Services -->
+  <rect class="data-zone" x="42" y="558" width="584" height="206" rx="14"/>
+  <text class="data-title" x="334" y="584">Dịch vụ dữ liệu được quản lý</text>
+
+  <!-- Lower-right Internal Monitoring Box -->
+  <g>
+    <rect class="obs-box" x="654" y="558" width="290" height="206" rx="14"/>
+    <path class="obs-head" d="M 654 572 a 14 14 0 0 1 14 -14 h 262 a 14 14 0 0 1 14 14 v 24 h -290 z"/>
+    <text class="obs-title" x="799" y="583">Giám sát mạng nội bộ</text>
+    <text x="676" y="624" style="font-size:14.5px;font-weight:700;fill:#0F172A">Prometheus &amp; Grafana</text>
+    <text class="obs-item" x="676" y="654">• Thu thập chỉ số định kỳ 15 giây</text>
+    <text class="obs-item" x="676" y="681">• Cảnh báo SLO &amp; pool HikariCP</text>
+    <text class="obs-item" x="676" y="708">• Hai dashboard Grafana nạp sẵn</text>
+    <text class="obs-item" x="676" y="736" style="fill:#475569;font-size:13px">• Cô lập hoàn toàn trong mạng riêng</text>
+  </g>
+
+  <!-- Right Outside Cloud: External Services -->
+  <g>
+    <rect class="ext-box" x="1002" y="294" width="258" height="224" rx="14"/>
+    <path class="ext-head" d="M 1002 308 a 14 14 0 0 1 14 -14 h 230 a 14 14 0 0 1 14 14 v 24 h -258 z"/>
+    <text class="ext-title" x="1131" y="319">Dịch vụ bên ngoài</text>
+
+    <rect class="ext-card" x="1018" y="346" width="226" height="46" rx="8"/>
+    <text class="ext-name" x="1032" y="366">OpenAI LLM API</text>
+    <text class="ext-meta" x="1032" y="384">gpt-4o-mini · Resilience4j</text>
+
+    <rect class="ext-card" x="1018" y="402" width="226" height="46" rx="8"/>
+    <text class="ext-name" x="1032" y="422">SMTP Relay (STARTTLS)</text>
+    <text class="ext-meta" x="1032" y="440">Resend / AWS SES</text>
+
+    <rect class="ext-card" x="1018" y="458" width="226" height="46" rx="8"/>
+    <text class="ext-name" x="1032" y="478">Turnstile Siteverify</text>
+    <text class="ext-meta" x="1032" y="496">Xác minh bot · Fail-closed</text>
+  </g>
+
+  <!-- ==================== TOP ACTORS & EDGE TIER ==================== -->
+  <!-- Actor 1: Trình duyệt Web -->
+  <g>
+    <rect class="actor-pill" x="66" y="18" width="272" height="60" rx="30"/>
+    <text class="actor-title" x="202" y="45">Trình duyệt Web</text>
+    <text class="actor-sub" x="202" y="65">SPA · WebSocket STOMP</text>
+  </g>
+
+  <!-- Actor 2: GitHub & IDE (MCP) -->
+  <g>
+    <rect class="actor-pill" x="614" y="18" width="286" height="60" rx="30"/>
+    <text class="actor-title" x="757" y="45">GitHub &amp; IDE (MCP)</text>
+    <text class="actor-sub" x="757" y="65">Webhook HMAC · PAT (SSE)</text>
+  </g>
+
+  <!-- Edge Tier: Cloudflare Edge & Pages -->
+  <g>
+    <rect class="edge-box" x="34" y="132" width="340" height="76" rx="16"/>
+    <text class="edge-title" x="204" y="164">Cloudflare Edge &amp; Pages</text>
+    <text class="edge-sub" x="204" y="189">CDN · WAF · SSL · React SPA · Turnstile</text>
+  </g>
+
+  <!-- ==================== BACKEND SPRING BOOT CARD ==================== -->
+  <g>
+    <rect class="svc-card" x="60" y="332" width="494" height="170" rx="10"/>
+    <path class="svc-head" d="M 60 342 a 10 10 0 0 1 10 -10 h 474 a 10 10 0 0 1 10 10 v 24 h -494 z"/>
+    <text class="svc-head-txt" x="307" y="355">Backend Spring Boot 3.4.5 (Container non-root)</text>
+
+    <text class="svc-bullet" x="78" y="394">• REST · STOMP · MCP :8080</text>
+    <text class="svc-bullet" x="78" y="421">• Java 21 Virtual Threads</text>
+    <text class="svc-bullet" x="78" y="448">• Caffeine &amp; Bucket4j</text>
+
+    <text class="svc-bullet" x="314" y="394">• Actuator nội bộ :8081</text>
+    <text class="svc-bullet" x="314" y="421">• Graceful shutdown 65 s</text>
+    <text class="svc-bullet" x="314" y="448">• Proxy tin cậy RFC 1918</text>
+
+    <rect class="svc-note-bg" x="76" y="464" width="462" height="26" rx="6"/>
+    <text class="svc-note-txt" x="307" y="481">Cổng :8081 chỉ mở trong mạng riêng — không công khai ra Internet</text>
+  </g>
+
+  <!-- ==================== DATABASE CYLINDERS ==================== -->
+  <!-- Cylinder 1: Managed PostgreSQL 17 -->
+  <g>
+    <path class="cyl" d="M 62 618 V 732 A 116 12 0 0 0 294 732 V 618 Z"/>
+    <ellipse class="cyl" cx="178" cy="618" rx="116" ry="12"/>
+    <text class="cyl-title" x="178" y="658">Managed PostgreSQL 17</text>
+    <text class="cyl-sub" x="178" y="682">Primary + WAL</text>
+    <text class="cyl-meta" x="178" y="706">HikariCP · Flyway V1–V24</text>
+  </g>
+
+  <!-- Cylinder 2: Encrypted Snapshot Backup -->
+  <g>
+    <path class="cyl" d="M 432 624 V 730 A 86 11 0 0 0 604 730 V 624 Z"/>
+    <ellipse class="cyl" cx="518" cy="624" rx="86" ry="11"/>
+    <text class="cyl-title" x="518" y="661">Snapshot sao lưu</text>
+    <text class="cyl-sub" x="518" y="684">mã hóa (30 ngày)</text>
+    <text class="cyl-meta" x="518" y="707">Vùng tách biệt</text>
+  </g>
+
+  <!-- ==================== CONNECTORS & LABELS ==================== -->
+  <!-- 1. Browser -> Cloudflare Edge -->
+  <path class="arrow-solid" d="M 202 78 V 130" marker-end="url(#arr-navy)"/>
+  <text class="elbl" x="214" y="109">HTTPS (Tải SPA)</text>
+
+  <!-- 2. Browser -> Backend (direct API/WS TLS 1.3) -->
+  <path class="arrow-solid" d="M 338 48 H 458 V 330" marker-end="url(#arr-navy)"/>
+  <text class="elbl elbl-c" x="466" y="37">HTTPS / WSS (TLS 1.3)</text>
+
+  <!-- 3. GitHub & IDE (MCP) -> Backend -->
+  <path class="arrow-solid" d="M 757 78 V 170 H 526 V 330" marker-end="url(#arr-navy)"/>
+  <text class="elbl elbl-c" x="652" y="158">HTTPS (HMAC / PAT)</text>
+
+  <!-- 4. Backend -> Managed PostgreSQL 17 -->
+  <path class="arrow-solid" d="M 178 502 V 604" marker-end="url(#arr-navy)"/>
+  <text class="elbl" x="192" y="542">JDBC TLS (mạng riêng)</text>
+
+  <!-- 5. Managed PostgreSQL 17 -> Snapshot Backup (PITR) -->
+  <path class="arrow-dash" d="M 294 678 H 430" marker-end="url(#arr-slate)"/>
+  <text class="elbl-muted elbl-c" x="362" y="665" style="paint-order:stroke;stroke:#EBF1F6">Sao lưu PITR</text>
+  <text class="elbl-muted elbl-c" x="362" y="700" style="paint-order:stroke;stroke:#EBF1F6">(RPO ≤ 15 phút)</text>
+
+  <!-- 6. Backend -> External Services (HTTPS) -->
+  <path class="arrow-dash" d="M 554 374 H 1000" marker-end="url(#arr-slate)"/>
+  <text class="elbl-muted elbl-c" x="778" y="362">HTTPS (Timeout · Retry · Circuit Breaker)</text>
+
+  <!-- 7. Monitoring -> Backend (Scrape :8081 internal) -->
+  <path class="arrow-teal" d="M 799 558 V 454 H 556" marker-end="url(#arr-teal)"/>
+  <text class="elbl-teal" x="702" y="442">Scrape :8081 (không công khai)</text>
+</svg>
+</main>
+</body>
+</html>

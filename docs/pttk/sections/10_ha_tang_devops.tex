@@ -9,15 +9,17 @@
 
 \subsection{Kiến trúc triển khai (Deployment Topology)}
 
-DevFlow sử dụng kiến trúc triển khai song song giữa cụm phát triển cục bộ bằng Docker Compose và cụm đám mây tinh gọn cho môi trường vận hành (Hình~\ref{fig:deployment}). Thiết kế giữ nhất quán cấu trúc container, đường dẫn mạng và cổng dịch vụ từ máy phát triển đến production, đồng thời tránh chi phí điều phối cụm phân tán không cần thiết cho Modular Monolith (\texttt{ADR-006}).
+DevFlow sử dụng kiến trúc triển khai song song gồm cụm đám mây tinh gọn cho môi trường vận hành (Hình~\ref{fig:deployment}) và cụm Docker Compose cho phát triển cục bộ (Hình~\ref{fig:deployment-local}). Thiết kế giữ nhất quán cấu trúc container, đường dẫn mạng và cổng dịch vụ giữa các môi trường, đồng thời tránh chi phí điều phối cụm phân tán không cần thiết cho Modular Monolith (\texttt{ADR-006}).
 
-\pttkfigure{diagrams/out/hinh_10_deployment.pdf}{Kiến trúc triển khai DevFlow trên Local Docker Compose và Production Cloud}{fig:deployment}{1.0}
+\pttkfigure{diagrams/out/hinh_10_deployment.pdf}{Kiến trúc triển khai DevFlow trên môi trường Production Cloud}{fig:deployment}{1.0}
 
-Cụm Local Development (\texttt{docker-compose.yml}) chạy sáu container trong cùng mạng nội bộ: \texttt{db} (PostgreSQL 17, \texttt{:5432}, volume \texttt{pgdata}), \texttt{backend} (Spring Boot 3.4.5, cổng \texttt{8080} cho REST/STOMP/MCP và cổng quản trị nội bộ \texttt{8081}), \texttt{frontend} (Nginx/Vite cổng \texttt{3000}/\texttt{5173}, chặn \texttt{/actuator} trả \texttt{404}), \texttt{mailpit} (\texttt{:1025}/\texttt{:8025}), \texttt{prometheus} (\texttt{:9090} scrape \texttt{:8081}) và \texttt{grafana} (\texttt{:3001}).
+Trên cụm Production Cloud (Hình~\ref{fig:deployment}), trình duyệt đi qua Cloudflare Edge \& Pages (CDN, WAF, SSL, SPA, Turnstile) rồi kết nối container \texttt{backend} chạy non-root trên Managed PaaS cổng \texttt{8080} qua HTTPS/WSS (TLS 1.3). GitHub và IDE MCP gọi cổng công khai qua HTTPS kèm HMAC/PAT; chiều ra gọi dịch vụ ngoài (OpenAI, SMTP, Siteverify) qua HTTPS và Managed PostgreSQL 17 (WAL, PITR, snapshot 30 ngày) qua JDBC TLS mạng riêng.
 
-Trên cụm Production Cloud, trình duyệt đi qua Cloudflare Edge \& Pages (CDN, WAF, SSL, Turnstile) để tải React SPA rồi kết nối trực tiếp tới \texttt{backend} trên Managed PaaS cổng \texttt{8080} qua HTTPS/WSS (TLS 1.3). GitHub Webhook và IDE MCP gọi cổng công khai qua HTTPS kèm xác thực HMAC/PAT; chiều ra kết nối dịch vụ ngoài (LLM, SMTP, Siteverify) qua HTTPS và Managed PostgreSQL 17 (WAL, PITR) qua JDBC TLS trong mạng riêng.
+Để khóa ranh giới mạng, Tomcat bật \texttt{server.forward-headers-strategy=native} chỉ tin cậy dải proxy nội bộ (RFC 1918/6598) chống giả mạo \texttt{X-Forwarded-For}. Prometheus và Grafana thu thập chỉ số từ cổng quản trị Actuator nội bộ \texttt{8081} hoàn toàn trong mạng riêng; cổng này tuyệt đối không công khai hoặc proxy ra Internet (\texttt{NFR-03}, \texttt{NFR-04}).
 
-Để khóa ranh giới mạng, Tomcat bật \texttt{server.forward-headers-strategy=native} chỉ tin cậy dải proxy nội bộ (RFC 1918/6598) chống giả mạo \texttt{X-Forwarded-For}. Prometheus và Grafana thu thập chỉ số từ cổng quản trị Actuator \texttt{8081} hoàn toàn trong mạng riêng; cổng này tuyệt đối không công khai hoặc proxy ra Internet (\texttt{NFR-03}, \texttt{NFR-04}).
+\pttkfigure{diagrams/out/hinh_10b_deployment_local.pdf}{Kiến trúc triển khai DevFlow trên môi trường Local / Dev bằng Docker Compose}{fig:deployment-local}{1.0}
+
+Trên cụm Local / Dev (Hình~\ref{fig:deployment-local}), tệp \texttt{docker-compose.yml} vận hành sáu container trong mạng nội bộ \texttt{devflow-net}: \texttt{frontend} (Nginx/Vite \texttt{:3000}/\texttt{:5173}, chặn \texttt{/actuator} trả \texttt{404}), \texttt{backend} (Spring Boot 3.4.5, \texttt{:8080} công khai và \texttt{:8081} nội bộ), \texttt{db} (PostgreSQL 17 \texttt{:5432}, volume \texttt{pgdata}), \texttt{mailpit} (SMTP Dev \texttt{:1025}, UI \texttt{:8025}), \texttt{prometheus} (\texttt{:9090} scrape \texttt{:8081}) và \texttt{grafana} (\texttt{:3001}, dashboard nạp sẵn).
 
 \subsection{Quản lý ba môi trường vận hành}
 
@@ -25,17 +27,17 @@ Hệ thống tách biệt ba môi trường \texttt{Local / Dev}, \texttt{CI / S
 
 \begingroup
 \footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{1.02}
+\renewcommand{\arraystretch}{1.10}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
   \centering
   \caption{So sánh cấu hình ba môi trường vận hành của DevFlow}
   \label{tab:devops-envs}
-  \begin{tabularx}{\textwidth}{L{2.2cm} L{4.0cm} L{4.3cm} Y}
+  \begin{tabularx}{\textwidth}{L{2.2cm} L{3.95cm} L{4.35cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Khía cạnh} & \tablehead{Local / Dev} & \tablehead{CI / Staging} & \tablehead{Production} \\
-    Compute \& Hosting & Docker Compose 6 container (\texttt{frontend} \texttt{:3000}/Vite \texttt{:5173}, \texttt{backend} \texttt{:8080}/\texttt{:8081}). & Runner \texttt{ubuntu-latest} và cụm PaaS Staging chạy image multi-stage phi đặc quyền. & Cloudflare Pages (SPA) + \texttt{backend} trên Managed PaaS (TLS 1.3, shutdown \texttt{65 s}). \\
+    Compute \& Hosting & Docker Compose 6 container (\texttt{frontend} \texttt{:3000}/Vite \texttt{:5173}, \texttt{backend} \texttt{:8080}/\texttt{:8081}). & Runner \texttt{ubuntu-latest} và cụm PaaS Staging chạy image multi-stage bằng tài khoản không đặc quyền (non-root). & Cloudflare Pages (SPA) + \texttt{backend} trên Managed PaaS (TLS 1.3, shutdown \texttt{65 s}). \\
     \rowcolor{pttkRowAlt}
     CSDL \& Bộ đệm & \texttt{postgres:17-alpine} (\texttt{:5432}, volume \texttt{pgdata}); Caffeine/Bucket4j in-memory. & H2 (unit), \texttt{Testcontainers} PostgreSQL 17 (integration), Managed DB Staging + Flyway. & Managed PostgreSQL 17 qua mạng riêng mã hóa, HikariCP (\texttt{DB\_POOL\_SIZE}); lộ trình Redis (\texttt{ADR-006}). \\
     Bí mật \& Cấu hình & Tệp \texttt{.env} cục bộ (git-ignored) theo mẫu \texttt{.env.example}. & GitHub Actions Secrets và Staging Secret Store; tiêm qua biến môi trường. & PaaS Secret Manager tách khóa (\texttt{JWT\_SECRET}, HMAC, LLM key); bật \texttt{AI\_REQUIRE\_PROVIDER=true}. \\
@@ -49,12 +51,12 @@ Hệ thống tách biệt ba môi trường \texttt{Local / Dev}, \texttt{CI / S
 
 \subsection{Quy trình CI/CD 5 bước trên GitHub Actions}
 
-Mọi Pull Request nhắm \texttt{develop} và bản phát hành lên \texttt{main} đi qua đường ống CI/CD 5 bước trên GitHub Actions (\texttt{.github/workflows/ci.yml}), chặn lỗi kiến trúc và hồi quy nghiệp vụ trước khi đóng gói phát hành (Bảng~\ref{tab:cicd-pipeline}).
+Mọi Pull Request hướng tới nhánh \texttt{develop} và bản phát hành lên \texttt{main} đi qua đường ống CI/CD 5 bước trên GitHub Actions (\texttt{.github/workflows/ci.yml}), chặn lỗi kiến trúc và hồi quy nghiệp vụ trước khi đóng gói phát hành (Bảng~\ref{tab:cicd-pipeline}).
 
 \begingroup
 \footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{1.02}
+\renewcommand{\arraystretch}{1.10}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
   \centering
@@ -63,13 +65,13 @@ Mọi Pull Request nhắm \texttt{develop} và bản phát hành lên \texttt{ma
   \begin{tabularx}{\textwidth}{L{2.45cm} L{4.1cm} Y L{2.65cm}}
     \rowcolor{pttkNavy}
     \tablehead{Giai đoạn} & \tablehead{Công cụ \& Lệnh} & \tablehead{Kiểm soát chính} & \tablehead{Điều kiện vượt cổng} \\
-    1. Cổng tĩnh \& Kiến trúc & \texttt{./gradlew :verifyModuleBoundaries}, \texttt{npm run lint}, \texttt{tsc -b} & Cưỡng chế luật 5 module (cấm \texttt{impl -> impl}), kiểm ESLint và kiểu TypeScript. & \texttt{0} lỗi ranh giới (\texttt{NFR-07}), \texttt{0} lỗi lint/type. \\
+    1. Cổng tĩnh \& Kiến trúc & \texttt{./gradlew :verifyModuleBoundaries}, \texttt{npm run lint}, \texttt{tsc -b} & Cưỡng chế luật 5 module (cấm \texttt{impl -> impl}), kiểm tra ESLint và kiểu TypeScript. & \texttt{0} lỗi ranh giới (\texttt{NFR-07}), \texttt{0} lỗi lint/type. \\
     \rowcolor{pttkRowAlt}
     2. Kiểm thử tự động & \texttt{./gradlew check}, \texttt{npm test} (\texttt{Vitest}) & Chạy unit test JUnit 5, integration test H2 và \texttt{Testcontainers} PostgreSQL 17 + Flyway; test thành phần React. & \texttt{100\%} test đạt; xuất báo cáo artifact khi lỗi. \\
-    3. Bảo mật \& Đóng gói & Quét CVE/SAST, Docker multi-stage (\texttt{eclipse-temurin:21-jre}, non-root), \texttt{npm run build} & Kiểm tra lỗ hổng phụ thuộc, đóng gói \texttt{app.jar} phi đặc quyền và build gói SPA tối ưu cho Cloudflare Pages. & \texttt{0} lỗi Critical/High; image vượt healthcheck. \\
+    3. Bảo mật \& Đóng gói & Quét CVE/SAST, Docker multi-stage (\texttt{eclipse-temurin:21-jre}, non-root), \texttt{npm run build} & Kiểm tra lỗ hổng phụ thuộc, đóng gói \texttt{app.jar} trong container chạy non-root và build gói tĩnh SPA tối ưu cho Cloudflare Pages. & \texttt{0} lỗi Critical/High; image vượt healthcheck. \\
     \rowcolor{pttkRowAlt}
-    4. Staging \& Smoke & Deploy PaaS Staging, Flyway migration, \texttt{smoke-test.sh} & Áp dụng và xác minh Flyway (\texttt{ddl-auto=validate}); chạy \texttt{smoke-test.sh} kiểm REST, STOMP, webhook, AI. & Migration sạch; \texttt{100\%} kịch bản smoke xanh. \\
-    5. Production \& Rollback & Deploy Production, \texttt{postdeploy-check.sh}, probe \texttt{:8080}/\texttt{:8081} & Kiểm \texttt{/api/v1/auth/health} và \texttt{:8081/actuator/health} (\texttt{db}, \texttt{aiProvider}); tự rollback image trước nếu probe lỗi hoặc \texttt{5xx} $> 1\%$. & Probe \texttt{UP}, \texttt{postdeploy-check.sh} đạt. \\
+    4. Staging \& Smoke & Deploy PaaS Staging, Flyway migration, \texttt{smoke-test.sh} & Áp dụng và xác minh Flyway (\texttt{ddl-auto=validate}); chạy \texttt{smoke-test.sh} kiểm tra REST, STOMP, webhook và AI. & Migration sạch; \texttt{100\%} kịch bản smoke đạt. \\
+    5. Production \& Rollback & Deploy Production, \texttt{postdeploy-check.sh}, probe \texttt{:8080}/\texttt{:8081} & Kiểm tra \texttt{/api/v1/auth/health} và \texttt{:8081/actuator/health} (\texttt{db}, \texttt{aiProvider}); tự rollback image trước nếu probe lỗi hoặc \texttt{5xx} $> 1\%$. & Probe \texttt{UP}, \texttt{postdeploy-check.sh} đạt. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -77,14 +79,14 @@ Mọi Pull Request nhắm \texttt{develop} và bản phát hành lên \texttt{ma
 
 \subsection{Giám sát (Observability), Ghi nhật ký và Mục tiêu mức dịch vụ (SLO)}
 
-Hệ thống quan sát dựa trên ba trụ cột: chỉ số hiệu năng (Metrics), nhật ký có cấu trúc (Structured Logging) và kiểm tra sức khỏe đa tầng. Micrometer xuất số đo tại cổng nội bộ \texttt{:8081/actuator/prometheus} (histogram \texttt{http.server.requests} và \texttt{devflow.board.api.duration} với mốc \texttt{200 ms}, pool HikariCP, luồng JVM, bộ đếm \texttt{devflow\_http\_database\_busy\_total}).
+Hệ thống giám sát và quan sát (Observability) dựa trên ba trụ cột: chỉ số hiệu năng (Metrics), nhật ký có cấu trúc (Structured Logging) và kiểm tra sức khỏe đa tầng. Micrometer xuất số đo tại cổng nội bộ \texttt{:8081/actuator/prometheus} gồm histogram \texttt{http.server.requests} và \texttt{devflow.board.api.duration} có mốc \texttt{200 ms}, pool HikariCP, luồng JVM và bộ đếm \texttt{devflow\_http\_database\_busy\_total}.
 
-Prometheus scrape mỗi \texttt{15 s}, đánh giá luật cảnh báo (\texttt{infra/prometheus/alerts.yml}) và cấp nguồn cho hai dashboard Grafana tự nạp (\texttt{devflow-system-overview.json}, \texttt{devflow-jvm.json}). Logback xuất log JSON gắn MDC (\texttt{correlationId}, \texttt{userId}, \texttt{workspaceId}) đồng thời tắt wire log HTTP và prompt thô, bảo đảm \texttt{0} PII hay token dạng rõ trong log (\texttt{NFR-10}). Bảng~\ref{tab:slo-sli} đối chiếu các ngưỡng SLI/SLO với \texttt{NFR-01}--\texttt{NFR-08}.
+Prometheus thu thập định kỳ mỗi \texttt{15 s}, đánh giá luật cảnh báo (\texttt{infra/prometheus/alerts.yml}) và cấp nguồn cho hai dashboard Grafana nạp sẵn (\texttt{devflow-system-overview.json}, \texttt{devflow-jvm.json}). Logback xuất log JSON gắn MDC (\texttt{correlationId}, \texttt{userId}, \texttt{workspaceId}) đồng thời tắt wire log HTTP và prompt thô, bảo đảm \texttt{0} PII hay token dạng văn bản thuần (plaintext) trong log (\texttt{NFR-10}). Bảng~\ref{tab:slo-sli} đối chiếu các ngưỡng SLI/SLO với \texttt{NFR-01}--\texttt{NFR-08}.
 
 \begingroup
 \footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{1.02}
+\renewcommand{\arraystretch}{1.10}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
   \centering
@@ -96,7 +98,7 @@ Prometheus scrape mỗi \texttt{15 s}, đánh giá luật cảnh báo (\texttt{i
     Độ sẵn sàng API & $\geq 99{,}5\%$/tháng & \texttt{NFR-03} & \texttt{up\{job="devflow-backend"\}}, probe \texttt{/api/v1/auth/health}, \texttt{:8081/actuator/health}; báo khi gián đoạn $> 1$ phút. \\
     \rowcolor{pttkRowAlt}
     Độ trễ REST CRUD (\texttt{p95}) & $< 200$ ms (200 thẻ $< 1{,}5$ s) & \texttt{NFR-01} & \texttt{histogram\_quantile(0.95, ...)} trên \texttt{http\_server\_requests\_seconds\_bucket} và \texttt{devflow\_board\_api\_duration}. \\
-    Độ trễ đồng bộ STOMP & $< 300$ ms & \texttt{NFR-01}, \texttt{NFR-02} & Thời gian từ commit Board tới khung \texttt{CARD\_MOVED} trên \texttt{/topic/boards/\{boardId\}}; send timeout \texttt{100 ms}. \\
+    Độ trễ phát đồng bộ STOMP & $< 300$ ms & \texttt{NFR-01}, \texttt{NFR-02} & Thời gian từ commit Board tới khung \texttt{CARD\_MOVED} trên \texttt{/topic/boards/\{boardId\}}; send timeout \texttt{100 ms}. \\
     \rowcolor{pttkRowAlt}
     Tỷ lệ lỗi \texttt{5xx} \& Pool DB & \texttt{5xx} $< 0{,}5\%$; \texttt{pending} $= 0$ & \texttt{NFR-02}, \texttt{NFR-03} & Cảnh báo \texttt{HikariConnectionsPending} và \texttt{DatabaseBusyRateRising} (\texttt{503 DATABASE\_BUSY}) khi $> 0$ quá \texttt{1} phút. \\
     Ổn định AI \& Outbox & Circuit Breaker \texttt{CLOSED}; \texttt{0} outbox quá hạn & \texttt{NFR-08}, \texttt{NFR-03} & Cảnh báo khi Resilience4j chuyển \texttt{OPEN} (\texttt{aiProvider=DEGRADED}) hoặc \texttt{devflow\_gitci\_outbox\_failed\_aged} $> 0$ sau 1 ngày. \\
@@ -111,22 +113,22 @@ Prometheus scrape mỗi \texttt{15 s}, đánh giá luật cảnh báo (\texttt{i
 
 \begingroup
 \footnotesize
-\setstretch{1.03}
-\renewcommand{\arraystretch}{1.12}
+\setstretch{1.02}
+\renewcommand{\arraystretch}{1.10}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
   \centering
   \caption{Chiến lược sao lưu, phục hồi thảm họa và quản lý vòng đời cấu hình}
   \label{tab:backup-dr}
-  \begin{tabularx}{\textwidth}{L{3.1cm} L{2.8cm} Y}
+  \begin{tabularx}{\textwidth}{L{3.1cm} L{2.85cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Hạng mục} & \tablehead{Mục tiêu / Chu kỳ} & \tablehead{Cơ chế kỹ thuật \& Kiểm chứng} \\
-    Sao lưu liên tục (PITR) & \texttt{RPO} $\leq 15$ phút (\texttt{NFR-09}) & Lưu trữ liên tục WAL (Write-Ahead Logging) của Managed PostgreSQL 17 kết hợp bản chụp mã hóa hằng ngày lưu giữ \texttt{30} ngày ở vùng tách biệt. \\
+    Sao lưu liên tục (PITR) & \texttt{RPO} $\leq 15$ phút (\texttt{NFR-09}) & Lưu trữ liên tục WAL (Write-Ahead Logging) của Managed PostgreSQL 17 kết hợp snapshot sao lưu mã hóa hằng ngày lưu giữ \texttt{30} ngày ở vùng tách biệt. \\
     \rowcolor{pttkRowAlt}
-    Phục hồi thảm họa (DR) & \texttt{RTO} $\leq 4$ giờ (\texttt{NFR-09}) & Dựng lại container \texttt{backend} từ image bất biến và cấu hình khai báo, khôi phục DB về mốc PITR, kiểm checksum Flyway và diễn tập khôi phục hằng quý. \\
+    Phục hồi thảm họa (DR) & \texttt{RTO} $\leq 4$ giờ (\texttt{NFR-09}) & Dựng lại container \texttt{backend} từ image bất biến và cấu hình khai báo, khôi phục DB về mốc PITR, kiểm tra checksum Flyway và diễn tập khôi phục hằng quý. \\
     Di trú lược đồ (Flyway) & Mọi bản phát hành & Tệp migration bất biến \texttt{V<n>\_\_<snake\_case>.sql} chạy trong giao dịch, khóa \texttt{ddl-auto: validate}, áp dụng mở rộng--thu hẹp (expand--contract). \\
     \rowcolor{pttkRowAlt}
-    Xoay vòng bí mật & \texttt{30}--\texttt{90} ngày hoặc khi nghi lộ & Xoay \texttt{JWT\_SECRET}, khóa HMAC webhook từng repository, token đọc GitHub Actions API, thông tin xác thực SMTP, Turnstile secret và \texttt{OPENAI\_API\_KEY} trên PaaS Secret Store; cấm lưu khóa trong Git/image. \\
+    Xoay vòng bí mật & \texttt{30}--\texttt{90} ngày hoặc khi nghi ngờ rò rỉ & Xoay \texttt{JWT\_SECRET}, khóa HMAC webhook từng repository, token đọc GitHub Actions API, thông tin xác thực SMTP, Turnstile secret và \texttt{OPENAI\_API\_KEY} trên PaaS Secret Store; cấm lưu khóa trong Git/image. \\
     \bottomrule
   \end{tabularx}
 \end{table}
