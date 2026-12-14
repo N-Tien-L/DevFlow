@@ -28,7 +28,7 @@ Tất cả sơ đồ trong hồ sơ tuân theo **Phương án A (Zero-Setup)**: 
 |---|---|---|---|---|---|
 | **Hình 1** | Quy trình quản lý task & xử lý lỗi CI hiện tại (AS-IS) | Phần 2 | Mermaid (`mmdc`) | `hinh_01_asis.pdf` | Thành viên 3 *(Tiến hỗ trợ xuất)* |
 | **Hình 2** | Quy trình phối hợp tự động trên DevFlow (TO-BE) | Phần 3 | Mermaid (`mmdc`) | `hinh_02_tobe.pdf` | Thành viên 3 *(Tiến hỗ trợ xuất)* |
-| **Hình 3** | Biểu đồ Use Case tổng quát của DevFlow | Phần 4 | Mermaid → PDF vector | `hinh_03_usecase.pdf` | Xuân (Dev 2) |
+| **Hình 3** | Biểu đồ Use Case tổng quát của DevFlow | Phần 4 | HTML/SVG → PDF vector | `hinh_03_usecase.pdf` | Xuân (Dev 2) |
 | **Hình 4** | Biểu đồ tuần tự luồng Git Webhook → Event Bus → Board & AI | Phần 4 | Mermaid (`mmdc`) | `hinh_04_sequence_git.pdf` | Xuân (Dev 2) |
 | **Hình 5** | Máy trạng thái đối tượng Task/Card (Thủ công & Tự động Git) | Phần 4 | Mermaid (`mmdc`) | `hinh_05_state_task.pdf` | Xuân (Dev 2) |
 | **Hình 6** | Sơ đồ ngữ cảnh hệ thống DevFlow (C4 – Mức 1) | Phần 5 | HTML/SVG → PDF vector | `hinh_06_c4_context.pdf` | Tiến (Dev 1) |

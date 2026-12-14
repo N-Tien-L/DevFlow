@@ -83,10 +83,10 @@
 
 | Mã | Tên Use Case | Tác nhân chính | Ánh xạ FR |
 |---|---|---|---|
-| `UC01` | Đăng ký tài khoản và xác thực Email | Lập trình viên | `FR-01` |
-| `UC02` | Đăng nhập, quản lý phiên và đặt lại mật khẩu | Tất cả | `FR-02`, `FR-03` |
-| `UC03` | Quản lý Workspace và mời thành viên | Chủ Workspace / Lead | `FR-04`, `FR-05` |
-| `UC04` | Quản lý Board và cột trạng thái | Chủ Workspace / Lead | `FR-06` |
+| `UC01` | Đăng ký và xác thực email | Khách | `FR-01` |
+| `UC02` | Đăng nhập hoặc đặt lại mật khẩu (UC02a), xem hồ sơ và quản lý phiên (UC02b) | Khách (a), người dùng đã đăng nhập (b) | `FR-02`, `FR-03` |
+| `UC03` | Tạo Workspace (a), nhận lời mời (b), xóa tài khoản cá nhân (c), quản lý lời mời thành viên (d), mời quản trị viên (e), chuyển quyền sở hữu (f) | Người dùng đã đăng nhập (a–c), ADMIN hoặc OWNER (d), OWNER (e–f) | `FR-04`, `FR-05` |
+| `UC04` | Quản lý bảng và cột trạng thái | Thành viên | `FR-06` |
 | `UC05` | Tạo, cập nhật, bình luận và kéo thả Task (đồng bộ real-time) | Lập trình viên / Lead | `FR-07`, `FR-08`, `FR-09`, `FR-10`, `FR-11` |
 | `UC06` | Tiếp nhận Git Webhook và tự động cập nhật trạng thái Task | Hệ thống Git/CI | `FR-12`, `FR-13`, `FR-14` |
 | `UC07` | Tiếp nhận lỗi CI/CD và tự động tóm tắt nguyên nhân gốc bằng AI | Hệ thống Git/CI, AI | `FR-15`, `FR-16` |

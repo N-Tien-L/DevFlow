@@ -7,20 +7,18 @@
 \pttkPart{Mô hình nghiệp vụ và tương tác giữa các mô-đun}
 \label{sec:pttk-modeling}
 
-Phần 3 nêu 22 yêu cầu chức năng và 10 quy tắc nghiệp vụ. Phần này xác định ai sử dụng từng chức năng, các mô-đun trao đổi dữ liệu thế nào và khi nào một thẻ được chuyển sang cột khác.
-
 \subsection{Các trường hợp sử dụng (Use Case)}
 
-Ai có thể thực hiện từng công việc trong DevFlow? Hình~\ref{fig:usecase} đặt các tác nhân bên ngoài khung hệ thống. Mỗi hình elip biểu diễn một mục tiêu của tác nhân. Đường nối cho biết ai tham gia, không biểu thị thứ tự thực hiện.
+Bên phải Hình~\ref{fig:usecase}, khách có thể đăng ký, đăng nhập hoặc đặt lại mật khẩu. Sau khi đăng nhập, người dùng có thể xem hồ sơ, tạo Workspace hoặc chấp nhận lời mời vào nhóm.
 
-\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Tác nhân và các trường hợp sử dụng của DevFlow (UC01--UC12)}{fig:usecase}{1}
+\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Quyền của người dùng và các vai trò trong từng Workspace}{fig:usecase}{1}
 
-Tam giác rỗng hướng về vai trò thành viên cho biết chủ sở hữu và quản trị viên cũng thực hiện được các công việc của thành viên. Riêng việc quản lý Workspace và mời người tham gia (UC03) phụ thuộc vào quyền quản trị. Phần~\ref{sec:pttk-security} trình bày chi tiết từng quyền.
+\textbf{Một tài khoản có thể có nhiều vai trò.} Ví dụ, Xuân tạo Workspace A nên là chủ sở hữu của A. Khi nhận lời mời làm thành viên của B, Xuân chỉ có quyền thành viên tại B.
 
-Bên phải hình, người dùng đăng ký hoặc đăng nhập trước khi làm việc trong một Workspace. GitHub và GitHub Actions gửi sự kiện về mã nguồn và kết quả CI. Trợ lý trong IDE truy vấn DevFlow qua MCP theo quyền của chủ mã truy cập cá nhân (PAT).
+\textbf{Cách đọc sơ đồ.} Đường nối cho biết ai tham gia từng công việc. Tam giác rỗng chỉ về vai trò được kế thừa. Quản trị viên có các quyền của thành viên. Chủ sở hữu kế thừa quyền quản trị viên và có thêm quyền mời quản trị viên và chuyển quyền sở hữu.
 
 \clearpage
-Bảng~\ref{tab:uc-summary} liên kết mỗi trường hợp sử dụng (UC) với yêu cầu chức năng (FR) và quy tắc nghiệp vụ (BR). Chẳng hạn, cùng một thẻ có thể đổi cột do thành viên di chuyển (UC05) hoặc do DevFlow nhận được sự kiện Git (UC06).
+Bảng~\ref{tab:uc-summary} tách UC02 theo trạng thái đăng nhập và UC03 theo quyền thực hiện. Các chữ cái sau mã UC phân biệt từng thao tác trong cùng nhóm. Ma trận ở Phần~\ref{sec:pttk-testing} dùng mã nhóm để đối chiếu với yêu cầu.
 
 \begingroup
 \footnotesize
@@ -28,15 +26,24 @@ Bảng~\ref{tab:uc-summary} liên kết mỗi trường hợp sử dụng (UC) v
 \renewcommand{\arraystretch}{1.32}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[H]
-  \centering\small
+  \centering\footnotesize
   \caption{Tác nhân, mô-đun và yêu cầu của từng trường hợp sử dụng}\label{tab:uc-summary}
-  \begin{tabularx}{\textwidth}{L{1.1cm} Y L{2.7cm} L{2.35cm} L{2.55cm}}
+  \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{1.35cm} Y L{2.85cm} L{2.25cm} L{2.45cm}}
     \rowcolor{black}
     \tablehead{Mã} & \tablehead{Công việc} & \tablehead{Tác nhân chính} & \tablehead{Mô-đun} & \tablehead{FR / BR liên kết}\\
-    \texttt{UC01} & Đăng ký tài khoản và xác thực email & Người dùng mới & \texttt{auth} & \texttt{FR-01}; \texttt{BR-01}\\
+    \texttt{UC01} & Đăng ký tài khoản và xác thực email & Khách & \texttt{auth} & \texttt{FR-01}, \texttt{BR-01}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC02} & Đăng nhập, quản lý phiên và đặt lại mật khẩu & Tất cả người dùng & \texttt{auth} & \texttt{FR-02}, \texttt{FR-03}; \texttt{BR-01}, \texttt{BR-02}\\
-    \texttt{UC03} & Quản lý Workspace và mời thành viên. Mỗi người tự yêu cầu xóa tài khoản của mình. & Chủ sở hữu, quản trị viên, người dùng & \texttt{auth}, \texttt{board}, \texttt{notification} & \texttt{FR-04}, \texttt{FR-05}; \texttt{BR-03}, \texttt{BR-10}\\
+    \texttt{UC02a} & Đăng nhập hoặc đặt lại mật khẩu qua email & Khách & \texttt{auth} & \texttt{FR-02}, \texttt{FR-03}, \texttt{BR-01}, \texttt{BR-02}\\
+    \texttt{UC02b} & Xem hồ sơ, làm mới phiên và đăng xuất & Người dùng đã đăng nhập & \texttt{auth} & \texttt{FR-02}, \texttt{BR-02}\\
+    \rowcolor{pttkRowAlt}
+    \texttt{UC03a} & Tạo Workspace và trở thành chủ sở hữu & Người dùng đã đăng nhập & \texttt{auth} & \texttt{FR-04}, \texttt{BR-03}\\
+    \texttt{UC03b} & Chấp nhận lời mời và gia nhập Workspace theo vai trò được mời & Người dùng đã đăng nhập & \texttt{auth} & \texttt{FR-04}, \texttt{BR-03}\\
+    \rowcolor{pttkRowAlt}
+    \texttt{UC03c} & Xác thực lại và xóa tài khoản cá nhân theo điều kiện ở Phần~\ref{sec:pttk-security} & Người dùng đã đăng nhập & \texttt{auth}, \texttt{board}, \texttt{notification} & \texttt{FR-05}, \texttt{BR-10}\\
+    \texttt{UC03d} & Mời thành viên, xem và thu hồi lời mời đang chờ & Quản trị viên, chủ sở hữu & \texttt{auth} & \texttt{FR-04}, \texttt{BR-03}\\
+    \rowcolor{pttkRowAlt}
+    \texttt{UC03e} & Mời người khác làm quản trị viên & Chủ sở hữu & \texttt{auth} & \texttt{FR-04}, \texttt{BR-03}\\
+    \texttt{UC03f} & Chuyển quyền sở hữu cho thành viên hiện có & Chủ sở hữu & \texttt{auth} & \texttt{FR-04}, \texttt{BR-03}\\
     \rowcolor{pttkRowAlt}
     \texttt{UC04} & Quản lý bảng và cột trạng thái & Thành viên & \texttt{board} & \texttt{FR-06}; \texttt{BR-03}\\
     \texttt{UC05} & Tạo, sửa, di chuyển thẻ và bình luận & Thành viên & \texttt{board}, \texttt{notification} & \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}\\

@@ -1,79 +1,137 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8">
-<title>Tác nhân và 12 trường hợp sử dụng DevFlow</title>
+<title>DevFlow – Tác nhân và quyền trong từng Workspace</title>
 <style>
-@page {size:1120px 960px;margin:0}
-body{margin:0}svg{display:block;font-family:"Times New Roman",serif;fill:#101820}
-text{font-size:23px;text-anchor:middle}
-.bold{font-weight:bold}.id{font-size:20px;fill:#154a55;font-weight:bold}
-.note{font:19px Consolas,monospace;fill:#174c58;text-anchor:start}
-.action{font-size:23px;text-anchor:start}
-line,path,ellipse,circle,rect{stroke:#18262b;stroke-width:2;fill:white}
-line,path{fill:none}
-.band{fill:#e9eff1;stroke:none}
-.life{stroke:#667579;stroke-dasharray:7 6;stroke-width:1.6}
-.sep{stroke:#b7c2c5;stroke-width:1}
+@page{size:1200px 1210px;margin:0}
+body{margin:0}
+svg{display:block;font:24px "Times New Roman",serif;text-anchor:middle}
+path,circle,ellipse,rect{stroke:#111;stroke-width:2;fill:white}
+path{fill:none}
+.id{font-size:21px;font-weight:bold}
+.role{font-weight:bold;font-size:25px}
+.note{font-size:20px;font-style:italic}
 </style>
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="960" viewBox="0 0 1120 960" role="img" aria-label="Tác nhân và 12 trường hợp sử dụng DevFlow">
-<rect x="211" y="4" width="698" height="949"/>
-<text x="560" y="44" class="bold" style="font-size:29px">Hệ thống DevFlow</text>
-<circle cx="98" cy="79" r="15"/><path d="M98 94v54m-29 -37h58m-29 37l-25 33m25 -33l25 33"/><text x="98" y="212" class="bold">Chủ sở hữu hoặc</text><text x="98" y="238" class="bold">quản trị viên</text>
-<line x1="127" y1="111" x2="239" y2="125"/>
-<ellipse cx="394" cy="125" rx="155" ry="54"/>
-<text class="id" x="394" y="104">UC03</text>
-<text x="394" y="130">Quản lý Workspace</text><text x="394" y="155">và mời thành viên</text>
-<circle cx="98" cy="514" r="15"/><path d="M98 529v54m-29 -37h58m-29 37l-25 33m25 -33l25 33"/><text x="76" y="647" class="bold">Thành viên</text>
-<path d="M98 257V312M98 405V476"/>
-<text x="94" y="339" class="id">Kế thừa</text>
-<text x="94" y="365" class="id">các quyền của</text>
-<text x="94" y="391" class="id">thành viên</text><path style="fill:white" d="M85 476h26l-13 22z"/>
-<line x1="127" y1="546" x2="239" y2="252"/>
-<ellipse cx="394" cy="252" rx="155" ry="54"/>
-<text class="id" x="394" y="231">UC04</text>
-<text x="394" y="257">Quản lý bảng</text><text x="394" y="282">và cột trạng thái</text>
-<line x1="127" y1="546" x2="239" y2="379"/>
-<ellipse cx="394" cy="379" rx="155" ry="54"/>
-<text class="id" x="394" y="358">UC05</text>
-<text x="394" y="384">Cập nhật thẻ</text><text x="394" y="409">và bình luận</text>
-<line x1="127" y1="546" x2="239" y2="506"/>
-<ellipse cx="394" cy="506" rx="155" ry="54"/>
-<text class="id" x="394" y="485">UC08</text>
-<text x="394" y="511">Chia nhỏ yêu cầu</text><text x="394" y="536">và tạo thẻ với AI</text>
-<line x1="127" y1="546" x2="239" y2="633"/>
-<ellipse cx="394" cy="633" rx="155" ry="54"/>
-<text class="id" x="394" y="612">UC09</text>
-<text x="394" y="638">Hỏi đáp về dự án</text><text x="394" y="663">với trợ lý AI</text>
-<line x1="127" y1="546" x2="239" y2="760"/>
-<ellipse cx="394" cy="760" rx="155" ry="54"/>
-<text class="id" x="394" y="739">UC11</text>
-<text x="394" y="765">Nhận thông báo</text><text x="394" y="790">và cảnh báo trễ hạn</text>
-<line x1="127" y1="546" x2="239" y2="887"/>
-<ellipse cx="394" cy="887" rx="155" ry="54"/>
-<text class="id" x="394" y="866">UC12</text>
-<text x="394" y="892">Xem thống kê</text><text x="394" y="917">tiến độ dự án</text>
-<circle cx="1020" cy="127" r="15"/><path d="M1020 142v54m-29 -37h58m-29 37l-25 33m25 -33l25 33"/><text x="1020" y="260" class="bold">Người dùng</text>
-<line x1="991" y1="159" x2="881" y2="128"/>
-<ellipse cx="726" cy="128" rx="155" ry="54"/>
-<text class="id" x="726" y="107">UC01</text>
-<text x="726" y="133">Đăng ký tài khoản</text><text x="726" y="158">và xác thực email</text>
-<line x1="991" y1="159" x2="881" y2="268"/>
-<ellipse cx="726" cy="268" rx="155" ry="54"/>
-<text class="id" x="726" y="247">UC02</text>
-<text x="726" y="273">Đăng nhập và</text><text x="726" y="298">đặt lại mật khẩu</text>
-<rect rx="14" x="930" y="411" width="180" height="88"/><text x="1020" y="447" style="font-size:20px">«hệ thống»</text><text x="1020" y="477" class="bold">GitHub</text>
-<line x1="930" y1="455" x2="881" y2="455"/>
-<ellipse cx="726" cy="455" rx="155" ry="54"/>
-<text class="id" x="726" y="434">UC06</text>
-<text x="726" y="460">Tiếp nhận sự kiện Git</text><text x="726" y="485">và cập nhật thẻ</text>
-<rect rx="14" x="930" y="599" width="180" height="88"/><text x="1020" y="635" style="font-size:20px">«hệ thống»</text><text x="1020" y="665" class="bold">GitHub Actions</text>
-<line x1="930" y1="643" x2="881" y2="643"/>
-<ellipse cx="726" cy="643" rx="155" ry="54"/>
-<text class="id" x="726" y="622">UC07</text>
-<text x="726" y="648">Tóm tắt lỗi CI</text><text x="726" y="673">bằng AI</text>
-<rect rx="14" x="930" y="787" width="180" height="88"/><text x="1020" y="823" style="font-size:20px">«hệ thống»</text><text x="1020" y="853" class="bold">Trợ lý trong IDE</text>
-<line x1="930" y1="831" x2="881" y2="831"/>
-<ellipse cx="726" cy="831" rx="155" ry="54"/>
-<text class="id" x="726" y="810">UC10</text>
-<text x="726" y="836">Tra cứu công việc</text><text x="726" y="861">và lỗi CI qua MCP</text>
-
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1210" role="img" aria-label="Quyền tài khoản, vai trò trong Workspace và hệ thống tích hợp">
+<rect x="226" y="5" width="748" height="1198"/>
+<text x="600" y="43" style="font-size:30px;font-weight:bold">Hệ thống DevFlow</text>
+<!-- Vai trò trong từng Workspace -->
+<g transform="translate(105 134)"><circle cy="-34" r="15"/><path d="M0 -19V34M-30 0H30M-25 67L0 34L25 67"/></g>
+<text x="105" y="232" class="role">Chủ sở hữu</text>
+<text x="105" y="259" class="note">OWNER</text>
+<g transform="translate(105 394)"><circle cy="-34" r="15"/><path d="M0 -19V34M-30 0H30M-25 67L0 34L25 67"/></g>
+<text x="105" y="492" class="role">Quản trị viên</text>
+<text x="105" y="519" class="note">ADMIN</text>
+<g transform="translate(105 814)"><circle cy="-34" r="15"/><path d="M0 -19V34M-30 0H30M-25 67L0 34L25 67"/></g>
+<text x="105" y="912" class="role">Thành viên</text>
+<text x="105" y="939" class="note">MEMBER</text>
+<path d="M105 274L105 319"/>
+<path style="fill:white" d="M92 319h26l-13 19z"/>
+<text x="154" y="306" class="note">Kế thừa</text>
+<path d="M105 535L105 739"/>
+<path style="fill:white" d="M92 739h26l-13 19z"/>
+<text x="154" y="646" class="note">Kế thừa</text>
+<path d="M135 134L248 120"/>
+<ellipse cx="418" cy="120" rx="170" ry="55"/>
+<text x="418" y="114" class="id">UC03e</text>
+<text x="418" y="142" class="">Mời quản trị viên</text>
+<path d="M135 134L248 247"/>
+<ellipse cx="418" cy="247" rx="170" ry="55"/>
+<text x="418" y="227" class="id">UC03f</text>
+<text x="418" y="253" class="">Chuyển quyền</text>
+<text x="418" y="279" class="">sở hữu Workspace</text>
+<path d="M135 394L248 374"/>
+<ellipse cx="418" cy="374" rx="170" ry="55"/>
+<text x="418" y="354" class="id">UC03d</text>
+<text x="418" y="380" class="">Mời thành viên và</text>
+<text x="418" y="406" class="">quản lý lời mời</text>
+<path d="M135 814L248 501"/>
+<ellipse cx="418" cy="501" rx="170" ry="55"/>
+<text x="418" y="481" class="id">UC04</text>
+<text x="418" y="507" class="">Quản lý bảng</text>
+<text x="418" y="533" class="">và cột trạng thái</text>
+<path d="M135 814L248 628"/>
+<ellipse cx="418" cy="628" rx="170" ry="55"/>
+<text x="418" y="608" class="id">UC05</text>
+<text x="418" y="634" class="">Cập nhật thẻ</text>
+<text x="418" y="660" class="">và bình luận</text>
+<path d="M135 814L248 755"/>
+<ellipse cx="418" cy="755" rx="170" ry="55"/>
+<text x="418" y="735" class="id">UC08</text>
+<text x="418" y="761" class="">Chia nhỏ yêu cầu</text>
+<text x="418" y="787" class="">và tạo thẻ với AI</text>
+<path d="M135 814L248 882"/>
+<ellipse cx="418" cy="882" rx="170" ry="55"/>
+<text x="418" y="862" class="id">UC09</text>
+<text x="418" y="888" class="">Hỏi đáp về dự án</text>
+<text x="418" y="914" class="">với trợ lý AI</text>
+<path d="M135 814L248 1009"/>
+<ellipse cx="418" cy="1009" rx="170" ry="55"/>
+<text x="418" y="989" class="id">UC11</text>
+<text x="418" y="1015" class="">Nhận thông báo</text>
+<text x="418" y="1041" class="">và cảnh báo trễ hạn</text>
+<path d="M135 814L248 1136"/>
+<ellipse cx="418" cy="1136" rx="170" ry="55"/>
+<text x="418" y="1116" class="id">UC12</text>
+<text x="418" y="1142" class="">Xem thống kê</text>
+<text x="418" y="1168" class="">tiến độ dự án</text>
+<!-- Trạng thái đăng nhập và các hệ thống bên ngoài -->
+<g transform="translate(1095 150)"><circle cy="-34" r="15"/><path d="M0 -19V34M-30 0H30M-25 67L0 34L25 67"/></g>
+<text x="1095" y="248" class="role">Khách</text>
+<text x="1095" y="275" class="note">Chưa đăng nhập</text>
+<g transform="translate(1095 555)"><circle cy="-34" r="15"/><path d="M0 -19V34M-30 0H30M-25 67L0 34L25 67"/></g>
+<text x="1095" y="653" class="role">Người dùng</text>
+<text x="1095" y="680" class="note">Đã đăng nhập</text>
+<path d="M1065 150L952 120"/>
+<ellipse cx="782" cy="120" rx="170" ry="55"/>
+<text x="782" y="100" class="id">UC01</text>
+<text x="782" y="126" class="">Đăng ký tài khoản</text>
+<text x="782" y="152" class="">và xác thực email</text>
+<path d="M1065 150L952 247"/>
+<ellipse cx="782" cy="247" rx="170" ry="55"/>
+<text x="782" y="227" class="id">UC02a</text>
+<text x="782" y="253" class="">Đăng nhập hoặc</text>
+<text x="782" y="279" class="">đặt lại mật khẩu</text>
+<path d="M1065 555L952 374"/>
+<ellipse cx="782" cy="374" rx="170" ry="55"/>
+<text x="782" y="354" class="id">UC02b</text>
+<text x="782" y="380" class="">Xem hồ sơ</text>
+<text x="782" y="406" class="">và đăng xuất</text>
+<path d="M1065 555L952 501"/>
+<ellipse cx="782" cy="501" rx="170" ry="55"/>
+<text x="782" y="495" class="id">UC03a</text>
+<text x="782" y="523" class="">Tạo Workspace</text>
+<path d="M1065 555L952 628"/>
+<ellipse cx="782" cy="628" rx="170" ry="55"/>
+<text x="782" y="608" class="id">UC03b</text>
+<text x="782" y="634" class="">Chấp nhận lời mời</text>
+<text x="782" y="660" class="">vào Workspace</text>
+<path d="M1065 555L952 755"/>
+<ellipse cx="782" cy="755" rx="170" ry="55"/>
+<text x="782" y="735" class="id">UC03c</text>
+<text x="782" y="761" class="">Xóa tài khoản</text>
+<text x="782" y="787" class="">của mình</text>
+<rect x="996" y="839" width="198" height="86" rx="16"/>
+<text x="1095" y="875" class="note">«hệ thống»</text>
+<text x="1095" y="905" class="role">GitHub</text>
+<path d="M996 882L952 882"/>
+<ellipse cx="782" cy="882" rx="170" ry="55"/>
+<text x="782" y="862" class="id">UC06</text>
+<text x="782" y="888" class="">Nhận sự kiện Git</text>
+<text x="782" y="914" class="">và cập nhật thẻ</text>
+<rect x="996" y="966" width="198" height="86" rx="16"/>
+<text x="1095" y="1002" class="note">«hệ thống»</text>
+<text x="1095" y="1032" class="role">GitHub Actions</text>
+<path d="M996 1009L952 1009"/>
+<ellipse cx="782" cy="1009" rx="170" ry="55"/>
+<text x="782" y="989" class="id">UC07</text>
+<text x="782" y="1015" class="">Tóm tắt lỗi CI</text>
+<text x="782" y="1041" class="">bằng AI</text>
+<rect x="996" y="1093" width="198" height="86" rx="16"/>
+<text x="1095" y="1129" class="note">«hệ thống»</text>
+<text x="1095" y="1159" class="role">Trợ lý trong IDE</text>
+<path d="M996 1136L952 1136"/>
+<ellipse cx="782" cy="1136" rx="170" ry="55"/>
+<text x="782" y="1116" class="id">UC10</text>
+<text x="782" y="1142" class="">Tra cứu công việc</text>
+<text x="782" y="1168" class="">và lỗi CI qua MCP</text>
 </svg></html>
