@@ -482,33 +482,33 @@ export default function BoardPage() {
     if (!boardId || !deepLinkBoardReady || !taskParam) return undefined;
     let active = true;
     const controller = new AbortController();
+    // A rejected deep link goes to the board-scoped action warning, not the realtime `notice`: column loads
+    // and the post-connect resync rewrite `notice` and would wipe the message before the user saw it.
+    const rejectDeepLink = (message: string) => {
+      setActionWarning({ boardId, message });
+      clearTaskParam();
+    };
     setSelectedTaskDeleted(false);
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
       if (!active) return;
       if (detail.boardId !== boardId) {
-        setNotice('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
-        clearTaskParam();
+        rejectDeepLink('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
         return;
       }
       if (detail.archived) {
-        setNotice('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
-        clearTaskParam();
+        rejectDeepLink('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
         return;
       }
       if (deepLinkBoardArchived) {
-        setNotice('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
-        clearTaskParam();
+        rejectDeepLink('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
         return;
       }
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
-      if (reason instanceof ApiError && reason.status === 404) {
-        setNotice('Công việc không còn tồn tại hoặc bạn không có quyền mở.');
-      } else {
-        setNotice(errorMessage(reason));
-      }
-      clearTaskParam();
+      rejectDeepLink(reason instanceof ApiError && reason.status === 404
+        ? 'Công việc không còn tồn tại hoặc bạn không có quyền mở.'
+        : errorMessage(reason));
     });
     return () => { active = false; controller.abort(); };
   }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam]);

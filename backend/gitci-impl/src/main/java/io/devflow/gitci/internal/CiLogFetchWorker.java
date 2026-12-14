@@ -101,12 +101,16 @@ final class CiLogFetchWorker {
     }
 
     private Claim claim() {
+        // Lock the job row too (p before j, as in complete/fail). Locking only p let a READ COMMITTED
+        // snapshot pick a job a peer had just claimed: LIMIT 1 stopped on it, the UPDATE matched 0 rows
+        // and this worker returned empty while other jobs were due. With j locked, PostgreSQL skips a
+        // held job or re-checks its latest version before LIMIT, so the claim moves on to the next job.
         timeouts(jdbc);
         jdbc.update("""
                 WITH spent AS (
                     SELECT j.pipeline_id FROM ci_log_fetch_jobs j JOIN ci_pipelines p ON p.id=j.pipeline_id
                     WHERE j.attempts=8 AND j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP
-                    ORDER BY j.lease_until,j.pipeline_id LIMIT 16 FOR UPDATE OF p SKIP LOCKED
+                    ORDER BY j.lease_until,j.pipeline_id LIMIT 16 FOR UPDATE OF p, j SKIP LOCKED
                 ), failed AS (
                     UPDATE ci_log_fetch_jobs j SET status='FAILED',error_code='LEASE_RETRY_EXHAUSTED',
                         lease_until=NULL,claim_token=NULL FROM spent WHERE j.pipeline_id=spent.pipeline_id
@@ -121,7 +125,7 @@ final class CiLogFetchWorker {
                     SELECT j.pipeline_id FROM ci_log_fetch_jobs j JOIN ci_pipelines p ON p.id=j.pipeline_id
                     WHERE j.attempts<8 AND ((j.status='PENDING' AND j.next_attempt_at<=CURRENT_TIMESTAMP)
                         OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP))
-                    ORDER BY j.next_attempt_at,j.pipeline_id LIMIT 1 FOR UPDATE OF p SKIP LOCKED
+                    ORDER BY j.next_attempt_at,j.pipeline_id LIMIT 1 FOR UPDATE OF p, j SKIP LOCKED
                 ), owned AS (
                     UPDATE ci_log_fetch_jobs j SET status='PROCESSING',claim_token=?,attempts=attempts+1,
                         lease_until=CURRENT_TIMESTAMP + (? * INTERVAL '1 second') FROM candidate
