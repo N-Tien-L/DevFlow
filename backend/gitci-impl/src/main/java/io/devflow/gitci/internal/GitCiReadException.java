@@ -43,6 +43,16 @@ final class GitCiReadException extends RuntimeException {
                 "Workspace OWNER or ADMIN role is required for Git outbox operations.", null);
     }
 
+    static GitCiReadException taskNotFound() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND",
+                "The requested task does not exist or is not accessible.", null);
+    }
+
+    static GitCiReadException pullRequestNotFound() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "PULL_REQUEST_NOT_FOUND",
+                "The requested pull request is not linked to this task.", null);
+    }
+
     static GitCiReadException outboxEventNotFound() {
         return new GitCiReadException(HttpStatus.NOT_FOUND, "OUTBOX_EVENT_NOT_FOUND",
                 "No FAILED outbox event matching the requested ID was found in this workspace.", null);

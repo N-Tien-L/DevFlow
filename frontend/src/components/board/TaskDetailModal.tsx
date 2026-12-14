@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
@@ -9,6 +9,7 @@ import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMentio
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
 import { ApiError, FIBONACCI_STORY_POINTS, type CommentReactionSummary, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { removeTaskPullRequests, removeWorkspacePullRequests } from '../../stores/taskPullRequestCache';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
@@ -45,6 +46,7 @@ import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
+import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 
 type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; startLocal: string; dueLocal: string };
 
@@ -200,6 +202,7 @@ async function readCommentWindow(
 
 interface TaskDetailModalProps {
   taskId: string;
+  workspaceId?: string;
   canEdit: boolean;
   boardTasks?: Array<Pick<TaskListItem, 'id' | 'taskKey' | 'title' | 'statusCategory'>>;
   detailRefreshVersion?: number;
@@ -222,6 +225,7 @@ interface TaskDetailModalProps {
 
 export function TaskDetailModal({
   taskId,
+  workspaceId,
   canEdit,
   boardTasks = [],
   detailRefreshVersion = 0,
@@ -241,7 +245,9 @@ export function TaskDetailModal({
   onSaved,
   onDeleted,
 }: TaskDetailModalProps) {
-  const { request, user } = useAuth();
+  const { request, user, sessionGeneration } = useAuth();
+  const tabsId = useId();
+  const [detailTab, setDetailTab] = useState<'details' | 'pull-request'>('details');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentsListRef = useRef<HTMLUListElement>(null);
@@ -360,12 +366,15 @@ export function TaskDetailModal({
     } catch (reason) {
       if (!signal?.aborted && sequence === detailRequestSequenceRef.current) {
         setLoadingError(errorText(reason));
-        if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) setRemoteUnavailable(true);
+        if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
+          if (workspaceId) removeWorkspacePullRequests(workspaceId);
+          setRemoteUnavailable(true);
+        }
       }
     } finally {
       if (!signal?.aborted && sequence === detailRequestSequenceRef.current) setLoading(false);
     }
-  }, [request, taskId]);
+  }, [request, taskId, workspaceId]);
 
   useEffect(() => {
     if (!remoteDeleted) return;
@@ -570,6 +579,8 @@ export function TaskDetailModal({
     }).catch((reason: unknown) => {
       if (controller.signal.aborted || sequence !== detailRequestSequenceRef.current) return;
       if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
+        const currentTask = taskRef.current;
+        if (currentTask?.id === taskId) removeWorkspacePullRequests(currentTask.workspaceId);
         setRemoteUnavailable(true);
         setError('Công việc không còn tồn tại hoặc bạn không có quyền xem. Bản nháp đang mở sẽ không được gửi.');
       } else {
@@ -796,12 +807,14 @@ export function TaskDetailModal({
     setError(null);
     try {
       await deleteTask(request, targetTaskId);
+      removeTaskPullRequests(task.workspaceId, targetTaskId);
       dialogRef.current?.close?.();
       onDeleted?.(targetTaskId);
       onClose();
     } catch (reason) {
       setConfirmDelete(false);
       if (reason instanceof ApiError && reason.status === 404) {
+        removeTaskPullRequests(task.workspaceId, targetTaskId);
         // Task already removed on the server: treat as successfully deleted.
         dialogRef.current?.close?.();
         onDeleted?.(targetTaskId);
@@ -1252,8 +1265,42 @@ export function TaskDetailModal({
           </div>
         )}
 
-        {/* Main Detail Form */}
+        {/* Task tabs */}
+        {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
+          <div role="tablist" aria-label="Chi tiết công việc" className="flex shrink-0 gap-4 border-b border-slate-200 px-4 sm:px-6">
+            {(['details', 'pull-request'] as const).map((tab) => (
+              <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
+                aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
+                tabIndex={detailTab === tab ? 0 : -1}
+                className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
+                  detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
+                onClick={() => setDetailTab(tab)}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
+                    : tab === 'details' ? 'pull-request' : 'details';
+                  setDetailTab(next);
+                  document.getElementById(`${tabsId}-${next}`)?.focus();
+                }}>
+                {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
+              </button>
+            ))}
+          </div>
+        )}
+        {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
+          <div role="tabpanel" id={`${tabsId}-pull-request-panel`} aria-labelledby={`${tabsId}-pull-request`}
+            hidden={detailTab !== 'pull-request'} className="devflow-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            {detailTab === 'pull-request' && <TaskPullRequestPanel
+              key={JSON.stringify([sessionGeneration, user.id, task.workspaceId, taskId])}
+              workspaceId={task.workspaceId} taskId={taskId} boardId={task.boardId} />}
+          </div>
+        )}
         {!loading && task && draft && (
+          <div role="tabpanel" id={`${tabsId}-details-panel`} aria-labelledby={`${tabsId}-details`}
+            hidden={detailTab === 'pull-request' && !!user && !remoteDeleted && !remoteUnavailable}
+            className={clsx('min-h-0 flex-1 flex-col', detailTab === 'pull-request' && user && !remoteDeleted && !remoteUnavailable
+              ? 'hidden' : 'flex')}>
           <form onSubmit={(event) => void saveTask(event)} className="flex min-h-0 flex-1 flex-col">
             <div className="devflow-scroll min-h-0 flex-1 overflow-y-auto">
               {/* Conflict / Error / Success Alert Strip at Top of Scroll Area */}
@@ -2014,6 +2061,7 @@ export function TaskDetailModal({
               </div>
             </footer>
           </form>
+          </div>
         )}
       </div>
 

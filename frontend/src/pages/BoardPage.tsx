@@ -97,6 +97,7 @@ import {
 import type { BoardMutationMessage } from '../realtime/boardMutation';
 import { retryAfterSeconds } from '../api/problemDetail';
 import { retryDelayMs } from '../api/retryDelay';
+import { invalidateTaskPullRequests, removeBoardPullRequests, removePullRequestsForBoardAccessLoss, removeTaskPullRequests, retainWorkspacePullRequests } from '../stores/taskPullRequestCache';
 const TaskDetailModal = lazy(() => import('../components/board/TaskDetailModal').then((module) => ({ default: module.TaskDetailModal })));
 import {
   ApiError,
@@ -213,6 +214,7 @@ export default function BoardPage() {
   const [workspaceId, setWorkspaceId] = useState('');
   const [workspaceMembers, setWorkspaceMembers] = useState<WorkspaceMember[]>([]);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
+  const boardsRef = useRef(boards);
   const [board, setBoard] = useState<BoardState | null>(null);
   const boardRef = useRef<BoardState | null>(null);
   const [previewColumns, setPreviewColumns] = useState<BoardColumn[] | null>(null);
@@ -352,6 +354,7 @@ export default function BoardPage() {
     return allAssignees;
   }, [allAssignees, assigneeFilter]);
   boardRef.current = board;
+  boardsRef.current = boards;
   syncBlockedRef.current = syncBlocked;
   selectedTaskIdRef.current = selectedTaskId;
   workspaceIdRef.current = workspaceId;
@@ -408,6 +411,8 @@ export default function BoardPage() {
   }, [request, updateColumn]);
 
   const loadBoard = useCallback(async (id: string) => {
+    const knownWorkspaceId = boardRef.current?.id === id ? boardRef.current.workspaceId
+      : boardsRef.current.find((item) => item.id === id)?.workspaceId;
     initialLoadControllerRef.current?.abort();
     reconciliationControllerRef.current?.abort();
     columnLoadSequenceRef.current.clear();
@@ -433,7 +438,11 @@ export default function BoardPage() {
         await loadColumn(columnId, generation, true, controller.signal);
       });
     } catch (reason) {
-      if (!controller.signal.aborted && generation === generationRef.current) setError(errorMessage(reason));
+      if (controller.signal.aborted || generation !== generationRef.current || id !== boardIdRef.current) return;
+      if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
+        removePullRequestsForBoardAccessLoss(id, knownWorkspaceId);
+      }
+      setError(errorMessage(reason));
     } finally {
       if (!controller.signal.aborted && generation === generationRef.current) setLoading(false);
       if (initialLoadControllerRef.current === controller) initialLoadControllerRef.current = null;
@@ -445,6 +454,7 @@ export default function BoardPage() {
     setLoadingWorkspaces(true);
     void listWorkspaces(request).then((result) => {
       if (!active) return;
+      retainWorkspacePullRequests(new Set(result.map((workspace) => workspace.id)));
       setWorkspaces(result);
       const preferred = result.find((workspace) => workspace.id === requestedWorkspaceId) ?? result[0];
       if (!boardId && preferred) setWorkspaceId(preferred.id);
@@ -454,7 +464,7 @@ export default function BoardPage() {
       if (active) setLoadingWorkspaces(false);
     });
     return () => { active = false; };
-  }, [boardId, request, requestedWorkspaceId]);
+  }, [boardId, request, requestedWorkspaceId, sessionGeneration]);
 
   useEffect(() => {
     if (!workspaceId) {
@@ -674,6 +684,7 @@ export default function BoardPage() {
       if (reconciliationRunningRef.current) return;
       const workerToken = ++reconciliationWorkerTokenRef.current;
       const workerGeneration = generationRef.current;
+      const knownWorkspaceId = boardRef.current?.id === boardId ? boardRef.current.workspaceId : undefined;
       reconciliationRunningRef.current = true;
 
       void (async () => {
@@ -719,6 +730,8 @@ export default function BoardPage() {
             failure = reason;
             setLoading(false);
             if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
+              if (boardId !== boardIdRef.current) break;
+              removePullRequestsForBoardAccessLoss(boardId, knownWorkspaceId);
               setBoard(null);
               setSelectedTaskId(null);
               setNotice('Board không còn tồn tại hoặc bạn không có quyền truy cập.');
@@ -768,6 +781,9 @@ export default function BoardPage() {
   }, [boardId, navigate, reconcileBoardSnapshot, request]);
 
   const handleBoardMutation = useCallback((message: BoardMutationMessage) => {
+    if (message.type === 'BOARD_DELETED') removeBoardPullRequests(message.boardId);
+    if (message.boardId !== boardIdRef.current) return;
+    const eventWorkspaceId = boardRef.current?.id === message.boardId ? boardRef.current.workspaceId : undefined;
     const now = Date.now();
     const seen = seenEventIdsRef.current;
     if (seen.has(message.eventId)) return;
@@ -802,6 +818,7 @@ export default function BoardPage() {
 
     if (message.type === 'CARD_DELETED' && message.data.taskId) {
       const deletedTaskId = message.data.taskId;
+      if (eventWorkspaceId) removeTaskPullRequests(eventWorkspaceId, deletedTaskId);
       if (deletedTaskId === selectedTaskId) setSelectedTaskDeleted(true);
       setBoard((current) => current ? {
         ...current,
@@ -813,11 +830,10 @@ export default function BoardPage() {
       } : current);
     }
 
-    const gitActivityOnly =
-      message.type === 'CARD_UPDATED' &&
-      message.data.changedFields.length > 0 &&
+    const gitActivity = message.type === 'CARD_UPDATED' && message.data.changedFields.includes('gitActivity');
+    const gitActivityOnly = gitActivity &&
       message.data.changedFields.every((field) => field === 'gitActivity');
-    if (gitActivityOnly) {
+    if (gitActivity) {
       const affectedTaskIds = message.data.taskId
         ? [message.data.taskId]
         : (boardRef.current?.columns ?? [])
@@ -827,15 +843,21 @@ export default function BoardPage() {
             )
             .flatMap((column) => column.tasks.map((task) => task.id));
       if (affectedTaskIds.length > 0) refreshSubsetGitSummaries(affectedTaskIds, { debounced: true });
+      if (eventWorkspaceId) {
+        for (const affectedTaskId of affectedTaskIds) invalidateTaskPullRequests(eventWorkspaceId, affectedTaskId);
+      }
       if (selectedTaskId && (!message.data.taskId || message.data.taskId === selectedTaskId)) {
         setGitActivityRefreshVersion((version) => version + 1);
       }
-      return;
+      if (gitActivityOnly) return;
     }
 
     if (message.type === 'CARD_MOVED' && message.data.taskId) {
       // Refresh Git summaries only for the moved task (e.g. Git auto-transition moves) rather than the whole board.
       refreshSubsetGitSummaries([message.data.taskId], { debounced: true });
+      if (eventWorkspaceId && message.actorId === null) {
+        invalidateTaskPullRequests(eventWorkspaceId, message.data.taskId);
+      }
       if (message.actorId === null && selectedTaskId && message.data.taskId === selectedTaskId) {
         setGitActivityRefreshVersion((version) => version + 1);
       }
@@ -1425,6 +1447,8 @@ export default function BoardPage() {
   }, [scheduleBoardSync]);
 
   const handleBoardDeleted = useCallback((deletedId: string) => {
+    removeBoardPullRequests(deletedId);
+    if (deletedId !== boardIdRef.current) return;
     setBoardSettingsOpen(false);
     restoreModalReturnFocus();
     const remaining = boards.filter((item) => item.id !== deletedId);
@@ -2967,6 +2991,7 @@ export default function BoardPage() {
                 <TaskDetailModal
                   key={`${board.id}:${selectedTaskId}`}
                   taskId={selectedTaskId}
+                  workspaceId={board.workspaceId}
                   canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
                   boardTasks={boardTasksForLinks}
                   detailRefreshVersion={taskDetailRefreshVersion}

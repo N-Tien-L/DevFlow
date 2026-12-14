@@ -27,7 +27,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /** RFC 7807 ProblemDetail advice strictly scoped to authenticated GitCI controllers. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {GitCiReadController.class, GitOutboxOpsController.class,
-        GitHubRepositoryOnboardingController.class})
+        GitHubRepositoryOnboardingController.class, TaskPullRequestController.class})
 class GitCiReadControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(GitCiReadControllerAdvice.class);
@@ -44,7 +44,8 @@ class GitCiReadControllerAdvice {
         }
         ProblemDetail detail = problem(exception.status(), exception.code(), exception.getMessage(), request);
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(exception.status())
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .cacheControl(org.springframework.http.CacheControl.noStore().cachePrivate());
         if (exception.retryAfterSeconds() != null) {
             builder.header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()));
             detail.setProperty("retryAfterSeconds", exception.retryAfterSeconds());
@@ -84,7 +85,9 @@ class GitCiReadControllerAdvice {
             String uri = request.getRequestURI();
             String endpoint = uri != null && uri.contains("/repositories")
                     ? "repository_onboarding"
-                    : uri != null && uri.endsWith("/activity") ? "task_activity" : "task_summaries";
+                    : uri != null && uri.endsWith("/activity") ? "task_activity"
+                    : uri != null && uri.endsWith("/pull-request") ? "task_pull_requests"
+                    : uri != null && uri.endsWith("/checks") ? "task_pull_request_checks" : "task_summaries";
             metrics.counter("devflow.gitci.read.requests",
                     "endpoint", endpoint, "outcome", "invalid", "status", "400").increment();
         } catch (RuntimeException ignored) {
@@ -115,6 +118,7 @@ class GitCiReadControllerAdvice {
             HttpStatus status, String code, String detail, HttpServletRequest request) {
         return ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .cacheControl(org.springframework.http.CacheControl.noStore().cachePrivate())
                 .body(problem(status, code, detail, request));
     }
 

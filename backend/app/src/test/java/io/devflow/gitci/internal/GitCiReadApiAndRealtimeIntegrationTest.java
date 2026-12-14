@@ -92,6 +92,7 @@ class GitCiReadApiAndRealtimeIntegrationTest {
     @Autowired PlatformTransactionManager txManager;
     @Autowired MeterRegistry metrics;
     @MockitoSpyBean BoardRealtimeBroadcaster broadcaster;
+    @MockitoSpyBean GitHubPullRequestReader pullRequestReader;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -156,6 +157,79 @@ class GitCiReadApiAndRealtimeIntegrationTest {
         insertRepo(REPO_FE, wsA, "1001", "devflow/web", "https://github.com/devflow/web");
         insertRepo(REPO_BE, wsA, "1002", "devflow/api", "https://github.com/devflow/api.git");
         insertRepo(REPO_OTHER, wsB, "2001", "other/repo", "https://github.com/other/repo");
+    }
+
+    @Test
+    void scopesPullRequestReadsBeforeProviderAndTreatsUnlinkedTasksAsEmpty() throws Exception {
+        String list = "/api/v1/gitci/workspaces/{ws}/tasks/{task}/pull-request";
+        String details = "/api/v1/gitci/workspaces/{ws}/tasks/{task}/pull-requests/{pr}/checks";
+        String member = bearer(userA1);
+        UUID pr = jdbc.queryForObject("""
+                INSERT INTO pull_requests(repository_id,pr_number,title,source_branch,target_branch,status,pr_url)
+                VALUES (?,61,'Review me','feature','main','OPEN','https://github.com/devflow/web/pull/61')
+                RETURNING id
+                """, UUID.class, REPO_FE);
+        jdbc.update("INSERT INTO git_pull_request_task_links(pull_request_id,task_id,source_kind) VALUES (?,?,'LEGACY')",
+                pr, taskArchived);
+        UUID foreignPr = jdbc.queryForObject("""
+                INSERT INTO pull_requests(repository_id,pr_number,title,source_branch,target_branch,status,pr_url)
+                VALUES (?,61,'Foreign PR','feature','main','OPEN','https://github.com/other/repo/pull/61')
+                RETURNING id
+                """, UUID.class, REPO_OTHER);
+        jdbc.update("INSERT INTO git_pull_request_task_links(pull_request_id,task_id,source_kind) VALUES (?,?,'LEGACY')",
+                foreignPr, taskArchived);
+
+        mvc.perform(get(list, wsA, taskArchived)).andExpect(status().isUnauthorized());
+        mvc.perform(get(list, wsA, taskArchived).header("Authorization", bearer(userB1)))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.correlationId").isString());
+        mvc.perform(get(list, wsA, taskB).header("Authorization", member)).andExpect(status().isNotFound());
+        mvc.perform(get(list, wsA, taskArchived).param("page", "50").header("Authorization", member))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(list, wsA, "0-0-0-0-1").header("Authorization", member))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(details, wsA, task1, pr).header("Authorization", member))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PULL_REQUEST_NOT_FOUND"));
+        mvc.perform(get(details, wsA, taskArchived, foreignPr).header("Authorization", member))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PULL_REQUEST_NOT_FOUND"));
+        mvc.perform(get(list, wsA, task3).header("Authorization", member))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pullRequests").isEmpty())
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get(list, wsA, taskArchived).header("Authorization", member))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pullRequests.length()").value(1))
+                .andExpect(jsonPath("$.pullRequests[0].id").value(pr.toString()));
+        Mockito.verifyNoInteractions(pullRequestReader);
+
+        mvc.perform(get(details, wsA, taskArchived, pr).header("Authorization", member))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store, private"))
+                .andExpect(jsonPath("$.reviewAvailability").value("NOT_CONFIGURED"));
+        Mockito.verify(pullRequestReader).read(any(), any(), any(), any());
+    }
+
+    @Test
+    void paginatesLinkedPullRequestsInActivityOrder() throws Exception {
+        jdbc.update("""
+                WITH inserted AS (
+                    INSERT INTO pull_requests
+                        (repository_id,pr_number,title,source_branch,target_branch,status,pr_url,provider_updated_at)
+                    SELECT ?, pr_number, 'Review me', 'feature', 'main',
+                           CASE WHEN pr_number = 21 THEN 'MERGED' ELSE 'OPEN' END,
+                           'https://github.com/devflow/web/pull/' || pr_number, ?
+                    FROM generate_series(1, 21) AS pr_number
+                    RETURNING id
+                )
+                INSERT INTO git_pull_request_task_links(pull_request_id,task_id,source_kind)
+                SELECT id, ?, 'LEGACY' FROM inserted
+                """, REPO_FE, Timestamp.from(T0), task1);
+        String list = "/api/v1/gitci/workspaces/{ws}/tasks/{task}/pull-request";
+        mvc.perform(get(list, wsA, task1).header("Authorization", bearer(userA1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.pullRequests.length()").value(20))
+                .andExpect(jsonPath("$.pullRequests[0].prNumber").value(20))
+                .andExpect(jsonPath("$.pullRequests[19].prNumber").value(1));
+        mvc.perform(get(list, wsA, task1).param("page", "1").header("Authorization", bearer(userA1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.pullRequests[0].prNumber").value(21));
+        Mockito.verifyNoInteractions(pullRequestReader);
     }
 
     @Test

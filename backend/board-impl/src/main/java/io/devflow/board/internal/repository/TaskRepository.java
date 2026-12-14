@@ -18,6 +18,12 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
 
+    @Query("""
+            select count(task) > 0 from TaskEntity task
+            where task.id = :taskId and task.column.board.workspaceId = :workspaceId
+            """)
+    boolean existsInWorkspace(@Param("taskId") UUID taskId, @Param("workspaceId") UUID workspaceId);
+
     List<TaskEntity> findByColumn_IdOrderByPositionAscIdAsc(UUID columnId);
 
     List<TaskEntity> findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(UUID columnId);

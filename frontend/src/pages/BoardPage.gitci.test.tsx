@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import * as boardSyncModule from '../hooks/useBoardSync';
 import * as notificationSyncModule from '../hooks/useNotificationSync';
 import type { BoardMutationMessage } from '../realtime/boardMutation';
+import { clearTaskPullRequests, getTaskPullRequestKey, loadPullRequestPage, useTaskPullRequestCache } from '../stores/taskPullRequestCache';
 import { ApiError } from '../types/board';
 import BoardPage from './BoardPage';
 
@@ -27,6 +28,8 @@ vi.mock('@dnd-kit/react/sortable', () => ({
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 const BOARD_ID = '22222222-2222-4222-8222-222222222222';
+const OTHER_WS = '88888888-8888-4888-8888-888888888888';
+const OTHER_BOARD = '99999999-9999-4999-8999-999999999999';
 const COL_ID = '33333333-3333-4333-8333-333333333333';
 const TASK_1 = '44444444-4444-4444-8444-444444444444';
 const TASK_2 = '55555555-5555-4555-8555-555555555555';
@@ -43,16 +46,19 @@ describe('BoardPage Git & CI integration', () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
   let capturedOnMessage: ((msg: BoardMutationMessage) => void) | null = null;
+  let capturedOnStatus: ((status: boardSyncModule.BoardConnectionStatus) => void) | null = null;
 
   beforeEach(() => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     capturedOnMessage = null;
+    capturedOnStatus = null;
 
     vi.spyOn(notificationSyncModule, 'useNotificationSync').mockImplementation(() => undefined);
     vi.spyOn(boardSyncModule, 'useBoardSync').mockImplementation((options) => {
       capturedOnMessage = options.onMessage;
+      capturedOnStatus = options.onStatus;
       return { status: 'connected', retry: vi.fn() };
     });
   });
@@ -64,16 +70,17 @@ describe('BoardPage Git & CI integration', () => {
     }
     container?.remove();
     container = null;
+    clearTaskPullRequests();
     vi.restoreAllMocks();
   });
 
-  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' } }) {
+  function setupAuthMock(options?: { failGitSummaries?: boolean; ciStatusRef?: { current: 'FAILED' | 'SUCCESS' }; denied?: { current: boolean } }) {
     const columnFetchCalls: string[] = [];
     const summaryFetchCalls: string[] = [];
 
     const request = vi.fn(async (path: string) => {
       if (path === '/api/v1/auth/workspaces') {
-        return [{ id: WS_ID, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-11-27T08:00:00Z' }];
+        return [WS_ID, OTHER_WS].map((id) => ({ id, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-11-27T08:00:00Z' }));
       }
       if (path.startsWith(`/api/v1/auth/workspaces/${WS_ID}/members`)) {
         return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
@@ -85,6 +92,7 @@ describe('BoardPage Git & CI integration', () => {
         };
       }
       if (path === `/api/v1/boards/${BOARD_ID}`) {
+        if (options?.denied?.current) throw new ApiError('Resource not found', 404, { status: 404, code: 'RESOURCE_NOT_FOUND' });
         return {
           id: BOARD_ID,
           workspaceId: WS_ID,
@@ -95,6 +103,9 @@ describe('BoardPage Git & CI integration', () => {
           updatedAt: '2026-11-27T08:00:00Z',
           columns: [{ id: COL_ID, boardId: BOARD_ID, name: 'In Progress', position: 0, statusCategory: 'IN_PROGRESS' }],
         };
+      }
+      if (path === `/api/v1/boards/${OTHER_BOARD}`) {
+        return { id: OTHER_BOARD, workspaceId: OTHER_WS, name: 'Other board', archived: false, columns: [] };
       }
       if (path.startsWith(`/api/v1/columns/${COL_ID}/tasks`)) {
         columnFetchCalls.push(path);
@@ -173,17 +184,68 @@ describe('BoardPage Git & CI integration', () => {
     return { columnFetchCalls, summaryFetchCalls };
   }
 
+  function TestBoardRoute() {
+    const navigate = useNavigate();
+    return <>
+      <button type="button" onClick={() => void navigate(`/boards/${OTHER_BOARD}`)}>Open other board</button>
+      <BoardPage />
+    </>;
+  }
+
   function renderBoard() {
     return act(async () => {
       root?.render(
         <MemoryRouter initialEntries={[`/boards/${BOARD_ID}`]}>
           <Routes>
-            <Route path="/boards/:boardId" element={<BoardPage />} />
+            <Route path="/boards/:boardId" element={<TestBoardRoute />} />
           </Routes>
         </MemoryRouter>,
       );
     });
   }
+
+  it.each(['BOARD_UPDATED', 'BOARD_DELETED'] as const)('evicts affected listed and unlisted tasks on %s', async (type) => {
+    const denied = { current: false };
+    setupAuthMock({ denied });
+    await renderBoard();
+    await settle();
+    await act(async () => capturedOnStatus?.('connected'));
+    const listed = getTaskPullRequestKey(1, 'user-1', WS_ID, TASK_1, BOARD_ID);
+    const archived = getTaskPullRequestKey(1, 'user-1', WS_ID, 'unlisted-archived', BOARD_ID);
+    const sibling = getTaskPullRequestKey(1, 'user-1', WS_ID, TASK_2, 'sibling-board');
+    const separate = getTaskPullRequestKey(1, 'user-1', OTHER_WS, 'other-task', OTHER_BOARD);
+    const payload = (key: typeof listed) => ({
+      workspaceId: key.workspaceId, taskId: key.taskId, page: 0, hasMore: false, pullRequests: [],
+    });
+    for (const scope of [listed, sibling, separate]) {
+      await loadPullRequestPage(scope, 0, vi.fn().mockResolvedValue(payload(scope)));
+    }
+    let finish!: (value: ReturnType<typeof payload>) => void;
+    const old = loadPullRequestPage(archived, 0, vi.fn().mockReturnValue(new Promise(resolve => { finish = resolve; })));
+    denied.current = type === 'BOARD_UPDATED';
+    const receive = capturedOnMessage;
+    if (!denied.current) {
+      await act(async () => Array.from(container!.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Open other board')!.click());
+      await settle();
+      expect(container?.textContent).toContain('Other board');
+    }
+    await act(async () => receive?.({
+      schemaVersion: 1, eventId: 'board-terminal', type, boardId: BOARD_ID,
+      occurredAt: '2026-11-27T09:10:00Z', correlationId: 'corr', actorId: null,
+      data: { taskId: null, columnId: null, sourceColumnId: null, destinationColumnId: null, fromPosition: null,
+        toPosition: null, affectedColumnIds: [], changedFields: [], refresh: ['BOARD'] },
+    }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 350)));
+    finish(payload(archived));
+    await old;
+    const tasks = useTaskPullRequestCache.getState().tasks;
+    expect(tasks.has(listed.id)).toBe(false);
+    expect(tasks.has(archived.id)).toBe(false);
+    expect(tasks.has(sibling.id)).toBe(type === 'BOARD_DELETED');
+    expect(tasks.has(separate.id)).toBe(true);
+    if (type === 'BOARD_DELETED') expect(container?.textContent).toContain('Other board');
+  });
 
   it('refreshes badges on CARD_UPDATED(gitActivity) without refetching columns and preserves badges across filters (RT-07, UI-09)', async () => {
     const ciStatusRef = { current: 'FAILED' as 'FAILED' | 'SUCCESS' };
@@ -197,6 +259,16 @@ describe('BoardPage Git & CI integration', () => {
     expect(container?.textContent).toContain('#26');
     expect(columnFetchCalls).toHaveLength(1);
     expect(summaryFetchCalls).toHaveLength(1);
+
+    const pullRequestPage = (taskId: string) => vi.fn().mockResolvedValue({
+      workspaceId: WS_ID, taskId, page: 0, hasMore: false, pullRequests: [],
+    });
+    const pageOne = pullRequestPage(TASK_1);
+    const pageTwo = pullRequestPage(TASK_2);
+    const taskOne = getTaskPullRequestKey(1, 'user-1', WS_ID, TASK_1, BOARD_ID);
+    const taskTwo = getTaskPullRequestKey(1, 'user-1', WS_ID, TASK_2, BOARD_ID);
+    await loadPullRequestPage(taskOne, 0, pageOne);
+    await loadPullRequestPage(taskTwo, 0, pageTwo);
 
     // Emit STOMP CARD_UPDATED with changedFields=['gitActivity'] -> updates badge to CI đạt WITHOUT refetching column tasks
     ciStatusRef.current = 'SUCCESS';
@@ -229,6 +301,10 @@ describe('BoardPage Git & CI integration', () => {
     expect(columnFetchCalls).toHaveLength(1); // Zero structural column refetch!
     expect(summaryFetchCalls).toHaveLength(2);
     expect(summaryFetchCalls[1]).toContain(TASK_1);
+    await loadPullRequestPage(taskOne, 0, pageOne);
+    await loadPullRequestPage(taskTwo, 0, pageTwo);
+    expect(pageOne).toHaveBeenCalledTimes(2);
+    expect(pageTwo).toHaveBeenCalledTimes(1);
 
     // Filter board by keyword -> matching card retains its badges without triggering extra GitCI fetch
     const searchInput = container?.querySelector<HTMLInputElement>('#board-task-search');
