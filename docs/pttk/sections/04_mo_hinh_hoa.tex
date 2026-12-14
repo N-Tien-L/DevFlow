@@ -1,7 +1,7 @@
 % ==============================================================================
 % 04_mo_hinh_hoa.tex — Phần 4. Mô hình hóa phân tích
 % Phụ trách: Xuân (Dev 2)
-% Ngân sách trang: 6.0 trang (giới hạn mềm 5.5--7.0 trang)
+% Bảng UC05--UC07 và biểu đồ tuần tự được trình bày trên từng trang riêng.
 % ==============================================================================
 
 \pttkPart{Mô hình nghiệp vụ và tương tác giữa các mô-đun}
@@ -11,236 +11,285 @@ Phần 3 nêu 22 yêu cầu chức năng và 10 quy tắc nghiệp vụ. Phần 
 
 \subsection{Các trường hợp sử dụng (Use Case)}
 
-Hình~\ref{fig:usecase} trình bày 12 trường hợp sử dụng (UC01--UC12). Bảng~\ref{tab:uc-summary} cho biết tác nhân, mô-đun xử lý và yêu cầu tương ứng. Quyền cụ thể trên từng tài nguyên được trình bày ở Phần~\ref{sec:pttk-security}.
+Ai có thể thực hiện từng công việc trong DevFlow? Hình~\ref{fig:usecase} đặt các tác nhân bên ngoài khung hệ thống. Mỗi hình elip biểu diễn một mục tiêu của tác nhân. Đường nối cho biết ai tham gia, không biểu thị thứ tự thực hiện.
 
-\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Biểu đồ Use Case tổng quát của DevFlow (UC01--UC12)}{fig:usecase}{0.92}
+\pttkfigure{diagrams/out/hinh_03_usecase.pdf}{Tác nhân và các trường hợp sử dụng của DevFlow (UC01--UC12)}{fig:usecase}{1}
 
-Thành viên (\texttt{MEMBER}) quản lý bảng, cột và thẻ, theo dõi tiến độ, bình luận, dùng trợ lý AI và nhận thông báo. Chủ sở hữu (\texttt{OWNER}) và quản trị viên (\texttt{ADMIN}) còn có thể mời thành viên và quản lý Workspace theo phạm vi được phân quyền.
+Tam giác rỗng hướng về vai trò thành viên cho biết chủ sở hữu và quản trị viên cũng thực hiện được các công việc của thành viên. Riêng việc quản lý Workspace và mời người tham gia (UC03) phụ thuộc vào quyền quản trị. Phần~\ref{sec:pttk-security} trình bày chi tiết từng quyền.
 
-Ngoài người dùng trực tiếp, trợ lý lập trình trong IDE có thể tra cứu dữ liệu theo quyền của chủ PAT (UC10). GitHub và GitHub Actions gửi sự kiện để khởi động UC06 và UC07. DevFlow cũng sử dụng dịch vụ mô hình ngôn ngữ, máy chủ thư và Cloudflare Turnstile.
+Bên phải hình, người dùng đăng ký hoặc đăng nhập trước khi làm việc trong một Workspace. GitHub và GitHub Actions gửi sự kiện về mã nguồn và kết quả CI. Trợ lý trong IDE truy vấn DevFlow qua MCP theo quyền của chủ mã truy cập cá nhân (PAT).
+
+\clearpage
+Bảng~\ref{tab:uc-summary} liên kết mỗi trường hợp sử dụng (UC) với yêu cầu chức năng (FR) và quy tắc nghiệp vụ (BR). Chẳng hạn, cùng một thẻ có thể đổi cột do thành viên di chuyển (UC05) hoặc do DevFlow nhận được sự kiện Git (UC06).
 
 \begingroup
 \footnotesize
 \setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
+\renewcommand{\arraystretch}{1.32}
 \setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
+\begin{table}[H]
   \centering\small
   \caption{Tác nhân, mô-đun và yêu cầu của từng trường hợp sử dụng}\label{tab:uc-summary}
   \begin{tabularx}{\textwidth}{L{1.1cm} Y L{2.7cm} L{2.35cm} L{2.55cm}}
     \rowcolor{black}
-    \tablehead{Mã} & \tablehead{Tên Use Case} & \tablehead{Tác nhân chính} & \tablehead{Module} & \tablehead{FR / BR liên kết}\\
-    \texttt{UC01} & Đăng ký tài khoản và xác thực Email & Lập trình viên & \texttt{auth} & \texttt{FR-01}; \texttt{BR-01}\\
+    \tablehead{Mã} & \tablehead{Công việc} & \tablehead{Tác nhân chính} & \tablehead{Mô-đun} & \tablehead{FR / BR liên kết}\\
+    \texttt{UC01} & Đăng ký tài khoản và xác thực email & Người dùng mới & \texttt{auth} & \texttt{FR-01}; \texttt{BR-01}\\
     \rowcolor{pttkRowAlt}
     \texttt{UC02} & Đăng nhập, quản lý phiên và đặt lại mật khẩu & Tất cả người dùng & \texttt{auth} & \texttt{FR-02}, \texttt{FR-03}; \texttt{BR-01}, \texttt{BR-02}\\
-    \texttt{UC03} & Quản lý Workspace, mời thành viên và xóa tài khoản & Chủ Workspace / Lead & \texttt{auth}, \texttt{board}, \texttt{notification} & \texttt{FR-04}, \texttt{FR-05}; \texttt{BR-03}, \texttt{BR-10}\\
+    \texttt{UC03} & Quản lý Workspace và mời thành viên. Mỗi người tự yêu cầu xóa tài khoản của mình. & Chủ sở hữu, quản trị viên, người dùng & \texttt{auth}, \texttt{board}, \texttt{notification} & \texttt{FR-04}, \texttt{FR-05}; \texttt{BR-03}, \texttt{BR-10}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC04} & Quản lý Board và cột trạng thái & Chủ Workspace / Lead & \texttt{board} & \texttt{FR-06}; \texttt{BR-03}\\
-    \texttt{UC05} & Tạo, cập nhật, bình luận và kéo thả Task (thời gian thực) & Lập trình viên / Lead & \texttt{board}, \texttt{notification} & \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}\\
+    \texttt{UC04} & Quản lý bảng và cột trạng thái & Thành viên & \texttt{board} & \texttt{FR-06}; \texttt{BR-03}\\
+    \texttt{UC05} & Tạo, sửa, di chuyển thẻ và bình luận & Thành viên & \texttt{board}, \texttt{notification} & \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC06} & Tiếp nhận Git Webhook và tự động cập nhật Task & GitHub / Actions & \texttt{gitci}, \texttt{board}, \texttt{notification} & \texttt{FR-12}--\texttt{FR-14}; \texttt{BR-05}--\texttt{BR-07}\\
-    \texttt{UC07} & Tiếp nhận lỗi CI/CD và tự động tóm tắt bằng AI & GitHub Actions, AI & \texttt{gitci}, \texttt{ai}, \texttt{notification} & \texttt{FR-15}, \texttt{FR-16}; \texttt{BR-05}, \texttt{BR-09}\\
+    \texttt{UC06} & Nhận sự kiện Git và cập nhật thẻ & GitHub & \texttt{gitci}, \texttt{board}, \texttt{notification} & \texttt{FR-12}--\texttt{FR-14}; \texttt{BR-05}--\texttt{BR-07}\\
+    \texttt{UC07} & Tiếp nhận lỗi CI/CD và tự động tóm tắt bằng AI & GitHub Actions & \texttt{gitci}, \texttt{ai}, \texttt{notification} & \texttt{FR-15}, \texttt{FR-16}; \texttt{BR-05}, \texttt{BR-09}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC08} & Chia nhỏ yêu cầu bằng AI và xác nhận tạo thẻ & Lập trình viên / Lead & \texttt{ai}, \texttt{board}, \texttt{notification} & \texttt{FR-17}; \texttt{BR-03}, \texttt{BR-08}\\
-    \texttt{UC09} & Hỏi đáp ngữ cảnh dự án qua ChatPanel thời gian thực & Lập trình viên / Lead & \texttt{ai}, \texttt{board} & \texttt{FR-18}; \texttt{BR-03}, \texttt{BR-08}\\
+    \texttt{UC08} & Chia nhỏ yêu cầu bằng AI và xác nhận tạo thẻ & Thành viên & \texttt{ai}, \texttt{board}, \texttt{notification} & \texttt{FR-17}; \texttt{BR-03}, \texttt{BR-08}\\
+    \texttt{UC09} & Hỏi đáp ngữ cảnh dự án qua khung trò chuyện & Thành viên & \texttt{ai}, \texttt{board} & \texttt{FR-18}; \texttt{BR-03}, \texttt{BR-08}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC10} & Truy vấn dự án và lỗi CI từ IDE qua MCP Server & AI Coding Agent (IDE) & \texttt{auth}, \texttt{ai}, \texttt{board} & \texttt{FR-20}; \texttt{BR-03}\\
-    \texttt{UC11} & Nhận thông báo thời gian thực và cảnh báo trễ hạn & Lập trình viên / Lead & \texttt{ai}, \texttt{notification} & \texttt{FR-19}, \texttt{FR-21}; \texttt{BR-03}\\
+    \texttt{UC10} & Truy vấn dự án và lỗi CI từ IDE qua MCP Server & Trợ lý trong IDE & \texttt{auth}, \texttt{ai}, \texttt{board} & \texttt{FR-20}; \texttt{BR-03}\\
+    \texttt{UC11} & Nhận thông báo thời gian thực và cảnh báo trễ hạn & Thành viên & \texttt{ai}, \texttt{notification} & \texttt{FR-19}, \texttt{FR-21}; \texttt{BR-03}\\
     \rowcolor{pttkRowAlt}
-    \texttt{UC12} & Xem bảng thống kê tiến độ dự án & Lead / Lập trình viên & \texttt{board} & \texttt{FR-22}; \texttt{BR-03}\\
+    \texttt{UC12} & Xem bảng thống kê tiến độ dự án & Thành viên & \texttt{board} & \texttt{FR-22}; \texttt{BR-03}\\
     \bottomrule
   \end{tabularx}
 \end{table}
 \endgroup
 
-\subsection{Đặc tả chi tiết các Use Case trọng tâm}
+\subsection{Đặc tả ba trường hợp sử dụng}
 
-UC05 mô tả cách cập nhật thẻ khi nhiều người cùng thao tác. UC06 giải thích cách liên kết thay đổi mã nguồn với thẻ. UC07 mô tả cách lập trình viên nhận bản tóm tắt khi CI thất bại. Mỗi trường hợp nêu điều kiện thực hiện, kết quả và các lỗi có thể gặp.
+Ba bảng tiếp theo mô tả cách một nhóm theo dõi công việc trên thẻ T-024. Mỗi bảng bắt đầu bằng điều kiện thực hiện, tiếp theo là các bước xử lý và kết quả. Các dòng cuối giải thích những trường hợp cần dừng hoặc thử lại.
 
-\subsubsection{UC05. Cập nhật thẻ và đồng bộ bảng Kanban theo thời gian thực}
-
-\begingroup
-\footnotesize
-\setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
-\setlength{\tabcolsep}{4pt}
-\begin{longtable}{L{2.55cm} L{13.35cm}}
-  \caption{UC05. Cập nhật thẻ và đồng bộ bảng Kanban}\label{tab:uc05}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endfirsthead
-  \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc05})}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endhead
-  \bottomrule
-  \endfoot
-  \textbf{Mã, Tác nhân \& YC} & \texttt{UC05} | Chính: \texttt{MEMBER}, \texttt{OWNER}/\texttt{ADMIN}; Phụ: \texttt{auth}, \texttt{notification}, phiên STOMP khác | \texttt{FR-07}--\texttt{FR-11}; \texttt{BR-03}, \texttt{BR-04}; \texttt{NFR-01} (CRUD $p95 < 200$\,ms, 200 thẻ $< 1{,}5$\,s), \texttt{NFR-04}, \texttt{NFR-06}, \texttt{NFR-08}.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Tiền điều kiện} & Access JWT hợp lệ (\texttt{tv} khớp \texttt{users.token\_version}), là thành viên Workspace (\texttt{BR-03}), Board chưa lưu trữ (\texttt{is\_archived = false}) và SPA đăng ký STOMP \texttt{/topic/boards/\{boardId\}}.\\
-  \textbf{Hậu điều kiện} & Cập nhật nguyên tử \texttt{tasks}/\texttt{task\_comments}; tăng \texttt{tasks.version} khi sửa nội dung; lưu \texttt{board\_audit\_events}; phát sự kiện miền sau commit và đồng bộ STOMP tức thì.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Luồng sự kiện chính} & \begin{enumerate}
-    \item Client đọc thẻ qua \texttt{GET /api/v1/tasks/\{taskId\}} và lưu header \texttt{ETag} (\texttt{"task-<uuid>-v<n>"}).
-    \item \textit{Sửa nội dung:} Gửi \texttt{PUT /api/v1/tasks/\{taskId\}} kèm \texttt{If-Match}; \texttt{board} gọi đồng bộ \texttt{workspace.membership\_check\_requested} (\texttt{BR-03}), chạy Bean Validation, xác minh \texttt{assignee\_id} và đối chiếu \texttt{If-Match} với \texttt{tasks.version} (\texttt{BR-04}).
-    \item \textit{Kéo thả / phím tắt (\texttt{NFR-06}):} Gửi \texttt{PATCH /api/v1/tasks/\{taskId\}/move} (\texttt{columnId}, \texttt{position}); service kiểm tra cột đích cùng Board, khóa hàng Board tuần tự hóa thứ tự thẻ và cập nhật \texttt{last\_manual\_status\_changed\_at} khi đổi cột.
-    \item Commit nguyên tử \texttt{tasks} cùng \texttt{board\_audit\_events} (\texttt{MANUAL}, \texttt{changed\_fields}, \texttt{correlation\_id}).
-    \item Sau commit, phát STOMP \texttt{CARD\_UPDATED}/\texttt{CARD\_MOVED} tới \texttt{/topic/boards/\{boardId\}} và phát \texttt{task.status\_changed}/\texttt{task.created} sang \texttt{notification} và \texttt{ai}.
-  \end{enumerate}\\
-  \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
-    \item \texttt{A1}: \texttt{POST /columns/\{columnId\}/tasks} cấp mã \texttt{T-XXX} qua \texttt{board\_task\_key\_counters} (\texttt{201}, \texttt{version = 0}); \texttt{POST /tasks/\{taskId\}/comments} trả \texttt{201}.
-    \item \texttt{E1} (\texttt{BR-04}): \texttt{PUT} thiếu \texttt{If-Match} trả \texttt{428} (\texttt{PRECONDITION\_REQUIRED}); lệch ETag trả \texttt{412} (\texttt{TASK\_CHANGED}, \texttt{application/problem+json}). \texttt{PATCH /move} tranh chấp khóa trả \texttt{409} (\texttt{BOARD\_BUSY}/\texttt{DATA\_CONFLICT}); Board lưu trữ trả \texttt{409} (\texttt{BOARD\_ARCHIVED}).
-    \item \texttt{E2} (\texttt{BR-03}): Ngoài Workspace trả \texttt{403}/\texttt{404}; dữ liệu không hợp lệ hoặc cột khác Board trả \texttt{400}/\texttt{422}; vượt hạn mức trả \texttt{429}.
-  \end{itemize}\\
-\end{longtable}
-\endgroup
+\begin{itemize}
+  \item \textbf{UC05.} Khi hai người cùng thao tác trên thẻ, thay đổi nào được lưu?
+  \item \textbf{UC06.} Khi GitHub báo đã mở PR, điều kiện nào cho phép tự chuyển thẻ?
+  \item \textbf{UC07.} Nếu CI thất bại, lập trình viên nhận được thông tin gì về lần chạy đó?
+\end{itemize}
 
 \clearpage
-\subsubsection{UC06. Chuyển thẻ theo sự kiện GitHub}
+\subsubsection{UC05. Cập nhật thẻ và đồng bộ bảng Kanban}
 
-\begingroup
-\footnotesize
-\setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
-\setlength{\tabcolsep}{4pt}
-\begin{longtable}{L{2.55cm} L{13.35cm}}
-  \caption{UC06. Nhận sự kiện GitHub và tự động chuyển thẻ}\label{tab:uc06}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endfirsthead
-  \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc06})}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endhead
-  \bottomrule
-  \endfoot
-  \textbf{Mã, Tác nhân \& YC} & \texttt{UC06} | Chính: \texttt{GitHub} (\texttt{push}, \texttt{pull\_request}); Phụ: \texttt{board}, \texttt{auth}, \texttt{notification} | \texttt{FR-12}--\texttt{FR-14}; \texttt{BR-05}--\texttt{BR-07}; \texttt{NFR-04}, \texttt{NFR-08}; \texttt{ADR-004}.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Tiền điều kiện} & Repository gắn Workspace trong \texttt{repositories} kèm secret webhook riêng; \texttt{auto-move} bật; Board có đúng một cột đích cho từng danh mục \texttt{IN\_PROGRESS}, \texttt{IN\_REVIEW}, \texttt{DONE}.\\
-  \textbf{Hậu điều kiện} & Lưu chống trùng tại \texttt{github\_webhook\_receipts}; lưu \texttt{git\_commits}, \texttt{pull\_requests}, bảng liên kết và \texttt{git\_domain\_event\_outbox}; thẻ hợp lệ chuyển cột kèm \texttt{board\_git\_event\_receipts}, audit \texttt{GIT} và STOMP.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Luồng sự kiện chính} & \begin{enumerate}
-    \item GitHub gửi \texttt{POST /api/v1/gitci/webhook/github?repositoryId=\{repoId\}} kèm \texttt{X-Hub-Signature-256}, \texttt{X-GitHub-Delivery}, \texttt{X-GitHub-Event}.
-    \item \texttt{gitci} kiểm tra định dạng và kích thước gói tin, xác thực HMAC SHA-256 trên byte gốc và kiểm tra mã lần gửi trong \texttt{github\_webhook\_receipts} (\texttt{BR-05}).
-    \item Tách mã \texttt{T-XXX} / \texttt{\#T-XXX} (3--4 chữ số, loại bỏ mã 0 theo \texttt{BR-06}) từ nhánh/commit/PR, phát đồng bộ \texttt{task.references\_resolve\_requested} sang \texttt{board} để phân giải UUID Task hợp lệ.
-    \item Trong cùng một giao dịch, \texttt{gitci} lưu mã lần gửi, commit hoặc PR, liên kết với thẻ và sự kiện chờ phát vào \texttt{git\_domain\_event\_outbox} (ADR-004). Sau đó, máy chủ trả \texttt{204 No Content}.
-    \item Worker lấy lô $\leq 10$ bản ghi (\texttt{FOR UPDATE SKIP LOCKED}, lease 120\,s), tra cứu \texttt{actorId} qua \texttt{AuthApi}, phát \texttt{git.commit\_linked}, \texttt{git.pr\_opened} hoặc \texttt{git.pr\_merged}.
-    \item Listener \texttt{board} mở giao dịch \texttt{REQUIRES\_NEW}, khóa hàng Board, kiểm tra \texttt{board\_git\_event\_receipts}, đối chiếu \texttt{occurredAt} $>$ \texttt{last\_manual\_status\_changed\_at} và quy tắc một chiều (\texttt{BR-07}): commit $\rightarrow$ \texttt{IN\_PROGRESS}, PR mở $\rightarrow$ \texttt{IN\_REVIEW}, merge $\rightarrow$ \texttt{DONE}.
-    \item Cập nhật cột/vị trí, ghi audit \texttt{GIT} cùng receipt, commit rồi phát STOMP \texttt{CARD\_MOVED}, \texttt{task.status\_changed} và đẩy \texttt{/user/queue/notifications} (loại trừ \texttt{actorId}).
-  \end{enumerate}\\
-  \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
-    \item \texttt{A1} (\texttt{BR-05}, \texttt{BR-07}): \texttt{ping} trả \texttt{200}; delivery trùng trả \texttt{204}. Thẻ \texttt{DONE}, sự kiện cũ (\texttt{STALE\_MANUAL}) hoặc thiếu/trùng cột đích bỏ qua chuyển cột nhưng vẫn phát \texttt{git.task\_activity\_changed} để cập nhật nhãn trạng thái (badge) Git.
-    \item \texttt{E1} (\texttt{NFR-04}): Sai HMAC trả \texttt{401}/\texttt{403} (\texttt{ProblemDetail}); vượt hạn mức trả \texttt{429}, quá tải trả \texttt{503} kèm \texttt{Retry-After}.
-    \item \texttt{E2} (\texttt{ADR-004}): Cột đầy (\texttt{TARGET\_FULL}) hoặc hết thời gian chờ khóa thì giữ lại bản ghi outbox để thử lại theo backoff có jitter (tối đa 8 lần trước khi chuyển \texttt{FAILED} để \texttt{OWNER}/\texttt{ADMIN} requeue).
-  \end{itemize}\\
-\end{longtable}
-\endgroup
+An mở thẻ T-024 để sửa mô tả. Nếu Bình chuyển thẻ trước khi An lưu, hệ thống cần giữ thay đổi của Bình và cho An biết phiên bản đang xem đã cũ.
 
-\subsubsection{UC07. Tóm tắt lỗi CI bằng AI}
+\begin{table}[H]
+  \centering
+  \caption{UC05. Sửa, di chuyển thẻ và xử lý xung đột}\label{tab:uc05}
+  \small
+  \setstretch{1.08}
+  \renewcommand{\arraystretch}{1.18}
+  \setlength{\extrarowheight}{3pt}
+  \begin{tabularx}{\textwidth}{L{3.45cm} Y}
+    \rowcolor{black}
+    \tablehead{Hạng mục} & \tablehead{Thao tác và kết quả} \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Phạm vi}}\\
+    \midrule
+    \textbf{Ai thực hiện?} & Thành viên của Workspace, kể cả chủ sở hữu và quản trị viên. Các thành viên khác đang mở bảng sẽ nhận cập nhật. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Điều kiện} & Người dùng đã đăng nhập, mã truy cập (JWT) còn hiệu lực và bảng chưa được lưu trữ. Để nhận cập nhật trực tiếp, trình duyệt đăng ký kênh \texttt{/topic/boards/\{boardId\}} qua giao thức STOMP. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Luồng chính · Sửa nội dung thẻ}}\\
+    \midrule
+    \textbf{1. Mở thẻ} & Trình duyệt gửi \texttt{GET /api/v1/tasks/\{taskId\}}. Máy chủ trả nội dung và \texttt{ETag}, mã nhận diện phiên bản mà An đang xem. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{2. Gửi thay đổi} & An sửa mô tả rồi chọn Lưu. Trình duyệt gửi \texttt{PUT} đến cùng địa chỉ, kèm \texttt{If-Match} chứa giá trị \texttt{ETag} vừa nhận. \\
+    \textbf{3. Kiểm tra} & Máy chủ xác minh quyền của An, kiểm tra dữ liệu và người được giao, rồi đối chiếu phiên bản gửi lên với \texttt{tasks.version}. Chỉ khi các điều kiện đều đạt, máy chủ mới ghi thay đổi. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{4. Lưu và đồng bộ} & Trong cùng giao dịch, máy chủ cập nhật thẻ, tăng phiên bản và ghi lịch sử vào \texttt{board\_audit\_events}. Sau khi lưu, tín hiệu \texttt{CARD\_UPDATED} báo cho các phiên đang mở bảng cập nhật thẻ. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Các thao tác khác trên bảng}}\\
+    \midrule
+    \textbf{Di chuyển thẻ} & Khi người dùng kéo thả hoặc dùng bàn phím, trình duyệt gửi \texttt{PATCH /api/v1/tasks/\{taskId\}/move} kèm cột đích và vị trí. Máy chủ kiểm tra hai cột cùng bảng và khóa bản ghi bảng để sắp xếp lần lượt. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Kết quả di chuyển} & Khi đổi cột, máy chủ ghi thời điểm chuyển thủ công, phát \texttt{CARD\_MOVED} cho giao diện và \texttt{task.status\_changed} cho các mô-đun liên quan. \\
+    \textbf{Tạo thẻ, bình luận} & Khi tạo thẻ, máy chủ cấp mã, đặt phiên bản ban đầu bằng 0 và phát \texttt{task.created}. Tạo thẻ hoặc thêm bình luận thành công đều trả 201. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Khi thao tác không thành công}}\\
+    \midrule
+    \textbf{Phiên bản thẻ} & Thiếu \texttt{If-Match} thì máy chủ trả 428. Nếu Bình đã chuyển thẻ, phiên bản của An không còn khớp. Máy chủ trả 412 (\texttt{TASK\_CHANGED}). An cần tải lại thẻ, xem thay đổi rồi quyết định có lưu lại hay không. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Bảng đang bận} & Mã 409 báo tranh chấp khóa (\texttt{BOARD\_BUSY}), xung đột dữ liệu (\texttt{DATA\_CONFLICT}) hoặc bảng đã lưu trữ (\texttt{BOARD\_ARCHIVED}). \\
+    \textbf{Quyền và dữ liệu} & Máy chủ từ chối truy cập ngoài phạm vi (403 hoặc 404), dữ liệu sai hoặc cột khác bảng (400 hoặc 422). Mã 429 yêu cầu người dùng chờ trước khi thử lại. \\
+    \bottomrule
+  \end{tabularx}
+  \par\smallskip
+  {\footnotesize\textbf{Đối chiếu} \quad FR-07--FR-11 · BR-03, BR-04 · NFR-01, NFR-04, NFR-06, NFR-08\par}
+\end{table}
 
-\begingroup
-\footnotesize
-\setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
-\setlength{\tabcolsep}{4pt}
-\begin{longtable}{L{2.55cm} L{13.35cm}}
-  \caption{UC07. Lọc nhật ký CI và tóm tắt lỗi bằng AI}\label{tab:uc07}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endfirsthead
-  \multicolumn{2}{l}{\footnotesize\itshape\color{pttkMuted}(Tiếp theo Bảng~\ref{tab:uc07})}\\
-  \rowcolor{black}
-  \tablehead{Hạng mục} & \tablehead{Đặc tả chi tiết}\\
-  \endhead
-  \bottomrule
-  \endfoot
-  \textbf{Mã, Tác nhân \& YC} & \texttt{UC07} | Chính: \texttt{GitHub Actions} (\texttt{workflow\_run}), \texttt{ai}; Phụ: \texttt{LLM} (Spring AI), \texttt{notification}, AI Coding Agent (MCP \texttt{UC10}) | \texttt{FR-15}, \texttt{FR-16}; \texttt{BR-05}, \texttt{BR-08}, \texttt{BR-09}; \texttt{NFR-04}, \texttt{NFR-08}; \texttt{ADR-004}, \texttt{ADR-005}.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Tiền điều kiện} & Repository cấu hình webhook \texttt{workflow\_run} và quyền đọc GitHub Actions API (read-only); luồng tải log và tóm tắt CI bật; \texttt{ai} đã khởi tạo \texttt{ChatModel}.\\
-  \textbf{Hậu điều kiện} & Lưu lần lỗi độc lập theo \texttt{(pipeline\_id, run\_attempt)} tại \texttt{ci\_pipelines}/\texttt{ci\_failures}; đoạn log lọc đạt \texttt{READY}; bản tóm tắt ($\leq 100$ từ) lưu trong \texttt{ai\_ci\_summaries} phục vụ thẻ và MCP \texttt{lookupCiFailure}.\\
-  \rowcolor{pttkRowAlt}
-  \textbf{Luồng sự kiện chính} & \begin{enumerate}
-    \item GitHub Actions gửi \texttt{workflow\_run} (\texttt{completed}, \texttt{failure}) tới \texttt{POST /api/v1/gitci/webhook/github?repositoryId=\{repoId\}}.
-    \item \texttt{gitci} kiểm tra chữ ký và mã lần gửi (BR-05). Với sự kiện mới, hệ thống lưu lần chạy (\texttt{ci\_pipelines}), lỗi đang chờ xử lý (\texttt{ci\_failures}, \texttt{PENDING}) và yêu cầu tải nhật ký (\texttt{ci\_log\_fetch\_jobs}) trong cùng giao dịch rồi trả \texttt{204}.
-    \item Worker ngoài giao dịch tải log đúng \texttt{run\_attempt} qua GitHub Actions API, giới hạn chuyển hướng theo \texttt{archive-hosts}.
-    \item Bộ lọc \texttt{gitci} che chuỗi bí mật (API key, Bearer token, mật khẩu) và cắt gọn trong giới hạn byte (\texttt{BR-09}).
-    \item Commit nguyên tử \texttt{ci\_failures} (\texttt{READY}, digest, hạn lưu) cùng \texttt{ci\_failure\_event\_outbox}; phát \texttt{git.task\_activity\_changed}.
-    \item Worker phát \texttt{ci.failure\_detected}; \texttt{ai} chuyển sang executor riêng, gọi đồng bộ \texttt{ci.failure\_log\_read\_requested} về \texttt{gitci} lấy đoạn log đã lọc.
-    \item \texttt{ai} xây dựng prompt chống prompt injection và gọi \texttt{ChatModel} qua Resilience4j: timeout (5\,s kết nối / 20\,s đọc), retry backoff và Circuit Breaker (\texttt{NFR-08}).
-    \item Kiểm duyệt cấu trúc/độ dài, lưu \texttt{ai\_ci\_summaries} theo mã \texttt{attempt} (idempotent) và phát \texttt{ci.failure\_summarized} đẩy \texttt{/user/queue/notifications}.
-  \end{enumerate}\\
-  \textbf{Thay thế \& Ngoại lệ} & \begin{itemize}
-    \item \texttt{A1}: \texttt{conclusion = success} chỉ ghi \texttt{SUCCESS} vào \texttt{ci\_pipelines}, cập nhật badge CI và không gọi LLM; giữ nguyên lịch sử lần lỗi trước.
-    \item \texttt{E1}: \texttt{PERMISSION\_DENIED}, \texttt{ARCHIVE\_HOST\_BLOCKED} hoặc \texttt{UNAVAILABLE} ghi trên \texttt{ci\_failures}/\texttt{ci\_log\_fetch\_jobs}; lỗi tạm thời thử lại tối đa 8 lần.
-    \item \texttt{E2} (\texttt{NFR-08}): Provider trả \texttt{429}/\texttt{5xx} hoặc quá 20\,s kích hoạt Circuit Breaker và fallback (hoặc \texttt{DeterministicChatModel} offline), bảo toàn nguyên vẹn \texttt{ci\_failures}.
-  \end{itemize}\\
-\end{longtable}
-\endgroup
+\clearpage
+\subsubsection{UC06. Nhận sự kiện GitHub và tự động chuyển thẻ}
 
+Một lập trình viên mở yêu cầu hợp nhất mã (PR) có chứa mã T-024. Khi nào thẻ T-024 chuyển từ In Progress sang In Review và khi nào thẻ vẫn ở cột cũ?
+
+\begin{table}[H]
+  \centering
+  \caption{UC06. Từ sự kiện mở PR đến thay đổi trên bảng}\label{tab:uc06}
+  \small
+  \setstretch{1.08}
+  \renewcommand{\arraystretch}{1.18}
+  \setlength{\extrarowheight}{3pt}
+  \begin{tabularx}{\textwidth}{L{3.45cm} Y}
+    \rowcolor{black}
+    \tablehead{Hạng mục} & \tablehead{Thao tác và kết quả} \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Phạm vi}}\\
+    \midrule
+    \textbf{Tác nhân} & GitHub gửi sự kiện khi lập trình viên đẩy mã (\texttt{push}) hoặc thao tác với PR (\texttt{pull\_request}). DevFlow tiếp nhận qua webhook, tức yêu cầu HTTP do GitHub chủ động gửi. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Điều kiện} & Kho mã đã liên kết với Workspace và có khóa bí mật để kiểm tra chữ ký. Muốn chuyển thẻ tự động, nhóm phải bật tính năng này và có đúng một cột phù hợp với trạng thái đích. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Giai đoạn 1 · Tiếp nhận sự kiện từ GitHub}}\\
+    \midrule
+    \textbf{1. Nhận dữ liệu} & GitHub gửi \texttt{POST /api/v1/gitci/webhook/github} kèm mã kho \texttt{repositoryId}, loại sự kiện, chữ ký và mã lần gửi. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{2. Xác minh} & Mô-đun \texttt{gitci} kiểm tra định dạng, kích thước và chữ ký HMAC SHA-256 trên nội dung gốc. Mã \texttt{X-GitHub-Delivery} giúp nhận ra lần gửi đã xử lý. \\
+    \textbf{3. Tìm thẻ} & Hệ thống tìm mã thẻ trong tên nhánh, commit hoặc PR. Với T-024, mô-đun \texttt{board} chỉ tra cứu trong Workspace đã liên kết với kho mã. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{4. Xác nhận} & Hệ thống lưu mã lần gửi, thông tin Git, liên kết thẻ và sự kiện chờ phát trong cùng giao dịch. Mã 204 xác nhận đã tiếp nhận. Lúc này thẻ có thể vẫn ở In Progress. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Giai đoạn 2 · Cập nhật bảng sau khi GitHub đã nhận phản hồi}}\\
+    \midrule
+    \textbf{5. Phát sự kiện} & Tiến trình nền đọc bảng sự kiện chờ phát (\texttt{git\_domain\_event\_outbox}). Theo mặc định, mỗi lượt nhận tối đa 10 bản ghi trong 120 giây. Với PR mới mở, tiến trình phát \texttt{git.pr\_opened}. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{6. Xét điều kiện} & Mô-đun \texttt{board} khóa bản ghi bảng, kiểm tra sự kiện chưa xử lý, xảy ra sau lần chuyển cột thủ công gần nhất và đưa thẻ tiến lên. Bảng~\ref{tab:state-transitions} nêu quy tắc cho từng loại sự kiện. \\
+    \textbf{7. Cập nhật bảng} & Nếu đủ điều kiện, thẻ T-024 chuyển sang In Review. Hệ thống lưu dấu vết sự kiện và lịch sử chuyển cột, rồi báo cho các phiên đang mở bảng qua \texttt{CARD\_MOVED}. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Khi thẻ không chuyển cột}}\\
+    \midrule
+    \textbf{Không cần xử lý lại} & Yêu cầu thử kết nối (\texttt{ping}) hợp lệ trả 200. Lần gửi trùng trả 204. Sự kiện cũ, thẻ đã hoàn thành hoặc cột đích không xác định duy nhất đều không làm thay đổi cột. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Từ chối tiếp nhận} & Chữ ký sai dẫn đến 401 hoặc 403. Khi vượt hạn mức (429) hoặc dịch vụ quá tải (503), trường \texttt{Retry-After} cho biết thời gian cần chờ. \\
+    \textbf{Xử lý lại} & Nếu cột đầy hoặc hết thời gian chờ khóa, tiến trình thử lại với khoảng chờ tăng dần. Sau 8 lần xử lý không thành công, bản ghi chuyển sang \texttt{FAILED} để chủ sở hữu hoặc quản trị viên xem xét và đưa lại vào hàng đợi. \\
+    \bottomrule
+  \end{tabularx}
+  \par\smallskip
+  {\footnotesize\textbf{Đối chiếu} \quad FR-12--FR-14 · BR-05--BR-07 · NFR-04, NFR-08 · ADR-004\par}
+\end{table}
+
+\clearpage
+\subsubsection{UC07. Lọc nhật ký CI và tóm tắt lỗi bằng AI}
+
+Khi một lần chạy GitHub Actions thất bại, lập trình viên cần biết bước nào gặp lỗi và nên kiểm tra gì trước. DevFlow giữ riêng kết quả của từng lần thử để tránh nhầm với lần chạy lại.
+
+\begin{table}[H]
+  \centering
+  \caption{UC07. Từ lần chạy thất bại đến bản tóm tắt}\label{tab:uc07}
+  \small
+  \setstretch{1.08}
+  \renewcommand{\arraystretch}{1.18}
+  \setlength{\extrarowheight}{3pt}
+  \begin{tabularx}{\textwidth}{L{3.45cm} Y}
+    \rowcolor{black}
+    \tablehead{Hạng mục} & \tablehead{Thao tác và kết quả} \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Phạm vi}}\\
+    \midrule
+    \textbf{Tác nhân} & GitHub Actions báo kết quả chạy. DevFlow tải và lọc nhật ký, sau đó yêu cầu mô hình ngôn ngữ tóm tắt. Lập trình viên dùng bản tóm tắt để đối chiếu với nhật ký gốc. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Điều kiện} & Kho mã đã bật sự kiện \texttt{workflow\_run} và cho phép đọc nhật ký. Chức năng tải nhật ký, tóm tắt lỗi và mô hình AI đã được cấu hình. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Giai đoạn 1 · Xác định đúng lần chạy và bảo vệ dữ liệu}}\\
+    \midrule
+    \textbf{1. Nhận kết quả} & GitHub báo lần chạy đã kết thúc (\texttt{completed}) với kết quả thất bại (\texttt{failure}). DevFlow kiểm tra chữ ký và mã lần gửi như ở Bảng~\ref{tab:uc06}. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{2. Ghi nhận lỗi} & DevFlow lưu thông tin lần chạy, lỗi ở trạng thái chờ (\texttt{PENDING}) và yêu cầu tải nhật ký trong cùng giao dịch, sau đó trả 204 cho GitHub. \\
+    \textbf{3. Tải nhật ký} & Tiến trình nền dùng số lần thử (\texttt{run\_attempt}) để tải đúng tệp từ GitHub Actions. Nếu GitHub chuyển hướng tải xuống, địa chỉ đích phải thuộc danh sách cho phép. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{4. Lọc dữ liệu} & Bộ lọc che mật khẩu, khóa API và mã truy cập rồi giới hạn độ dài đoạn trích. Khi đoạn trích sẵn sàng (\texttt{READY}), hệ thống lưu dữ liệu và sự kiện chờ phát trong cùng giao dịch. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Giai đoạn 2 · Phân tích và trả kết quả}}\\
+    \midrule
+    \textbf{5. Đọc đoạn trích} & Khi nhận \texttt{ci.failure\_detected}, mô-đun AI yêu cầu \texttt{gitci} cung cấp đoạn trích đã lọc. Chỉ đoạn trích còn hiệu lực mới được dùng để phân tích. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{6. Tóm tắt} & Mô-đun AI gửi đoạn trích dưới dạng dữ liệu cho \texttt{ChatModel}. Mô hình nêu dấu hiệu lỗi và nguyên nhân có thể xảy ra. Lập trình viên cần kiểm chứng nhận định này. \\
+    \textbf{7. Lưu kết quả} & Sau khi kiểm tra nội dung và độ dài (mặc định tối đa 100 từ), hệ thống lưu bản tóm tắt vào \texttt{ai\_ci\_summaries} và phát \texttt{ci.failure\_summarized}. Từ IDE, người dùng có thể đọc lại kết quả qua công cụ MCP \texttt{lookupCiFailure}. \\
+    \midrule
+    \multicolumn{2}{c}{\textbf{Các trường hợp khác}}\\
+    \midrule
+    \textbf{Chạy thành công} & Hệ thống cập nhật kết quả \texttt{SUCCESS}, giữ lịch sử lỗi trước đó và không yêu cầu AI tóm tắt lần chạy này. \\
+    \rowcolor{pttkRowAlt}
+    \textbf{Không tải được} & Nếu thiếu quyền hoặc địa chỉ tải bị chặn, tiến trình dừng và ghi lý do. Lỗi tạm thời được thử lại trong giới hạn 8 lượt. Nếu ba lần tra cứu đều không tìm thấy nhật ký, hệ thống ghi \texttt{UNAVAILABLE}. \\
+    \textbf{Dịch vụ AI gặp lỗi} & Mặc định mỗi lần gọi có tối đa 5 giây để kết nối và 20 giây để đọc phản hồi. Khi hết lượt thử, hệ thống giữ bản ghi lỗi CI để tra cứu. Chế độ giả lập được chọn khi khởi động. \\
+    \bottomrule
+  \end{tabularx}
+  \par\smallskip
+  {\footnotesize\textbf{Đối chiếu} \quad FR-15, FR-16 · BR-05, BR-08, BR-09 · NFR-04, NFR-08 · ADR-004, ADR-005\par}
+\end{table}
+
+\clearpage
 \subsection{Trình tự xử lý giữa các mô-đun}
 
-Hai biểu đồ đầu cho biết DevFlow đã làm gì khi trả mã 204 cho GitHub và những bước nào còn chạy ở chế độ nền. Biểu đồ thứ ba chỉ ra thời điểm đề xuất của trợ lý trở thành thẻ trên bảng.
+Đọc Hình~\ref{fig:seq-git} đến Hình~\ref{fig:seq-ai-subtask} từ trên xuống. Mỗi hàng ghi thao tác bằng tiếng Việt, bên dưới là tên kỹ thuật tương ứng. Mũi tên đi từ bên gửi đến bên nhận. Mũi tên quay lại cùng một cột chỉ bước xử lý nội bộ. Nét đứt ngang chỉ phản hồi. Đầu mũi tên đặc chỉ lời gọi đồng bộ, đầu mở trên nét liền chỉ thông điệp bất đồng bộ.
 
-\subsubsection{Luồng 1: Tiếp nhận GitHub Webhook và tự động chuyển cột Kanban (UC06)}
+\subsubsection{UC06. Vì sao GitHub đã nhận phản hồi mà thẻ chưa chuyển cột?}
 
-\pttkfigure{diagrams/out/hinh_04_sequence_git.pdf}{Trình tự chuyển thẻ theo sự kiện GitHub (UC06)}{fig:seq-git}{0.94}
+\pttkfigure{diagrams/out/hinh_04_sequence_git.pdf}{Trình tự chuyển thẻ T-024 khi mở PR (UC06)}{fig:seq-git}{1}
 
-Trong Hình~\ref{fig:seq-git}, mã 204 xác nhận DevFlow đã tiếp nhận sự kiện. Lúc này thẻ có thể vẫn ở cột cũ. Tiến trình nền đọc sự kiện chờ phát từ \texttt{git\_domain\_event\_outbox} để mô-đun \texttt{board} kiểm tra điều kiện chuyển cột (BR-07). Nếu thẻ đổi trạng thái, các phiên đang mở bảng nhận cập nhật qua STOMP và mô-đun thông báo nhận sự kiện \texttt{task.status\_changed}.
+Ở bước 5, DevFlow ghi sự kiện vào bảng chờ phát (outbox). Nhờ đó, máy chủ có thể trả mã 204 ở bước 6 mà không cần chờ bảng Kanban cập nhật. Ở bước 7, tiến trình nền bỏ qua bản ghi mà tiến trình khác đã khóa (\texttt{SKIP LOCKED}) để tránh nhận cùng một việc.
 
-\subsubsection{Luồng 2: Tiếp nhận lỗi GitHub Actions, lọc bí mật và tóm tắt bằng AI (UC07)}
+Giả sử PR mở lúc 9 giờ nhưng đến 9 giờ 02 phút hệ thống mới xử lý. Nếu một thành viên đã chuyển thẻ lúc 9 giờ 01 phút, bước 9 sẽ giữ nguyên lựa chọn của thành viên vì sự kiện PR xảy ra trước đó. Các bước 10--13 minh họa trường hợp thẻ đủ điều kiện chuyển cột.
 
-\pttkfigure{diagrams/out/hinh_04b_sequence_ci_ai.pdf}{Trình tự xử lý lỗi GitHub Actions (UC07)}{fig:seq-ci-ai}{0.94}
+\clearpage
+\subsubsection{UC07. Nhật ký nào được gửi đến mô hình AI?}
 
-Trong Hình~\ref{fig:seq-ci-ai}, tiến trình nền tải nhật ký của lần chạy bị lỗi, che thông tin bí mật và giới hạn độ dài (BR-09). Sau khi nhận sự kiện \texttt{ci.failure\_detected}, mô-đun \texttt{ai} lấy đoạn trích đã lọc và yêu cầu mô hình tóm tắt. Nếu thành công, mô-đun lưu kết quả vào \texttt{ai\_ci\_summaries} và phát sự kiện \texttt{ci.failure\_summarized}.
+Một quy trình CI có thể chạy lại nhiều lần. Hình~\ref{fig:seq-ci-ai} cho thấy cách DevFlow lấy đúng nhật ký của lần thử bị lỗi và lọc dữ liệu trước khi gửi đến mô hình.
 
-\subsubsection{Luồng 3: Phân rã công việc bằng AI và xác nhận tạo thẻ (UC08)}
+\pttkfigure{diagrams/out/hinh_04b_sequence_ci_ai.pdf}{Tải nhật ký, lọc dữ liệu và tạo bản tóm tắt lỗi CI (UC07)}{fig:seq-ci-ai}{1}
 
-\pttkfigure{diagrams/out/hinh_04c_sequence_ai_subtask.pdf}{Biểu đồ tuần tự phân rã công việc bằng AI và xác nhận tạo thẻ (UC08)}{fig:seq-ai-subtask}{0.94}
+\textbf{Từ bước 1 đến bước 7.} Trạng thái \texttt{PENDING} cho biết DevFlow đã ghi nhận lỗi nhưng còn chờ nhật ký. Khi tải xong, mô-đun Git/CI che thông tin bí mật, giới hạn độ dài và lưu đoạn trích. Trạng thái \texttt{READY} chỉ xác nhận đoạn trích đã sẵn sàng để đọc.
 
-Hình~\ref{fig:seq-ai-subtask} minh họa quy tắc BR-08. Khi người dùng yêu cầu chia nhỏ công việc, mô-đun \texttt{ai} kiểm tra tư cách thành viên và hạn mức sử dụng. Sau đó, mô-đun đọc thông tin bảng và cột qua \texttt{BoardApi}, gửi yêu cầu đến mô hình rồi trả về các đề xuất (\texttt{TaskProposalCard}). Ở bước này bảng chưa có thẻ mới.
+\textbf{Từ bước 8 đến bước 14.} Sự kiện \texttt{ci.failure\_detected} báo cho mô-đun AI biết cần phân tích lần chạy nào. Mô-đun AI phải yêu cầu đọc đoạn trích riêng. Nếu đoạn trích hết hạn, luồng không tiếp tục theo nhánh thành công trong hình. Khi bản tóm tắt đã được lưu, lập trình viên có thể đọc lại từ IDE mà không cần gọi mô hình lần nữa.
 
-Khi người dùng chọn cột và xác nhận, giao diện gửi \texttt{POST /api/v1/columns/\allowbreak\{columnId\}/tasks}. Mô-đun \texttt{board} kiểm tra lại quyền, cấp mã thẻ, trả mã 201 kèm phiên bản (\texttt{ETag}) và thông báo cho các phiên đang mở bảng qua STOMP.
+\clearpage
+\subsubsection{UC08. Khi nào một đề xuất trở thành thẻ trên bảng?}
 
-\subsection{Biểu đồ trạng thái của thực thể Công việc (Task)}
+Giả sử người dùng nhập yêu cầu “Thêm chức năng đặt lại mật khẩu”. Trợ lý có thể đề xuất các việc như gửi liên kết qua email và kiểm tra thời hạn của liên kết. Hình~\ref{fig:seq-ai-subtask} mô tả trường hợp người dùng chọn một trong các đề xuất này.
+
+\pttkfigure{diagrams/out/hinh_04c_sequence_ai_subtask.pdf}{Đề xuất đầu việc và xác nhận tạo thẻ trong khung trò chuyện (UC08)}{fig:seq-ai-subtask}{1}
+
+\textbf{Trước khi xác nhận.} Mô-đun AI kiểm tra quyền, hạn mức sử dụng và đọc thông tin bảng qua \texttt{BoardApi}. Sau khi nhận danh sách từ mô hình, giao diện hiển thị từng đề xuất dưới dạng \texttt{TaskProposalCard}. Nếu người dùng đóng khung trò chuyện ở bước 7, bảng vẫn giữ nguyên.
+
+\textbf{Sau khi xác nhận.} Người dùng chọn cột và nhấn \textit{Tạo thẻ}. Mô-đun quản lý bảng kiểm tra lại quyền ở bước 9 vì người dùng có thể đã rời Workspace trong lúc xem đề xuất. Nếu còn quyền và dữ liệu hợp lệ, người dùng nhận thẻ mới kèm mã phiên bản \texttt{ETag} ở bước 11.
+
+\clearpage
+\subsection{Trạng thái của thẻ công việc}
 
 Trạng thái thẻ phụ thuộc vào nhóm trạng thái của cột chứa thẻ (\texttt{columns.status\_category}). Chẳng hạn, Backlog và To Do cùng thuộc nhóm \texttt{TODO}. Hình~\ref{fig:state-task} phân biệt cách hệ thống tự chuyển thẻ theo Git với cách người dùng tự di chuyển thẻ.
 
-\pttkfigure{diagrams/out/hinh_05_state_task.pdf}{Các cách chuyển trạng thái thẻ}{fig:state-task}{0.95}
+\pttkfigure{diagrams/out/hinh_05_state_task.pdf}{Các cách chuyển trạng thái thẻ}{fig:state-task}{0.90}
 
 Ví dụ, nếu thẻ đã ở In Review mà sự kiện liên kết commit mới đến, hệ thống giữ nguyên thẻ vì In Progress đứng trước In Review. Tương tự, Git không tự mở lại thẻ đã hoàn thành (BR-07). Khi cần sửa thêm, thành viên có thể chuyển thẻ từ Done về In Progress qua \texttt{PATCH /tasks/\{id\}/move} (BR-04). Bảng~\ref{tab:state-transitions} nêu điều kiện cho từng trường hợp.
 
-\begingroup
-\footnotesize
-\setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
-\setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
+\begin{table}[H]
   \centering\small
   \caption{Điều kiện chuyển trạng thái thẻ (BR-03, BR-04, BR-07)}\label{tab:state-transitions}
-  \begin{tabularx}{\textwidth}{L{2.05cm} L{2.55cm} L{4.0cm} L{2.05cm} Y}
+  \setstretch{1.04}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{L{3.8cm} Y L{4.25cm}}
     \rowcolor{black}
-    \tablehead{Nguồn} & \tablehead{Sự kiện / Trigger} & \tablehead{Điều kiện bảo vệ (Guard / BR)} & \tablehead{Đích} & \tablehead{Hành động \& Domain Event}\\
-    \texttt{[*]} (Tạo mới) & \texttt{POST /columns/\allowbreak \{colId\}/tasks} & Thành viên (\texttt{BR-03}), Board chưa lưu trữ, dữ liệu hợp lệ. & \texttt{TODO} (cột chọn) & Cấp \texttt{T-XXX}, \texttt{version = 0}, audit, phát \texttt{task.created} + STOMP.\\
+    \tablehead{Thao tác hoặc sự kiện} & \tablehead{Điều kiện} & \tablehead{Kết quả trên bảng} \\
+    Tạo thẻ (\texttt{POST}) & Thành viên chọn cột trên bảng đang hoạt động và nhập dữ liệu hợp lệ. & Thẻ mới nhận mã, phiên bản 0 và trạng thái của cột đích. \\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO} & \texttt{git.commit\_\allowbreak linked} & Auto-move bật, cột \texttt{IN\_PROGRESS} duy nhất, chưa trùng receipt, \texttt{occurredAt} $>$ mốc đổi cột thủ công (\texttt{BR-07}). & \texttt{IN\_PROGRESS} & Đổi cột, ghi \texttt{board\_git\_\allowbreak event\_receipts} + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
-    \texttt{TODO}, \texttt{IN\_PROGRESS} & \texttt{git.pr\_opened} & Thỏa \texttt{BR-07} và có đúng một cột \texttt{IN\_REVIEW} cùng Board. & \texttt{IN\_REVIEW} & Đổi cột đích, ghi receipt + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
+    Liên kết commit\newline \texttt{git.commit\_linked} & Thẻ chưa bắt đầu (\texttt{TODO}). & Chuyển sang In Progress. \\
+    Mở PR\newline \texttt{git.pr\_opened} & Thẻ chưa bắt đầu hoặc đang thực hiện. & Chuyển sang In Review. \\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO}--\texttt{IN\_REVIEW} & \texttt{git.pr\_merged} & Thỏa \texttt{BR-07} và có đúng một cột \texttt{DONE} cùng Board. & \texttt{DONE} & Đổi cột đích, ghi receipt + audit \texttt{GIT}, \texttt{task.status\_\allowbreak changed} (\texttt{ai} ghi hoàn thành) + STOMP.\\
-    \texttt{DONE} & Mọi sự kiện \texttt{git.*} & Quy tắc giữ \texttt{DONE} hoặc sự kiện cũ/lặp (\texttt{BR-07}). & \texttt{DONE} (giữ) & Bỏ qua (\texttt{NOOP}/\allowbreak\texttt{STALE\_MANUAL}/\allowbreak\texttt{DUPLICATE}), phát \texttt{git.task\_activity\_\allowbreak changed}.\\
+    Hợp nhất PR\newline \texttt{git.pr\_merged} & Thẻ chưa ở trạng thái hoàn thành. & Chuyển sang Done. \\
+    Sự kiện Git cũ hoặc lặp & Sự kiện đã xử lý, không mới hơn lần chuyển thủ công hoặc không làm thẻ tiến lên. & Giữ nguyên cột, kể cả khi thẻ đã ở Done. \\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO}--\texttt{DONE} & \texttt{PATCH /tasks/\allowbreak \{id\}/move} (thủ công) & Thành viên (\texttt{BR-03}), cùng Board, chưa lưu trữ, chiếm khóa mức Board (\texttt{BR-04}). & Cột đích (2 chiều) & Đổi cột/vị trí, ghi \texttt{last\_manual\_\allowbreak status\_changed\_at}, audit \texttt{MANUAL}, \texttt{task.status\_\allowbreak changed} + STOMP.\\
-    \texttt{TODO}--\texttt{DONE} & \texttt{PATCH /move} khi khóa bận / lưu trữ & Tranh chấp khóa (\texttt{BR-04}) hoặc \texttt{boards.is\_archived = true}. & Từ chối & Hoàn tác giao dịch, trả \texttt{409} (\texttt{BOARD\_BUSY}, \texttt{DATA\_CONFLICT} hoặc \texttt{BOARD\_ARCHIVED}).\\
+    Chuyển thủ công\newline \texttt{PATCH /move} & Thành viên chọn cột cùng bảng. Máy chủ khóa được bản ghi bảng và bảng chưa lưu trữ. & Ghi vị trí mới và thời điểm đổi cột. Có thể mở lại thẻ. \\
+    Từ chối cập nhật & Sai quyền, khác bảng, xung đột phiên bản hoặc bảng bị khóa hay đã lưu trữ. & Giữ nguyên thẻ. Mã lỗi tương ứng ở Bảng~\ref{tab:uc05}. \\
     \rowcolor{pttkRowAlt}
-    \texttt{TODO}--\texttt{DONE} & \texttt{PATCH}/\texttt{PUT} sai quyền / phạm vi / ETag & Ngoài Workspace (\texttt{BR-03}), khác Board hoặc thiếu/lệch \texttt{If-Match} (\texttt{BR-04}). & Từ chối & Trả \texttt{403}/\texttt{404} (IDOR), \texttt{400}/\texttt{422} (phạm vi), \texttt{428} (thiếu \texttt{If-Match}), \texttt{412} (\texttt{TASK\_CHANGED}).\\
-    \texttt{TODO}--\texttt{DONE} & \texttt{DELETE /tasks/\allowbreak \{id\}} / xóa Board & Thành viên (\texttt{BR-03}), Board chưa lưu trữ. & \texttt{[*]} (Đã xóa) & Xóa thẻ, phát đồng bộ \texttt{task.references\_\allowbreak removed} (\texttt{gitci}, \texttt{ai} dọn liên kết/cờ rủi ro) + STOMP.\\
+    Xóa thẻ (\texttt{DELETE}) & Người dùng có quyền xóa trên bảng đang hoạt động. & Gỡ thẻ, liên kết Git và cờ cảnh báo liên quan. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-\endgroup
 
-\subsection{Mô hình miền nghiệp vụ (DDD Bounded Context và Aggregate)}
+Ba thao tác tự động ở Bảng~\ref{tab:state-transitions} đều yêu cầu bật tính năng chuyển cột và xác định được đúng một cột đích theo BR-07. Khi thẻ đổi trạng thái, hệ thống ghi lịch sử, phát \texttt{task.status\_changed} và báo cho giao diện qua STOMP.
 
-Mỗi nhóm nghiệp vụ có phạm vi trách nhiệm riêng (Bounded Context) và tương ứng với một cặp dự án Gradle \texttt{-api} và \texttt{-impl} (ADR-001). Bảng~\ref{tab:ddd-contexts} cho biết từng nhóm quản lý đối tượng nào, cung cấp giao diện gì và trao đổi sự kiện với nhóm nào.
+\clearpage
+\subsection{Đối tượng và trách nhiệm của từng mô-đun}
+
+Mỗi miền nghiệp vụ trong Bảng~\ref{tab:ddd-contexts} tương ứng với một cặp dự án \texttt{-api} và \texttt{-impl} (ADR-001). Gradle kiểm tra ranh giới bằng \texttt{:verifyModuleBoundaries}. Phần~\ref{sec:pttk-architecture} mô tả mã nguồn, Phần~\ref{sec:pttk-data} trình bày liên kết dữ liệu và Phần~\ref{sec:pttk-api} giải thích các sự kiện \texttt{DevFlowEvent}.
 
 \begingroup
 \footnotesize
@@ -264,5 +313,3 @@ Mỗi nhóm nghiệp vụ có phạm vi trách nhiệm riêng (Bounded Context) 
   \end{tabularx}
 \end{table}
 \endgroup
-
-Tác vụ Gradle \texttt{:verifyModuleBoundaries} kiểm tra xem dự án \texttt{-impl} có phụ thuộc vào phần triển khai của mô-đun khác hay không. Phần~\ref{sec:pttk-architecture} mô tả cách tổ chức mã nguồn. Phần~\ref{sec:pttk-data} giải thích cách liên kết dữ liệu bằng mã định danh UUID và Phần~\ref{sec:pttk-api} trình bày các sự kiện \texttt{DevFlowEvent}.

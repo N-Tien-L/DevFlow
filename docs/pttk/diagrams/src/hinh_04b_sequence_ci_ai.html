@@ -1,143 +1,126 @@
 <!doctype html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<title>Biểu đồ tuần tự UC07 — Tiếp nhận lỗi CI/CD và tóm tắt nguyên nhân gốc bằng AI</title>
+<html lang="vi"><meta charset="utf-8">
+<title>UC07. Từ lần chạy CI thất bại đến bản tóm tắt</title>
 <style>
-  @page { size: 1280px 660px; margin: 0; }
-  html, body { margin: 0; padding: 0; width: 1280px; height: 660px; background: #ffffff; overflow: hidden; }
-  main, svg { display: block; width: 1280px; height: 660px; }
-  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; }
-  .p-navy { fill: #1F3A5F; }
-  .p-amber { fill: #D9731A; }
-  .p-teal { fill: #0F766E; }
-  .p-lbl { font-size: 14.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
-  .life { stroke: #94A3B8; stroke-width: 1.6; stroke-dasharray: 6 5; }
-  .band1 { fill: #F8FAFC; stroke: #CBD5E1; stroke-width: 1.2; }
-  .band2 { fill: #F0FDFA; stroke: #99F6E4; stroke-width: 1.2; }
-  .band-pill1 { fill: #EBF1F6; stroke: #1F3A5F; stroke-width: 1; }
-  .band-pill2 { fill: #CCFBF1; stroke: #0F766E; stroke-width: 1; }
-  .band-txt1 { font-size: 12.2px; font-weight: 700; fill: #1F3A5F; }
-  .band-txt2 { font-size: 12.2px; font-weight: 700; fill: #0F766E; }
-  .msg-sync { fill: none; stroke: #1F3A5F; stroke-width: 2; }
-  .msg-ret { fill: none; stroke: #64748B; stroke-width: 1.8; stroke-dasharray: 6 4; }
-  .msg-ev { fill: none; stroke: #0F766E; stroke-width: 2.1; }
-  .msg-llm { fill: none; stroke: #D9731A; stroke-width: 2; }
-  .mlbl { font-size: 13.8px; font-weight: 500; fill: #1E293B; paint-order: stroke; stroke: #FFFFFF; stroke-width: 7px; stroke-linejoin: round; }
-  .mlbl-ev { fill: #0F766E; font-weight: 600; }
-  .mlbl-llm { fill: #9A4D0B; font-weight: 600; }
-  .mlbl-b1 { stroke: #F8FAFC; }
-  .mlbl-b2 { stroke: #F0FDFA; }
-  .num { font-weight: 700; fill: #1F3A5F; }
+@page {size:1184px 1185px;margin:0}
+body{margin:0}svg{display:block;font-family:"Times New Roman",serif;fill:#101820}
+text{font-size:23px;text-anchor:middle}
+.bold{font-weight:bold}.id{font-size:20px;fill:#154a55;font-weight:bold}
+.note{font:19px Consolas,monospace;fill:#174c58;text-anchor:start}
+.action{font-size:23px;text-anchor:start}
+line,path,ellipse,circle,rect{stroke:#18262b;stroke-width:2;fill:white}
+line,path{fill:none}
+.band{fill:#e9eff1;stroke:none}
+.life{stroke:#667579;stroke-dasharray:7 6;stroke-width:1.6}
+.sep{stroke:#b7c2c5;stroke-width:1}
 </style>
-</head>
-<body>
-<main>
-<svg viewBox="0 0 1280 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Biểu đồ tuần tự UC07: Tiếp nhận lỗi CI/CD, tải log lọc bí mật và tóm tắt nguyên nhân gốc bằng AI">
-  <defs>
-    <marker id="arr-navy" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#1F3A5F"/>
-    </marker>
-    <marker id="arr-ret" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#64748B"/>
-    </marker>
-    <marker id="arr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#0F766E"/>
-    </marker>
-    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 1 L 10 5 L 0 9 Z" fill="#D9731A"/>
-    </marker>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1184" height="1185" viewBox="0 0 1184 1185" role="img" aria-label="UC07. Từ lần chạy CI thất bại đến bản tóm tắt">
+<defs><marker id="tip" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0,0 8,4 0,8" fill="#18262b"/></marker><marker id="open" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8" style="stroke-width:1.2"/></marker></defs>
+<text x="20" y="33" class="action bold">Thao tác và kết quả</text>
+<text x="20" y="63" class="note">Thông điệp hoặc dữ liệu</text>
+<rect x="497" y="4" width="108" height="72"/><text x="551" y="32" class="bold" style="font-size:21px">GitHub</text><text x="551" y="59" style="font-size:20px">Actions</text>
+<rect x="611" y="4" width="108" height="72"/><text x="665" y="32" class="bold" style="font-size:21px">Git/CI</text><text x="665" y="59" style="font-size:20px">gitci</text>
+<rect x="725" y="4" width="108" height="72"/><text x="779" y="32" class="bold" style="font-size:21px">Dữ liệu</text><text x="779" y="59" style="font-size:20px">PostgreSQL</text>
+<rect x="839" y="4" width="108" height="72"/><text x="893" y="32" class="bold" style="font-size:21px">Trợ lý</text><text x="893" y="59" style="font-size:20px">ai</text>
+<rect x="953" y="4" width="108" height="72"/><text x="1007" y="32" class="bold" style="font-size:21px">Mô hình</text><text x="1007" y="59" style="font-size:20px">LLM</text>
+<rect x="1067" y="4" width="108" height="72"/><text x="1121" y="32" class="bold" style="font-size:21px">Thông báo</text><text x="1121" y="59" style="font-size:20px">notification</text>
+<rect class="band" x="0" y="84" width="1184" height="45"/><text x="16" y="114" class="action bold">A. Ghi nhận lần chạy thất bại và chuẩn bị nhật ký</text>
+<line class="life" x1="551" y1="129" x2="551" y2="633"/>
+<line class="life" x1="665" y1="129" x2="665" y2="633"/>
+<line class="life" x1="779" y1="129" x2="779" y2="633"/>
+<line class="life" x1="893" y1="129" x2="893" y2="633"/>
+<line class="life" x1="1007" y1="129" x2="1007" y2="633"/>
+<line class="life" x1="1121" y1="129" x2="1121" y2="633"/>
+<g>
+<line x1="0" x2="1184" y1="201" y2="201" class="sep"/>
+<text x="23" y="172" class="bold">1</text>
+<text x="55" y="158" class="action">Báo lần chạy CI đã thất bại.</text><text x="55" y="185" class="note">workflow_run · failure</text>
+<path d="M551 165H665" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="273" y2="273" class="sep"/>
+<text x="23" y="244" class="bold">2</text>
+<text x="55" y="230" class="action">Lưu lỗi và yêu cầu tải nhật ký.</text><text x="55" y="257" class="note">PENDING · ci_log_fetch_jobs</text>
+<path d="M665 237H779" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="345" y2="345" class="sep"/>
+<text x="23" y="316" class="bold">3</text>
+<text x="55" y="302" class="action">Xác nhận đã tiếp nhận lỗi.</text><text x="55" y="329" class="note">204 No Content</text>
+<path d="M665 309H551" marker-end="url(#open)" stroke-dasharray="8 5"/>
+</g>
+<g>
+<line x1="0" x2="1184" y1="417" y2="417" class="sep"/>
+<text x="23" y="388" class="bold">4</text>
+<text x="55" y="374" class="action">Yêu cầu nhật ký của đúng lần thử.</text><text x="55" y="401" class="note">GitHub Actions API · run_attempt</text>
+<path d="M665 381H551" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="489" y2="489" class="sep"/>
+<text x="23" y="460" class="bold">5</text>
+<text x="55" y="446" class="action">Trả về tệp nhật ký.</text><text x="55" y="473" class="note">HTTP 200 · ZIP</text>
+<path d="M551 453H665" marker-end="url(#open)" stroke-dasharray="8 5"/>
+</g>
+<g>
+<line x1="0" x2="1184" y1="561" y2="561" class="sep"/>
+<text x="23" y="532" class="bold">6</text>
+<text x="55" y="518" class="action">Che khóa bí mật và cắt gọn nhật ký.</text><text x="55" y="545" class="note">CiLogSanitizer · BR-09</text>
+<path d="M665 508h51v32h-51" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="633" y2="633" class="sep"/>
+<text x="23" y="604" class="bold">7</text>
+<text x="55" y="590" class="action">Lưu đoạn trích đã sẵn sàng.</text><text x="55" y="617" class="note">READY · ci_failure_event_outbox</text>
+<path d="M665 597H779" marker-end="url(#tip)" />
+</g>
+<rect class="band" x="0" y="633" width="1184" height="45"/><text x="16" y="663" class="action bold">B. Tạo bản tóm tắt để lập trình viên tra cứu</text>
+<line class="life" x1="551" y1="678" x2="551" y2="1182"/>
+<line class="life" x1="665" y1="678" x2="665" y2="1182"/>
+<line class="life" x1="779" y1="678" x2="779" y2="1182"/>
+<line class="life" x1="893" y1="678" x2="893" y2="1182"/>
+<line class="life" x1="1007" y1="678" x2="1007" y2="1182"/>
+<line class="life" x1="1121" y1="678" x2="1121" y2="1182"/>
+<g>
+<line x1="0" x2="1184" y1="750" y2="750" class="sep"/>
+<text x="23" y="721" class="bold">8</text>
+<text x="55" y="707" class="action">Báo có lỗi cần phân tích.</text><text x="55" y="734" class="note">ci.failure_detected</text>
+<path d="M665 714H893" marker-end="url(#open)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="822" y2="822" class="sep"/>
+<text x="23" y="793" class="bold">9</text>
+<text x="55" y="779" class="action">Yêu cầu đọc nhật ký đã lọc.</text><text x="55" y="806" class="note">ci.failure_log_read_requested</text>
+<path d="M893 786H665" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="894" y2="894" class="sep"/>
+<text x="23" y="865" class="bold">10</text>
+<text x="55" y="851" class="action">Trả đoạn trích còn hiệu lực.</text><text x="55" y="878" class="note">raw_log_snippet</text>
+<path d="M665 858H893" marker-end="url(#open)" stroke-dasharray="8 5"/>
+</g>
+<g>
+<line x1="0" x2="1184" y1="966" y2="966" class="sep"/>
+<text x="23" y="937" class="bold">11</text>
+<text x="55" y="923" class="action">Yêu cầu giải thích lỗi.</text><text x="55" y="950" class="note">ChatModel · Spring AI</text>
+<path d="M893 930H1007" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="1038" y2="1038" class="sep"/>
+<text x="23" y="1009" class="bold">12</text>
+<text x="55" y="995" class="action">Trả nguyên nhân có thể xảy ra.</text><text x="55" y="1022" class="note">Markdown</text>
+<path d="M1007 1002H893" marker-end="url(#open)" stroke-dasharray="8 5"/>
+</g>
+<g>
+<line x1="0" x2="1184" y1="1110" y2="1110" class="sep"/>
+<text x="23" y="1081" class="bold">13</text>
+<text x="55" y="1067" class="action">Kiểm tra và lưu bản tóm tắt.</text><text x="55" y="1094" class="note">ai_ci_summaries</text>
+<path d="M893 1074H779" marker-end="url(#tip)" />
+</g>
+<g>
+<line x1="0" x2="1184" y1="1182" y2="1182" class="sep"/>
+<text x="23" y="1153" class="bold">14</text>
+<text x="55" y="1139" class="action">Báo đã có bản tóm tắt.</text><text x="55" y="1166" class="note">ci.failure_summarized</text>
+<path d="M893 1146H1121" marker-end="url(#open)" />
+</g>
 
-  <!-- ==================== PHASE BAND BACKGROUNDS ==================== -->
-  <rect class="band1" x="18" y="88" width="1244" height="270" rx="10"/>
-  <rect class="band2" x="18" y="368" width="1244" height="270" rx="10"/>
-
-  <!-- ==================== LIFELINES (cx: 112, 323, 534, 745, 956, 1167) ==================== -->
-  <line class="life" x1="112" y1="74" x2="112" y2="636"/>
-  <line class="life" x1="323" y1="74" x2="323" y2="636"/>
-  <line class="life" x1="534" y1="74" x2="534" y2="636"/>
-  <line class="life" x1="745" y1="74" x2="745" y2="636"/>
-  <line class="life" x1="956" y1="74" x2="956" y2="636"/>
-  <line class="life" x1="1167" y1="74" x2="1167" y2="636"/>
-
-  <!-- ==================== PHASE PILLS (ABOVE LIFELINES) ==================== -->
-  <rect class="band-pill1" x="802" y="96" width="450" height="24" rx="6"/>
-  <text class="band-txt1" x="1027" y="112" text-anchor="middle">Giai đoạn 1: Tiếp nhận lỗi CI, tải log &amp; lọc bí mật (BR-05, BR-09)</text>
-  <rect class="band-pill2" x="816" y="376" width="436" height="24" rx="6"/>
-  <text class="band-txt2" x="1034" y="392" text-anchor="middle">Giai đoạn 2: Suy luận nguyên nhân bằng AI &amp; thông báo (NFR-08)</text>
-
-  <!-- ==================== TOP PARTICIPANT BOXES ==================== -->
-  <g>
-    <rect class="p-amber" x="23" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="112" y="52">GitHub Actions</text>
-
-    <rect class="p-navy" x="234" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="323" y="52">Git/CI (gitci)</text>
-
-    <rect class="p-navy" x="445" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="534" y="52">PostgreSQL</text>
-
-    <rect class="p-teal" x="656" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="745" y="52">AI (ai)</text>
-
-    <rect class="p-amber" x="867" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="956" y="52">LLM (Spring AI)</text>
-
-    <rect class="p-navy" x="1078" y="20" width="178" height="54" rx="10"/>
-    <text class="p-lbl" x="1167" y="52">Notification</text>
-  </g>
-
-  <!-- ==================== PHASE 1 MESSAGES ==================== -->
-  <!-- 1. GitHub Actions -> Git/CI -->
-  <path class="msg-sync" d="M 112 132 H 316" marker-end="url(#arr-navy)"/>
-  <text class="mlbl mlbl-b1" x="122" y="124"><tspan class="num">1.</tspan> Webhook workflow_run (conclusion = failure)</text>
-
-  <!-- 2. Git/CI -> PostgreSQL -->
-  <path class="msg-sync" d="M 323 174 H 527" marker-end="url(#arr-navy)"/>
-  <text class="mlbl mlbl-b1" x="334" y="166"><tspan class="num">2.</tspan> Kiểm tra HMAC, lưu ci_failures (PENDING) &amp; ci_log_fetch_jobs</text>
-
-  <!-- 3. Git/CI --> GitHub Actions -->
-  <path class="msg-ret" d="M 323 212 H 119" marker-end="url(#arr-ret)"/>
-  <text class="mlbl mlbl-b1" x="218" y="204" text-anchor="middle"><tspan class="num">3.</tspan> 204 No Content</text>
-
-  <!-- 4. Git/CI -> GitHub Actions (fetch log) -->
-  <path class="msg-sync" d="M 323 254 H 119" marker-end="url(#arr-navy)"/>
-  <text class="mlbl mlbl-b1" x="218" y="246" text-anchor="middle"><tspan class="num">4.</tspan> Worker tải log qua GitHub API</text>
-
-  <!-- 5. Self-call on Git/CI (Redaction BR-09) -->
-  <path class="msg-ev" d="M 323 280 H 374 V 304 H 330" marker-end="url(#arr-teal)"/>
-  <text class="mlbl mlbl-b1 mlbl-ev" x="386" y="297"><tspan class="num">5.</tspan> Lọc bí mật (token, mật khẩu, API key) &amp; cắt gọn log (BR-09)</text>
-
-  <!-- 6. Git/CI -> PostgreSQL -->
-  <path class="msg-sync" d="M 323 344 H 527" marker-end="url(#arr-navy)"/>
-  <text class="mlbl mlbl-b1" x="334" y="336"><tspan class="num">6.</tspan> Lưu ci_failures (READY) &amp; ci_failure_event_outbox</text>
-
-  <!-- ==================== PHASE 2 MESSAGES ==================== -->
-  <!-- 7. Git/CI -> AI -->
-  <path class="msg-ev" d="M 323 418 H 738" marker-end="url(#arr-teal)"/>
-  <text class="mlbl mlbl-b2 mlbl-ev" x="534" y="410" text-anchor="middle"><tspan class="num">7.</tspan> Event Bus: ci.failure_detected (từ outbox CI)</text>
-
-  <!-- 8. AI -> Git/CI -->
-  <path class="msg-ev" d="M 745 462 H 330" marker-end="url(#arr-teal)"/>
-  <text class="mlbl mlbl-b2 mlbl-ev" x="534" y="454" text-anchor="middle"><tspan class="num">8.</tspan> ci.failure_log_read_requested (đồng bộ → trả đoạn log đã lọc)</text>
-
-  <!-- 9. AI -> LLM -->
-  <path class="msg-llm" d="M 745 506 H 949" marker-end="url(#arr-amber)"/>
-  <text class="mlbl mlbl-b2 mlbl-llm" x="850" y="498" text-anchor="middle"><tspan class="num">9.</tspan> Gọi ChatModel (Resilience4j: timeout 20s, retry, CB)</text>
-
-  <!-- 10. LLM --> AI -->
-  <path class="msg-ret" d="M 956 546 H 752" marker-end="url(#arr-ret)"/>
-  <text class="mlbl mlbl-b2" x="854" y="538" text-anchor="middle"><tspan class="num">10.</tspan> Tóm tắt nguyên nhân gốc (hoặc dự phòng · NFR-08)</text>
-
-  <!-- 11. AI -> PostgreSQL -->
-  <path class="msg-sync" d="M 745 586 H 541" marker-end="url(#arr-navy)"/>
-  <text class="mlbl mlbl-b2" x="640" y="578" text-anchor="middle"><tspan class="num">11.</tspan> Lưu ai_ci_summaries theo attempt</text>
-
-  <!-- 12. AI -> Notification -->
-  <path class="msg-ev" d="M 745 624 H 1160" marker-end="url(#arr-teal)"/>
-  <text class="mlbl mlbl-b2 mlbl-ev" x="956" y="616" text-anchor="middle"><tspan class="num">12.</tspan> Event Bus: ci.failure_summarized → đẩy /user/queue/notifications</text>
-</svg>
-</main>
-</body>
-</html>
+</svg></html>
