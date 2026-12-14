@@ -273,8 +273,8 @@ export default function BoardPage() {
   const [columnModal, setColumnModal] = useState<{ mode: 'create' } | { mode: 'edit'; columnId: string } | null>(null);
   const [createTaskColumnId, setCreateTaskColumnId] = useState<string | null>(null);
   const [seedingDefaultColumns, setSeedingDefaultColumns] = useState(false);
-  // Dismissible warning for partial/failed user mutations (isolated from realtime sync `notice`).
-  const [actionWarning, setActionWarning] = useState<{ boardId: string | null; message: string } | null>(null);
+  // Dismissible warning for partial/failed user mutations and invalid task deep links (isolated from realtime sync `notice`).
+  const [actionWarning, setActionWarning] = useState<{ boardId: string | null; message: string; source?: 'deep-link' } | null>(null);
 
   const gitSummaries = useBoardGitSummaries({
     request,
@@ -486,27 +486,48 @@ export default function BoardPage() {
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
       if (!active) return;
       if (detail.boardId !== boardId) {
-        setNotice('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
+        setActionWarning({
+          boardId,
+          message: 'Công việc không thuộc bảng này hoặc bạn không có quyền mở.',
+          source: 'deep-link',
+        });
         clearTaskParam();
         return;
       }
       if (detail.archived) {
-        setNotice('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
+        setActionWarning({
+          boardId,
+          message: 'Công việc đã được lưu trữ nên không thể mở từ liên kết này.',
+          source: 'deep-link',
+        });
         clearTaskParam();
         return;
       }
       if (deepLinkBoardArchived) {
-        setNotice('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
+        setActionWarning({
+          boardId,
+          message: 'Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.',
+          source: 'deep-link',
+        });
         clearTaskParam();
         return;
       }
+      setActionWarning((current) => (current?.source === 'deep-link' ? null : current));
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
       if (reason instanceof ApiError && reason.status === 404) {
-        setNotice('Công việc không còn tồn tại hoặc bạn không có quyền mở.');
+        setActionWarning({
+          boardId,
+          message: 'Công việc không còn tồn tại hoặc bạn không có quyền mở.',
+          source: 'deep-link',
+        });
       } else {
-        setNotice(errorMessage(reason));
+        setActionWarning({
+          boardId,
+          message: errorMessage(reason),
+          source: 'deep-link',
+        });
       }
       clearTaskParam();
     });
