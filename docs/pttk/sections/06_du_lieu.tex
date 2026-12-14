@@ -1,27 +1,312 @@
 % ==============================================================================
 % 06_du_lieu.tex — Phần 6. Thiết kế dữ liệu
 % Phụ trách: Xuân (Dev 2)
-% Ngân sách trang: 5 trang
+% Ngân sách trang: 5.0 trang (giới hạn mềm 4.5–6.0 trang)
 % ==============================================================================
 
 \pttkPart{Thiết kế dữ liệu}
+\label{sec:pttk-data}
 
-\todosection{Xuân (Dev 2)}{Tham chiếu \texttt{docs/DATABASE\_DESIGN\_VI.md}, \texttt{docs/diagrams/database-erd.mmd} và migrations V1--V19. Ngân sách mục tiêu: 5 trang.}
+\subsection{Triết lý tổ chức dữ liệu: Database-per-Module và khóa ngoại}
 
-\subsection{Sơ đồ thực thể -- liên kết (ERD logic và ranh giới module)}
-\pttkfigure{diagrams/out/hinh_08_erd.pdf}{ERD logic của các thực thể tiêu biểu theo năm module}{fig:erd}{1}
+Theo quyết định \texttt{ADR-002} ở Phần~\ref{sec:pttk-architecture}, DevFlow dùng một cụm PostgreSQL 17 duy nhất nhưng phân quyền sở hữu dữ liệu rạch ròi cho năm module: \texttt{auth}, \texttt{board}, \texttt{gitci}, \texttt{ai} và \texttt{notification}. Lược đồ chuẩn gồm 35 bảng quản lý qua chuỗi Flyway \texttt{V1}--\texttt{V24}; mỗi module chỉ đọc ghi trực tiếp trên tập bảng thuộc quyền sở hữu của mình.
 
-Hình~\ref{fig:erd} minh họa quyền sở hữu bảng và các quan hệ tiêu biểu. Khóa ngoại dùng để bảo vệ liên kết nội miền. \texttt{notifications.recipient\_id} là ngoại lệ liên module có ràng buộc FK. Tham chiếu mềm được kiểm tra hoặc dọn qua hợp đồng nghiệp vụ.
-% Giải thích ngắn triết lý Database-per-Module và Hard FK vs Soft Reference UUID.
+Thiết kế cấm SQL \texttt{JOIN} chéo module và cấm thực thể JPA ánh xạ sang module khác (Bảng~\ref{tab:fk-vs-softref}). Liên kết nội miền dùng khóa ngoại cứng (\texttt{REFERENCES}) để bảo vệ tính nguyên tử ACID; liên kết xuyên module dùng tham chiếu mềm UUID, trừ ngoại lệ \texttt{notifications.recipient\_id} tham chiếu \texttt{users(id) ON DELETE CASCADE} theo \texttt{BR-10}.
 
-\subsection{Từ điển dữ liệu}
-% Trích chi tiết 3 bảng đại diện: tasks, workspaces/users, ci\_failures hoặc git\_domain\_event\_outbox.
+\begingroup
+\footnotesize
+\setstretch{1.02}
+\renewcommand{\arraystretch}{1.10}
+\begin{table}[H]
+  \centering
+  \caption{So sánh khóa ngoại cứng nội miền và tham chiếu mềm liên module}\label{tab:fk-vs-softref}
+  \begin{tabularx}{\textwidth}{L{2.5cm} Y Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Tiêu chí} & \tablehead{Khóa ngoại cứng (\texttt{REFERENCES})} & \tablehead{Tham chiếu mềm (\texttt{UUID} thuần)}\\
+    Lưu trữ & 16 byte UUID kèm ràng buộc trong \texttt{pg\_constraint}. & 16 byte UUID thụ động, không phát sinh ràng buộc liên miền.\\
+    \rowcolor{pttkRowAlt}
+    Ghi và khóa & Tra cứu chỉ mục bảng cha và giữ khóa \texttt{FOR KEY SHARE}. & Ghi trực tiếp bảng con, không gây tranh chấp khóa trên bảng cha.\\
+    Deadlock & Tăng xung đột khóa khi xóa hoặc cập nhật đồng thời cây cha--con. & Triệt tiêu deadlock chéo module giữa các giao dịch song song.\\
+    \rowcolor{pttkRowAlt}
+    Cô lập ORM & Dễ phát sinh \texttt{@ManyToOne} lộ trường nhạy cảm (\texttt{password\_hash}). & Ép đóng gói dữ liệu ở biên \texttt{-api}, giữ vững \texttt{NFR-07}.\\
+    Toàn vẹn & PostgreSQL cưỡng chế ACID tức thì trong giao dịch. & Kiểm tra đồng bộ (\texttt{BR-03}) và dọn theo \texttt{DevFlowEvent} (\texttt{BR-10}).\\
+    \rowcolor{pttkRowAlt}
+    Phạm vi & Nội bộ từng module và ngoại lệ \texttt{notifications.recipient\_id}. & Toàn bộ liên kết xuyên ranh giới năm module nghiệp vụ.\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
 
-\subsection{Chỉ mục và hiệu năng}
-% Index cho Kanban (board\_id, column\_id, position), Optimistic Locking (version), webhook receipt idempotency, outbox.
+\subsubsection{Khả năng tách cơ sở dữ liệu theo lộ trình mở rộng}
 
-\subsection{Chiến lược lưu trữ}
-% Bảng nguồn dữ liệu: PostgreSQL 17, Caffeine (lộ trình Redis), Flyway migrations.
+Vì không có \texttt{JOIN} liên miền hay khóa ngoại bắc cầu, nhóm có thể chuyển tập bảng của \texttt{ai} hoặc \texttt{gitci} sang instance PostgreSQL riêng theo lộ trình ở Phần~\ref{sec:pttk-architecture} mà không đổi lược đồ các module còn lại. Khi tách \texttt{notification}, ngoại lệ \texttt{notifications.recipient\_id} được thay bằng listener tiêu thụ \texttt{user.account\_deleted} theo cơ chế idempotent.
 
-\subsection{Chuyển đổi dữ liệu, lưu giữ và quyền xóa (GDPR)}
-% Chính sách migration/seed, lưu giữ audit log >= 12 tháng, quy trình xóa tài khoản user.account\_deleted + DeletedUser.ID.
+\begin{pttkbox}{Ba bất biến kiến trúc dữ liệu (\texttt{ADR-002})}
+  (1) Quyền ghi mỗi bảng thuộc duy nhất một dự án \texttt{-impl}, kiểm chứng tĩnh bằng \texttt{:verifyModuleBoundaries} (\texttt{NFR-07}).
+  (2) Tham chiếu mềm UUID không tự cấp quyền truy cập; mọi thao tác xác minh membership Workspace phía máy chủ (\texttt{BR-03}).
+  (3) Mọi thay đổi có hệ quả liên module đi qua \texttt{DevFlowEvent} hoặc outbox bền vững (\texttt{ADR-004}).
+\end{pttkbox}
+
+\clearpage
+\subsection{Sơ đồ quan hệ thực thể logic (ERD) và ma trận liên module}
+
+\pttkfigure{diagrams/out/hinh_08_erd.pdf}{ERD logic của năm module (35 bảng nền V1--V24) với khóa ngoại cứng và tham chiếu mềm}{fig:erd}{0.84}
+
+Hình~\ref{fig:erd} trình bày năm vùng sở hữu của 35 bảng nền \texttt{V1}--\texttt{V24}: \texttt{auth} (10), \texttt{board} (10), \texttt{gitci} (11), \texttt{ai} (3, cách ly theo \texttt{BR-08}) và \texttt{notification} (1). Nét liền xanh đậm là khóa ngoại cứng nội miền; nét đứt xanh ngọc là tham chiếu mềm UUID (\texttt{workspace\_id}, \texttt{assignee\_id}, \texttt{task\_id}, \texttt{pipeline\_id}); nét liền cam là ngoại lệ FK \texttt{notifications.recipient\_id} (\texttt{BR-10}). Đồng bộ qua \texttt{DevFlowEvent} (Phần~\ref{sec:pttk-api}) tóm tắt ở Bảng~\ref{tab:softref-matrix}.
+
+\begingroup
+\footnotesize
+\setstretch{0.99}
+\renewcommand{\arraystretch}{1.02}
+\begin{table}[H]
+  \centering
+  \caption{Ma trận tham chiếu liên module và cơ chế đồng bộ nhất quán}\label{tab:softref-matrix}
+  \begin{tabularx}{\textwidth}{L{3.5cm} L{2.6cm} L{2.3cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Bảng nguồn (Module)} & \tablehead{Cột tham chiếu} & \tablehead{Đích (Module)} & \tablehead{Cơ chế xác thực và đồng bộ}\\
+    \texttt{boards}, \texttt{board\_audit\_events}, \texttt{board\_task\_key\_counters} (\texttt{board}) & \texttt{workspace\_id} & \texttt{workspaces} (\texttt{auth}) & Kiểm \texttt{workspace.\allowbreak membership\_check\_requested} (\texttt{BR-03}); xóa theo \texttt{workspace.deleted}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{tasks}, \texttt{task\_comments}, \texttt{board\_audit\_events} (\texttt{board}) & \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id} & \texttt{users} (\texttt{auth}) & Đọc qua \texttt{AuthApi}; nhận \texttt{user.account\_deleted} đặt \texttt{NULL} và ẩn danh \texttt{DeletedUser.ID} (\texttt{BR-10}).\\
+    \texttt{repositories}, \texttt{git\_domain\_event\_outbox}, \texttt{ci\_failure\_event\_outbox} (\texttt{gitci}) & \texttt{workspace\_id} & \texttt{workspaces} (\texttt{auth}) & Gắn tenant webhook và mã \texttt{T-XXX} (\texttt{BR-06}); cascade trong \texttt{workspace.deleted}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{git\_commit\_task\_links}, \texttt{git\_pull\_request\_task\_links}, \texttt{ci\_failures} (\texttt{gitci}) & \texttt{task\_id}, \texttt{related\_task\_id} & \texttt{tasks} (\texttt{board}) & Phân giải \texttt{task.\allowbreak references\_resolve\_requested}; dọn theo \texttt{task.references\_removed}.\\
+    \texttt{board\_git\_event\_receipts} (\texttt{board}); \texttt{ai\_*} (\texttt{ai}) & \texttt{repository\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{workspace\_id} & \texttt{repositories}, \texttt{ci\_pipelines}, \texttt{tasks}, \texttt{workspaces} & Ghi từ \texttt{git.*}, \texttt{ci.failure\_detected}, \texttt{task.status\_changed}; dọn theo \texttt{task.references\_removed}, \texttt{workspace.deleted}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{notifications} (\texttt{notification}) & \texttt{recipient\_id} (FK), \texttt{workspace\_id}, \texttt{reference\_id} & \texttt{users}, \texttt{workspaces}, \texttt{tasks}/\texttt{ci\_pipelines} & Ngoại lệ FK \texttt{recipient\_id CASCADE} (\texttt{BR-10}); \texttt{workspace\_id}, \texttt{reference\_id} mở chi tiết.\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\clearpage
+\subsection{Từ điển dữ liệu (Data Dictionary)}
+
+\subsubsection{Danh mục 35 bảng chuẩn theo năm module}
+
+Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thuộc năm module kèm khóa chính, vai trò nghiệp vụ và các tham chiếu mềm liên module.
+
+\begingroup
+\footnotesize
+\setstretch{0.99}
+\renewcommand{\arraystretch}{1.02}
+\begin{table}[H]
+  \centering
+  \caption{Danh mục 35 bảng dữ liệu chuẩn theo năm module}\label{tab:table-inventory}
+  \begin{tabularx}{\textwidth}{L{2.3cm} L{7.0cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Module và PK} & \tablehead{Danh mục bảng sở hữu (35 bảng)} & \tablehead{Vai trò và tham chiếu mềm}\\
+    \texttt{auth} (10)\newline PK: \texttt{id}; \texttt{(identity\_id, email)} & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{account\_deletion\_audit}, \texttt{user\_identities}, \texttt{user\_identity\_emails}, \texttt{oauth\_flows} & Tài khoản, \texttt{token\_version}, tenant, lời mời, PAT, GitHub OAuth, vết GDPR. Không Soft Ref.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{board} (10)\newline PK: \texttt{id}; \texttt{(task\_id, tag\_id)}; \texttt{workspace\_id}; \texttt{event\_id} & \texttt{boards}, \texttt{columns}, \texttt{tasks}, \texttt{task\_comments}, \texttt{task\_tags}, \texttt{task\_tag\_mappings}, \texttt{board\_audit\_events}, \texttt{board\_account\_cleanup\_jobs}, \texttt{board\_task\_key\_counters}, \texttt{board\_git\_event\_receipts} & Kanban, thẻ, bình luận, nhãn, mã \texttt{T-XXX}, audit, receipt Git, job GDPR. Soft: \texttt{workspace\_id}, \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id}, \texttt{repository\_id}.\\
+    \texttt{gitci} (11)\newline PK: \texttt{id}; \texttt{(commit\_id, task\_id)}; \texttt{(pull\_request\_id, task\_id)}; \texttt{pipeline\_id} & \texttt{repositories}, \texttt{git\_commits}, \texttt{pull\_requests}, \texttt{ci\_pipelines}, \texttt{ci\_failures}, \texttt{github\_webhook\_receipts}, \texttt{git\_commit\_task\_links}, \texttt{git\_pull\_request\_task\_links}, \texttt{git\_domain\_event\_outbox}, \texttt{ci\_failure\_event\_outbox}, \texttt{ci\_log\_fetch\_jobs} & Kho mã, receipt webhook, liên kết commit/PR, lỗi CI lọc bí mật, job log, outbox. Soft: \texttt{workspace\_id}, \texttt{task\_id}, \texttt{related\_task\_id}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{ai} (3)\newline PK: \texttt{id}; \texttt{task\_id}; \texttt{(task\_id, due\_date, assignee\_id)} & \texttt{ai\_ci\_summaries}, \texttt{ai\_task\_completions}, \texttt{ai\_deadline\_risk\_flags} & Tóm tắt CI cho MCP, nhịp 14 ngày, cờ trễ hạn. Soft: \texttt{workspace\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{assignee\_id}.\\
+    \texttt{notification} (1)\newline PK: \texttt{id} & \texttt{notifications} & Thông báo in-app (\texttt{event\_id}, \texttt{recipient\_id}). FK \texttt{recipient\_id}; Soft: \texttt{workspace\_id}, \texttt{reference\_id}.\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\subsubsection{Đặc tả chi tiết ba bảng dữ liệu cốt lõi}
+
+\textbf{1. Bảng \texttt{workspace\_members} (Module \texttt{auth}).} Bảng~\ref{tab:dd-workspace-members} liên kết \texttt{workspaces} (\texttt{slug} duy nhất, \texttt{owner\_id RESTRICT} theo \texttt{BR-10}) với \texttt{users} (\texttt{email} duy nhất, BCrypt \texttt{password\_hash}, \texttt{status}, \texttt{token\_version} theo \texttt{BR-01}, \texttt{BR-02}). Khóa \texttt{uq\_workspace\_member(workspace\_id, user\_id)} phục vụ kiểm tra \texttt{BR-03}.
+
+\begingroup
+\footnotesize
+\setstretch{0.99}
+\renewcommand{\arraystretch}{1.02}
+\begin{table}[H]
+  \centering
+  \caption{Đặc tả bảng \texttt{workspace\_members} (Module \texttt{auth})}\label{tab:dd-workspace-members}
+  \begin{tabularx}{\textwidth}{L{2.8cm} L{2.2cm} L{3.6cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
+    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{workspace\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{workspaces(id) ON DELETE CASCADE}; cô lập tenant.\\
+    \texttt{user\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{users(id) ON DELETE CASCADE}; tự xóa theo \texttt{BR-10}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{role} & \texttt{VARCHAR(50)} & \texttt{NOT NULL, DEF 'MEMBER'} & \texttt{OWNER}, \texttt{ADMIN}, \texttt{MEMBER} (\texttt{FR-04}, Phần~\ref{sec:pttk-security}).\\
+    \texttt{created\_at}, \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Mốc gia nhập và cập nhật vai trò (\texttt{CURRENT\_TIMESTAMP}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\textbf{2. Bảng \texttt{tasks} (Module \texttt{board}).} Bảng~\ref{tab:dd-tasks} lưu thẻ công việc kèm khóa lạc quan (\texttt{BR-04}), mã \texttt{T-001}--\texttt{T-9999} bất biến do trigger \texttt{board\_task\_key} và \texttt{board\_task\_key\_counters} cấp phát (\texttt{BR-06}) và mốc chặn ghi đè từ Git cũ (\texttt{BR-07}).
+
+\begingroup
+\footnotesize
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.01}
+\begin{table}[H]
+  \centering
+  \caption{Đặc tả bảng \texttt{tasks} (Module \texttt{board})}\label{tab:dd-tasks}
+  \begin{tabularx}{\textwidth}{L{3.2cm} L{2.5cm} L{3.3cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
+    \texttt{id} & \texttt{UUID} & \texttt{PK, NOT NULL} & Khóa chính (\texttt{gen\_random\_uuid()}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{column\_id} & \texttt{UUID} & \texttt{FK, NOT NULL} & \texttt{columns(id) CASCADE}; xác định \texttt{status\_category}.\\
+    \texttt{title}, \texttt{description} & \texttt{VARCHAR(255)}, \texttt{TEXT} & \texttt{title NOT NULL} & Tiêu đề và mô tả Markdown (\texttt{FR-07}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{position}, \texttt{priority} & \texttt{INT}, \texttt{VARCHAR(50)} & \texttt{>= 0}; \texttt{DEF 'MEDIUM'} & Thứ tự kéo thả (\texttt{FR-08}); mức \texttt{LOW}--\texttt{URGENT}.\\
+    \texttt{assignee\_id}, \texttt{due\_date} & \texttt{UUID}, \texttt{TIMESTAMPTZ} & \texttt{NULL} & Soft Ref \texttt{users.id} (\texttt{BR-10}); hạn chót quét \texttt{FR-19}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{version} & \texttt{BIGINT} & \texttt{NOT NULL, DEF 0} & Khóa lạc quan tạo ETag/\texttt{If-Match} (\texttt{BR-04}).\\
+    \texttt{key\_workspace\_id}, \texttt{task\_number} & \texttt{UUID}, \texttt{INT} & \texttt{NOT NULL, 1..9999} & Khóa bất biến \texttt{uq\_tasks\_workspace\_number} (\texttt{T-XXX}, \texttt{BR-06}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{last\_manual\_\allowbreak status\_changed\_at} & \texttt{TIMESTAMPTZ} & \texttt{NULL} & Mốc đổi cột thủ công, chặn Git cũ ghi đè (\texttt{BR-07}).\\
+    \texttt{created\_at}, \texttt{updated\_at} & \texttt{TIMESTAMPTZ} & \texttt{NOT NULL} & Mốc khởi tạo và cập nhật (\texttt{CURRENT\_TIMESTAMP}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\textbf{3. Bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci}).} Bảng~\ref{tab:dd-git-outbox} hiện thực Transactional Outbox (\texttt{ADR-004}) ghi chung giao dịch với \texttt{github\_webhook\_receipts} (\texttt{BR-05}). Đường lỗi CI dùng mẫu tương ứng qua \texttt{ci\_failures} (\texttt{raw\_log\_snippet} lọc bí mật \texttt{BR-09}, \texttt{log\_status}, \texttt{ai\_summary}) và \texttt{ci\_failure\_event\_outbox}.
+
+\begingroup
+\footnotesize
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.01}
+\begin{table}[H]
+  \centering
+  \caption{Đặc tả bảng \texttt{git\_domain\_event\_outbox} (Module \texttt{gitci})}\label{tab:dd-git-outbox}
+  \begin{tabularx}{\textwidth}{L{3.2cm} L{2.5cm} L{3.3cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Tên cột} & \tablehead{Kiểu dữ liệu} & \tablehead{Ràng buộc} & \tablehead{Mô tả nghiệp vụ và BR/NFR}\\
+    \texttt{id}, \texttt{repository\_id} & \texttt{UUID}, \texttt{UUID} & \texttt{PK}; \texttt{FK CASCADE} & \texttt{eventId} ghi vào \texttt{board\_git\_event\_receipts}; FK \texttt{repositories}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{workspace\_id}, \texttt{task\_id} & \texttt{UUID}, \texttt{UUID} & \texttt{NOT NULL} & Soft Ref snapshot \texttt{workspaces.id} và \texttt{tasks.id} đích.\\
+    \texttt{event\_type} & \texttt{VARCHAR(32)} & \texttt{NOT NULL} & \texttt{git.commit\_linked}, \texttt{git.pr\_opened}, \texttt{git.pr\_merged}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{git\_object\_key} & \texttt{VARCHAR(64)} & \texttt{NOT NULL}, UK ghép & SHA/khóa PR; \texttt{uq\_git\_domain\_event} theo repo, loại, khóa, task.\\
+    \texttt{repo}, \texttt{pr\_url}, \texttt{author} & \texttt{VARCHAR} & \texttt{repo NOT NULL} & Kho \texttt{owner/name}; \texttt{pr\_url} (1024) cho PR; \texttt{author} (39) cho commit.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{actor\_github\_id} & \texttt{BIGINT} & \texttt{NULL} & \texttt{sender.id} (\texttt{User}); tra \texttt{AuthApi} lúc publish, không lộ ngoài.\\
+    \texttt{occurred\_at}, \texttt{status} & \texttt{TIMESTAMPTZ}, \texttt{VARCHAR(16)} & \texttt{NOT NULL, DEF 'PENDING'} & Mốc provider (\texttt{BR-07}); \texttt{PENDING}/\texttt{PROCESSING}/\texttt{PUBLISHED}/\texttt{FAILED}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{attempts}, \texttt{next\_attempt\_at} & \texttt{INT}, \texttt{TIMESTAMPTZ} & \texttt{NOT NULL, >= 0} & Số lần thử (tối đa 8, backoff có jitter) và mốc claim kế tiếp.\\
+    \texttt{claim\_token}, \texttt{lease\_until} & \texttt{UUID}, \texttt{TIMESTAMPTZ} & \texttt{NULL} & Lease 120s; khác \texttt{NULL} khi \texttt{status = 'PROCESSING'}.\\
+    \rowcolor{pttkRowAlt}
+    \texttt{created\_at}, \texttt{published\_at} & \texttt{TIMESTAMPTZ} & \texttt{created\_at NOT NULL} & Mốc ghi outbox và mốc phát xong (\texttt{PUBLISHED}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\clearpage
+\subsection{Chỉ mục, toàn vẹn dữ liệu và kiểm soát đồng thời}
+
+\subsubsection{Chiến lược đánh chỉ mục cho mục tiêu hiệu năng (\texttt{NFR-01})}
+
+Để đạt độ trễ API CRUD \texttt{p95 < 200 ms} và tải bảng 200 thẻ dưới 1,5 giây (\texttt{NFR-01}) không cần \texttt{JOIN} liên module, lược đồ bố trí bốn nhóm chỉ mục B-tree gồm duy nhất, phân cấp hiển thị, một phần cho hàng đợi và tham chiếu mềm (Bảng~\ref{tab:index-strategy}).
+
+\begingroup
+\footnotesize
+\setstretch{0.99}
+\renewcommand{\arraystretch}{1.03}
+\begin{table}[H]
+  \centering
+  \caption{Chiến lược đánh chỉ mục cốt lõi theo luồng truy cập}\label{tab:index-strategy}
+  \begin{tabularx}{\textwidth}{L{2.5cm} L{5.6cm} L{1.6cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Bảng} & \tablehead{Tên và cột chỉ mục} & \tablehead{Loại} & \tablehead{Mục tiêu hiệu năng / BR}\\
+    \texttt{columns}, \texttt{tasks} & \texttt{idx\_columns\_board\_position(board\_id, position)}; \texttt{idx\_tasks\_column\_position(column\_id, position)} & Composite & Tải bảng 200 thẻ dưới 1,5 giây, tối ưu kéo thả (\texttt{NFR-01}, \texttt{FR-08}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{tasks} & \texttt{uq\_tasks\_workspace\_number(key\_workspace\_id, task\_number)}; \texttt{idx\_tasks\_assignee}; \texttt{idx\_tasks\_due\_date} & Unique, Single & Phân giải \texttt{T-XXX} (\texttt{BR-06}), lọc \texttt{getMyTasks}, quét hạn (\texttt{FR-19}).\\
+    \texttt{workspace\_members} & \texttt{uq\_workspace\_member(workspace\_id, user\_id)} & Unique & Xác minh membership đa tenant tức thì (\texttt{BR-03}, \texttt{NFR-04}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{git\_commits}, \texttt{pull\_requests} & \texttt{uq\_git\_commits\_repo\_sha(repository\_id, sha)}; \texttt{idx\_pull\_requests\_repo\_head\_sha} (\texttt{head\_sha IS NOT NULL}) & Unique, Partial & Chống trùng commit và ghép lượt CI với commit đầu PR (\texttt{FR-12}, \texttt{FR-15}).\\
+    \texttt{github\_webhook\_\allowbreak receipts} & \texttt{uq\_github\_receipt\_delivery(repository\_id, delivery\_id)}; \texttt{uq\_github\_receipt\_payload(repository\_id, payload\_sha256)} & Unique & Khử trùng delivery webhook ở tầng CSDL (\texttt{BR-05}).\\
+    \rowcolor{pttkRowAlt}
+    \texttt{git\_domain\_event\_\allowbreak outbox}, \texttt{ci\_failure\_\allowbreak event\_outbox} & \texttt{ix\_git\_outbox\_pending}, \texttt{ix\_git\_outbox\_lease}, \texttt{idx\_ci\_event\_pending} (\texttt{PENDING}/\texttt{PROCESSING}) & Partial & Giữ quét \texttt{FOR UPDATE SKIP LOCKED} gọn nhẹ (\texttt{ADR-004}).\\
+    \texttt{board\_audit\_events}, \texttt{notifications} & \texttt{idx\_board\_audit\_workspace\_created}; \texttt{uq\_notifications\_event\_recipient}; \texttt{idx\_notifications\_recipient\_read\_created} & Unique, Composite & Phân trang audit dưới 200 ms (\texttt{FR-11}), đếm thông báo chưa đọc (\texttt{FR-21}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\subsubsection{Kiểm soát đồng thời và bảo mật ở tầng dữ liệu}
+
+Cạnh tranh ghi đồng thời, phát lại webhook và bảo vệ dữ liệu xác thực được cưỡng chế trực tiếp tại ràng buộc PostgreSQL và giao dịch Spring Data JPA (Bảng~\ref{tab:concurrency-security}).
+
+\begingroup
+\footnotesize
+\setstretch{0.99}
+\renewcommand{\arraystretch}{1.02}
+\begin{table}[H]
+  \centering
+  \caption{Cơ chế kiểm soát đồng thời và bảo mật tại tầng lưu trữ}\label{tab:concurrency-security}
+  \begin{tabularx}{\textwidth}{L{3.1cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Cơ chế} & \tablehead{Thực thi tại tầng dữ liệu và mã phản hồi}\\
+    Khóa lạc quan (\texttt{BR-04}) & \texttt{PUT /api/v1/tasks/\{taskId\}} đối chiếu \texttt{tasks.version} với \texttt{If-Match} (\texttt{ETag} \texttt{"task-<uuid>-v<n>"}). Thiếu trả \texttt{428}; sai phiên bản trả \texttt{412} (\texttt{TASK\_CHANGED}).\\
+    \rowcolor{pttkRowAlt}
+    Khóa kéo thả (\texttt{BR-04}) & \texttt{PATCH /api/v1/tasks/\{taskId\}/move} và sắp xếp cột khóa dòng \texttt{boards} giữ \texttt{position} liên tục. Tranh chấp/bảng lưu trữ trả \texttt{409} (\texttt{BOARD\_BUSY}, \texttt{DATA\_CONFLICT}, \texttt{BOARD\_ARCHIVED}).\\
+    Outbox và phát lại (\texttt{ADR-004}, \texttt{BR-05}) & Commit chung \texttt{github\_webhook\_receipts}, dữ liệu Git/CI và outbox. Worker claim 10 dòng/lô bằng \texttt{FOR UPDATE SKIP LOCKED}, giữ lease \texttt{claim\_token}, thử tối đa 8 lần; consumer idempotent qua \texttt{board\_git\_event\_receipts}, \texttt{ai\_ci\_summaries(pipeline\_id)}, \texttt{notifications(event\_id, recipient\_id)}.\\
+    \rowcolor{pttkRowAlt}
+    Mật mã và bí mật (\texttt{NFR-04}, \texttt{BR-01}, \texttt{BR-02}, \texttt{BR-09}) & BCrypt cho \texttt{users.password\_hash}; thu hồi JWT qua \texttt{users.token\_version} (\texttt{ADR-003}). Token một lần và PAT (\texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{oauth\_flows}) lưu SHA-256 hex 64 ký tự kèm \texttt{expires\_at}, \texttt{used\_at}/\texttt{revoked\_at}. \texttt{repositories} giữ \texttt{webhook\_secret\_ref} mờ; \texttt{ci\_failures.raw\_log\_snippet} lọc bí mật ($\leq 16.384$ byte, \texttt{log\_digest}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\subsection{Chiến lược lưu trữ, di trú lược đồ và vòng đời dữ liệu}
+
+\subsubsection{Kiến trúc lưu trữ đa tầng và bộ nhớ đệm (\texttt{ADR-006})}
+
+Tầng lưu trữ kết hợp PostgreSQL 17 và Caffeine cho mục tiêu $\geq 300$ người dùng đồng thời (\texttt{NFR-02}), sẵn sàng chuyển sang Redis (Bảng~\ref{tab:storage-strategy}).
+
+\begingroup
+\footnotesize
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.01}
+\begin{table}[H]
+  \centering
+  \caption{Chiến lược lưu trữ, bộ nhớ đệm và lộ trình mở rộng}\label{tab:storage-strategy}
+  \begin{tabularx}{\textwidth}{L{2.2cm} L{4.2cm} Y L{3.5cm}}
+    \rowcolor{pttkNavy}
+    \tablehead{Thành phần} & \tablehead{Công nghệ và cấu hình} & \tablehead{Phạm vi dữ liệu} & \tablehead{Lộ trình (\texttt{ADR-006})}\\
+    CSDL chính & PostgreSQL 17, HikariCP (\texttt{pool=20}, timeout 5s, \texttt{open-in-view=false}). & 35 bảng nghiệp vụ, Markdown, JSON \texttt{board\_audit\_events}. & Read replica và tách DB theo module.\\
+    \rowcolor{pttkRowAlt}
+    Bộ đệm phiên & Caffeine hữu hạn (TTL 30s). & \texttt{users.token\_version}, siêu dữ liệu nóng (\texttt{NFR-01}, \texttt{NFR-02}). & Chuyển Spring Data Redis khi đa instance.\\
+    Hạn mức & Bucket4j in-memory (IP/User/PAT). & Auth, Webhook, Board, AI, MCP (\texttt{NFR-04}). & Chuyển bucket và pub/sub STOMP sang Redis.\\
+    \rowcolor{pttkRowAlt}
+    Sao lưu PITR & PostgreSQL WAL và snapshot mã hóa. & RPO $\leq 15$ phút, RTO $\leq 4$ giờ (\texttt{NFR-09}). & Diễn tập phục hồi định kỳ (Phần~\ref{sec:pttk-devops}).\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+\subsubsection{Quản lý di trú lược đồ với Flyway}
+
+DDL được phiên bản hóa qua Flyway tại \texttt{backend/app/src/main/resources/db/migration/} theo mẫu \texttt{V<n>\_\_<snake\_case>.sql} (\texttt{V1}--\texttt{V24}) và bất biến sau hợp nhất để đồng nhất checksum từ Testcontainers PostgreSQL 17 tới production. Thay đổi lớn theo mẫu \textit{Expand--Contract}: thêm cột \texttt{NULL} hoặc bảng mới kèm backfill (\texttt{V15}, \texttt{V16}) trước khi gỡ cấu trúc cũ.
+
+\subsubsection{Chính sách lưu giữ và quyền xóa dữ liệu theo GDPR (\texttt{BR-10}, \texttt{NFR-10})}
+
+Vòng đời dữ liệu giữ kiểm toán $\geq 12$ tháng (\texttt{NFR-10}) và đáp ứng quyền xóa (\texttt{BR-10}): \texttt{DELETE /api/v1/auth/me} buộc xác thực lại, chặn xóa chủ Workspace còn thành viên (\texttt{owner\_id RESTRICT}) và dọn dữ liệu như Bảng~\ref{tab:retention-gdpr}.
+
+\begingroup
+\footnotesize
+\setstretch{0.98}
+\renewcommand{\arraystretch}{1.01}
+\begin{table}[H]
+  \centering
+  \caption{Chính sách lưu giữ dữ liệu và xử lý xóa theo GDPR (\texttt{BR-10}, \texttt{NFR-10})}\label{tab:retention-gdpr}
+  \begin{tabularx}{\textwidth}{L{2.7cm} L{5.4cm} Y}
+    \rowcolor{pttkNavy}
+    \tablehead{Nhóm dữ liệu} & \tablehead{Lưu giữ và dọn dẹp định kỳ} & \tablehead{Xử lý xóa tài khoản / Workspace (\texttt{BR-10})}\\
+    Kiểm toán (\texttt{board\_audit\_events}, \texttt{account\_deletion\_audit}) & Lưu $\geq 12$ tháng (\texttt{NFR-10}); \texttt{account\_deletion\_audit} chỉ giữ IP \texttt{/24} hoặc \texttt{/48}, không PII. & Đổi \texttt{actor\_id} sang \texttt{DeletedUser.ID}; xóa theo \texttt{workspace.deleted}.\\
+    \rowcolor{pttkRowAlt}
+    Kanban (\texttt{boards}, \texttt{tasks}, \texttt{task\_comments}) & Lưu mềm \texttt{boards.is\_archived}; \texttt{board\_task\_key\_counters} giữ mốc số \texttt{T-XXX}. & \texttt{user.account\_deleted} ghi \texttt{board\_account\_cleanup\_jobs} (advisory lock): \texttt{assignee\_id = NULL}, ẩn danh \texttt{author\_id} thành \texttt{DeletedUser.ID}.\\
+    Token và OAuth (4 bảng Auth) & Dọn hằng đêm token/lời mời/tài khoản chờ $> 7$ ngày, PAT $> 30$ ngày, OAuth $> 10$ phút. & Xóa tức thì theo \texttt{ON DELETE CASCADE} khi xóa \texttt{users}; \texttt{invited\_by}/\texttt{accepted\_by} về \texttt{NULL}.\\
+    \rowcolor{pttkRowAlt}
+    Git/CI và Outbox & Dọn 1.000 dòng outbox \texttt{PUBLISHED} $> 7$ ngày, \texttt{FAILED} $> 30$ ngày (cảnh báo $> 1$ ngày); log hết hạn \texttt{log\_expires\_at}. & \texttt{workspace.deleted} xóa \texttt{repositories} (cascade Git/CI); \texttt{task.references\_removed} dọn liên kết thẻ.\\
+    AI và Thông báo & Purge \texttt{ai\_task\_completions} $> 30$ ngày, cờ rủi ro quá hạn $> 4$ ngày; dọn thông báo theo \texttt{idx\_notifications\_retention}. & \texttt{notifications} xóa qua FK \texttt{recipient\_id CASCADE}; \texttt{ai} xóa đồng bộ theo \texttt{task.references\_removed}, \texttt{workspace.deleted}.\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+\endgroup
+
+{\small Căn cứ đối chiếu: \texttt{DATABASE\_DESIGN\_VI.md}, \texttt{ARCHITECTURE\_VI.md}, \texttt{docs/diagrams/database-erd.mmd} và chuỗi di trú Flyway nền \texttt{V1}--\texttt{V24}.}

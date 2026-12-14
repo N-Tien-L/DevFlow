@@ -1,52 +1,316 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><title>ERD logic DevFlow</title>
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>ERD logic 5 module DevFlow (35 bảng cơ sở V1–V24)</title>
 <style>
-body{margin:0;background:white}
-main,svg{display:block;width:1120px;height:620px}
-text{font:21px "Noto Sans",sans-serif;fill:#1f3a5f}
-.module{fill:#f4f6f8;stroke:#94a3b8;stroke-width:1.5}
-.module-title{font-size:23px;font-weight:bold}
-.entity{fill:#ebf1f6;stroke:#1f3a5f;stroke-width:1.5}
-.table-name{font:21px "DejaVu Sans Mono",monospace;text-anchor:middle}
-.edge{fill:none;stroke:#1f3a5f;stroke-width:2}
-.soft{stroke:#0f766e;stroke-dasharray:7 5}
-.edge-label{font-size:17px;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+  @page { size: 1280px 800px; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 800px; background: #ffffff; overflow: hidden; }
+  main, svg { display: block; width: 1280px; height: 800px; }
+  text { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; fill: #1E293B; }
+  .mod-box { fill: #F4F6F8; stroke: #94A3B8; stroke-width: 1.5; }
+  .mod-pill { fill: #1F3A5F; }
+  .mod-title { font-size: 14.5px; font-weight: 700; fill: #FFFFFF; }
+  .mod-count { font-size: 12.5px; font-weight: 600; fill: #1F3A5F; }
+  .count-pill { fill: #EBF1F6; stroke: #CBD5E1; stroke-width: 1; }
+  .entity { fill: #FFFFFF; stroke: #1F3A5F; stroke-width: 1.5; }
+  .entity-head { fill: #EBF1F6; }
+  .entity-ai { fill: #E6F4F1; }
+  .entity-notif { fill: #FEF3E7; }
+  .tname { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 13px; font-weight: 700; fill: #1F3A5F; text-anchor: middle; }
+  .tcol { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; fill: #475569; text-anchor: middle; }
+  .aux-box { fill: #EBF1F6; stroke: #CBD5E1; stroke-width: 1; }
+  .aux-title { font-size: 11px; font-weight: 700; fill: #1F3A5F; }
+  .aux-list { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10px; fill: #334155; }
+  .fk { fill: none; stroke: #1F3A5F; stroke-width: 1.9; }
+  .soft { fill: none; stroke: #0F766E; stroke-width: 1.85; stroke-dasharray: 6 4; }
+  .gdpr { fill: none; stroke: #D9731A; stroke-width: 2.1; }
+  .elbl { font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace; font-size: 10.8px; font-weight: 600; fill: #1F3A5F; paint-order: stroke; stroke: #FFFFFF; stroke-width: 5px; stroke-linejoin: round; text-anchor: middle; }
+  .elbl-soft { fill: #0F766E; }
+  .elbl-gdpr { fill: #B45309; }
+  .legend-text { font-size: 12.8px; font-weight: 500; fill: #1E293B; }
+  .summary-badge { fill: #1F3A5F; }
+  .summary-text { font-size: 12.5px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
 </style>
-<main><svg viewBox="0 0 1120 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Thực thể tiêu biểu của năm module, với khóa ngoại cứng và tham chiếu mềm">
-<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f3a5f"/></marker><marker id="soft-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#0f766e"/></marker></defs>
-<rect class="module" x="18" y="20" width="655" height="160" rx="14"/><text class="module-title" x="38" y="54">auth</text>
-<rect class="module" x="822" y="20" width="280" height="160" rx="14"/><text class="module-title" x="842" y="54">notification</text>
-<rect class="module" x="18" y="242" width="338" height="305" rx="14"/><text class="module-title" x="38" y="274">board</text>
-<rect class="module" x="428" y="242" width="338" height="305" rx="14"/><text class="module-title" x="448" y="274">gitci</text>
-<rect class="module" x="835" y="242" width="267" height="204" rx="14"/><text class="module-title" x="855" y="274">ai</text>
-<g marker-end="url(#arrow)" class="edge">
-<path d="M 225 110 H 280"/><path d="M 520 110 H 484"/>
-<path d="M 572 88 V 68 H 962 V 88"/>
-<path d="M 187 332 V 381"/><path d="M 187 425 V 474"/>
-<path d="M 597 332 V 381"/><path d="M 597 425 V 474"/>
-</g>
-<g marker-end="url(#soft-arrow)" class="edge soft">
-<path d="M 130 132 V 288"/><path d="M 175 132 V 214 H 597 V 288"/>
-<path d="M 310 496 H 474"/><path d="M 720 403 H 848"/>
-</g>
-<g class="entity">
-<rect x="40" y="88" width="185" height="44" rx="7"/><rect x="280" y="88" width="204" height="44" rx="7"/><rect x="520" y="88" width="125" height="44" rx="7"/>
-<rect x="844" y="88" width="236" height="44" rx="7"/>
-<rect x="64" y="288" width="246" height="44" rx="7"/><rect x="64" y="381" width="246" height="44" rx="7"/><rect x="64" y="474" width="246" height="44" rx="7"/>
-<rect x="474" y="288" width="246" height="44" rx="7"/><rect x="474" y="381" width="246" height="44" rx="7"/><rect x="474" y="474" width="246" height="44" rx="7"/>
-<rect x="848" y="381" width="240" height="44" rx="7"/>
-</g>
-<g class="table-name">
-<text x="132" y="117">workspaces</text><text x="382" y="116" style="font-size:17px">workspace_members</text><text x="572" y="117">users</text>
-<text x="962" y="117">notifications</text>
-<text x="187" y="317">boards</text><text x="187" y="410">columns</text><text x="187" y="503">tasks</text>
-<text x="597" y="317">repositories</text><text x="597" y="410">ci_pipelines</text><text x="597" y="503">ci_failures</text><text x="968" y="410">ai_ci_summaries</text>
-</g>
-<g class="edge-label">
-<text x="232" y="102">1 : N</text><text x="485" y="101" style="font-size:14px">1 : N</text><text x="607" y="59">recipient_id (1 : N)</text>
-<text x="49" y="206">workspace_id</text><text x="360" y="207">workspace_id</text>
-<text x="199" y="361">1 : N</text><text x="199" y="454">1 : N</text><text x="609" y="361">1 : N</text><text x="609" y="454">1 : N</text>
-<text x="320" y="486">related_task_id</text><text x="743" y="393">ID attempt</text>
-</g>
-<path class="edge" d="M 40 584 h50"/><text x="105" y="592">Khóa ngoại có ràng buộc</text>
-<path class="edge soft" d="M 490 584 h50"/><text x="555" y="592">Tham chiếu mềm qua định danh</text>
-</svg></main></html>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ERD logic toàn hệ thống DevFlow gồm 5 module và 35 bảng cơ sở V1–V24">
+  <defs>
+    <marker id="arr-fk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1F3A5F"/>
+    </marker>
+    <marker id="arr-soft" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-gdpr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D9731A"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== 5 MODULE CONTAINERS ==================== -->
+  <!-- 1. AUTH (10 bảng) -->
+  <rect class="mod-box" x="16" y="14" width="816" height="224" rx="12"/>
+  <rect class="mod-pill" x="30" y="24" width="90" height="25" rx="6"/>
+  <text class="mod-title" x="75" y="41" text-anchor="middle">auth</text>
+  <rect class="count-pill" x="128" y="25" width="74" height="23" rx="6"/>
+  <text class="mod-count" x="165" y="40" text-anchor="middle">10 bảng</text>
+  <text x="216" y="40" style="font-size:12px;fill:#475569">Xác thực, Không gian làm việc &amp; Phân quyền (OWNER / ADMIN / MEMBER)</text>
+
+  <!-- 2. NOTIFICATION (1 bảng) -->
+  <rect class="mod-box" x="952" y="14" width="312" height="224" rx="12"/>
+  <rect class="mod-pill" x="966" y="24" width="124" height="25" rx="6"/>
+  <text class="mod-title" x="1028" y="41" text-anchor="middle">notification</text>
+  <rect class="count-pill" x="1098" y="25" width="64" height="23" rx="6"/>
+  <text class="mod-count" x="1130" y="40" text-anchor="middle">1 bảng</text>
+
+  <!-- 3. BOARD (10 bảng) -->
+  <rect class="mod-box" x="16" y="302" width="356" height="412" rx="12"/>
+  <rect class="mod-pill" x="30" y="312" width="90" height="25" rx="6"/>
+  <text class="mod-title" x="75" y="329" text-anchor="middle">board</text>
+  <rect class="count-pill" x="128" y="313" width="74" height="23" rx="6"/>
+  <text class="mod-count" x="165" y="328" text-anchor="middle">10 bảng</text>
+  <text x="214" y="328" style="font-size:12px;fill:#475569">Kanban &amp; Audit</text>
+
+  <!-- 4. GITCI (11 bảng) -->
+  <rect class="mod-box" x="444" y="302" width="444" height="412" rx="12"/>
+  <rect class="mod-pill" x="458" y="312" width="90" height="25" rx="6"/>
+  <text class="mod-title" x="503" y="329" text-anchor="middle">gitci</text>
+  <rect class="count-pill" x="556" y="313" width="74" height="23" rx="6"/>
+  <text class="mod-count" x="593" y="328" text-anchor="middle">11 bảng</text>
+  <text x="644" y="328" style="font-size:12px;fill:#475569">Webhook, Outbox &amp; CI</text>
+
+  <!-- 5. AI (3 bảng) -->
+  <rect class="mod-box" x="954" y="302" width="310" height="412" rx="12"/>
+  <rect class="mod-pill" x="968" y="312" width="68" height="25" rx="6"/>
+  <text class="mod-title" x="1002" y="329" text-anchor="middle">ai</text>
+  <rect class="count-pill" x="1044" y="313" width="64" height="23" rx="6"/>
+  <text class="mod-count" x="1076" y="328" text-anchor="middle">3 bảng</text>
+  <text x="1120" y="328" style="font-size:12px;fill:#475569">Tóm tắt &amp; Rủi ro</text>
+
+  <!-- ==================== RELATIONSHIPS (CLEAN UNOBSTRUCTED CHANNELS) ==================== -->
+  <!-- Internal Hard FKs -->
+  <g class="fk" marker-end="url(#arr-fk)">
+    <!-- auth: workspaces -> workspace_members, users -> workspace_members -->
+    <path d="M 244 96 H 294"/>
+    <path d="M 594 96 H 544"/>
+    <!-- board: boards -> columns -> tasks -->
+    <path d="M 194 406 V 430"/>
+    <path d="M 194 484 V 508"/>
+    <!-- gitci: repositories -> git_commits/PR, repositories -> ci_pipelines, repositories -> outbox (center gutter), ci_pipelines -> ci_failures -->
+    <path d="M 560 406 V 432"/>
+    <path d="M 774 406 V 432"/>
+    <path d="M 666 406 V 548 H 656"/>
+    <path d="M 774 490 V 518"/>
+  </g>
+
+  <!-- Cross-module GDPR Exception Hard FK (Amber): users -> notifications -->
+  <g class="gdpr" marker-end="url(#arr-gdpr)">
+    <path d="M 816 96 H 968"/>
+  </g>
+
+  <!-- Cross-module Soft References (Dashed Teal — ZERO box crossings) -->
+  <g class="soft" marker-end="url(#arr-soft)">
+    <!-- workspaces -> boards (workspace_id) dropping along unobstructed left gutter x=68 -->
+    <path d="M 68 128 V 352"/>
+    <!-- workspaces -> repositories (workspace_id) dropping at x=104 into y=262 corridor -->
+    <path d="M 104 128 V 262 H 632 V 352"/>
+    <!-- workspaces -> notifications (workspace_id) along y=262 -->
+    <path d="M 632 262 H 1108 V 192"/>
+    <!-- workspaces -> ai_ci_summaries (workspace_id) branching at x=1108 -->
+    <path d="M 1108 262 V 352"/>
+    <!-- users -> tasks (assignee_id) dropping at x=788 (right of auth aux box) -> y=282 -> x=392 -> tasks -->
+    <path d="M 788 128 V 282 H 392 V 532 H 356"/>
+    <!-- tasks -> git_commits/PR & outbox (task_id) across board-gitci gap -->
+    <path d="M 356 556 H 460"/>
+    <path d="M 412 556 V 460 H 460"/>
+    <!-- ci_pipelines -> ai_ci_summaries (pipeline_id) across gitci-ai gap -->
+    <path d="M 872 460 H 920 V 390 H 970"/>
+    <!-- tasks -> ai_task_completions & ai_deadline_risk_flags via clean left/bottom/right outer gutter -->
+    <path d="M 34 554 H 24 V 732 H 1256 V 484 H 1248"/>
+    <path d="M 1256 588 H 1248"/>
+  </g>
+
+  <!-- ==================== ENTITY CARDS ==================== -->
+  <!-- AUTH Core Entities -->
+  <g>
+    <!-- workspaces -->
+    <rect class="entity" x="32" y="64" width="212" height="64" rx="7"/>
+    <path class="entity-head" d="M 33 71 q 0 -6 6 -6 h 198 q 6 0 6 6 v 22 h -210 z"/>
+    <text class="tname" x="138" y="85">workspaces</text>
+    <text class="tcol" x="138" y="109">PK id · UK slug · FK owner_id</text>
+
+    <!-- workspace_members -->
+    <rect class="entity" x="296" y="64" width="246" height="64" rx="7"/>
+    <path class="entity-head" d="M 297 71 q 0 -6 6 -6 h 232 q 6 0 6 6 v 22 h -244 z"/>
+    <text class="tname" x="419" y="85">workspace_members</text>
+    <text class="tcol" x="419" y="109">UK (workspace_id, user_id) · role</text>
+
+    <!-- users -->
+    <rect class="entity" x="596" y="64" width="220" height="64" rx="7"/>
+    <path class="entity-head" d="M 597 71 q 0 -6 6 -6 h 206 q 6 0 6 6 v 22 h -218 z"/>
+    <text class="tname" x="706" y="85">users</text>
+    <text class="tcol" x="706" y="109">PK id · UK email · token_version</text>
+
+    <!-- auth supporting tables (7) — inset cleanly between x=132..766 so drop lines at x=68/104/788 NEVER cross it -->
+    <rect class="aux-box" x="132" y="144" width="632" height="80" rx="7"/>
+    <text class="aux-title" x="146" y="164">7 bảng bổ trợ (Hard FK nội bộ tới users / workspaces):</text>
+    <text class="aux-list" x="146" y="185">verification_tokens · workspace_invitations · personal_access_tokens</text>
+    <text class="aux-list" x="146" y="204">user_identities · user_identity_emails · oauth_flows · account_deletion_audit</text>
+  </g>
+
+  <!-- NOTIFICATION Core Entity -->
+  <g>
+    <rect class="entity" x="970" y="64" width="276" height="126" rx="7"/>
+    <path class="entity-notif" d="M 971 71 q 0 -6 6 -6 h 262 q 6 0 6 6 v 24 h -274 z"/>
+    <text class="tname" x="1108" y="86">notifications</text>
+    <text class="tcol" x="1108" y="111">PK id · UK (event_id, recipient_id)</text>
+    <text class="tcol" x="1108" y="132" style="fill:#B45309;font-weight:600">FK recipient_id → users (CASCADE)</text>
+    <text class="tcol" x="1108" y="153" style="fill:#0F766E">Soft: workspace_id · reference_id</text>
+    <text class="tcol" x="1108" y="174">type · title · read_at · created_at</text>
+  </g>
+
+  <!-- BOARD Core Entities -->
+  <g>
+    <!-- boards -->
+    <rect class="entity" x="34" y="354" width="320" height="52" rx="7"/>
+    <path class="entity-head" d="M 35 361 q 0 -6 6 -6 h 306 q 6 0 6 6 v 20 h -318 z"/>
+    <text class="tname" x="194" y="375">boards</text>
+    <text class="tcol" x="194" y="395">PK id · Soft workspace_id · is_archived</text>
+
+    <!-- columns -->
+    <rect class="entity" x="34" y="432" width="320" height="52" rx="7"/>
+    <path class="entity-head" d="M 35 439 q 0 -6 6 -6 h 306 q 6 0 6 6 v 20 h -318 z"/>
+    <text class="tname" x="194" y="453">columns</text>
+    <text class="tcol" x="194" y="473">PK id · FK board_id · position · status_category</text>
+
+    <!-- tasks -->
+    <rect class="entity" x="34" y="510" width="320" height="66" rx="7"/>
+    <path class="entity-head" d="M 35 517 q 0 -6 6 -6 h 306 q 6 0 6 6 v 20 h -318 z"/>
+    <text class="tname" x="194" y="531">tasks</text>
+    <text class="tcol" x="194" y="550">PK id · FK column_id · UK task_number (T-XXX)</text>
+    <text class="tcol" x="194" y="566">version (ETag) · Soft assignee_id · due_date</text>
+
+    <!-- board supporting tables (7) -->
+    <rect class="aux-box" x="34" y="592" width="320" height="106" rx="7"/>
+    <text class="aux-title" x="46" y="611">7 bảng bổ trợ (Hard FK nội bộ):</text>
+    <text class="aux-list" x="46" y="630">task_comments · task_tags · task_tag_mappings</text>
+    <text class="aux-list" x="46" y="649">board_audit_events · board_task_key_counters</text>
+    <text class="aux-list" x="46" y="668">board_git_event_receipts</text>
+    <text class="aux-list" x="46" y="687">board_account_cleanup_jobs</text>
+  </g>
+
+  <!-- GITCI Core Entities -->
+  <g>
+    <!-- repositories -->
+    <rect class="entity" x="462" y="354" width="410" height="52" rx="7"/>
+    <path class="entity-head" d="M 463 361 q 0 -6 6 -6 h 396 q 6 0 6 6 v 20 h -408 z"/>
+    <text class="tname" x="667" y="375">repositories</text>
+    <text class="tcol" x="667" y="395">PK id · Soft workspace_id · provider · remote_repo_id</text>
+
+    <!-- git_commits & pull_requests -->
+    <rect class="entity" x="462" y="434" width="194" height="56" rx="7"/>
+    <path class="entity-head" d="M 463 441 q 0 -6 6 -6 h 180 q 6 0 6 6 v 20 h -192 z"/>
+    <text class="tname" x="559" y="454" style="font-size:11px">git_commits / pull_requests</text>
+    <text class="tcol" x="559" y="476">FK repository_id · Soft task_id</text>
+
+    <!-- ci_pipelines -->
+    <rect class="entity" x="678" y="434" width="194" height="56" rx="7"/>
+    <path class="entity-head" d="M 679 441 q 0 -6 6 -6 h 180 q 6 0 6 6 v 20 h -192 z"/>
+    <text class="tname" x="775" y="455">ci_pipelines</text>
+    <text class="tcol" x="775" y="476">FK repository_id · run_attempt</text>
+
+    <!-- git_domain_event_outbox -->
+    <rect class="entity" x="462" y="520" width="194" height="58" rx="7"/>
+    <path class="entity-head" d="M 463 527 q 0 -6 6 -6 h 180 q 6 0 6 6 v 20 h -192 z"/>
+    <text class="tname" x="559" y="540" style="font-size:11.2px">git_domain_event_outbox</text>
+    <text class="tcol" x="559" y="558">FK repository_id · Soft task_id</text>
+    <text class="tcol" x="559" y="571">status · claim_token · attempts</text>
+
+    <!-- ci_failures -->
+    <rect class="entity" x="678" y="520" width="194" height="58" rx="7"/>
+    <path class="entity-head" d="M 679 527 q 0 -6 6 -6 h 180 q 6 0 6 6 v 20 h -192 z"/>
+    <text class="tname" x="775" y="541">ci_failures</text>
+    <text class="tcol" x="775" y="558">FK pipeline_id · log_status</text>
+    <text class="tcol" x="775" y="571">Soft related_task_id</text>
+
+    <!-- gitci supporting tables (5) -->
+    <rect class="aux-box" x="462" y="594" width="410" height="104" rx="7"/>
+    <text class="aux-title" x="476" y="613">5 bảng bổ trợ (Hard FK nội bộ, Soft task_id):</text>
+    <text class="aux-list" x="476" y="635">github_webhook_receipts · ci_log_fetch_jobs</text>
+    <text class="aux-list" x="476" y="655">git_commit_task_links · git_pull_request_task_links</text>
+    <text class="aux-list" x="476" y="675">ci_failure_event_outbox</text>
+  </g>
+
+  <!-- AI Core Entities (all 3 tables) -->
+  <g>
+    <!-- ai_ci_summaries -->
+    <rect class="entity" x="972" y="354" width="274" height="72" rx="7"/>
+    <path class="entity-ai" d="M 973 361 q 0 -6 6 -6 h 260 q 6 0 6 6 v 21 h -272 z"/>
+    <text class="tname" x="1109" y="376">ai_ci_summaries</text>
+    <text class="tcol" x="1109" y="396">PK id · UK pipeline_id · run_attempt</text>
+    <text class="tcol" x="1109" y="413" style="fill:#0F766E">Soft workspace_id · source (LLM/FALLBACK)</text>
+
+    <!-- ai_task_completions -->
+    <rect class="entity" x="972" y="446" width="274" height="68" rx="7"/>
+    <path class="entity-ai" d="M 973 453 q 0 -6 6 -6 h 260 q 6 0 6 6 v 21 h -272 z"/>
+    <text class="tname" x="1109" y="468">ai_task_completions</text>
+    <text class="tcol" x="1109" y="489" style="fill:#0F766E">PK Soft task_id · Soft workspace_id</text>
+    <text class="tcol" x="1109" y="505">completed_at (tốc độ hoàn thành)</text>
+
+    <!-- ai_deadline_risk_flags -->
+    <rect class="entity" x="972" y="534" width="274" height="96" rx="7"/>
+    <path class="entity-ai" d="M 973 541 q 0 -6 6 -6 h 260 q 6 0 6 6 v 21 h -272 z"/>
+    <text class="tname" x="1109" y="556">ai_deadline_risk_flags</text>
+    <text class="tcol" x="1109" y="577" style="fill:#0F766E">PK (Soft task_id, due_date, assignee_id)</text>
+    <text class="tcol" x="1109" y="595" style="fill:#0F766E">Soft workspace_id</text>
+    <text class="tcol" x="1109" y="614">severity (LOW / MEDIUM / HIGH)</text>
+
+    <!-- AI isolation callout -->
+    <rect class="aux-box" x="972" y="648" width="274" height="50" rx="7" style="fill:#E6F4F1;stroke:#0F766E"/>
+    <text x="1109" y="669" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#0F766E">Cách ly dữ liệu tuyệt đối (BR-08)</text>
+    <text x="1109" y="687" text-anchor="middle" style="font-size:10.8px;fill:#1E293B">0 Hard FK ra ngoài · chỉ ghi qua Event Bus</text>
+  </g>
+
+  <!-- ==================== EDGE LABELS (HALOED, ZERO OVERLAP) ==================== -->
+  <g>
+    <!-- auth internal -->
+    <text class="elbl" x="270" y="88">1 : N</text>
+    <text class="elbl" x="570" y="88">1 : N</text>
+    <!-- GDPR FK -->
+    <text class="elbl elbl-gdpr" x="892" y="86">FK recipient_id</text>
+    <text class="elbl elbl-gdpr" x="892" y="114" style="font-size:10px">GDPR CASCADE (V11)</text>
+    <!-- board internal -->
+    <text class="elbl" x="215" y="422">1 : N</text>
+    <text class="elbl" x="215" y="500">1 : N</text>
+    <!-- gitci internal -->
+    <text class="elbl" x="582" y="422">1 : N</text>
+    <text class="elbl" x="796" y="422">1 : N</text>
+    <text class="elbl" x="796" y="508">1 : N</text>
+    <!-- Soft refs -->
+    <text class="elbl elbl-soft" x="68" y="268">workspace_id</text>
+    <text class="elbl elbl-soft" x="346" y="258">workspace_id</text>
+    <text class="elbl elbl-soft" x="920" y="258">workspace_id</text>
+    <text class="elbl elbl-soft" x="560" y="286">assignee_id (users → tasks)</text>
+    <text class="elbl elbl-soft" x="412" y="571">task_id</text>
+    <text class="elbl elbl-soft" x="920" y="382">pipeline_id</text>
+    <text class="elbl elbl-soft" x="640" y="736">Soft Ref: task_id (tasks → ai_task_completions, ai_deadline_risk_flags)</text>
+  </g>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="752" x2="1264" y2="752" stroke="#CBD5E1" stroke-width="1"/>
+  <path class="fk" d="M 24 776 h 42" marker-end="url(#arr-fk)"/>
+  <text class="legend-text" x="76" y="781">Khóa ngoại cứng nội bộ (Hard FK)</text>
+
+  <path class="soft" d="M 326 776 h 42" marker-end="url(#arr-soft)"/>
+  <text class="legend-text" x="378" y="781">Tham chiếu mềm UUID liên module (Soft Ref)</text>
+
+  <path class="gdpr" d="M 698 776 h 42" marker-end="url(#arr-gdpr)"/>
+  <text class="legend-text" x="750" y="781">Ngoại lệ Hard FK GDPR (V11 CASCADE)</text>
+
+  <rect class="summary-badge" x="1024" y="763" width="240" height="26" rx="6"/>
+  <text class="summary-text" x="1144" y="780">5 module · 35 bảng cơ sở (V1–V24)</text>
+</svg>
+</main>
+</body>
+</html>

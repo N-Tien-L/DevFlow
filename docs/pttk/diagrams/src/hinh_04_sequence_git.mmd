@@ -5,40 +5,54 @@ config:
   themeVariables:
     labelTextColor: "#1F3A5F"
     loopTextColor: "#1F3A5F"
+    fontSize: "13px"
   sequence:
-    actorMargin: 30
-    boxMargin: 5
-    messageMargin: 22
+    actorMargin: 50
+    boxMargin: 8
+    messageMargin: 30
     mirrorActors: false
-    diagramMarginX: 8
-    diagramMarginY: 8
+    diagramMarginX: 12
+    diagramMarginY: 12
     wrap: true
-    width: 118
+    wrapPadding: 14
+    width: 170
+    height: 46
 ---
 sequenceDiagram
     participant GH as GitHub
-    participant G as Git/CI
+    participant G as Git/CI (gitci)
     participant DB as PostgreSQL
-    participant B as Board
-    participant AI as AI
-    GH->>G: Webhook theo repositoryId
-    Note over G: Xác thực HMAC và kiểm delivery
-    opt Push hoặc PR có tham chiếu
-        G->>B: Phân giải khóa task theo Workspace
-        B-->>G: Khóa và UUID task hợp lệ
+    participant B as Board (board)
+    participant AI as AI (ai)
+    participant N as Notification
+
+    GH->>G: POST /webhook/github<br/>(?repositoryId)
+    Note over G: Kiểm HMAC SHA-256<br/>& trùng receipt<br/>(BR-05)
+
+    opt Push hoặc PR có mã T-XXX (BR-06)
+        G->>B: task.references_resolve_requested (đồng bộ)
+        B-->>G: Ánh xạ khóa T-XXX sang UUID task hợp lệ
     end
-    G->>DB: Commit receipt và dữ liệu / việc nền
-    G-->>GH: 204 cho delivery xử lý hợp lệ
-    alt Commit hoặc PR đủ điều kiện
-        G->>DB: Worker lấy outbox Git
-        G->>B: Event Bus phát sự kiện commit / PR
-        B->>DB: Kiểm receipt, chuyển thẻ và audit
-        Note over B: Phát cập nhật STOMP sau commit
-    else Lần chạy Actions thất bại
-        G->>GH: Worker lấy log qua GitHub API
-        G->>DB: Lưu log đã lọc và outbox CI
-        G->>AI: Event Bus phát ci.failure_detected
-        AI->>G: Đọc đoạn log theo attempt
-        Note over AI: Executor gọi LLM và kiểm kết quả
-        AI->>DB: Lưu tóm tắt theo attempt
+
+    G->>DB: Commit receipt, dữ liệu<br/>& outbox / job tải log
+    G-->>GH: 204 No Content<br/>(đã tiếp nhận)
+
+    alt Nhánh 1 — Commit hoặc PR đủ điều kiện (UC06, ADR-004)
+        G->>DB: Claim outbox Git<br/>(SKIP LOCKED)
+        G->>B: Event Bus: git.commit_linked / pr_opened / pr_merged
+        B->>DB: Kiểm receipt & BR-07,<br/>chuyển cột & audit
+        Note over B: Sau commit: STOMP<br/>/topic/boards/{id}
+        B->>N: Event Bus: task.status_changed (và git.pr_*)
+        N->>DB: Lưu notifications & đẩy /user/queue/notifications
+    else Nhánh 2 — Lần chạy GitHub Actions thất bại (UC07, BR-09)
+        G->>GH: Worker tải log thất bại<br/>qua GitHub API
+        Note over G: Lọc bí mật & cắt gọn<br/>log CI (BR-09)
+        G->>DB: Lưu ci_failures (READY)<br/>& ci_failure_event_outbox
+        G->>AI: Event Bus: ci.failure_detected
+        AI->>G: ci.failure_log_read_requested (đồng bộ)
+        G-->>AI: Đoạn log đã lọc bí mật
+        Note over AI: Gọi LLM (Resilience4j:<br/>timeout, retry, fallback)
+        AI->>DB: Lưu ai_ci_summaries theo attempt
+        AI->>N: Event Bus:<br/>ci.failure_summarized
+        N->>DB: Lưu notifications & đẩy /user/queue/notifications
     end
