@@ -1,10 +1,10 @@
 % Phần 1 — Tổng quan và khởi tạo dự án
 \pttkPart{Tổng quan và khởi tạo dự án}
 
-\subsection{Bối cảnh và phát biểu vấn đề}
-Khi bảng Kanban, kho Git và hệ thống CI vận hành rời rạc, lập trình viên phải tự đối chiếu trạng thái thẻ với commit và pull request (PR). Lúc CI thất bại, họ chuyển giữa trình duyệt và IDE để tìm lỗi trong log. Trưởng nhóm cũng mất thời gian tổng hợp tiến độ từ nhiều nơi.
+\subsection{Bối cảnh và vấn đề cần giải quyết}
+Một lập trình viên đã gửi yêu cầu hợp nhất mã (pull request, viết tắt là PR) nhưng quên chuyển thẻ sang cột chờ duyệt. Nhìn vào bảng Kanban, trưởng nhóm vẫn nghĩ công việc đang được thực hiện. Để biết thẻ nào cần duyệt, trưởng nhóm phải mở GitHub và đối chiếu từng PR với thẻ tương ứng.
 
-DevFlow kết hợp Kanban thời gian thực, tích hợp GitHub/GitHub Actions, trợ lý AI và MCP cho IDE. Ứng dụng dùng Modular Monolith trên Java 21, Spring Boot 3.4.5, React 19 và PostgreSQL 17. Kế hoạch đồ án gồm năm sprint trong khoảng 10--12 tuần.
+Nếu quy trình tích hợp liên tục (Continuous Integration, CI) trên GitHub Actions báo lỗi, lập trình viên còn phải đọc nhật ký chạy (log) để tìm bước thất bại. DevFlow liên kết thẻ với từng lần ghi nhận thay đổi mã nguồn (commit) và PR. Nhờ đó, nhóm có thể theo dõi tiến độ và xem bản tóm tắt lỗi ngay trên bảng.
 
 \begin{table}[!htbp]
   \centering\small
@@ -13,19 +13,19 @@ DevFlow kết hợp Kanban thời gian thực, tích hợp GitHub/GitHub Actions
   \begin{tabularx}{\textwidth}{L{4.0cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Vấn đề} & \tablehead{Hướng xử lý} \\
-    Trạng thái thẻ lệch tiến độ mã nguồn & Liên kết task với commit và PR. Chuyển cột khi sự kiện đáp ứng điều kiện cấu hình. \\
+    Thẻ chưa phản ánh tiến độ & Khi nhóm bật tính năng tự động, DevFlow chuyển thẻ theo sự kiện Git hợp lệ. \\
     \rowcolor{pttkRowAlt}
-    Tốn thời gian phân rã và nhập việc & Đề xuất danh sách đầu việc con và cho phép chọn trước khi tạo thẻ. \\
-    Khó tìm nguyên nhân trong log CI & Lọc log rồi tóm tắt lỗi để lập trình viên ưu tiên bước kiểm tra tiếp theo. \\
+    Mất thời gian chia nhỏ yêu cầu & Trợ lý trí tuệ nhân tạo (AI) đề xuất các việc cần làm. Người dùng chọn và xác nhận trước khi tạo thẻ. \\
+    Khó tìm lỗi trong nhật ký CI & DevFlow lọc nhật ký để AI tóm tắt lỗi và gợi ý bước kiểm tra tiếp theo. \\
     \rowcolor{pttkRowAlt}
-    Khó theo dõi tiến độ và rủi ro & Xem dashboard, hỏi đáp theo ngữ cảnh Workspace và nhận cảnh báo hạn chót. \\
-    Cần rời IDE để tra thông tin & Dùng MCP để truy vấn công việc được giao và tóm tắt lỗi CI đã lưu. \\
+    Khó phát hiện việc có nguy cơ trễ hạn & Trưởng nhóm xem báo cáo tiến độ, đặt câu hỏi về công việc trong không gian làm việc (Workspace) và nhận cảnh báo. \\
+    Phải rời môi trường lập trình (IDE) & Qua giao thức Model Context Protocol (MCP), lập trình viên tra cứu việc được giao và bản tóm tắt lỗi CI ngay trong IDE. \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \subsection{Mục tiêu nghiệp vụ}
-Bảng~\ref{tab:okr-kpi} đặt mục tiêu cho sáu tháng đầu vận hành. Đường cơ sở lấy từ kịch bản mô phỏng ở Phần 2 và Phụ lục B. Các ngưỡng mục tiêu sẽ được kiểm chứng qua thử nghiệm hoặc đo trong vận hành.
+Bảng~\ref{tab:okr-kpi} nêu mục tiêu cho sáu tháng đầu vận hành. Các số liệu mô phỏng ở Phần 2 và Phụ lục B giải thích vì sao nhóm chọn từng mục tiêu. Một số chỉ số đo các bước khác nhau. Chẳng hạn, O2 đo thời gian đến khi đọc được tóm tắt, còn khảo sát tính đến khi xác định được lỗi.
 
 \begin{table}[!htbp]
   \centering\small
@@ -33,19 +33,19 @@ Bảng~\ref{tab:okr-kpi} đặt mục tiêu cho sáu tháng đầu vận hành. 
   \label{tab:okr-kpi}
   \begin{tabularx}{\textwidth}{L{0.8cm} L{3.2cm} Y}
     \rowcolor{pttkNavy}
-    \tablehead{Mã} & \tablehead{Đường cơ sở mô phỏng} & \tablehead{Mục tiêu và phép đo} \\
+    \tablehead{Mã} & \tablehead{Hiện trạng giả định} & \tablehead{Mục tiêu và cách đo} \\
     O1 & 49/72 người thường quên cập nhật thẻ &
-    $\geq85\%$ lượt chuyển đủ điều kiện được thực hiện tự động. Đối chiếu sự kiện Git hợp lệ với kết quả xử lý và bản ghi chuyển cột của Board. \\
+    Tự động chuyển thẻ trong ít nhất 85\% trường hợp đủ điều kiện. Đối chiếu sự kiện Git với lịch sử chuyển cột trên bảng. \\
     \rowcolor{pttkRowAlt}
     O2 & Trung vị 21 phút xác định lỗi CI &
-    Trung vị $\leq3$ phút từ lúc CI thất bại đến lúc người dùng đọc được tóm tắt. Đo hai mốc trong cùng một lượt thử. \\
+    Thời gian trung vị từ khi CI báo lỗi đến khi người dùng đọc được bản tóm tắt tối đa là 3 phút. Ghi cả hai mốc trong cùng lượt thử. \\
     O3 & Khoảng 20 phút/yêu cầu &
-    Trung vị $\leq2$ phút từ lúc nhập mô tả đến khi tạo thẻ từ đề xuất. Đo thời gian giữa hai thao tác. \\
+    Thời gian trung vị từ khi nhập mô tả đến khi tạo thẻ từ đề xuất tối đa là 2 phút. \\
     \rowcolor{pttkRowAlt}
     O4 & Trung bình 14 lần rời IDE/ngày &
-    Trung bình $\leq7$ lần/ngày để tra cứu task hoặc lỗi CI. Dùng nhật ký sử dụng hoặc quan sát có kịch bản trước và sau khi dùng MCP. \\
+    Người dùng rời IDE để tra cứu thẻ hoặc lỗi CI trung bình không quá 7 lần mỗi ngày. So sánh nhật ký sử dụng trước và sau khi kết nối MCP. \\
     O5 & 60/72 người muốn hoàn tất khởi tạo trong 5 phút &
-    Từ phiên đã đăng nhập đến lúc tạo Workspace, Board và thẻ đầu tiên dưới 3 phút trong thử nghiệm. Điểm SUS mục tiêu $\geq75$. \\
+    Sau khi đăng nhập, người dùng tạo không gian làm việc, bảng và thẻ đầu tiên trong dưới 3 phút. Mục tiêu về mức độ dễ sử dụng là ít nhất 75 điểm theo thang SUS (System Usability Scale). \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -58,9 +58,9 @@ Bảng~\ref{tab:okr-kpi} đặt mục tiêu cho sáu tháng đầu vận hành. 
   \begin{tabularx}{\textwidth}{L{3.0cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Mức} & \tablehead{Nội dung} \\
-    MVP & Tài khoản, Workspace và lời mời, Kanban thời gian thực, GitHub Webhook, liên kết và chuyển cột theo Git khi được bật, thu thập và tóm tắt lỗi CI, phân rã task và hỏi đáp bằng AI, thông báo in-app. \\
+    Phiên bản tối thiểu (MVP) & Quản lý tài khoản, thành viên và bảng Kanban theo thời gian thực. Nhận sự kiện từ GitHub qua webhook, liên kết thẻ, tự chuyển cột khi được bật, tóm tắt lỗi CI, chia nhỏ công việc, hỏi đáp với AI và thông báo trong ứng dụng. \\
     \rowcolor{pttkRowAlt}
-    Should-have & Bình luận, bộ lọc, lịch sử thao tác, dashboard tiến độ, cảnh báo trễ hạn, MCP qua PAT và xóa tài khoản. Đặc tả sản phẩm cũng xếp gom nhóm lỗi CI lặp lại vào mức này. \\
+    Nên có & Bình luận, bộ lọc, lịch sử thao tác, báo cáo tiến độ, cảnh báo trễ hạn, nhóm các lỗi CI lặp lại, truy cập MCP bằng mã truy cập cá nhân (PAT) và xóa tài khoản. \\
     Mở rộng sau đồ án & Khởi tạo dự án từ mô tả dài, ước lượng độ phức tạp từ lịch sử, phân tích phụ thuộc nhiều nhóm và agent đề xuất bản sửa CI. \\
     \rowcolor{pttkRowAlt}
     Ngoài phạm vi & Phê duyệt hành chính đa cấp, trình tạo biểu mẫu, email marketing, ứng dụng native và phân quyền doanh nghiệp nhiều tầng. \\
@@ -94,9 +94,9 @@ Chủ Workspace quản lý thành viên và bảng. Lập trình viên xử lý 
 \end{table}
 
 \subsection{Nghiên cứu khả thi}
-\textbf{Kỹ thuật.} Gradle kiểm tra ranh giới năm module. Hạ tầng Compose phục vụ phát triển nội bộ. AI hỗ trợ model deterministic khi chạy offline hoặc khi thiếu khóa và cấu hình cho phép. Khi provider gặp lỗi lúc chạy, cơ chế phục hồi gồm timeout, retry và circuit breaker.
+\textbf{Kỹ thuật.} Nhóm dùng Docker Compose để chạy hệ thống trên máy phát triển và Gradle để kiểm tra quan hệ phụ thuộc giữa năm mô-đun. Khi chạy ngoại tuyến hoặc thiếu khóa dịch vụ, nhóm có thể cấu hình mô hình giả lập cho kết quả cố định. Khi gọi mô hình ngôn ngữ lớn (LLM) bên ngoài, hệ thống giới hạn thời gian chờ, số lần thử lại và tạm ngừng gọi nếu dịch vụ liên tục gặp lỗi.
 
-\textbf{Vận hành.} Quy trình dùng lại thao tác Kanban và quy ước gắn mã task trên Git. Thử nghiệm onboarding và khảo sát SUS sẽ kiểm tra mục tiêu O5.
+\textbf{Vận hành.} Nhóm tiếp tục dùng bảng Kanban và ghi mã thẻ vào nhánh, commit hoặc PR. Để đánh giá O5, nhóm sẽ đo thời gian người mới tạo thẻ đầu tiên và khảo sát mức độ dễ sử dụng.
 
 \textbf{Quyền riêng tư.} Thiết kế có xác thực lại trước khi xóa tài khoản, ẩn danh dữ liệu nhóm theo trường hợp, băm mật khẩu và lọc log trước khi gửi LLM. Phần bảo mật đối chiếu các cơ chế với Luật số 91/2025/QH15 và Nghị định số 356/2025/NĐ-CP. Hai văn bản được dẫn ở Phụ lục C.
 
@@ -117,7 +117,7 @@ Chủ Workspace quản lý thành viên và bảng. Lập trình viên xử lý 
     \bottomrule
   \end{tabularx}
 \end{table}
-Chi phí và số giờ trong Bảng~\ref{tab:cost-benefit} là giả định học tập. Ngưỡng hòa vốn chỉ tính chi phí trực tiếp và phụ thuộc vào số giờ tiết kiệm thực đo.
+Theo giả định trong Bảng~\ref{tab:cost-benefit}, năm người tiết kiệm tổng cộng $5 \times 4 \times 12 = 240$ giờ mỗi năm. Để bù 5.400.000 VNĐ chi phí trực tiếp, mỗi giờ tiết kiệm cần có giá trị ít nhất 22.500 VNĐ. Nếu số giờ thực tế thấp hơn, giá trị cần thiết cho mỗi giờ sẽ cao hơn.
 
 \subsection{Rủi ro, giả định và ràng buộc}
 \begin{table}[!htbp]
@@ -127,16 +127,16 @@ Chi phí và số giờ trong Bảng~\ref{tab:cost-benefit} là giả định h�
   \begin{tabularx}{\textwidth}{L{0.8cm} L{4.1cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Mã} & \tablehead{Rủi ro} & \tablehead{Kiểm soát} \\
-    R1 & LLM chậm hoặc hết hạn mức & Timeout, retry có giới hạn và circuit breaker. \\
+    R1 & Dịch vụ AI chậm hoặc hết hạn mức & Giới hạn thời gian chờ và số lần thử lại. Tạm ngừng gửi yêu cầu nếu lỗi kéo dài. \\
     \rowcolor{pttkRowAlt}
     R2 & Log CI chứa thông tin bí mật & Lọc và giới hạn kích thước log trước khi gọi LLM (BR-09). \\
     R3 & Hai người thao tác trên cùng thẻ & Di chuyển dùng khóa mức Board (xung đột 409). Sửa nội dung dùng ETag (BR-04). \\
     \rowcolor{pttkRowAlt}
-    R4 & Webhook giả mạo hoặc trùng & Xác thực HMAC SHA-256, khử trùng theo ID giao nhận (BR-05). \\
+    R4 & Webhook giả mạo hoặc gửi lặp & Kiểm tra chữ ký HMAC SHA-256 và bỏ qua mã lần gửi đã xử lý (BR-05). \\
     R5 & Chỉ dẫn độc hại trong mô tả hoặc log & Xử lý nội dung như dữ liệu đầu vào, kiểm tra đầu ra AI và yêu cầu xác nhận trước khi tạo thẻ (BR-08). \\
     \rowcolor{pttkRowAlt}
     R6 & Nhóm phát triển quá tải & Ưu tiên MVP và kiểm tra phạm vi ở cuối mỗi sprint. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-Tích hợp Git giả định nhóm dùng GitHub và gắn mã task trong nhánh, commit hoặc PR. Đồ án có hai lập trình viên chính, giới hạn trong một học kỳ và dùng ngân sách cloud quy mô nhỏ.
+Đồ án kéo dài 10--12 tuần, gồm năm đợt phát triển (sprint) với hai lập trình viên chính và kinh phí thuê hạ tầng hạn chế. Để liên kết mã nguồn với công việc, nhóm sử dụng GitHub và ghi mã thẻ trong tên nhánh, nội dung commit hoặc PR.

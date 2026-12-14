@@ -20,22 +20,22 @@ Nhóm xây dựng bộ dữ liệu mô phỏng để minh họa cách xác đị
 \end{table}
 
 \subsection{Quy trình và dữ liệu hiện tại}
-Kịch bản AS-IS giả định nhóm vận hành Trello, Jira hoặc Notion mà chưa cấu hình tích hợp với Git và CI. Bảng việc chứa mô tả, người phụ trách và hạn chót, còn kho mã và CI giữ commit, PR, kết quả build và log. Người dùng phải đối chiếu giữa các màn hình để nối các dữ liệu đó.
+Trong kịch bản khảo sát, nhóm dùng Trello, Jira hoặc Notion để ghi mô tả công việc, người phụ trách và hạn hoàn thành. Bảng chưa kết nối với kho mã và hệ thống CI. Vì vậy, muốn biết một thẻ đã có PR hay đã vượt qua các bước kiểm thử hay chưa, thành viên phải tra cứu từng thông tin trên GitHub.
 
-Hình~\ref{fig:asis} minh họa hai điểm gián đoạn chính. Người dùng cập nhật thẻ thủ công khi bắt đầu hoặc hoàn tất lập trình. Khi CI báo lỗi, họ mở log, quay lại IDE để sửa và đẩy mã lên lần nữa.
+Hình~\ref{fig:asis} cho thấy hai thao tác dễ làm gián đoạn công việc. Mỗi khi tiến độ thay đổi, lập trình viên phải tự cập nhật thẻ. Nếu CI báo lỗi, họ phải tìm bước thất bại trong nhật ký, quay lại IDE để sửa mã rồi gửi lại thay đổi.
 
 \pttkfigure{diagrams/out/hinh_01_asis.pdf}{Quy trình quản lý công việc và xử lý lỗi CI hiện tại (AS-IS)}{fig:asis}{0.95}
 
-\subsection{Điểm đau và yêu cầu liên quan}
-Các chỉ số dưới đây là đường cơ sở mô phỏng. Chúng dùng để bổ sung ngữ cảnh cho mục tiêu O1--O5 và xác định yêu cầu cần kiểm chứng.
+\subsection{Khó khăn và yêu cầu liên quan}
+Bảng~\ref{tab:pain-points} liên kết từng khó khăn (P) với mục tiêu ở Phần 1 (O) và yêu cầu chức năng ở Phần 3 (FR). Chẳng hạn, để giảm số lần quên cập nhật thẻ (P1), hệ thống cần nhận diện mã thẻ trong Git (FR-13) trước khi tự chuyển cột (FR-14).
 
 \begin{table}[!htbp]
   \centering\small
-  \caption{Điểm đau và số liệu mô phỏng (n = 72)}
+  \caption{Khó khăn của người dùng trong khảo sát mô phỏng (n = 72)}
   \label{tab:pain-points}
   \begin{tabularx}{\textwidth}{L{0.8cm} L{3.3cm} Y L{2.2cm}}
     \rowcolor{pttkNavy}
-    \tablehead{Mã} & \tablehead{Điểm đau} & \tablehead{Đường cơ sở hoặc nhu cầu} & \tablehead{Liên quan} \\
+    \tablehead{Mã} & \tablehead{Khó khăn} & \tablehead{Kết quả mô phỏng} & \tablehead{Mục tiêu, yêu cầu} \\
     P1 & Bảng chậm cập nhật & 49/72 người (68,1\%) thường quên cập nhật thẻ sau khi bắt đầu viết mã hoặc merge PR. & O1, FR-13/14 \\
     \rowcolor{pttkRowAlt}
     P2 & Đọc log CI tốn thời gian & Trung vị 21 phút/lỗi. 57/72 người (79,2\%) cho rằng log khó lọc. & O2, FR-15/16 \\

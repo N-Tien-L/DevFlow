@@ -9,21 +9,21 @@
 
 \subsection{Kiến trúc triển khai (Deployment Topology)}
 
-DevFlow sử dụng kiến trúc triển khai song song gồm cụm đám mây tinh gọn cho môi trường vận hành (Hình~\ref{fig:deployment}) và cụm Docker Compose cho phát triển cục bộ (Hình~\ref{fig:deployment-local}). Thiết kế giữ nhất quán cấu trúc container, đường dẫn mạng và cổng dịch vụ giữa các môi trường, đồng thời tránh chi phí điều phối cụm phân tán không cần thiết cho Modular Monolith (\texttt{ADR-006}).
+Hình~\ref{fig:deployment} mô tả môi trường đám mây dự kiến phục vụ người dùng. Hình~\ref{fig:deployment-local} mô tả môi trường Docker Compose để nhóm phát triển và kiểm thử trên máy cá nhân. Cả hai đều triển khai năm mô-đun nghiệp vụ trong một ứng dụng Spring Boot (ADR-006).
 
 \pttkfigure{diagrams/out/hinh_10_deployment.pdf}{Kiến trúc triển khai DevFlow trên môi trường Production Cloud}{fig:deployment}{0.90}
 
 Trên cụm Production Cloud (Hình~\ref{fig:deployment}), trình duyệt đi qua Cloudflare Edge \& Pages (CDN, WAF, SSL, SPA, Turnstile) rồi kết nối container \texttt{backend} chạy non-root trên Managed PaaS cổng \texttt{8080} qua HTTPS/WSS (TLS 1.3). GitHub và IDE MCP gọi cổng công khai qua HTTPS kèm HMAC/PAT; chiều ra gọi dịch vụ ngoài (OpenAI, SMTP, Siteverify) qua HTTPS và Managed PostgreSQL 17 (WAL, PITR, snapshot 30 ngày) qua JDBC TLS mạng riêng.
 
-Để khóa ranh giới mạng, Tomcat bật \texttt{server.forward-headers-strategy=native} chỉ tin cậy dải proxy nội bộ (RFC 1918/6598) chống giả mạo \texttt{X-Forwarded-For}. Prometheus và Grafana thu thập chỉ số từ cổng quản trị Actuator nội bộ \texttt{8081} hoàn toàn trong mạng riêng; cổng này tuyệt đối không công khai hoặc proxy ra Internet (\texttt{NFR-03}, \texttt{NFR-04}).
+Với \texttt{server.forward-headers-strategy=native}, Tomcat chỉ nên tin cậy thông tin chuyển tiếp từ các máy chủ trung gian đã cấu hình. Prometheus đọc chỉ số từ cổng quản trị nội bộ 8081. Grafana lấy dữ liệu từ Prometheus để vẽ biểu đồ. Cổng 8081 cần được giữ trong mạng riêng (NFR-03, NFR-04).
 
-\pttkfigure{diagrams/out/hinh_10b_deployment_local.pdf}{Kiến trúc triển khai DevFlow trên môi trường Local / Dev bằng Docker Compose}{fig:deployment-local}{0.92}
+\pttkfigure{diagrams/out/hinh_10b_deployment_local.pdf}{Môi trường phát triển với Docker Compose}{fig:deployment-local}{0.92}
 
-Trên cụm Local / Dev (Hình~\ref{fig:deployment-local}), tệp \texttt{docker-compose.yml} vận hành sáu container trong mạng nội bộ \texttt{devflow-net}: \texttt{frontend} (Nginx/Vite \texttt{:3000}/\texttt{:5173}, chặn \texttt{/actuator} trả \texttt{404}), \texttt{backend} (Spring Boot 3.4.5, \texttt{:8080} công khai và \texttt{:8081} nội bộ), \texttt{db} (PostgreSQL 17 \texttt{:5432}, volume \texttt{pgdata}), \texttt{mailpit} (SMTP Dev \texttt{:1025}, UI \texttt{:8025}), \texttt{prometheus} (\texttt{:9090} scrape \texttt{:8081}) và \texttt{grafana} (\texttt{:3001}, dashboard nạp sẵn).
+Trên máy phát triển, \texttt{docker-compose.yml} khởi chạy sáu dịch vụ. Người dùng mở giao diện Nginx ở cổng 3000. Nếu chạy Vite riêng, lập trình viên dùng cổng 5173. Máy chủ Spring Boot nhận yêu cầu ở cổng 8080 và lưu dữ liệu trong PostgreSQL 17 (5432). Mailpit nhận thư thử nghiệm ở cổng 1025 và hiển thị thư ở cổng 8025. Nhóm theo dõi chỉ số qua Prometheus (9090) và Grafana (3001).
 
 \subsection{Quản lý ba môi trường vận hành}
 
-Hệ thống tách biệt ba môi trường \texttt{Local / Dev}, \texttt{CI / Staging} và \texttt{Production}; tuyệt đối không lưu bí mật trong Git hay Docker image. Mọi khóa ký, chuỗi kết nối và cấu hình \texttt{AI\_PROVIDER} được tiêm qua biến môi trường lúc khởi động (Bảng~\ref{tab:devops-envs}).
+Bảng~\ref{tab:devops-envs} so sánh cấu hình khi phát triển, kiểm thử và vận hành. Khi ứng dụng khởi động, hệ thống đọc khóa ký, chuỗi kết nối và tên nhà cung cấp AI (\texttt{AI\_PROVIDER}) từ biến môi trường. Nhóm cần giữ thông tin bí mật ngoài kho Git và ảnh Docker.
 
 \begingroup
 \footnotesize
@@ -49,9 +49,9 @@ Hệ thống tách biệt ba môi trường \texttt{Local / Dev}, \texttt{CI / S
 \end{table}
 \endgroup
 
-\subsection{Quy trình CI/CD 5 bước trên GitHub Actions}
+\subsection{Kiểm tra mã nguồn và kế hoạch phát hành}
 
-Mọi Pull Request hướng tới nhánh \texttt{develop} và bản phát hành lên \texttt{main} đi qua đường ống CI/CD 5 bước trên GitHub Actions (\texttt{.github/workflows/ci.yml}), chặn lỗi kiến trúc và hồi quy nghiệp vụ trước khi đóng gói phát hành (Bảng~\ref{tab:cicd-pipeline}).
+Với PR và các lần đẩy mã lên \texttt{develop} hoặc \texttt{main}, GitHub Actions chạy hai nhóm kiểm tra trong \nolinkurl{.github/workflows/ci.yml}. Nhóm thứ nhất kiểm tra mã phía máy chủ và ranh giới mô-đun. Nhóm thứ hai kiểm tra quy tắc viết mã, chạy kiểm thử và biên dịch giao diện. Bảng~\ref{tab:cicd-pipeline} trình bày quy trình phát hành đề xuất, bao gồm cả các bước triển khai sau khi kiểm tra mã.
 
 \begingroup
 \footnotesize
@@ -59,8 +59,8 @@ Mọi Pull Request hướng tới nhánh \texttt{develop} và bản phát hành 
 \renewcommand{\arraystretch}{1.10}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
-  \caption{Đường ống CI/CD 5 bước của DevFlow trên GitHub Actions}
+  \centering\small
+  \caption{Năm giai đoạn đề xuất để kiểm tra và phát hành DevFlow}
   \label{tab:cicd-pipeline}
   \begin{tabularx}{\textwidth}{L{2.45cm} L{4.1cm} Y L{2.65cm}}
     \rowcolor{pttkNavy}
@@ -77,11 +77,11 @@ Mọi Pull Request hướng tới nhánh \texttt{develop} và bản phát hành 
 \end{table}
 \endgroup
 
-\subsection{Giám sát (Observability), Ghi nhật ký và Mục tiêu mức dịch vụ (SLO)}
+\subsection{Giám sát, ghi nhật ký và mục tiêu chất lượng dịch vụ}
 
-Hệ thống giám sát và quan sát (Observability) dựa trên ba trụ cột: chỉ số hiệu năng (Metrics), nhật ký có cấu trúc (Structured Logging) và kiểm tra sức khỏe đa tầng. Micrometer xuất số đo tại cổng nội bộ \texttt{:8081/actuator/\allowbreak prometheus} gồm histogram \texttt{http.server.\allowbreak requests} và \texttt{devflow.board.\allowbreak api.duration} có mốc \texttt{200 ms}, pool HikariCP, luồng JVM và bộ đếm \texttt{devflow\_http\_\allowbreak database\_busy\_total}.
+Khi người dùng báo bảng tải chậm, nhóm vận hành có thể xem thời gian phản hồi HTTP và thời gian xử lý của mô-đun bảng, sau đó đối chiếu với số kết nối cơ sở dữ liệu, số luồng Java và số lần cơ sở dữ liệu báo bận. Micrometer cung cấp các chỉ số này qua \nolinkurl{:8081/actuator/prometheus}.
 
-Prometheus thu thập định kỳ mỗi \texttt{15 s}, đánh giá luật cảnh báo (\texttt{infra/prometheus/\allowbreak alerts.yml}) và cấp nguồn cho hai dashboard Grafana nạp sẵn (\texttt{devflow-system-\allowbreak overview.\allowbreak json}, \texttt{devflow-jvm.\allowbreak json}). Logback xuất log JSON gắn MDC (\texttt{correlationId}, \texttt{userId}, \texttt{workspaceId}) đồng thời tắt wire log HTTP và prompt thô, bảo đảm \texttt{0} PII hay token dạng văn bản thuần (plaintext) trong log (\texttt{NFR-10}). Bảng~\ref{tab:slo-sli} đối chiếu các ngưỡng SLI/SLO với \texttt{NFR-01}--\texttt{NFR-08}.
+Cứ 15 giây, Prometheus thu thập chỉ số và đánh giá các quy tắc cảnh báo trong \nolinkurl{infra/prometheus/alerts.yml}. Grafana hiển thị tình trạng hệ thống và máy ảo Java trên hai bảng theo dõi. Khi điều tra sự cố, nhóm dùng \texttt{correlationId} để tra nhật ký theo yêu cầu. Nhóm cần kiểm tra nhật ký để tránh ghi mã truy cập, dữ liệu cá nhân và nội dung gửi cho AI (NFR-10). Bảng~\ref{tab:slo-sli} đối chiếu từng chỉ số với mục tiêu dịch vụ.
 
 \begingroup
 \footnotesize
@@ -109,7 +109,7 @@ Prometheus thu thập định kỳ mỗi \texttt{15 s}, đánh giá luật cản
 
 \subsection{Chiến lược sao lưu, phục hồi thảm họa (Backup/DR) và Quản lý cấu hình}
 
-Để đáp ứng \texttt{NFR-09} (\texttt{RPO} $\leq 15$ phút, \texttt{RTO} $\leq 4$ giờ), hạ tầng kết hợp sao lưu liên tục PostgreSQL PITR, di trú lược đồ bất biến qua Flyway và chu kỳ xoay vòng bí mật định kỳ trên Secret Store (Bảng~\ref{tab:backup-dr}).
+Nếu xảy ra sự cố, mục tiêu NFR-09 là mất tối đa 15 phút dữ liệu (RPO) và khôi phục dịch vụ trong 4 giờ (RTO). Bảng~\ref{tab:backup-dr} nêu phương án sao lưu và khôi phục PostgreSQL về một thời điểm cụ thể. Nhóm cần diễn tập khôi phục để xác nhận hai mục tiêu này.
 
 \begingroup
 \footnotesize

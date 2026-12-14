@@ -2,10 +2,11 @@
 \pttkPart{Phân tích yêu cầu (TO-BE)}
 
 \subsection{Tác nhân}
-Chủ Workspace và quản trị viên quản lý thành viên theo quyền được cấp. Thành viên có thể quản lý Board, cột và thẻ trong Workspace của mình, cộng tác và dùng trợ lý AI. IDE của người dùng có thể gọi MCP bằng PAT. GitHub/GitHub Actions gửi webhook, còn nhà cung cấp LLM, SMTP và Turnstile lần lượt hỗ trợ suy luận, thư giao dịch và xác minh biểu mẫu.
+Trong mỗi Workspace, chủ sở hữu và quản trị viên quản lý thành viên theo quyền được cấp. Thành viên tạo bảng, sắp xếp các cột, cập nhật thẻ và trao đổi với nhau. Họ cũng có thể hỏi trợ lý AI trên bảng hoặc dùng PAT để tra cứu công việc từ IDE qua MCP.\par
+GitHub gửi sự kiện về mã nguồn và kết quả chạy CI cho DevFlow. Khi cần, DevFlow gọi dịch vụ AI để tạo câu trả lời, gửi thư qua máy chủ SMTP và dùng Cloudflare Turnstile để phát hiện biểu mẫu do chương trình tự động gửi.
 
 \subsection{Yêu cầu chức năng}
-Bảng~\ref{tab:functional-reqs} dùng MoSCoW với M (Must-have) và S (Should-have). Mức ưu tiên dùng cho lập kế hoạch. Các tính năng tùy cấu hình được nêu rõ trong mô tả và quy tắc nghiệp vụ.
+Bảng~\ref{tab:functional-reqs} dùng hai mức ưu tiên của phương pháp MoSCoW. M (Must-have) là chức năng bắt buộc, S (Should-have) là chức năng nên có. Một số tính năng chỉ hoạt động khi quản trị viên bật cấu hình tương ứng.
 
 \begingroup
 \small
@@ -18,7 +19,7 @@ Bảng~\ref{tab:functional-reqs} dùng MoSCoW với M (Must-have) và S (Should-
     \rowcolor{pttkNavy}
     \tablehead{Mã} & \tablehead{Yêu cầu} & \tablehead{Module chính} & \tablehead{Ưu tiên}\\
     FR-01 & Đăng ký qua email, xác thực bằng token một lần. Kiểm tra tên miền email và Turnstile theo cấu hình. & auth & M \\
-    FR-02 & Đăng nhập, làm mới JWT và xem hồ sơ. Hỗ trợ đăng nhập hoặc đăng ký qua GitHub OAuth khi được bật. & auth & M \\
+    FR-02 & Đăng nhập, làm mới mã xác thực phiên JWT (JSON Web Token) và xem hồ sơ. Có thể đăng nhập hoặc đăng ký qua GitHub OAuth nếu được bật. & auth & M \\
     FR-03 & Đặt lại mật khẩu qua email và thu hồi JWT cũ bằng phiên bản token (BR-02). & auth & M \\
     FR-04 & Tạo Workspace, mời thành viên, chấp nhận lời mời và phân quyền OWNER/ADMIN/MEMBER. & auth & M \\
     FR-05 & Xác thực lại trước khi xóa tài khoản. Xóa hoặc ẩn danh dữ liệu liên quan theo BR-10. & auth, board, notification & S \\
@@ -55,24 +56,24 @@ Bảng~\ref{tab:functional-reqs} dùng MoSCoW với M (Must-have) và S (Should-
 \end{table}
 \endgroup
 
-\subsection{User story và tiêu chí chấp nhận}
+\subsection{Tình huống sử dụng và tiêu chí chấp nhận}
 \textbf{US-01 (FR-01).} Là lập trình viên mới, tôi muốn xác thực email để kích hoạt tài khoản.
-\textbf{Given} email đạt kiểm tra và Turnstile hợp lệ khi được bật.
-\textbf{When} gửi đăng ký lần đầu.
-\textbf{Then} tài khoản chờ xác thực, hệ thống gửi token một lần và kích hoạt sau khi xác thực thành công.
+\textbf{Điều kiện.} Địa chỉ email hợp lệ và người dùng đã vượt qua bước kiểm tra Turnstile nếu tính năng này được bật.
+\textbf{Thao tác.} Tôi gửi biểu mẫu đăng ký lần đầu.
+\textbf{Kết quả.} DevFlow gửi liên kết xác thực dùng một lần đến hộp thư của tôi. Tài khoản chỉ được kích hoạt khi tôi dùng liên kết còn hiệu lực.
 
 \textbf{US-02 (FR-14).} Là thành viên Workspace, tôi muốn thẻ phản ánh các mốc Git.
-\textbf{Given} webhook và auto-move đã bật, thẻ T-024 có cột đích hợp lệ.
-\textbf{When} push commit, mở PR rồi merge PR có cùng mã.
-\textbf{Then} các sự kiện đủ điều kiện lần lượt chuyển thẻ sang In Progress, In Review và Done. Board đồng bộ thẻ qua STOMP.
+\textbf{Điều kiện.} Bảng đã bật tự động chuyển cột, kho mã đã cấu hình webhook và có đủ các cột đích. Thẻ T-024 đang ở cột To Do.
+\textbf{Thao tác.} Tôi đẩy commit lên GitHub, mở PR rồi hợp nhất PR. Các thay đổi đều gắn mã T-024.
+\textbf{Kết quả.} Nếu từng sự kiện hợp lệ, thẻ lần lượt chuyển sang In Progress, In Review và Done. Các thành viên đang mở bảng nhận cập nhật qua giao thức nhắn tin STOMP.
 
 \textbf{US-03 (FR-17).} Là trưởng nhóm, tôi muốn tạo thẻ từ gợi ý phân rã.
-\textbf{Given} tôi có quyền sử dụng Workspace và đang mở ChatPanel trên Board.
-\textbf{When} gửi yêu cầu chia nhỏ một tính năng.
-\textbf{Then} ChatPanel nhận 3--5 gợi ý và hiển thị tùy chọn tạo thẻ. Board chỉ tạo thẻ được chọn sau khi tôi xác nhận.
+\textbf{Điều kiện.} Tôi là thành viên của Workspace và đã mở khung trò chuyện (ChatPanel) trên bảng.
+\textbf{Thao tác.} Tôi mô tả tính năng cần phát triển và yêu cầu trợ lý chia nhỏ công việc.
+\textbf{Kết quả.} Trợ lý đề xuất 3--5 đầu việc. Tôi chọn đầu việc, chọn cột đích và xác nhận. DevFlow chỉ tạo thẻ cho những đầu việc tôi đã chọn.
 
 \subsection{Yêu cầu phi chức năng}
-Các nhóm chất lượng tham chiếu ISO/IEC 25010:2023. Bảng~\ref{tab:nfr} đặt ngưỡng nghiệm thu và nêu cơ chế đã có tại thời điểm rà soát. Kết quả kiểm thử được ghi ở Phần 12. Benchmark T-050 bao phủ một kịch bản 300 người dùng ảo gọi AI qua dịch vụ giả lập.
+Bảng~\ref{tab:nfr} nhóm các yêu cầu chất lượng theo ISO/IEC 25010:2023. Phần 12 nêu cách kiểm chứng từng mục tiêu. Riêng phép thử tải T-050 sử dụng 300 người dùng ảo và dịch vụ AI giả lập, nên kết quả chỉ áp dụng cho kịch bản đó.
 
 \begingroup
 \small
@@ -90,7 +91,7 @@ Các nhóm chất lượng tham chiếu ISO/IEC 25010:2023. Bảng~\ref{tab:nfr}
     NFR-04 & Bảo mật & Dùng JWT, BCrypt, Turnstile, giới hạn tần suất, HMAC webhook và kiểm tra quyền Workspace. TLS 1.2+ là yêu cầu khi triển khai. \\
     NFR-05 & Khả dụng & Từ phiên đã đăng nhập đến khi tạo Workspace, Board và thẻ đầu tiên dưới 3 phút. Mục tiêu SUS $\geq75$. \\
     NFR-06 & Truy cập & Mục tiêu WCAG 2.1 AA. Kiểm tra tương phản văn bản thường, điều hướng bàn phím và thao tác thay thế kéo thả. \\
-    NFR-07 & Bảo trì & 0 vi phạm qua \texttt{:verifyModuleBoundaries}. Mục tiêu độ bao phủ unit test nghiệp vụ lõi $\geq75\%$. \\
+    NFR-07 & Bảo trì & 0 vi phạm qua \texttt{:verify\allowbreak ModuleBoundaries}. Mục tiêu độ bao phủ unit test nghiệp vụ lõi $\geq75\%$. \\
     NFR-08 & Phục hồi lỗi & Dùng Problem Details (RFC 9457), timeout, retry và circuit breaker cho luồng tích hợp phù hợp. Chế độ deterministic hỗ trợ chạy offline. \\
     NFR-09 & Khôi phục dữ liệu & Mục tiêu PostgreSQL PITR với RPO $\leq15$ phút và RTO $\leq4$ giờ. Kiểm chứng bằng diễn tập khôi phục. \\
     NFR-10 & Quyền riêng tư & Có luồng xóa và ẩn danh theo BR-10. Lưu audit $\geq12$ tháng và log JSON có MDC, lọc bí mật và dữ liệu cá nhân là mục tiêu vận hành. \\
@@ -114,7 +115,7 @@ Các nhóm chất lượng tham chiếu ISO/IEC 25010:2023. Bảng~\ref{tab:nfr}
     BR-02 & Đặt lại mật khẩu tăng \texttt{token\_version}. JWT cũ bị từ chối khi phiên bản được kiểm tra. Socket đang mở đóng sau commit tại instance xử lý, còn socket trên instance khác chịu giới hạn của cache và hạn token. \\
     BR-03 & Board, Task, AI Q\&A và MCP kiểm tra quyền và tư cách thành viên Workspace phía máy chủ. \\
     BR-04 & Sửa nội dung thẻ qua PUT dùng ETag và \texttt{If-Match} (thiếu: 428, lệch: 412). Chuyển hoặc sắp xếp thẻ qua PATCH move dùng khóa Board (tranh chấp hoặc xung đột: 409). \\
-    BR-05 & Xác thực HMAC SHA-256 của GitHub Webhook. Delivery đã xử lý được khử trùng qua \texttt{github\_webhook\_receipts}. \\
+    BR-05 & Kiểm tra chữ ký HMAC SHA-256 của webhook GitHub. Nếu mã lần gửi đã có trong bảng \texttt{github\_webhook\_receipts}, hệ thống bỏ qua lần gửi lặp. \\
     BR-06 & Nhận mã T- với ba hoặc bốn chữ số, có thể có dấu \# phía trước. Kiểm tra ranh giới ký tự, bỏ mã 0, chuẩn hóa và phân giải trong Workspace của repository. \\
     BR-07 & Khi bật auto-move, commit liên kết, mở PR và merge PR hướng tới In Progress, In Review và Done nếu có cột đích hợp lệ. Bỏ qua sự kiện cũ hoặc lặp theo điều kiện xử lý và giữ trạng thái Done khỏi bị lùi do Git. \\
     BR-08 & AI đề xuất. Người dùng xác nhận trước khi Board tạo thẻ. \\
@@ -126,7 +127,7 @@ Các nhóm chất lượng tham chiếu ISO/IEC 25010:2023. Bảng~\ref{tab:nfr}
 \endgroup
 
 \subsection{Quy trình nghiệp vụ mới (TO-BE)}
-Hình~\ref{fig:tobe} mô tả một Workspace đã cấu hình webhook và luồng CI. Board cập nhật trạng thái Git/CI và có thể chuyển cột khi đủ điều kiện. Luồng lỗi lưu tóm tắt để IDE tra cứu qua MCP. Người dùng vẫn có thể đổi cột thủ công hoặc xem log gốc khi cần.
+Hình~\ref{fig:tobe} mô tả cách nhóm theo dõi một thẻ sau khi kết nối kho mã. GitHub gửi sự kiện để DevFlow cập nhật thẻ và chuyển cột nếu đủ điều kiện. Khi CI thất bại, lập trình viên có thể đọc bản tóm tắt trong IDE qua MCP rồi mở nhật ký gốc để xác minh nguyên nhân. Họ vẫn có thể tự chuyển thẻ khi cần.
 
 \pttkfigure{diagrams/out/hinh_02_tobe.pdf}{Quy trình phối hợp giữa Board, GitHub Actions và IDE (TO-BE)}{fig:tobe}{0.95}
 

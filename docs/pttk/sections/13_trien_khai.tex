@@ -6,21 +6,23 @@
 
 \pttkPart{Kế hoạch triển khai và chuyển giao}
 
-\todosection{CHƯA GIAO}{Phần 13 tạm thời chưa phân công (không bàn giao cho Thành viên 3). Tiến và Xuân sẽ thống nhất phân công sau. Ngân sách mục tiêu: 2.5 trang.}
 
 \subsection{Lộ trình dự án}
 \pttkfigure{diagrams/out/hinh_11_roadmap.pdf}{Lộ trình dự kiến gồm năm sprint và một tuần dự phòng}{fig:roadmap}{1}
 
-Hình~\ref{fig:roadmap} dùng tuần tương đối theo bảng mốc trong \texttt{IMPLEMENTATION\_PLAN\_VI.md}. Tuần 12 dành cho dự phòng nghiệm thu và bàn giao trong khung học kỳ.
+Theo \nolinkurl{IMPLEMENTATION_PLAN_VI.md}, tuần 12 dành cho các việc còn lại khi nghiệm thu và bàn giao (Hình~\ref{fig:roadmap}).
 
-\subsection{Chiến lược Go-live}
+\subsection{Triển khai theo từng giai đoạn}
+Nhóm dự kiến kiểm tra các luồng chính trên Docker Compose rồi cho một nhóm nhỏ dùng thử với kho mã thử nghiệm. Trước khi mở rộng, nhóm đối chiếu kết quả với tiêu chí ở Phần 12 và kiểm tra phương án khôi phục ở Phần 10.
 % Bảng so sánh Big bang / Song song / Theo giai đoạn (Chọn Theo giai đoạn: Local Docker -> Pilot nội bộ -> Public Cloud SaaS).
 
-\subsection{Kế hoạch hướng dẫn sử dụng và chuyển giao}
+\subsection{Hướng dẫn sử dụng và bàn giao}
+Người quản trị thực hành tạo Workspace, mời thành viên và kết nối GitHub. Thành viên tạo thẻ, gắn mã thẻ vào commit và theo dõi kết quả CI. Người cần tra cứu từ IDE được hướng dẫn cấp và thu hồi PAT. Nhóm vận hành nhận tài liệu cấu hình, hướng dẫn theo dõi cảnh báo và quy trình khôi phục.
 % Bảng tài liệu & hướng dẫn onboarding: tạo Workspace, cấu hình GitHub Webhook secret, cấp PAT & kết nối MCP trên Cursor/Claude Code.
 
-\subsection{Hỗ trợ và bảo trì sau triển khai}
-% Bảng mức sự cố P1--P4 kèm SLA phản hồi/khắc phục, giai đoạn theo dõi sau go-live và lộ trình tính năng Later.
+\subsection{Tiếp nhận và xử lý sự cố}
+Khi nhận báo lỗi, nhóm hỗ trợ ghi lại thời điểm, thao tác, phạm vi ảnh hưởng và mã yêu cầu nếu có. Nhóm ưu tiên sự cố làm gián đoạn dịch vụ hoặc ảnh hưởng dữ liệu. Sau khi khắc phục, nhóm lặp lại thao tác gây lỗi và thông báo kết quả cho người báo.
 
-\subsection{Đo lường sau triển khai}
+\subsection{Đánh giá sau triển khai}
+Trong sáu tháng đầu, nhóm dự kiến đo các chỉ số O1--O5 và khảo sát bằng thang SUS. Khi so sánh trước và sau khi dùng DevFlow, nhóm cần giữ nguyên thao tác và mốc tính thời gian.
 % Kế hoạch đánh giá lại OKR/KPI ở Phần 1, khảo sát SUS và họp retrospective.

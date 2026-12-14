@@ -7,11 +7,11 @@
 \pttkPart{Thiết kế dữ liệu}
 \label{sec:pttk-data}
 
-\subsection{Triết lý tổ chức dữ liệu: Database-per-Module và khóa ngoại}
+\subsection{Quyền quản lý bảng và cách liên kết dữ liệu}
 
-Theo quyết định \texttt{ADR-002} ở Phần~\ref{sec:pttk-architecture}, DevFlow dùng một cụm PostgreSQL 17 duy nhất nhưng phân quyền sở hữu dữ liệu rạch ròi cho năm module: \texttt{auth}, \texttt{board}, \texttt{gitci}, \texttt{ai} và \texttt{notification}. Lược đồ chuẩn gồm 35 bảng quản lý qua chuỗi Flyway \texttt{V1}--\texttt{V24}; mỗi module chỉ đọc ghi trực tiếp trên tập bảng thuộc quyền sở hữu của mình.
+Năm mô-đun dùng chung PostgreSQL 17 (ADR-002). Trong phạm vi các bản cập nhật lược đồ Flyway từ V1 đến V24, hệ thống có 35 bảng. Mỗi mô-đun chỉ được đọc và ghi trực tiếp các bảng do mình quản lý.
 
-Thiết kế cấm SQL \texttt{JOIN} chéo module và cấm thực thể JPA ánh xạ sang module khác (Bảng~\ref{tab:fk-vs-softref}). Liên kết nội miền dùng khóa ngoại cứng (\texttt{REFERENCES}) để bảo vệ tính nguyên tử ACID; liên kết xuyên module dùng tham chiếu mềm UUID, trừ ngoại lệ \texttt{notifications.recipient\_id} tham chiếu \texttt{users(id) ON DELETE CASCADE} theo \texttt{BR-10}.
+Trong cùng một mô-đun, khóa ngoại bảo đảm bản ghi được tham chiếu tồn tại. Giữa các mô-đun, hệ thống thường chỉ lưu mã định danh UUID và kiểm tra qua giao diện công khai hoặc sự kiện. Cách liên kết này gọi là tham chiếu mềm. Thiết kế tránh truy vấn \texttt{JOIN} và ánh xạ thực thể JPA giữa các mô-đun (Bảng~\ref{tab:fk-vs-softref}).
 
 \begingroup
 \footnotesize
@@ -28,7 +28,7 @@ Thiết kế cấm SQL \texttt{JOIN} chéo module và cấm thực thể JPA án
     Nguy cơ deadlock & Tăng xung đột khóa khi xóa hoặc cập nhật đồng thời cây cha--con. & Triệt tiêu deadlock chéo module giữa các giao dịch xử lý song song.\\
     Cô lập ORM & Dễ phát sinh \texttt{@ManyToOne} làm lộ trường nhạy cảm (\texttt{password\_hash}). & Đóng gói dữ liệu ở biên \texttt{-api}, bảo đảm ranh giới \texttt{NFR-07}.\\
     \rowcolor{pttkRowAlt}
-    Bảo đảm toàn vẹn & PostgreSQL cưỡng chế ACID tức thì trong cùng giao dịch. & Kiểm tra đồng bộ (\texttt{BR-03}) và dọn dữ liệu theo \texttt{DevFlowEvent} (\texttt{BR-10}).\\
+    Kiểm tra liên kết & PostgreSQL từ chối bản ghi vi phạm ràng buộc khóa ngoại. & Ứng dụng kiểm tra quyền (BR-03) và xử lý sự kiện để dọn dữ liệu (BR-10).\\
     Phạm vi áp dụng & Nội bộ từng module và ngoại lệ \texttt{notifications.recipient\_id}. & Toàn bộ liên kết xuyên ranh giới năm module nghiệp vụ.\\
     \bottomrule
   \end{tabularx}
@@ -37,25 +37,27 @@ Thiết kế cấm SQL \texttt{JOIN} chéo module và cấm thực thể JPA án
 
 \subsubsection{Khả năng tách cơ sở dữ liệu theo lộ trình mở rộng}
 
-Vì không có \texttt{JOIN} liên miền hay khóa ngoại bắc cầu, nhóm có thể chuyển tập bảng của \texttt{ai} hoặc \texttt{gitci} sang instance PostgreSQL riêng theo lộ trình ở Phần~\ref{sec:pttk-architecture} mà không đổi lược đồ các module còn lại. Khi tách \texttt{notification}, ngoại lệ \texttt{notifications.recipient\_id} được thay bằng listener tiêu thụ \texttt{user.account\_deleted} theo cơ chế idempotent.
+Một ngoại lệ là khóa ngoại từ \texttt{notifications.recipient\_id} đến \texttt{users.id}. Khi tài khoản bị xóa, PostgreSQL tự xóa thông báo của người nhận nhờ \texttt{ON DELETE CASCADE}. Nếu sau này tách kho thông báo, mô-đun \texttt{notification} sẽ cần nhận sự kiện \texttt{user.account\_deleted} và bảo đảm việc nhận lặp cùng sự kiện không làm thay đổi kết quả.
 
-\begin{pttkbox}{Ba bất biến kiến trúc dữ liệu (\texttt{ADR-002})}
-  (1) Quyền ghi mỗi bảng thuộc duy nhất một dự án \texttt{-impl}, kiểm chứng tĩnh bằng \texttt{:verify\allowbreak ModuleBoundaries} (\texttt{NFR-07}).
+\begin{pttkbox}{Ba quy tắc quản lý dữ liệu (ADR-002)}
+  (1) Mỗi bảng chỉ có một mô-đun chịu trách nhiệm ghi. Gradle kiểm tra quan hệ phụ thuộc giữa các mô-đun (NFR-07).
   (2) Tham chiếu mềm UUID không tự cấp quyền truy cập; mọi thao tác phải xác minh quyền thành viên Workspace phía máy chủ (\texttt{BR-03}).
   (3) Mọi thay đổi có hệ quả liên module phải đi qua \texttt{DevFlowEvent} hoặc bảng outbox bền vững (\texttt{ADR-004}).
 \end{pttkbox}
 
 \subsection{Sơ đồ quan hệ thực thể logic (ERD) và ma trận liên module}
 
-Để hiển thị rõ từng thuộc tính khóa chính, khóa ngoại và tham chiếu mềm của 35 bảng nền \texttt{V1}--\texttt{V24}, ERD logic được tách thành hai sơ đồ: nhóm lõi quản trị và bảng công việc (Hình~\ref{fig:erd}) và nhóm tích hợp Git/CI cùng trợ lý AI (Hình~\ref{fig:erd-gitci-ai}).
+Hai sơ đồ thực thể và quan hệ (ERD) cho biết dữ liệu của một thẻ nằm ở đâu và liên kết thế nào với người phụ trách, thay đổi mã nguồn và kết quả CI. Hình~\ref{fig:erd} trình bày dữ liệu người dùng và công việc. Hình~\ref{fig:erd-gitci-ai} trình bày dữ liệu Git, CI và AI.
 
 \pttkfigure{diagrams/out/hinh_08_erd.pdf}{ERD logic nhóm lõi auth, board và notification (21 bảng nền V1--V24)}{fig:erd}{0.94}
 
 Hình~\ref{fig:erd} trình bày 21 bảng thuộc \texttt{auth} (10 bảng), \texttt{board} (10 bảng) và \texttt{notification} (1 bảng). Nét liền xanh đậm là khóa ngoại cứng nội miền (1:N) bảo vệ cấu trúc \texttt{workspaces} -- \texttt{workspace\_\allowbreak members} -- \texttt{users} và \texttt{boards} -- \texttt{columns} -- \texttt{tasks}. Nét đứt xanh ngọc là tham chiếu mềm UUID (\texttt{workspace\_id}, \texttt{assignee\_id}), còn nét liền cam là ngoại lệ khóa ngoại GDPR \texttt{notifications.\allowbreak recipient\_id} (\texttt{BR-10}).
 
+{\small\raggedright Nhóm đối chiếu hai sơ đồ với \nolinkurl{DATABASE_DESIGN_VI.md}, \nolinkurl{ARCHITECTURE_VI.md}, \nolinkurl{docs/diagrams/database-erd.mmd} và các bản cập nhật Flyway từ V1 đến V24.\par}
+
 \pttkfigure{diagrams/out/hinh_08b_erd_gitci_ai.pdf}{ERD logic nhóm tích hợp gitci và ai (14 bảng nền V1--V24) kèm tham chiếu mềm liên module}{fig:erd-gitci-ai}{0.94}
 
-Hình~\ref{fig:erd-gitci-ai} mô tả 14 bảng của \texttt{gitci} (11 bảng) và \texttt{ai} (3 bảng), liên kết với nhóm lõi qua các điểm neo tham chiếu mềm \texttt{workspaces} (\texttt{auth}) và \texttt{tasks} (\texttt{board}). Riêng \texttt{ai} không có khóa ngoại vật lý ra ngoài theo \texttt{BR-08}; toàn bộ cơ chế đồng bộ qua \texttt{DevFlowEvent} (Phần~\ref{sec:pttk-api}) được tổng hợp ở Bảng~\ref{tab:softref-matrix}.
+Hình~\ref{fig:erd-gitci-ai} gồm 11 bảng của \texttt{gitci} và 3 bảng của \texttt{ai}. Để nối hai hình, người đọc có thể lần theo mã Workspace và mã thẻ đến các bảng \texttt{workspaces} và \texttt{tasks}. Bảng~\ref{tab:softref-matrix} giải thích cách từng mô-đun kiểm tra các tham chiếu này.
 
 \begingroup
 \footnotesize
@@ -63,7 +65,7 @@ Hình~\ref{fig:erd-gitci-ai} mô tả 14 bảng của \texttt{gitci} (11 bảng)
 \renewcommand{\arraystretch}{1.00}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\small
   \caption{Ma trận tham chiếu liên module và cơ chế đồng bộ nhất quán}\label{tab:softref-matrix}
   \begin{tabularx}{\textwidth}{L{3.55cm} L{2.65cm} L{2.45cm} Y}
     \rowcolor{pttkNavy}
@@ -94,7 +96,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \renewcommand{\arraystretch}{0.99}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\small
   \caption{Danh mục 35 bảng dữ liệu chuẩn theo năm module}\label{tab:table-inventory}
   \begin{tabularx}{\textwidth}{L{2.55cm} L{7.15cm} Y}
     \rowcolor{pttkNavy}
@@ -102,7 +104,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
     \texttt{auth} (10)\newline PK: \texttt{id}; \texttt{(identity\_\allowbreak id, email)} & \texttt{users}, \texttt{workspaces}, \texttt{workspace\_members}, \texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{account\_deletion\_audit}, \texttt{user\_identities}, \texttt{user\_identity\_emails}, \texttt{oauth\_flows} & Tài khoản, \texttt{token\_version}, tenant, lời mời, PAT, GitHub OAuth, nhật ký xóa GDPR. Không có tham chiếu mềm.\\
     \rowcolor{pttkRowAlt}
     \texttt{board} (10)\newline PK: \texttt{id}; \texttt{(task\_id, tag\_id)}; \texttt{workspace\_\allowbreak id}; \texttt{event\_id} & \texttt{boards}, \texttt{columns}, \texttt{tasks}, \texttt{task\_comments}, \texttt{task\_tags}, \texttt{task\_tag\_mappings}, \texttt{board\_audit\_events}, \texttt{board\_account\_cleanup\_jobs}, \texttt{board\_task\_key\_counters}, \texttt{board\_git\_event\_receipts} & Kanban, thẻ, bình luận, nhãn, mã \texttt{T-XXX}, kiểm toán, sổ nhận Git, tác vụ GDPR. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id}, \texttt{repository\_id}.\\
-    \texttt{gitci} (11)\newline PK: \texttt{id}; \texttt{(commit\_id, task\_id)}; \texttt{(pull\_request\_\allowbreak id, task\_id)}; \texttt{pipeline\_id} & \texttt{repositories}, \texttt{git\_commits}, \texttt{pull\_requests}, \texttt{ci\_pipelines}, \texttt{ci\_failures}, \texttt{github\_webhook\_receipts}, \texttt{git\_commit\_task\_links}, \texttt{git\_pull\_request\_task\_links}, \texttt{git\_domain\_event\_outbox}, \texttt{ci\_failure\_event\_outbox}, \texttt{ci\_log\_fetch\_jobs} & Kho mã, khử trùng lặp webhook, liên kết commit/PR, lỗi CI lọc bí mật, tác vụ log, outbox. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{task\_id}, \texttt{related\_task\_id}.\\
+    \texttt{gitci} (11)\newline PK: \texttt{id}; \texttt{(commit\_id, task\_id)}; \texttt{(pull\_request\_\allowbreak id, task\_id)}; \texttt{pipeline\_id} & \texttt{repositories}, \texttt{git\_commits}, \texttt{pull\_requests}, \texttt{ci\_pipelines}, \texttt{ci\_failures}, \texttt{github\_webhook\_receipts}, \texttt{git\_commit\_task\_links}, \texttt{git\_pull\_request\_task\_links}, \texttt{git\_domain\_event\_outbox}, \texttt{ci\_failure\_event\_outbox}, \texttt{ci\_log\_fetch\_jobs} & Kho mã, loại bỏ webhook trùng, liên kết commit/PR, lỗi CI lọc bí mật, tác vụ log, outbox. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{task\_id}, \texttt{related\_task\_id}.\\
     \rowcolor{pttkRowAlt}
     \texttt{ai} (3)\newline PK: \texttt{id}; \texttt{task\_id}; \texttt{(task\_id, due\_date, assignee\_\allowbreak id)} & \texttt{ai\_ci\_summaries}, \texttt{ai\_task\_completions}, \texttt{ai\_deadline\_risk\_flags} & Tóm tắt CI cho MCP, tốc độ hoàn thành (velocity) 14 ngày, cảnh báo trễ hạn. Tham chiếu mềm: \texttt{workspace\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{assignee\_id}.\\
     \texttt{notification} (1)\newline PK: \texttt{id} & \texttt{notifications} & Thông báo in-app chống trùng \texttt{(event\_id, recipient\_id)}. FK \texttt{recipient\_id}; tham chiếu mềm: \texttt{workspace\_id}, \texttt{reference\_id}.\\
@@ -113,7 +115,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 
 \subsubsection{Đặc tả chi tiết ba bảng dữ liệu cốt lõi}
 
-\textbf{1. Bảng \texttt{workspace\_members} (Module \texttt{auth}).} Bảng~\ref{tab:dd-workspace-members} liên kết \texttt{workspaces} (\texttt{slug} duy nhất, \texttt{owner\_id} \texttt{RESTRICT} theo \texttt{BR-10}) với \texttt{users} (\texttt{email} duy nhất, BCrypt \texttt{password\_hash}, \texttt{status}, \texttt{token\_version} theo \texttt{BR-01}, \texttt{BR-02}). Ràng buộc \texttt{uq\_workspace\_\allowbreak member(\allowbreak workspace\_id, user\_id)} phục vụ kiểm tra quyền thành viên \texttt{BR-03}.
+\textbf{1. Bảng thành viên (\texttt{workspace\_members}).} Mỗi dòng trong Bảng~\ref{tab:dd-workspace-members} mô tả một thuộc tính của quan hệ giữa người dùng và Workspace. Ràng buộc duy nhất trên cặp \texttt{workspace\_id} và \texttt{user\_id} ngăn cùng một người được ghi nhận hai lần trong một Workspace (BR-03).
 
 \begingroup
 \footnotesize
@@ -146,7 +148,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \renewcommand{\arraystretch}{1.00}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\small
   \caption{Đặc tả bảng \texttt{tasks} (Module \texttt{board})}\label{tab:dd-tasks}
   \begin{tabularx}{\textwidth}{L{3.2cm} L{2.5cm} L{3.3cm} Y}
     \rowcolor{pttkNavy}
@@ -204,7 +206,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 
 \subsubsection{Chiến lược đánh chỉ mục cho mục tiêu hiệu năng (\texttt{NFR-01})}
 
-Để đạt độ trễ API CRUD \texttt{p95 < 200 ms} và tải bảng 200 thẻ dưới 1,5 giây (\texttt{NFR-01}) không cần \texttt{JOIN} liên module, lược đồ bố trí bốn nhóm chỉ mục B-tree gồm duy nhất, phân cấp hiển thị, một phần cho hàng đợi và tham chiếu mềm (Bảng~\ref{tab:index-strategy}).
+Mục tiêu NFR-01 là ít nhất 95\% yêu cầu tạo, đọc, sửa, xóa có thời gian phản hồi dưới 200 ms và bảng 200 thẻ tải trong dưới 1,5 giây. Bảng~\ref{tab:index-strategy} giải thích cách bốn nhóm chỉ mục B-tree hỗ trợ các truy vấn thường gặp. Cần đo dưới tải để xác nhận các ngưỡng này.
 
 \begingroup
 \footnotesize
@@ -212,12 +214,12 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \renewcommand{\arraystretch}{0.99}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\small
   \caption{Chiến lược đánh chỉ mục cốt lõi theo luồng truy cập}\label{tab:index-strategy}
   \begin{tabularx}{\textwidth}{L{2.75cm} L{5.45cm} L{1.75cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Bảng} & \tablehead{Tên và cột chỉ mục} & \tablehead{Loại} & \tablehead{Mục tiêu hiệu năng / BR}\\
-    \texttt{columns}, \texttt{tasks} & \texttt{idx\_columns\_board\_\allowbreak position(board\_id, position)}; \texttt{idx\_tasks\_column\_\allowbreak position(column\_id, position)} & Composite & Tải bảng 200 thẻ $< 1{,}5$ giây, kéo thả mượt (\texttt{NFR-01}, \texttt{FR-08}).\\
+    \texttt{columns}, \texttt{tasks} & \texttt{idx\_columns\_board\_\allowbreak position(board\_id, position)}; \texttt{idx\_tasks\_column\_\allowbreak position(column\_id, position)} & Kết hợp & Tải bảng 200 thẻ $< 1{,}5$ giây, kéo thả mượt (\texttt{NFR-01}, \texttt{FR-08}).\\
     \rowcolor{pttkRowAlt}
     \texttt{tasks} & \texttt{uq\_tasks\_workspace\_\allowbreak number(key\_workspace\_id, task\_number)}; \texttt{idx\_tasks\_assignee}; \texttt{idx\_tasks\_due\_date} & Unique, Single & Phân giải \texttt{T-XXX} (\texttt{BR-06}), lọc \texttt{getMyTasks}, quét hạn (\texttt{FR-19}).\\
     \texttt{workspace\_\allowbreak members} & \texttt{uq\_workspace\_\allowbreak member(workspace\_id, user\_id)} & Unique & Xác minh quyền thành viên đa tenant (\texttt{BR-03}, \texttt{NFR-04}).\\
@@ -226,7 +228,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
     \texttt{github\_\allowbreak webhook\_\allowbreak receipts} & \texttt{uq\_github\_receipt\_\allowbreak delivery(repository\_id, delivery\_id)}; \texttt{uq\_github\_receipt\_\allowbreak payload(repository\_id, payload\_sha256)} & Unique & Khử trùng lặp delivery webhook ở tầng CSDL (\texttt{BR-05}).\\
     \rowcolor{pttkRowAlt}
     \texttt{git\_domain\_\allowbreak event\_outbox}, \texttt{ci\_failure\_\allowbreak event\_outbox} & \texttt{ix\_git\_outbox\_pending}, \texttt{ix\_git\_outbox\_lease}, \texttt{idx\_ci\_event\_pending} (\texttt{PENDING}/\allowbreak\texttt{PROCESSING}) & Partial & Giữ truy vấn quét \texttt{FOR UPDATE SKIP LOCKED} gọn nhẹ (\texttt{ADR-004}).\\
-    \texttt{board\_audit\_\allowbreak events}, \texttt{notifications} & \texttt{idx\_board\_audit\_\allowbreak workspace\_created}; \texttt{uq\_notifications\_\allowbreak event\_recipient}; \texttt{idx\_notifications\_\allowbreak recipient\_read\_created} & Unique, Composite & Phân trang nhật ký $< 200$ ms (\texttt{FR-11}), đếm chưa đọc (\texttt{FR-21}).\\
+    \texttt{board\_audit\_\allowbreak events}, \texttt{notifications} & \texttt{idx\_board\_audit\_\allowbreak workspace\_created}; \texttt{uq\_notifications\_\allowbreak event\_recipient}; \texttt{idx\_notifications\_\allowbreak recipient\_read\_created} & Unique, Kết hợp & Phân trang nhật ký $< 200$ ms (\texttt{FR-11}), đếm chưa đọc (\texttt{FR-21}).\\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -234,7 +236,7 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 
 \subsubsection{Kiểm soát đồng thời và bảo mật ở tầng dữ liệu}
 
-Cạnh tranh ghi đồng thời, phát lại webhook và bảo vệ dữ liệu xác thực được cưỡng chế trực tiếp tại ràng buộc PostgreSQL và giao dịch Spring Data JPA (Bảng~\ref{tab:concurrency-security}).
+Bảng~\ref{tab:concurrency-security} cho biết PostgreSQL và ứng dụng phối hợp thế nào khi hai người cùng sửa thẻ, GitHub gửi lại sự kiện hoặc người dùng đăng nhập.
 
 \begingroup
 \footnotesize
@@ -262,7 +264,7 @@ Cạnh tranh ghi đồng thời, phát lại webhook và bảo vệ dữ liệu 
 
 \subsubsection{Kiến trúc lưu trữ đa tầng và bộ nhớ đệm (\texttt{ADR-006})}
 
-Tầng lưu trữ kết hợp PostgreSQL 17 và Caffeine cho mục tiêu $\geq 300$ người dùng đồng thời (\texttt{NFR-02}), sẵn sàng chuyển sang Redis khi mở rộng ngang (Bảng~\ref{tab:storage-strategy}).
+PostgreSQL 17 lưu dữ liệu lâu dài. Caffeine lưu tạm dữ liệu thường dùng trong từng tiến trình. Nếu triển khai nhiều bản sao ứng dụng, nhóm sẽ cân nhắc Redis để chia sẻ bộ nhớ đệm (Bảng~\ref{tab:storage-strategy}).
 
 \begingroup
 \footnotesize
@@ -288,11 +290,11 @@ Tầng lưu trữ kết hợp PostgreSQL 17 và Caffeine cho mục tiêu $\geq 3
 
 \subsubsection{Quản lý di trú lược đồ với Flyway}
 
-DDL được phiên bản hóa qua Flyway tại \texttt{backend/app/src/main/resources/db/migration/} theo mẫu \texttt{V<n>\_\_<snake\_case>.sql} (\texttt{V1}--\texttt{V24}) và bất biến sau hợp nhất để đồng nhất checksum từ Testcontainers PostgreSQL 17 tới production. Thay đổi lớn theo mẫu \textit{Expand--Contract}: thêm cột \texttt{NULL} hoặc bảng mới kèm backfill (\texttt{V15}, \texttt{V16}) trước khi gỡ cấu trúc cũ.
+Flyway áp dụng các tệp \texttt{V<n>\_\_<snake\_case>.sql} trong \nolinkurl{backend/app/src/main/resources/db/migration/} theo thứ tự phiên bản. Nhóm giữ nguyên tệp đã hợp nhất để các môi trường có cùng mã kiểm tra. Khi thay đổi cấu trúc lớn, nhóm thêm bảng hoặc cột mới, chuyển dữ liệu cũ sang và kiểm tra kết quả trước khi bỏ cấu trúc cũ (Expand--Contract).
 
-\subsubsection{Chính sách lưu giữ và quyền xóa dữ liệu theo GDPR (\texttt{BR-10}, \texttt{NFR-10})}
+\subsubsection{Lưu nhật ký và xóa dữ liệu tài khoản (BR-10, NFR-10)}
 
-Vòng đời dữ liệu giữ nhật ký kiểm toán $\geq 12$ tháng (\texttt{NFR-10}) và đáp ứng quyền xóa (\texttt{BR-10}): \texttt{DELETE /api/v1/auth/me} buộc xác thực lại, chặn xóa chủ Workspace còn thành viên (\texttt{owner\_id RESTRICT}) và dọn dữ liệu như Bảng~\ref{tab:retention-gdpr}.
+Khi nhận \texttt{DELETE /api/v1/auth/me}, hệ thống yêu cầu người dùng xác thực lại. Nếu người dùng còn sở hữu Workspace có thành viên khác, hệ thống từ chối xóa. Bảng~\ref{tab:retention-gdpr} mô tả cách xử lý từng loại dữ liệu khi được phép xóa. Mục tiêu lưu nhật ký kiểm toán ít nhất 12 tháng thuộc NFR-10.
 
 \begingroup
 \footnotesize
@@ -300,8 +302,8 @@ Vòng đời dữ liệu giữ nhật ký kiểm toán $\geq 12$ tháng (\texttt
 \renewcommand{\arraystretch}{1.00}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
-  \caption{Chính sách lưu giữ dữ liệu và xử lý xóa theo GDPR (\texttt{BR-10}, \texttt{NFR-10})}\label{tab:retention-gdpr}
+  \centering\small
+  \caption{Lưu giữ và xóa dữ liệu (BR-10, NFR-10)}\label{tab:retention-gdpr}
   \begin{tabularx}{\textwidth}{L{2.7cm} L{5.4cm} Y}
     \rowcolor{pttkNavy}
     \tablehead{Nhóm dữ liệu} & \tablehead{Lưu giữ và dọn dẹp định kỳ} & \tablehead{Xử lý xóa tài khoản / Workspace (\texttt{BR-10})}\\
@@ -316,5 +318,3 @@ Vòng đời dữ liệu giữ nhật ký kiểm toán $\geq 12$ tháng (\texttt
   \end{tabularx}
 \end{table}
 \endgroup
-
-{\small Căn cứ đối chiếu: \texttt{DATABASE\_DESIGN\_VI.md}, \texttt{ARCHITECTURE\_VI.md}, \texttt{docs/diagrams/database-erd.mmd} và chuỗi di trú Flyway nền \texttt{V1}--\texttt{V24}.}

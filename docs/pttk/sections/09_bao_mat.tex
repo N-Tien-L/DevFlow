@@ -3,7 +3,7 @@
 
 \subsection{Mô hình hóa mối đe dọa (STRIDE)}
 
-Ranh giới cần bảo vệ gồm trình duyệt/IDE đến backend, webhook đến Git/CI, từng Workspace trong CSDL và dữ liệu gửi ra nhà cung cấp. Các biện pháp trong bảng mô tả hành vi hiện có trên nhánh tài liệu tại thời điểm đối chiếu.
+Dữ liệu cần được bảo vệ khi đi từ trình duyệt, IDE hoặc GitHub đến máy chủ, khi được lưu theo từng Workspace và khi được chuyển cho nhà cung cấp dịch vụ. Bảng dưới nêu rủi ro và biện pháp kiểm soát tại từng bước.
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.5cm}YY}
@@ -19,7 +19,7 @@ E -- Tăng quyền & Dùng quyền mời để cấp Admin hoặc đưa chỉ th
 \clearpage
 \subsection{Ma trận quyền Workspace và quyền theo tài nguyên}
 
-Vai trò xác định quyền quản trị Workspace. Dịch vụ giải quan hệ Board--Column--Task để tìm Workspace thực, rồi xác minh membership của người gọi (BR-03). Ma trận phản ánh API hiện có. FR-06/UC04 mô tả Chủ Workspace hoặc Lead là tác nhân chính; Board hiện áp quyền thành viên cho thao tác bảng và cột.
+Khi một người sửa thẻ, máy chủ lần theo thẻ, cột và bảng để xác định Workspace chứa thẻ. Máy chủ sau đó kiểm tra người gửi có thuộc Workspace này hay không (BR-03). Dù FR-06 và UC04 lấy trưởng nhóm làm tác nhân chính, phiên bản hiện tại cũng cho phép thành viên thao tác với bảng và cột. Quyền quản trị Workspace được xét riêng theo vai trò.
 
 {\small
 \begin{tabularx}{\textwidth}{Y L{2.25cm}L{2.25cm}L{2.25cm}}
@@ -45,7 +45,8 @@ Xem lỗi và requeue outbox Git theo Workspace & Có & Có & ---\\
 \clearpage
 \subsection{Xác thực, thu hồi và chống lạm dụng}
 
-Access JWT mặc định 1 giờ, refresh JWT 7 ngày. Server kiểm chữ ký, hạn, loại token và claim \texttt{tv} đối chiếu với \texttt{users.token\_version}. Khi đặt lại mật khẩu thành công, Auth tăng phiên bản, thu hồi PAT và đóng socket STOMP đang mở sau commit; các frame SEND/SUBSCRIBE cũng kiểm lại phiên. Đây là phạm vi bảo đảm một instance của BR-02. Cache kiểm phiên mặc định 30 giây và registry socket theo instance; thu hồi socket xuyên instance cần kênh phối hợp.
+Theo mặc định, JWT truy cập có hiệu lực một giờ và JWT làm mới có hiệu lực bảy ngày. Máy chủ kiểm tra chữ ký, thời hạn, loại mã và đối chiếu trường \texttt{tv} với \texttt{users.token\_version}. Khi người dùng đặt lại mật khẩu thành công, mô-đun \texttt{auth} tăng phiên bản, thu hồi PAT và đóng các kết nối STOMP trên máy vừa xử lý yêu cầu sau khi lưu thay đổi.\par
+Máy chủ kiểm tra lại phiên khi nhận \texttt{SEND} hoặc \texttt{SUBSCRIBE}. Mỗi bản sao ứng dụng quản lý kết nối riêng và lưu tạm kết quả kiểm tra trong 30 giây theo mặc định. Khi chạy nhiều bản sao, cần có cơ chế phối hợp để ngắt phiên trên các máy còn lại.
 
 PAT dành cho MCP, được tiết lộ một lần khi cấp. CSDL lưu prefix tra cứu và digest SHA-256, thời hạn và trạng thái thu hồi. Khi dùng, server kiểm chủ tài khoản, hiệu lực token và giới hạn tần suất; JWT vẫn là cơ chế truy cập REST thông thường. Cấu hình tích hợp OAuth GitHub là tùy chọn và dùng tài khoản GitHub đã liên kết để xác thực lại tài khoản không có mật khẩu.
 
@@ -63,9 +64,9 @@ Lưu và truyền bí mật & Mật khẩu băm BCrypt, PAT lưu digest. Hạ t�
 
 \texttt{DELETE /api/v1/auth/me} yêu cầu xác thực lại (FR-05, BR-10). Chủ Workspace phải chuyển quyền nếu còn thành viên khác. Workspace chỉ còn một mình chủ sở hữu được xóa cùng tài khoản.
 
-Thông báo cá nhân xóa cascade. Job Board gỡ assignee và thay tác giả bình luận hoặc actor audit bằng định danh người dùng đã xóa, giữ nội dung nhóm tại Workspace còn hoạt động. Job chạy sau commit và có retry.
+Khi tài khoản bị xóa, PostgreSQL tự xóa thông báo cá nhân. Sau khi giao dịch hoàn tất, tác vụ nền của \texttt{board} gỡ phân công và thay mã tác giả trong bình luận, nhật ký bằng mã đại diện cho tài khoản đã xóa. Tác vụ có thể thử lại nếu gặp lỗi. Các thành viên còn lại vẫn xem được nội dung chung.
 
-Khi Workspace bị xóa, Board dọn dữ liệu thuộc cây board và audit. Git/CI và AI có listener dọn dữ liệu thuộc phạm vi Workspace theo hợp đồng sự kiện. Tra cứu Phần 6 để thấy FK, tham chiếu mềm và quy tắc cascade. Văn bản tự do trong task/bình luận có thể chứa dữ liệu cá nhân; thay UUID tác giả chưa xử lý phần nội dung này.
+Nếu cả Workspace bị xóa, \texttt{board} dọn bảng, cột, thẻ và nhật ký liên quan. Các mô-đun Git/CI và AI nhận sự kiện để xóa dữ liệu thuộc Workspace đó. Phần 6 mô tả các liên kết dữ liệu. Với Workspace còn hoạt động, việc thay mã tác giả vẫn để lại thông tin cá nhân mà người dùng đã gõ trực tiếp vào mô tả hoặc bình luận.
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.25cm}YY}

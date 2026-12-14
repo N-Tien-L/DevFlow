@@ -9,7 +9,7 @@
 
 \subsection{Chiến lược đảm bảo chất lượng 7 tầng (Testing Pyramid)}
 
-DevFlow áp dụng chiến lược kiểm thử 7 tầng kết hợp cổng kiến trúc lúc biên dịch, kiểm thử đơn vị, kiểm thử tích hợp PostgreSQL 17 thật, kiểm thử đầu--cuối, kiểm thử tải và bảo mật. Trong đường ống tự động, dịch vụ AI chạy chế độ \texttt{AI\_PROVIDER=deterministic} hoặc HTTP stub để kịch bản chạy lặp ổn định, không phụ thuộc mạng ngoài (\texttt{NFR-08}). Bảng~\ref{tab:qa-pyramid} đặc tả công cụ, phạm vi và ngưỡng đạt cho từng tầng.
+Bảng~\ref{tab:qa-pyramid} trình bày bảy nhóm kiểm tra, từ quan hệ phụ thuộc giữa các mô-đun đến hành vi của toàn hệ thống. Để lặp lại cùng một tình huống, nhóm dùng mô hình cho kết quả cố định (\texttt{AI\_PROVIDER=deterministic}) hoặc dịch vụ HTTP giả lập. Kết quả này giúp đánh giá cách DevFlow xử lý phản hồi. Việc đánh giá chất lượng câu trả lời của mô hình thực cần phép thử riêng.
 
 \begingroup
 \footnotesize
@@ -17,7 +17,7 @@ DevFlow áp dụng chiến lược kiểm thử 7 tầng kết hợp cổng ki�
 \renewcommand{\arraystretch}{1.12}
 \setlength{\tabcolsep}{4pt}
 \begin{table}[!htbp]
-  \centering
+  \centering\small
   \caption{Chiến lược đảm bảo chất lượng 7 tầng của DevFlow}
   \label{tab:qa-pyramid}
   \begin{tabularx}{\textwidth}{L{2.35cm} L{3.15cm} Y L{2.7cm}}
@@ -32,7 +32,7 @@ DevFlow áp dụng chiến lược kiểm thử 7 tầng kết hợp cổng ki�
     5. End-to-End \& Smoke & \texttt{Playwright}, \texttt{smoke-test.sh}, \texttt{postdeploy-\allowbreak check.sh} & Luồng E2E trình duyệt (đăng ký, kéo thả đồng bộ 2 phiên, webhook GitHub, AI chat, MCP) và kiểm tra hậu triển khai \texttt{:8080}/\texttt{:8081}. & Trước release Staging và sau deploy Production; \texttt{100\%} xanh. \\
     \rowcolor{pttkRowAlt}
     6. Hiệu năng \& Tải & \texttt{k6}, \texttt{WireMock} stub LLM, profile \texttt{loadtest} & Đo CRUD p95 $< 200$ ms, tải bảng 200 thẻ $< 1{,}5$ s (\texttt{NFR-01}), chịu tải $\geq 300$ CCU (\texttt{NFR-02}), virtual threads và phát đồng bộ (broadcast) STOMP. & Trước mốc phát hành; lỗi \texttt{5xx} $< 0{,}5\%$, không cạn HikariCP. \\
-    7. Bảo mật \& Lạm dụng & Bộ kịch bản OWASP Top 10 (REST, STOMP, MCP) & Chống IDOR chéo Workspace (\texttt{403}/\texttt{404}, \texttt{BR-03}), Turnstile, vượt hạn mức Bucket4j (\texttt{429}), giả mạo/lặp HMAC (\texttt{401}/\texttt{403} sai chữ ký, \texttt{204} khử trùng lặp, \texttt{BR-05}), lọc bí mật AI (\texttt{BR-09}), \texttt{token\_version} (\texttt{BR-02}). & PR tác động đến \texttt{auth}/\texttt{gitci}/\texttt{ai} và trước release; \texttt{0} lỗi High/Critical. \\
+    7. Bảo mật \& Lạm dụng & Bộ kịch bản OWASP Top 10 (REST, STOMP, MCP) & Chống IDOR chéo Workspace (\texttt{403}/\texttt{404}, \texttt{BR-03}), Turnstile, vượt hạn mức Bucket4j (\texttt{429}), giả mạo/lặp HMAC (\texttt{401}/\texttt{403} sai chữ ký, \texttt{204} bỏ qua lần gửi lặp, \texttt{BR-05}), lọc bí mật AI (\texttt{BR-09}), \texttt{token\_version} (\texttt{BR-02}). & PR tác động đến \texttt{auth}/\texttt{gitci}/\texttt{ai} và trước release; \texttt{0} lỗi High/Critical. \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -40,7 +40,7 @@ DevFlow áp dụng chiến lược kiểm thử 7 tầng kết hợp cổng ki�
 
 \subsection{Kịch bản kiểm thử tiêu biểu (Test Cases)}
 
-Tám kịch bản (\texttt{TC-01}--\texttt{TC-08}) tại Bảng~\ref{tab:test-cases} kiểm chứng các luồng rủi ro cao về xác thực, đa tenant, ghi đè đồng thời, STOMP thời gian thực, webhook Git/CI, kiểm soát AI và xóa dữ liệu GDPR.
+Bảng~\ref{tab:test-cases} nêu điều kiện, thao tác và kết quả mong đợi của tám kịch bản (TC-01--TC-08). Các tình huống gồm truy cập sai Workspace, hai người cùng sửa thẻ và GitHub gửi lặp sự kiện. Kết quả mong đợi là căn cứ để đánh giá khi chạy thử.
 
 \begingroup
 \footnotesize
@@ -68,7 +68,7 @@ Tám kịch bản (\texttt{TC-01}--\texttt{TC-08}) tại Bảng~\ref{tab:test-ca
   \rowcolor{pttkRowAlt}
   \texttt{TC-02} & \texttt{FR-04}, \texttt{FR-20}, \texttt{BR-03}, \texttt{NFR-04} &
   User A là \texttt{MEMBER} ở Workspace X; User B là \texttt{OWNER} ở Workspace Y (Board B1, thẻ \texttt{T-010}). A gọi REST đọc B1/sửa \texttt{T-010}, đăng ký STOMP \texttt{/topic/boards/\{B1\}}, mời \texttt{ADMIN} vào X và dùng PAT gọi MCP \texttt{queryProject(Y, ...)}. &
-  Mọi truy cập chéo Workspace qua REST, STOMP, MCP bị chặn phía server (\texttt{403}/\texttt{404} hoặc MCP \texttt{FORBIDDEN}) qua \texttt{workspace.membership\_check\_requested}; \texttt{MEMBER} bị chặn mời thành viên (\texttt{403}); không lộ dữ liệu Y. \\
+  Mọi truy cập chéo Workspace qua REST, STOMP, MCP bị chặn phía server (\texttt{403}/\texttt{404} hoặc MCP \texttt{FORBIDDEN}) qua \texttt{workspace.\allowbreak membership\_check\_requested}; \texttt{MEMBER} bị chặn mời thành viên (\texttt{403}); không lộ dữ liệu Y. \\
   \texttt{TC-03} & \texttt{FR-07}, \texttt{FR-08}, \texttt{BR-04}, \texttt{NFR-01}, \texttt{NFR-08} &
   Hai phiên A, B cùng đọc thẻ \texttt{T-012} (\texttt{ETag: "task-<uuid>-v1"}). A cập nhật lên \texttt{v2}; B gửi \texttt{PUT /tasks/\{id\}} với \texttt{If-Match} cũ (\texttt{v1}) và một lượt thiếu \texttt{If-Match}; đồng thời gửi hai lệnh \texttt{PATCH /move} tranh chấp khóa Board. &
   Thiếu \texttt{If-Match} trả \texttt{428} (\texttt{PRECONDITION\_REQUIRED}); lệch ETag trả \texttt{412} (\texttt{TASK\_CHANGED}, \texttt{application/problem+json}); tranh chấp khóa Board trả \texttt{409 Conflict} (\texttt{BOARD\_BUSY}/\texttt{DATA\_CONFLICT}); thứ tự cột toàn vẹn. \\
@@ -78,13 +78,13 @@ Tám kịch bản (\texttt{TC-01}--\texttt{TC-08}) tại Bảng~\ref{tab:test-ca
   Sau commit DB, B nhận khung \texttt{CARD\_MOVED} với độ trễ $< 300$ ms và nhận thông báo chưa đọc trên hàng đợi cá nhân; tài khoản ngoài Workspace bị từ chối đăng ký kênh bảng. \\
   \texttt{TC-05} & \texttt{FR-12}, \texttt{FR-13}, \texttt{FR-14}, \texttt{BR-05}, \texttt{BR-06}, \texttt{BR-07} &
   Bật auto-move; thẻ \texttt{T-024} ở \texttt{To Do}. Gửi \texttt{POST /gitci/webhook/github}: (1) HMAC sai; (2) \texttt{push} hợp lệ chứa \texttt{\#T-024} rồi phát lại cùng \texttt{X-GitHub-Delivery}; (3) PR \texttt{opened}/\texttt{merged}, kèm commit cũ hơn mốc đổi cột thủ công. &
-  (1) trả \texttt{401}, không ghi DB; (2) trả \texttt{204}, lưu \texttt{github\_webhook\_receipts} và \texttt{git\_domain\_event\_outbox}, chuyển sang \texttt{In Progress}, khử trùng lặp; (3) tiến \texttt{In Review} $\rightarrow$ \texttt{Done}, bỏ qua sự kiện cũ, không lùi \texttt{Done}. \\
+  (1) trả \texttt{401}, không ghi DB; (2) trả \texttt{204}, lưu \texttt{github\_webhook\_receipts} và \texttt{git\_domain\_event\_outbox}, chuyển sang \texttt{In Progress}, bỏ qua lần gửi lặp; (3) tiến \texttt{In Review} $\rightarrow$ \texttt{Done}, bỏ qua sự kiện cũ, không lùi \texttt{Done}. \\
   \rowcolor{pttkRowAlt}
   \texttt{TC-06} & \texttt{FR-15}, \texttt{FR-16}, \texttt{BR-09}, \texttt{NFR-08} &
   Gửi webhook \texttt{workflow\_run} thất bại với log $> 32$ KiB chứa API key và Bearer token mẫu. Kế tiếp cấu hình stub LLM trả lỗi \texttt{503}/timeout vượt ngưỡng ngắt mạch (\texttt{OPEN}, tỷ lệ lỗi \texttt{50\%} trên 20 lần gọi). &
   Bộ lọc \texttt{BR-09} che sạch bí mật và cắt gọn log trước khi gửi LLM; lưu tóm tắt ($\leq 100$ từ) duy nhất vào \texttt{ai\_ci\_summaries}; Resilience4j ngắt mạch (\texttt{OPEN}, \texttt{30 s}), \texttt{aiProvider} báo \texttt{DEGRADED}, luồng Board không gián đoạn. \\
   \texttt{TC-07} & \texttt{FR-17}, \texttt{FR-18}, \texttt{BR-08}, \texttt{NFR-05} &
-  Thành viên mở \texttt{SC-09} (\texttt{ChatPanel}) trên Board, gọi \texttt{POST /ai/task-breakdown}. Kiểm tra bảng \texttt{tasks} trước và sau khi chọn cột đích rồi nhấn xác nhận tạo thẻ 1-click trên \texttt{TaskProposalCard}. &
+  Thành viên mở \texttt{SC-09} (\texttt{ChatPanel}) trên Board, gọi \texttt{POST /ai/task-breakdown}. Kiểm tra bảng \texttt{tasks} trước và sau khi chọn cột đích rồi nhấn xác nhận tạo thẻ trên \texttt{TaskProposalCard}. &
   AI trả 3--5 đề xuất đúng schema; trước xác nhận, số dòng \texttt{tasks} tăng \texttt{0} (\texttt{BR-08}); sau xác nhận, Board API kiểm tra quyền, tạo nguyên tử các thẻ con đúng cột, phát \texttt{task.created} và đồng bộ STOMP. \\
   \rowcolor{pttkRowAlt}
   \texttt{TC-08} & \texttt{FR-05}, \texttt{BR-10}, \texttt{NFR-10} &
@@ -95,7 +95,7 @@ Tám kịch bản (\texttt{TC-01}--\texttt{TC-08}) tại Bảng~\ref{tab:test-ca
 
 \subsection{Ma trận truy xuất yêu cầu (RTM)}
 
-Bảng~\ref{tab:rtm} truy xuất hai chiều toàn bộ \texttt{FR-01}--\texttt{FR-22} và \texttt{NFR-01}--\texttt{NFR-10} (Bảng~\ref{tab:functional-reqs}, \ref{tab:nfr}) tới \texttt{UC01}--\texttt{UC12}, \texttt{BR-01}--\texttt{BR-10}, thành phần thiết kế (Phần~\ref{sec:pttk-modeling}, \ref{sec:pttk-architecture}, \ref{sec:pttk-data}, \ref{sec:pttk-api}, \ref{sec:pttk-security}, \ref{sec:pttk-devops}, \ref{sec:pttk-ai}) và tầng kiểm thử tương ứng.
+Để tìm cách kiểm chứng một yêu cầu, người đọc tra mã FR hoặc NFR ở Bảng~\ref{tab:rtm}, sau đó đối chiếu trường hợp sử dụng (UC), quy tắc nghiệp vụ (BR), phần thiết kế và nhóm kiểm thử tương ứng. Có thể tra theo chiều ngược lại để biết một ca kiểm thử phục vụ yêu cầu nào. Bảng bao gồm 22 yêu cầu chức năng và 10 yêu cầu phi chức năng ở Phần 3.
 
 \begingroup
 \footnotesize
@@ -147,7 +147,7 @@ Bảng~\ref{tab:rtm} truy xuất hai chiều toàn bộ \texttt{FR-01}--\texttt{
   \texttt{FR-12}, \texttt{FR-13}, \texttt{FR-14} & \texttt{UC06} & \texttt{BR-05}, \texttt{BR-06}, \texttt{BR-07} &
   \texttt{gitci}, \texttt{board}: \texttt{/gitci/webhook/github}, \texttt{github\_webhook\_receipts}, \texttt{git\_domain\_event\_outbox}. &
   \texttt{TC-05}; Tầng 1, 3, 5, 7 &
-  HMAC sai \texttt{401}; khử trùng \texttt{100\%}; tự chuyển cột đúng \texttt{BR-07}. \\
+  HMAC sai \texttt{401}; bỏ qua \texttt{100\%} lần gửi lặp; tự chuyển cột đúng \texttt{BR-07}. \\
   \rowcolor{pttkRowAlt}
   \texttt{FR-15}, \texttt{FR-16} & \texttt{UC07} & \texttt{BR-09} &
   \texttt{gitci}, \texttt{ai}: \texttt{ci\_failures}, \texttt{ci\_failure\_event\_outbox}, \texttt{ai\_ci\_summaries}, lọc log. &
@@ -194,7 +194,7 @@ Bảng~\ref{tab:rtm} truy xuất hai chiều toàn bộ \texttt{FR-01}--\texttt{
 
 \subsection{Tiêu chí hoàn thành (Definition of Done)}
 
-Mọi thay đổi chỉ được hợp nhất vào \texttt{develop} và đưa vào chu trình phát hành khi vượt qua đầy đủ 6 cổng chất lượng chuẩn SaaS tại Bảng~\ref{tab:dod}, bảo đảm đồng nhất giữa kiểm thử tự động và rà soát mã nguồn.
+Bảng~\ref{tab:dod} nêu sáu tiêu chí nhóm cần kiểm tra trước khi hợp nhất mã vào \texttt{develop} và chuẩn bị phát hành. Với từng tiêu chí, người rà soát cần đối chiếu báo cáo tự động hoặc kết quả kiểm tra thủ công tương ứng.
 
 \begingroup
 \footnotesize

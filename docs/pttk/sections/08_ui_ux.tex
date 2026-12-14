@@ -6,24 +6,32 @@
 
 \pttkPart{Thiết kế giao diện và trải nghiệm (UI/UX)}
 
-\todosection{CHƯA GIAO}{Phần 8 tạm thời chưa phân công (không bàn giao cho Thành viên 3). Tiến và Xuân sẽ thống nhất phân công sau. Ngân sách mục tiêu: 4 trang.}
+Thiết kế giao diện tập trung vào hai câu hỏi thường gặp khi xem bảng. Công việc đang ở bước nào? Nếu lần kiểm tra mã gần nhất thất bại, người phụ trách cần xem thông tin gì để tiếp tục?
 
-\subsection{Chân dung người dùng (Personas)}
+\subsection{Nhu cầu theo vai trò}
+Lập trình viên độc lập cần nhanh chóng chia yêu cầu thành các thẻ. Thành viên trong nhóm cần biết thẻ nào được giao cho mình và lần kiểm tra nào đang gặp lỗi. Trưởng nhóm cần nhìn toàn bảng để phát hiện việc chờ duyệt hoặc có nguy cơ trễ hạn.
 % Bảng 3 Personas: Solo Dev, Tech Lead nhóm nhỏ, Lập trình viên Frontend/Backend.
 
-\subsection{Hành trình người dùng (User Journey)}
+\subsection{Từ lúc nhận việc đến khi hoàn thành}
+Ví dụ, một thành viên mở thẻ T-024, đọc mô tả rồi ghi mã thẻ vào commit. Khi CI báo lỗi, thành viên xem hoạt động Git trên thẻ, đọc tóm tắt và đối chiếu với nhật ký gốc trước khi sửa mã. Khi PR được hợp nhất, DevFlow chuyển thẻ sang Done nếu bảng đã bật tự động chuyển cột và thẻ thỏa BR-07.
 % Bảng hành trình nhận Task -> Code & Push Commit -> CI Fail được AI tóm tắt -> Merge PR tự động Done.
 
-\subsection{Danh sách màn hình}
+\subsection{Các màn hình chính}
+Người dùng đăng nhập (SC-01), đăng ký và xác thực email (SC-02, SC-03) hoặc đặt lại mật khẩu (SC-04). Sau đó, họ chọn hoặc tạo Workspace (SC-05), hoặc tham gia theo lời mời (SC-06).
+
+Từ bảng Kanban (SC-07), người dùng có thể mở chi tiết thẻ (SC-08), trao đổi với trợ lý (SC-09), xem thông báo và quản lý tài khoản (SC-10).
+\clearpage
 % Bảng SC-01..SC-10 ánh xạ theo glossary\_lock.md và các trang trong frontend/src/pages/.
 
-\subsection{Wireframe màn hình Kanban và AI ChatPanel (SC-07, SC-09)}
-\pttkfigure{diagrams/out/hinh_09_wireframe_kanban.png}{Wireframe Kanban, chỉ báo Git/CI và AI ChatPanel (SC-07, SC-09)}{fig:wireframe-kanban}{1}
+\subsection{Bố trí bảng Kanban và khung trò chuyện (SC-07, SC-09)}
+Hình~\ref{fig:wireframe-kanban} minh họa cách đặt khung trò chuyện cạnh bảng bằng dữ liệu mẫu. Người dùng có thể xem trạng thái Git và CI trên thẻ trong khi cân nhắc đề xuất của trợ lý.
 
-Hình~\ref{fig:wireframe-kanban} minh họa bố trí đề xuất với dữ liệu mẫu. Người dùng xem trạng thái Git/CI trên thẻ và chọn cột, bấm \textit{Tạo thẻ} để xác nhận đề xuất từ AI.
+\pttkfigure{diagrams/out/hinh_09_wireframe_kanban.png}{Bố trí đề xuất cho bảng Kanban và khung trò chuyện với AI (SC-07, SC-09)}{fig:wireframe-kanban}{1}
 
-\subsection{Hệ thống thiết kế (Design System)}
+\subsection{Quy ước hiển thị}
+Thẻ công việc hiển thị thông tin đã lưu. Đề xuất của trợ lý có thêm ô chọn cột và nút \textit{Tạo thẻ}. Người dùng có thể bỏ qua đề xuất hoặc chọn cột rồi xác nhận để đưa công việc lên bảng.
 % Bảng màu TailwindCSS v4, Typography, hệ lưới, component tái sử dụng (Task Card, Git/CI Badge, Action Card, ProblemDetail Toast).
 
-\subsection{Khả năng truy cập (WCAG 2.1 AA)}
+\subsection{Khả năng truy cập}
+Khi đánh giá theo WCAG 2.1 mức AA, nhóm cần kiểm tra độ tương phản của chữ thường (tối thiểu 4,5:1), khả năng nhận biết trạng thái khi không phân biệt được màu và cách chuyển thẻ bằng bàn phím thay cho kéo thả.
 % Độ tương phản >= 4.5:1, không chỉ dùng màu sắc, thao tác bàn phím/menu thay thế kéo thả Kanban.

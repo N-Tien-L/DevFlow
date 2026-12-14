@@ -3,9 +3,9 @@
 
 \subsection{Nguyên tắc thiết kế API}
 
-REST dùng JSON và tiền tố \texttt{/api/v1}. SPA gửi access JWT dạng Bearer với thao tác đã đăng nhập. STOMP chuyển tín hiệu cập nhật trực tiếp và các đoạn trả lời chat. MCP qua SSE dành cho IDE và xác thực bằng PAT. Các cổng dùng chung dữ liệu nghiệp vụ và kiểm tra quyền theo tài nguyên như Phần~\ref{sec:pttk-security}.
+Ứng dụng web gửi và nhận dữ liệu JSON qua giao diện lập trình ứng dụng (API) dưới đường dẫn \texttt{/api/v1}. Với thao tác cần đăng nhập, trình duyệt gửi JWT theo cơ chế Bearer. Trình duyệt nhận cập nhật bảng và câu trả lời của trợ lý qua STOMP. Khi truy vấn từ IDE, người dùng xác thực bằng PAT qua MCP. Máy chủ kiểm tra quyền trên từng tài nguyên theo Phần~\ref{sec:pttk-security}.
 
-API dùng \texttt{ProblemDetail} cho lỗi nghiệp vụ và lỗi giao thức tại các controller tương ứng. Client dựa vào HTTP status và \texttt{code} để xử lý, dùng \texttt{correlationId} khi đối soát với log. Danh sách task và bình luận dùng tham số \texttt{page}, \texttt{size}.
+Khi nhận lỗi dạng \texttt{ProblemDetail}, ứng dụng dựa vào mã trạng thái HTTP và trường \texttt{code} để chọn cách xử lý. Nhóm vận hành dùng \texttt{correlationId} để tìm các dòng nhật ký của cùng yêu cầu. Khi lấy danh sách thẻ hoặc bình luận, ứng dụng truyền số trang (\texttt{page}) và số mục mỗi trang (\texttt{size}).
 
 \subsection{Endpoint REST chính}
 
@@ -29,7 +29,7 @@ GET \texttt{/notifications}; PATCH \texttt{/notifications/\{id\}/read} & Đọc 
 \clearpage
 \subsection{Kênh STOMP và công cụ MCP}
 
-STOMP mở tại \texttt{/ws} với origin được phép. Client gửi JWT trên frame CONNECT. Server phát đích dùng chung hoặc hàng đợi cá nhân. Client dùng REST tải lại khi kết nối lại hoặc khi tín hiệu yêu cầu làm mới. Các mảnh chat có số thứ tự \texttt{seq} để client ghép đúng.
+Trình duyệt mở kết nối tại \texttt{/ws} từ địa chỉ được phép và gửi JWT trong khung \texttt{CONNECT}. Sau đó, trình duyệt đăng ký kênh chung của bảng hoặc hàng đợi cá nhân. Khi kết nối lại, trình duyệt tải dữ liệu mới qua REST. Với câu trả lời dài, giao diện ghép các đoạn theo số thứ tự \texttt{seq}.
 
 {\small
 \begin{tabularx}{\textwidth}{L{5.4cm}YY}
@@ -52,7 +52,7 @@ Với MCP, IDE mở \texttt{GET /sse} và gửi JSON-RPC đến \texttt{POST /mc
 
 \subsubsection{Cập nhật task và xung đột phiên bản}
 
-GET chi tiết trả \texttt{ETag} dạng \texttt{"task-<uuid>-v<n>"}. PUT thay toàn bộ nội dung chỉnh sửa và yêu cầu gửi lại giá trị đó trong \texttt{If-Match}. Thiếu header trả 428; sai định dạng, sai ID hoặc phiên bản cũ trả 412. Client tải dữ liệu mới rồi áp lại thay đổi nếu người dùng vẫn muốn lưu.
+Khi mở thẻ, trình duyệt nhận phiên bản hiện tại qua \texttt{ETag} dạng \texttt{"task-<uuid>-v<n>"}. Khi lưu, trình duyệt gửi lại giá trị này trong \texttt{If-Match} cùng nội dung cần cập nhật bằng PUT. Máy chủ trả 428 nếu thiếu trường này và 412 nếu sai định dạng, sai mã thẻ hoặc phiên bản đã cũ. Người dùng cần xem lại bản mới nhất trước khi áp dụng lại thay đổi.
 
 PATCH \texttt{/move} nhận \texttt{columnId} đích và \texttt{position} tính từ 0. Service kiểm tra cùng board và khóa hàng board để tuần tự hóa chuyển và sắp xếp thẻ. Client nhận task cùng hai ID cột cần làm mới. Theo BR-04, tranh chấp khóa hoặc xung đột dữ liệu có thể trả 409 với mã \texttt{BOARD\_BUSY} hoặc \texttt{DATA\_CONFLICT}. Sửa task trên board đã lưu trữ cũng trả 409 với mã \texttt{BOARD\_ARCHIVED}.
 
@@ -83,7 +83,7 @@ POST tạo thẻ vào cột To Do qua \texttt{/api/v1/columns/\{columnId\}/tasks
 }
 \end{lstlisting}
 
-Sau khi client đọc thẻ, một tác nhân khác đã chuyển cột. PUT với \texttt{If-Match} cũ trả \texttt{412} (Precondition Failed), kiểu nội dung \texttt{application/problem+json}.
+Giả sử An mở thẻ để sửa mô tả. Trước khi An lưu, Bình đã chuyển thẻ sang cột khác. Yêu cầu PUT của An vẫn mang \texttt{If-Match} cũ. Máy chủ giữ nguyên dữ liệu mới và trả lỗi 412 (Precondition Failed) theo định dạng \texttt{application/problem+json}.
 
 \begin{lstlisting}[language={},frame=single]
 {
@@ -101,7 +101,7 @@ Sau khi client đọc thẻ, một tác nhân khác đã chuyển cột. PUT v�
 \clearpage
 \subsection{Hợp đồng sự kiện miền (Event Catalog)}
 
-Tên sự kiện theo \texttt{EventTypes}. Listener nhận lớp Java tương ứng. Mã sự kiện, định danh tài nguyên và thời điểm được mang theo khi lớp sự kiện định nghĩa các trường này. Ba yêu cầu đồng bộ phải trả quyết định cho bên gọi trong cùng lần publish.
+Bảng dưới dùng tên sự kiện trong \texttt{EventTypes}. Khi một mô-đun phát sự kiện, thành phần đăng ký nhận sẽ xử lý đối tượng Java tương ứng. Riêng ba yêu cầu đồng bộ cần có kết quả ngay để bên gửi quyết định có tiếp tục thao tác hay không.
 
 {\small\setstretch{1.01}\renewcommand{\arraystretch}{1.04}
 \begin{tabularx}{\textwidth}{L{4.2cm}L{2.4cm}YY}
@@ -127,9 +127,9 @@ Tên sự kiện theo \texttt{EventTypes}. Listener nhận lớp Java tương �
 
 \subsubsection{GitHub Webhook và GitHub Actions (UC06, UC07)}
 
-GitHub gọi \texttt{POST /api/v1/gitci/webhook/github} với query \texttt{repositoryId}. Controller kiểm tra media type và giới hạn body, dịch vụ kiểm HMAC SHA-256 trên byte gốc theo secret của repository. Delivery được ghi vào \texttt{github\_webhook\_receipts}; Git/CI xử lý theo binding repository--Workspace. Hai route số nhiều \texttt{/api/v1/gitci/webhooks/git} và \texttt{/ci} dưới cùng prefix là stub 501. FR-12 và BR-05 áp dụng cho GitHub Webhook.
+GitHub gửi sự kiện đến \texttt{POST /api/v1/gitci/webhook/github} kèm mã kho \texttt{repositoryId}. Máy chủ kiểm tra kiểu và kích thước nội dung, sau đó dùng khóa bí mật của kho để đối chiếu chữ ký HMAC SHA-256 trên dữ liệu gốc. Mô-đun \texttt{gitci} ghi mã lần gửi vào \texttt{github\_webhook\_receipts} và chỉ xử lý dữ liệu trong Workspace đã liên kết. Hai đường dẫn \nolinkurl{/api/v1/gitci/webhooks/git} và \nolinkurl{/api/v1/gitci/webhooks/ci} hiện trả 501.
 
-Ping hợp lệ trả 200. Delivery được xử lý hoặc bỏ qua hợp lệ có thể trả 204, gồm gửi lại đã nhận; mã này xác nhận tiếp nhận, còn cập nhật Board và tóm tắt chạy sau. Request vượt hạn mức trả 429; tắt hoặc quá tải cổng nhận trả 503. Với 429/503 controller gửi \texttt{Retry-After}. Hợp đồng mã trạng thái lấy từ \texttt{GitHubWebhookController} và \texttt{GitHubWebhookHttpIntegrationTest}.
+Máy chủ trả 200 cho yêu cầu kiểm tra kết nối hợp lệ. Mã 204 cho biết GitHub không cần gửi lại, kể cả khi hệ thống đã nhận sự kiện trước đó. Việc cập nhật bảng và tóm tắt lỗi có thể vẫn đang diễn ra. Nếu vượt hạn mức (429) hoặc cổng nhận tạm ngừng hay quá tải (503), phản hồi có trường \texttt{Retry-After} cho biết thời gian cần chờ trước khi thử lại.
 
 Với push và pull request, Git/CI lấy khóa như \texttt{T-123} hoặc \texttt{\#T-123} từ văn bản Git rồi phân giải trong Workspace gắn repo (BR-06). Board chọn cột đích theo danh mục trạng thái và điều kiện của máy trạng thái ở Phần 4. Commit có thể đưa thẻ To Do sang In Progress, PR mở có thể đưa thẻ sang In Review, PR merge đưa thẻ hợp lệ sang Done. Sự kiện cũ hoặc thẻ đã Done được xử lý theo điều kiện chuyển để tránh tự lùi trạng thái (BR-07).
 

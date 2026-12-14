@@ -3,26 +3,31 @@
 
 \subsection{Các tình huống sử dụng AI}
 
-\texttt{ai-impl} quản lý ngữ cảnh, gọi mô hình và kiểm tra đầu ra. Backend phục vụ ba tác vụ sinh văn bản bằng LLM và một tác vụ chấm rủi ro bằng quy tắc. Board tiếp tục sở hữu thao tác ghi thẻ. Giao thức web và IDE được mô tả trong Phần~\ref{sec:pttk-api}.
+DevFlow dùng mô hình ngôn ngữ để tóm tắt lỗi CI, chia nhỏ yêu cầu và trả lời câu hỏi về dự án. Riêng cảnh báo trễ hạn dựa trên quy tắc về trạng thái thẻ, thời gian còn lại và khối lượng công việc. Mô-đun \texttt{ai} chuẩn bị dữ liệu và kiểm tra kết quả của mô hình. Chỉ mô-đun \texttt{board} được ghi thẻ sau khi người dùng xác nhận đề xuất.
 
 {\small
 \begin{tabularx}{\textwidth}{L{3.15cm}YY}
 \rowcolor{pttkNavy}\tablehead{Tình huống} & \tablehead{Đầu vào và cách xử lý} & \tablehead{Kết quả và người dùng}\\
-FR-16 / UC07\newline Tóm tắt lỗi CI & Dựa vào run/attempt và đoạn log đã lọc do Git/CI cung cấp. LLM tóm tắt dấu hiệu lỗi và nguyên nhân khả dĩ. & Lưu Markdown ngắn theo attempt. MCP đọc lại bản đã lưu theo Workspace và run ID.\\
+FR-16 / UC07\newline Tóm tắt lỗi CI & Git/CI cung cấp mã lần chạy, số lần thử và đoạn nhật ký đã lọc. Mô hình nêu dấu hiệu lỗi và nguyên nhân có thể xảy ra. & DevFlow lưu tóm tắt dạng Markdown cho từng lần thử. Người dùng tra cứu qua MCP theo Workspace và mã lần chạy.\\
 FR-17 / UC08\newline Phân rã yêu cầu & Người dùng nhập mô tả yêu cầu hoặc lỗi; LLM trả danh sách có cấu trúc, backend kiểm trường và kích thước. & ChatPanel hiển thị đề xuất. Người dùng chọn cột và xác nhận trên thẻ đề xuất để gọi API tạo thẻ thông thường.\\
 FR-18 / UC09\newline Hỏi đáp dự án & Câu hỏi và ảnh chụp ngữ cảnh task trong Workspace, gồm số lượng theo trạng thái và danh sách giới hạn. & REST trả câu trả lời; ChatPanel nhận qua STOMP. \texttt{queryProject} trong MCP dùng cùng dịch vụ hỏi đáp.\\
 FR-19 / UC11\newline Cảnh báo trễ hạn & Job định kỳ đánh giá thẻ mở có assignee và hạn chót trong cửa sổ cấu hình, dùng trạng thái và nhịp hoàn thành. & Lưu cờ LOW/MEDIUM/HIGH. Notification có thể gửi cảnh báo trong ứng dụng cho người được giao.\\
 \end{tabularx}}
 
-\subsubsection{Chia sẻ năng lực với MCP (FR-20, UC10)}
+\subsubsection{Tra cứu từ môi trường lập trình (FR-20, UC10)}
 
-Adapter MCP gọi \texttt{AiServiceApi} dưới danh tính chủ PAT. \texttt{queryProject} dùng luồng LLM hỏi đáp. \texttt{lookupCiFailure} chỉ đọc tóm tắt đã lưu. \texttt{getMyTasks} đọc công việc được giao qua API Board, sắp xếp theo hạn chót. Bề mặt MCP hiện gồm ba tool truy vấn này.
+Khi lập trình viên gọi MCP, hệ thống sử dụng quyền của chủ PAT. Công cụ \texttt{getMyTasks} liệt kê các thẻ được giao theo hạn hoàn thành. Công cụ \texttt{lookupCiFailure} đọc lại bản tóm tắt đã lưu. Trong ba công cụ, chỉ \texttt{queryProject} gửi câu hỏi đến mô hình ngôn ngữ để tạo câu trả lời mới.
 
 \subsubsection{Chấm rủi ro có thể kiểm tra lại}
 
-Mặc định cửa sổ quét từ 3 ngày quá hạn đến 7 ngày sắp tới. Quá hạn hoặc thẻ TODO còn tối đa 24 giờ được xếp HIGH; thẻ đang xử lý/xem xét còn tối đa 24 giờ hoặc TODO còn tối đa 72 giờ có thể ở MEDIUM. LOW xét TODO trong cửa sổ 7 ngày khi số việc đến hạn vượt năng lực ước tính từ 14 ngày hoàn thành gần nhất. Mỗi thẻ dùng mức cao nhất khớp quy tắc.
+Theo mặc định, hệ thống xét các thẻ có hạn hoàn thành từ ba ngày trước đến bảy ngày tới. Mỗi thẻ nhận mức cao nhất trong các mức phù hợp dưới đây.
+\begin{itemize}
+\item \textbf{Cao (HIGH).} Thẻ đã quá hạn hoặc chưa bắt đầu và chỉ còn tối đa 24 giờ.
+\item \textbf{Trung bình (MEDIUM).} Thẻ đang thực hiện hoặc chờ duyệt và còn tối đa 24 giờ, hoặc thẻ chưa bắt đầu và còn trên 24 đến 72 giờ.
+\item \textbf{Thấp (LOW).} Thẻ chưa bắt đầu, đến hạn trong bảy ngày tới và số việc đến hạn vượt khả năng xử lý ước tính từ số việc đã hoàn thành trong 14 ngày qua.
+\end{itemize}
 
-Mỗi bộ task, người được giao và hạn chót lưu mức cao nhất đã phát, giúp giảm cảnh báo lặp. Job bỏ qua thẻ đã Done và board lưu trữ. Những ngưỡng này là tham số và quy tắc nghiệp vụ; mức rủi ro không biểu thị xác suất mô hình dự đoán.
+Hệ thống bỏ qua thẻ đã hoàn thành và bảng đã lưu trữ. Để hạn chế cảnh báo lặp, hệ thống ghi nhớ mức cao nhất đã gửi cho cùng một thẻ, người phụ trách và hạn hoàn thành. Các mức trên thể hiện mức độ cần chú ý theo quy tắc nghiệp vụ, không phải xác suất trễ hạn.
 
 \clearpage
 \subsection{Thẻ mô hình (Model Card)}
@@ -49,7 +54,7 @@ Thử tính năng & \texttt{AI\_PROVIDER=gemini}, \texttt{GEMINI\_MODEL} mặc �
 Smoke và triển khai dự kiến & \texttt{AI\_PROVIDER=openai}, \texttt{OPENAI\_MODEL} mặc định \texttt{gpt-4o-mini}, khóa từ secrets môi trường. Đặt \texttt{AI\_REQUIRE\_PROVIDER=true} cho deploy cần provider thật và kiểm tra cấu hình khi khởi động.\\
 \end{tabularx}}
 
-Giới hạn chung mặc định là 1.024 token đầu ra (\texttt{AI\_MAX\_TOKENS}), có cấu hình trần riêng cho hỏi đáp và phân rã. Hai adapter mạng mặc định kết nối tối đa 5 giây, đọc tối đa 20 giây mỗi lần thử. Chế độ offline dùng cho phát triển/kiểm thử hoặc theo cấu hình khởi tạo; lỗi provider lúc chạy đi qua đường báo lỗi và chính sách retry.
+Mặc định, mỗi câu trả lời có tối đa 1.024 đơn vị văn bản (token) theo \texttt{AI\_MAX\_TOKENS}. Nhóm có thể đặt giới hạn riêng cho hỏi đáp và chia nhỏ yêu cầu. Mỗi lần gọi dịch vụ bên ngoài, ứng dụng chờ kết nối tối đa 5 giây và chờ đọc dữ liệu tối đa 20 giây. Chế độ ngoại tuyến được chọn khi khởi động. Nếu dịch vụ đang chạy gặp lỗi, ứng dụng áp dụng quy tắc thử lại và báo lỗi khi cần.
 
 \clearpage
 \subsection{Cơ chế kiểm soát và tiêu chí đánh giá}

@@ -3,7 +3,7 @@
 
 \subsection{Lựa chọn kiểu kiến trúc}
 
-DevFlow triển khai năm module nghiệp vụ trong một ứng dụng Spring Boot. Nhóm có thể phát hành Board, xử lý Git và Auth cùng phiên bản, đồng thời dùng giao dịch cục bộ khi tiếp nhận webhook hoặc dọn dữ liệu. Các tích hợp có độ trễ cao, như tải log CI và gọi mô hình, được xử lý qua các luồng riêng.
+Nhóm xem xét hai cách tổ chức năm mô-đun nghiệp vụ. Với kiến trúc nguyên khối theo mô-đun (Modular Monolith), nhóm triển khai một ứng dụng Spring Boot. Với kiến trúc vi dịch vụ (Microservices), nhóm triển khai và vận hành từng dịch vụ riêng.
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.6cm}YY}
@@ -13,9 +13,11 @@ Giao dịch & Commit cùng CSDL khi nghiệp vụ cần tính nguyên tử. & Đ
 Mở rộng & Tăng tài nguyên backend, giới hạn riêng từng nhóm việc. & Tăng độc lập công suất AI và webhook, thêm chi phí mạng và giám sát phân tán.\\
 \end{tabularx}}
 
-\subsubsection{Ranh giới module và quyền sở hữu dữ liệu}
+DevFlow chọn kiến trúc nguyên khối theo mô-đun để nhóm có thể phát hành toàn bộ ứng dụng trong một lần và lưu các thay đổi liên quan trong cùng một giao dịch. Các công việc mất nhiều thời gian như tải nhật ký CI được chuyển cho tiến trình nền.
 
-Mỗi module có một dự án \texttt{-api} chứa interface/DTO, chỉ phụ thuộc \texttt{:common}. Dự án \texttt{-impl} chứa controller, service và repository. Một số truy vấn chỉ đọc trong mã hiện tại dùng API công khai của module khác. \texttt{:app} ghép các module. Tác vụ \texttt{:verifyModuleBoundaries} kiểm tra ranh giới phụ thuộc, gồm quy tắc cấm tham chiếu \texttt{-impl} của module khác.
+\subsubsection{Phạm vi trách nhiệm của từng mô-đun}
+
+Mỗi mô-đun gồm hai dự án Gradle. Dự án \texttt{-api} khai báo giao diện công khai và kiểu dữ liệu trao đổi, chỉ phụ thuộc vào \texttt{:common}. Dự án \texttt{-impl} tiếp nhận yêu cầu, xử lý nghiệp vụ và truy cập dữ liệu. Dự án \texttt{:app} ghép các mô-đun thành ứng dụng. Gradle dùng \texttt{:verify\allowbreak ModuleBoundaries} để phát hiện trường hợp một mô-đun gọi trực tiếp phần triển khai của mô-đun khác.
 
 {\small
 \begin{tabularx}{\textwidth}{L{2.25cm}YY}
@@ -27,7 +29,7 @@ Mỗi module có một dự án \texttt{-api} chứa interface/DTO, chỉ phụ 
 \texttt{notification} & Lưu và gửi thông báo theo người nhận. & \texttt{notifications}.\\
 \end{tabularx}}
 
-PostgreSQL dùng chung, quyền ghi được chia theo bảng thuộc module. Khóa ngoại nội miền bảo vệ cây Board--Column--Task. Tham chiếu UUID mềm được ưu tiên qua ranh giới, chẳng hạn người được giao thẻ, kèm kiểm tra membership và quy trình dọn dữ liệu. Có ngoại lệ được ràng buộc trong migration, như FK người nhận thông báo để xóa cascade. ERD mức logic ở Phần 6.
+Chẳng hạn, mô-đun \texttt{board} quản lý bảng, cột và thẻ. Khi giao thẻ cho một người, mô-đun này chỉ lưu mã định danh của người đó sau khi kiểm tra tư cách thành viên với \texttt{auth}. Khi tài khoản bị xóa, hệ thống dùng mã này để gỡ phân công. Phần 6 trình bày chi tiết các liên kết dữ liệu.
 
 \clearpage
 \subsection{Mức 1 -- Sơ đồ ngữ cảnh hệ thống (C4 Context)}
@@ -39,9 +41,9 @@ GitHub chủ động gửi sự kiện Git/CI vào DevFlow. DevFlow xác minh ch
 
 DevFlow gọi dịch vụ LLM theo cấu hình môi trường, gọi SMTP để gửi thư giao dịch và dùng Siteverify để kiểm tra token Turnstile. Log CI được lọc và cắt trước khi đưa vào prompt. Việc chọn nhà cung cấp và dữ liệu phù hợp cho từng môi trường được trình bày ở Phần 11.
 
-\subsubsection{Ranh giới giao nhận}
+\subsubsection{Xác thực yêu cầu theo nguồn gửi}
 
-Mỗi luồng vào có bằng chứng riêng: JWT cho người dùng web, PAT cho IDE và HMAC theo repository cho webhook. Quyền trên Board, Task và ngữ cảnh AI được kiểm tra tiếp tại module nghiệp vụ. Việc ký webhook độc lập với việc ánh xạ tác giả GitHub về người dùng DevFlow.
+Máy chủ xác thực người dùng web bằng JWT, xác thực yêu cầu từ IDE bằng PAT và kiểm tra chữ ký webhook bằng khóa bí mật của kho mã. Chữ ký hợp lệ cho biết nội dung được ký bằng khóa tương ứng. Để xác định tác giả thay đổi, DevFlow còn phải đối chiếu tài khoản GitHub với người dùng trong hệ thống.
 
 \clearpage
 \subsection{Mức 2 -- Sơ đồ Container (C4 Container)}
@@ -51,9 +53,10 @@ Hình~\ref{fig:c4-container} đặt REST, STOMP và MCP trong cùng tiến trìn
 
 \subsubsection{Giao dịch và sự kiện nội tiến trình}
 
-\texttt{ApplicationEventPublisher} chuyển các đối tượng \texttt{DevFlowEvent} có tên loại và thời điểm phát. Kiểm tra membership, phân giải khóa task và đọc đoạn log CI là các yêu cầu--đáp ứng đồng bộ. Một số sự kiện dọn tham chiếu chạy trong giao dịch xóa. Thông báo hoặc làm mới giao diện có thể chạy sau commit theo cơ chế best effort. Event Catalog ở Phần~\ref{sec:pttk-api} nêu thời điểm giao của từng luồng.
+\texttt{ApplicationEventPublisher} chuyển sự kiện \texttt{DevFlowEvent} giữa các mô-đun. Bên gửi phải chờ kết quả khi kiểm tra tư cách thành viên, tra mã thẻ hoặc đọc nhật ký CI. Một số thao tác dọn dữ liệu diễn ra ngay trong giao dịch xóa. Thông báo có thể gửi sau khi lưu (Phần~\ref{sec:pttk-api}).
 
-Git lưu receipt, dữ liệu đã chuẩn hóa và bản ghi \texttt{git\_domain\_event\_outbox} cùng giao dịch. Worker chuyển sự kiện commit/PR cho Board; receipt của Board theo mã sự kiện giúp xử lý lặp an toàn. Đường CI có job tải log và \texttt{ci\_failure\_event\_outbox} riêng. Đường xóa tài khoản dùng job dọn Board bền vững; cảnh báo deadline phát sau commit và có thể mất tín hiệu nếu tiến trình dừng tại thời điểm phát.
+Mô-đun \texttt{gitci} lưu mã lần gửi, dữ liệu Git và sự kiện chờ phát trong cùng giao dịch. Tiến trình nền chuyển sự kiện từ \texttt{git\_domain\_event\_outbox} đến \texttt{board}. Mã sự kiện giúp tránh chuyển thẻ hai lần. Luồng CI dùng \texttt{ci\_failure\_event\_outbox} riêng.
+Tác vụ dọn dữ liệu tài khoản được lưu để thử lại. Cảnh báo hạn chót có thể bị mất nếu ứng dụng dừng ngay sau khi lưu dữ liệu và trước khi gửi cảnh báo.
 
 \clearpage
 \subsection{Công nghệ và chiến thuật đáp ứng NFR}
@@ -82,7 +85,7 @@ NFR-09 & Sao lưu và diễn tập khôi phục tới thời điểm (PITR) thu�
 
 \subsubsection{Lộ trình tách AI Service}
 
-Khi lưu lượng LLM cần mở rộng hoặc cô lập lỗi riêng, nhóm sẽ (1) đóng gói hợp đồng đọc dữ liệu và phiên bản hóa event AI, (2) nối outbox với broker, thêm tiêu thụ idempotent và theo dõi độ trễ, (3) chuyển bảng AI sang kho riêng bằng backfill và đối soát trước khi đổi nguồn ghi, (4) chuyển Chat Gateway/MCP sang gọi API dịch vụ với danh tính và quyền Workspace được kiểm tra lại. Khi tách, các yêu cầu đọc đồng bộ và thao tác dọn dữ liệu cùng giao dịch phải có cơ chế thay thế.
+Nếu cần vận hành AI độc lập, nhóm dự kiến chuẩn hóa giao diện đọc dữ liệu và đánh phiên bản cho sự kiện AI. Tiếp theo, nhóm sẽ chuyển sự kiện qua hệ thống trung chuyển, theo dõi độ trễ và ngăn xử lý lặp. Trước khi chuyển sang kho dữ liệu riêng, nhóm cần sao chép và đối chiếu dữ liệu, thay thế các thao tác đang dùng chung giao dịch và kiểm tra lại quyền truy cập từ Chat Gateway và MCP.
 
 \clearpage
 \subsection{Bản ghi quyết định kiến trúc}
