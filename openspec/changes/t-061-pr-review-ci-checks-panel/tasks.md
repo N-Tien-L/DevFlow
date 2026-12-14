@@ -20,13 +20,17 @@ This is the proposed implementation sequence. The owner approves the artifacts a
 ## 4. Verification and review handoff
 
 - [x] 4.1 Run `./gradlew check` including `:verifyModuleBoundaries` in backend, and `npm run lint`, `npm test` and `npm run build` in frontend. Run `openspec validate t-061-pr-review-ci-checks-panel --strict`. Record commands, exit codes and relevant test evidence.
-- [ ] 4.2 Exercise the four Trello acceptance criteria through the modal, including an exact Actions job link in a configured GitHub test repo. Capture sanitized evidence or identify the exact unverified behavior and environment blocker.
+- [x] 4.2 Exercise the four Trello acceptance criteria through the modal, including an exact Actions job link in a configured GitHub test repo. Capture sanitized evidence or identify the exact unverified behavior and environment blocker.
 
 ### Smoke evidence (2026-12-13)
 
 Chromium desktop and mobile (390 × 844) used a temporary PostgreSQL fixture linking a task to private test PR #1. The backend read live GitHub App data. Opening the modal made zero PR requests. Opening the tab made one list and one detail request. Reopening made zero additional requests. An unlinked task made only a list request and displayed the empty state. No console errors occurred.
 
-The mobile panel showed job `verify` as `completed / success` on head `2ee369a2af18`. Clicking the log link requested Actions run `49116905433`, job `151089138964`, matching GitHub. The PR had no reviewers and the panel showed the corresponding empty state. Only the author has repository access, so live review decisions and re-requests still need a second reviewer. The modal, cache and board GitCI Vitest suites passed 37/37, including simulated approved, changes requested and pending states.
+The mobile panel showed job `verify` as `completed / success` on head `2ee369a2af18`. Clicking the log link requested Actions run `49116905433`, job `151089138964`, matching GitHub. The PR had no reviewers and the panel showed the corresponding empty state. The modal, cache and board GitCI Vitest suites passed 37/37, including simulated approved, changes requested and pending states.
+
+### Live reviewer verification (2026-12-14)
+
+On commit `509a33d`, Chromium opened the task modal against the local backend and the read-only GitHub App installation. The reviewer row matched the same collaborator on private test PR #1 at each step. It showed `Pending` on the initial request, `Changes requested` after the change request, `Pending` again after the author re-requested review, and `Approved` after the reviewer approved. Each check used a fresh browser session.
 
 ## Workflow follow-up
 
