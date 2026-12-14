@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { PropsWithChildren } from 'react';
 import { login, refreshTokens } from '../api/authApi';
 import { readJsonResponse } from '../api/problemDetail';
+import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
 
 interface Session {
@@ -88,6 +89,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (previous && !next) setSessionEnd(end);
     else if (next && replaceSession) setSessionEnd(null);
     if (replaceSession || Boolean(previous) !== Boolean(next) || previous?.user.id !== next?.user.id) {
+      clearTaskPullRequests();
       sessionGenerationRef.current += 1;
       setSessionGeneration(sessionGenerationRef.current);
     }

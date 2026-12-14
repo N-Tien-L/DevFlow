@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../../auth/AuthProvider';
 import * as boardApiModule from '../../api/boardApi';
 import { ApiError, type TaskDetail } from '../../types/board';
+import { clearTaskPullRequests } from '../../stores/taskPullRequestCache';
 import { TaskDetailModal } from './TaskDetailModal';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,11 +67,12 @@ describe('TaskDetailModal', () => {
     }
     container?.remove();
     container = null;
+    clearTaskPullRequests();
     vi.restoreAllMocks();
   });
 
   function mockAuth(handler: (path: string, init?: RequestInit) => Promise<unknown>) {
-    vi.spyOn(authModule, 'useAuth').mockReturnValue({
+    return vi.spyOn(authModule, 'useAuth').mockReturnValue({
       user: { id: 'user-1', email: 'xuan@devflow.vn', fullName: 'Lê Viết Xuân', avatarUrl: null },
       ready: true,
       sessionGeneration: 1,
@@ -84,6 +86,201 @@ describe('TaskDetailModal', () => {
       request: vi.fn(handler) as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });
   }
+
+  it('loads an unlinked task only after activating Pull Request and caches the empty response across reopens', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const reads: string[] = [];
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/pull-request')) {
+        reads.push(path);
+        return { workspaceId: 'ws-1', taskId: 'task-1', page: 0, hasMore: false, pullRequests: [] };
+      }
+      if (path.includes('/api/v1/gitci/')) return null;
+      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+    });
+    const modal = <TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />;
+    const openPullRequest = () => {
+      const tab = Array.from(container!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        .find((button) => button.textContent === 'Pull Request');
+      expect(tab).toBeDefined();
+      return act(async () => tab!.click());
+    };
+    await act(async () => root?.render(modal));
+    expect(reads).toEqual([]);
+    await openPullRequest();
+    expect(container!.textContent).toContain('Chưa có Pull Request liên kết.');
+    await act(async () => root?.render(null));
+    await act(async () => root?.render(modal));
+    await openPullRequest();
+    expect(reads).toEqual(['/api/v1/gitci/workspaces/ws-1/tasks/task-1/pull-request?page=0']);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('reauthorizes the Pull Request tab after access returns in the same login', async () => {
+    let denied = true;
+    let listCalls = 0;
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.endsWith('/pull-request?page=0')) {
+        listCalls += 1;
+        if (denied) throw new ApiError('Not found', 404, { status: 404, code: 'WORKSPACE_NOT_FOUND' });
+        return { workspaceId: 'ws-1', taskId: 'task-1', page: 0, hasMore: false, pullRequests: [] };
+      }
+      if (path.includes('/api/v1/gitci/')) return null;
+      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+    });
+    const modal = <TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />;
+    const click = (label: string) => act(async () => {
+      const button = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+        .find((item) => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      button!.click();
+    });
+    await act(async () => root?.render(modal));
+    await click('Pull Request');
+    expect(listCalls).toBe(1);
+    expect(container!.textContent).toContain('Pull Request không còn khả dụng.');
+    await click('Thử tải lại Pull Request');
+    expect(listCalls).toBe(2);
+    expect(container!.textContent).toContain('Pull Request không còn khả dụng.');
+    denied = false;
+    await act(async () => root?.render(null));
+    await act(async () => root?.render(modal));
+    await click('Pull Request');
+    expect(listCalls).toBe(3);
+    expect(container!.textContent).toContain('Chưa có Pull Request liên kết.');
+  });
+
+  it('refreshes an expired PR page before selecting details when a reopened task has become unlinked', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const now = vi.spyOn(Date, 'now');
+    const openedAt = Date.now();
+    now.mockReturnValue(openedAt);
+    const reads: string[] = [];
+    const pr = { id: 'pr-1', prNumber: 1, title: 'Old PR', status: 'OPEN', repositoryName: 'acme/dev',
+      url: 'https://github.com/acme/dev/pull/1' };
+    let finishList!: (value: unknown) => void;
+    const relinkedPage = new Promise((resolve) => { finishList = resolve; });
+    const scope = '/api/v1/gitci/workspaces/ws-1/tasks/task-1';
+    const listPath = `${scope}/pull-request?page=0`;
+    const detailPath = `${scope}/pull-requests/pr-1/checks`;
+    const empty = { workspaceId: 'ws-1', taskId: 'task-1', page: 0, hasMore: false, pullRequests: [] };
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === listPath) {
+        reads.push(path);
+        return reads.length === 1 ? { ...empty, pullRequests: [pr] } : relinkedPage;
+      }
+      if (path === detailPath) {
+        reads.push(path);
+        return { workspaceId: 'ws-1', taskId: 'task-1', prId: pr.id, headSha: null,
+          reviewAvailability: 'UNAVAILABLE', checksAvailability: 'UNAVAILABLE', reviewers: [], checks: [] };
+      }
+      if (path.includes('/api/v1/gitci/')) return null;
+      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+    });
+    const modal = <TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />;
+    const open = () => act(async () => {
+      const tab = Array.from(container!.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        .find((button) => button.textContent === 'Pull Request');
+      expect(tab).toBeDefined();
+      tab!.click();
+    });
+    await act(async () => root?.render(modal));
+    await open();
+    expect(reads).toEqual([listPath, detailPath]);
+    await act(async () => root?.render(null));
+    now.mockReturnValue(openedAt + 60_000);
+    await act(async () => root?.render(modal));
+    await open();
+    expect(reads).toEqual([listPath, detailPath, listPath]);
+    await act(async () => finishList(empty));
+    expect(reads).toEqual([listPath, detailPath, listPath]);
+    expect(container!.textContent).toContain('Chưa có Pull Request liên kết.');
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('shows supplied reviewer and check results, retries a partial response, and fetches each selected PR and page once', async () => {
+    const reads: string[] = [];
+    const repo = 'https://github.com/acme/dev';
+    const pr = (id: string, prNumber: number) => ({
+      id, prNumber, status: 'OPEN', title: `Review ${id}`, url: `${repo}/pull/${prNumber}`, repositoryName: 'acme/dev',
+    });
+    let first = true;
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/pull-request')) {
+        reads.push(path);
+        const isPageOne = path.endsWith('?page=1');
+        if (path.includes('?page=')) return {
+          workspaceId: 'ws-1', taskId: 'task-1', page: isPageOne ? 1 : 0, hasMore: !isPageOne,
+          pullRequests: isPageOne ? [pr('pr-3', 3)] : [pr('pr-1', 1), pr('pr-2', 2)],
+        };
+        const prId = path.split('/').at(-2);
+        const partial = prId === 'pr-1' && first;
+        first = false;
+        return {
+          workspaceId: 'ws-1', taskId: 'task-1', prId, headSha: 'a'.repeat(40),
+          reviewAvailability: 'AVAILABLE', checksAvailability: partial ? 'UNAVAILABLE' : 'AVAILABLE',
+          reviewers: [{ login: 'ana', state: 'APPROVED' }, { login: 'ben', state: 'CHANGES_REQUESTED' },
+            { login: 'cy', state: 'PENDING' }],
+          checks: partial ? [] : [
+            { id: '12', name: 'Run tests', status: 'completed', conclusion: 'success', durationMillis: 2000,
+              logUrl: `${repo}/actions/runs/54/job/12`, checkUrl: `${repo}/runs/12` },
+            { id: '13', name: 'Lint', status: 'completed', conclusion: 'failure', durationMillis: null,
+              logUrl: `${repo}/actions/runs/54/job/999`, checkUrl: `${repo}/runs/13` },
+            { id: '14', name: 'Build', status: 'in_progress', conclusion: null, durationMillis: null,
+              logUrl: 'https://github.com:443/acme/dev/actions/runs/54/job/14', checkUrl: 'https://github.com/other/dev/runs/14' },
+          ],
+        };
+      }
+      if (path.includes('/api/v1/gitci/')) return null;
+      return { items: [], page: 0, totalPages: 0, totalElements: 0 };
+    });
+    const modal = <TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />;
+    const click = (label: string) => act(async () => {
+      const button = Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+        .find((item) => item.textContent?.trim() === label);
+      expect(button).toBeDefined();
+      button!.click();
+    });
+    const panel = () => container!.querySelector('[role="tabpanel"]:not([hidden])')!;
+    await act(async () => root?.render(modal));
+    expect(reads).toHaveLength(0);
+    await click('Pull Request');
+    expect(panel().textContent).toContain('Approved');
+    expect(panel().textContent).toContain('Changes requested');
+    expect(panel().textContent).toContain('Pending');
+    expect(panel().textContent).toContain('Hiện không thể tải check runs');
+    await click('Thử tải lại đánh giá và checks');
+    expect(panel().textContent).toContain('Run tests');
+    expect(panel().textContent).toContain('success');
+    expect(panel().textContent).toContain('failure');
+    expect(panel().textContent).toContain('in_progress');
+    expect(panel().textContent).toContain('2 giây');
+    expect(Array.from(panel().querySelectorAll('a')).map((link) => [link.textContent?.trim(), link.href, link.rel]))
+      .toEqual([
+        ['Nhật ký job', `${repo}/actions/runs/54/job/12`, 'noopener noreferrer'],
+        ['Trang check trên GitHub', `${repo}/runs/12`, 'noopener noreferrer'],
+        ['Trang check trên GitHub', `${repo}/runs/13`, 'noopener noreferrer'],
+      ]);
+    await act(async () => {
+      const select = panel().querySelector('select')!;
+      select.value = 'pr-2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await click('Trang sau');
+    await click('Trang trước');
+    await act(async () => root?.render(null));
+    await act(async () => root?.render(modal));
+    await click('Pull Request');
+    const scope = '/api/v1/gitci/workspaces/ws-1/tasks/task-1';
+    expect(reads).toEqual([
+      `${scope}/pull-request?page=0`, `${scope}/pull-requests/pr-1/checks`, `${scope}/pull-requests/pr-1/checks`,
+      `${scope}/pull-requests/pr-2/checks`, `${scope}/pull-request?page=1`, `${scope}/pull-requests/pr-3/checks`,
+    ]);
+  });
 
   it('shows read-only state and resolves comment author names when canEdit is false', async () => {
     mockAuth(async (path) => {

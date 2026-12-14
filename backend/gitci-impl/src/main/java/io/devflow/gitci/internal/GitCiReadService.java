@@ -1,6 +1,7 @@
 package io.devflow.gitci.internal;
 
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
+import io.devflow.common.event.TaskWorkspaceCheckRequestedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.gitci.api.TaskGitActivityResponse;
 import io.devflow.gitci.api.TaskGitCiRunItem;
@@ -33,6 +34,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -80,11 +82,56 @@ class GitCiReadService {
         }
     }
 
-    private <T> T inReadOnlyTx(Supplier<T> work) {
+    <T> T inReadOnlyTx(Supplier<T> work) {
         if (readTx == null) {
             return work.get();
         }
         return readTx.execute(status -> work.get());
+    }
+
+    <T> T readForTask(String endpoint, UUID workspaceId, UUID taskId, Supplier<T> work) {
+        long start = System.nanoTime();
+        String previousMdcUser = MDC.get("userId");
+        String outcome = "error";
+        int status = 500;
+        try {
+            requireAuthorizedMember(workspaceId);
+            requireTaskInWorkspace(workspaceId, taskId);
+            T result = work.get();
+            outcome = "success";
+            status = 200;
+            return result;
+        } catch (GitCiReadException ex) {
+            outcome = outcomeFor(ex);
+            status = ex.status().value();
+            throw ex;
+        } catch (DataAccessException | TransactionException ex) {
+            status = 503;
+            log.warn("GitCI scoped read persistence failure; correlationId={} exceptionType={}",
+                    correlationId(), ex.getClass().getSimpleName());
+            throw GitCiReadException.unavailable();
+        } finally {
+            restoreMdcUser(previousMdcUser);
+            recordMetrics(endpoint, outcome, status, start);
+        }
+    }
+
+    private void requireTaskInWorkspace(UUID workspaceId, UUID taskId) {
+        var request = new TaskWorkspaceCheckRequestedEvent(correlationId(), workspaceId, taskId);
+        try {
+            events.publishEvent(request);
+        } catch (RuntimeException ex) {
+            log.warn("Board task/workspace check failed; correlationId={}", request.correlationId());
+            throw GitCiReadException.unavailable();
+        }
+        if (request.responseCount() != 1 || request.decision() == TaskWorkspaceCheckRequestedEvent.Decision.AMBIGUOUS
+                || request.decision() == TaskWorkspaceCheckRequestedEvent.Decision.PENDING) {
+            log.warn("Board task/workspace check returned an invalid decision; correlationId={}", request.correlationId());
+            throw GitCiReadException.unavailable();
+        }
+        if (request.decision() != TaskWorkspaceCheckRequestedEvent.Decision.MATCH) {
+            throw GitCiReadException.taskNotFound();
+        }
     }
 
     TaskGitSummaryBatchResponse getTaskSummaries(UUID workspaceId, List<UUID> taskIds) {
@@ -501,7 +548,7 @@ class GitCiReadService {
 
     private static String outcomeFor(GitCiReadException ex) {
         return switch (ex.code()) {
-            case "AUTHENTICATION_REQUIRED", "WORKSPACE_NOT_FOUND" -> "denied";
+            case "AUTHENTICATION_REQUIRED", "WORKSPACE_NOT_FOUND", "TASK_NOT_FOUND", "PULL_REQUEST_NOT_FOUND" -> "denied";
             case "VALIDATION_FAILED" -> "invalid";
             case "RATE_LIMIT_EXCEEDED" -> "rate_limited";
             default -> "error";
