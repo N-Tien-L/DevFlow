@@ -3,6 +3,7 @@ package io.devflow.gitci.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
+import io.devflow.common.event.TaskWorkspaceCheckRequestedEvent;
 import io.devflow.common.security.AuthenticatedActor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -77,6 +79,39 @@ class GitCiReadServiceUnitTest {
         assertThatThrownBy(() -> throwing.getTaskSummaries(wsId, List.of(taskId)))
                 .isInstanceOf(GitCiReadException.class)
                 .satisfies(ex -> assertThat(((GitCiReadException) ex).status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
+    void pullRequestDetailsFailClosedBeforeSqlOrProviderForMissingDuplicateOrFailedBoardDecision() throws Exception {
+        setActor(UUID.randomUUID());
+        var jdbc = mock(JdbcTemplate.class);
+        var provider = mock(GitHubPullRequestReader.class);
+        var registry = new SimpleMeterRegistry();
+        for (int replies = 0; replies <= 2; replies++) {
+            int decisionMode = replies;
+            var access = new GitCiReadService(jdbc, event -> {
+                if (event instanceof WorkspaceMembershipCheckRequestedEvent membership) {
+                    membership.recordDecision(true);
+                } else if (event instanceof TaskWorkspaceCheckRequestedEvent task) {
+                    if (decisionMode == 1) throw new IllegalStateException("synthetic Board failure");
+                    for (int i = 0; i < decisionMode; i++) task.recordDecision(true);
+                }
+            }, new GitCiReadRateLimiter(1, 60), registry);
+            MockMvc mvc = MockMvcBuilders.standaloneSetup(
+                            new TaskPullRequestController(new TaskPullRequestService(access, jdbc, provider)))
+                    .setControllerAdvice(new GitCiReadControllerAdvice(registry)).build();
+            String route = "/api/v1/gitci/workspaces/{ws}/tasks/{task}/pull-requests/{pr}/checks";
+            UUID workspace = UUID.randomUUID();
+            UUID task = UUID.randomUUID();
+            UUID pr = UUID.randomUUID();
+            mvc.perform(get(route, workspace, task, pr))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.correlationId").isString());
+            mvc.perform(get(route, workspace, task, pr))
+                    .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        }
+        verifyNoInteractions(jdbc, provider);
     }
 
     @Test

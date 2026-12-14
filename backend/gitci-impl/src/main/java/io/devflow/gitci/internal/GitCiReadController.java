@@ -20,7 +20,7 @@ class GitCiReadController {
 
     static final int MAX_BATCH_TASK_IDS = 50;
     private static final int MAX_RAW_TASK_ID_TOKENS = 100;
-    private static final Pattern STRICT_UUID = Pattern.compile(
+    static final Pattern STRICT_UUID = Pattern.compile(
             "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
     private final GitCiReadService readService;
@@ -77,7 +77,7 @@ class GitCiReadController {
         return new ArrayList<>(parsed);
     }
 
-    private static void validateRange(String field, int value, int min, int max) {
+    static void validateRange(String field, int value, int min, int max) {
         if (value < min || value > max) {
             throw GitCiReadException.validationFailed(field + " must be between " + min + " and " + max + ".");
         }

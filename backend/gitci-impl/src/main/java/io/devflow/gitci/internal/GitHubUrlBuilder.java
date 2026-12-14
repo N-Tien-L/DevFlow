@@ -131,7 +131,7 @@ final class GitHubUrlBuilder {
         return normalized.substring(0, endIndex).trim() + "…";
     }
 
-    private static boolean isValidSha(String sha) {
+    static boolean isValidSha(String sha) {
         return sha != null && sha.matches(SHA_PATTERN) && !sha.matches(ALL_ZERO_PATTERN);
     }
 

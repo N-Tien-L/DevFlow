@@ -1,8 +1,45 @@
 # GitHub repository onboarding (T-058)
 
 Self-serve Phase 1 lets a workspace OWNER/ADMIN connect one GitHub repository to a board and
-configure its webhook manually. It does not install a GitHub App and never asks GitHub for
-repository contents.
+configure its webhook manually. The optional GitHub App for task Pull Request details requires
+separate deployment configuration.
+
+## GitHub App for task Pull Request details (T-061)
+
+Install a GitHub.com App on the connected repository with **Pull requests: Read-only** and
+**Checks: Read-only** repository permissions. Configure the App's numeric ID, a mounted RSA
+private key in unencrypted PKCS#8 PEM format, and an explicit binding for each connected
+repository. If GitHub supplies a PKCS#1 PEM, convert it to PKCS#8 in your secret-management
+workflow and mount the converted file with access restricted to the service account.
+
+Supply these Spring properties using the deployment's external configuration. The map key
+is the local DevFlow connection UUID from the repositories API. The two numeric values
+are the verified remote GitHub repository ID and its App installation ID.
+
+```yaml
+devflow:
+  gitci:
+    pull-request-app:
+      enabled: true
+      app-id: "12345"
+      private-key-file: /run/secrets/gitci-pr-app-key.pem
+      bindings:
+        "01234567-89ab-4cde-8fab-0123456789ab":
+          repository-id: 12345678
+          installation-id: 98765432
+```
+
+GitCI mints a short-lived installation token restricted to the binding's repository and
+the two read permissions. PR metadata remains available for connected repositories without
+an App binding. Remove a binding or set `enabled: false` to turn off the corresponding GitHub reads.
+
+In the test repository, link a task to a PR with a same-repository head, submit and
+re-request a review, and run a workflow that publishes individual checks on that head.
+Open the task's **Pull Request** tab and compare the reviewers, check statuses and
+conclusions with GitHub. Verify that **Nhật ký job** opens the same numbered Actions job
+when available. The separately labeled check page opens the GitHub check itself.
+GitCI supports checks on the current same-repository head. Fork-only and synthetic merge
+commit checks are outside that scope. [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [GitHub check runs](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference)
 
 ## Deployment requirements
 
