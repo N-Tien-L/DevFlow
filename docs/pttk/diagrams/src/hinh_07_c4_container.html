@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8">
+<title>Các thành phần triển khai DevFlow</title>
+<style>
+@page {size:1200px 834px;margin:0}
+body{margin:0}svg{display:block;font-family:"Times New Roman",serif;fill:#101820}
+text{font-size:23px;text-anchor:middle}
+.bold{font-weight:bold}.id{font-size:20px;fill:#154a55;font-weight:bold}
+.note{font:19px Consolas,monospace;fill:#174c58;text-anchor:start}
+.action{font-size:23px;text-anchor:start}
+line,path,ellipse,circle,rect{stroke:#18262b;stroke-width:2;fill:white}
+line,path{fill:none}
+.band{fill:#e9eff1;stroke:none}
+.life{stroke:#667579;stroke-dasharray:7 6;stroke-width:1.6}
+.sep{stroke:#b7c2c5;stroke-width:1}
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="834" viewBox="0 0 1200 834" role="img" aria-label="Các thành phần triển khai DevFlow">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:#193b44;stroke:none"/></marker></defs>
+<style>.card{stroke:#617786;fill:#f8fafb;stroke-width:2}.main{stroke:#126761;fill:#eaf6f3;stroke-width:2.6}.icon *{stroke:#135e5b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}.link{stroke:#193b44;stroke-width:2.6;marker-end:url(#arrow)}.title{font-size:30px;font-weight:bold}.tech{font: bold 22px Arial;fill:#145957}.desc{font-size:26px}.label{font-size:24px;font-weight:bold}.small{font-size:23px;fill:#244954}</style>
+<rect style="fill:none;stroke:#68818b;stroke-dasharray:9 6" x="8" y="6" width="725" height="819" rx="26"/><text class="title" x="370" y="46">DevFlow</text>
+<rect class="card" x="69" y="67" width="602" height="159" rx="20"/><g class="icon" transform="translate(370 99) scale(.85)"><rect x="-23" y="-17" width="46" height="34" rx="4"/><path d="M-23 -7H23M-16 -12H-14M-8 -12H-6M-12 0H13M-12 9H3"/></g>
+<text class="title" x="370" y="148">Ứng dụng web</text>
+<text class="tech" x="370" y="180">React 19 · TypeScript</text>
+<text class="desc" x="370" y="211">Bảng Kanban và khung trò chuyện</text>
+<rect class="main" x="69" y="340" width="602" height="159" rx="20"/><g class="icon" transform="translate(370 372) scale(.85)"><rect x="-23" y="-18" width="46" height="15" rx="3"/><rect x="-23" y="3" width="46" height="15" rx="3"/><path d="M-15 -10H-13M-15 11H-13M0 -10H15M0 11H15"/></g>
+<text class="title" x="370" y="421">Máy chủ ứng dụng</text>
+<text class="tech" x="370" y="453">Spring Boot · Java 21</text>
+<text class="desc" x="370" y="484">auth  ·  board  ·  gitci  ·  ai  ·  notification</text>
+<rect class="card" x="69" y="627" width="602" height="159" rx="20"/><g class="icon" transform="translate(370 659) scale(.85)"><ellipse cy="-15" rx="20" ry="7"/><path d="M-20 -15V15C-20 24 20 24 20 15V-15M-20 0C-20 9 20 9 20 0"/></g>
+<text class="title" x="370" y="708">Cơ sở dữ liệu</text>
+<text class="tech" x="370" y="740">PostgreSQL 17</text>
+<text class="desc" x="370" y="771">Mỗi mô-đun quản lý các bảng của mình</text>
+<path class="link" d="M204 226V336"/>
+<text class="label" x="365" y="272">Gửi yêu cầu</text>
+<text class="small" x="365" y="302">REST · JWT</text>
+<path class="link" d="M536 340V230"/>
+<text class="label" x="659" y="272">Cập nhật</text>
+<text class="small" x="659" y="302">STOMP</text>
+<path class="link" d="M204 499V623"/>
+<text class="label" x="393" y="551">Đọc và ghi dữ liệu</text>
+<text class="small" x="393" y="583">Spring Data JPA · SQL</text>
+<rect class="card" x="775.5" y="67" width="411" height="159" rx="20"/><g class="icon" transform="translate(981 99) scale(.85)"><path d="M-10 -11L-22 0L-10 11M10 -11L22 0L10 11M5 -18L-5 18"/></g>
+<text class="title" x="981" y="148">Trợ lý trong IDE</text>
+<text class="tech" x="981" y="180">MCP client · PAT</text>
+<text class="desc" x="981" y="211">Gọi công cụ theo quyền cá nhân</text>
+<path class="link" d="M981 226V414H675"/>
+<text class="label" x="867" y="324">Truy vấn</text>
+<text class="small" x="867" y="355">MCP / SSE</text>
+<rect class="card" x="775.5" y="482" width="411" height="159" rx="20"/><g class="icon" transform="translate(981 514) scale(.85)"><path d="M-24 0H-12L-6 -16L3 17L10 -6L15 0H23"/></g>
+<text class="title" x="981" y="563">Prometheus</text>
+<text class="tech" x="981" y="595">Actuator · Cổng 8081</text>
+<text class="desc" x="981" y="626">Đọc chỉ số từ máy chủ</text>
+<path class="link" d="M776 563H708V458H675"/>
+<rect class="card" x="775.5" y="666" width="411" height="159" rx="20"/><g class="icon" transform="translate(981 698) scale(.85)"><path d="M-21 -18V18H22M-13 7V-4M0 7V-16M13 7V-9"/></g>
+<text class="title" x="981" y="747">Grafana</text>
+<text class="tech" x="981" y="779">Bảng giám sát</text>
+<text class="desc" x="981" y="810">Hiển thị chỉ số từ Prometheus</text>
+<path class="link" d="M981 666V644"/>
+
+</svg></html>

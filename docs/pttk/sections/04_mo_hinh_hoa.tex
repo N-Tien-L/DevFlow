@@ -287,29 +287,52 @@ Ví dụ, nếu thẻ đã ở In Review mà sự kiện liên kết commit mớ
 Ba thao tác tự động ở Bảng~\ref{tab:state-transitions} đều yêu cầu bật tính năng chuyển cột và xác định được đúng một cột đích theo BR-07. Khi thẻ đổi trạng thái, hệ thống ghi lịch sử, phát \texttt{task.status\_changed} và báo cho giao diện qua STOMP.
 
 \clearpage
-\subsection{Đối tượng và trách nhiệm của từng mô-đun}
+\subsection{Trách nhiệm và cách trao đổi dữ liệu giữa các mô-đun}
 
-Mỗi miền nghiệp vụ trong Bảng~\ref{tab:ddd-contexts} tương ứng với một cặp dự án \texttt{-api} và \texttt{-impl} (ADR-001). Gradle kiểm tra ranh giới bằng \texttt{:verifyModuleBoundaries}. Phần~\ref{sec:pttk-architecture} mô tả mã nguồn, Phần~\ref{sec:pttk-data} trình bày liên kết dữ liệu và Phần~\ref{sec:pttk-api} giải thích các sự kiện \texttt{DevFlowEvent}.
+Bảng~\ref{tab:ddd-contexts} cho biết mô-đun nào quản lý dữ liệu và cách mô-đun khác sử dụng dữ liệu đó. Ví dụ, khi một PR được hợp nhất, \texttt{gitci} phát sự kiện, \texttt{board} quyết định có chuyển thẻ hay không và \texttt{notification} gửi thông báo đến người liên quan.
 
-\begingroup
-\footnotesize
-\setstretch{1.00}
-\renewcommand{\arraystretch}{1.02}
-\setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
-  \centering\footnotesize
-  \caption{Đối tượng và sự kiện của từng mô-đun}\label{tab:ddd-contexts}
-  \begin{tabularx}{\textwidth}{L{2.15cm} L{3.45cm} L{2.85cm} L{3.25cm} Y}
+\begin{table}[H]
+  \centering
+  \caption{Trách nhiệm, dữ liệu và sự kiện của năm mô-đun}\label{tab:ddd-contexts}
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.32}
+  \begin{tabularx}{\textwidth}{L{3.0cm} L{6.15cm} Y}
     \rowcolor{black}
-    \tablehead{Mô-đun} & \tablehead{Đối tượng quản lý} & \tablehead{Giao diện công khai} & \tablehead{Sự kiện gửi và nhận} & \tablehead{Trách nhiệm}\\
-    \texttt{auth}\newline (Xác thực \& Workspace) & \textit{Root:} \texttt{User}, \texttt{Workspace}. \textit{Entity:} \texttt{Workspace\allowbreak Member}, \texttt{Verification\allowbreak Token}, \texttt{Personal\allowbreak AccessToken}, \texttt{UserIdentity}. \textit{VO:} \texttt{WorkspaceRole}, \texttt{TokenVersion}. & \texttt{AuthApi} (\texttt{findUser}, \texttt{isWorkspace\allowbreak Member}, \texttt{findWorkspaces\allowbreak ForUser}, \texttt{findUserIdBy\allowbreak GitHubId}). & \textit{Phát:} \texttt{user.account\_\allowbreak deleted}, \texttt{workspace.\allowbreak deleted}. \textit{Nhận:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}. & \textbf{Upstream / OHS:} Cấp danh tính, phân quyền đa tenant và xóa GDPR (\texttt{BR-03}, \texttt{BR-10}).\\
+    \tablehead{Nghiệp vụ} & \tablehead{Dữ liệu và thao tác} & \tablehead{Giao diện hoặc sự kiện} \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Xác thực và quản lý thành viên (auth)}} \\
+    \midrule
+    Tài khoản & Quản lý người dùng, danh tính liên kết và mã truy cập cá nhân. & \texttt{AuthApi.findUser} tra cứu hồ sơ theo mã người dùng. \\
     \rowcolor{pttkRowAlt}
-    \texttt{board}\newline (Kanban \& Công việc) & \textit{Root:} \texttt{Board}, \texttt{Task}. \textit{Entity:} \texttt{Column}, \texttt{TaskComment}, \texttt{BoardAudit\allowbreak Event}, \texttt{BoardGit\allowbreak EventReceipt}. \textit{VO:} \texttt{ColumnStatus\allowbreak Category}, \texttt{TaskKey}, \texttt{ETagVersion}. & \texttt{BoardApi} (\texttt{findTasksBy\allowbreak Project}, \texttt{findTask}, \texttt{findOpen\allowbreak AssignedTasks\allowbreak DueBetween}). & \textit{Phát:} \texttt{workspace.\allowbreak membership\_check\_\allowbreak requested}, \texttt{task.created}, \texttt{task.status\_\allowbreak changed}, \texttt{task.references\_\allowbreak removed}. \textit{Nhận:} \texttt{task.references\_\allowbreak resolve\_requested}, \texttt{git.*}, \texttt{user/workspace.\allowbreak deleted}. & \textbf{Core Domain:} Sở hữu duy nhất quyền ghi bảng/thẻ; chống lặp bằng receipt; cung cấp truy vấn đọc cho \texttt{ai}.\\
-    \texttt{gitci}\newline (Git \& CI/CD) & \textit{Root:} \texttt{Repository}, \texttt{CiPipeline}. \textit{Entity:} \texttt{GitCommit}, \texttt{PullRequest}, \texttt{CiFailure}, \texttt{GitHub\allowbreak WebhookReceipt}, \texttt{GitDomain\allowbreak EventOutbox}. \textit{VO:} \texttt{RedactedLog\allowbreak Excerpt}. & \texttt{TaskGitSummary}, \texttt{TaskGitActivity\allowbreak Response}, \texttt{GitOutboxFailed\allowbreak Item} (đọc log CI qua sự kiện đồng bộ). & \textit{Phát:} \texttt{task.references\_\allowbreak resolve\_requested}, \texttt{git.commit\_\allowbreak linked}, \texttt{git.pr\_opened}, \texttt{git.pr\_merged}, \texttt{ci.failure\_\allowbreak detected}. \textit{Nhận:} \texttt{ci.failure\_log\_\allowbreak read\_requested}, \texttt{task.references\_\allowbreak removed}, \texttt{workspace.\allowbreak deleted}. & \textbf{Anti-Corruption Layer:} Cô lập payload GitHub/Actions, lọc bí mật (\texttt{BR-09}) và phát Outbox (\texttt{ADR-004}).\\
+    Phân quyền & Xác định người dùng có thuộc Workspace chứa tài nguyên hay không. & \texttt{AuthApi.isWorkspaceMember} kiểm tra tư cách thành viên. \\
+    Xóa dữ liệu & Báo cho các mô-đun liên quan gỡ liên kết khi tài khoản hoặc Workspace bị xóa. & Phát \texttt{user.account\_deleted} hoặc \texttt{workspace.deleted}. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Bảng Kanban và công việc (board)}} \\
+    \midrule
+    Tra cứu thẻ & Quản lý bảng, cột, thẻ, bình luận và lịch sử thao tác. & \texttt{BoardApi.findTask} trả thông tin của một thẻ. \\
     \rowcolor{pttkRowAlt}
-    \texttt{ai}\newline (Trợ lý AI \& MCP) & \textit{Root:} \texttt{AiCiSummary}, \texttt{AiDeadline\allowbreak RiskFlag}. \textit{Entity:} \texttt{AiTask\allowbreak Completion}. \textit{VO:} \texttt{TaskBreakdown\allowbreak Proposal}, \texttt{RiskLevel}. & \texttt{AiServiceApi} (\texttt{answerProject\allowbreak Query}, \texttt{proposeTask\allowbreak Breakdown}, \texttt{lookupCiFailure\allowbreak Summary}, \texttt{getMyTasks}). & \textit{Phát:} \texttt{ci.failure\_log\_\allowbreak read\_requested}, \texttt{ci.failure\_\allowbreak summarized}, \texttt{risk.deadline\_\allowbreak flagged}. \textit{Nhận:} \texttt{ci.failure\_\allowbreak detected}, \texttt{task.*}, \texttt{workspace.\allowbreak deleted}. & \textbf{Shared Intelligence:} Xử lý câu hỏi từ web và IDE (\texttt{ADR-005}); chỉ đề xuất, không ghi \texttt{board} (\texttt{BR-08}).\\
-    \texttt{notification}\newline (Thông báo) & \textit{Root:} \texttt{Notification}. \textit{VO:} \texttt{Notification\allowbreak Type}, \texttt{ReadStatus}, \texttt{RecipientId} (ngoại lệ FK GDPR \texttt{V11}). & \texttt{NotificationApi} (\texttt{sendToUser}), \texttt{Notification\allowbreak Response}, \texttt{Notification\allowbreak Page}. & \textit{Phát:} Không phát sự kiện miền. \textit{Nhận:} \texttt{task.created}, \texttt{task.status\_\allowbreak changed}, \texttt{git.pr\_opened}, \texttt{git.pr\_merged}, \texttt{ci.failure\_\allowbreak summarized}, \texttt{risk.deadline\_\allowbreak flagged}. & \textbf{Downstream Conformist:} Chuyển phát in-app (\texttt{/user/queue/\allowbreak notifications}), không chứa luật nghiệp vụ.\\
+    Cập nhật thẻ & Tạo thẻ hoặc chuyển cột. Mỗi lần thay đổi được ghi vào lịch sử bảng. & Phát \texttt{task.created} khi tạo thẻ và \texttt{task.status\_changed} khi đổi trạng thái. \\
+    Liên kết Git & Kiểm tra điều kiện chuyển thẻ khi có commit hoặc yêu cầu hợp nhất mã (PR). & Nhận \texttt{git.commit\_linked}, \texttt{git.pr\_opened} và \texttt{git.pr\_merged}. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Mã nguồn và tích hợp liên tục (gitci)}} \\
+    \midrule
+    Nhận sự kiện Git & Lưu commit, PR và liên kết với thẻ trong cùng Workspace. Mã lần gửi giúp nhận biết webhook trùng. & \texttt{TaskGitActivityResponse} chứa hoạt động Git gắn với thẻ. \\
+    \rowcolor{pttkRowAlt}
+    Xử lý lỗi CI & Lưu lần chạy thất bại, tải nhật ký, che thông tin bí mật và cung cấp đoạn trích cho AI. & Phát \texttt{ci.failure\_detected} khi có lỗi cần phân tích. AI yêu cầu đọc đoạn trích riêng. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Trợ lý và cảnh báo (ai)}} \\
+    \midrule
+    Hỏi đáp và chia việc & Dùng thông tin bảng để trả lời hoặc đề xuất đầu việc. Người dùng xác nhận trước khi tạo thẻ. & Web và IDE dùng chung \texttt{AiServiceApi}. Mô-đun bảng thực hiện thao tác ghi. \\
+    \rowcolor{pttkRowAlt}
+    Tóm tắt lỗi & Lưu bản tóm tắt cho từng lần chạy để người dùng tra cứu lại. & Phát \texttt{ci.failure\_summarized} sau khi có kết quả. \\
+    Cảnh báo hạn & Đối chiếu hạn hoàn thành với trạng thái thẻ và khối lượng công việc. & Phát \texttt{risk.deadline\_flagged} khi cần cảnh báo. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Thông báo cá nhân (notification)}} \\
+    \midrule
+    Gửi thông báo & Xác định người nhận từ sự kiện công việc, Git hoặc AI. Lưu thông báo và trạng thái đã đọc. & Gửi đến hàng đợi cá nhân \texttt{/user/queue/notifications} sau khi lưu. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-\endgroup
+
+Mỗi mô-đun có giao diện công khai (\texttt{-api}) và phần triển khai riêng (\texttt{-impl}). Gradle kiểm tra ranh giới bằng \texttt{:verifyModuleBoundaries}. Phần~\ref{sec:pttk-architecture} mô tả kiến trúc, Phần~\ref{sec:pttk-data} trình bày liên kết dữ liệu và Phần~\ref{sec:pttk-api} giải thích từng sự kiện.

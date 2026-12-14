@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8">
+<title>Ngữ cảnh hệ thống DevFlow</title>
+<style>
+@page {size:1200px 806px;margin:0}
+body{margin:0}svg{display:block;font-family:"Times New Roman",serif;fill:#101820}
+text{font-size:23px;text-anchor:middle}
+.bold{font-weight:bold}.id{font-size:20px;fill:#154a55;font-weight:bold}
+.note{font:19px Consolas,monospace;fill:#174c58;text-anchor:start}
+.action{font-size:23px;text-anchor:start}
+line,path,ellipse,circle,rect{stroke:#18262b;stroke-width:2;fill:white}
+line,path{fill:none}
+.band{fill:#e9eff1;stroke:none}
+.life{stroke:#667579;stroke-dasharray:7 6;stroke-width:1.6}
+.sep{stroke:#b7c2c5;stroke-width:1}
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="806" viewBox="0 0 1200 806" role="img" aria-label="Ngữ cảnh hệ thống DevFlow">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:#193b44;stroke:none"/></marker></defs>
+<style>.card{stroke:#617786;fill:#f8fafb;stroke-width:2}.main{stroke:#126761;fill:#eaf6f3;stroke-width:2.6}.icon *{stroke:#135e5b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none}.link{stroke:#193b44;stroke-width:2.6;marker-end:url(#arrow)}.title{font-size:30px;font-weight:bold}.tech{font: bold 22px Arial;fill:#145957}.desc{font-size:26px}.label{font-size:24px;font-weight:bold}.small{font-size:23px;fill:#244954}</style>
+<rect class="card" x="8" y="8" width="376" height="159" rx="20"/><g class="icon" transform="translate(196 40) scale(.85)"><circle cx="0" cy="-10" r="9"/><path d="M-18 18Q-18 -1 0 4Q18 -1 18 18Z"/></g>
+<text class="title" x="196" y="89">Nhóm phát triển</text>
+<text class="tech" x="196" y="121">Trình duyệt</text>
+<text class="desc" x="196" y="152">Theo dõi và cập nhật thẻ</text>
+<rect class="card" x="412" y="8" width="376" height="159" rx="20"/><g class="icon" transform="translate(600 40) scale(.85)"><path d="M-10 -11L-22 0L-10 11M10 -11L22 0L10 11M5 -18L-5 18"/></g>
+<text class="title" x="600" y="89">Trợ lý lập trình</text>
+<text class="tech" x="600" y="121">IDE · MCP client</text>
+<text class="desc" x="600" y="152">Tra cứu việc và lỗi CI</text>
+<rect class="card" x="816" y="8" width="376" height="159" rx="20"/><g class="icon" transform="translate(1004 40) scale(.85)"><circle cx="-12" cy="-15" r="5"/><circle cx="-12" cy="15" r="5"/><circle cx="13" cy="-10" r="5"/><path d="M-12 -10V10M13 -5Q13 7 -12 7"/></g>
+<text class="title" x="1004" y="89">GitHub</text>
+<text class="tech" x="1004" y="121">Git · GitHub Actions</text>
+<text class="desc" x="1004" y="152">Báo thay đổi mã và kết quả CI</text>
+<path class="link" d="M196 167V190M196 256V275H300V316"/>
+<text class="label" x="196" y="215">Thao tác trên bảng</text>
+<text class="small" x="196" y="243">REST / STOMP · JWT</text>
+<path class="link" d="M600 167V190M600 256V275H600V316"/>
+<text class="label" x="600" y="215">Truy vấn từ IDE</text>
+<text class="small" x="600" y="243">MCP qua SSE · PAT</text>
+<path class="link" d="M1004 167V190M1004 256V275H900V316"/>
+<text class="label" x="1004" y="215">Gửi sự kiện Git và CI</text>
+<text class="small" x="1004" y="243">Webhook · HMAC</text>
+<rect class="main" x="148" y="320" width="904" height="137" rx="25"/><text class="title" x="600" y="369">DevFlow</text>
+<text class="desc" x="600" y="406">Liên kết thẻ Kanban với mã nguồn và kết quả kiểm thử.</text>
+<text class="desc" x="600" y="438">Hỗ trợ phân chia công việc, giải thích lỗi và gửi thông báo.</text>
+<path class="link" d="M300 457V501H196V521M196 587V633"/>
+<text class="label" x="196" y="547">Yêu cầu phân tích</text>
+<text class="small" x="196" y="575">Dữ liệu đã lọc</text>
+<path class="link" d="M600 457V501H600V521M600 587V633"/>
+<text class="label" x="600" y="547">Gửi thư xác thực và lời mời</text>
+<text class="small" x="600" y="575">SMTP</text>
+<path class="link" d="M900 457V501H1004V521M1004 587V633"/>
+<text class="label" x="1004" y="547">Xác minh biểu mẫu</text>
+<text class="small" x="1004" y="575">Siteverify</text>
+<rect class="card" x="8" y="638" width="376" height="159" rx="20"/><g class="icon" transform="translate(196 670) scale(.85)"><path d="M-7 -19Q-6 -1 12 0Q-6 2 -7 19Q-9 2 -25 0Q-9 -1 -7 -19ZM14 -22Q14 -14 23 -13Q14 -12 14 -4Q13 -12 5 -13Q13 -14 14 -22Z"/></g>
+<text class="title" x="196" y="719">Mô hình ngôn ngữ</text>
+<text class="tech" x="196" y="751">OpenAI / Gemini</text>
+<text class="desc" x="196" y="782">Trả lời và tóm tắt lỗi</text>
+<rect class="card" x="412" y="638" width="376" height="159" rx="20"/><g class="icon" transform="translate(600 670) scale(.85)"><rect x="-22" y="-15" width="44" height="30" rx="4"/><path d="M-21 -13L0 3L21 -13"/></g>
+<text class="title" x="600" y="719">Dịch vụ email</text>
+<text class="tech" x="600" y="751">Máy chủ thư</text>
+<text class="desc" x="600" y="782">Chuyển thư tới người dùng</text>
+<rect class="card" x="816" y="638" width="376" height="159" rx="20"/><g class="icon" transform="translate(1004 670) scale(.85)"><path d="M0 -21L18 -14V-3Q18 13 0 22Q-18 13 -18 -3V-14ZM-8 0L-2 6L9 -6"/></g>
+<text class="title" x="1004" y="719">Cloudflare Turnstile</text>
+<text class="tech" x="1004" y="751">Kiểm tra mã xác minh</text>
+<text class="desc" x="1004" y="782">Trả kết quả kiểm tra</text>
+
+</svg></html>

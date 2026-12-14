@@ -40,9 +40,11 @@ Trong cùng một mô-đun, khóa ngoại bảo đảm bản ghi được tham c
 Một ngoại lệ là khóa ngoại từ \texttt{notifications.recipient\_id} đến \texttt{users.id}. Khi tài khoản bị xóa, PostgreSQL tự xóa thông báo của người nhận nhờ \texttt{ON DELETE CASCADE}. Nếu sau này tách kho thông báo, mô-đun \texttt{notification} sẽ cần nhận sự kiện \texttt{user.account\_deleted} và bảo đảm việc nhận lặp cùng sự kiện không làm thay đổi kết quả.
 
 \begin{pttkbox}{Ba quy tắc quản lý dữ liệu (ADR-002)}
-  (1) Mỗi bảng chỉ có một mô-đun chịu trách nhiệm ghi. Gradle kiểm tra quan hệ phụ thuộc giữa các mô-đun (NFR-07).
-  (2) Tham chiếu mềm UUID không tự cấp quyền truy cập; mọi thao tác phải xác minh quyền thành viên Workspace phía máy chủ (\texttt{BR-03}).
-  (3) Mọi thay đổi có hệ quả liên module phải đi qua \texttt{DevFlowEvent} hoặc bảng outbox bền vững (\texttt{ADR-004}).
+  \begin{enumerate}[leftmargin=1.8em,itemsep=3pt]
+    \item \textbf{Quyền ghi.} Chỉ mô-đun quản lý bảng được ghi trực tiếp vào bảng đó.
+    \item \textbf{Quyền truy cập.} Máy chủ kiểm tra tư cách thành viên Workspace ngay cả khi người dùng đã biết mã UUID của tài nguyên (BR-03).
+    \item \textbf{Đồng bộ.} Mô-đun phát \texttt{DevFlowEvent} để báo thay đổi. Nếu cần thử lại, hệ thống lưu sự kiện vào bảng chờ phát (ADR-004).
+  \end{enumerate}
 \end{pttkbox}
 
 \subsection{Sơ đồ quan hệ thực thể logic (ERD) và ma trận liên module}
@@ -59,30 +61,47 @@ Hình~\ref{fig:erd} trình bày 21 bảng thuộc \texttt{auth} (10 bảng), \te
 
 Hình~\ref{fig:erd-gitci-ai} gồm 11 bảng của \texttt{gitci} và 3 bảng của \texttt{ai}. Để nối hai hình, người đọc có thể lần theo mã Workspace và mã thẻ đến các bảng \texttt{workspaces} và \texttt{tasks}. Bảng~\ref{tab:softref-matrix} giải thích cách từng mô-đun kiểm tra các tham chiếu này.
 
-\begingroup
-\footnotesize
-\setstretch{0.97}
-\renewcommand{\arraystretch}{1.00}
-\setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
-  \centering\small
-  \caption{Ma trận tham chiếu liên module và cơ chế đồng bộ nhất quán}\label{tab:softref-matrix}
-  \begin{tabularx}{\textwidth}{L{3.55cm} L{2.65cm} L{2.45cm} Y}
+\begin{table}[H]
+  \centering
+  \caption{Liên kết dữ liệu giữa các mô-đun và cách đồng bộ}\label{tab:softref-matrix}
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.34}
+  \setlength{\extrarowheight}{2pt}
+  \begin{tabularx}{\textwidth}{L{4.95cm} L{3.6cm} Y}
     \rowcolor{black}
-    \tablehead{Bảng nguồn (Module)} & \tablehead{Cột tham chiếu} & \tablehead{Đích (Module)} & \tablehead{Cơ chế xác thực và đồng bộ}\\
-    \texttt{boards}, \texttt{board\_audit\_\allowbreak events}, \texttt{board\_task\_\allowbreak key\_counters} (\texttt{board}) & \texttt{workspace\_id} & \texttt{workspaces} (\texttt{auth}) & Kiểm tra \texttt{workspace.\allowbreak membership\_check\_requested} (\texttt{BR-03}); xóa theo \texttt{workspace.deleted}.\\
+    \tablehead{Bảng nguồn} & \tablehead{Cột tham chiếu} & \tablehead{Dữ liệu đích và cách đồng bộ} \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Bảng công việc (board) tham chiếu tài khoản và Workspace (auth)}} \\
+    \midrule
+    \texttt{boards}\newline \texttt{board\_audit\_events}\newline \texttt{board\_task\_key\_counters} & \texttt{workspace\_id} & Xác định Workspace chứa bảng. Kiểm tra quyền thành viên và dọn dữ liệu khi nhận \texttt{workspace.deleted}. \\
     \rowcolor{pttkRowAlt}
-    \texttt{tasks}, \texttt{task\_comments}, \texttt{board\_audit\_\allowbreak events} (\texttt{board}) & \texttt{assignee\_id}, \texttt{author\_id}, \texttt{actor\_id} & \texttt{users} (\texttt{auth}) & Đọc qua \texttt{AuthApi}; nhận \texttt{user.account\_deleted} đặt \texttt{NULL}, ẩn danh \texttt{DeletedUser.ID} (\texttt{BR-10}).\\
-    \texttt{repositories}, \texttt{git\_domain\_\allowbreak event\_outbox}, \texttt{ci\_failure\_\allowbreak event\_outbox} (\texttt{gitci}) & \texttt{workspace\_id} & \texttt{workspaces} (\texttt{auth}) & Gắn tenant cho webhook và mã \texttt{T-XXX} (\texttt{BR-06}); cascade theo \texttt{workspace.deleted}.\\
+    \texttt{tasks} & \texttt{assignee\_id} & Gỡ phân công khi người phụ trách xóa tài khoản. \\
+    \texttt{task\_comments} & \texttt{author\_id} & Thay mã tác giả đã xóa bằng \texttt{DeletedUser.ID} để giữ nội dung chung. \\
     \rowcolor{pttkRowAlt}
-    \texttt{git\_commit\_\allowbreak task\_links}, \texttt{git\_pull\_\allowbreak request\_task\_\allowbreak links}, \texttt{ci\_failures} (\texttt{gitci}) & \texttt{task\_id}, \texttt{related\_\allowbreak task\_id} & \texttt{tasks} (\texttt{board}) & Phân giải \texttt{task.\allowbreak references\_resolve\_requested}; dọn theo \texttt{task.references\_removed}.\\
-    \texttt{board\_git\_\allowbreak event\_receipts} (\texttt{board}); \texttt{ai\_*} (\texttt{ai}) & \texttt{repository\_id}, \texttt{pipeline\_id}, \texttt{task\_id}, \texttt{workspace\_id} & \texttt{repositories}, \texttt{ci\_pipelines}, \texttt{tasks}, \texttt{workspaces} & Ghi từ \texttt{git.*}, \texttt{ci.failure\_detected}, \texttt{task.status\_changed}; dọn theo \texttt{task.references\_removed}, \texttt{workspace.deleted}.\\
+    \texttt{board\_audit\_events} & \texttt{actor\_id} & Ẩn danh người thao tác trong lịch sử bảng. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Liên kết giữa Git/CI, Workspace và thẻ}} \\
+    \midrule
+    \texttt{repositories}\newline \texttt{git\_domain\_event\_outbox}\newline \texttt{ci\_failure\_event\_outbox} & \texttt{workspace\_id} & Giới hạn sự kiện và việc tra mã thẻ trong đúng Workspace của kho mã. \\
     \rowcolor{pttkRowAlt}
-    \texttt{notifications} (\texttt{notification}) & \texttt{recipient\_id} (FK), \texttt{workspace\_id}, \texttt{reference\_id} & \texttt{users}, \texttt{workspaces}, \texttt{tasks}/\allowbreak\texttt{ci\_pipelines} & Ngoại lệ FK \texttt{recipient\_id CASCADE} (\texttt{BR-10}); \texttt{workspace\_id}, \texttt{reference\_id} dẫn tới chi tiết.\\
+    \texttt{git\_commit\_task\_links}\newline \texttt{git\_pull\_request\_\allowbreak task\_links} & \texttt{task\_id} & Liên kết commit hoặc PR với thẻ. Gỡ liên kết khi nhận \texttt{task.references\_removed}. \\
+    \texttt{ci\_failures} & \texttt{related\_task\_id} & Gắn lỗi CI với thẻ liên quan nếu xác định được thẻ. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{board\_git\_event\_receipts} & \texttt{repository\_id} & Ghi nhận kho phát sinh sự kiện Git để đối chiếu khi nhận lại sự kiện. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Dữ liệu AI và thông báo}} \\
+    \midrule
+    \texttt{ai\_ci\_summaries} & \texttt{pipeline\_id} & Tra bản tóm tắt tương ứng với lần chạy CI bị lỗi. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{ai\_task\_completions}\newline \texttt{ai\_deadline\_risk\_flags} & \texttt{task\_id}\newline \texttt{workspace\_id} & Theo dõi tiến độ và rủi ro theo thẻ. Dọn dữ liệu khi xóa thẻ hoặc Workspace. \\
+    \texttt{notifications} & \texttt{recipient\_id} & Khóa ngoại tới \texttt{users.id}. PostgreSQL tự xóa thông báo khi tài khoản bị xóa. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{notifications} & \texttt{workspace\_id}\newline \texttt{reference\_id} & Xác định Workspace và đối tượng cần mở theo loại thông báo. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-\endgroup
+
 
 \subsection{Từ điển dữ liệu (Data Dictionary)}
 
@@ -140,7 +159,8 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \end{table}
 \endgroup
 
-\textbf{2. Bảng \texttt{tasks} (Module \texttt{board}).} Bảng~\ref{tab:dd-tasks} lưu thẻ công việc kèm khóa lạc quan (\texttt{BR-04}), mã \texttt{T-001}--\texttt{T-9999} bất biến do trigger \texttt{board\_task\_key} và \texttt{board\_task\_key\_counters} cấp phát (\texttt{BR-06}) cùng mốc thời gian chặn ghi đè từ sự kiện Git cũ (\texttt{BR-07}).
+\clearpage
+\textbf{2. Bảng \texttt{tasks} (Module \texttt{board}).} Bảng~\ref{tab:dd-tasks} mô tả mã thẻ cố định trong Workspace (BR-06), phiên bản chống ghi đè (BR-04) và thời điểm đổi cột thủ công dùng để nhận diện sự kiện Git cũ (BR-07).
 
 \begingroup
 \footnotesize
@@ -205,61 +225,100 @@ Bảng~\ref{tab:table-inventory} liệt kê đầy đủ 35 bảng chuẩn thu�
 \clearpage
 \subsection{Chỉ mục, toàn vẹn dữ liệu và kiểm soát đồng thời}
 
-\subsubsection{Chiến lược đánh chỉ mục cho mục tiêu hiệu năng (\texttt{NFR-01})}
+\subsubsection{Chỉ mục hỗ trợ truy vấn (NFR-01)}
 
-Mục tiêu NFR-01 là ít nhất 95\% yêu cầu tạo, đọc, sửa, xóa có thời gian phản hồi dưới 200 ms và bảng 200 thẻ tải trong dưới 1,5 giây. Bảng~\ref{tab:index-strategy} giải thích cách bốn nhóm chỉ mục B-tree hỗ trợ các truy vấn thường gặp. Cần đo dưới tải để xác nhận các ngưỡng này.
+Bảng~\ref{tab:index-strategy} liệt kê từng chỉ mục theo thao tác. Tên bắt đầu bằng \texttt{uq\_} chỉ ràng buộc duy nhất. Các chỉ mục hàng đợi chỉ xét bản ghi đang chờ (\texttt{PENDING}) hoặc đang xử lý (\texttt{PROCESSING}), tùy mục đích tra cứu.
 
-\begingroup
-\footnotesize
-\setstretch{0.96}
-\renewcommand{\arraystretch}{0.99}
-\setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
-  \centering\small
-  \caption{Chiến lược đánh chỉ mục cốt lõi theo luồng truy cập}\label{tab:index-strategy}
-  \begin{tabularx}{\textwidth}{L{2.75cm} L{5.45cm} L{1.75cm} Y}
+\begin{table}[H]
+  \centering
+  \caption{Chỉ mục theo thao tác tra cứu và kiểm tra dữ liệu}\label{tab:index-strategy}
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.19}
+  \begin{tabularx}{\textwidth}{L{6.3cm} L{4.65cm} Y}
     \rowcolor{black}
-    \tablehead{Bảng} & \tablehead{Tên và cột chỉ mục} & \tablehead{Loại} & \tablehead{Mục tiêu hiệu năng / BR}\\
-    \texttt{columns}, \texttt{tasks} & \texttt{idx\_columns\_board\_\allowbreak position(board\_id, position)}; \texttt{idx\_tasks\_column\_\allowbreak position(column\_id, position)} & Kết hợp & Tải bảng 200 thẻ $< 1{,}5$ giây, kéo thả mượt (\texttt{NFR-01}, \texttt{FR-08}).\\
+    \tablehead{Chỉ mục hoặc ràng buộc} & \tablehead{Cột chính} & \tablehead{Tác dụng} \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Bảng Kanban và quyền thành viên}} \\
+    \midrule
+    \texttt{idx\_columns\_board\_position} & \texttt{board\_id, position} & Sắp xếp cột của bảng. \\
     \rowcolor{pttkRowAlt}
-    \texttt{tasks} & \texttt{uq\_tasks\_workspace\_\allowbreak number(key\_workspace\_id, task\_number)}; \texttt{idx\_tasks\_assignee}; \texttt{idx\_tasks\_due\_date} & Unique, Single & Phân giải \texttt{T-XXX} (\texttt{BR-06}), lọc \texttt{getMyTasks}, quét hạn (\texttt{FR-19}).\\
-    \texttt{workspace\_\allowbreak members} & \texttt{uq\_workspace\_\allowbreak member(workspace\_id, user\_id)} & Unique & Xác minh quyền thành viên đa tenant (\texttt{BR-03}, \texttt{NFR-04}).\\
+    \texttt{idx\_tasks\_column\_position} & \texttt{column\_id, position} & Giữ thứ tự thẻ trong cột. \\
+    \texttt{uq\_tasks\_workspace\_number} & \texttt{key\_workspace\_id}, \texttt{task\_number} & Không trùng mã thẻ trong Workspace. \\
     \rowcolor{pttkRowAlt}
-    \texttt{git\_commits}, \texttt{pull\_\allowbreak requests} & \texttt{uq\_git\_commits\_\allowbreak repo\_sha(repository\_id, sha)}; \texttt{idx\_pull\_requests\_\allowbreak repo\_head\_sha} (\texttt{head\_sha IS NOT NULL}) & Unique, Partial & Chống trùng commit và liên kết lượt chạy CI với commit mới nhất (head SHA) của PR (\texttt{FR-12}, \texttt{FR-15}).\\
-    \texttt{github\_\allowbreak webhook\_\allowbreak receipts} & \texttt{uq\_github\_receipt\_\allowbreak delivery(repository\_id, delivery\_id)}; \texttt{uq\_github\_receipt\_\allowbreak payload(repository\_id, payload\_sha256)} & Unique & Khử trùng lặp delivery webhook ở tầng CSDL (\texttt{BR-05}).\\
+    \texttt{idx\_tasks\_assignee} & \texttt{assignee\_id} & Lọc thẻ được giao. \\
+    \texttt{idx\_tasks\_due\_date} & \texttt{due\_date} & Tìm thẻ sắp đến hạn. \\
     \rowcolor{pttkRowAlt}
-    \texttt{git\_domain\_\allowbreak event\_outbox}, \texttt{ci\_failure\_\allowbreak event\_outbox} & \texttt{ix\_git\_outbox\_pending}, \texttt{ix\_git\_outbox\_lease}, \texttt{idx\_ci\_event\_pending} (\texttt{PENDING}/\allowbreak\texttt{PROCESSING}) & Partial & Giữ truy vấn quét \texttt{FOR UPDATE SKIP LOCKED} gọn nhẹ (\texttt{ADR-004}).\\
-    \texttt{board\_audit\_\allowbreak events}, \texttt{notifications} & \texttt{idx\_board\_audit\_\allowbreak workspace\_created}; \texttt{uq\_notifications\_\allowbreak event\_recipient}; \texttt{idx\_notifications\_\allowbreak recipient\_read\_created} & Unique, Kết hợp & Phân trang nhật ký $< 200$ ms (\texttt{FR-11}), đếm chưa đọc (\texttt{FR-21}).\\
+    \texttt{uq\_workspace\_member} & \texttt{workspace\_id, user\_id} & Ngăn ghi trùng thành viên trong nhóm. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Kho mã và webhook GitHub}} \\
+    \midrule
+    \texttt{uq\_git\_commits\_repo\_sha} & \texttt{repository\_id, sha} & Chống trùng commit trong một kho. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{idx\_pull\_requests\_repo\_head\_sha} & \texttt{repository\_id, head\_sha} & Tìm PR theo mã SHA mới nhất của nhánh. \\
+    \texttt{uq\_github\_receipt\_delivery} & \texttt{repository\_id, delivery\_id} & Nhận ra lần gửi lặp. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{uq\_github\_receipt\_payload} & \texttt{repository\_id, payload\_sha256} & Nhận ra nội dung đã nhận trong cùng kho. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Sự kiện Git và CI chờ xử lý}} \\
+    \midrule
+    \texttt{ix\_git\_outbox\_pending} & \texttt{next\_attempt\_at, created\_at} & Tìm sự kiện Git đến lượt xử lý. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{ix\_git\_outbox\_lease} & \texttt{lease\_until} & Tìm sự kiện Git đã hết thời hạn xử lý. \\
+    \texttt{idx\_ci\_event\_pending} & \texttt{next\_attempt\_at, id} & Tìm sự kiện CI đến lượt xử lý. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{idx\_ci\_event\_leases} & \texttt{lease\_until, id} & Tìm sự kiện CI đã hết thời hạn xử lý. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Nhật ký và thông báo}} \\
+    \midrule
+    \texttt{idx\_board\_audit\_workspace\_created} & \texttt{workspace\_id, created\_at} & Xem lịch sử mới nhất của Workspace. \\
+    \rowcolor{pttkRowAlt}
+    \texttt{uq\_notifications\_event\_recipient} & \texttt{event\_id, recipient\_id} & Mỗi người chỉ nhận một thông báo cho cùng sự kiện. \\
+    \texttt{idx\_notifications\_recipient\_\allowbreak read\_created} & \texttt{recipient\_id, read\_at, created\_at, id} & Lọc thông báo chưa đọc và sắp xếp theo thời gian. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-\endgroup
 
+NFR-01 đặt mục tiêu ít nhất 95\% yêu cầu tạo, đọc, sửa, xóa phản hồi dưới 200 ms và bảng 200 thẻ tải dưới 1,5 giây. Cần đo dưới tải để xác nhận hai ngưỡng này.
+
+\clearpage
 \subsubsection{Kiểm soát đồng thời và bảo mật ở tầng dữ liệu}
 
-Bảng~\ref{tab:concurrency-security} cho biết PostgreSQL và ứng dụng phối hợp thế nào khi hai người cùng sửa thẻ, GitHub gửi lại sự kiện hoặc người dùng đăng nhập.
+Bảng~\ref{tab:concurrency-security} phân biệt cách xử lý khi người dùng cùng sửa thẻ, khi sự kiện được gửi lại và khi máy chủ tiếp nhận dữ liệu nhạy cảm.
 
-\begingroup
-\footnotesize
-\setstretch{0.97}
-\renewcommand{\arraystretch}{1.00}
-\setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
+\begin{table}[H]
   \centering
-  \caption{Cơ chế kiểm soát đồng thời và bảo mật tại tầng lưu trữ}\label{tab:concurrency-security}
-  \begin{tabularx}{\textwidth}{L{3.1cm} Y}
+  \caption{Kiểm soát cập nhật đồng thời, xử lý lặp và bảo mật}\label{tab:concurrency-security}
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.28}
+  \setlength{\extrarowheight}{2pt}
+  \begin{tabularx}{\textwidth}{L{3.15cm} Y Y}
     \rowcolor{black}
-    \tablehead{Cơ chế} & \tablehead{Thực thi tại tầng dữ liệu và mã phản hồi}\\
-    Khóa lạc quan (\texttt{BR-04}) & \texttt{PUT /api/v1/tasks/\{taskId\}} đối chiếu \texttt{tasks.version} với \texttt{If-Match} (\texttt{ETag} \texttt{"task-<uuid>-v<n>"}). Thiếu trả \texttt{428}; sai phiên bản trả \texttt{412} (\texttt{TASK\_CHANGED}).\\
+    \tablehead{Tình huống} & \tablehead{Cơ chế kiểm tra} & \tablehead{Kết quả} \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Cập nhật thẻ (BR-04)}} \\
+    \midrule
+    Sửa nội dung & Khi nhận PUT, máy chủ so sánh \texttt{If-Match} với phiên bản của thẻ. & Thiếu điều kiện trả 428. Phiên bản không khớp trả 412 để tránh ghi đè. \\
     \rowcolor{pttkRowAlt}
-    Khóa kéo thả (\texttt{BR-04}) & \texttt{PATCH /api/v1/tasks/\{taskId\}/move} và sắp xếp cột khóa bản ghi \texttt{boards} giữ \texttt{position} liên tục. Tranh chấp hoặc bảng lưu trữ trả \texttt{409} (\texttt{BOARD\_BUSY}, \texttt{DATA\_CONFLICT}, \texttt{BOARD\_ARCHIVED}).\\
-    Outbox và phát lại (\texttt{ADR-004}, \texttt{BR-05}) & Commit chung \texttt{github\_webhook\_receipts}, dữ liệu Git/CI và outbox. Worker lấy lô tối đa 10 bản ghi bằng \texttt{FOR UPDATE SKIP LOCKED}, giữ khóa thuê \texttt{claim\_token}, thử tối đa 8 lần; bên tiêu thụ bảo đảm idempotent qua \texttt{board\_git\_event\_receipts}, \texttt{ai\_ci\_summaries(pipeline\_id)} và \texttt{notifications(event\_id, recipient\_id)}.\\
+    Di chuyển thẻ & Khóa bản ghi bảng trước khi thay đổi cột và vị trí thẻ. & Các thao tác được thực hiện lần lượt. Nếu xung đột hoặc bảng đã lưu trữ, máy chủ trả 409. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Tiếp nhận và phát lại sự kiện (BR-05, ADR-004)}} \\
+    \midrule
+    Webhook gửi lại & Kiểm tra mã lần gửi và dấu băm nội dung theo kho mã. & Bỏ qua yêu cầu trùng. Với dữ liệu mới, lưu biên nhận cùng thay đổi nghiệp vụ. \\
     \rowcolor{pttkRowAlt}
-    Mật mã và bí mật (\texttt{NFR-04}, \texttt{BR-01}, \texttt{BR-02}, \texttt{BR-09}) & BCrypt cho \texttt{users.password\_hash}; thu hồi JWT qua \texttt{users.token\_version} (\texttt{ADR-003}). Token dùng một lần và PAT (\texttt{verification\_tokens}, \texttt{workspace\_invitations}, \texttt{personal\_access\_tokens}, \texttt{oauth\_flows}) lưu SHA-256 hex 64 ký tự kèm \texttt{expires\_at}, \texttt{used\_at}/\texttt{revoked\_at}. \texttt{repositories} lưu mã tham chiếu gián tiếp \texttt{webhook\_secret\_ref} (không lưu khóa dạng thuần); \texttt{ci\_failures.raw\_log\_snippet} lọc bí mật ($\leq 16.384$ byte, \texttt{log\_digest}).\\
+    Nhận việc nền & \texttt{FOR UPDATE SKIP LOCKED} bỏ qua bản ghi đang bị khóa. Mã \texttt{claim\_token} xác định lượt nhận việc. & Mỗi lượt xử lý Git mặc định nhận tối đa 10 bản ghi. Sau 8 lần không thành công, sự kiện chuyển sang \texttt{FAILED}. \\
+    Sự kiện phát lại & Bảng đối chiếu mã sự kiện. AI kiểm tra mã lần chạy. Thông báo kiểm tra cặp sự kiện và người nhận. & Tránh di chuyển thẻ, ghi bản tóm tắt hoặc gửi thông báo trùng. \\
+    \midrule
+    \multicolumn{3}{c}{\textbf{Bảo vệ dữ liệu (NFR-04, BR-01, BR-02, BR-09)}} \\
+    \midrule
+    Mật khẩu và phiên & Băm mật khẩu bằng BCrypt. Kiểm tra \texttt{token\_version} khi xác thực JWT. & Sau khi đặt lại mật khẩu, phiên bản cũ không còn hợp lệ. \\
+    \rowcolor{pttkRowAlt}
+    Mã truy cập & Lưu giá trị băm SHA-256, thời hạn và trạng thái sử dụng hoặc thu hồi theo loại mã. & Từ chối mã hết hạn, PAT đã thu hồi hoặc mã dùng một lần đã sử dụng. \\
+    Webhook và CI & Tra khóa qua \texttt{webhook\_secret\_ref}. Che bí mật trước khi lưu đoạn trích nhật ký. & Kho mã chỉ lưu tham chiếu đến khóa. Đoạn trích được giới hạn ở 16.384 byte. \\
     \bottomrule
   \end{tabularx}
 \end{table}
-\endgroup
 
 \subsection{Chiến lược lưu trữ, di trú lược đồ và vòng đời dữ liệu}
 
@@ -272,7 +331,7 @@ PostgreSQL 17 lưu dữ liệu lâu dài. Caffeine lưu tạm dữ liệu thư�
 \setstretch{0.97}
 \renewcommand{\arraystretch}{1.00}
 \setlength{\tabcolsep}{4pt}
-\begin{table}[!htbp]
+\begin{table}[H]
   \centering
   \caption{Chiến lược lưu trữ, bộ nhớ đệm và lộ trình mở rộng}\label{tab:storage-strategy}
   \begin{tabularx}{\textwidth}{L{2.2cm} L{4.2cm} Y L{3.5cm}}

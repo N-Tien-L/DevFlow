@@ -31,8 +31,8 @@ Tất cả sơ đồ trong hồ sơ tuân theo **Phương án A (Zero-Setup)**: 
 | **Hình 3** | Biểu đồ Use Case tổng quát của DevFlow | Phần 4 | Mermaid → PDF vector | `hinh_03_usecase.pdf` | Xuân (Dev 2) |
 | **Hình 4** | Biểu đồ tuần tự luồng Git Webhook → Event Bus → Board & AI | Phần 4 | Mermaid (`mmdc`) | `hinh_04_sequence_git.pdf` | Xuân (Dev 2) |
 | **Hình 5** | Máy trạng thái đối tượng Task/Card (Thủ công & Tự động Git) | Phần 4 | Mermaid (`mmdc`) | `hinh_05_state_task.pdf` | Xuân (Dev 2) |
-| **Hình 6** | Sơ đồ ngữ cảnh hệ thống DevFlow (C4 – Mức 1) | Phần 5 | Mermaid → PDF vector | `hinh_06_c4_context.pdf` | Tiến (Dev 1) |
-| **Hình 7** | Sơ đồ Container hệ thống DevFlow (C4 – Mức 2) | Phần 5 | Mermaid → PDF vector | `hinh_07_c4_container.pdf` | Tiến (Dev 1) |
+| **Hình 6** | Sơ đồ ngữ cảnh hệ thống DevFlow (C4 – Mức 1) | Phần 5 | HTML/SVG → PDF vector | `hinh_06_c4_context.pdf` | Tiến (Dev 1) |
+| **Hình 7** | Sơ đồ Container hệ thống DevFlow (C4 – Mức 2) | Phần 5 | HTML/SVG → PDF vector | `hinh_07_c4_container.pdf` | Tiến (Dev 1) |
 | **Hình 8** | Sơ đồ ERD mức logic theo 5 module (Hard FK vs Soft Ref UUID) | Phần 6 | HTML/SVG → PDF *(dựa trên `docs/diagrams/database-erd.mmd`)* | `hinh_08_erd.pdf` | Xuân (Dev 2) |
 | **Hình 9** | Wireframe / Giao diện Bảng Kanban kèm Git/CI Badges & AI ChatPanel | Phần 8 | Wireframe HTML → PNG 2× | `hinh_09_wireframe_kanban.png` | *Chưa giao* |
 | **Hình 10** | Sơ đồ triển khai DevFlow (Local Docker Compose & Production Cloud) | Phần 10 | Mermaid → PDF vector | `hinh_10_deployment.pdf` | Xuân (Dev 2) |
@@ -49,4 +49,6 @@ mmdc -i docs/pttk/diagrams/src/hinh_04_sequence_git.mmd `
      -c docs/pttk/diagrams/mermaid.config.json
 ```
 
-Mermaid CLI 12.2 tự căn trang PDF theo sơ đồ. Với bản cũ, dùng `--pdfFit` nếu CLI hỗ trợ. Ba nguồn HTML nằm trong `diagrams/src/`: in vùng `main` bằng Chromium ở đúng kích thước nội dung cho Hình 8 và 11, chụp vùng `main` ở tỷ lệ 2× cho Hình 9.
+Mermaid CLI 12.2 tự căn trang PDF theo sơ đồ. Với bản cũ, dùng `--pdfFit` nếu CLI hỗ trợ. Các nguồn HTML nằm trong `diagrams/src/`: in vùng `main` bằng Chromium ở đúng kích thước nội dung cho Hình 8 và 11, chụp vùng `main` ở tỷ lệ 2× cho Hình 9.
+
+Các sơ đồ C4 dùng nguồn `diagrams/src/hinh_06_c4_context.html` và `diagrams/src/hinh_07_c4_container.html` (Hình 8 và 9 theo số in trên báo cáo). In bằng Chromium ở tỉ lệ 100%, dùng khổ trang CSS, tắt đầu trang và chân trang. Các tệp Mermaid cùng tên là bản cũ.

@@ -32,8 +32,8 @@ Mỗi mô-đun gồm hai dự án Gradle. Dự án \texttt{-api} khai báo giao 
 Chẳng hạn, mô-đun \texttt{board} quản lý bảng, cột và thẻ. Khi giao thẻ cho một người, mô-đun này chỉ lưu mã định danh của người đó sau khi kiểm tra tư cách thành viên với \texttt{auth}. Khi tài khoản bị xóa, hệ thống dùng mã này để gỡ phân công. Phần 6 trình bày chi tiết các liên kết dữ liệu.
 
 \clearpage
-\subsection{Mức 1 -- Sơ đồ ngữ cảnh hệ thống (C4 Context)}
-\pttkfigure{diagrams/out/hinh_06_c4_context.pdf}{Sơ đồ ngữ cảnh hệ thống DevFlow (C4 -- mức 1)}{fig:c4-context}{0.82}
+\subsection{Ngữ cảnh hệ thống (C4 mức 1)}
+\pttkfigure{diagrams/out/hinh_06_c4_context.pdf}{Sơ đồ ngữ cảnh hệ thống DevFlow (C4 -- mức 1)}{fig:c4-context}{1}
 
 Hình~\ref{fig:c4-context} phân biệt hai nhóm sử dụng. Lập trình viên và trưởng nhóm làm việc trên trình duyệt. Trợ lý lập trình trong IDE truy vấn qua MCP dưới danh tính của chủ PAT. Phần 4 mô tả các use case và luồng chuyển trạng thái chi tiết.
 
@@ -46,10 +46,10 @@ DevFlow gọi dịch vụ LLM theo cấu hình môi trường, gọi SMTP để 
 Máy chủ xác thực người dùng web bằng JWT, xác thực yêu cầu từ IDE bằng PAT và kiểm tra chữ ký webhook bằng khóa bí mật của kho mã. Chữ ký hợp lệ cho biết nội dung được ký bằng khóa tương ứng. Để xác định tác giả thay đổi, DevFlow còn phải đối chiếu tài khoản GitHub với người dùng trong hệ thống.
 
 \clearpage
-\subsection{Mức 2 -- Sơ đồ Container (C4 Container)}
-\pttkfigure{diagrams/out/hinh_07_c4_container.pdf}{Sơ đồ container hệ thống DevFlow (C4 -- mức 2)}{fig:c4-container}{0.83}
+\subsection{Các thành phần triển khai (C4 mức 2)}
+\pttkfigure{diagrams/out/hinh_07_c4_container.pdf}{Sơ đồ container hệ thống DevFlow (C4 -- mức 2)}{fig:c4-container}{1}
 
-Hình~\ref{fig:c4-container} đặt REST, STOMP và MCP trong cùng tiến trình Spring Boot. Năm module là các thành phần bên trong backend. SPA tải dữ liệu qua REST rồi nhận cập nhật qua STOMP. Backend ghi PostgreSQL và đưa số liệu vận hành ra cổng quản trị \texttt{8081} để Prometheus thu thập.
+Trong Hình~\ref{fig:c4-container}, khung nét đứt bao quanh ba thành phần của DevFlow. Trình duyệt gửi yêu cầu qua REST và nhận cập nhật qua STOMP. Máy chủ Spring Boot xử lý yêu cầu từ trình duyệt và IDE, sau đó đọc hoặc ghi dữ liệu trong PostgreSQL. Prometheus thu thập chỉ số tại cổng quản trị 8081. Grafana truy vấn Prometheus để hiển thị biểu đồ.
 
 \subsubsection{Giao dịch và sự kiện nội tiến trình}
 
@@ -59,60 +59,125 @@ Mô-đun \texttt{gitci} lưu mã lần gửi, dữ liệu Git và sự kiện ch
 Tác vụ dọn dữ liệu tài khoản được lưu để thử lại. Cảnh báo hạn chót có thể bị mất nếu ứng dụng dừng ngay sau khi lưu dữ liệu và trước khi gửi cảnh báo.
 
 \clearpage
-\subsection{Công nghệ và chiến thuật đáp ứng NFR}
+\subsection{Công nghệ và yêu cầu phi chức năng}
 
-{\small
-\begin{tabularx}{\textwidth}{L{2.05cm}L{5.0cm}Y}
-\rowcolor{black}\tablehead{Tầng} & \tablehead{Công nghệ} & \tablehead{Vai trò}\\
-Web & React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4 & SPA phát hành riêng, Kanban và ChatPanel dùng chung API.\\
-Backend & Java 21, Spring Boot 3.4.5, Spring MVC, Security, WebSocket STOMP & HTTP, xác thực và broker STOMP trong tiến trình.\\
-AI/IDE & Spring AI 1.0.0, Resilience4j, MCP SSE & Adapter mô hình và lớp truy cập IDE.\\
-Lưu trữ & PostgreSQL 17, Spring Data JPA, Flyway, HikariCP & Ràng buộc dữ liệu, migration có phiên bản và giới hạn kết nối.\\
-Vận hành & Docker Compose, Actuator, Micrometer, Prometheus, Grafana & Stack local, theo dõi health và metrics trên cổng quản trị.\\
-Cloud & Cloudflare Pages và backend/DB trên PaaS & Phương án triển khai. Môi trường thực tế xác nhận ở Phần 10.\\
-\end{tabularx}}
+\begingroup
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.16}
+  \begin{tabularx}{\textwidth}{L{2.35cm} L{5.65cm} Y}
+    \rowcolor{black}
+    \tablehead{Thành phần} & \tablehead{Công nghệ} & \tablehead{Vai trò} \\
+    Giao diện & React 19, TypeScript 5.8, Vite 6, Tailwind CSS 4 & Hiển thị bảng Kanban và khung trò chuyện trên trình duyệt. \\
+    \rowcolor{pttkRowAlt}
+    Máy chủ & Java 21, Spring Boot 3.4.5, Spring Security, WebSocket & Xác thực yêu cầu, xử lý nghiệp vụ và gửi cập nhật trực tiếp qua STOMP. \\
+    AI và IDE & Spring AI, Resilience4j, MCP qua SSE & Gọi mô hình, giới hạn thời gian chờ và tiếp nhận truy vấn từ IDE. \\
+    \rowcolor{pttkRowAlt}
+    Dữ liệu & PostgreSQL 17, Spring Data JPA, Flyway, HikariCP & Lưu dữ liệu, quản lý phiên bản lược đồ và giới hạn số kết nối. \\
+    Vận hành & Docker Compose, Actuator, Micrometer, Prometheus, Grafana & Chạy hệ thống cục bộ, kiểm tra tình trạng dịch vụ và theo dõi chỉ số. \\
+    \rowcolor{pttkRowAlt}
+    Đám mây & Cloudflare Pages và nền tảng dịch vụ (PaaS) & Phương án triển khai giao diện, máy chủ và cơ sở dữ liệu ở Phần 10. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
-{\small
-\begin{tabularx}{\textwidth}{L{2.9cm}Y}
-\rowcolor{black}\tablehead{Thuộc tính} & \tablehead{Chiến thuật và mức xác nhận}\\
-NFR-01, NFR-02 & Chỉ mục, phân trang, pool DB hữu hạn, cache Caffeine cho kiểm tra phiên. T-050 bật virtual threads cho HTTP, giữ pool hữu hạn cho STOMP và giới hạn công việc nền theo luồng. p95 CRUD dưới 200 ms, bảng 200 thẻ dưới 1,5 giây và 300 người dùng đồng thời là mục tiêu đo.\\
-NFR-03, NFR-08 & Health và metrics tách cổng; timeout, retry lỗi tạm thời và circuit breaker cho luồng gọi LLM; Problem Details cho API. SLO 99,5\%/tháng là mục tiêu vận hành.\\
-NFR-04, NFR-10 & JWT có phiên bản, HMAC, hạn mức và kiểm tra quyền theo tài nguyên. Thực thi và yêu cầu tuân thủ được đối chiếu ở Phần~\ref{sec:pttk-security}.\\
-NFR-05, NFR-06 & Điều hướng SPA và phản hồi lỗi tại thao tác. Kiểm tra riêng thời gian hoàn thành luồng đầu tiên, điểm SUS, thao tác bàn phím và tương phản theo mục tiêu WCAG 2.1 AA.\\
-NFR-07 & Cổng kiểm tra ranh giới Gradle và kiểm thử tích hợp. Độ bao phủ 75\% của nghiệp vụ lõi là mục tiêu.\\
-NFR-09 & Sao lưu và diễn tập khôi phục tới thời điểm (PITR) thuộc kế hoạch triển khai. RPO 15 phút và RTO 4 giờ cần đo trên môi trường vận hành.\\
-\end{tabularx}}
+\subsubsection{Cách kiểm chứng từng yêu cầu}
 
-\subsubsection{Lộ trình tách AI Service}
+Các ngưỡng dưới đây là mục tiêu nghiệm thu. Phần 12 nêu phạm vi kiểm thử tương ứng.
 
-Nếu cần vận hành AI độc lập, nhóm dự kiến chuẩn hóa giao diện đọc dữ liệu và đánh phiên bản cho sự kiện AI. Tiếp theo, nhóm sẽ chuyển sự kiện qua hệ thống trung chuyển, theo dõi độ trễ và ngăn xử lý lặp. Trước khi chuyển sang kho dữ liệu riêng, nhóm cần sao chép và đối chiếu dữ liệu, thay thế các thao tác đang dùng chung giao dịch và kiểm tra lại quyền truy cập từ Chat Gateway và MCP.
+\begingroup
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.45}
+  \setlength{\extrarowheight}{3pt}
+  \begin{tabularx}{\textwidth}{L{1.6cm} L{3.0cm} L{5.2cm} Y}
+    \rowcolor{black}
+    \tablehead{Mã} & \tablehead{Thuộc tính} & \tablehead{Biện pháp thiết kế} & \tablehead{Cách kiểm chứng} \\
+    NFR-01 & Hiệu năng & Đánh chỉ mục và phân trang kết quả truy vấn. & Ít nhất 95\% yêu cầu CRUD dưới 200 ms. Bảng 200 thẻ tải dưới 1,5 giây. \\
+    \rowcolor{pttkRowAlt}
+    NFR-02 & Khả năng mở rộng & Dùng luồng ảo cho HTTP, giới hạn kết nối HikariCP và số tác vụ nền. & Thử tải 300 người dùng đồng thời trên một tiến trình máy chủ. \\
+    NFR-03 & Tính sẵn sàng & Tách kiểm tra tình trạng dịch vụ sang cổng 8081. & Mỗi tháng, dịch vụ sẵn sàng ít nhất 99,5\% thời gian. \\
+    \rowcolor{pttkRowAlt}
+    NFR-04 & Bảo mật & Kiểm tra JWT, quyền thành viên, chữ ký webhook và hạn mức. & Thử truy cập sai quyền, chữ ký sai và kiểm tra TLS 1.2 trở lên. \\
+    NFR-05 & Dễ sử dụng & Hướng dẫn tạo Workspace, bảng và thẻ đầu tiên. & Sau đăng nhập, hoàn tất trong dưới 3 phút. Điểm SUS từ 75. \\
+    \rowcolor{pttkRowAlt}
+    NFR-06 & Khả năng truy cập & Hỗ trợ bàn phím và thao tác thay thế kéo thả. & Đối chiếu độ tương phản và thao tác với WCAG 2.1 AA. \\
+    NFR-07 & Bảo trì & Kiểm tra phụ thuộc bằng Gradle và kiểm thử nghiệp vụ. & Không vi phạm ranh giới mô-đun. Độ bao phủ nghiệp vụ lõi từ 75\%. \\
+    \rowcolor{pttkRowAlt}
+    NFR-08 & Xử lý lỗi & Giới hạn thời gian chờ, thử lại và tạm ngừng gọi khi lỗi kéo dài. & Mô phỏng dịch vụ chậm hoặc lỗi. Kiểm tra phản hồi Problem Details. \\
+    NFR-09 & Khôi phục dữ liệu & Sao lưu PostgreSQL để phục hồi về một thời điểm xác định. & Diễn tập khôi phục trong 4 giờ (RTO), mất tối đa 15 phút dữ liệu (RPO). \\
+    \rowcolor{pttkRowAlt}
+    NFR-10 & Quyền riêng tư & Xóa hoặc ẩn danh dữ liệu và lọc thông tin bí mật khi ghi nhật ký. & Kiểm tra sau khi xóa tài khoản và chính sách lưu nhật ký kiểm toán ít nhất 12 tháng. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
 \clearpage
-\subsection{Bản ghi quyết định kiến trúc}
+\subsection{Các quyết định kiến trúc}
 
-{\small
-\begin{tabularx}{\textwidth}{L{2.05cm}Y}
-\rowcolor{black}\tablehead{Mã} & \tablehead{Quyết định đã chấp nhận}\\
-ADR-001 & Modular Monolith trên Java 21 cho giai đoạn hiện tại.\\
-ADR-002 & Phân quyền sở hữu dữ liệu theo module trên một PostgreSQL, ưu tiên UUID mềm qua ranh giới. Cụm từ Database-per-Module chỉ ranh giới logic.\\
-ADR-003 & Spring Security quản lý JWT stateless và \texttt{token\_version}; phương án cân nhắc là Supabase Auth.\\
-ADR-004 & Spring Event Bus nội tiến trình và outbox cho đường Git/CI. Các truy vấn chỉ đọc cũng có thể đi qua API công khai.\\
-ADR-005 & Dùng chung phần nghiệp vụ AI cho Web Chat và MCP.\\
-ADR-006 & Cache và hạn mức trong bộ nhớ ở giai đoạn một instance; Redis là phương án khi nhiều instance. Stack local dùng Compose.\\
-\end{tabularx}}
+\begingroup
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.38}
+  \begin{tabularx}{\textwidth}{L{2.05cm} Y}
+    \rowcolor{black}
+    \tablehead{Mã} & \tablehead{Quyết định đã chọn} \\
+    ADR-001 & Triển khai năm mô-đun trong một ứng dụng Spring Boot chạy trên Java 21. \\
+    \rowcolor{pttkRowAlt}
+    ADR-002 & Các mô-đun dùng chung PostgreSQL. Mỗi bảng có một mô-đun quản lý. Các mô-đun khác thường chỉ lưu mã định danh của bản ghi cần tham chiếu. \\
+    ADR-003 & Spring Security kiểm tra JWT và phiên bản mã truy cập (\texttt{token\_version}) để thu hồi phiên cũ. Nhóm đã cân nhắc Supabase Auth. \\
+    \rowcolor{pttkRowAlt}
+    ADR-004 & Dùng Spring Event Bus để trao đổi sự kiện trong ứng dụng. Lưu sự kiện Git và CI cần phát vào bảng chờ (outbox) trong PostgreSQL. \\
+    ADR-005 & Giao diện web và công cụ MCP dùng chung dịch vụ AI. \\
+    \rowcolor{pttkRowAlt}
+    ADR-006 & Khi chạy một bản ứng dụng, lưu bộ đệm và hạn mức trong bộ nhớ. Khi chạy nhiều bản, nhóm sẽ cân nhắc Redis để chia sẻ trạng thái. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
-\subsubsection{ADR-004 -- Spring Event Bus và outbox cho đường Git/CI}
+\subsubsection{ADR-004. Spring Event Bus và bảng chờ phát sự kiện Git/CI}
 
-\begin{pttkbox}{Trạng thái: Chấp nhận, đã hiện thực trên đường webhook GitHub}
-\textbf{Bối cảnh.} GitHub có thể gửi lại delivery. Sau khi DevFlow xác nhận đã tiếp nhận, lỗi hoặc khởi động lại backend vẫn phải cho phép Board xử lý thay đổi cột và AI nhận việc tóm tắt CI. Gọi LLM ngay trong giao dịch nhận webhook làm thời gian đáp ứng phụ thuộc dịch vụ ngoài.
+GitHub có thể gửi lại cùng một sự kiện. DevFlow cần phản hồi sớm và vẫn có thể tiếp tục xử lý nếu máy chủ khởi động lại sau khi đã xác nhận tiếp nhận.
 
-\textbf{Phương án.} Gọi trực tiếp Board và AI từ controller đơn giản về thứ tự xử lý, nhưng kéo dài giao dịch và làm tăng phụ thuộc. Event sau commit thuần túy giảm liên kết, nhưng còn khoảng mất sự kiện giữa commit và publish. Broker ngoài cho phép phát lại, song cần vận hành broker và cơ chế chuyển bản ghi từ PostgreSQL sang broker.
+\begingroup
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.38}
+  \begin{tabularx}{\textwidth}{L{3.65cm} Y}
+    \rowcolor{black}
+    \tablehead{Phương án} & \tablehead{Ảnh hưởng đến việc xử lý webhook} \\
+    Gọi trực tiếp & Dễ theo dõi thứ tự xử lý, nhưng nếu chờ AI trả lời ngay trong giao dịch, thời gian phản hồi GitHub sẽ phụ thuộc vào dịch vụ bên ngoài. \\
+    \rowcolor{pttkRowAlt}
+    Chỉ phát sau khi lưu & Các mô-đun ít phụ thuộc nhau hơn. Tuy nhiên, nếu ứng dụng dừng sau khi lưu và trước khi phát, sự kiện có thể bị mất. \\
+    Hàng đợi bên ngoài & Có thể tách tiến trình và phát lại sự kiện. Nhóm phải vận hành thêm dịch vụ và chuyển dữ liệu từ PostgreSQL sang hàng đợi. \\
+    \rowcolor{pttkRowAlt}
+    Spring Event Bus và outbox (đã chọn) & Ghi sự kiện chờ phát cùng dữ liệu nghiệp vụ. Tiến trình nền nhận việc, phát sự kiện trong ứng dụng và lưu kết quả để có thể thử lại. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
-\textbf{Quyết định.} Giữ bus nội tiến trình và ghi outbox cùng dữ liệu nghiệp vụ. Worker lấy việc, thử lại và lưu lỗi để vận hành kiểm tra. Board dùng receipt theo mã sự kiện. CI lưu tín hiệu riêng và AI dùng định danh attempt khi xử lý tóm tắt.
+\begingroup
+  \small\setstretch{1.02}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.38}
+  \begin{tabularx}{\textwidth}{L{3.65cm} Y}
+    \rowcolor{black}
+    \tablehead{Sau khi áp dụng} & \tablehead{Kết quả và cách kiểm tra} \\
+    Phản hồi GitHub & Mã 204 xác nhận đã tiếp nhận. Bảng có thể đổi cột và AI có thể trả bản tóm tắt sau thời điểm này. \\
+    \rowcolor{pttkRowAlt}
+    Ngăn xử lý lặp & Mô-đun bảng kiểm tra mã sự kiện. AI lưu tóm tắt theo lần chạy. Gửi lại cùng sự kiện để kiểm tra thẻ và thông báo không bị nhân đôi. \\
+    Xử lý sự cố & Theo dõi số sự kiện chờ phát và số lần thử. Kiểm tra quyền đưa sự kiện lỗi trở lại hàng đợi. Giao diện có thể tải lại qua REST nếu lỡ bản tin. \\
+    \rowcolor{pttkRowAlt}
+    Khi cần xem xét lại & Đánh giá hàng đợi bên ngoài khi cần tách tiến trình AI hoặc phát lại sự kiện giữa nhiều bản ứng dụng. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
-\textbf{Hệ quả.} Webhook có thể trả thành công khi giao dịch tiếp nhận đã commit, trong khi Board và AI cập nhật sau. Phải theo dõi backlog, kiểm tra xử lý lặp và giới hạn quyền requeue. Các tín hiệu giao diện best effort có thể phục hồi bằng cách đọc lại REST.
+\subsubsection{Lộ trình tách dịch vụ AI}
 
-\textbf{Xác minh và xem xét lại.} Đối chiếu migration outbox, kiểm thử chuyển trạng thái do Git và API requeue. Đánh giá lại broker khi cần worker độc lập, phát lại liên tiến trình hoặc cách ly tải AI.
-\end{pttkbox}
-
-{\small Căn cứ đối chiếu: \texttt{ARCHITECTURE\_VI.md}, \texttt{DATABASE\_DESIGN\_VI.md}, cấu hình backend và đặc tả OpenSpec về concurrency, Git identity, deadline risk và MCP.}
+Nếu cần vận hành AI độc lập, nhóm sẽ chuẩn hóa giao diện đọc dữ liệu, đánh phiên bản sự kiện và kiểm soát việc nhận lặp. Trước khi chuyển sang kho riêng, nhóm cần đối chiếu dữ liệu, thay thế các thao tác dùng chung giao dịch và kiểm tra lại quyền truy cập từ web và MCP.

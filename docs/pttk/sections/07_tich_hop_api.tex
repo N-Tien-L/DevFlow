@@ -3,31 +3,91 @@
 
 \subsection{Nguyên tắc thiết kế API}
 
-Ứng dụng web gửi và nhận dữ liệu JSON qua giao diện lập trình ứng dụng (API) dưới đường dẫn \texttt{/api/v1}. Với thao tác cần đăng nhập, trình duyệt gửi JWT theo cơ chế Bearer. Trình duyệt nhận cập nhật bảng và câu trả lời của trợ lý qua STOMP. Khi truy vấn từ IDE, người dùng xác thực bằng PAT qua MCP. Máy chủ kiểm tra quyền trên từng tài nguyên theo Phần~\ref{sec:pttk-security}.
-
-Khi nhận lỗi dạng \texttt{ProblemDetail}, ứng dụng dựa vào mã trạng thái HTTP và trường \texttt{code} để chọn cách xử lý. Nhóm vận hành dùng \texttt{correlationId} để tìm các dòng nhật ký của cùng yêu cầu. Khi lấy danh sách thẻ hoặc bình luận, ứng dụng truyền số trang (\texttt{page}) và số mục mỗi trang (\texttt{size}).
+Ứng dụng web trao đổi JSON qua REST, gửi JWT khi cần đăng nhập và nhận cập nhật qua STOMP. IDE dùng PAT qua MCP. Máy chủ kiểm tra quyền trên tài nguyên. Khi có lỗi, ứng dụng đọc mã HTTP và \texttt{code} trong \texttt{ProblemDetail}. Nhóm vận hành tra nhật ký theo \texttt{correlationId}.
 
 \subsection{Endpoint REST chính}
 
-Bảng dưới ghi đường dẫn tương đối sau tiền tố \texttt{/api/v1}. Tham số đường dẫn trong ngoặc nhọn biểu thị UUID tài nguyên.
+Thêm tiền tố \texttt{/api/v1} trước mỗi đường dẫn. Phần trong ngoặc nhọn là UUID của tài nguyên.
 
-{\small
-\begin{tabularx}{\textwidth}{L{6.7cm}YY}
-\rowcolor{black}\tablehead{Phương thức và đường dẫn} & \tablehead{Kết quả chính} & \tablehead{Quyền}\\
-POST \texttt{/auth/register}, \texttt{/auth/verify-email} & Đăng ký 201, xác thực 200. & Công khai; kiểm tra bot khi đăng ký theo cấu hình.\\
-POST \texttt{/auth/login}, \texttt{/auth/refresh} & 200 với token phiên. & Thông tin đăng nhập hoặc refresh JWT hợp lệ.\\
-POST \texttt{/auth/forgot-password}, \texttt{/auth/reset-password} & 202 khi yêu cầu thư, 200 khi đổi mật khẩu. & Công khai; token đặt lại cho bước đổi mật khẩu.\\
-GET/DELETE \texttt{/auth/me}; POST/GET \texttt{/auth/tokens}; DELETE \texttt{/auth/tokens/\{tokenId\}} & Hồ sơ, xóa tài khoản, cấp/liệt kê/thu hồi PAT. & Chính chủ JWT; xóa tài khoản cần xác thực lại.\\
-GET/POST \texttt{/auth/workspaces}; POST \texttt{/auth/workspaces/\{workspaceId\}/}\newline\texttt{invitations} & Workspace của tôi, tạo Workspace, mời thành viên. & JWT; mời theo vai trò ở Phần 9.\\
-POST \texttt{/boards}; GET/PATCH/DELETE \texttt{/boards/\{boardId\}}; GET/POST \texttt{/boards/\{boardId\}/columns} & Quản lý bảng và cột. & Thành viên Workspace của tài nguyên.\\
-GET/POST \texttt{/columns/\{columnId\}/tasks}; GET/PUT/DELETE \texttt{/tasks/\{taskId\}} & Danh sách theo cột; tạo 201, đọc/sửa 200, xóa 204. & Thành viên Workspace; kiểm tra cột, bảng và người được giao.\\
-PATCH \texttt{/tasks/\{taskId\}/move}; GET/POST \texttt{/tasks/\{taskId\}/comments} & Chuyển cột/sắp xếp; đọc hoặc thêm bình luận. & Thành viên Workspace.\\
-POST \texttt{/ai/project-query}, \texttt{/ai/task-breakdown} & Trả lời hoặc đề xuất danh sách thẻ. & Thành viên Workspace, hạn mức AI theo người dùng.\\
-GET \texttt{/notifications}; PATCH \texttt{/notifications/\{id\}/read} & Đọc danh sách và đánh dấu đã đọc. & JWT của người nhận.\\
-\end{tabularx}}
+\begingroup
+  \footnotesize\setstretch{1.02}
+  \setlength{\tabcolsep}{3pt}
+  \renewcommand{\arraystretch}{1.06}
+  \begin{tabularx}{\textwidth}{L{1.92cm} L{6.84cm} L{3.5cm} Y}
+    \rowcolor{black}
+    \tablehead{Phương thức} & \tablehead{Đường dẫn} & \tablehead{Kết quả} & \tablehead{Điều kiện} \\
+    \midrule
+    \multicolumn{4}{c}{\textbf{Tài khoản và phiên đăng nhập}} \\
+    \midrule
+    POST & \texttt{/auth/register} & Đăng ký (201) & Kiểm tra bot nếu bật. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/auth/verify-email} & Xác thực email (200) & Mã xác thực còn hạn. \\
+    POST & \texttt{/auth/login} & Đăng nhập (200) & Thông tin hợp lệ. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/auth/refresh} & Làm mới phiên (200) & JWT làm mới hợp lệ. \\
+    POST & \texttt{/auth/forgot-password} & Yêu cầu gửi thư (202) & Công khai. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/auth/reset-password} & Đổi mật khẩu (200) & Mã đặt lại hợp lệ. \\
+    GET & \texttt{/auth/me} & Xem hồ sơ & Chủ tài khoản. \\
+    \rowcolor{pttkRowAlt}
+    DELETE & \texttt{/auth/me} & Xóa tài khoản (204) & Xác thực lại. \\
+    \midrule
+    \multicolumn{4}{c}{\textbf{Mã truy cập cá nhân (PAT) và Workspace}} \\
+    \midrule
+    POST & \texttt{/auth/tokens} & Cấp PAT (201) & Chủ tài khoản. \\
+    \rowcolor{pttkRowAlt}
+    GET & \texttt{/auth/tokens} & Liệt kê PAT & Chủ tài khoản. \\
+    DELETE & \texttt{/auth/tokens/\{tokenId\}} & Thu hồi PAT (204) & Chủ mã. \\
+    \rowcolor{pttkRowAlt}
+    GET & \texttt{/auth/workspaces} & Liệt kê Workspace & Đã đăng nhập. \\
+    POST & \texttt{/auth/workspaces} & Tạo Workspace (201) & Đã đăng nhập. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/auth/workspaces/\{workspaceId\}/\allowbreak invitations} & Mời thành viên (201) & Theo vai trò ở Phần 9. \\
+    \midrule
+    \multicolumn{4}{c}{\textbf{Bảng và cột dành cho thành viên Workspace}} \\
+    \midrule
+    POST & \texttt{/boards} & Tạo bảng (201) & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    GET & \texttt{/boards/\{boardId\}} & Xem bảng & Thành viên. \\
+    PATCH & \texttt{/boards/\{boardId\}} & Cập nhật bảng & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    DELETE & \texttt{/boards/\{boardId\}} & Xóa bảng & Thành viên. \\
+    GET & \texttt{/boards/\{boardId\}/columns} & Liệt kê các cột & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/boards/\{boardId\}/columns} & Tạo cột (201) & Thành viên. \\
+    \midrule
+    \multicolumn{4}{c}{\textbf{Thẻ và bình luận dành cho thành viên Workspace}} \\
+    \midrule
+    GET & \texttt{/columns/\{columnId\}/tasks} & Liệt kê thẻ theo cột & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/columns/\{columnId\}/tasks} & Tạo thẻ (201) & Thành viên. \\
+    GET & \texttt{/tasks/\{taskId\}} & Xem thẻ và ETag & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    PUT & \texttt{/tasks/\{taskId\}} & Sửa nội dung thẻ & Thành viên, If-Match. \\
+    DELETE & \texttt{/tasks/\{taskId\}} & Xóa thẻ (204) & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    PATCH & \texttt{/tasks/\{taskId\}/move} & Di chuyển thẻ & Cùng bảng. \\
+    GET & \texttt{/tasks/\{taskId\}/comments} & Đọc bình luận & Thành viên. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/tasks/\{taskId\}/comments} & Bình luận (201) & Thành viên. \\
+    \midrule
+    \multicolumn{4}{c}{\textbf{Trợ lý AI (thành viên Workspace) và thông báo cá nhân}} \\
+    \midrule
+    POST & \texttt{/ai/project-query} & Hỏi về dự án & Còn hạn mức AI. \\
+    \rowcolor{pttkRowAlt}
+    POST & \texttt{/ai/task-breakdown} & Đề xuất đầu việc & Thành viên, còn hạn mức. \\
+    GET & \texttt{/notifications} & Xem thông báo & Người nhận. \\
+    \rowcolor{pttkRowAlt}
+    PATCH & \texttt{/notifications/\{id\}/read} & Đánh dấu đã đọc & Người nhận. \\
+    \bottomrule
+  \end{tabularx}
+\par
+\endgroup
 
 \clearpage
 \subsection{Kênh STOMP và công cụ MCP}
+
+Với danh sách thẻ và bình luận, trình duyệt dùng \texttt{page} và \texttt{size} để lấy từng trang qua REST. Các kênh dưới đây giúp trình duyệt biết khi nào cần tải lại dữ liệu.
 
 Trình duyệt mở kết nối tại \texttt{/ws} từ địa chỉ được phép và gửi JWT trong khung \texttt{CONNECT}. Sau đó, trình duyệt đăng ký kênh chung của bảng hoặc hàng đợi cá nhân. Khi kết nối lại, trình duyệt tải dữ liệu mới qua REST. Với câu trả lời dài, giao diện ghép các đoạn theo số thứ tự \texttt{seq}.
 
