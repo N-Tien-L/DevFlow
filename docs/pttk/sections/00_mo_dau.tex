@@ -1,56 +1,101 @@
-% ==============================================================================
-% 00_mo_dau.tex — Trang bìa, Thông tin tài liệu & Phê duyệt
-% Phụ trách: Thành viên 3 (Tiến duyệt cuối)
-% Ngân sách trang: 2 trang (chưa tính Mục lục tự động)
-% ==============================================================================
+% Bìa cứng và bìa mềm dùng chung nội dung. Khung chỉ in trên bìa cứng.
+\newcommand{\pttkCoverFrame}{%
+  \AddToHookNext{shipout/foreground}{%
+    \begingroup
+    \setlength{\unitlength}{1mm}%
+    \linethickness{0.85pt}%
+    \put(10,-287){\framebox(190,277){}}%
+    \linethickness{1.35pt}%
+    \put(11.5,-285.5){\framebox(187,274){}}%
+    \linethickness{0.7pt}%
+    \put(10,-14){\framebox(4,4){}}%
+    \put(196,-14){\framebox(4,4){}}%
+    \put(10,-287){\framebox(4,4){}}%
+    \put(196,-287){\framebox(4,4){}}%
+    \endgroup
+  }%
+}
 
-\begin{titlepage}
+\newcommand{\pttkCover}[1]{%
   \thispagestyle{empty}
+  \begingroup
   \centering
-  \vspace*{0.8cm}
+  \setstretch{1}
+  \setlength{\parskip}{0pt}
+  #1%
+  {\fontsize{15}{24}\selectfont
+    HỌC VIỆN CÔNG NGHỆ BƯU CHÍNH VIỄN THÔNG\\
+    CƠ SỞ TẠI THÀNH PHỐ HỒ CHÍ MINH\\
+    KHOA CÔNG NGHỆ THÔNG TIN 2\par}
 
-  {\small\bfseries\color{pttkTeal} BÁO CÁO ĐỒ ÁN MÔN HỌC \;\textbar\; PHÂN TÍCH THIẾT KẾ HỆ THỐNG THÔNG TIN}
+  \vspace{8mm}
+  \includegraphics[height=41mm]{assets/01_logo-ptit.png}\par
+  \vspace{19mm}
 
-  \vspace{0.6cm}
-  {\color{pttkNavy}\rule{\textwidth}{2.5pt}\par}
-  \vspace{0.8cm}
+  {\fontsize{20}{25}\selectfont\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC\par}
+  \vspace{4mm}
+  {\fontsize{16}{24}\selectfont
+    PHÂN TÍCH THIẾT KẾ HỆ THỐNG THÔNG TIN\\
+    NĂM HỌC 2026--2027\par}
 
-  {\Huge\bfseries\color{pttkNavy} HỒ SƠ PHÂN TÍCH THIẾT KẾ}\\[0.35cm]
-  {\Huge\bfseries\color{pttkNavy} HỆ THỐNG THÔNG TIN}\\[0.6cm]
-  {\LARGE\bfseries\color{pttkTeal} DevFlow}\\[0.25cm]
-  {\large\color{pttkText} Nền tảng quản lý công việc và theo dõi tiến độ phát triển phần mềm}
+  \vspace{14mm}
+  {\fontsize{23}{28}\selectfont\bfseries DEVFLOW\par}
+  \vspace{3mm}
+  {\fontsize{18}{26}\selectfont\bfseries
+    HỆ THỐNG QUẢN LÝ CÔNG VIỆC\\
+    VÀ THEO DÕI TIẾN ĐỘ PHÁT TRIỂN PHẦN MỀM\par}
 
-  \vspace{0.6cm}
-  {\color{pttkBorder}\rule{\textwidth}{0.8pt}\par}
-  \vspace{0.5cm}
+  \vspace{12mm}
+  {\fontsize{12}{16}\selectfont MÃ TÀI LIỆU DF-PTTK-01\par}
+  \vspace{8mm}
+  \begin{minipage}{0.94\textwidth}
+    \fontsize{13}{18}\selectfont #1%
+    Sinh viên thực hiện\par
+    \vspace{3mm}
+    {\centering
+      \begin{tabular*}{0.76\linewidth}{@{}l@{\extracolsep{\fill}}l@{}}
+        1. Lâm Nhật Tiên     & N23DCCN198 \\
+        2. Lê Viết Xuân      & N23DCCN069 \\
+        3. Nguyễn Đức Thịnh  & N23DCCN127
+      \end{tabular*}\par}
+    \vspace{8mm}
+    Giảng viên hướng dẫn\quad Nguyễn Thanh Sơn
+  \end{minipage}\par
+  \endgroup
+  \clearpage
+}
 
-  {\normalsize\color{pttkMuted}
-  Hồ sơ trình bày những khó khăn khi nhóm theo dõi công việc và mã nguồn trên các công cụ riêng biệt. Từ đó, nhóm xác định yêu cầu, thiết kế hệ thống và đề xuất cách kiểm thử, triển khai DevFlow.}
+\hypersetup{pageanchor=false}
+\newgeometry{top=19mm,bottom=18mm,left=20mm,right=20mm}
+\pttkCoverFrame
+\pttkCover{\bfseries}
+\pttkCover{\mdseries}
+\restoregeometry
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
 
-  \vspace{1.2cm}
-
-  \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{4.2cm} >{\centering\arraybackslash}X}
-    \rowcolor{black}
-    \tablehead{Thông tin} & \tablehead{Giá trị} \\
-    Mã tài liệu & DF-PTTK-01 \\
-    \rowcolor{pttkRowAlt}
-    Phiên bản & \pttkVersion \\
-    Ngày lập & 01/12/2026 \\
-    \rowcolor{pttkRowAlt}
-    Trạng thái & Đang soạn thảo \\
-    Nhóm thực hiện & Lâm Nhật Tiên, Lê Viết Xuân, Nguyễn Đức Thịnh \\
-    \rowcolor{pttkRowAlt}
-    Kiến trúc tham chiếu & Modular Monolith (Java 21 / Spring Boot 3.4.5, React 19, PostgreSQL 17) \\
-    \bottomrule
-  \end{tabularx}
-
-  \vfill
-  {\footnotesize\color{pttkMuted}
-  Nhóm dùng dữ liệu mô phỏng để phân tích hiện trạng và ước tính chi phí, lợi ích. Phần 12 nêu phạm vi kiểm thử và các chỉ tiêu còn cần kiểm chứng.}
-\end{titlepage}
-
-\clearpage
 \section*{Thông tin tài liệu}
+
+Hồ sơ trình bày những khó khăn khi nhóm theo dõi công việc và mã nguồn trên các công cụ riêng biệt. Từ đó, nhóm xác định yêu cầu, thiết kế hệ thống và đề xuất cách kiểm thử, triển khai DevFlow.
+
+\begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{4.2cm} >{\centering\arraybackslash}X}
+  \rowcolor{black}
+  \tablehead{Thông tin} & \tablehead{Giá trị} \\
+  Mã tài liệu & DF-PTTK-01 \\
+  \rowcolor{pttkRowAlt}
+  Phiên bản & \pttkVersion \\
+  Ngày lập & 01/12/2026 \\
+  \rowcolor{pttkRowAlt}
+  Trạng thái & Đang soạn thảo \\
+  Nhóm thực hiện & Lâm Nhật Tiên, Lê Viết Xuân, Nguyễn Đức Thịnh \\
+  \rowcolor{pttkRowAlt}
+  Kiến trúc tham chiếu & Modular Monolith (Java 21 / Spring Boot 3.4.5, React 19, PostgreSQL 17) \\
+  \bottomrule
+\end{tabularx}
+
+\medskip
+{\footnotesize\color{pttkMuted}
+Nhóm dùng dữ liệu mô phỏng để phân tích hiện trạng và ước tính chi phí, lợi ích. Phần 12 nêu phạm vi kiểm thử và các chỉ tiêu còn cần kiểm chứng.}
 
 \subsection*{Phê duyệt và xác nhận}
 \begin{tabularx}{\textwidth}{L{4.2cm} L{4.2cm} L{3.2cm} Y}
