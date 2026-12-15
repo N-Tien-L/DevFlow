@@ -144,7 +144,7 @@ export function FilterPresetsBar({
         )}
 
         {!loading && presets.length === 0 && !loadError && (
-          <span className="text-[11px] text-slate-400">Chưa có bộ lọc nào</span>
+          <span className="text-xs text-slate-600">Chưa có bộ lọc nào</span>
         )}
 
         {presets.map((preset) => {
@@ -171,7 +171,7 @@ export function FilterPresetsBar({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onApplyPreset(preset)}
-                className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-l-full px-2.5 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-l-full px-2.5 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 title={preset.scope === 'BOARD' ? `${preset.name} (Bộ lọc chung của bảng)` : `${preset.name} (Bộ lọc cá nhân)`}
               >
                 <span
@@ -192,7 +192,7 @@ export function FilterPresetsBar({
                   disabled={actionBusy}
                   onClick={() => void handleDelete(preset)}
                   aria-label={`Xóa bộ lọc ${preset.name}`}
-                  className="grid size-6 shrink-0 place-items-center rounded-r-full pr-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-40"
+                  className="grid size-8 shrink-0 place-items-center rounded-r-full pr-0.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-40"
                 >
                   {isDeleting ? <LoadingSpinner className="size-3" /> : <XIcon className="size-3" />}
                 </button>
@@ -211,7 +211,7 @@ export function FilterPresetsBar({
               setActionError(null);
             }}
             data-testid="open-save-preset-button"
-            className="inline-flex min-h-7 items-center gap-1 rounded-full border border-dashed border-indigo-300 bg-indigo-50/50 px-2.5 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
+            className="inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-indigo-300 bg-indigo-50/50 px-2.5 text-[11px] font-semibold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
           >
             <PlusIcon className="size-3" />
             <span>Lưu bộ lọc</span>
@@ -249,7 +249,7 @@ export function FilterPresetsBar({
             onChange={(event) => setName(event.target.value)}
             placeholder="Nhập tên bộ lọc (VD: Bug khẩn cấp)…"
             disabled={actionBusy}
-            className="min-h-8 min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            className="min-h-10 min-w-0 flex-[1_1_200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
 
           <label className="sr-only" htmlFor="filter-preset-scope-select">Phạm vi lưu bộ lọc</label>

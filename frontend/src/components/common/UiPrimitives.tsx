@@ -192,7 +192,7 @@ function hashString(seed: string) {
 }
 
 export function initialsFrom(name: string) {
-  const clean = name.trim();
+  const clean = name.replace(/\s+\(Tôi\)$/, '').trim();
   if (!clean) return '?';
   const parts = clean.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {

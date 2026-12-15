@@ -161,7 +161,7 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         {list && list.length > 0 && (
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-slate-700">
+          <label className="flex min-w-0 basis-full flex-col gap-1 text-sm font-semibold text-slate-700 sm:flex-1">
             Pull Request liên kết
             <select className="w-full max-w-xl truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
               value={prId} onChange={(event) => setSelected(event.currentTarget.value)}>
@@ -195,6 +195,7 @@ export function TaskPullRequestPanel({ workspaceId, taskId, boardId }: { workspa
       )}
       {pr && (
         <div className="space-y-3">
+          <p className="text-sm font-semibold text-[var(--df-ink)] [overflow-wrap:anywhere] sm:hidden">{pr.title}</p>
           {(!detail || detail.pending) && <Loading />}
           {detail?.error != null && <p role="alert" className="text-sm text-rose-700">{errorText(detail.error)}</p>}
           {details && <CheckAndReviewResults details={details} pr={pr}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import clsx from 'clsx';
@@ -49,22 +49,46 @@ function fieldErrorFor(error: unknown): string | null {
   return error.problem?.errors?.repository ?? null;
 }
 
-function SecretPanel({ view, onDismiss, onCopied }: {
-  view: SecretView;
-  onDismiss(): void;
-  onCopied(): void;
-}) {
-  const [copied, setCopied] = useState<'secret' | 'url' | null>(null);
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [status, setStatus] = useState<'copied' | 'failed' | null>(null);
 
-  const copy = async (kind: 'secret' | 'url', value: string) => {
+  useEffect(() => {
+    if (status !== 'copied') return;
+    const timer = setTimeout(() => setStatus(null), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  async function copy() {
     try {
-      await navigator.clipboard?.writeText(value);
-      setCopied(kind);
-      onCopied();
+      await navigator.clipboard.writeText(value);
+      setStatus('copied');
     } catch {
-      setCopied(null);
+      setStatus('failed');
     }
-  };
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-live="polite"
+        className="min-h-9 rounded-lg border border-[var(--df-border)] px-2.5 py-1 text-xs font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+      >
+        {status === 'copied' ? 'Đã sao chép' : label}
+      </button>
+      {status === 'failed' && (
+        <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">
+          Không sao chép được. Hãy chọn và sao chép thủ công.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SecretPanel({ view, onDismiss }: { view: SecretView; onDismiss(): void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
 
   return (
     <section
@@ -73,11 +97,11 @@ function SecretPanel({ view, onDismiss, onCopied }: {
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-amber-950 dark:text-amber-100">
+          <h2 tabIndex={-1} ref={heading} className="text-base font-bold text-amber-950 dark:text-amber-100">
             {view.rotated ? 'Secret mới đã được tạo' : 'Webhook secret (chỉ hiển thị một lần)'}
           </h2>
           <p className="mt-1 text-sm text-amber-900 dark:text-amber-200">
-            Sao chép secret và dán vào GitHub ngay. Rời trang này hoặc tải lại sẽ không xem lại được.
+            Sao chép secret và dán vào GitHub cho <strong className="break-all">{view.repository.repository}</strong>. Rời trang này hoặc tải lại sẽ không xem lại được.
           </p>
         </div>
         <button
@@ -92,28 +116,16 @@ function SecretPanel({ view, onDismiss, onCopied }: {
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <div className="rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Secret</p>
-          <code className="mt-1 block break-all font-mono text-xs text-slate-900">{view.secret}</code>
-          <button
-            type="button"
-            onClick={() => void copy('secret', view.secret)}
-            className="mt-2 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
-          >
-            {copied === 'secret' ? 'Đã sao chép' : 'Sao chép secret'}
-          </button>
+          <code className="mt-1 mb-2 block select-all break-all font-mono text-xs text-[var(--df-ink)]">{view.secret}</code>
+          <CopyButton value={view.secret} label="Sao chép secret" />
         </div>
         <div className="rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Payload URL</p>
-          <code className="mt-1 block break-all font-mono text-xs text-slate-900">
+          <code className="mt-1 mb-2 block select-all break-all font-mono text-xs text-[var(--df-ink)]">
             {view.repository.callbackUrl ?? 'Chưa có callback URL công khai'}
           </code>
           {view.repository.callbackUrl && (
-            <button
-              type="button"
-              onClick={() => void copy('url', view.repository.callbackUrl as string)}
-              className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              {copied === 'url' ? 'Đã sao chép' : 'Sao chép URL'}
-            </button>
+            <CopyButton value={view.repository.callbackUrl} label="Sao chép URL" />
           )}
         </div>
       </div>
@@ -131,18 +143,20 @@ function SecretPanel({ view, onDismiss, onCopied }: {
           <li>Mở repository → Settings → Webhooks → Add webhook.</li>
           <li>Dán Payload URL ở trên và chọn Content type <code className="font-mono">application/json</code>.</li>
           <li>Dán Secret, chọn <em>Just the push event</em> hoặc chọn thêm pull request và workflow run.</li>
-          <li>Lưu; GitHub gửi một <code className="font-mono">ping</code> để xác minh kết nối.</li>
+          <li>Sau khi lưu, GitHub gửi một <code className="font-mono">ping</code> để xác minh kết nối.</li>
         </ol>
       </div>
     </section>
   );
 }
 
-function ConnectionCard({ connection, canManage, busy, onRotate }: {
+function ConnectionCard({ connection, boardName, canManage, busy, locked, onRotate }: {
   connection: GitHubRepositoryConnection;
+  boardName?: string;
+  locked: boolean;
   canManage: boolean;
   busy: boolean;
-  onRotate(): void;
+  onRotate(trigger: HTMLButtonElement): void;
 }) {
   const meta = STATUS_META[connection.status] ?? STATUS_META.PENDING;
   return (
@@ -151,13 +165,13 @@ function ConnectionCard({ connection, canManage, busy, onRotate }: {
         <div className="min-w-0">
           <h3 className="break-all font-mono text-sm font-bold text-[var(--df-ink)]">{connection.repository}</h3>
           <p className="mt-1 [overflow-wrap:anywhere] text-xs text-[var(--df-ink-muted)]">
-            Board {connection.boardId ?? '—'} · {connection.managedSecret ? 'Secret do DevFlow quản lý' : 'Secret cấu hình triển khai'}
+            Board {boardName ?? connection.boardId ?? '—'} · {connection.managedSecret ? 'Secret do DevFlow quản lý' : 'Secret cấu hình triển khai'}
           </p>
         </div>
         <Badge tone={meta.tone}>{meta.label}</Badge>
       </div>
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[var(--df-border)] py-3 text-xs sm:grid-cols-3">
+      <dl className="mt-3 grid grid-cols-2 gap-3 border-y border-[var(--df-border)] py-3 text-xs lg:grid-cols-[1fr_1fr_2fr]">
         <div>
           <dt className="text-slate-500">Lần gửi gần nhất</dt>
           <dd className="font-semibold text-slate-800">
@@ -170,9 +184,9 @@ function ConnectionCard({ connection, canManage, busy, onRotate }: {
             {connection.recentFailureCount}
           </dd>
         </div>
-        <div>
+        <div className="col-span-2 lg:col-span-1">
           <dt className="text-slate-500">Callback URL</dt>
-          <dd className="truncate font-mono text-xs text-[var(--df-ink-secondary)]" title={connection.callbackUrl ?? undefined}>
+          <dd className="select-all break-all font-mono text-xs text-[var(--df-ink-secondary)]" title={connection.callbackUrl ?? undefined}>
             {connection.callbackUrl ?? 'Chưa cấu hình public base URL'}
           </dd>
         </div>
@@ -180,19 +194,13 @@ function ConnectionCard({ connection, canManage, busy, onRotate }: {
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {connection.callbackUrl && (
-          <button
-            type="button"
-            onClick={() => void navigator.clipboard?.writeText(connection.callbackUrl as string)}
-            className="min-h-9 rounded-lg border border-[var(--df-border)] px-2.5 py-1 text-xs font-semibold text-[var(--df-ink)] hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            Sao chép URL
-          </button>
+          <CopyButton value={connection.callbackUrl} label="Sao chép URL" />
         )}
         {canManage && connection.managedSecret && (
           <button
             type="button"
-            onClick={onRotate}
-            disabled={busy}
+            onClick={(event) => onRotate(event.currentTarget)}
+            disabled={locked}
             className="min-h-9 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             {busy ? 'Đang xoay…' : 'Xoay secret'}
@@ -213,6 +221,12 @@ function ConnectionCard({ connection, canManage, busy, onRotate }: {
 
 export default function RepositoryConnectionsPage() {
   const { workspaceId = '' } = useParams<{ workspaceId: string }>();
+  const { sessionGeneration } = useAuth();
+  // Secrets and pending writes belong exclusively to the current session and workspace.
+  return <WorkspaceRepositories key={JSON.stringify([sessionGeneration, workspaceId])} workspaceId={workspaceId} />;
+}
+
+function WorkspaceRepositories({ workspaceId }: { workspaceId: string }) {
   const { ready, request } = useAuth();
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
@@ -230,16 +244,17 @@ export default function RepositoryConnectionsPage() {
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) ?? null;
   const canManage = Boolean(activeWorkspace && MANAGER_ROLES.has(activeWorkspace.role));
 
-  // The route reuses this component when switching workspaces; never carry a one-time secret or
-  // half-filled form into another workspace's page.
+  const mutation = useRef<AbortController | null>(null);
+  const secretTrigger = useRef<HTMLButtonElement | null>(null);
+  const connectButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    setSecretView(null);
-    setRepository('');
-    setBoardId('');
-    setFormError(null);
-    setFieldError(null);
-    return () => setSecretView(null);
-  }, [workspaceId]);
+    if (!secretView && secretTrigger.current) {
+      secretTrigger.current.focus();
+      secretTrigger.current = null;
+    }
+  }, [secretView]);
+  const locked = submitting || rotatingId !== null || secretView !== null;
+  useEffect(() => () => mutation.current?.abort(), []);
 
   const load = useCallback(async (signal: AbortSignal) => {
     if (!workspaceId) return;
@@ -274,6 +289,7 @@ export default function RepositoryConnectionsPage() {
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (locked || mutation.current) return;
     setFormError(null);
     setFieldError(null);
     if (!REPOSITORY_PATTERN.test(repository.trim())) {
@@ -284,9 +300,13 @@ export default function RepositoryConnectionsPage() {
       setFormError('Chọn một board trong workspace này.');
       return;
     }
+    const controller = new AbortController();
+    mutation.current = controller;
     setSubmitting(true);
     try {
-      const created = await registerGitHubRepository(request, workspaceId, { repository, boardId });
+      const created = await registerGitHubRepository(request, workspaceId, { repository: repository.trim(), boardId }, controller.signal);
+      if (controller.signal.aborted) return;
+      secretTrigger.current = connectButton.current;
       setSecretView({
         repository: created.repository,
         secret: created.webhookSecret,
@@ -297,18 +317,25 @@ export default function RepositoryConnectionsPage() {
       setBoardId('');
       setConnections((current) => [...current, created.repository]);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setFormError(messageFor(error));
       setFieldError(fieldErrorFor(error));
     } finally {
+      mutation.current = null;
       setSubmitting(false);
     }
   };
 
-  const rotate = async (connection: GitHubRepositoryConnection) => {
+  const rotate = async (connection: GitHubRepositoryConnection, trigger: HTMLButtonElement) => {
+    if (locked || mutation.current) return;
+    const controller = new AbortController();
+    mutation.current = controller;
     setRotatingId(connection.id);
     setFormError(null);
     try {
-      const rotated = await rotateGitHubRepositorySecret(request, workspaceId, connection.id);
+      const rotated = await rotateGitHubRepositorySecret(request, workspaceId, connection.id, controller.signal);
+      if (controller.signal.aborted) return;
+      secretTrigger.current = trigger;
       setSecretView({
         repository: rotated.repository,
         secret: rotated.webhookSecret,
@@ -318,8 +345,10 @@ export default function RepositoryConnectionsPage() {
       setConnections((current) => current.map((item) =>
         item.id === rotated.repository.id ? rotated.repository : item));
     } catch (error) {
+      if (controller.signal.aborted) return;
       setFormError(messageFor(error));
     } finally {
+      mutation.current = null;
       setRotatingId(null);
     }
   };
@@ -328,7 +357,7 @@ export default function RepositoryConnectionsPage() {
     <SettingsPage
       title="Kết nối GitHub repository"
       description="Đăng ký repository, thiết lập webhook trên GitHub và theo dõi trạng thái gửi sự kiện."
-      action={<Link className={linkClass} to="/boards">Về board</Link>}
+      action={<Link className={linkClass} to={`/boards?workspace=${encodeURIComponent(workspaceId)}`}>Về board</Link>}
     >
       <div className="space-y-5">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -384,8 +413,9 @@ export default function RepositoryConnectionsPage() {
                 </select>
               </label>
               <button
+                ref={connectButton}
                 type="submit"
-                disabled={submitting}
+                disabled={locked || boards.length === 0}
                 className="min-h-11 rounded-lg lg:mt-6 bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {submitting ? 'Đang tạo…' : 'Kết nối'}
@@ -404,7 +434,6 @@ export default function RepositoryConnectionsPage() {
           <SecretPanel
             view={secretView}
             onDismiss={() => setSecretView(null)}
-            onCopied={() => undefined}
           />
         )}
 
@@ -420,9 +449,11 @@ export default function RepositoryConnectionsPage() {
                 <ConnectionCard
                   key={connection.id}
                   connection={connection}
+                  boardName={boards.find((board) => board.id === connection.boardId)?.name}
+                  locked={locked}
                   canManage={canManage}
                   busy={rotatingId === connection.id}
-                  onRotate={() => void rotate(connection)}
+                  onRotate={(trigger) => void rotate(connection, trigger)}
                 />
               ))
             )}

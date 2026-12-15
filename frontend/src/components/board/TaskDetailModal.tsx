@@ -439,6 +439,7 @@ export function TaskDetailModal({
       setMembersError(null);
       void listWorkspaceMembers(request, task.workspaceId, memberQuery.trim(), 0).then((result) => {
         if (!active) return;
+        if (!Array.isArray(result?.items)) throw new Error('Không thể tải danh sách thành viên.');
         setMembers(result.items);
         setMemberPage(0);
         setMemberTotalPages(result.totalPages);
@@ -490,6 +491,7 @@ export function TaskDetailModal({
     setCommentsError(null);
     void listTaskComments(request, taskId, 0, controller.signal).then((result: TaskCommentPage) => {
       if (!active || sequence !== commentsRequestSequenceRef.current) return;
+      if (!Array.isArray(result?.items)) throw new Error('Không thể tải bình luận. Vui lòng thử lại.');
       setComments(result.items);
       setCommentPage(0);
       setCommentTotalPages(result.totalPages);
@@ -1137,9 +1139,9 @@ export function TaskDetailModal({
       aria-labelledby="task-detail-title"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))]"
+      className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
     >
-      <div className="flex max-h-[min(94dvh,900px)] flex-col">
+      <div className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
         {/* Sticky Modal Header */}
         <header className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
@@ -1170,7 +1172,7 @@ export function TaskDetailModal({
                 </Badge>
               )}
             </div>
-            <h2 id="task-detail-title" className="mt-1.5 wrap-anywhere text-base font-bold leading-snug tracking-tight text-slate-950 sm:text-xl">
+            <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-slate-950 sm:text-xl">
               {task?.title ?? 'Chi tiết công việc'}
             </h2>
           </div>
@@ -1358,7 +1360,7 @@ export function TaskDetailModal({
                 </div>
               )}
 
-              <div className="grid gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_288px]">
+              <div className="grid grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
                 {/* Left Column: Title, Markdown Description, Comments */}
                 <div className="min-w-0 space-y-5">
                   <label className="block">
@@ -1375,8 +1377,8 @@ export function TaskDetailModal({
                     />
                   </label>
 
-                  {/* Markdown Description Card */}
-                  <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
+                  {/* Markdown description */}
+                  <section className="min-w-0 border-t border-slate-200 pt-5">
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="task-description" className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Mô tả Markdown
@@ -1492,8 +1494,8 @@ export function TaskDetailModal({
                       setTask((current) => current ? { ...current, attachmentCount } : current)}
                   />
 
-                  {/* Comments Card */}
-                  <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
+                  {/* Comments */}
+                  <section className="min-w-0 border-t border-slate-200 pt-5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <MessageSquareIcon className="size-4 text-indigo-600" />
@@ -1745,8 +1747,8 @@ export function TaskDetailModal({
                 </div>
 
                 {/* Right Column: Structured Properties Panel */}
-                <aside className="min-w-0 space-y-4">
-                  <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4">
+                <aside className="min-w-0 space-y-5 border-t border-slate-200 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+                  <div className="space-y-4">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Thuộc tính
                     </h3>
@@ -1987,7 +1989,7 @@ export function TaskDetailModal({
             </div>
 
             {/* Sticky Modal Action Footer */}
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200/85 bg-slate-50/90 px-4 py-3 sm:px-6 sm:py-3.5">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-3 py-2 sm:px-6 sm:py-3 [@media(max-height:560px)]:sticky [@media(max-height:560px)]:bottom-0 [@media(max-height:560px)]:z-20 [@media(max-height:560px)]:bg-white">
               <div className="flex items-center gap-2 text-xs font-medium" role="status">
                 {saving ? (
                   <>
@@ -2012,11 +2014,11 @@ export function TaskDetailModal({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 {!isArchived && onArchiveChanged && (
                   <button type="button" onClick={() => void archiveTask()}
                     disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 px-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
                     <ArchiveIcon className="size-4" />
                     {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
                   </button>

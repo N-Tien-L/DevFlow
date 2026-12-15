@@ -407,7 +407,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                   </div>
                   <Link
                     to={`/boards/${boardId}/backlog`}
-                    className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-500 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                    className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
                   >
                     Xem Backlog &amp; Sprint
                   </Link>

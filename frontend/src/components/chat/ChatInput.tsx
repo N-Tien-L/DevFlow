@@ -43,7 +43,7 @@ export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(functio
   };
 
   return (
-    <div className="border-t border-slate-200/80 bg-white p-3">
+    <div className="border-t border-[var(--df-border)] bg-[var(--df-surface)] px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <label className="sr-only" htmlFor="devflow-chat-input">
         Nhập câu hỏi cho trợ lý AI
       </label>
@@ -61,8 +61,8 @@ export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(functio
           onKeyDown={handleKeyDown}
           aria-describedby="devflow-chat-input-hint"
           aria-invalid={overLimit || undefined}
-          placeholder={streaming ? 'Trợ lý đang trả lời…' : 'Hỏi về dự án hoặc nhờ chia task…'}
-          className="min-h-10 min-w-0 flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
+          placeholder={streaming ? 'Trợ lý đang trả lời…' : 'Hỏi về dự án hoặc nhờ chia nhỏ công việc…'}
+          className="min-h-10 min-w-0 flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-[var(--df-ink-muted)] focus:border-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
         />
         {streaming ? (
           <button
@@ -86,7 +86,7 @@ export const ChatInput = forwardRef<HTMLTextAreaElement, ChatInputProps>(functio
         )}
       </div>
       <p id="devflow-chat-input-hint" className="mt-1.5 flex justify-between gap-2 text-[11px] text-slate-500">
-        <span className="truncate">{disabled && disabledReason ? disabledReason : 'Enter để gửi, Shift+Enter xuống dòng'}</span>
+        <span className="min-w-0">{disabled && disabledReason ? disabledReason : 'Enter để gửi, Shift+Enter xuống dòng'}</span>
         <span className={clsx('shrink-0 tabular-nums', overLimit && 'font-semibold text-rose-600')}>
           {text.length}/{CHAT_MAX_MESSAGE_LENGTH}
         </span>

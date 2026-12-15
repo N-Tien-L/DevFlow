@@ -67,7 +67,7 @@ describe('TaskProposalCard', () => {
     expect(select?.querySelectorAll('option')).toHaveLength(2);
   });
 
-  it('clicking "Tạo task" sends creation request and displays "Đã tạo"', async () => {
+  it('clicking "Tạo công việc" sends creation request and displays "Đã tạo"', async () => {
     const mockRequest = vi.fn().mockResolvedValue({
       id: 'task-101',
       title: 'Tạo endpoint xác thực',
@@ -85,7 +85,7 @@ describe('TaskProposalCard', () => {
     });
 
     const buttons = container.querySelectorAll('button');
-    const createBtn = Array.from(buttons).find((b) => b.textContent?.includes('Tạo task'));
+    const createBtn = Array.from(buttons).find((b) => b.textContent?.includes('Tạo công việc'));
     expect(createBtn).toBeDefined();
 
     await act(async () => {
@@ -110,7 +110,7 @@ describe('TaskProposalCard', () => {
     await act(async () => {
       root.render(<TaskProposalCard proposals={mockProposals} columns={[]} columnsLoading request={mockRequest} />);
     });
-    const createButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo task'));
+    const createButton = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo công việc'));
     expect(createButton()?.disabled).toBe(true);
 
     await act(async () => {
@@ -138,7 +138,7 @@ describe('TaskProposalCard', () => {
       setValue?.call(input, '  Endpoint xác thực JWT  ');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    const createButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo task'));
+    const createButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo công việc'));
     await act(async () => {
       createButton?.click();
     });
@@ -159,7 +159,7 @@ describe('TaskProposalCard', () => {
     await act(async () => {
       root.render(<TaskProposalCard proposals={mockProposals} columns={mockColumns} request={mockRequest} />);
     });
-    const createButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo task'));
+    const createButton = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Tạo công việc'));
     await act(async () => {
       createButton?.click();
     });

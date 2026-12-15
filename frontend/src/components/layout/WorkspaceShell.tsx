@@ -52,14 +52,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   return (
     <div className="df-shell">
       <aside className="df-rail"><Navigation progressRef={setSlot} /></aside>
-      <div className="df-utilities">
+      <header className="df-utilities">
         <button type="button" className="df-menu" aria-label="Mở điều hướng" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
           <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
         </button>
         <Link to="/workspaces" className="df-wordmark"><BrandMark size="sm" />DevFlow</Link>
         <GlobalSearch />
         <ThemeToggle />
-      </div>
+      </header>
       {createPortal(<dialog className="df-menu-dialog devflow-dialog" ref={menu} aria-label="Điều hướng" onClick={(event) => {
         if (event.target === menu.current) menu.current?.close();
       }}>

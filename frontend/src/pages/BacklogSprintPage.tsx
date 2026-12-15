@@ -711,7 +711,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                 type="button"
                 disabled={busy}
                 onClick={() => openCompleteModal(sprint)}
-                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 <CheckCircleIcon className="size-3.5" />
                 <span>Hoàn thành sprint</span>
@@ -754,7 +754,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                     <IssueTypeBadge issueType={task.issueType} />
                     <Link
                       to={`/boards/${boardId}?task=${task.id}`}
-                      className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-500 hover:underline"
+                      className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-700 hover:underline"
                     >
                       {task.title}
                     </Link>
@@ -989,13 +989,13 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                       >
                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                           <span
-                            className="cursor-grab text-slate-400 active:cursor-grabbing"
+                            className="cursor-grab text-slate-600 active:cursor-grabbing"
                             aria-hidden="true"
                             title="Kéo để sắp xếp lại"
                           >
                             <GripVerticalIcon className="size-4" />
                           </span>
-                          <span className="tabular-nums w-6 text-center text-[11px] font-bold text-slate-400">
+                          <span className="tabular-nums w-6 text-center text-[11px] font-bold text-slate-600">
                             #{index + 1}
                           </span>
                           {task.taskKey && (
@@ -1006,7 +1006,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                           <IssueTypeBadge issueType={task.issueType} />
                           <Link
                             to={`/boards/${boardId}?task=${task.id}`}
-                            className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-500 hover:underline"
+                            className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-700 hover:underline"
                           >
                             {task.title}
                           </Link>
@@ -1313,7 +1313,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               <button
                 type="submit"
                 disabled={busy}
-                className="min-h-9 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="min-h-9 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 Xác nhận hoàn thành
               </button>

@@ -1,3 +1,4 @@
+import { PageBoundary } from './components/common/PageBoundary';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
@@ -44,7 +45,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   }
   return (
     <WorkspaceShell>
-      <Suspense fallback={<CenteredMessage message="Đang mở trang…" />}>{children}</Suspense>
+      <PageBoundary key={location.pathname}>
+        <Suspense fallback={<CenteredMessage message="Đang mở trang…" />}>{children}</Suspense>
+      </PageBoundary>
     </WorkspaceShell>
   );
 }
@@ -74,7 +77,10 @@ function CenteredMessage({ message }: { message: string }) {
 
 function AuthenticatedApp() {
   const { user } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // A proposal from one board must never inherit another board's destination columns.
+  const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
+    ?? new URLSearchParams(search).get('workspace') ?? '';
   const inWorkspace = /^\/(account|workspaces|boards|my-tasks)(?:\/|$)/i.test(pathname);
 
   return (
@@ -106,7 +112,7 @@ function AuthenticatedApp() {
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>
       {user && !inWorkspace && <GlobalSearch floating />}
-      {user && <Suspense fallback={null}><ChatPanel /></Suspense>}
+      {user && <Suspense fallback={null}><ChatPanel key={JSON.stringify([user.id, chatScope])} /></Suspense>}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { ApiRequest } from '../../api/boardApi';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
+import { XIcon } from '../common/Icons';
 import { NotificationItem } from './NotificationItem';
 
 interface NotificationDropdownProps {
@@ -33,6 +34,8 @@ export function NotificationDropdown({
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const didAttemptFetchRef = useRef(false);
+  const [markReadError, setMarkReadError] = useState(false);
+  const hasUnread = unreadCount > 0 || notifications.some((notification) => !notification.isRead);
 
   // Lazy load notifications once on open when not yet loaded (guards against infinite loop on empty/error)
   useEffect(() => {
@@ -73,42 +76,62 @@ export function NotificationDropdown({
   }, [onClose, triggerRef]);
 
   const handleMarkAll = () => {
-    void markAllAsRead(request).catch(() => {});
+    setMarkReadError(false);
+    void markAllAsRead(request).catch(() => setMarkReadError(true));
   };
 
   const handleMarkItemRead = (id: string) => {
-    void markAsRead(request, id).catch(() => {});
+    setMarkReadError(false);
+    void markAsRead(request, id).catch(() => setMarkReadError(true));
   };
 
   return (
     <div
       ref={dropdownRef}
-      className="fixed inset-x-3 top-16 z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/12 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+      id="notification-dropdown"
+      className="fixed inset-x-3 top-16 z-50 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] shadow-xl shadow-slate-900/12 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
       role="region"
       aria-label="Danh sách thông báo"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/80 px-4 py-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-[var(--df-border)] px-3 py-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-slate-950">Thông báo</h2>
+          <h2 className="text-base font-bold text-[var(--df-ink)]">Thông báo</h2>
           {unreadCount > 0 && (
-            <span className="tabular-nums rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+            <span className="tabular-nums text-xs font-semibold text-[var(--df-brand)]">
               {unreadCount > 99 ? '99+' : unreadCount} mới
             </span>
           )}
         </div>
         <button
           type="button"
-          disabled={unreadCount === 0 || isLoading}
+          aria-label="Đóng thông báo"
+          onClick={() => {
+            onClose();
+            triggerRef?.current?.focus();
+          }}
+          className="grid size-9 place-items-center sm:order-1 rounded-lg text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]"
+        >
+          <XIcon className="size-4" />
+        </button>
+        <button
+          type="button"
+          disabled={!hasUnread || isLoading}
           onClick={handleMarkAll}
-          className="min-h-8 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-600"
+          className="w-full rounded-lg py-2 text-left text-xs font-semibold text-indigo-600 sm:ml-auto sm:w-auto sm:px-1 transition hover:bg-indigo-50 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-600"
         >
           Đánh dấu tất cả đã đọc
         </button>
       </div>
 
+      {markReadError && (
+        <p className="shrink-0 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">
+          Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.
+        </p>
+      )}
+
       {/* Content Area */}
-      <div className="devflow-scroll flex max-h-[min(65dvh,400px)] min-h-[150px] flex-col divide-y divide-slate-100 overflow-y-auto">
+      <div className="devflow-scroll flex max-h-[min(65dvh,400px)] min-h-0 flex-col overscroll-contain divide-y divide-slate-100 overflow-y-auto">
         {error && (
           <div className="bg-rose-50/75 p-4 text-center text-xs text-rose-700" role="alert">
             <p className="font-medium">{error}</p>

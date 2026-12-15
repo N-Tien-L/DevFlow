@@ -92,6 +92,12 @@ const EXECUTION_STATUS_META: Record<
   FAILED: { label: 'Thất bại', tone: 'danger' },
 };
 
+function executionMeta(status: AutomationExecutionStatus) {
+  return Object.hasOwn(EXECUTION_STATUS_META, status)
+    ? EXECUTION_STATUS_META[status]
+    : { label: 'Chưa rõ trạng thái', tone: 'warning' as const };
+}
+
 const EXECUTION_REASON_LABELS: Record<string, string> = {
   MAX_DEPTH_EXCEEDED: 'Đạt giới hạn độ sâu đệ quy',
   CYCLE_DETECTED: 'Phát hiện vòng lặp quy tắc',
@@ -971,7 +977,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 className={clsx(
                   '-mb-px inline-flex min-h-10 items-center gap-1.5 rounded-t-lg border-b-2 px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset',
                   selected
-                    ? 'border-indigo-500 bg-indigo-50 text-indigo-500'
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
                     : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950',
                 )}
               >
@@ -1318,8 +1324,8 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                               {execution && (
                                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
                                   <span>Lần chạy gần nhất</span>
-                                  <Badge tone={EXECUTION_STATUS_META[execution.status].tone}>
-                                    {EXECUTION_STATUS_META[execution.status].label}
+                                  <Badge tone={executionMeta(execution.status).tone}>
+                                    {executionMeta(execution.status).label}
                                   </Badge>
                                   <span>{formatDateTime(execution.executedAt)}</span>
                                   {execution.status !== 'SUCCEEDED' && (
@@ -1407,7 +1413,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {executions.map((entry) => {
-                            const meta = EXECUTION_STATUS_META[entry.status];
+                            const meta = executionMeta(entry.status);
                             return (
                               <tr key={entry.id}>
                                 <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600">
@@ -1425,7 +1431,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   {entry.triggerTaskId && (
                                     <Link
                                       to={`/boards/${boardId}?task=${encodeURIComponent(entry.triggerTaskId)}`}
-                                      className="mt-1 block w-fit font-semibold text-indigo-500 hover:underline"
+                                      className="mt-1 block w-fit font-semibold text-indigo-700 hover:underline"
                                     >
                                       Mở công việc
                                     </Link>
@@ -1664,7 +1670,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                             <ul className="mt-3 space-y-1 text-xs text-slate-700">
                               {tpl.checklistItems.map((item, idx) => (
                                 <li key={`${tpl.id}-chk-${idx}`} className="flex items-center gap-1.5">
-                                  <CheckSquareIcon className="size-3.5 shrink-0 text-indigo-500" />
+                                  <CheckSquareIcon className="size-3.5 shrink-0 text-indigo-700" />
                                   <span className="truncate">{item}</span>
                                 </li>
                               ))}

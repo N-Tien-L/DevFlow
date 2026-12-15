@@ -135,7 +135,7 @@ export default function WorkspaceSelectionPage() {
 
           {filteredWorkspaces.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400">
-              <p>Không tìm thấy workspace phù hợp với “{query.trim()}”.</p>
+              <p className="[overflow-wrap:anywhere]">Không tìm thấy workspace phù hợp với “{query.trim()}”.</p>
               <button type="button" onClick={() => setQuery('')} className={`${linkClass} mt-2 inline-block text-xs`}>
                 Xóa từ khóa tìm kiếm
               </button>
@@ -163,9 +163,12 @@ export default function WorkspaceSelectionPage() {
                       </span>
                       <ArrowRightIcon className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 motion-reduce:group-hover:translate-x-0 dark:text-slate-500 dark:group-hover:text-indigo-400" />
                     </Link>
-                    <div className="border-t border-slate-100 px-4 py-2 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--df-border)] px-4 py-2">
                       <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
                         Thành viên và lời mời
+                      </Link>
+                      <Link to={`/workspaces/${workspace.id}/repositories`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                        Kho mã nguồn
                       </Link>
                     </div>
                   </div>

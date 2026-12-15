@@ -117,6 +117,7 @@ import {
   type WorkspaceSummary,
 } from '../types/board';
 
+const boardToolClass = 'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 const ISSUE_TYPE_FILTER_LABEL: Record<TaskIssueType, string> = {
@@ -2297,7 +2298,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 {boardMetrics && boardMetrics.overdueCount > 0 && <Badge tone="danger">{boardMetrics.overdueCount} quá hạn</Badge>}
                 <button type="button" aria-label="Công cụ" aria-expanded={toolsOpen} aria-controls="board-tools"
                   onClick={() => setToolsOpen((open) => !open)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]">
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-expanded:bg-[var(--df-tint)] aria-expanded:text-[var(--df-brand)]">
                   <SettingsIcon className="size-4" /> <span className="hidden sm:inline">Công cụ</span>
                 </button>
                 {!board.archived && board.columns.length > 0 && (
@@ -2308,91 +2309,81 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 )}
               </div>
               {boardMetrics && (
-                <div id="board-tools" className={clsx('flex-wrap items-center gap-2 rounded-xl bg-[var(--df-surface-subtle)] p-2 text-xs', toolsOpen ? 'flex' : 'hidden')}>
-                  {activeWorkspace && <RoleBadge role={activeWorkspace.role} className="xl:hidden" />}
-                  <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
-                  <div
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs"
-                    title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}
-                  >
-                    <span className="tabular-nums font-bold text-slate-900">
-                      {boardMetrics.doneCount}/{boardMetrics.totalLoaded}
-                    </span>
-                    <span className="text-slate-500">hoàn thành</span>
-                    <span className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                      <span
-                        className="block h-full rounded-full bg-emerald-500 transition-all"
-                        style={{ width: `${boardMetrics.percent}%` }}
-                      />
-                    </span>
-                  </div>
-                  <span className="tabular-nums hidden rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-semibold text-slate-600 shadow-2xs sm:inline-flex">
-                    {board.columns.length} cột · {boardMetrics.totalLoaded} công việc
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setInsightsOpen((open) => !open)}
-                    aria-expanded={insightsOpen}
-                    aria-controls="board-insights-panel-region"
-                    className={clsx(
-                      'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                      insightsOpen
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
-                    )}
-                  >
-                    <BarChartIcon className="size-3.5" />
-                    <span>Tiến độ &amp; Hoạt động</span>
-                  </button>
-                  <button type="button"
-                    onClick={(event) => {
-                      rememberModalTrigger(event.currentTarget);
-                      setArchiveDrawerBoardId(board.id);
-                    }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <ArchiveIcon className="size-3.5" />
-                    <span>Thẻ đã lưu trữ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLabelsOpen(true)}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và quản lý nhãn của bảng"
-                  >
-                    <TagIcon className="size-3.5" />
-                    <span>Nhãn</span>
-                    {boardLabels.length > 0 && (
-                      <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
-                        {boardLabels.length}
+                <div id="board-tools" hidden={!toolsOpen} className="rounded-xl border border-slate-200 bg-white text-xs">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 px-3 py-2">
+                    <div className="mr-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600"
+                      title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}>
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                        <span className="block h-full rounded-full bg-emerald-500 transition-all"
+                          style={{ width: `${boardMetrics.percent}%` }} />
                       </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCustomFieldsOpen(true)}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và cấu hình trường tùy chỉnh của bảng"
-                  >
-                    <ListIcon className="size-3.5" />
-                    <span>Trường tùy chỉnh</span>
-                  </button>
-                  <BoardExportMenu
-                    key={`export:${board.id}`}
-                    boardId={board.id}
-                    disabled={connectionStatus === 'offline'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => openBoardSettingsModal()}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <SettingsIcon className="size-3.5" />
-                    <span>Cài đặt board</span>
-                  </button>
+                      <span><strong className="tabular-nums text-slate-900">{boardMetrics.doneCount}/{boardMetrics.totalLoaded}</strong> hoàn thành</span>
+                      <span className="hidden sm:inline">· {board.columns.length} cột · {boardMetrics.totalLoaded} công việc</span>
+                    </div>
+                    {activeWorkspace && <RoleBadge role={activeWorkspace.role} className="xl:hidden" />}
+                    <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-1.5 sm:flex sm:flex-wrap sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => setInsightsOpen((open) => !open)}
+                      aria-expanded={insightsOpen}
+                      aria-controls="board-insights-panel-region"
+                      className={clsx(boardToolClass, insightsOpen && 'bg-indigo-50 text-indigo-700')}
+                    >
+                      <BarChartIcon className="size-4 shrink-0" />
+                      <span>Tiến độ &amp; Hoạt động</span>
+                    </button>
+                    <button type="button"
+                      onClick={(event) => {
+                        rememberModalTrigger(event.currentTarget);
+                        setArchiveDrawerBoardId(board.id);
+                      }}
+                      className={boardToolClass}
+                    >
+                      <ArchiveIcon className="size-4 shrink-0" />
+                      <span>Thẻ đã lưu trữ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLabelsOpen(true)}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                      title="Xem và quản lý nhãn của bảng"
+                    >
+                      <TagIcon className="size-4 shrink-0" />
+                      <span>Nhãn</span>
+                      {boardLabels.length > 0 && (
+                        <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
+                          {boardLabels.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomFieldsOpen(true)}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                      title="Xem và cấu hình trường tùy chỉnh của bảng"
+                    >
+                      <ListIcon className="size-4 shrink-0" />
+                      <span>Trường tùy chỉnh</span>
+                    </button>
+                    <BoardExportMenu
+                      key={`export:${board.id}`}
+                      boardId={board.id}
+                      disabled={connectionStatus === 'offline'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openBoardSettingsModal()}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                    >
+                      <SettingsIcon className="size-4 shrink-0" />
+                      <span>Cài đặt board</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </section>
@@ -2428,7 +2419,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                       id="board-task-search"
                       type="search"
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15"
-                      placeholder="Tìm mã hoặc tiêu đề"
+                      placeholder="Mã hoặc tiêu đề"
                       value={filterText}
                       onChange={(event) => setFilterText(event.target.value)}
                     />
@@ -2471,8 +2462,8 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                 <div
                   id="board-secondary-filters"
                   className={clsx(
-                    'min-w-0 basis-full flex-wrap items-center gap-2',
-                    filtersOpen ? 'grid grid-cols-1 pt-1 sm:grid-cols-2 md:flex' : 'hidden',
+                    'min-w-0 basis-full flex-wrap items-center gap-2 border-t border-slate-200',
+                    filtersOpen ? 'grid grid-cols-1 pt-3 sm:grid-cols-2 md:flex' : 'hidden',
                   )}
                 >
                   {user && (

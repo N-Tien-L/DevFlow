@@ -137,6 +137,8 @@ export default function ChatPanel() {
   const send = (text: string) => {
     const question = text.trim();
     if (!question || !board.workspaceId || streaming) return;
+    // The suggestion and submit buttons unmount while streaming. Keep Escape and Tab inside the drawer.
+    inputRef.current?.focus();
     const conversationId = newId();
     const answerId = newId();
     setMessages((previous) => [
@@ -178,11 +180,12 @@ export default function ChatPanel() {
 
   useEffect(() => {
     if (!isOpen) return;
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
       if (input && !input.disabled) input.focus();
       else closeButtonRef.current?.focus();
     });
+    return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
   // Modal drawer: Escape closes it, Tab stays inside it.
@@ -211,7 +214,9 @@ export default function ChatPanel() {
   const disabledReason = !board.workspaceId
     ? board.loading
       ? 'Đang tải workspace…'
-      : 'Hãy tham gia hoặc tạo một workspace để dùng trợ lý.'
+      : board.failed
+        ? 'Đóng rồi mở lại trợ lý để tải lại workspace.'
+        : 'Hãy tham gia hoặc tạo một workspace để dùng trợ lý.'
     : !connected
       ? 'Đang chờ kết nối tới trợ lý…'
       : undefined;
@@ -242,7 +247,7 @@ export default function ChatPanel() {
 
       <div
         className={clsx(
-          'fixed inset-0 z-40 bg-slate-950/25 transition-opacity duration-200',
+          'fixed inset-0 z-40 bg-black/30 transition-opacity duration-200',
           isOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
         )}
         onClick={close}
@@ -259,21 +264,21 @@ export default function ChatPanel() {
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
-          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-slate-200/90 bg-white shadow-slate-950/20 transition-transform duration-300 ease-out sm:w-[400px]',
-          isOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full',
+          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-[var(--df-border)] bg-[var(--df-surface)] shadow-slate-950/20 transition-transform duration-200 ease-out motion-reduce:transition-none sm:w-[min(460px,90vw)]',
+          isOpen ? 'translate-x-0 shadow-2xl' : 'invisible translate-x-full',
         )}
       >
-        <header className="flex items-start justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3">
+        <header className="flex items-start justify-between gap-2 border-b border-[var(--df-border)] px-3 py-3 sm:px-5">
           <div className="flex min-w-0 items-start gap-2.5">
-            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-2xs">
+            <span className="hidden size-9 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] sm:grid">
               <SparklesIcon className="size-4" />
             </span>
             <div className="min-w-0">
-              <h2 id="devflow-chat-title" className="truncate text-sm font-bold text-slate-950">
+              <h2 id="devflow-chat-title" className="text-base font-bold text-[var(--df-ink)]">
                 Trợ lý AI DevFlow
               </h2>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                <Badge tone={badge.tone} className="px-2 py-0 text-[10px]">
+                <Badge tone={badge.tone} className="px-2 py-0.5 text-[11px]">
                   <span className={clsx('size-1.5 rounded-full', badge.dot)} aria-hidden="true" />
                   <span role="status">{badge.label}</span>
                 </Badge>
@@ -288,13 +293,13 @@ export default function ChatPanel() {
                   </button>
                 )}
               </div>
-              <p id="devflow-chat-context" className="mt-1 truncate text-[11px] text-slate-500">
+              <p id="devflow-chat-context" className="mt-1 text-xs leading-5 text-[var(--df-ink-muted)] [overflow-wrap:anywhere]">
                 {board.workspaceName ? (
                   <>
-                    Workspace <span className="font-semibold text-slate-700">{board.workspaceName}</span>
+                    <span>{board.workspaceName}</span>
                     {board.boardName && (
                       <>
-                        {' · '}Board <span className="font-semibold text-slate-700">{board.boardName}</span>
+                        {' / '}<span className="font-semibold text-slate-700">{board.boardName}</span>
                       </>
                     )}
                   </>

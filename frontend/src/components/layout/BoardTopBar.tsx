@@ -240,6 +240,7 @@ export function BoardTopBar({
                 </button>
               ) : (
                 <span
+                  role="status"
                   title={syncMeta.fullLabel}
                   aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
                   className={clsx(

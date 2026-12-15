@@ -23,6 +23,13 @@ type Confirmation =
   | { kind: 'removeMember'; member: WorkspaceMember }
   | { kind: 'transferOwner'; member: WorkspaceMember };
 
+const confirmationTitles: Record<Confirmation['kind'], string> = {
+  changeRole: 'Đổi vai trò thành viên?',
+  revokeInvitation: 'Thu hồi lời mời?',
+  removeMember: 'Xoá thành viên khỏi workspace?',
+  transferOwner: 'Chuyển quyền sở hữu?',
+};
+
 type Scoped<T> = { scope: string; value: T };
 
 export default function WorkspaceManagementPage() {
@@ -212,8 +219,8 @@ export default function WorkspaceManagementPage() {
                 Vai trò
                 <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as 'MEMBER' | 'ADMIN')} disabled={!canOwnerManage}
                   className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500">
-                  <option value="MEMBER">MEMBER</option>
-                  {canOwnerManage && <option value="ADMIN">ADMIN</option>}
+                  <option value="MEMBER">Thành viên</option>
+                  {canOwnerManage && <option value="ADMIN">Quản trị viên</option>}
                 </select>
               </label>
               <button disabled={busy} className={primaryLinkClass}>Mời</button>
@@ -274,18 +281,20 @@ export default function WorkspaceManagementPage() {
       </div>
 
       {confirmation && (
-        <dialog aria-labelledby="workspace-confirm-heading" ref={dialogRef} onCancel={(event) => { event.preventDefault(); cancel(); }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
-          <h2 id="workspace-confirm-heading" className="font-bold">Xác nhận thao tác?</h2>
-          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">
-            {confirmation.kind === 'changeRole' ? `Đổi vai trò cho ${confirmation.member.fullName || 'thành viên'} thành ${confirmation.role}?`
+        <dialog aria-labelledby="workspace-confirm-heading" aria-describedby="workspace-confirm-description" ref={dialogRef} onCancel={(event) => { event.preventDefault(); cancel(); }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
+          <h2 id="workspace-confirm-heading" className="text-lg font-bold">{confirmationTitles[confirmation.kind]}</h2>
+          <p id="workspace-confirm-description" className="mt-2 text-sm leading-6 text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">
+            {confirmation.kind === 'changeRole' ? `Đổi vai trò cho ${confirmation.member.fullName || 'thành viên'} thành ${confirmation.role === 'MEMBER' ? 'thành viên' : 'quản trị viên'}?`
               : confirmation.kind === 'revokeInvitation' ? `Thu hồi lời mời tới ${confirmation.invitation.email}?`
                 : confirmation.kind === 'removeMember' ? `Xoá ${confirmation.member.fullName || 'thành viên'} khỏi workspace?`
-                  : `Chuyển quyền owner cho ${confirmation.member.fullName || 'thành viên'}?`}
+                  : `Bạn sẽ không còn sở hữu workspace này. Chủ sở hữu mới là ${confirmation.member.fullName || 'thành viên đã chọn'}.`}
           </p>
           {dialogError && <div className="mt-3"><FormAlert tone="error">{dialogError}</FormAlert></div>}
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
             <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">Huỷ</button>
-            <button type="button" onClick={confirm} disabled={busy} className="min-h-10 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Xác nhận</button>
+            <button type="button" onClick={confirm} disabled={busy} className={confirmation.kind === 'changeRole' ? primaryLinkClass : 'min-h-11 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60'}>
+              {busy ? 'Đang xử lý…' : 'Xác nhận'}
+            </button>
           </div>
         </dialog>
       )}

@@ -315,3 +315,7 @@ dialog.devflow-dialog::backdrop {
 .dark :is(.dark\:text-emerald-100, .dark\:text-emerald-200, .text-emerald-600, .text-emerald-950) { color: var(--color-emerald-800); }
 .dark :is(.dark\:text-violet-100, .dark\:text-violet-200, .text-violet-600, .text-violet-950) { color: var(--color-violet-800); }
 .dark .text-indigo-950 { color: var(--df-brand); }
+
+/* Destructive buttons need a dark fill even when the text palette is inverted. */
+.dark .text-white:is(.bg-rose-600, .bg-rose-700) { background-color: #b91c40; }
+.dark .text-white:is(.hover\:bg-rose-700, .hover\:bg-rose-800):hover { background-color: #991b36; }
