@@ -439,7 +439,7 @@ describe('AccountPage personal access tokens', () => {
     await settle();
 
     await act(async () => buttonNamed('Thu hồi').click());
-    expect(dialog()?.textContent).toContain('Token sẽ không còn');
+    expect(dialog()?.textContent).toContain('Claude sẽ mất quyền truy cập MCP');
     await act(async () => dialog()?.querySelector<HTMLButtonElement>('button')?.click());
     expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/tokens/pat-1')).toHaveLength(0);
   });

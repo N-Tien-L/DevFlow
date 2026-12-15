@@ -32,7 +32,7 @@ import { BoardColumnView } from '../components/board/BoardColumnView';
 import { BoardCustomFieldsModal } from '../components/board/BoardCustomFieldsModal';
 import { BoardExportMenu } from '../components/board/BoardExportMenu';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
-import { BoardSubNav } from '../components/board/BoardSubNav';
+import { BoardProgress } from '../components/layout/BoardProgress';
 import { NotificationMuteMenu } from '../components/notification/NotificationMuteMenu';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
@@ -117,6 +117,7 @@ import {
   type WorkspaceSummary,
 } from '../types/board';
 
+const boardToolClass = 'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
 const ISSUE_TYPE_FILTER_LABEL: Record<TaskIssueType, string> = {
@@ -194,7 +195,7 @@ function errorMessage(reason: unknown) {
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.';
 }
 
-export default function BoardPage() {
+export default function BoardPage({ initialView = 'kanban' }: { initialView?: BoardViewMode }) {
   const { boardId } = useParams();
   const navigate = useNavigate();
   // Chosen on /workspaces; ignored unless it is one of the caller's workspaces.
@@ -223,7 +224,7 @@ export default function BoardPage() {
   const [dueFilter, setDueFilter] = useState<DueFilter>('');
   const [issueTypeFilter, setIssueTypeFilter] = useState<'' | TaskIssueType>('');
   const [blockedOnlyFilter, setBlockedOnlyFilter] = useState(false);
-  const [viewMode, setViewMode] = useState<BoardViewMode>('kanban');
+  const [viewMode, setViewMode] = useState<BoardViewMode>(initialView);
   const [filterPresets, setFilterPresets] = useState<BoardFilterPreset[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(false);
   const [presetsError, setPresetsError] = useState<string | null>(null);
@@ -240,7 +241,8 @@ export default function BoardPage() {
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
   const [filterNow, setFilterNow] = useState(() => new Date());
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -2106,7 +2108,7 @@ export default function BoardPage() {
   const canManageBoard = Boolean(board && !board.archived && !pending && connectionStatus !== 'offline');
 
   return (
-    <main className="min-h-screen overflow-x-clip bg-[#f4f6fa] text-slate-900">
+    <main className="min-h-screen overflow-x-clip bg-[var(--df-canvas)] text-[var(--df-ink)]">
       <BoardTopBar
         user={user}
         workspaces={workspaces}
@@ -2280,124 +2282,108 @@ export default function BoardPage() {
 
         {board && (
           <>
-            {/* Compact Board Title & Sprint Progress Header */}
-            <section className="mb-3.5 flex flex-col gap-2.5 sm:mb-4 lg:flex-row lg:items-end lg:justify-between">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-extrabold leading-snug tracking-tight text-slate-950 sm:text-2xl">
+            {boardMetrics && (
+              <BoardProgress metrics={boardMetrics} expanded={insightsOpen} onToggle={() => setInsightsOpen((open) => !open)} />
+            )}
+            {/* Keep tools on their own row so long board names and the search field never collapse. */}
+            <section className="mb-4 flex flex-col gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-3">
+                <div className="min-w-0 flex-1 sm:basis-52">
+                  <h1 className="text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">
                     {board.name}
                   </h1>
-                  {board.archived && (
-                    <Badge tone="warning">
-                      <ArchiveIcon className="size-3" />
-                      <span>Đã lưu trữ · Chỉ xem</span>
-                    </Badge>
-                  )}
-                  {activeWorkspace && (
-                    <RoleBadge role={activeWorkspace.role} className="xl:hidden" />
-                  )}
+                  {board.description && <p className="mt-1 line-clamp-2 text-sm text-[var(--df-ink-muted)]">{board.description}</p>}
                 </div>
-                {board.description && (
-                  <p className="mt-1 line-clamp-2 max-w-3xl text-xs leading-5 text-slate-600 sm:text-sm">
-                    {board.description}
-                  </p>
+                {board.archived && <Badge tone="warning"><ArchiveIcon className="size-3" />Đã lưu trữ · Chỉ xem</Badge>}
+                {boardMetrics && boardMetrics.overdueCount > 0 && <Badge tone="danger">{boardMetrics.overdueCount} quá hạn</Badge>}
+                <button type="button" aria-label="Công cụ" aria-expanded={toolsOpen} aria-controls="board-tools"
+                  onClick={() => setToolsOpen((open) => !open)}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-expanded:bg-[var(--df-tint)] aria-expanded:text-[var(--df-brand)]">
+                  <SettingsIcon className="size-4" /> <span className="hidden sm:inline">Công cụ</span>
+                </button>
+                {!board.archived && board.columns.length > 0 && (
+                  <button type="button" aria-label="Thêm việc" disabled={!canManageBoard} onClick={() => openCreateTaskModal(board.columns[0].id)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-3 sm:px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">
+                    <PlusIcon className="size-4" /> <span className="hidden sm:inline">Thêm việc</span>
+                  </button>
                 )}
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
-                  <BoardSubNav boardId={board.id} activeTab="kanban" />
-                </div>
               </div>
-
               {boardMetrics && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
-                  <div
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 shadow-2xs"
-                    title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}
-                  >
-                    <span className="tabular-nums font-bold text-slate-900">
-                      {boardMetrics.doneCount}/{boardMetrics.totalLoaded}
-                    </span>
-                    <span className="text-slate-500">hoàn thành</span>
-                    <span className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-                      <span
-                        className="block h-full rounded-full bg-emerald-500 transition-all"
-                        style={{ width: `${boardMetrics.percent}%` }}
-                      />
-                    </span>
-                  </div>
-                  {boardMetrics.overdueCount > 0 && (
-                    <Badge tone="danger" className="py-1 text-xs">
-                      <span className="tabular-nums">{boardMetrics.overdueCount} quá hạn</span>
-                    </Badge>
-                  )}
-                  <span className="tabular-nums hidden rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-semibold text-slate-600 shadow-2xs sm:inline-flex">
-                    {board.columns.length} cột · {boardMetrics.totalLoaded} công việc
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setInsightsOpen((open) => !open)}
-                    aria-expanded={insightsOpen}
-                    aria-controls="board-insights-panel-region"
-                    className={clsx(
-                      'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-2xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                      insightsOpen
-                        ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
-                    )}
-                  >
-                    <BarChartIcon className="size-3.5" />
-                    <span>Tiến độ &amp; Hoạt động</span>
-                  </button>
-                  <button type="button"
-                    onClick={(event) => {
-                      rememberModalTrigger(event.currentTarget);
-                      setArchiveDrawerBoardId(board.id);
-                    }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <ArchiveIcon className="size-3.5" />
-                    <span>Thẻ đã lưu trữ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLabelsOpen(true)}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và quản lý nhãn của bảng"
-                  >
-                    <TagIcon className="size-3.5" />
-                    <span>Nhãn</span>
-                    {boardLabels.length > 0 && (
-                      <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
-                        {boardLabels.length}
+                <div id="board-tools" hidden={!toolsOpen} className="rounded-xl border border-slate-200 bg-white text-xs">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-200 px-3 py-2">
+                    <div className="mr-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600"
+                      title={`Hoàn thành ${boardMetrics.doneCount} trên ${boardMetrics.totalLoaded} công việc đã tải`}>
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                        <span className="block h-full rounded-full bg-emerald-500 transition-all"
+                          style={{ width: `${boardMetrics.percent}%` }} />
                       </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCustomFieldsOpen(true)}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                    title="Xem và cấu hình trường tùy chỉnh của bảng"
-                  >
-                    <ListIcon className="size-3.5" />
-                    <span>Trường tùy chỉnh</span>
-                  </button>
-                  <BoardExportMenu
-                    key={`export:${board.id}`}
-                    boardId={board.id}
-                    disabled={connectionStatus === 'offline'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => openBoardSettingsModal()}
-                    disabled={connectionStatus === 'offline'}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <SettingsIcon className="size-3.5" />
-                    <span>Cài đặt board</span>
-                  </button>
+                      <span><strong className="tabular-nums text-slate-900">{boardMetrics.doneCount}/{boardMetrics.totalLoaded}</strong> hoàn thành</span>
+                      <span className="hidden sm:inline">· {board.columns.length} cột · {boardMetrics.totalLoaded} công việc</span>
+                    </div>
+                    {activeWorkspace && <RoleBadge role={activeWorkspace.role} className="xl:hidden" />}
+                    <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 p-1.5 sm:flex sm:flex-wrap sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => setInsightsOpen((open) => !open)}
+                      aria-expanded={insightsOpen}
+                      aria-controls="board-insights-panel-region"
+                      className={clsx(boardToolClass, insightsOpen && 'bg-indigo-50 text-indigo-700')}
+                    >
+                      <BarChartIcon className="size-4 shrink-0" />
+                      <span>Tiến độ &amp; Hoạt động</span>
+                    </button>
+                    <button type="button"
+                      onClick={(event) => {
+                        rememberModalTrigger(event.currentTarget);
+                        setArchiveDrawerBoardId(board.id);
+                      }}
+                      className={boardToolClass}
+                    >
+                      <ArchiveIcon className="size-4 shrink-0" />
+                      <span>Thẻ đã lưu trữ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLabelsOpen(true)}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                      title="Xem và quản lý nhãn của bảng"
+                    >
+                      <TagIcon className="size-4 shrink-0" />
+                      <span>Nhãn</span>
+                      {boardLabels.length > 0 && (
+                        <span className="tabular-nums rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-600">
+                          {boardLabels.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCustomFieldsOpen(true)}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                      title="Xem và cấu hình trường tùy chỉnh của bảng"
+                    >
+                      <ListIcon className="size-4 shrink-0" />
+                      <span>Trường tùy chỉnh</span>
+                    </button>
+                    <BoardExportMenu
+                      key={`export:${board.id}`}
+                      boardId={board.id}
+                      disabled={connectionStatus === 'offline'}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openBoardSettingsModal()}
+                      disabled={connectionStatus === 'offline'}
+                      className={boardToolClass}
+                    >
+                      <SettingsIcon className="size-4 shrink-0" />
+                      <span>Cài đặt board</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </section>
@@ -2417,12 +2403,15 @@ export default function BoardPage() {
 
             {/* Compact Responsive Filter Toolbar */}
             <section
-              className="mb-3.5 rounded-2xl border border-slate-200/90 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:mb-4 sm:p-2.5"
+              className="mb-3 border-b border-[var(--df-border)] pb-2"
               aria-label="Bộ lọc công việc"
             >
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-                {/* Search + Mobile Filter Toggle */}
-                <div className="flex min-w-0 flex-1 items-center gap-2">
+              {/* Wrap on a narrow desktop row instead of squeezing: the filter cluster is wider than the row at
+                  1024–1440, which collapsed the search box to 0px (same failure as the title header above). */}
+              <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+                <BoardViewSwitcher value={viewMode} onChange={handleViewModeChange} />
+                {/* Search and filters */}
+                <div className="flex min-w-0 flex-1 items-center gap-2 lg:ml-auto lg:max-w-md lg:basis-[280px]">
                   <div className="relative min-w-0 flex-1">
                     <label className="sr-only" htmlFor="board-task-search">Tìm công việc theo mã hoặc tiêu đề</label>
                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -2430,7 +2419,7 @@ export default function BoardPage() {
                       id="board-task-search"
                       type="search"
                       className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15"
-                      placeholder="Tìm theo mã (T-048) hoặc tiêu đề…"
+                      placeholder="Mã hoặc tiêu đề"
                       value={filterText}
                       onChange={(event) => setFilterText(event.target.value)}
                     />
@@ -2449,12 +2438,12 @@ export default function BoardPage() {
                   {/* Mobile collapsible filters button */}
                   <button
                     type="button"
-                    onClick={() => setMobileFiltersOpen((open) => !open)}
-                    aria-expanded={mobileFiltersOpen}
+                    onClick={() => setFiltersOpen((open) => !open)}
+                    aria-expanded={filtersOpen}
                     aria-controls="board-secondary-filters"
                     className={clsx(
-                      'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:hidden',
-                      mobileFiltersOpen || assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0
+                      'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                      filtersOpen || assigneeFilter || priorityFilter || dueFilter || issueTypeFilter || blockedOnlyFilter || labelFilterIds.length > 0
                         ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100',
                     )}
@@ -2469,12 +2458,12 @@ export default function BoardPage() {
                   </button>
                 </div>
 
-                {/* Secondary Filters: always visible on md+, collapsible on mobile so Kanban starts above fold */}
+                {/* Extra filters expand on demand at every width */}
                 <div
                   id="board-secondary-filters"
                   className={clsx(
-                    'flex-wrap items-center gap-2 md:flex',
-                    mobileFiltersOpen ? 'grid grid-cols-1 pt-1 sm:grid-cols-2' : 'hidden',
+                    'min-w-0 basis-full flex-wrap items-center gap-2 border-t border-slate-200',
+                    filtersOpen ? 'grid grid-cols-1 pt-3 sm:grid-cols-2 md:flex' : 'hidden',
                   )}
                 >
                   {user && (
@@ -2613,22 +2602,24 @@ export default function BoardPage() {
                 </div>
               </div>
 
-              <FilterPresetsBar
-                key={board.id}
-                presets={filterPresets}
-                loading={loadingPresets}
-                loadError={presetsError}
-                currentFilters={filterState}
-                currentUserId={user?.id}
-                canManageBoardPresets={canManageBoardPresets}
-                disabled={board.archived || connectionStatus === 'offline'}
-                validLabelIds={labelsLoaded ? validLabelIdSet : undefined}
-                onApplyPreset={handleApplyFilterPreset}
-                onSavePreset={handleSaveFilterPreset}
-                onDeletePreset={handleDeleteFilterPreset}
-                onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
-              />
+              <div hidden={!filtersOpen}>
+                <FilterPresetsBar
+                  key={board.id}
+                  presets={filterPresets}
+                  loading={loadingPresets}
+                  loadError={presetsError}
+                  currentFilters={filterState}
+                  currentUserId={user?.id}
+                  canManageBoardPresets={canManageBoardPresets}
+                  disabled={board.archived || connectionStatus === 'offline'}
+                  validLabelIds={labelsLoaded ? validLabelIdSet : undefined}
+                  onApplyPreset={handleApplyFilterPreset}
+                  onSavePreset={handleSaveFilterPreset}
+                  onDeletePreset={handleDeleteFilterPreset}
+                  onRetryLoad={() => setPresetsRefreshVersion((version) => version + 1)}
+                />
 
+              </div>
               {(filtersActive || (viewMode === 'kanban' && !allTasksComplete)) && (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-1 pt-2 text-[11px] font-medium">
                   {filtersActive && boardMetrics && (
@@ -2778,6 +2769,8 @@ export default function BoardPage() {
               )
             ) : viewMode === 'list' ? (
               <BoardListView
+                request={request}
+                gitSummariesByTaskId={gitSummaries.summariesByTaskId}
                 columns={activeColumns}
                 membersById={membersById}
                 currentUserId={user?.id}
@@ -2821,7 +2814,7 @@ export default function BoardPage() {
               /* Only the Kanban lane track scrolls horizontally when needed */
               <DragDropProvider<DragData> onDragStart={handleDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
                 <div
-                  className="devflow-scroll -mx-3 flex min-h-[60vh] snap-x snap-proximity items-start gap-3.5 overflow-x-auto px-3 pb-6 sm:mx-0 sm:gap-4 sm:px-0"
+                  className="@container/kanban devflow-scroll -mx-3 flex min-h-[60vh] snap-x snap-proximity items-start gap-3.5 overflow-x-auto px-3 pb-6 sm:mx-0 sm:gap-4 sm:px-0"
                   aria-label="Kanban board"
                 >
                   {activeColumns.map(({ visibleTasks, ...column }, columnIndex) => (

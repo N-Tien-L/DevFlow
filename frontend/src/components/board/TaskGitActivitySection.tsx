@@ -93,7 +93,7 @@ function ScopedTaskGitActivity({
 
   return (
     <section
-      className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
+      className="space-y-3 min-w-0 border-t border-slate-200 pt-4"
       aria-label="Hoạt động Git và CI"
       data-testid="task-git-activity-section"
     >
@@ -284,7 +284,7 @@ function ScopedTaskGitActivity({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono-code font-semibold text-indigo-700">{commit.shortSha}</span>
-                          <span className="truncate text-[10px] text-slate-400">{commit.repositoryName}</span>
+                          <span className="truncate text-xs text-slate-600">{commit.repositoryName}</span>
                         </div>
                         <p className="mt-0.5 truncate text-slate-700" title={commit.messagePreview}>
                           {commit.messagePreview || 'Commit liên kết'}

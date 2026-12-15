@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { downloadBoardExport, triggerBlobDownload } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
@@ -35,6 +35,9 @@ function exportErrorMessage(reason: unknown): string {
 export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuProps) {
   const { getValidAccessToken } = useAuth();
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
   const controllerRef = useRef<AbortController | null>(null);
@@ -63,6 +66,29 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
     setError(null);
   }, [boardId]);
 
+  useLayoutEffect(() => {
+    if (!open && !error) return;
+    const align = () => {
+      const panel = panelRef.current;
+      const trigger = triggerRef.current;
+      if (!panel || !trigger) return;
+      const viewport = document.documentElement;
+      const anchor = trigger.getBoundingClientRect();
+      const rightSpace = viewport.clientWidth - anchor.left - 12;
+      const spaceAbove = anchor.top - 18;
+      const spaceBelow = viewport.clientHeight - anchor.bottom - 18;
+      const openAbove = panel.scrollHeight > spaceBelow && spaceAbove > spaceBelow;
+
+      panel.style.translate = `${Math.min(0, rightSpace - panel.offsetWidth)}px`;
+      panel.style.top = openAbove ? 'auto' : '';
+      panel.style.bottom = openAbove ? 'calc(100% + 0.375rem)' : '';
+      panel.style.maxHeight = `${Math.max(0, openAbove ? spaceAbove : spaceBelow)}px`;
+    };
+    align();
+    window.addEventListener('resize', align);
+    return () => window.removeEventListener('resize', align);
+  }, [open, error]);
+
   useEffect(() => {
     if (!open) return undefined;
     const handlePointerDown = (event: MouseEvent) => {
@@ -72,6 +98,7 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        triggerRef.current?.focus();
         setOpen(false);
       }
     };
@@ -116,36 +143,41 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
   const busy = busyFormat !== null;
 
   return (
-    <div ref={containerRef} className="relative inline-flex flex-col items-end">
+    <div ref={containerRef} className="relative inline-flex flex-col items-stretch"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}>
       <button
         type="button"
         disabled={disabled || busy}
-        aria-haspopup="menu"
+        ref={triggerRef}
+        aria-controls={open ? panelId : undefined}
         aria-expanded={open}
         onClick={() => {
           setError(null);
           setOpen((current) => !current);
         }}
         className={clsx(
-          'inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50',
-          open && 'border-indigo-300 bg-indigo-50/70 text-indigo-700',
+          'inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50',
+          open && 'bg-indigo-50 text-indigo-700',
         )}
         title="Xuất bảng và báo cáo tiến độ ra CSV hoặc PDF"
       >
-        {busy ? <LoadingSpinner className="size-3.5 text-indigo-600" /> : <DownloadIcon className="size-3.5" />}
+        {busy ? <LoadingSpinner className="size-3.5 text-indigo-600" /> : <DownloadIcon className="size-4 shrink-0" />}
         <span>{busy ? (busyFormat === 'csv' ? 'Đang xuất CSV…' : 'Đang xuất PDF…') : 'Xuất dữ liệu'}</span>
-        <ChevronDownIcon className="size-3 text-slate-400" />
+        <ChevronDownIcon className="hidden size-3 text-slate-500 sm:block" />
       </button>
 
       {open && (
         <div
-          role="menu"
+          ref={panelRef}
+          id={panelId}
+          role="group"
           aria-label="Tùy chọn xuất dữ liệu bảng"
-          className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-2xl border border-slate-200/90 bg-white p-2 text-left shadow-xl shadow-slate-900/10"
+          className="absolute left-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-2 text-left shadow-xl shadow-slate-900/10"
         >
           <button
             type="button"
-            role="menuitem"
             disabled={disabled || busy}
             onClick={() => void handleExport('csv')}
             className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
@@ -159,7 +191,6 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
 
           <button
             type="button"
-            role="menuitem"
             disabled={disabled || busy}
             onClick={() => void handleExport('pdf')}
             className="mt-0.5 flex w-full items-start gap-2.5 rounded-xl px-3 py-2 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
@@ -206,8 +237,9 @@ export function BoardExportMenu({ boardId, disabled = false }: BoardExportMenuPr
 
       {!open && error && (
         <div
+          ref={panelRef}
           role="alert"
-          className="absolute right-0 top-full z-40 mt-1.5 flex w-64 items-start justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800 shadow-lg"
+          className="absolute left-0 top-full z-40 mt-1.5 flex w-64 max-w-[calc(100vw-1.5rem)] items-start justify-between gap-2 overflow-y-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-800 shadow-lg"
         >
           <span className="flex items-start gap-1.5">
             <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0 text-rose-600" />

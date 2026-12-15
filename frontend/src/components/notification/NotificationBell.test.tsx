@@ -108,6 +108,23 @@ describe('NotificationBell Component', () => {
     expect(badge?.textContent).toBe('99+');
   });
 
+  it('allows marking visible items as read without a realtime count and reports failure', async () => {
+    useNotificationStore.setState({
+      isDropdownOpen: true, hasLoaded: true, unreadCount: 0, notifications: [sampleNotification],
+    });
+    await act(async () => { root?.render(<NotificationBell />); });
+    const action = Array.from(container!.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Đánh dấu tất cả đã đọc'))!;
+    expect(action.disabled).toBe(false);
+    mockRequest.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => action.click());
+    expect(container!.querySelector('[role="alert"]')?.textContent).toContain('Không thể đánh dấu');
+    expect(action.disabled).toBe(false);
+    await act(async () => action.click());
+    expect(action.disabled).toBe(true);
+    expect(container!.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('toggles dropdown when clicked', async () => {
     useNotificationStore.setState({
       notifications: [sampleNotification],
@@ -130,6 +147,16 @@ describe('NotificationBell Component', () => {
     expect(dropdown).not.toBeNull();
     expect(dropdown?.textContent).toContain('Thông báo');
     expect(dropdown?.textContent).toContain('CI pipeline failed on main');
+  });
+
+  it('offers a close control and restores focus to the bell', async () => {
+    useNotificationStore.setState({ isDropdownOpen: true, hasLoaded: true });
+    await act(async () => { root?.render(<NotificationBell />); });
+    const close = container?.querySelector<HTMLButtonElement>('button[aria-label="Đóng thông báo"]');
+    expect(close).toBeTruthy();
+    await act(async () => close?.click());
+    expect(container?.querySelector('[role="region"]')).toBeNull();
+    expect(document.activeElement).toBe(container?.querySelector('#notification-bell-button'));
   });
 
   it('closes dropdown on Escape key', async () => {

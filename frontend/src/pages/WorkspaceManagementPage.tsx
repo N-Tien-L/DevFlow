@@ -11,8 +11,8 @@ import {
 import { listWorkspaceMembers, listWorkspaces } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { workspaceManagementErrorMessage } from '../auth/authErrorMessage';
-import { AuthLayout } from '../components/auth/AuthLayout';
-import { FormAlert, SecondaryButton } from '../components/auth/FormControls';
+import { SettingsPage } from '../components/account/SettingsPage';
+import { FormAlert, SecondaryButton, linkClass, primaryLinkClass } from '../components/auth/FormControls';
 import { Avatar, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceMember, WorkspaceMemberPage } from '../types/board';
 import type { WorkspaceInvitationSummary } from '../types/auth';
@@ -22,6 +22,13 @@ type Confirmation =
   | { kind: 'revokeInvitation'; invitation: WorkspaceInvitationSummary }
   | { kind: 'removeMember'; member: WorkspaceMember }
   | { kind: 'transferOwner'; member: WorkspaceMember };
+
+const confirmationTitles: Record<Confirmation['kind'], string> = {
+  changeRole: 'Đổi vai trò thành viên?',
+  revokeInvitation: 'Thu hồi lời mời?',
+  removeMember: 'Xoá thành viên khỏi workspace?',
+  transferOwner: 'Chuyển quyền sở hữu?',
+};
 
 type Scoped<T> = { scope: string; value: T };
 
@@ -55,7 +62,7 @@ export default function WorkspaceManagementPage() {
       membersState.value.query === query && membersState.value.page === page
     ? membersState.value.data
     : null;
-  const invitations = invitationsState?.scope === scope ? invitationsState.value : [];
+  const invitations = invitationsState?.scope === scope ? invitationsState.value : null;
   const canManage = role === 'OWNER' || role === 'ADMIN';
   const canOwnerManage = role === 'OWNER';
 
@@ -187,45 +194,63 @@ export default function WorkspaceManagementPage() {
   }
 
   return (
-    <AuthLayout wide title="Thành viên workspace" description="Mời, quản lý vai trò và quyền sở hữu." footer={
-      <Link className="text-sm font-semibold text-indigo-600" to="/workspaces">Quay lại workspace</Link>
-    }>
+    <SettingsPage
+      title="Thành viên workspace"
+      description={(
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Mời thành viên và quản lý vai trò trong workspace.</span>
+          {role && <RoleBadge role={role} />}
+        </div>
+      )}
+      action={<Link className={linkClass} to="/workspaces">Quay lại workspace</Link>}
+    >
       <div className="space-y-5">
         {error && <FormAlert tone="error">{error}</FormAlert>}
         {canManage && (
-          <form onSubmit={invite} className="grid gap-2 rounded-2xl border border-slate-200 p-4 sm:grid-cols-[1fr_130px_auto] dark:border-slate-800">
-            <label>
-              <span className="sr-only">Email</span>
-              <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="email@team.dev"
-                className="min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-950" />
-            </label>
-            <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as 'MEMBER' | 'ADMIN')} disabled={!canOwnerManage}
-              className="min-h-11 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
-              <option value="MEMBER">MEMBER</option>
-              {canOwnerManage && <option value="ADMIN">ADMIN</option>}
-            </select>
-            <button disabled={busy} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Mời</button>
-          </form>
+          <section aria-labelledby="invite-member-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+            <h2 id="invite-member-heading" className="text-base font-bold">Mời thành viên</h2>
+            <form onSubmit={invite} className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+              <label className="block min-w-0 text-sm font-semibold">
+                Email
+                <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="email@team.dev"
+                  className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:text-sm" />
+              </label>
+              <label className="block min-w-0 text-sm font-semibold">
+                Vai trò
+                <select value={inviteRole} onChange={(event) => setInviteRole(event.target.value as 'MEMBER' | 'ADMIN')} disabled={!canOwnerManage}
+                  className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500">
+                  <option value="MEMBER">Thành viên</option>
+                  {canOwnerManage && <option value="ADMIN">Quản trị viên</option>}
+                </select>
+              </label>
+              <button disabled={busy} className={primaryLinkClass}>Mời</button>
+            </form>
+          </section>
         )}
 
-        <section>
-          <h2 className="text-sm font-bold">Thành viên</h2>
-          <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Tìm thành viên"
-            className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950" />
-          <ul className="mt-3 space-y-2">
+        <section aria-labelledby="workspace-roster-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="workspace-roster-heading" className="text-base font-bold">Thành viên</h2>
+            <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }}
+              aria-label="Tìm thành viên" placeholder="Tìm thành viên"
+              className="min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:max-w-xs sm:text-sm" />
+          </div>
+          {!roster && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">Đang tải danh sách thành viên…</p>}
+          {roster?.items.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">Không tìm thấy thành viên.</p>}
+          <ul className="mt-3 divide-y divide-[var(--df-border)]">
             {roster?.items.map((member) => (
-              <li key={member.userId} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+              <li key={member.userId} className="flex flex-wrap items-center gap-3 py-3">
                 <Avatar seed={member.userId} name={member.fullName || 'Thành viên'} avatarUrl={member.avatarUrl} size="md" />
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.fullName || 'Thành viên'}</p><RoleBadge role={member.role ?? 'MEMBER'} /></div>
                 {canOwnerManage && member.role !== 'OWNER' && member.userId !== user?.id && (
-                  <>
+                  <div className="flex w-full flex-wrap gap-2 md:w-auto">
                     <button type="button" onClick={() => {
                       setDialogError(null);
                       setConfirmation({ kind: 'changeRole', member, role: member.role === 'ADMIN' ? 'MEMBER' : 'ADMIN' });
-                    }} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">{member.role === 'ADMIN' ? 'Chuyển thành Member' : 'Thăng Admin'}</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700">Xoá</button>
-                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Chuyển owner</button>
-                  </>
+                    }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">{member.role === 'ADMIN' ? 'Chuyển thành Member' : 'Thăng Admin'}</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'removeMember', member }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">Xoá</button>
+                    <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'transferOwner', member }); }} className="min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]">Chuyển owner</button>
+                  </div>
                 )}
               </li>
             ))}
@@ -239,13 +264,15 @@ export default function WorkspaceManagementPage() {
         </section>
 
         {canManage && (
-          <section>
-            <h2 className="text-sm font-bold">Lời mời đang chờ</h2>
-            <ul className="mt-3 space-y-2">
-              {invitations.map((invitation) => (
-                <li key={invitation.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <span className="min-w-0 flex-1 truncate text-sm">{invitation.email}</span><RoleBadge role={invitation.role} />
-                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700">Thu hồi</button>
+          <section aria-labelledby="pending-invitations-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+            <h2 id="pending-invitations-heading" className="text-base font-bold">Lời mời đang chờ</h2>
+            {!invitations && !error && <p role="status" className="mt-3 text-sm text-[var(--df-ink-muted)]">Đang tải lời mời…</p>}
+            {invitations?.length === 0 && <p className="mt-3 text-sm text-[var(--df-ink-muted)]">Không có lời mời đang chờ.</p>}
+            <ul className="mt-3 divide-y divide-[var(--df-border)]">
+              {invitations?.map((invitation) => (
+                <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <span className="w-full min-w-0 break-all text-sm sm:w-auto sm:flex-1">{invitation.email}</span><RoleBadge role={invitation.role} />
+                  <button type="button" onClick={() => { setDialogError(null); setConfirmation({ kind: 'revokeInvitation', invitation }); }} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10">Thu hồi</button>
                 </li>
               ))}
             </ul>
@@ -254,21 +281,23 @@ export default function WorkspaceManagementPage() {
       </div>
 
       {confirmation && (
-        <dialog ref={dialogRef} onCancel={(event) => { event.preventDefault(); cancel(); }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-2xl border bg-white p-5 dark:bg-slate-900">
-          <h2 className="font-bold">Xác nhận thao tác?</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            {confirmation.kind === 'changeRole' ? `Đổi vai trò cho ${confirmation.member.fullName || 'thành viên'} thành ${confirmation.role}?`
+        <dialog aria-labelledby="workspace-confirm-heading" aria-describedby="workspace-confirm-description" ref={dialogRef} onCancel={(event) => { event.preventDefault(); cancel(); }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
+          <h2 id="workspace-confirm-heading" className="text-lg font-bold">{confirmationTitles[confirmation.kind]}</h2>
+          <p id="workspace-confirm-description" className="mt-2 text-sm leading-6 text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">
+            {confirmation.kind === 'changeRole' ? `Đổi vai trò cho ${confirmation.member.fullName || 'thành viên'} thành ${confirmation.role === 'MEMBER' ? 'thành viên' : 'quản trị viên'}?`
               : confirmation.kind === 'revokeInvitation' ? `Thu hồi lời mời tới ${confirmation.invitation.email}?`
                 : confirmation.kind === 'removeMember' ? `Xoá ${confirmation.member.fullName || 'thành viên'} khỏi workspace?`
-                  : `Chuyển quyền owner cho ${confirmation.member.fullName || 'thành viên'}?`}
+                  : `Bạn sẽ không còn sở hữu workspace này. Chủ sở hữu mới là ${confirmation.member.fullName || 'thành viên đã chọn'}.`}
           </p>
           {dialogError && <div className="mt-3"><FormAlert tone="error">{dialogError}</FormAlert></div>}
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-xl border px-4 text-sm">Huỷ</button>
-            <button type="button" onClick={confirm} disabled={busy} className="min-h-10 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Xác nhận</button>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={cancel} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">Huỷ</button>
+            <button type="button" onClick={confirm} disabled={busy} className={confirmation.kind === 'changeRole' ? primaryLinkClass : 'min-h-11 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60'}>
+              {busy ? 'Đang xử lý…' : 'Xác nhận'}
+            </button>
           </div>
         </dialog>
       )}
-    </AuthLayout>
+    </SettingsPage>
   );
 }

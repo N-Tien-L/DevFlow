@@ -47,15 +47,15 @@ describe('notification mute menu', () => {
     await render('TASK');
     expect(auth.request).not.toHaveBeenCalled();
 
-    await act(async () => button('Task notifications').click());
-    expect(container.textContent).toContain('Task notifications are muted.');
-    await act(async () => button('Unmute task').click());
+    await act(async () => button('Thông báo công việc').click());
+    expect(container.textContent).toContain('Đang tắt thông báo công việc.');
+    await act(async () => button('Bật thông báo công việc').click());
 
     expect(JSON.parse(auth.request.mock.calls[1][1].body)).toEqual({
       workspaceId: 'workspace', scope: 'TASK', targetId: 'target', muted: false,
     });
-    expect(container.textContent).toContain('Muted by this board.');
-    expect(button('Mute this task too')).toBeDefined();
+    expect(container.textContent).toContain('Đã tắt thông báo cho cả bảng.');
+    expect(button('Tắt riêng cho công việc này')).toBeDefined();
   });
 
   it('persists board mute and unmute and reloads current state when reopened', async () => {
@@ -66,14 +66,14 @@ describe('notification mute menu', () => {
       .mockResolvedValueOnce(undefined).mockResolvedValueOnce(off)
       .mockResolvedValueOnce(on);
     await render('BOARD');
-    await act(async () => button('Board notifications').click());
-    await act(async () => button('Mute board').click());
+    await act(async () => button('Thông báo bảng').click());
+    await act(async () => button('Tắt thông báo bảng').click());
     expect(JSON.parse(auth.request.mock.calls[1][1].body).muted).toBe(true);
-    await act(async () => button('Unmute board').click());
+    await act(async () => button('Bật thông báo bảng').click());
     expect(JSON.parse(auth.request.mock.calls[3][1].body).muted).toBe(false);
-    await act(async () => button('Board notifications').click());
-    await act(async () => button('Board notifications').click());
-    expect(button('Unmute board')).toBeDefined();
+    await act(async () => button('Thông báo bảng').click());
+    await act(async () => button('Thông báo bảng').click());
+    expect(button('Bật thông báo bảng')).toBeDefined();
   });
 
   it('honors Retry-After without pretending the mute succeeded', async () => {
@@ -81,13 +81,13 @@ describe('notification mute menu', () => {
     auth.request.mockResolvedValueOnce({ muted: false, effectiveMuted: false })
       .mockRejectedValueOnce(new ApiError('Too many requests', 429, { status: 429, retryAfterSeconds: 1 }));
     await render('BOARD');
-    await act(async () => button('Board notifications').click());
-    await act(async () => button('Mute board').click());
+    await act(async () => button('Thông báo bảng').click());
+    await act(async () => button('Tắt thông báo bảng').click());
 
-    expect(button('Mute board').disabled).toBe(true);
-    expect(container.textContent).toContain('Try again in 1s');
+    expect(button('Tắt thông báo bảng').disabled).toBe(true);
+    expect(container.textContent).toContain('Thử lại sau 1 giây');
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    expect(button('Mute board').disabled).toBe(false);
+    expect(button('Tắt thông báo bảng').disabled).toBe(false);
     expect(auth.request).toHaveBeenCalledTimes(2);
   });
 
@@ -95,20 +95,20 @@ describe('notification mute menu', () => {
     let resolveMute: (value: { muted: boolean; effectiveMuted: boolean }) => void = () => {};
     auth.request.mockReturnValueOnce(new Promise((resolve) => { resolveMute = resolve; }));
     await render('TASK', 'old-task');
-    await act(async () => button('Task notifications').click());
+    await act(async () => button('Thông báo công việc').click());
     const signal: AbortSignal = auth.request.mock.calls[0][1].signal;
 
     await render('TASK', 'new-task');
     await act(async () => resolveMute({ muted: true, effectiveMuted: true }));
     expect(signal.aborted).toBe(true);
-    expect(button('Task notifications').getAttribute('aria-expanded')).toBe('false');
-    expect(container.textContent).not.toContain('Task notifications are muted.');
+    expect(button('Thông báo công việc').getAttribute('aria-expanded')).toBe('false');
+    expect(container.textContent).not.toContain('Đang tắt thông báo công việc.');
   });
 
   it('closes on Escape, keeps focus on the trigger and stops a pending read', async () => {
     auth.request.mockReturnValueOnce(new Promise(() => {}));
     await render('TASK');
-    const trigger = button('Task notifications');
+    const trigger = button('Thông báo công việc');
     await act(async () => {
       trigger.focus();
       trigger.click();

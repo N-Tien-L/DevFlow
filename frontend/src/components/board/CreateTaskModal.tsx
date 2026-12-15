@@ -249,7 +249,7 @@ export function CreateTaskModal({
       aria-labelledby="create-task-title"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,760px)] w-[calc(100vw-24px)] max-w-lg overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(94dvh,760px)] w-[calc(100vw-24px)] max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
     >
       <div className="flex max-h-[min(94dvh,760px)] flex-col">
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-5 py-4 sm:px-6">
@@ -257,9 +257,6 @@ export function CreateTaskModal({
             <h2 id="create-task-title" className="text-lg font-bold tracking-tight text-slate-950">
               Tạo công việc
             </h2>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Thêm công việc mới vào cột bạn chọn.
-            </p>
           </div>
           <button
             type="button"

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { errorCodeMessage } from '../auth/authErrorMessage';
 import { errorCodeFromSearch, removeQueryParams, takeFragmentParam } from '../auth/oauthUrl';
 import { ConnectedAccounts } from '../components/account/ConnectedAccounts';
 import { DeleteAccountDialog } from '../components/account/DeleteAccountDialog';
 import { NotificationSettingsSection } from '../components/account/NotificationSettingsSection';
-import { AuthLayout } from '../components/auth/AuthLayout';
-import { FormAlert, linkClass } from '../components/auth/FormControls';
+import { SettingsPage } from '../components/account/SettingsPage';
+import { FormAlert, SecondaryButton } from '../components/auth/FormControls';
 import { LogOutIcon } from '../components/common/Icons';
 import { Avatar } from '../components/common/UiPrimitives';
 import { useSignInMethods } from '../hooks/useSignInMethods';
@@ -52,31 +52,24 @@ export default function AccountPage() {
   if (!user) return null;
 
   return (
-    <AuthLayout
+    <SettingsPage
       title="Tài khoản"
       description="Thông tin đăng nhập và quyền dữ liệu của bạn."
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link className={linkClass} to="/workspaces">Quay lại danh sách workspace</Link>
-          <button
-            type="button"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-            onClick={signOut}
-          >
-            <LogOutIcon className="size-4" />
-            <span>Đăng xuất</span>
-          </button>
-        </div>
+      action={(
+        <SecondaryButton onClick={signOut}>
+          <LogOutIcon className="size-4" />
+          Đăng xuất
+        </SecondaryButton>
       )}
     >
       <div className="space-y-5">
         {outcome && <FormAlert tone={outcome.tone}>{outcome.message}</FormAlert>}
 
-        <section aria-labelledby="account-profile-heading">
-          <h2 id="account-profile-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <section aria-labelledby="account-profile-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+          <h2 id="account-profile-heading" className="text-base font-bold text-[var(--df-ink)]">
             Hồ sơ
           </h2>
-          <div className="mt-2.5 flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+          <div className="mt-4 flex min-w-0 items-center gap-3">
             <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="lg" />
             <dl className="min-w-0 flex-1">
               <dt className="sr-only">Họ tên</dt>
@@ -93,9 +86,9 @@ export default function AccountPage() {
 
         <section
           aria-labelledby="account-delete-heading"
-          className="rounded-2xl border border-rose-200/90 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5"
+          className="rounded-xl border border-rose-200/90 bg-rose-50/40 p-4 dark:border-rose-500/30 dark:bg-rose-500/5"
         >
-          <h2 id="account-delete-heading" className="text-sm font-bold text-rose-900 dark:text-rose-200">
+          <h2 id="account-delete-heading" className="text-base font-bold text-rose-900 dark:text-rose-200">
             Xoá tài khoản
           </h2>
           <p className="mt-1 text-sm leading-6 text-slate-700 dark:text-slate-300">
@@ -119,6 +112,6 @@ export default function AccountPage() {
           initialReauthToken={reauthToken}
         />
       )}
-    </AuthLayout>
+    </SettingsPage>
   );
 }

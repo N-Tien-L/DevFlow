@@ -116,10 +116,10 @@ export function NotificationItem({
       tabIndex={0}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
-      className={`group relative flex cursor-pointer items-start gap-3 p-3.5 text-left transition focus:outline-none focus-visible:bg-indigo-50/70 ${
+      className={`relative flex shrink-0 cursor-pointer items-start gap-2.5 px-3 py-3 text-left transition focus-visible:-outline-offset-2 ${
         notification.isRead
           ? 'bg-white text-slate-600 hover:bg-slate-50'
-          : 'bg-indigo-50/45 font-medium text-slate-900 hover:bg-indigo-50/80'
+          : 'bg-[var(--df-tint)] text-[var(--df-ink)] hover:bg-indigo-100'
       }`}
       aria-label={`${notification.isRead ? 'Đã đọc' : 'Chưa đọc'}: ${notification.title}`}
     >
@@ -128,22 +128,22 @@ export function NotificationItem({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-xs font-semibold text-slate-900">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <p className="text-[13px] font-bold leading-5 text-[var(--df-ink)] [overflow-wrap:anywhere]">
             {notification.title}
           </p>
-          <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
+          <span className="tabular-nums shrink-0 text-[11px] text-slate-700">
             {relativeTime}
           </span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-xs leading-4 text-slate-600">
+        <p className="mt-1 text-xs leading-5 text-[var(--df-ink-secondary)] [overflow-wrap:anywhere]">
           {notification.content}
         </p>
       </div>
 
       {!notification.isRead && (
         <span
-          className="mt-2 size-2 shrink-0 rounded-full bg-indigo-600"
+          className="mt-2 size-1.5 shrink-0 rounded-full bg-[var(--df-brand)]"
           aria-hidden="true"
         />
       )}

@@ -66,7 +66,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
         </h3>
         <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-xs bg-indigo-500" aria-hidden="true" />
+            <span className="size-2.5 rounded-xs bg-[var(--df-brand)]" aria-hidden="true" />
             <span>Tạo mới</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -80,7 +80,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div role="region" aria-label="Biểu đồ tiến độ" tabIndex={0} className="devflow-scroll overflow-x-auto">
         <svg
           role="img"
           aria-label={`Biểu đồ tiến độ công việc trong ${series.length} ngày gần nhất`}
@@ -88,9 +88,9 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
           className="h-40 w-full min-w-[320px]"
         >
           {/* Baseline & 50% gridline */}
-          <line x1="12" y1={topPad} x2={chartWidth - 12} y2={topPad} stroke="#e2e8f0" strokeDasharray="3 3" />
-          <line x1="12" y1={topPad + plotHeight / 2} x2={chartWidth - 12} y2={topPad + plotHeight / 2} stroke="#e2e8f0" strokeDasharray="3 3" />
-          <line x1="12" y1={topPad + plotHeight} x2={chartWidth - 12} y2={topPad + plotHeight} stroke="#cbd5e1" />
+          <line x1="12" y1={topPad} x2={chartWidth - 12} y2={topPad} stroke="var(--df-border)" strokeDasharray="3 3" />
+          <line x1="12" y1={topPad + plotHeight / 2} x2={chartWidth - 12} y2={topPad + plotHeight / 2} stroke="var(--df-border)" strokeDasharray="3 3" />
+          <line x1="12" y1={topPad + plotHeight} x2={chartWidth - 12} y2={topPad + plotHeight} stroke="var(--df-border)" />
 
           {series.map((point, index) => {
             const x = 16 + index * barGroupWidth;
@@ -108,7 +108,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
                   width="9"
                   height={createdH}
                   rx="2.5"
-                  fill="#6366f1"
+                  fill="var(--df-brand)"
                   opacity={point.createdCount > 0 ? 0.9 : 0}
                 />
                 <rect
@@ -117,7 +117,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
                   width="9"
                   height={completedH}
                   rx="2.5"
-                  fill="#10b981"
+                  fill="var(--color-emerald-500)"
                   opacity={point.completedCount > 0 ? 0.95 : 0}
                 />
                 {point.gitAutoMovesCount > 0 && (
@@ -125,7 +125,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
                     cx={x + 10}
                     cy={Math.max(6, topPad + plotHeight - Math.max(createdH, completedH) - 6)}
                     r="3.2"
-                    fill="#7c3aed"
+                    fill="var(--color-violet-600)"
                   />
                 )}
                 {showLabel && (
@@ -134,7 +134,7 @@ function ProgressDailyChart({ series }: { series: BoardProgressDayPoint[] }) {
                     y={topPad + plotHeight + 16}
                     textAnchor="middle"
                     fontSize="9.5"
-                    fill="#64748b"
+                    fill="var(--df-ink-muted)"
                   >
                     {shortDayLabel(point.date)}
                   </text>
@@ -183,6 +183,9 @@ export function BoardInsightsPanel({
     try {
       const data = await getBoardProgress(request, boardId, days, controller.signal);
       if (!controller.signal.aborted) {
+        if (!Array.isArray(data?.dailySeries) || !Array.isArray(data?.priorities)) {
+          throw new Error('Không thể tải dữ liệu tiến độ.');
+        }
         setProgress(data);
       }
     } catch (reason) {
@@ -209,6 +212,7 @@ export function BoardInsightsPanel({
     try {
       const data = await listBoardActivity(request, boardId, targetPage, ACTIVITY_PAGE_SIZE, controller.signal);
       if (controller.signal.aborted) return;
+      if (!Array.isArray(data?.items)) throw new Error('Không thể tải hoạt động của bảng.');
       setActivityItems((current) => (append ? [...current, ...data.items] : data.items));
       setActivityPage(data.page);
       setActivityTotal(data.totalElements);
@@ -523,7 +527,7 @@ export function BoardInsightsPanel({
                           </button>
                         )}
                       </div>
-                      <time dateTime={item.createdAt} title={exactTime} className="block text-[11px] tabular-nums text-slate-400">
+                      <time dateTime={item.createdAt} title={exactTime} className="block text-xs tabular-nums text-slate-600">
                         {formatRelativeTime(item.createdAt)} · {exactTime}
                       </time>
                     </div>

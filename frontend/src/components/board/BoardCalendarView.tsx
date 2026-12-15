@@ -410,6 +410,9 @@ export function BoardCalendarView({
           {/* Monday-First VN Calendar Grid */}
           <div
             data-testid="calendar-grid"
+            role="region"
+            aria-label="Lưới lịch công việc"
+            tabIndex={0}
             className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
           >
             <div className="min-w-[680px]">
@@ -419,7 +422,7 @@ export function BoardCalendarView({
                     key={label}
                     className={clsx(
                       'border-r border-slate-100 py-2 text-center text-xs font-bold uppercase tracking-wider last:border-r-0',
-                      idx >= 5 ? 'text-slate-400' : 'text-slate-600',
+                      idx >= 5 ? 'text-[var(--df-ink-muted)]' : 'text-slate-600',
                     )}
                   >
                     {label}
@@ -455,13 +458,13 @@ export function BoardCalendarView({
                               ? 'bg-indigo-600 text-white'
                               : isCurrentMonth
                                 ? 'text-slate-800'
-                                : 'text-slate-400',
+                                : 'text-[var(--df-ink-muted)]',
                           )}
                         >
                           {day.getDate()}
                         </span>
                         {dayTasks.length > 0 && (
-                          <span className="tabular-nums text-[10px] font-semibold text-slate-400">
+                          <span className="tabular-nums text-[10px] font-semibold text-[var(--df-ink-muted)]">
                             {dayTasks.length}
                           </span>
                         )}

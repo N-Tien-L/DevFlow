@@ -25,26 +25,29 @@ const EMPTY: ChatBoardContext = {
 };
 
 /**
- * Workspace and board the chat talks about. The panel is mounted outside `<Routes>`, so the board is read
- * from the path: on `/boards/:boardId` it is that board (and its workspace); elsewhere it is the first
- * active board of `?workspace=` or of the first workspace. Reloaded each time the panel opens, so renamed
- * or added columns show up.
+ * The panel is mounted outside `<Routes>`, so its context comes from the current board or
+ * workspace path. Other pages use the workspace query or the first accessible workspace.
+ * Each open refreshes the board and its columns.
  */
 export function useChatBoardContext(request: ApiRequest, active: boolean, pathname: string, search: string) {
   const [context, setContext] = useState<ChatBoardContext>(EMPTY);
-  const routeBoardId = matchPath('/boards/:boardId', pathname)?.params.boardId ?? null;
-  const requestedWorkspaceId = new URLSearchParams(search).get('workspace');
+  const routeBoardId = matchPath('/boards/:boardId/*', pathname)?.params.boardId ?? null;
+  const routeWorkspaceId = matchPath('/workspaces/new', pathname)
+    ? null
+    : matchPath('/workspaces/:workspaceId/*', pathname)?.params.workspaceId;
+  const requestedWorkspaceId = routeWorkspaceId ?? new URLSearchParams(search).get('workspace');
 
   useEffect(() => {
     if (!active) return undefined;
     const controller = new AbortController();
-    let cancelled = false;
-    setContext((previous) => ({ ...previous, loading: true, failed: false }));
+    const { signal } = controller;
+    setContext({ ...EMPTY, loading: true });
 
     const load = async (): Promise<ChatBoardContext> => {
-      const workspaces = await listWorkspaces(request);
+      const workspaces = await listWorkspaces(request, signal);
+      if (signal.aborted) return EMPTY;
       if (routeBoardId) {
-        const board = await getBoard(request, routeBoardId, controller.signal);
+        const board = await getBoard(request, routeBoardId, signal);
         const workspace = workspaces.find((item) => item.id === board.workspaceId);
         return {
           ...EMPTY,
@@ -55,14 +58,17 @@ export function useChatBoardContext(request: ApiRequest, active: boolean, pathna
           columns: [...board.columns].sort((a, b) => a.position - b.position),
         };
       }
-      const workspace = workspaces.find((item) => item.id === requestedWorkspaceId) ?? workspaces[0];
+      const workspace = requestedWorkspaceId
+        ? workspaces.find((item) => item.id === requestedWorkspaceId)
+        : workspaces[0];
       if (!workspace) return EMPTY;
-      const boards = await listBoards(request, workspace.id);
+      const boards = await listBoards(request, workspace.id, 0, signal);
+      if (signal.aborted) return EMPTY;
       const firstBoard = boards.items.find((board) => !board.archived);
       if (!firstBoard) {
         return { ...EMPTY, workspaceId: workspace.id, workspaceName: workspace.name };
       }
-      const board = await getBoard(request, firstBoard.id, controller.signal);
+      const board = await getBoard(request, firstBoard.id, signal);
       return {
         ...EMPTY,
         workspaceId: workspace.id,
@@ -75,16 +81,13 @@ export function useChatBoardContext(request: ApiRequest, active: boolean, pathna
 
     load()
       .then((next) => {
-        if (!cancelled) setContext(next);
+        if (!signal.aborted) setContext(next);
       })
       .catch(() => {
-        if (!cancelled) setContext((previous) => ({ ...previous, loading: false, failed: true }));
+        if (!signal.aborted) setContext({ ...EMPTY, failed: true });
       });
 
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [active, request, routeBoardId, requestedWorkspaceId]);
 
   return context;

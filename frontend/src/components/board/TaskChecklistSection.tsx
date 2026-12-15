@@ -338,7 +338,7 @@ export function TaskChecklistSection({
 
   return (
     <section
-      className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4"
+      className="min-w-0 border-t border-slate-200 pt-5"
       aria-label="Danh sách công việc con"
       data-testid="task-checklist-section"
     >

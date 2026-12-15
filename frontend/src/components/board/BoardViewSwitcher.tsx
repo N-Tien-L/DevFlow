@@ -38,11 +38,11 @@ export function BoardViewSwitcher<TView extends string = BoardViewMode>({
       aria-label="Chế độ xem bảng"
       data-testid="board-view-switcher"
       className={clsx(
-        'inline-flex items-center rounded-xl border border-slate-200/90 bg-white p-0.5 shadow-2xs',
+        'inline-flex max-w-full flex-wrap items-center gap-1',
         className,
       )}
     >
-      {views.map((view) => {
+      {views.map((view, index) => {
         const active = view.id === value;
         return (
           <button
@@ -50,15 +50,29 @@ export function BoardViewSwitcher<TView extends string = BoardViewMode>({
             type="button"
             role="tab"
             aria-selected={active}
+            tabIndex={active ? 0 : -1}
+            onKeyDown={(event) => {
+              let next: number;
+              switch (event.key) {
+                case 'ArrowLeft': next = (index + views.length - 1) % views.length; break;
+                case 'ArrowRight': next = (index + 1) % views.length; break;
+                case 'Home': next = 0; break;
+                case 'End': next = views.length - 1; break;
+                default: return;
+              }
+              event.preventDefault();
+              event.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus();
+              if (next !== index) onChange(views[next].id);
+            }}
             data-testid={`board-view-tab-${view.id}`}
             onClick={() => {
               if (!active) onChange(view.id);
             }}
             className={clsx(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+              'inline-flex min-h-10 items-center gap-1.5 border-b-2 px-1.5 py-1 text-xs sm:px-3 sm:text-sm [&>svg]:hidden sm:[&>svg]:block font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
               active
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900',
+                ? 'border-[var(--df-brand)] text-[var(--df-ink)]'
+                : 'border-transparent text-[var(--df-ink-muted)] hover:text-[var(--df-ink)]',
             )}
           >
             {view.icon}

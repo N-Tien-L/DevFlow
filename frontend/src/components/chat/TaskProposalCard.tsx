@@ -36,10 +36,10 @@ export function taskDescription(proposal: ProposedTask) {
 
 function creationError(reason: unknown) {
   if (reason instanceof ApiError) {
-    if (reason.problem) return problemMessage(reason.problem, 'Tạo task thất bại.');
-    return reason.message || 'Tạo task thất bại.';
+    if (reason.problem) return problemMessage(reason.problem, 'Tạo công việc thất bại.');
+    return reason.message || 'Tạo công việc thất bại.';
   }
-  return 'Tạo task thất bại. Vui lòng thử lại.';
+  return 'Tạo công việc thất bại. Vui lòng thử lại.';
 }
 
 /**
@@ -79,7 +79,7 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
   return (
     <div className="mt-3 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 text-xs">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-indigo-950">Gợi ý {proposals.length} task</p>
+        <p className="font-semibold text-[var(--df-ink)]">Gợi ý {proposals.length} công việc</p>
         {columns.length > 0 ? (
           <div className="flex min-w-0 items-center gap-1.5">
             <label htmlFor={selectId} className="shrink-0 text-slate-600">
@@ -104,11 +104,11 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
 
       {columns.length === 0 && !columnsLoading ? (
         <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-amber-900" role="status">
-          Workspace này chưa có board đang hoạt động. Hãy tạo board để thêm các task này.
+          Chưa có cột để tạo công việc. Hãy mở một bảng có ít nhất một cột.
         </p>
       ) : boardName ? (
         <p className="mb-2 text-[11px] text-slate-500">
-          Board: <span className="font-semibold text-slate-700">{boardName}</span>
+          Bảng <span className="font-semibold text-slate-700">{boardName}</span>
         </p>
       ) : null}
 
@@ -128,7 +128,7 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
               )}
             >
               <label className="sr-only" htmlFor={`${selectId}-title-${index}`}>
-                Tiêu đề task {index + 1}
+                Tiêu đề công việc {index + 1}
               </label>
               <input
                 id={`${selectId}-title-${index}`}
@@ -179,7 +179,7 @@ export function TaskProposalCard({ proposals, columns, request, boardName, colum
                   ) : (
                     <>
                       <PlusIcon className="size-3.5" />
-                      <span>Tạo task</span>
+                      <span>Tạo công việc</span>
                     </>
                   )}
                 </button>

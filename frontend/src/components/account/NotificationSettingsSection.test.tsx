@@ -51,7 +51,7 @@ function select(label: string) {
 
 async function changeZone(zone: string) {
   await act(async () => {
-    const element = input('Time zone');
+    const element = input('Múi giờ');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, zone);
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -83,6 +83,37 @@ describe('notification settings', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([[], { ...preferences, channels: { ASSIGNMENT: channel } }])(
+    'shows retry instead of rendering malformed notification settings %j',
+    async (response) => {
+      auth.request.mockResolvedValueOnce(response).mockResolvedValueOnce(preferences);
+      await render();
+      expect(container.querySelector('[role="alert"]')).toBeTruthy();
+      expect(container.querySelector('form')).toBeNull();
+      await act(async () => button('Thử tải lại').click());
+      expect(container.querySelectorAll('select')).toHaveLength(5);
+    },
+  );
+
+  it('preserves edits and requires a reload after an unreadable save response', async () => {
+    auth.request.mockResolvedValueOnce(preferences).mockResolvedValueOnce([]);
+    await render();
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await act(async () => button('Lưu tùy chọn').click());
+    expect(select('Nhắc tên email').value).toBe('DAILY');
+    expect(button('Lưu tùy chọn').disabled).toBe(true);
+    expect(button('Bỏ thay đổi và tải lại').disabled).toBe(false);
+  });
+
+  it('keeps the form available when a digest preview has invalid dates', async () => {
+    auth.request.mockResolvedValueOnce(preferences)
+      .mockResolvedValueOnce({ ...emptyPreview, scheduledAt: 'invalid' });
+    await render();
+    await act(async () => button('Xem trước bản tin').click());
+    expect(container.querySelector('[role="alert"]')).toBeTruthy();
+    expect(button('Lưu tùy chọn').disabled).toBe(false);
+  });
+
   it('saves independent delivery choices and uses the returned version on the next save', async () => {
     auth.request.mockResolvedValueOnce(preferences).mockImplementation(async (_path, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
@@ -92,10 +123,10 @@ describe('notification settings', () => {
 
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(5);
     expect(container.querySelectorAll('select')).toHaveLength(5);
-    await act(async () => input('Comments in-app').click());
-    await chooseEmail('Mentions email', 'DAILY');
-    await chooseEmail('Assignments email', 'IMMEDIATE');
-    await act(async () => button('Save preferences').click());
+    await act(async () => input('Bình luận trong ứng dụng').click());
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await chooseEmail('Giao việc email', 'IMMEDIATE');
+    await act(async () => button('Lưu tùy chọn').click());
 
     expect(JSON.parse(auth.request.mock.calls[1][1].body)).toEqual({
       ...preferences,
@@ -106,9 +137,9 @@ describe('notification settings', () => {
         ASSIGNMENT: { inApp: true, email: 'IMMEDIATE' },
       },
     });
-    expect(container.textContent).toContain('Notification preferences saved.');
-    await chooseEmail('Mentions email', 'OFF');
-    await act(async () => button('Save preferences').click());
+    expect(container.textContent).toContain('Đã lưu tùy chọn thông báo.');
+    await chooseEmail('Nhắc tên email', 'OFF');
+    await act(async () => button('Lưu tùy chọn').click());
     expect(JSON.parse(auth.request.mock.calls[2][1].body).version).toBe(1);
   });
 
@@ -118,14 +149,14 @@ describe('notification settings', () => {
 
     await changeZone('+02:00');
     await act(async () => {
-      const time = input('Daily send time');
+      const time = input('Giờ gửi hằng ngày');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(time, '');
       time.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => button('Save preferences').click());
+    await act(async () => button('Lưu tùy chọn').click());
 
-    expect(input('Time zone').getAttribute('aria-invalid')).toBe('true');
-    expect(input('Daily send time').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Múi giờ').getAttribute('aria-invalid')).toBe('true');
+    expect(input('Giờ gửi hằng ngày').getAttribute('aria-invalid')).toBe('true');
     expect(auth.request).toHaveBeenCalledTimes(1);
   });
 
@@ -135,15 +166,15 @@ describe('notification settings', () => {
       .mockResolvedValueOnce({ ...preferences, version: 7, zoneId: 'Asia/Ho_Chi_Minh' });
     await render();
 
-    await chooseEmail('Mentions email', 'DAILY');
-    await act(async () => button('Save preferences').click());
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('changed in another session');
-    expect(select('Mentions email').value).toBe('DAILY');
-    expect(button('Save preferences').disabled).toBe(true);
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await act(async () => button('Lưu tùy chọn').click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('đã thay đổi ở phiên khác');
+    expect(select('Nhắc tên email').value).toBe('DAILY');
+    expect(button('Lưu tùy chọn').disabled).toBe(true);
 
-    await act(async () => button('Discard edits and reload').click());
-    expect(input('Time zone').value).toBe('Asia/Ho_Chi_Minh');
-    expect(select('Mentions email').value).toBe('OFF');
+    await act(async () => button('Bỏ thay đổi và tải lại').click());
+    expect(input('Múi giờ').value).toBe('Asia/Ho_Chi_Minh');
+    expect(select('Nhắc tên email').value).toBe('OFF');
   });
 
   it('honors separate preview throttling and renders empty and truncated results', async () => {
@@ -157,17 +188,17 @@ describe('notification settings', () => {
       });
     await render();
 
-    await act(async () => button('Preview daily digest').click());
-    expect(button('Preview daily digest').disabled).toBe(true);
-    expect(container.textContent).toContain('Try again in 2s');
-    expect(button('Save preferences').disabled).toBe(false);
+    await act(async () => button('Xem trước bản tin').click());
+    expect(button('Xem trước bản tin').disabled).toBe(true);
+    expect(container.textContent).toContain('Thử lại sau 2 giây');
+    expect(button('Lưu tùy chọn').disabled).toBe(false);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-    await act(async () => button('Preview daily digest').click());
-    expect(container.textContent).toContain('No activity is eligible for this digest.');
+    await act(async () => button('Xem trước bản tin').click());
+    expect(container.textContent).toContain('Chưa có hoạt động nào cho bản tin này.');
 
-    await act(async () => button('Preview daily digest').click());
-    expect(container.textContent).toContain('Showing 1 of 2 items.');
+    await act(async () => button('Xem trước bản tin').click());
+    expect(container.textContent).toContain('Đang hiển thị 1/2 hoạt động.');
     expect(container.querySelector('li time')?.getAttribute('datetime')).toBe('2026-12-13T07:00:00Z');
   });
 
@@ -178,18 +209,18 @@ describe('notification settings', () => {
       .mockResolvedValueOnce(emptyPreview)
       .mockResolvedValueOnce({ ...preferences, version: 1 });
     await render();
-    await chooseEmail('Mentions email', 'DAILY');
-    await act(async () => button('Save preferences').click());
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await act(async () => button('Lưu tùy chọn').click());
 
-    expect(button('Save preferences').disabled).toBe(true);
-    expect(button('Preview daily digest').disabled).toBe(false);
-    await act(async () => button('Preview daily digest').click());
-    expect(container.textContent).toContain('No activity is eligible for this digest.');
-    expect(select('Mentions email').value).toBe('DAILY');
+    expect(button('Lưu tùy chọn').disabled).toBe(true);
+    expect(button('Xem trước bản tin').disabled).toBe(false);
+    await act(async () => button('Xem trước bản tin').click());
+    expect(container.textContent).toContain('Chưa có hoạt động nào cho bản tin này.');
+    expect(select('Nhắc tên email').value).toBe('DAILY');
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-    await act(async () => button('Save preferences').click());
-    expect(container.textContent).toContain('Notification preferences saved.');
-    expect(container.textContent).not.toContain('No activity is eligible');
+    await act(async () => button('Lưu tùy chọn').click());
+    expect(container.textContent).toContain('Đã lưu tùy chọn thông báo.');
+    expect(container.textContent).not.toContain('Chưa có hoạt động nào');
   });
 
   it('aborts pending work on account change and ignores the previous account response', async () => {
@@ -198,8 +229,8 @@ describe('notification settings', () => {
       .mockReturnValueOnce(new Promise((resolve) => { resolvePreview = resolve; }))
       .mockResolvedValueOnce({ ...preferences, zoneId: 'Asia/Ho_Chi_Minh' });
     await render();
-    await chooseEmail('Mentions email', 'DAILY');
-    await act(async () => button('Preview daily digest').click());
+    await chooseEmail('Nhắc tên email', 'DAILY');
+    await act(async () => button('Xem trước bản tin').click());
     const signal: AbortSignal = auth.request.mock.calls[1][1].signal;
 
     auth.user = { id: 'user-2' };
@@ -208,8 +239,8 @@ describe('notification settings', () => {
     await act(async () => resolvePreview(emptyPreview));
 
     expect(signal.aborted).toBe(true);
-    expect(input('Time zone').value).toBe('Asia/Ho_Chi_Minh');
-    expect(select('Mentions email').value).toBe('OFF');
-    expect(container.textContent).not.toContain('No activity is eligible');
+    expect(input('Múi giờ').value).toBe('Asia/Ho_Chi_Minh');
+    expect(select('Nhắc tên email').value).toBe('OFF');
+    expect(container.textContent).not.toContain('Chưa có hoạt động nào');
   });
 });

@@ -4,39 +4,14 @@ import clsx from 'clsx';
 type IconProps = SVGProps<SVGSVGElement>;
 
 export function BrandMark({ size = 'md', className }: { size?: 'sm' | 'md' | 'lg'; className?: string }) {
-  const box = size === 'sm' ? 'size-8 rounded-lg' : size === 'lg' ? 'size-11 rounded-2xl' : 'size-9 rounded-xl';
-  const glyph = size === 'sm' ? 'size-4' : size === 'lg' ? 'size-6' : 'size-5';
   return (
-    <span
-      className={clsx(
-        'relative inline-grid shrink-0 place-items-center bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/30 ring-1 ring-inset ring-white/25',
-        box,
-        className,
-      )}
-      aria-hidden="true"
+    <svg
+      className={clsx('shrink-0 text-[var(--df-brand)]', size === 'sm' ? 'size-6' : size === 'lg' ? 'size-10' : 'size-8', className)}
+      aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"
     >
-      <svg className={glyph} viewBox="0 0 24 24" fill="none">
-        <path
-          d="M5 6.5h6.5a4.5 4.5 0 0 1 0 9H9.5"
-          stroke="currentColor"
-          strokeWidth="2.3"
-          strokeLinecap="round"
-        />
-        <path
-          d="M5 6.5v11"
-          stroke="currentColor"
-          strokeWidth="2.3"
-          strokeLinecap="round"
-        />
-        <circle cx="17.5" cy="17.5" r="2.25" fill="#38bdf8" />
-        <path
-          d="M12.2 15.3 15.6 17"
-          stroke="#bae6fd"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
+      <path d="M1 5H17Q20 5 22 7L31 16L20 27H10L21 16L16 11H7Z" />
+      <path d="M1 14H12L14 16L6 24L1 19L4 16Z" />
+    </svg>
   );
 }
 

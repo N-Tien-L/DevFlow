@@ -37,7 +37,7 @@ export function NotificationBell({ onSelectTask }: NotificationBellProps) {
         id="notification-bell-button"
         onClick={toggleDropdown}
         aria-expanded={isDropdownOpen}
-        aria-haspopup="true"
+        aria-controls={isDropdownOpen ? "notification-dropdown" : undefined}
         aria-label={
           unreadCount > 0
             ? `Thông báo (${unreadCount} chưa đọc)`

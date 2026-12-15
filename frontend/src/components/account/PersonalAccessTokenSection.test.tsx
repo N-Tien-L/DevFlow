@@ -136,6 +136,7 @@ describe('PersonalAccessTokenSection', () => {
       .toContain(new Date(listedToken.createdAt).toLocaleDateString('vi-VN'));
     await act(async () => buttonNamed('Thu hồi').click());
     const dialog = container.querySelector('dialog[open]');
+    expect(dialog?.textContent).toContain(listedToken.name);
     const confirmButton = Array.from(dialog?.querySelectorAll('button') ?? [])
       .find((button) => button.textContent?.includes('Thu hồi'));
     expect(confirmButton).toBeDefined();

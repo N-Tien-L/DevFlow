@@ -210,8 +210,23 @@ export function BoardTimelineView({
     });
   }, [editing, savingSchedule, schedule]);
 
-  const openEditor = useCallback((task: BoardScheduleTaskItem) => {
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const editStartRef = useRef<HTMLInputElement>(null);
+  const editingTaskId = editing?.task.id;
+  useEffect(() => {
+    if (editingTaskId) editStartRef.current?.focus();
+    else if (editTriggerRef.current) {
+      editTriggerRef.current.focus();
+      editTriggerRef.current = null;
+    }
+  }, [editingTaskId]);
+  const openEditor = useCallback((task: BoardScheduleTaskItem, trigger: HTMLButtonElement) => {
     if (!canEdit || boardArchived || savingScheduleRef.current) return;
+    if (editingTaskId === task.id) {
+      editStartRef.current?.focus();
+      return;
+    }
+    editTriggerRef.current = trigger;
     setEditorError(null);
     setEditorSuccess(null);
     setEditorNotice(null);
@@ -226,7 +241,7 @@ export function BoardTimelineView({
       originalStartIso: task.startDate,
       originalDueIso: task.dueDate,
     });
-  }, [boardArchived, canEdit]);
+  }, [boardArchived, canEdit, editingTaskId]);
 
   const closeEditor = useCallback(() => {
     if (savingScheduleRef.current) return;
@@ -338,7 +353,7 @@ export function BoardTimelineView({
       className="space-y-3.5"
     >
       {/* Top Timeline Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
@@ -440,7 +455,7 @@ export function BoardTimelineView({
       {columns.length > 0 && (
         <div
           data-testid="timeline-wip-summary"
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs shadow-2xs"
+          className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs"
           aria-label="Tóm tắt giới hạn WIP theo cột"
         >
           <span className="font-bold uppercase tracking-wider text-slate-500">WIP cột:</span>
@@ -554,6 +569,11 @@ export function BoardTimelineView({
       {editing && (
         <form
           onSubmit={(event) => void submitScheduleEdit(event)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            closeEditor();
+          }}
           noValidate
           data-testid="timeline-schedule-editor"
           className="rounded-2xl border border-indigo-200/90 bg-indigo-50/45 p-3.5 shadow-2xs"
@@ -586,9 +606,9 @@ export function BoardTimelineView({
           )}
 
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block">
+            <div className="min-w-0">
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Ngày bắt đầu</span>
+                <label htmlFor="timeline-edit-start" className="text-xs font-semibold text-slate-700">Ngày bắt đầu</label>
                 {editing.startLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
@@ -601,6 +621,7 @@ export function BoardTimelineView({
               </div>
               <input
                 id="timeline-edit-start"
+                ref={editStartRef}
                 type="datetime-local"
                 disabled={savingSchedule || editorReadOnly}
                 value={editing.startLocal}
@@ -610,11 +631,11 @@ export function BoardTimelineView({
                 }}
                 className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
               />
-            </label>
+            </div>
 
-            <label className="block">
+            <div className="min-w-0">
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Hạn hoàn thành</span>
+                <label htmlFor="timeline-edit-due" className="text-xs font-semibold text-slate-700">Hạn hoàn thành</label>
                 {editing.dueLocal && !savingSchedule && !editorReadOnly && (
                   <button
                     type="button"
@@ -636,7 +657,7 @@ export function BoardTimelineView({
                 }}
                 className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
               />
-            </label>
+            </div>
           </div>
 
           <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
@@ -712,12 +733,15 @@ export function BoardTimelineView({
         /* Responsive Gantt Timeline Grid */
         <div
           data-testid="timeline-grid"
-          className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
+          aria-label="Lịch công việc theo ngày"
+          role="region"
+          tabIndex={0}
+          className="devflow-scroll overflow-x-auto rounded-xl border border-slate-200 bg-white"
         >
-          <div className={clsx('min-w-[820px]', zoom === 'month' && 'min-w-[1040px]')}>
+          <div className={zoom === 'month' ? 'min-w-[1040px]' : 'min-w-[640px] md:min-w-[820px]'}>
             {/* Day Header Row */}
-            <div className="grid grid-cols-[260px_minmax(0,1fr)] border-b border-slate-200/90 bg-slate-50/90">
-              <div className="flex items-center px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="grid grid-cols-[140px_minmax(0,1fr)] sm:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] border-b border-slate-200/90 bg-slate-50/90">
+              <div className="sticky left-0 z-30 flex items-center border-r border-slate-200 bg-slate-50 px-2 py-2.5 text-xs font-bold text-slate-600 sm:px-3.5">
                 Công việc ({visibleTasks.length})
               </div>
               <div
@@ -735,7 +759,7 @@ export function BoardTimelineView({
                         isToday
                           ? 'bg-indigo-50 font-extrabold text-indigo-700'
                           : isWeekend
-                            ? 'bg-slate-100/70 font-medium text-slate-400'
+                            ? 'bg-slate-100/70 font-medium text-slate-600'
                             : 'font-semibold text-slate-600',
                       )}
                     >
@@ -781,10 +805,10 @@ export function BoardTimelineView({
                   <div
                     key={task.id}
                     data-testid={`timeline-row-${task.id}`}
-                    className="grid grid-cols-[260px_minmax(0,1fr)] items-center transition hover:bg-slate-50/70"
+                    className="grid grid-cols-[140px_minmax(0,1fr)] sm:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)] items-center transition hover:bg-slate-50/70"
                   >
                     {/* Task Meta Column */}
-                    <div className="flex min-w-0 items-center justify-between gap-2 px-3.5 py-2.5">
+                    <div className="sticky left-0 z-30 flex min-w-0 self-stretch items-center justify-between gap-1 border-r border-slate-200 bg-white px-2 py-2.5 sm:gap-2 sm:px-3.5">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           {task.taskKey && (
@@ -809,7 +833,7 @@ export function BoardTimelineView({
                         <button
                           type="button"
                           onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                          className="mt-0.5 block w-full truncate text-left text-xs font-semibold text-slate-900 hover:text-indigo-700 focus:outline-none focus-visible:underline"
+                          className="mt-0.5 block w-full line-clamp-2 wrap-anywhere text-left text-xs sm:line-clamp-1 font-semibold text-slate-900 hover:text-indigo-700 focus:outline-none focus-visible:underline"
                           title={task.title}
                         >
                           {task.title}
@@ -832,8 +856,8 @@ export function BoardTimelineView({
                             aria-label={`Chỉnh lịch ${task.taskKey ?? task.title}`}
                             title="Chỉnh ngày bắt đầu / hạn hoàn thành"
                             disabled={savingSchedule}
-                            onClick={() => openEditor(task)}
-                            className="grid size-7 place-items-center rounded-lg text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                            onClick={(event) => openEditor(task, event.currentTarget)}
+                            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <EditPencilIcon className="size-3.5" />
                           </button>

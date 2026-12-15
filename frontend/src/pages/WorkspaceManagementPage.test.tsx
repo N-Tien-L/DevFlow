@@ -252,6 +252,10 @@ describe('WorkspaceManagementPage', () => {
       await act(async () => buttonNamed(action).click());
       const dialog = container.querySelector('dialog[open]');
       expect(dialog).not.toBeNull();
+      if (action === 'Chuyển owner') {
+        expect(dialog?.querySelector('h2')?.textContent).toBe('Chuyển quyền sở hữu?');
+        expect(dialog?.textContent).toContain('Member One');
+      }
       await act(async () => dialog?.querySelector<HTMLButtonElement>('button')?.click());
     }
 

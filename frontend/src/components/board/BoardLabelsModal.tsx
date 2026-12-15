@@ -166,9 +166,9 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
         if (event.target === dialogRef.current) requestClose();
       }}
       aria-labelledby="board-labels-title"
-      className="devflow-dialog m-auto max-h-[min(92dvh,720px)] w-[calc(100vw-20px)] max-w-xl overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(92dvh,720px)] w-[calc(100vw-20px)] max-w-xl devflow-scroll overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200/90 px-5 py-4">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
           <h2 id="board-labels-title" className="flex items-center gap-2 text-base font-bold text-slate-950">
             <TagIcon className="size-4 text-indigo-600" />
@@ -188,7 +188,7 @@ export function BoardLabelsModal({ boardId, canEdit, onClose, onChanged }: Board
         </button>
       </div>
 
-      <div className="max-h-[calc(92dvh-190px)] overflow-y-auto px-5 py-4">
+      <div className="px-4 py-4 sm:px-5">
         {error && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">
             <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />

@@ -30,7 +30,7 @@ function formatDueDate(value: string | null): string {
   return new Date(value).toLocaleDateString('vi-VN');
 }
 
-export function GlobalSearch() {
+export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) {
   const { request, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -42,13 +42,13 @@ export function GlobalSearch() {
   const [page, setPage] = useState(0);
   const [result, setResult] = useState<WorkspaceTaskSearchPageResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [retryToken, setRetryToken] = useState(0);
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const workspacePickerRef = useRef<HTMLSelectElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const generationRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
@@ -64,7 +64,7 @@ export function GlobalSearch() {
     setOpen(true);
   }, [open]);
 
-  const closeSearch = useCallback(() => {
+  const closeSearch = useCallback((restoreFocus = true) => {
     controllerRef.current?.abort();
     controllerRef.current = null;
     generationRef.current += 1;
@@ -72,9 +72,11 @@ export function GlobalSearch() {
     setLoading(false);
     const target = returnFocusRef.current;
     returnFocusRef.current = null;
-    if (target && target.isConnected) {
-      window.requestAnimationFrame(() => target.focus());
-    }
+    if (!restoreFocus) return;
+    window.requestAnimationFrame(() => {
+      if (target?.isConnected && target !== document.body) target.focus();
+      else triggerRef.current?.focus();
+    });
   }, []);
 
   useEffect(() => {
@@ -82,6 +84,7 @@ export function GlobalSearch() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not([inert])')) return;
         openSearch();
       }
     };
@@ -103,36 +106,29 @@ export function GlobalSearch() {
 
   useEffect(() => {
     if (!open) return;
-    window.requestAnimationFrame(() => inputRef.current?.focus());
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {
     if (!open || workspaces !== null) return undefined;
-    let active = true;
-    setError(null);
-    void listWorkspaces(request).then((list) => {
-      if (!active) return;
+    const controller = new AbortController();
+    setWorkspaceError(null);
+    void listWorkspaces(request, controller.signal).then((list) => {
+      if (controller.signal.aborted) return;
       setWorkspaces(list);
       const requested = new URLSearchParams(location.search).get('workspace');
       const preferred = [requested, readWorkspacePreference()]
         .find((candidate): candidate is string => Boolean(candidate) && list.some((workspace) => workspace.id === candidate));
       setWorkspaceId(preferred ?? list[0]?.id ?? '');
     }).catch((reason: unknown) => {
-      if (active) setError(searchErrorMessage(reason));
+      if (!controller.signal.aborted) setWorkspaceError(searchErrorMessage(reason));
     });
-    return () => { active = false; };
+    return () => controller.abort();
   }, [location.search, open, request, retryToken, workspaces]);
 
   useEffect(() => {
     if (!open) return;
-    // A new keystroke invalidates the previous request immediately, even while the debounce timer runs.
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-    generationRef.current += 1;
-  }, [open, trimmedQuery]);
-
-  useEffect(() => {
-    if (!open) return undefined;
     if (!canSearch) {
       setDebouncedQuery('');
       setResult(null);
@@ -146,7 +142,7 @@ export function GlobalSearch() {
   }, [canSearch, open, trimmedQuery]);
 
   useEffect(() => {
-    if (!open || !workspaceId || debouncedQuery.length < MIN_QUERY_LENGTH) return undefined;
+    if (!open || !workspaceId || debouncedQuery !== trimmedQuery || debouncedQuery.length < MIN_QUERY_LENGTH) return undefined;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -168,7 +164,7 @@ export function GlobalSearch() {
         setError(searchErrorMessage(reason));
       });
     return () => controller.abort();
-  }, [debouncedQuery, open, page, request, retryToken, workspaceId]);
+  }, [debouncedQuery, open, page, request, retryToken, trimmedQuery, workspaceId]);
 
   const selectWorkspace = (nextWorkspaceId: string) => {
     setWorkspaceId(nextWorkspaceId);
@@ -180,11 +176,12 @@ export function GlobalSearch() {
   };
 
   const openResult = (item: WorkspaceTaskSearchItem) => {
-    closeSearch();
+    closeSearch(false);
     navigate(`/boards/${item.boardId}?task=${encodeURIComponent(item.taskId)}`);
   };
 
   const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || loading) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (items.length > 0) setActiveIndex((index) => Math.min(items.length - 1, index + 1));
@@ -199,6 +196,28 @@ export function GlobalSearch() {
     }
   };
 
+  useEffect(() => {
+    if (open && activeIndex >= 0) {
+      document.getElementById(`global-search-result-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeIndex, open]);
+
+  function handleDialogKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Tab') return;
+    const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+      'input, button:enabled:not([tabindex="-1"]), select:enabled',
+    );
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   if (!user) return null;
 
   const activeWorkspace = workspaces?.find((workspace) => workspace.id === workspaceId) ?? null;
@@ -212,40 +231,49 @@ export function GlobalSearch() {
           ref={triggerRef}
           type="button"
           onClick={openSearch}
-          aria-label="Tìm kiếm toàn workspace (Ctrl K)"
-          className="fixed bottom-4 left-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-lg shadow-slate-900/10 backdrop-blur transition hover:border-indigo-300 hover:text-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 sm:bottom-5 sm:left-5"
+          aria-keyshortcuts="Control+K Meta+K"
+          title="Tìm kiếm toàn workspace (Ctrl K)"
+          className={floating ? 'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl bg-[var(--df-surface)] p-3 shadow-md' : 'df-search'}
         >
           <SearchIcon className="size-4" />
-          <span className="hidden sm:inline">Tìm kiếm</span>
-          <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
+          <span className="sr-only sm:not-sr-only">Tìm kiếm</span>
+          <kbd aria-hidden="true" className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
             Ctrl K
           </kbd>
+          <span className="sr-only"> toàn workspace</span>
         </button>
       )}
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 px-3 py-10 backdrop-blur-xs sm:py-16"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 px-3 py-3 sm:py-[min(8dvh,4rem)]"
           role="presentation"
           onMouseDown={(event) => { if (event.target === event.currentTarget) closeSearch(); }}
         >
           <div
             role="dialog"
+            onKeyDown={handleDialogKeyDown}
             aria-modal="true"
             aria-label="Tìm kiếm toàn workspace"
-            className="flex max-h-[min(80vh,720px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl shadow-slate-950/25"
+            className="flex max-h-[min(calc(100dvh-1.5rem),720px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] shadow-2xl shadow-slate-950/25 sm:max-h-[min(84dvh,720px)]"
           >
             <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">
               <SearchIcon className="size-4 shrink-0 text-slate-400" />
               <input
                 ref={inputRef}
                 type="search"
+                role="combobox"
+                aria-expanded={items.length > 0 && !loading}
+                aria-autocomplete="list"
                 value={query}
                 onChange={(event) => {
+                  setQuery(event.target.value);
+                  if (event.target.value.trim() === trimmedQuery) return;
                   controllerRef.current?.abort();
                   controllerRef.current = null;
                   generationRef.current += 1;
-                  setQuery(event.target.value);
+                  setResult(null);
+                  setLoading(false);
                   setPage(0);
                   setError(null);
                   setActiveIndex(-1);
@@ -253,15 +281,15 @@ export function GlobalSearch() {
                 onKeyDown={handleInputKeyDown}
                 placeholder="Tìm theo mã T-###, tiêu đề hoặc mô tả…"
                 aria-label="Từ khóa tìm kiếm"
-                aria-controls="global-search-results"
-                aria-activedescendant={activeIndex >= 0 ? `global-search-result-${activeIndex}` : undefined}
+                aria-controls={items.length > 0 && !loading ? "global-search-results" : undefined}
+                aria-activedescendant={!loading && activeIndex >= 0 ? `global-search-result-${activeIndex}` : undefined}
                 className="min-h-10 min-w-0 flex-1 bg-transparent text-base text-slate-900 outline-none placeholder:text-slate-400"
                 autoComplete="off"
                 spellCheck={false}
               />
               <button
                 type="button"
-                onClick={closeSearch}
+                onClick={() => closeSearch()}
                 aria-label="Đóng tìm kiếm"
                 className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
@@ -273,12 +301,11 @@ export function GlobalSearch() {
               <label className="sr-only" htmlFor="global-search-workspace">Workspace</label>
               <div className="relative flex min-w-0 items-center">
                 <select
-                  ref={workspacePickerRef}
                   id="global-search-workspace"
                   value={workspaceId}
                   onChange={(event) => selectWorkspace(event.target.value)}
                   disabled={!workspaces || workspaces.length === 0}
-                  className="min-h-8 max-w-56 appearance-none rounded-lg border border-slate-200 bg-white py-1 pl-2.5 pr-7 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
+                  className="min-h-8 min-w-0 max-w-56 appearance-none rounded-lg border border-slate-200 bg-white py-1 pl-2.5 pr-7 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
                 >
                   {workspaces === null && <option value="">Đang tải workspace…</option>}
                   {workspaces?.length === 0 && <option value="">Chưa có workspace</option>}
@@ -288,26 +315,31 @@ export function GlobalSearch() {
                 </select>
                 <ChevronDownIcon className="pointer-events-none absolute right-2 size-3.5 text-slate-500" />
               </div>
-              {activeWorkspace && <span className="text-slate-500">Tìm trên mọi bảng của workspace này</span>}
+              {activeWorkspace && <span className="hidden text-slate-500 sm:inline">Tìm trên mọi bảng của workspace này</span>}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto p-2" id="global-search-results" role="listbox" aria-label="Kết quả tìm kiếm">
-              {!canSearch && (
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+              {workspaces?.length === 0 && (
+                <p className="px-3 py-8 text-center text-sm text-[var(--df-ink-muted)]" role="status">
+                  Tạo hoặc tham gia một workspace để tìm công việc.
+                </p>
+              )}
+              {!canSearch && !workspaceError && workspaces?.length !== 0 && (
                 <p className="px-3 py-8 text-center text-sm text-slate-500">
                   Nhập ít nhất {MIN_QUERY_LENGTH} ký tự để tìm thẻ trên mọi bảng.
                 </p>
               )}
-              {canSearch && loading && (
+              {canSearch && !workspaceError && workspaces?.length !== 0 && (loading || !workspaceId || debouncedQuery !== trimmedQuery) && (
                 <div className="flex items-center justify-center gap-2 px-3 py-10 text-sm text-slate-500" role="status">
                   <LoadingSpinner className="size-4 text-indigo-600" />
                   <span>Đang tìm kiếm…</span>
                 </div>
               )}
-              {canSearch && !loading && error && (
+              {(workspaceError || (canSearch && !loading && error)) && (
                 <div className="m-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert">
                   <div className="flex items-start gap-2">
                     <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
-                    <span className="min-w-0">{error}</span>
+                    <span className="min-w-0">{workspaceError ?? error}</span>
                   </div>
                   <button
                     type="button"
@@ -325,18 +357,19 @@ export function GlobalSearch() {
                 </p>
               )}
               {canSearch && !loading && !error && items.length > 0 && (
-                <ul className="space-y-1">
+                <ul id="global-search-results" role="listbox" aria-label="Kết quả tìm kiếm" className="space-y-1">
                   {items.map((item, index) => (
-                    <li key={item.taskId}>
+                    <li key={item.taskId} role="presentation">
                       <button
                         id={`global-search-result-${index}`}
                         type="button"
                         role="option"
+                        tabIndex={-1}
                         aria-selected={index === activeIndex}
                         onMouseEnter={() => setActiveIndex(index)}
                         onClick={() => openResult(item)}
                         className={clsx(
-                          'flex w-full min-w-0 items-start gap-3 rounded-xl px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                          'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 rounded-lg px-3 py-2.5 text-left sm:grid-cols-[auto_minmax(0,1fr)_auto] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                           index === activeIndex ? 'bg-indigo-50 ring-1 ring-inset ring-indigo-200/80' : 'hover:bg-slate-50',
                         )}
                       >
@@ -344,14 +377,14 @@ export function GlobalSearch() {
                           {item.taskKey}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-slate-900">{item.title}</span>
+                          <span className="block text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{item.title}</span>
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                             <span className="truncate">{item.boardName}</span>
                             <span aria-hidden="true">·</span>
                             <span>{formatDueDate(item.dueDate)}</span>
                           </span>
                         </span>
-                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                        <span className="col-span-2 flex flex-wrap items-center gap-1.5 sm:col-span-1 sm:justify-end">
                           <StatusCategoryBadge category={item.status} />
                           <PriorityBadge priority={item.priority} />
                         </span>

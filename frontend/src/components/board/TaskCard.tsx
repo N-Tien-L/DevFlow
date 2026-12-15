@@ -82,51 +82,52 @@ export function TaskCard({
     }
   };
 
-  const priorityStripe =
-    task.priority === 'URGENT'
-      ? 'border-l-[3px] border-l-rose-500'
-      : task.priority === 'HIGH'
-        ? 'border-l-[3px] border-l-amber-500'
-        : '';
-
   return (
     <article
       id={`task-drop-${task.id}`}
       ref={ref}
       className={clsx(
-        'group rounded-xl border bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition duration-150 hover:-translate-y-0.5 hover:border-indigo-300/90 hover:shadow-[0_8px_20px_-10px_rgba(79,70,229,0.22)] motion-reduce:hover:translate-y-0',
-        priorityStripe,
+        'min-w-0 rounded-xl border bg-white p-3 shadow-2xs transition hover:border-indigo-300',
         isDragging ? 'opacity-35 shadow-lg' : '',
         isDropTarget ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200/90',
       )}
     >
-      {/* Row 1: Task Key + Priority + Issue Type + Story Points + Blocked + Drag Handle */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="font-mono-code shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200/80">
+          <span className="font-mono-code text-[11px] font-bold text-slate-600">
             {task.taskKey}
           </span>
           <PriorityBadge priority={task.priority} />
-          <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
-          <StoryPointsBadge storyPoints={task.storyPoints} />
-          {(task.blocked || (task.blockedByCount ?? 0) > 0) && (
-            <BlockedBadge blockedByCount={task.blockedByCount} />
-          )}
         </div>
-        <button
-          ref={handleRef}
-          type="button"
-          disabled={disabled}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-35"
-          aria-label={`Kéo để di chuyển ${task.title}`}
-          title={disabled ? 'Xóa bộ lọc và tải đủ cột để kéo thả' : 'Kéo để di chuyển'}
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            ref={moveButtonRef}
+            type="button"
+            disabled={!canQuickMove}
+            aria-expanded={showMoveMenu}
+            aria-controls={showMoveMenu ? `move-controls-${task.id}` : undefined}
+            onMouseDown={(event) => { if (showMoveMenu) event.preventDefault(); }}
+            onClick={() => showMoveMenu ? closeMoveMenu(true) : setShowMoveMenu(true)}
+            className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
+            aria-label={`Chuyển cột cho ${task.taskKey}`}
+            title="Chuyển cột"
+          >
+            <ArrowRightLeftIcon className="size-4" />
+          </button>
+          <button
+            ref={handleRef}
+            type="button"
+            disabled={disabled}
+            className="grid size-8 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40"
+            aria-label={`Kéo để di chuyển ${task.title}`}
+            title={disabled ? 'Xóa bộ lọc và tải đủ cột để kéo thả' : 'Kéo để di chuyển'}
+          >
+            <GripVerticalIcon className="size-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Row 2: Task Title */}
-      <h3 className="mt-2 min-w-0 break-words text-[13.5px] font-semibold leading-5 text-slate-900">
+      <h3 className="mt-0.5 min-w-0 wrap-anywhere text-sm font-bold leading-5 text-slate-950">
         <button
           type="button"
           onClick={(event) => onOpenTask(task.id, event.currentTarget)}
@@ -137,26 +138,32 @@ export function TaskCard({
         </button>
       </h3>
 
-      {task.labels && task.labels.length > 0 && (
-        <ul className="mt-2 flex flex-wrap gap-1" aria-label="Nhãn của công việc">
-          {task.labels.map((label) => (
-            <li
-              key={label.id}
-              className="inline-flex max-w-[150px] items-center gap-1 rounded-full border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
-              title={label.name}
-            >
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
-              <span className="truncate">{label.name}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
+        <StoryPointsBadge storyPoints={task.storyPoints} />
+        {(task.blocked || (task.blockedByCount ?? 0) > 0) && (
+          <BlockedBadge blockedByCount={task.blockedByCount} />
+        )}
+        {task.labels && task.labels.length > 0 && (
+          <ul className="contents" role="list" aria-label="Nhãn của công việc">
+            {task.labels.map((label) => (
+              <li
+                key={label.id}
+                className="inline-flex max-w-[150px] items-center gap-1 rounded-full border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700"
+                title={label.name}
+              >
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
+                <span className="truncate">{label.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-      {/* Row 3: Assignee + Due Date */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
         {task.assigneeId && assigneeDisplay ? (
           <span
-            className="inline-flex max-w-[175px] items-center gap-1.5 rounded-full bg-slate-50 py-0.5 pl-0.5 pr-2 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200/80"
+            className="inline-flex max-w-36 items-center gap-1.5 text-[11px] font-semibold text-slate-700"
             title={member?.fullName || task.assigneeId}
           >
             <Avatar
@@ -227,71 +234,52 @@ export function TaskCard({
         </div>
       </div>
 
-      {/* Row 3b: Git Commits, Pull Requests & CI Status Badges (T-026) */}
       <TaskGitBadges summary={gitSummary} />
 
-      {/* Row 4: Accessible Touch & Keyboard Column Move Control */}
-      <div className="mt-3 border-t border-slate-100 pt-2.5">
-        {showMoveMenu ? (
-          <div
-            className="flex items-center gap-1.5"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                closeMoveMenu(true);
-              }
+      {showMoveMenu && (
+        <div
+          id={`move-controls-${task.id}`}
+          className="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) closeMoveMenu();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              closeMoveMenu(true);
+            }
+          }}
+        >
+          <label className="sr-only" htmlFor={`move-task-${task.id}`}>
+            Chuyển {task.taskKey} đến cột
+          </label>
+          <select
+            id={`move-task-${task.id}`}
+            autoFocus
+            className="min-h-9 min-w-0 flex-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            value=""
+            onChange={(event) => {
+              if (event.target.value) onMoveTask(task.id, event.target.value);
+              closeMoveMenu(true);
             }}
           >
-            <label className="sr-only" htmlFor={`move-task-${task.id}`}>
-              Chuyển {task.taskKey} đến cột
-            </label>
-            <select
-              id={`move-task-${task.id}`}
-              autoFocus
-              className="min-h-9 min-w-0 flex-1 rounded-lg border border-indigo-300 bg-indigo-50/40 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              value=""
-              onChange={(event) => {
-                if (event.target.value) onMoveTask(task.id, event.target.value);
-                closeMoveMenu(true);
-              }}
-              onBlur={() => closeMoveMenu(false)}
-            >
-              <option value="" disabled>Chọn cột đích…</option>
-              {movableTargets.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => closeMoveMenu(true)}
-              aria-label="Hủy chuyển cột"
-              className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <XIcon className="size-3.5" />
-            </button>
-          </div>
-        ) : (
+            <option value="" disabled>Chọn cột đích…</option>
+            {movableTargets.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
           <button
-            ref={moveButtonRef}
             type="button"
-            disabled={!canQuickMove}
-            onClick={() => setShowMoveMenu(true)}
-            className="inline-flex min-h-9 w-full items-center justify-between gap-2 rounded-lg bg-slate-50/80 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
-            aria-label={`Chuyển cột cho ${task.taskKey}`}
+            onClick={() => closeMoveMenu(true)}
+            aria-label="Hủy chuyển cột"
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <span className="inline-flex items-center gap-1.5">
-              <ArrowRightLeftIcon className="size-3.5" />
-              <span>Chuyển cột</span>
-            </span>
-            <span className="text-[11px] font-medium text-slate-400 group-hover:text-indigo-500" aria-hidden="true">
-              →
-            </span>
+            <XIcon className="size-3.5" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 }
