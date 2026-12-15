@@ -11,6 +11,11 @@ import { TaskGitActivitySection } from './TaskGitActivitySection';
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 const TASK_ID = '22222222-2222-4222-8222-222222222222';
+const REPO_ID = '33333333-3333-4333-8333-333333333333';
+const OTHER_REPO_ID = '44444444-4444-4444-8444-444444444444';
+const FAILURE_ID = '55555555-5555-4555-8555-555555555555';
+const CLUSTER_ID = '66666666-6666-4666-8666-666666666666';
+const LATEST_AT = '2026-12-14T10:11:12Z';
 const SHA = 'c'.repeat(40);
 
 const baseTask: TaskDetail = {
@@ -70,13 +75,33 @@ const sampleActivity = (ciStatus: 'FAILED' | 'SUCCESS') => ({
       runId: '4001',
       runAttempt: 2,
       commitSha: SHA,
+      repositoryId: REPO_ID,
       repositoryName: 'devflow/web',
+      failureId: ciStatus === 'FAILED' ? FAILURE_ID : null,
       url: 'https://github.com/devflow/web/actions/runs/4001/attempts/2',
       startedAt: '2026-11-27T09:06:00Z',
       finishedAt: '2026-11-27T09:07:00Z',
     },
   ],
 });
+
+const sampleCluster = {
+  clusterId: CLUSTER_ID,
+  label: 'TypeError',
+  count: 4,
+  latestAt: LATEST_AT,
+  method: 'VECTOR',
+  similarity: 0.91,
+  attempts: [{
+    failureId: FAILURE_ID,
+    runId: '4001',
+    runAttempt: 2,
+    occurredAt: LATEST_AT,
+    method: 'STACK_HASH',
+    similarity: null,
+    rawLog: 'private excerpt',
+  }],
+};
 
 function setNativeValue(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
   const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -114,9 +139,11 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
     container?.remove();
     container = null;
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   function mockAuth(handler: (path: string, init?: RequestInit) => Promise<unknown>) {
+    const request = vi.fn(handler);
     vi.spyOn(authModule, 'useAuth').mockReturnValue({
       user: { id: 'user-1', email: 'xuan@devflow.vn', fullName: 'Lê Viết Xuân', avatarUrl: null },
       ready: true,
@@ -128,8 +155,15 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       endDeletedAccountSession: vi.fn(),
       endUnlinkedSession: vi.fn(),
       getValidAccessToken: vi.fn(),
-      request: vi.fn(handler) as unknown as ReturnType<typeof authModule.useAuth>['request'],
+      request: request as unknown as ReturnType<typeof authModule.useAuth>['request'],
     });
+    return request;
+  }
+
+  function button(text: string) {
+    const match = Array.from(container?.querySelectorAll('button') ?? []).find((item) => item.textContent?.trim() === text);
+    if (!match) throw new Error(`Missing button: ${text}`);
+    return match;
   }
 
   it('renders commits, PRs, CI runs with safe GitHub links, handles errors and manual retry (UI-10)', async () => {
@@ -264,5 +298,145 @@ describe('TaskGitActivitySection & TaskDetailModal live refresh', () => {
       root = null;
     });
     expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it('opens clusters on demand, shows latest occurrences and advances pages without showing log material', async () => {
+    const request = mockAuth(async (path) => {
+      if (path.includes('/activity?')) return sampleActivity('FAILED');
+      const query = new URLSearchParams(path.split('?')[1]);
+      expect(query.get('workspaceId')).toBe(WS_ID);
+      expect(query.get('repositoryId')).toBe(REPO_ID);
+      expect(query.get('size')).toBe('20');
+      return query.get('page') === '0'
+        ? { items: [sampleCluster], hasNext: true }
+        : { items: [], hasNext: false };
+    });
+
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => button('devflow/web').click());
+
+    const panel = () => container?.querySelector('[aria-label="Nhóm lỗi CI của devflow/web"]');
+    expect(panel()?.textContent).toContain('TypeError');
+    expect(panel()?.textContent).toContain('4 lần lỗi');
+    expect(panel()?.querySelector('time')?.dateTime).toBe(LATEST_AT);
+    expect(panel()?.textContent).toContain('91%');
+    expect(panel()?.textContent).toContain('Run #4001 (lần 2)');
+    expect(panel()?.textContent).toContain('Khớp mã băm');
+    expect(panel()?.textContent).not.toContain('private excerpt');
+
+    await act(async () => button('Trang sau').click());
+    expect(panel()?.textContent).toContain('Trang 2');
+    expect(panel()?.textContent).toContain('Trang này không còn nhóm lỗi CI.');
+    expect(panel()?.textContent).not.toContain('TypeError');
+    expect(button('Trang sau').disabled).toBe(true);
+    await act(async () => button('Trang trước').click());
+    expect(panel()?.textContent).toContain('TypeError');
+  });
+
+  it('submits eligible failures, handles pending and assigned replay, and does not poll', async () => {
+    let submission = 0;
+    const request = mockAuth(async (path) => {
+      if (path.includes('/activity?')) {
+        const activity = sampleActivity('FAILED');
+        activity.ciRuns.push({ ...activity.ciRuns[0], runId: '4002', failureId: null });
+        return activity;
+      }
+      if (path.endsWith('/clusters') || path.includes('/clusters?')) return { items: [], hasNext: false };
+      submission += 1;
+      return submission === 1
+        ? { failureId: FAILURE_ID, status: 'PENDING' }
+        : { failureId: FAILURE_ID, status: 'ASSIGNED', clusterId: CLUSTER_ID, method: 'STACK_HASH', similarity: null };
+    });
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    await act(async () => button('devflow/web').click());
+    expect(container?.textContent).toContain('Chưa có nhóm lỗi CI');
+    expect(container?.querySelector('button[aria-label*="Gửi phân nhóm"][aria-label*="#4002"]')).toBeNull();
+
+    await act(async () => button('Gửi phân nhóm').click());
+    expect(container?.textContent).toContain('Đang chờ phân nhóm');
+    await settle();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(request.mock.calls[2][0]).toBe('/api/v1/gitci/failures/cluster');
+    expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
+      workspaceId: WS_ID, repositoryId: REPO_ID, failureId: FAILURE_ID,
+    });
+
+    await act(async () => button('Kiểm tra trạng thái').click());
+    expect(container?.textContent).toContain('Đã phân nhóm');
+    expect(container?.textContent).toContain('Khớp mã băm');
+  });
+
+  it('honors list throttling and shows ineligible submission errors using localized copy', async () => {
+    let listCalls = 0;
+    mockAuth(async (path) => {
+      if (path.includes('/activity?')) return sampleActivity('FAILED');
+      if (path.includes('/clusters?')) {
+        if (++listCalls === 1) throw new ApiError('Internal detail', 503);
+        throw new ApiError('Internal detail', 429, { retryAfterSeconds: 18 });
+      }
+      throw new ApiError('Internal detail', 409);
+    });
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    await act(async () => button('devflow/web').click());
+    expect(container?.textContent).toContain('Không tải được nhóm lỗi CI.');
+    await act(async () => button('Tải lại nhóm lỗi').click());
+    expect(container?.textContent).toContain('18 giây');
+    expect(button('Tải lại nhóm lỗi').disabled).toBe(true);
+    await act(async () => button('Gửi phân nhóm').click());
+    expect(container?.textContent).toContain('Lỗi CI này không đủ điều kiện phân nhóm.');
+    expect(container?.textContent).not.toContain('Internal detail');
+  });
+
+  it('aborts old repository reads and submissions and ignores their late results', async () => {
+    let resolveRead: (value: unknown) => void;
+    let resolveWrite: (value: unknown) => void;
+    const request = mockAuth(async (path) => {
+      if (path.includes('/activity?')) {
+        const activity = sampleActivity('FAILED');
+        activity.ciRuns.push({
+          ...activity.ciRuns[0], runId: '4002', repositoryName: 'devflow/api', repositoryId: OTHER_REPO_ID, failureId: null,
+        });
+        return activity;
+      }
+      if (path.includes(REPO_ID)) return new Promise((resolve) => { resolveRead = resolve; });
+      if (path.endsWith('/cluster')) return new Promise((resolve) => { resolveWrite = resolve; });
+      return { items: [], hasNext: false };
+    });
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    await act(async () => button('devflow/web').click());
+    expect(container?.textContent).toContain('Đang tải nhóm lỗi CI');
+    await act(async () => button('Gửi phân nhóm').click());
+    await act(async () => button('devflow/api').click());
+    expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    expect(request.mock.calls[2][1]?.signal?.aborted).toBe(true);
+    await act(async () => {
+      resolveRead({ items: [sampleCluster], hasNext: false });
+      resolveWrite({ failureId: FAILURE_ID, status: 'PENDING' });
+    });
+    expect(container?.querySelector('[aria-label="Nhóm lỗi CI của devflow/api"]')).not.toBeNull();
+    expect(container?.textContent).not.toContain('TypeError');
+    expect(container?.textContent).not.toContain('Đang chờ phân nhóm');
+  });
+
+  it('keeps a pending result visible across mutation throttling and never retries automatically', async () => {
+    vi.useFakeTimers();
+    let submissions = 0;
+    const request = mockAuth(async (path) => {
+      if (path.includes('/activity?')) return sampleActivity('FAILED');
+      if (path.includes('/clusters?')) return { items: [], hasNext: false };
+      if (++submissions === 1) return { failureId: FAILURE_ID, status: 'PENDING' };
+      throw new ApiError('Rate limited', 429, { retryAfterSeconds: 2 });
+    });
+    await act(async () => root?.render(<TaskGitActivitySection workspaceId={WS_ID} taskId={TASK_ID} />));
+    await act(async () => button('devflow/web').click());
+    await act(async () => button('Gửi phân nhóm').click());
+    await act(async () => button('Kiểm tra trạng thái').click());
+    expect(container?.textContent).toContain('Đang chờ phân nhóm');
+    expect(container?.textContent).toContain('2 giây');
+    expect(button('Kiểm tra trạng thái').disabled).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(button('Kiểm tra trạng thái').disabled).toBe(false);
+    expect(request).toHaveBeenCalledTimes(4);
   });
 });

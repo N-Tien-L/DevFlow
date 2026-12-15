@@ -7,6 +7,7 @@ package io.devflow.common.event;
  * (ARCHITECTURE.md Section 8).
  */
 public final class EventTypes {
+    public static final String CI_FAILURE_RECORDED = "ci.failure_recorded";
     public static final String TASK_REFERENCES_RESOLVE_REQUESTED = "task.references_resolve_requested";
     public static final String TASK_WORKSPACE_CHECK_REQUESTED = "task.workspace_check_requested";
     public static final String TASK_REFERENCES_REMOVED = "task.references_removed";
