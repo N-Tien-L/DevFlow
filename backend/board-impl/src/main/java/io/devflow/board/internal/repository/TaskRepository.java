@@ -78,6 +78,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             """)
     Optional<TaskEntity> findTaskWithBoard(@Param("taskId") UUID taskId);
 
+    @EntityGraph(attributePaths = {"column", "column.board"})
+    List<TaskEntity> findByIdIn(java.util.Set<UUID> taskIds);
+
     /**
      * Open, assigned tasks due in {@code [from, to]} on boards that are not archived, earliest first (T-037). The
      * range predicate uses {@code idx_tasks_due_date}; the page size is the caller's limit.

@@ -33,6 +33,7 @@ import { BoardCustomFieldsModal } from '../components/board/BoardCustomFieldsMod
 import { BoardExportMenu } from '../components/board/BoardExportMenu';
 import { BoardInsightsPanel } from '../components/board/BoardInsightsPanel';
 import { BoardSubNav } from '../components/board/BoardSubNav';
+import { NotificationMuteMenu } from '../components/notification/NotificationMuteMenu';
 import { BoardLabelsModal } from '../components/board/BoardLabelsModal';
 import { BoardListView } from '../components/board/BoardListView';
 import { BoardSettingsModal } from '../components/board/BoardSettingsModal';
@@ -2278,7 +2279,10 @@ export default function BoardPage() {
                     {board.description}
                   </p>
                 )}
-                <BoardSubNav boardId={board.id} activeTab="kanban" className="mt-2.5" />
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <NotificationMuteMenu workspaceId={board.workspaceId} scope="BOARD" targetId={board.id} />
+                  <BoardSubNav boardId={board.id} activeTab="kanban" />
+                </div>
               </div>
 
               {boardMetrics && (

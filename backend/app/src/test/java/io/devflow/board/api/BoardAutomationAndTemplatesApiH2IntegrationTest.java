@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.board.internal.BoardRecurringTaskScheduler;
 import io.devflow.board.internal.BoardTaskTemplateService;
+import io.devflow.common.event.TaskAssignedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +29,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -43,6 +46,7 @@ import org.springframework.test.web.servlet.MvcResult;
         "devflow.board.recurring.enabled=false"
 })
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 class BoardAutomationAndTemplatesApiH2IntegrationTest {
 
     @Autowired private MockMvc mvc;
@@ -51,6 +55,7 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
     @Autowired private ObjectMapper json;
     @Autowired private MeterRegistry meters;
     @Autowired private BoardRecurringTaskScheduler recurringScheduler;
+    @Autowired private ApplicationEvents applicationEvents;
 
     private UUID workspaceId;
     private UUID foreignWorkspaceId;
@@ -383,6 +388,10 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
                                 "assigneeId", memberId))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.assigneeId").value(adminId.toString()));
+
+        assertThat(applicationEvents.stream(TaskAssignedEvent.class)
+                .filter(event -> event.taskId().equals(task2Id))
+                .map(TaskAssignedEvent::assigneeId).toList()).containsExactly(adminId);
 
         mvc.perform(get("/api/v1/tasks/{taskId}/comments", task2Id)
                         .header("Authorization", bearer(memberId)))

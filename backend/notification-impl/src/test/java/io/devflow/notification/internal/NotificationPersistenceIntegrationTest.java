@@ -52,7 +52,9 @@ class NotificationPersistenceIntegrationTest {
         repository = new NotificationRepository(jdbc);
         messaging = mock(SimpMessagingTemplate.class);
         metrics = new SimpleMeterRegistry();
-        service = new NotificationService(repository, messaging, metrics, manager);
+        service = new NotificationService(repository, messaging, metrics, manager,
+                mock(NotificationPreferenceStore.class), mock(NotificationEmailStore.class),
+                mock(NotificationEmailEligibility.class), java.time.Clock.systemUTC());
     }
 
     @AfterEach void cleanup() { jdbc.execute("DROP SCHEMA " + schema + " CASCADE"); }

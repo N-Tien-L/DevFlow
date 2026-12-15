@@ -51,6 +51,10 @@ devflow:
   gitci:
     outbox:
       worker-enabled: false
+  notification:
+    email:
+      retention-cron: "-"
+      orphan-cleanup-cron: "-"
   storage:
     enabled: true
     mode: memory

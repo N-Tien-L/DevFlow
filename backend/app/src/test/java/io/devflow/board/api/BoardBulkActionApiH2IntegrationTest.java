@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.board.internal.BoardRealtimeBroadcaster;
+import io.devflow.common.event.TaskAssignedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
@@ -59,6 +60,13 @@ class BoardBulkActionApiH2IntegrationTest {
     }
 
     static class StatusChangedCollector {
+        private final List<TaskAssignedEvent> assignments = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        public void onAssignment(TaskAssignedEvent event) {
+            assignments.add(event);
+        }
+
         private final List<TaskStatusChangedEvent> events = new CopyOnWriteArrayList<>();
 
         @EventListener
@@ -68,6 +76,7 @@ class BoardBulkActionApiH2IntegrationTest {
 
         void clear() {
             events.clear();
+            assignments.clear();
         }
 
         List<TaskStatusChangedEvent> events() {
@@ -243,6 +252,19 @@ class BoardBulkActionApiH2IntegrationTest {
                 .andExpect(jsonPath("$.failedCount").value(0));
         assertThat(jdbc.queryForObject("SELECT assignee_id FROM tasks WHERE id = ?", UUID.class, task1))
                 .isEqualTo(teammateId);
+        assertThat(statusEvents.assignments).extracting(TaskAssignedEvent::taskId)
+                .containsExactlyInAnyOrder(task1, task2);
+
+        // Repeating the assignment and assigning oneself must both be silent.
+        for (UUID assignee : List.of(teammateId, memberId)) {
+            mvc.perform(post("/api/v1/boards/{boardId}/bulk-actions", boardId)
+                            .header("Authorization", bearer(memberId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "action", "ASSIGN", "taskIds", List.of(task1), "assigneeId", assignee))))
+                    .andExpect(status().isOk());
+        }
+        assertThat(statusEvents.assignments).hasSize(2);
 
         mvc.perform(post("/api/v1/boards/{boardId}/bulk-actions", boardId)
                         .header("Authorization", bearer(memberId))

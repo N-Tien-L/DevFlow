@@ -42,7 +42,8 @@ class NotificationApiTest {
         jdbc.update("INSERT INTO users VALUES (?), (?)", user, other);
         repository = new NotificationRepository(jdbc);
         service = new NotificationService(repository, mock(SimpMessagingTemplate.class), new SimpleMeterRegistry(),
-                new DataSourceTransactionManager(source));
+                new DataSourceTransactionManager(source), mock(NotificationPreferenceStore.class),
+                mock(NotificationEmailStore.class), mock(NotificationEmailEligibility.class), java.time.Clock.systemUTC());
         properties = new NotificationProperties();
         mvc = MockMvcBuilders.standaloneSetup(new NotificationController(service, new NotificationRateLimiter(properties)))
                 .setControllerAdvice(new NotificationExceptionHandler()).build();

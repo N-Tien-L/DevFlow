@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, getTaskWatchers, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, subscribeTaskWatcher, unsubscribeTaskWatcher, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { NotificationMuteMenu } from '../notification/NotificationMuteMenu';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
@@ -1260,25 +1261,30 @@ export function TaskDetailModal({
 
         {/* Task tabs */}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
-          <div role="tablist" aria-label="Chi tiết công việc" className="flex shrink-0 gap-4 border-b border-slate-200 px-4 sm:px-6">
-            {(['details', 'pull-request'] as const).map((tab) => (
-              <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
-                aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
-                tabIndex={detailTab === tab ? 0 : -1}
-                className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
-                  detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
-                onClick={() => setDetailTab(tab)}
-                onKeyDown={(event) => {
-                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                  event.preventDefault();
-                  const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
-                    : tab === 'details' ? 'pull-request' : 'details';
-                  setDetailTab(next);
-                  document.getElementById(`${tabsId}-${next}`)?.focus();
-                }}>
-                {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
-              </button>
-            ))}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-slate-200 px-4 sm:px-6">
+            <div role="tablist" aria-label="Chi tiết công việc" className="flex gap-4">
+              {(['details', 'pull-request'] as const).map((tab) => (
+                <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
+                  aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
+                  tabIndex={detailTab === tab ? 0 : -1}
+                  className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
+                    detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
+                  onClick={() => setDetailTab(tab)}
+                  onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
+                      : tab === 'details' ? 'pull-request' : 'details';
+                    setDetailTab(next);
+                    document.getElementById(`${tabsId}-${next}`)?.focus();
+                  }}>
+                  {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
+                </button>
+              ))}
+            </div>
+            <div className="ml-auto py-1">
+              <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" />
+            </div>
           </div>
         )}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (

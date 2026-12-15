@@ -2,6 +2,7 @@ package io.devflow.board.internal;
 
 import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
+import io.devflow.common.event.TaskAssignedEvent;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
@@ -31,6 +32,13 @@ public class TaskEventPublisher {
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.eventPublisher = eventPublisher;
         this.meterRegistryProvider = meterRegistryProvider;
+    }
+
+    public void publishAssigned(UUID taskId, UUID boardId, UUID workspaceId, UUID assigneeId, UUID actorId) {
+        if (assigneeId == null || assigneeId.equals(actorId)) return;
+        requireTransactionSynchronization();
+        registerAfterCommit(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
+                assigneeId, actorId, BoardRequestContext.correlationId(), java.time.Instant.now()));
     }
 
     public void publishCreated(
@@ -157,6 +165,9 @@ public class TaskEventPublisher {
                                 + "columnId={} correlationId={} actorId={}",
                         eventType, created.eventId(), created.taskId(), created.boardId(), created.projectId(),
                         created.columnId(), created.correlationId(), created.actorId());
+            } else if (event instanceof TaskAssignedEvent assigned) {
+                log.info("Dispatched task event type={} eventId={} taskId={} boardId={} workspaceId={}",
+                        eventType, assigned.eventId(), assigned.taskId(), assigned.boardId(), assigned.workspaceId());
             } else if (event instanceof TaskStatusChangedEvent changed) {
                 log.info("Dispatched task event type={} eventId={} taskId={} boardId={} workspaceId={} "
                                 + "sourceColumnId={} destinationColumnId={} cause={} correlationId={} actorId={}",
@@ -193,8 +204,8 @@ public class TaskEventPublisher {
                 eventId = subscribed.eventId();
                 taskId = subscribed.taskId();
             } else {
-                eventId = null;
-                taskId = null;
+                eventId = event instanceof TaskAssignedEvent assigned ? assigned.eventId() : null;
+                taskId = event instanceof TaskAssignedEvent assigned ? assigned.taskId() : null;
             }
             log.error("Task event dispatch failed type={} eventId={} taskId={} exceptionType={}",
                     eventType, eventId, taskId, exception.getClass().getSimpleName());

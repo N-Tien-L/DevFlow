@@ -31,6 +31,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import io.devflow.common.event.CiTaskFailedEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -70,6 +73,8 @@ class CiWorkflowWebhookHttpIntegrationTest {
     @Autowired GitHubActionsProperties ciProperties;
     @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
     @Autowired CapturedFailures consumer;
+    @Autowired CiWorkflowIngestion ingestion;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean GitHubActionsReadClient github;
     private final HttpClient client = HttpClient.newHttpClient();
     private final ObjectMapper json = new ObjectMapper();
@@ -104,6 +109,15 @@ class CiWorkflowWebhookHttpIntegrationTest {
         final JdbcTemplate jdbc;
         final java.util.ArrayList<CiFailureDetectedEvent> delivered = new java.util.ArrayList<>();
         CiFailureLogReadRequestedEvent.Response log;
+        final java.util.List<CiTaskFailedEvent> linked = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        volatile String dispatchThread;
+
+        @EventListener void linked(CiTaskFailedEvent event) {
+            dispatchThread = Thread.currentThread().getName();
+            linked.add(event);
+        }
+
         boolean failOnce;
         boolean record = true;
 
@@ -126,6 +140,89 @@ class CiWorkflowWebhookHttpIntegrationTest {
         }
     }
 
+    @Test void publishesEachLinkedTaskOnceAtFailureEvenBeforeLogFetch() throws Exception {
+        UUID recipient = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at)
+                VALUES (?,?,'fixture','CI Recipient','ACTIVE',now())
+                """, recipient, recipient + "@example.invalid");
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CI',?,?)",
+                workspace, workspace.toString(), recipient);
+        jdbc.update("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES (?,?,'MEMBER')", workspace, recipient);
+        UUID board = jdbc.queryForObject("INSERT INTO boards(workspace_id,name) VALUES (?,'CI') RETURNING id",
+                UUID.class, workspace);
+        UUID column = jdbc.queryForObject("""
+                INSERT INTO columns(board_id,name,position,status_category) VALUES (?,'Todo',0,'TODO') RETURNING id
+                """, UUID.class, board);
+        jdbc.update("INSERT INTO notification_preferences(user_id) VALUES (?)", recipient);
+        jdbc.update("""
+                INSERT INTO notification_channels(user_id, category, in_app, email_mode)
+                VALUES (?, 'CI_FAILURE', false, 'IMMEDIATE')
+                """, recipient);
+        var one = UUID.randomUUID();
+        var two = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO tasks(id,column_id,title,position,assignee_id)
+                VALUES (?,?,'First',0,?), (?,?,'Second',1,?)
+                """, one, column, recipient, two, column, recipient);
+        for (var repo : java.util.List.of(REPOSITORY, REPOSITORY_B)) {
+            UUID commit = UUID.randomUUID();
+            jdbc.update("INSERT INTO git_commits(id,repository_id,sha,message,committed_at) VALUES (?,?,?,'fixture',now())",
+                    commit, repo, SHA);
+            for (var task : repo.equals(REPOSITORY) ? java.util.List.of(one, two) : java.util.List.of(UUID.randomUUID())) {
+                jdbc.update("INSERT INTO git_commit_task_links(commit_id,task_id,source_kind) VALUES (?,?,'MESSAGE')",
+                        commit, task);
+            }
+        }
+        var payload = workflow(1, "failure");
+        assertThat(send(payload, UUID.randomUUID().toString())).isEqualTo(204);
+        assertThat(send(payload, UUID.randomUUID().toString())).isEqualTo(204);
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notification_email_outbox WHERE recipient_id=?",
+                        Long.class, recipient)).isEqualTo(2L));
+        assertThat(consumer.dispatchThread).startsWith("ci-activity-");
+        assertThat(consumer.linked).extracting(CiTaskFailedEvent::taskId).containsExactlyInAnyOrder(one, two);
+        assertThat(consumer.linked).allMatch(e -> e.repositoryId().equals(REPOSITORY) && e.workspaceId().equals(workspace));
+        assertThat(consumer.linked).extracting(CiTaskFailedEvent::eventId).doesNotHaveDuplicates();
+        assertThat(jdbc.queryForList("""
+                SELECT task_id FROM notification_email_outbox
+                WHERE recipient_id=? AND category='CI_FAILURE' AND mode='IMMEDIATE'
+                """, UUID.class, recipient)).containsExactlyInAnyOrder(one, two);
+        assertThat(jdbc.queryForList("SELECT id FROM notifications WHERE recipient_id=?", UUID.class, recipient))
+                .isEmpty();
+    }
+
+    @Test void pagesAllDistinctFailureRecipients() throws Exception {
+        var commit = UUID.randomUUID();
+        jdbc.update("INSERT INTO git_commits(id,repository_id,sha,message,committed_at) VALUES (?,?,?,'fixture',now())",
+                commit, REPOSITORY, SHA);
+        jdbc.update("""
+                INSERT INTO git_commit_task_links(commit_id,task_id,source_kind)
+                SELECT ?,gen_random_uuid(),'MESSAGE' FROM generate_series(1,101)
+                """, commit);
+        assertThat(send(workflow(1, "failure"), UUID.randomUUID().toString())).isEqualTo(204);
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                assertThat(consumer.linked).extracting(CiTaskFailedEvent::taskId).hasSize(101).doesNotHaveDuplicates());
+    }
+
+    @Test void failureRecipientsFollowThePrHeadAtIngestion() {
+        UUID pr = jdbc.queryForObject("""
+                INSERT INTO pull_requests(repository_id,pr_number,title,source_branch,target_branch,head_sha,status,pr_url)
+                VALUES (?,33,'test','feature','main',?,'OPEN','https://github.com/devflow/test/pull/33')
+                RETURNING id
+                """, UUID.class, REPOSITORY, SHA);
+        UUID task = UUID.randomUUID();
+        jdbc.update("INSERT INTO git_pull_request_task_links(pull_request_id,task_id,source_kind) VALUES (?,?,'TITLE')",
+                pr, task);
+        var attempt = ingestion.prepare(workflow(1, "failure"), "123");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ingestion.persist(REPOSITORY, workspace, attempt);
+            jdbc.update("UPDATE pull_requests SET head_sha=? WHERE id=?", "c".repeat(40), pr);
+        });
+        org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                assertThat(consumer.linked).extracting(CiTaskFailedEvent::taskId).containsExactly(task));
+    }
+
     @BeforeEach void fixtures() {
         jdbc.update("DELETE FROM repositories");
         workspace = UUID.randomUUID();
@@ -136,6 +233,7 @@ class CiWorkflowWebhookHttpIntegrationTest {
                        (?,?,'GITHUB','456','fixture-b','https://github.com/example/repo-b','t025:test-b')
                 """, REPOSITORY, workspace, REPOSITORY_B, workspaceB);
         consumer.delivered.clear();
+        consumer.linked.clear();
         consumer.log = null;
         consumer.failOnce = false;
         consumer.record = true;

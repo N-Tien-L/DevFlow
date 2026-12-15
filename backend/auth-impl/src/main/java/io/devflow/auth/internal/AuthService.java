@@ -192,6 +192,14 @@ public class AuthService implements AuthApi {
     // --- Inter-Module Contract (AuthApi) ---
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> findVerifiedEmail(UUID userId) {
+        return userRepository.findById(userId)
+                .filter(user -> user.isActive() && user.getEmailVerifiedAt() != null)
+                .map(user -> user.getEmail());
+    }
+
+    @Override
     public Optional<UserSummary> findUser(UUID userId) {
         return userRepository.findById(userId).map(this::toUserSummary);
     }

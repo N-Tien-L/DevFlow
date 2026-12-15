@@ -50,11 +50,16 @@ public class NotificationController {
     }
 
     private UUID userId(Authentication authentication) {
+        UUID user = authenticatedUser(authentication);
+        limiter.check(user);
+        return user;
+    }
+
+    static UUID authenticatedUser(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()
                 || !(authentication.getPrincipal() instanceof AuthenticatedActor actor) || actor.userId() == null) {
             throw new NotificationException(401, "Authentication required.");
         }
-        limiter.check(actor.userId());
         return actor.userId();
     }
 }

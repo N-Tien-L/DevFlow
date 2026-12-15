@@ -452,10 +452,10 @@ class GitCiReadApiAndRealtimeIntegrationTest {
                         && msg.data().changedFields().equals(List.of("gitActivity"))
                         && task1.equals(msg.data().taskId())));
 
-        // CI workflow failure -> immediate afterCommit CARD_UPDATED(gitActivity)
+        // CI workflow failure -> CARD_UPDATED(gitActivity) from the post-commit publisher.
         clearInvocations(broadcaster);
         assertThat(sendWorkflow(REPO_FE, 1001, 801, 1, sha, "failure", T0.plusSeconds(60))).isEqualTo(204);
-        Mockito.verify(broadcaster).broadcast(Mockito.argThat(msg ->
+        Mockito.verify(broadcaster, Mockito.timeout(5000)).broadcast(Mockito.argThat(msg ->
                 msg.boardId().equals(boardA)
                         && msg.type() == BoardMutationType.CARD_UPDATED
                         && msg.data().changedFields().equals(List.of("gitActivity"))
