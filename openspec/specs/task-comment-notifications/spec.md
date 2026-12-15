@@ -44,7 +44,7 @@ After a comment transaction commits, the system SHALL publish one `TaskCommented
 - **THEN** no `TaskCommentedEvent` is published
 
 ### Requirement: Comment alerts target collaborators and distinguish mentions
-The system SHALL notify each current mentioned member other than the actor with a mention alert, notify the current assignee other than the actor with a task-comment alert unless already notified as a mention, and notify each current member watcher other than the actor with a task-comment alert unless already notified as a mention or assignee. Re-delivery of one event SHALL create at most one notification per recipient.
+The system SHALL select each current member once per comment in priority order of mention, assignee, then watcher, excluding the actor. Mentions receive mention alerts and others receive task-comment alerts. Apply the selected type's channel settings and board/task mutes after selection. Replay SHALL produce at most one alert per recipient per channel. Delivery scenarios assume defaults unless specified.
 
 #### Scenario: Mention recipients and assignee receive distinct alerts
 - **WHEN** a committed comment mentions a member and has a different assignee
@@ -61,6 +61,10 @@ The system SHALL notify each current mentioned member other than the actor with 
 #### Scenario: Duplicate event or stale membership
 - **WHEN** the same event is delivered more than once or a recipient is no longer a workspace member at delivery
 - **THEN** no duplicate is stored and no notification is sent to the former member
+
+#### Scenario: Mention inbox disabled
+- **WHEN** a mentioned assignee disables in-app mentions but enables in-app comments
+- **THEN** no inbox entry or realtime alert is created for that comment and email follows the mention setting alone
 
 ### Requirement: Comment notifications are available in-app and in real time
 Each stored comment notification SHALL use the existing notification feed and `/user/queue/notifications` channel, identify the task as its reference, and carry only the bounded excerpt needed for display.
