@@ -23,10 +23,7 @@ export function BoardSubNav({ boardId, activeTab, className }: BoardSubNavProps)
   return (
     <nav
       aria-label={t('subnav.ariaLabel')}
-      className={clsx(
-        'inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/80 p-1',
-        className,
-      )}
+      className={clsx('df-subnav', className)}
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -36,12 +33,6 @@ export function BoardSubNav({ boardId, activeTab, className }: BoardSubNavProps)
             key={tab.id}
             to={tab.to}
             aria-current={active ? 'page' : undefined}
-            className={clsx(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-              active
-                ? 'bg-white text-indigo-700 shadow-xs ring-1 ring-slate-200/90'
-                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900',
-            )}
           >
             <Icon className="size-3.5 shrink-0" />
             <span>{tab.label}</span>

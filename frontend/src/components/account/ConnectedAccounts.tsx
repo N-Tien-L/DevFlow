@@ -71,11 +71,11 @@ export function ConnectedAccounts({ methods, onReload, onUnlinked }: ConnectedAc
   if (!githubEnabled && !loaded?.github) return null;
 
   return (
-    <section aria-labelledby="account-connected-heading">
-      <h2 id="account-connected-heading" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+    <section aria-labelledby="account-connected-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+      <h2 id="account-connected-heading" className="text-base font-bold text-[var(--df-ink)]">
         Tài khoản liên kết
       </h2>
-      <div className="mt-2.5 space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+      <div className="mt-4 space-y-3">
         {methods.status === 'loading' && (
           <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400" role="status">
             <LoadingSpinner className="size-4 text-indigo-600 dark:text-indigo-400" />

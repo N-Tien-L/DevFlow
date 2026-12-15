@@ -10,6 +10,7 @@ export const messagesVi = {
   'common.loading': 'Đang tải…',
   'common.checkingSession': 'Đang kiểm tra phiên đăng nhập…',
   'common.openingApp': 'Đang mở DevFlow…',
+  'common.openingPage': 'Đang mở trang…',
 
   'i18n.switchGroupLabel': 'Chọn ngôn ngữ giao diện',
   'i18n.vi': 'VI',
@@ -45,9 +46,9 @@ export const messagesVi = {
   'topbar.signOut': 'Đăng xuất',
 
   'subnav.ariaLabel': 'Chuyển đổi góc nhìn board',
-  'subnav.kanban': 'Bảng Kanban',
+  'subnav.kanban': 'Công việc',
   'subnav.backlog': 'Backlog & Sprint',
-  'subnav.reports': 'Báo cáo nâng cao',
+  'subnav.reports': 'Báo cáo',
   'subnav.automation': 'Tự động hóa',
 
   'viewSwitcher.ariaLabel': 'Chế độ xem bảng',
@@ -67,6 +68,8 @@ export const messagesVi = {
   'board.customFields': 'Trường tùy chỉnh',
   'board.customFieldsTitle': 'Xem và cấu hình trường tùy chỉnh của bảng',
   'board.settings': 'Cài đặt board',
+  'board.tools': 'Công cụ',
+  'board.addTask': 'Thêm việc',
   'board.shortcuts': 'Phím tắt',
   'board.shortcutsTitle': 'Xem danh sách phím tắt (?)',
   'board.addColumn': 'Thêm cột',
@@ -83,7 +86,7 @@ export const messagesVi = {
 
   'board.filters.ariaLabel': 'Bộ lọc công việc',
   'board.filters.searchLabel': 'Tìm công việc theo mã hoặc tiêu đề',
-  'board.filters.searchPlaceholder': 'Tìm theo mã (T-048) hoặc tiêu đề…',
+  'board.filters.searchPlaceholder': 'Mã hoặc tiêu đề',
   'board.filters.clearSearch': 'Xóa từ khóa tìm kiếm',
   'board.filters.mobileToggle': 'Lọc',
   'board.filters.assignedToMe': 'Việc của tôi',

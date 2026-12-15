@@ -59,6 +59,9 @@ spring:
           auth: ${MAIL_SMTP_AUTH:false}
           starttls:
             enable: ${MAIL_STARTTLS:false}
+            required: ${MAIL_STARTTLS:false}
+          ssl:
+            checkserveridentity: true
           connectiontimeout: 5000
           timeout: 10000
           writetimeout: 10000
@@ -191,7 +194,15 @@ devflow:
       worker-enabled: ${STORAGE_CLEANUP_WORKER_ENABLED:true}
       retry-delay: ${STORAGE_CLEANUP_RETRY_DELAY:PT1M}
       pending-sweep-delay: ${STORAGE_PENDING_SWEEP_DELAY:PT2M}
+  notification:
+    email:
+      enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
+      allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
   gitci:
+    clustering:
+      enabled: ${CI_CLUSTERING_ENABLED:true}
+      retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
+      threshold: ${CI_CLUSTERING_THRESHOLD:0.85}
     read:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}

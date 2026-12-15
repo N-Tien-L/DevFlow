@@ -5,6 +5,7 @@ import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
+import io.devflow.board.api.TaskContext;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -12,8 +13,11 @@ import io.devflow.board.internal.repository.TaskWatcherRepository;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +48,25 @@ public class BoardService implements BoardApi {
         return taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId).stream()
                 .map(this::toSummary)
                 .toList();
+    }
+
+    @Override
+    public Optional<TaskContext> findTaskContext(UUID taskId) {
+        return taskRepository.findTaskWithBoard(taskId).map(BoardService::taskContext);
+    }
+
+    @Override
+    public Map<UUID, TaskContext> findTaskContexts(Set<UUID> taskIds) {
+        if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");
+        if (taskIds.isEmpty()) return Map.of();
+        return taskRepository.findByIdIn(taskIds).stream().collect(Collectors.toUnmodifiableMap(
+                TaskEntity::getId, BoardService::taskContext));
+    }
+
+    private static TaskContext taskContext(TaskEntity task) {
+        var board = task.getColumn().getBoard();
+        return new TaskContext(board.getWorkspaceId(), board.getId(), task.getAssigneeId(),
+                !board.isArchived() && !task.isArchived());
     }
 
     @Override

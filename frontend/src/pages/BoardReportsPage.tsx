@@ -12,7 +12,6 @@ import {
 } from '../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAuth } from '../auth/AuthProvider';
-import { BoardSubNav } from '../components/board/BoardSubNav';
 import {
   BurndownChart,
   CfdChart,
@@ -21,7 +20,6 @@ import {
 } from '../components/board/ReportCharts';
 import {
   AlertCircleIcon,
-  ArrowRightIcon,
   RefreshIcon,
 } from '../components/common/Icons';
 import { EmptyStatePanel, LoadingSpinner } from '../components/common/UiPrimitives';
@@ -259,53 +257,45 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
   };
 
   return (
-    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200/85 bg-white/92 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <Link
-              to={`/boards/${boardId}`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ArrowRightIcon className="size-3.5 rotate-180" />
-              <span>Bảng Kanban</span>
-            </Link>
-            <span className="text-slate-300" aria-hidden="true">/</span>
-            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
-              {board ? `${board.name} · Báo cáo nâng cao` : 'Báo cáo nâng cao'}
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <BoardSubNav boardId={boardId} activeTab="reports" />
-            <button
-              type="button"
-              onClick={() => void loadReports()}
-              disabled={loading}
-              aria-label="Làm mới báo cáo"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshIcon className="size-3.5" />
-              <span>Làm mới</span>
-            </button>
-          </div>
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
+      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="min-w-0 font-display text-2xl font-extrabold tracking-tight break-words text-slate-950 sm:text-3xl">
+            {board && (
+              <>
+                <span className="mb-1 block text-sm font-semibold tracking-normal text-slate-600">{board.name}</span>
+                <span className="sr-only">{' · '}</span>
+              </>
+            )}
+            Báo cáo nâng cao
+          </h1>
+          <button
+            type="button"
+            onClick={() => void loadReports()}
+            disabled={loading}
+            aria-label="Làm mới báo cáo"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
+          >
+            <RefreshIcon className="size-3.5" />
+            <span>Làm mới</span>
+          </button>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      <div className="min-w-0 space-y-5">
         {/* Filter & Threshold Controls */}
         <section
-          className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs"
+          className="rounded-xl border border-slate-100 bg-white p-4"
           aria-label="Bộ lọc báo cáo"
         >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="block text-xs font-semibold text-slate-600">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Khoảng thời gian (Cycle / Lead / CFD)
               <select
                 aria-label="Khoảng thời gian báo cáo"
                 value={windowDays}
                 onChange={(e) => setWindowDays(Number(e.target.value))}
-                className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 {WINDOW_OPTIONS.map((days) => (
                   <option key={days} value={days}>
@@ -315,13 +305,13 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Phạm vi Sprint
               <select
                 aria-label="Chọn sprint cho báo cáo"
                 value={selectedSprintId}
                 onChange={(e) => setSelectedSprintId(e.target.value)}
-                className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="">Toàn board (Burndown tự chọn sprint hiện tại)</option>
                 {sprints.map((sprint) => (
@@ -332,7 +322,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
               </select>
             </label>
 
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Ngưỡng quá tải: số việc tối đa
               <input
                 type="number"
@@ -343,12 +333,12 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                 aria-label="Ngưỡng quá tải: số việc tối đa"
                 value={maxTasksInput}
                 onChange={(e) => setMaxTasksInput(e.target.value)}
-                className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </label>
 
             <div className="flex items-end gap-2">
-              <label className="block flex-1 text-xs font-semibold text-slate-600">
+              <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-600">
                 Story points tối đa
                 <input
                   type="number"
@@ -359,7 +349,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
                   aria-label="Story points tối đa"
                   value={maxPointsInput}
                   onChange={(e) => setMaxPointsInput(e.target.value)}
-                  className="mt-1 min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="mt-1 min-h-9 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-xs font-semibold text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </label>
               <button
@@ -374,7 +364,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
           </div>
 
           {thresholdError && (
-            <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
+            <p role="alert" className="mt-2 text-xs font-medium text-rose-700 dark:text-rose-200">
               {thresholdError}
             </p>
           )}
@@ -403,15 +393,38 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
           />
         ) : (
           <>
+            {/* Developer Workload */}
+            {workload && (
+              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
+                      Phân bổ khối lượng công việc (Workload)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Công việc đang mở và story points theo từng thành viên.
+                    </p>
+                  </div>
+                  <Link
+                    to={`/boards/${boardId}/backlog`}
+                    className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-500"
+                  >
+                    Xem Backlog &amp; Sprint
+                  </Link>
+                </div>
+                <WorkloadChart report={workload} membersById={membersById} />
+              </section>
+            )}
+
             {/* Burndown */}
             {burndown && (
-              <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5">
+              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                 <div className="mb-3">
-                  <h2 className="text-sm font-bold text-slate-950 sm:text-base">
+                  <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
                     Sprint Burndown
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    So sánh tiến độ tiêu thụ story points và công việc thực tế với đường cháy lý tưởng.
+                    So sánh khối lượng công việc còn lại với kế hoạch sprint.
                   </p>
                 </div>
                 <BurndownChart report={burndown} />
@@ -419,7 +432,7 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
             )}
 
             {/* Cycle Time & Lead Time */}
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
               {cycleTime && (
                 <DurationHistogramChart
                   title="Cycle Time"
@@ -440,31 +453,16 @@ function BoardReportsPageContent({ boardId }: { boardId: string }) {
 
             {/* CFD */}
             {cfd && (
-              <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5">
+              <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                 <div className="mb-3">
-                  <h2 className="text-sm font-bold text-slate-950 sm:text-base">
+                  <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">
                     Cumulative Flow Diagram (CFD)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Biến động số lượng công việc theo từng nhóm trạng thái mỗi ngày giúp phát hiện nút thắt cổ chai.
+                    Số công việc theo từng trạng thái qua các ngày.
                   </p>
                 </div>
                 <CfdChart report={cfd} />
-              </section>
-            )}
-
-            {/* Developer Workload */}
-            {workload && (
-              <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5">
-                <div className="mb-3">
-                  <h2 className="text-sm font-bold text-slate-950 sm:text-base">
-                    Phân bổ khối lượng công việc (Workload)
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Tổng hợp công việc đang mở (chưa Hoàn thành) và story points theo từng thành viên.
-                  </p>
-                </div>
-                <WorkloadChart report={workload} membersById={membersById} />
               </section>
             )}
           </>

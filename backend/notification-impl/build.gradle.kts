@@ -4,6 +4,8 @@ dependencies {
     api(project(":notification-api"))
     implementation(project(":board-api"))
     implementation(project(":auth-api"))
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation("io.github.resilience4j:resilience4j-circuitbreaker:2.2.0")
     // Other modules' -api projects may be added here when a synchronous call is truly
     // needed. NEVER depend on another module's -impl (verified by :verifyModuleBoundaries).
 

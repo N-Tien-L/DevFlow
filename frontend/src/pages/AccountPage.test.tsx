@@ -58,6 +58,15 @@ function stubServer(
     const route = routes[`${method} ${String(input)}`];
     if (route) return route(init);
     if (String(input) === '/api/v1/auth/tokens' && method === 'GET') return json(200, []);
+    if (String(input) === '/api/v1/notifications/preferences' && method === 'GET') {
+      const channel = { inApp: true, email: 'OFF' };
+      return json(200, {
+        version: 0, zoneId: 'UTC', digestTime: '08:00',
+        channels: {
+          ASSIGNMENT: channel, COMMENT: channel, MENTION: channel, CI_FAILURE: channel, DEADLINE_RISK: channel,
+        },
+      });
+    }
     throw new Error(`Unexpected request ${method} ${String(input)}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -430,7 +439,7 @@ describe('AccountPage personal access tokens', () => {
     await settle();
 
     await act(async () => buttonNamed('Thu hồi').click());
-    expect(dialog()?.textContent).toContain('Token sẽ không còn');
+    expect(dialog()?.textContent).toContain('Claude sẽ mất quyền truy cập MCP');
     await act(async () => dialog()?.querySelector<HTMLButtonElement>('button')?.click());
     expect(callsTo(fetchMock, 'DELETE', '/api/v1/auth/tokens/pat-1')).toHaveLength(0);
   });

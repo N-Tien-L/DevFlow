@@ -204,7 +204,7 @@ export function ColumnModal(props: ColumnModalProps) {
       aria-labelledby="column-modal-title"
       onCancel={handleCancel}
       onClick={handleBackdropClick}
-      className="devflow-dialog m-auto max-h-[min(92dvh,780px)] w-[calc(100vw-20px)] max-w-lg overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(92dvh,780px)] w-[calc(100vw-20px)] max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
     >
       <form
         noValidate
@@ -213,12 +213,9 @@ export function ColumnModal(props: ColumnModalProps) {
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">
-              {mode === 'create' ? 'Cột Kanban' : 'Chỉnh sửa cột'}
-            </p>
             <h2
               id="column-modal-title"
-              className="mt-1 truncate text-base font-bold tracking-tight text-slate-950 sm:text-lg"
+              className="wrap-anywhere text-lg font-bold tracking-tight text-slate-950"
             >
               {mode === 'create' ? 'Thêm cột mới' : `Chỉnh sửa cột “${column?.name ?? ''}”`}
             </h2>

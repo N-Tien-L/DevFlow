@@ -205,6 +205,50 @@ class BoardPresenceServiceUnitTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void evictUserFromBoardAndEvictBoardDoNotRemoveReusedSubscriptionOnAnotherBoard() throws Exception {
+        BoardPresenceService service = newService();
+        UUID boardA = UUID.randomUUID();
+        UUID boardB = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        Instant future = clock.instant().plusSeconds(300);
+
+        service.registerSubscription(boardA, workspaceId, userId, "s-1", "sub-1", future);
+
+        // Simulate a concurrent re-subscription reusing sub-1 on boardB while boardA still holds the stale key.
+        var sessionRegsField = BoardPresenceService.class.getDeclaredField("sessionRegistrations");
+        sessionRegsField.setAccessible(true);
+        var boardSessionsField = BoardPresenceService.class.getDeclaredField("boardUserSessions");
+        boardSessionsField.setAccessible(true);
+
+        service.registerSubscription(boardB, workspaceId, userId, "s-1", "sub-1", future);
+        // Re-inject a stale boardA entry referencing ("s-1", "sub-1") to simulate a concurrent eviction race.
+        var boardSessions = (java.util.concurrent.ConcurrentHashMap<UUID, java.util.concurrent.ConcurrentHashMap<UUID, java.util.Set<Object>>>)
+                boardSessionsField.get(service);
+        var boardBKeys = boardSessions.get(boardB).get(userId);
+        var staleUsersA = new java.util.concurrent.ConcurrentHashMap<UUID, java.util.Set<Object>>();
+        staleUsersA.put(userId, new java.util.HashSet<>(boardBKeys));
+        boardSessions.put(boardA, staleUsersA);
+
+        service.evictUserFromBoard(boardA, userId);
+        // Registration for boardB under ("s-1", "sub-1") must remain intact so later unregister cleans boardB properly.
+        var sessionRegs = (java.util.Map<String, ?>) sessionRegsField.get(service);
+        assertThat(sessionRegs).containsKey("s-1");
+        assertThat(service.snapshotUserIds(boardB)).containsExactly(userId);
+
+        // Repeat the same check for evictBoard(boardA).
+        var staleUsersA2 = new java.util.concurrent.ConcurrentHashMap<UUID, java.util.Set<Object>>();
+        staleUsersA2.put(userId, new java.util.HashSet<>(boardBKeys));
+        boardSessions.put(boardA, staleUsersA2);
+
+        service.evictBoard(boardA);
+        assertThat(sessionRegs).containsKey("s-1");
+        service.unregisterSubscription("s-1", "sub-1");
+        assertThat(service.snapshotUserIds(boardB)).isEmpty();
+    }
+
+    @Test
     void concurrentRegisterAndUnregisterNeverLeavesGhostPresence() throws Exception {
         BoardPresenceService service = newService();
         UUID boardId = UUID.randomUUID();

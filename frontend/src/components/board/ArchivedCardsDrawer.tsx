@@ -41,6 +41,7 @@ export function ArchivedCardsDrawer({
     setLoadError(null);
     void listArchivedCards(request, boardId, page, controller.signal).then((next) => {
       if (controller.signal.aborted) return;
+      if (!Array.isArray(next?.items)) throw new Error('Không thể tải kho lưu trữ. Vui lòng thử lại.');
       if (page > 0 && next.items.length === 0) {
         setPage(Math.max(0, Math.min(page - 1, next.totalPages - 1)));
         return;
@@ -85,7 +86,7 @@ export function ArchivedCardsDrawer({
   return (
     <dialog ref={dialogRef} aria-labelledby="archived-cards-title"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      className="devflow-dialog fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md border-0 bg-white p-0 shadow-xl">
+      className="devflow-dialog fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-md border-0 bg-white p-0 text-slate-900 shadow-xl">
       <section className="flex h-full flex-col p-4 sm:p-6">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
           <h2 id="archived-cards-title" className="text-lg font-bold">Thẻ đã lưu trữ</h2>
@@ -103,18 +104,18 @@ export function ArchivedCardsDrawer({
             </div>
           )}
           {restoreError && <p role="alert" className="mb-3 text-rose-700">{restoreError}</p>}
-          {!loading && !loadError && result?.items.length === 0 && <p>Chưa có thẻ đã lưu trữ.</p>}
+          {!loading && !loadError && result?.items.length === 0 && <p className="py-8 text-center text-sm text-slate-600">Chưa có thẻ đã lưu trữ.</p>}
           {!loadError && result && result.page === page && (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-slate-200">
               {result.items.map((card) => (
-                <li key={card.id} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+                <li key={card.id} className="flex items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
                     <button type="button" onClick={() => onOpenCard(card.id)}
-                      className="block break-words text-left text-sm font-semibold text-indigo-700 hover:underline">
+                      className="block w-full wrap-anywhere text-left text-sm font-semibold text-slate-900 hover:text-indigo-700 hover:underline">
                       {card.title}
                     </button>
-                    <p className="text-xs text-slate-600">
-                      {card.taskKey && <span className="mr-2">{card.taskKey}</span>}
+                    <p className="mt-1 text-xs text-slate-600">
+                      {card.taskKey && <span className="mr-2 font-mono-code">{card.taskKey}</span>}
                       <time dateTime={card.archivedAt}>{new Date(card.archivedAt).toLocaleDateString('vi-VN')}</time>
                     </p>
                   </div>

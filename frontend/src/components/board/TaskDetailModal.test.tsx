@@ -282,6 +282,22 @@ describe('TaskDetailModal', () => {
     ]);
   });
 
+  it('keeps the task open when the comments response is missing its page envelope', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path.includes('/comments')) return [];
+      return { items: [], page: 0, size: 10, totalElements: 0, totalPages: 0 };
+    });
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit={false} onClose={vi.fn()} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    expect(container?.querySelector('#task-detail-title')?.textContent).toContain(baseTask.title);
+    expect(container?.textContent).toContain('Không thể tải bình luận');
+  });
+
   it('shows read-only state and resolves comment author names when canEdit is false', async () => {
     mockAuth(async (path) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;

@@ -30,6 +30,22 @@ class TaskEventPublisherTest {
     private final ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
     private final TaskEventPublisher publisher = new TaskEventPublisher(eventBus, meterRegistryProvider);
 
+    @Test
+    void assignmentOnlyAfterCommit() {
+        startTransactionSynchronization();
+        var task = UUID.randomUUID();
+        var recipient = UUID.randomUUID();
+        publisher.publishAssigned(task, UUID.randomUUID(), UUID.randomUUID(), recipient, UUID.randomUUID());
+        verifyNoInteractions(eventBus);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(eventBus).publishEvent(captor.capture());
+        var event = (io.devflow.common.event.TaskAssignedEvent) captor.getValue();
+        assertThat(event.assigneeId()).isEqualTo(recipient);
+        assertThat(event.taskId()).isEqualTo(task);
+        assertThat(event.correlationId()).isNotNull();
+    }
+
     @AfterEach
     void clearSynchronization() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

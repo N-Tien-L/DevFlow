@@ -1,13 +1,17 @@
 package io.devflow.gitci.internal;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.common.event.TaskGitActivityChangedEvent.ActivityKind;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashSet;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import io.devflow.common.event.TaskGitActivityChangedEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -24,6 +28,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class CiWorkflowIngestion {
     private static final Set<String> CONCLUSIONS = Set.of(
             "cancelled", "skipped", "timed_out", "action_required", "neutral", "stale");
+    private static final String LINKED_TASKS = """
+            SELECT l.task_id FROM git_commit_task_links l
+            JOIN git_commits c ON c.id=l.commit_id
+            WHERE c.repository_id=? AND c.sha=?
+            UNION
+            SELECT pl.task_id FROM git_pull_request_task_links pl
+            JOIN pull_requests pr ON pr.id=pl.pull_request_id
+            WHERE pr.repository_id=? AND pr.head_sha=?
+            """;
     private final JdbcTemplate jdbc;
     private final GitHubActionsProperties properties;
     private final MeterRegistry metrics;
@@ -101,8 +114,8 @@ final class CiWorkflowIngestion {
                 rs.getString(4), rs.getString(5), instant(rs.getTimestamp(6)), instant(rs.getTimestamp(7))),
                 repository, attempt.runId(), attempt.number());
         if (stored.isEmpty()) {
-            insert(repository, attempt);
-            notifyLinkedTasks(repository, workspace, attempt.sha());
+            UUID pipeline = insert(repository, attempt);
+            notifyLinkedTasks(repository, workspace, attempt.sha(), attempt.status().equals("FAILED") ? pipeline : null);
             afterCommit("accepted");
             return;
         }
@@ -122,34 +135,135 @@ final class CiWorkflowIngestion {
                     """, attempt.branch(), attempt.status(), attempt.conclusion(), sqlTime(attempt.started()),
                     sqlTime(attempt.updated()), sqlTime(attempt.updated()), previous.id());
             if (!terminal && attempt.status().equals("FAILED")) enqueue(repository, previous.id());
-            notifyLinkedTasks(repository, workspace, attempt.sha());
+            notifyLinkedTasks(repository, workspace, attempt.sha(),
+                    !terminal && attempt.status().equals("FAILED") ? previous.id() : null);
         }
         afterCommit(order > 0 ? "accepted" : "duplicate");
     }
 
-    private void notifyLinkedTasks(UUID repository, UUID workspace, String sha) {
-        if (events == null || workspace == null || sha == null) return;
-        List<UUID> linked = jdbc.queryForList("""
-                SELECT DISTINCT task_id FROM (
-                    SELECT l.task_id
-                    FROM git_commit_task_links l
-                    JOIN git_commits c ON c.id = l.commit_id
-                    WHERE c.repository_id = ? AND c.sha = ?
-                    UNION ALL
-                    SELECT pl.task_id
-                    FROM git_pull_request_task_links pl
-                    JOIN pull_requests pr ON pr.id = pl.pull_request_id
-                    WHERE pr.repository_id = ? AND pr.head_sha = ?
-                ) matched
-                ORDER BY task_id
-                """, UUID.class, repository, sha, repository, sha);
-        if (!linked.isEmpty()) {
-            GitWebhookIngestion.publishActivityAfterCommit(
-                    events, metrics, workspace, repository, new LinkedHashSet<>(linked), ActivityKind.CI_UPDATED);
+    private static final int PAGE_SIZE = 100;
+    private final java.util.concurrent.Semaphore activitySlots = new java.util.concurrent.Semaphore(256);
+    private final ThreadPoolExecutor activity = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(256), Thread.ofPlatform().daemon().name("ci-activity-", 0).factory());
+
+    @jakarta.annotation.PreDestroy
+    void close() {
+        activity.shutdown();
+        try {
+            if (!activity.awaitTermination(10, TimeUnit.SECONDS)) activity.shutdownNow();
+        } catch (InterruptedException interrupted) {
+            activity.shutdownNow();
+            Thread.currentThread().interrupt();
         }
     }
 
-    private void insert(UUID repository, Attempt attempt) {
+    private void notifyLinkedTasks(UUID repository, UUID workspace, String sha, UUID failedAttempt) {
+        if (events == null || workspace == null || sha == null) return;
+        var correlation = correlationId();
+        var occurredAt = Instant.now();
+        // Reject overload before commit so a webhook retry can still deliver the signal.
+        if (!activitySlots.tryAcquire()) {
+            metrics.counter("devflow.gitci.activity.dispatch", "outcome", "saturated").increment();
+            throw new WebhookFailure(503, "CI_LOG_BACKLOG_FULL");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    activitySlots.release();
+                    return;
+                }
+                try {
+                    activity.execute(() -> {
+                        try {
+                            publishPages(repository, workspace, sha, failedAttempt, correlation, occurredAt);
+                        } finally {
+                            activitySlots.release();
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException closing) {
+                    activitySlots.release();
+                    metrics.counter("devflow.gitci.activity.dispatch", "outcome", "shutdown").increment();
+                }
+            }
+        });
+        if (failedAttempt != null) {
+            jdbc.update("""
+                    INSERT INTO ci_failed_task_links(pipeline_id,task_id)
+                    SELECT ?, task_id FROM (
+                    """ + LINKED_TASKS + """
+                    ) linked WHERE EXISTS (SELECT 1 FROM repositories WHERE id=? AND workspace_id=?)
+                    ON CONFLICT DO NOTHING
+                    """, failedAttempt, repository, sha, repository, sha, repository, workspace);
+        }
+    }
+
+    private void publishPages(UUID repository, UUID workspace, String sha, UUID failedAttempt,
+                              UUID correlation, Instant occurredAt) {
+        try (var ignored = org.slf4j.MDC.putCloseable("correlationId", correlation.toString())) {
+            UUID cursor = null;
+            while (true) {
+                List<UUID> linked = linkedPage(repository, workspace, sha, failedAttempt, cursor);
+                if (linked.isEmpty()) return;
+                try {
+                    events.publishEvent(new TaskGitActivityChangedEvent(UUID.randomUUID(), workspace, repository,
+                            Set.copyOf(linked), ActivityKind.CI_UPDATED, occurredAt));
+                    activityMetric("published");
+                } catch (RuntimeException ex) {
+                    activityMetric("error");
+                }
+                if (failedAttempt != null) {
+                    for (UUID task : linked) {
+                        try {
+                            events.publishEvent(new CiTaskFailedEvent(CiTaskFailedEvent.idFor(failedAttempt, task),
+                                    workspace, repository, failedAttempt, task, correlation, occurredAt));
+                        } catch (RuntimeException ex) {
+                            metrics.counter("devflow.gitci.failed_task.dispatch", "outcome", "failure").increment();
+                        }
+                    }
+                }
+                if (linked.size() < PAGE_SIZE) return;
+                cursor = linked.getLast();
+            }
+        } catch (RuntimeException ex) {
+            metrics.counter("devflow.gitci.activity.dispatch", "outcome", "failure").increment();
+        }
+    }
+
+    private List<UUID> linkedPage(UUID repository, UUID workspace, String sha, UUID failedAttempt, UUID cursor) {
+        if (failedAttempt != null) {
+            return jdbc.queryForList("""
+                    SELECT l.task_id FROM ci_failed_task_links l
+                    JOIN ci_pipelines p ON p.id=l.pipeline_id
+                    JOIN repositories r ON r.id=p.repository_id
+                    WHERE l.pipeline_id=? AND r.id=? AND r.workspace_id=?
+                        AND (CAST(? AS uuid) IS NULL OR l.task_id>?)
+                    ORDER BY l.task_id LIMIT ?
+                    """, UUID.class, failedAttempt, repository, workspace, cursor, cursor, PAGE_SIZE);
+        }
+        return jdbc.queryForList("""
+                SELECT task_id FROM (
+                """ + LINKED_TASKS + """
+                ) matched WHERE EXISTS (SELECT 1 FROM repositories WHERE id=? AND workspace_id=?)
+                    AND (CAST(? AS uuid) IS NULL OR task_id>?)
+                ORDER BY task_id LIMIT ?
+                """, UUID.class, repository, sha, repository, sha, repository, workspace, cursor, cursor, PAGE_SIZE);
+    }
+
+    private void activityMetric(String outcome) {
+        metrics.counter("devflow.gitci.activity.events", "kind", ActivityKind.CI_UPDATED.name(),
+                "outcome", outcome).increment();
+    }
+
+    private static UUID correlationId() {
+        String value = org.slf4j.MDC.get("correlationId");
+        if (value != null) {
+            try { return UUID.fromString(value); }
+            catch (IllegalArgumentException ignored) { /* An incoming trace ID can be opaque. */ }
+        }
+        return UUID.randomUUID();
+    }
+
+    private UUID insert(UUID repository, Attempt attempt) {
         UUID pipeline = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO ci_pipelines(id,repository_id,pipeline_id,run_attempt,commit_sha,branch,status,
@@ -159,6 +273,7 @@ final class CiWorkflowIngestion {
                 attempt.status(), attempt.conclusion(), sqlTime(attempt.started()), sqlTime(attempt.updated()),
                 sqlTime(attempt.updated()));
         if (attempt.status().equals("FAILED")) enqueue(repository, pipeline);
+        return pipeline;
     }
 
     private void enqueue(UUID repository, UUID pipeline) {

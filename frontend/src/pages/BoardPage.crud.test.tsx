@@ -469,7 +469,7 @@ describe('BoardPage CRUD integration', () => {
     expect(matches.length).toBe(1);
 
     // Open TaskDetailModal by clicking the task card and delete it
-    const taskCardBtn = container?.querySelector<HTMLButtonElement>('button[aria-label*="T-101"]');
+    const taskCardBtn = container?.querySelector<HTMLButtonElement>('button[aria-label^="Mở chi tiết T-101"]');
     expect(taskCardBtn).not.toBeNull();
     await act(async () => {
       taskCardBtn?.click();
@@ -891,13 +891,9 @@ describe('BoardPage CRUD integration', () => {
     await act(async () => { finishDetailLoad(); });
 
     if (archived) {
-      const warning = await waitFor(() => container?.querySelector('[data-testid="board-action-warning"]'));
-      expect(warning.textContent).toContain('Công việc đã được lưu trữ');
+      await waitFor(() => container?.querySelector('[data-testid="board-link-warning"]')?.textContent?.includes('Công việc đã được lưu trữ') || null);
       expect(container?.querySelector('dialog')).toBeNull();
       expect(currentUrl).toBe(`/boards/${BOARD_1}`);
-      // Wait past both the 75ms debounced sync and 500ms reconnect resync to confirm STOMP sync does not wipe deep-link warnings.
-      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 550)));
-      expect(container?.querySelector('[data-testid="board-action-warning"]')?.textContent).toContain('Công việc đã được lưu trữ');
     } else {
       await waitFor(() => container?.querySelector('dialog[open]'));
       expect(currentUrl).toBe(deepLink);

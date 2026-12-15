@@ -189,6 +189,23 @@ describe('BoardAutomationPage', () => {
     vi.spyOn(boardApi, 'listBoardRecurringTasks').mockResolvedValue([sampleRecurring]);
   }
 
+  it('keeps rules visible for an unknown execution status', async () => {
+    setupMocks('ADMIN');
+    vi.mocked(boardApi.listBoardAutomationExecutions).mockResolvedValue([
+      { ...sampleExecutions[0], status: 'UNKNOWN' } as unknown as BoardAutomationExecution,
+    ]);
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={['/boards/board-1/automation']}>
+          <Routes><Route path="/boards/:boardId/automation" element={<BoardAutomationPage />} /></Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+    expect(container?.textContent).toContain('Chưa rõ trạng thái');
+    expect(container?.textContent).toContain('Review -> Ưu tiên Cao');
+  });
+
   it('allows ADMIN to create rules, inspect execution logs, manage custom templates, and toggle recurring schedules', async () => {
     setupMocks('ADMIN');
     const createRuleSpy = vi.spyOn(boardApi, 'createBoardAutomationRule').mockResolvedValue({

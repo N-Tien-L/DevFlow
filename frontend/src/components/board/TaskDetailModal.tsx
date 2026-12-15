@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { createTaskComment, deleteTask, deleteTaskComment, editTaskComment, getTaskDetail, getTaskWatchers, listTaskComments, listWorkspaceMembers, patchTaskEstimation, setTaskArchived, subscribeTaskWatcher, unsubscribeTaskWatcher, updateTaskDetail } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
+import { NotificationMuteMenu } from '../notification/NotificationMuteMenu';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
@@ -439,6 +440,7 @@ export function TaskDetailModal({
       setMembersError(null);
       void listWorkspaceMembers(request, task.workspaceId, memberQuery.trim(), 0).then((result) => {
         if (!active) return;
+        if (!Array.isArray(result?.items)) throw new Error('Không thể tải danh sách thành viên.');
         setMembers(result.items);
         setMemberPage(0);
         setMemberTotalPages(result.totalPages);
@@ -490,6 +492,7 @@ export function TaskDetailModal({
     setCommentsError(null);
     void listTaskComments(request, taskId, 0, controller.signal).then((result: TaskCommentPage) => {
       if (!active || sequence !== commentsRequestSequenceRef.current) return;
+      if (!Array.isArray(result?.items)) throw new Error('Không thể tải bình luận. Vui lòng thử lại.');
       setComments(result.items);
       setCommentPage(0);
       setCommentTotalPages(result.totalPages);
@@ -1143,15 +1146,15 @@ export function TaskDetailModal({
       aria-labelledby="task-detail-title"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:w-[min(960px,calc(100vw-32px))] sm:rounded-3xl"
+      className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
     >
-      <div className="flex max-h-[min(94dvh,900px)] flex-col">
+      <div className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
         {/* Sticky Modal Header */}
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {task?.taskKey && (
-                <span className="font-mono-code rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80">
+                <span className="font-mono-code text-xs font-bold text-indigo-700">
                   {task.taskKey}
                 </span>
               )}
@@ -1176,7 +1179,7 @@ export function TaskDetailModal({
                 </Badge>
               )}
             </div>
-            <h2 id="task-detail-title" className="mt-1.5 break-words text-base font-bold leading-snug text-slate-950 sm:text-lg">
+            <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-slate-950 sm:text-xl">
               {task?.title ?? 'Chi tiết công việc'}
             </h2>
           </div>
@@ -1193,7 +1196,7 @@ export function TaskDetailModal({
                   ? 'Không tải được trạng thái theo dõi — nhấn để thử lại'
                   : undefined}
                 className={clsx(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55 sm:px-3',
                   watchers?.watching
                     ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80'
                     : watchersLoadFailed && watchers === null
@@ -1206,7 +1209,7 @@ export function TaskDetailModal({
                   : watchersLoadFailed && watchers === null
                     ? <RefreshIcon className="size-3.5" />
                     : <EyeIcon className="size-3.5" />}
-                <span>
+                <span className="sr-only sm:not-sr-only">
                   {watcherWait.active
                     ? `Chờ ${watcherWait.remaining}s`
                     : watchersLoadFailed && watchers === null
@@ -1267,25 +1270,30 @@ export function TaskDetailModal({
 
         {/* Task tabs */}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
-          <div role="tablist" aria-label="Chi tiết công việc" className="flex shrink-0 gap-4 border-b border-slate-200 px-4 sm:px-6">
-            {(['details', 'pull-request'] as const).map((tab) => (
-              <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
-                aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
-                tabIndex={detailTab === tab ? 0 : -1}
-                className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
-                  detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
-                onClick={() => setDetailTab(tab)}
-                onKeyDown={(event) => {
-                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                  event.preventDefault();
-                  const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
-                    : tab === 'details' ? 'pull-request' : 'details';
-                  setDetailTab(next);
-                  document.getElementById(`${tabsId}-${next}`)?.focus();
-                }}>
-                {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
-              </button>
-            ))}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-slate-200 px-4 sm:px-6">
+            <div role="tablist" aria-label="Chi tiết công việc" className="flex gap-4">
+              {(['details', 'pull-request'] as const).map((tab) => (
+                <button key={tab} id={`${tabsId}-${tab}`} type="button" role="tab"
+                  aria-selected={detailTab === tab} aria-controls={`${tabsId}-${tab}-panel`}
+                  tabIndex={detailTab === tab ? 0 : -1}
+                  className={clsx('border-b-2 px-1 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-indigo-600',
+                    detailTab === tab ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-600')}
+                  onClick={() => setDetailTab(tab)}
+                  onKeyDown={(event) => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === 'Home' ? 'details' : event.key === 'End' ? 'pull-request'
+                      : tab === 'details' ? 'pull-request' : 'details';
+                    setDetailTab(next);
+                    document.getElementById(`${tabsId}-${next}`)?.focus();
+                  }}>
+                  {tab === 'details' ? 'Chi tiết' : 'Pull Request'}
+                </button>
+              ))}
+            </div>
+            <div className="ml-auto py-1">
+              <NotificationMuteMenu key={task.boardId} workspaceId={task.workspaceId} scope="TASK" targetId={taskId} align="end" />
+            </div>
           </div>
         )}
         {!loading && task?.id === taskId && draft && user && !remoteDeleted && !remoteUnavailable && (
@@ -1359,7 +1367,7 @@ export function TaskDetailModal({
                 </div>
               )}
 
-              <div className="grid gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_288px]">
+              <div className="grid grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]">
                 {/* Left Column: Title, Markdown Description, Comments */}
                 <div className="min-w-0 space-y-5">
                   <label className="block">
@@ -1376,8 +1384,8 @@ export function TaskDetailModal({
                     />
                   </label>
 
-                  {/* Markdown Description Card */}
-                  <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
+                  {/* Markdown description */}
+                  <section className="min-w-0 border-t border-slate-200 pt-5">
                     <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <label htmlFor="task-description" className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Mô tả Markdown
@@ -1493,8 +1501,8 @@ export function TaskDetailModal({
                       setTask((current) => current ? { ...current, attachmentCount } : current)}
                   />
 
-                  {/* Comments Card */}
-                  <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:p-4">
+                  {/* Comments */}
+                  <section className="min-w-0 border-t border-slate-200 pt-5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <MessageSquareIcon className="size-4 text-indigo-600" />
@@ -1754,8 +1762,8 @@ export function TaskDetailModal({
                 </div>
 
                 {/* Right Column: Structured Properties Panel */}
-                <aside className="min-w-0 space-y-4">
-                  <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4">
+                <aside className="min-w-0 space-y-5 border-t border-slate-200 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-5">
+                  <div className="space-y-4">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Thuộc tính
                     </h3>
@@ -1996,7 +2004,7 @@ export function TaskDetailModal({
             </div>
 
             {/* Sticky Modal Action Footer */}
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200/85 bg-slate-50/90 px-4 py-3 sm:px-6 sm:py-3.5">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-3 py-2 sm:px-6 sm:py-3 [@media(max-height:560px)]:sticky [@media(max-height:560px)]:bottom-0 [@media(max-height:560px)]:z-20 [@media(max-height:560px)]:bg-white">
               <div className="flex items-center gap-2 text-xs font-medium" role="status">
                 {saving ? (
                   <>
@@ -2021,11 +2029,11 @@ export function TaskDetailModal({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
                 {!isArchived && onArchiveChanged && (
                   <button type="button" onClick={() => void archiveTask()}
                     disabled={hasUnsaved || !!remoteTask || saving || patchingEstimation || deleting || archiving || archiveWait.active}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 px-2 text-sm font-semibold text-slate-700 disabled:opacity-50">
                     <ArchiveIcon className="size-4" />
                     {archiveWait.active ? `Thử lại sau ${archiveWait.remaining} giây` : 'Lưu trữ thẻ'}
                   </button>

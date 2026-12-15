@@ -214,6 +214,22 @@ describe('BoardTimelineView', () => {
     expect(container?.querySelector('[data-testid="timeline-period-heading"]')?.textContent).not.toContain('Tháng 12, 2026');
   });
 
+  it('moves focus into the schedule editor and returns it to the edit button on Escape', async () => {
+    mockAuth(async () => sampleSchedule);
+    await renderView();
+    const trigger = container!.querySelector<HTMLButtonElement>(`[data-testid="timeline-edit-schedule-${TASK_1}"]`)!;
+    trigger.focus();
+    await act(async () => trigger.click());
+
+    const start = container!.querySelector<HTMLInputElement>('#timeline-edit-start')!;
+    expect(document.activeElement).toBe(start);
+    await act(async () => {
+      start.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(container!.querySelector('[data-testid="timeline-schedule-editor"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('edits task schedule inline via PATCH /tasks/{id}/schedule with If-Match and validates date order', async () => {
     const patchCalls: Array<{ path: string; init?: RequestInit }> = [];
     const updatedTask: TaskDetail = {

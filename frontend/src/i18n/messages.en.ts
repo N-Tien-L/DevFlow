@@ -12,6 +12,7 @@ export const messagesEn = {
   'common.loading': 'Loading…',
   'common.checkingSession': 'Checking session…',
   'common.openingApp': 'Opening DevFlow…',
+  'common.openingPage': 'Opening page…',
 
   'i18n.switchGroupLabel': 'Select interface language',
   'i18n.vi': 'VI',
@@ -47,9 +48,9 @@ export const messagesEn = {
   'topbar.signOut': 'Sign out',
 
   'subnav.ariaLabel': 'Switch board section',
-  'subnav.kanban': 'Kanban Board',
+  'subnav.kanban': 'Tasks',
   'subnav.backlog': 'Backlog & Sprints',
-  'subnav.reports': 'Advanced Reports',
+  'subnav.reports': 'Reports',
   'subnav.automation': 'Automation',
 
   'viewSwitcher.ariaLabel': 'Board view mode',
@@ -69,6 +70,8 @@ export const messagesEn = {
   'board.customFields': 'Custom fields',
   'board.customFieldsTitle': 'View and configure board custom fields',
   'board.settings': 'Board settings',
+  'board.tools': 'Tools',
+  'board.addTask': 'Add task',
   'board.shortcuts': 'Shortcuts',
   'board.shortcutsTitle': 'View keyboard shortcuts (?)',
   'board.addColumn': 'Add column',
@@ -85,7 +88,7 @@ export const messagesEn = {
 
   'board.filters.ariaLabel': 'Task filters',
   'board.filters.searchLabel': 'Search tasks by key or title',
-  'board.filters.searchPlaceholder': 'Search by key (T-048) or title…',
+  'board.filters.searchPlaceholder': 'Key or title',
   'board.filters.clearSearch': 'Clear search query',
   'board.filters.mobileToggle': 'Filter',
   'board.filters.assignedToMe': 'Assigned to me',

@@ -1,21 +1,32 @@
 package io.devflow.notification.internal;
 
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.CONFIGURED_CHANNELS;
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.LEGACY_INBOX;
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.LINKED_CI_SUMMARY;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskContext;
+import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.common.event.CiFailureSummarizedEvent;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.GitPrMergedEvent;
 import io.devflow.common.event.GitPrOpenedEvent;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
+import io.devflow.common.event.TaskAssignedEvent;
 import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.notification.api.NotificationPreferences.Category;
+import io.devflow.notification.internal.NotificationService.DeliveryRoute;
+import io.devflow.notification.internal.NotificationService.TaskAlert;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -51,9 +62,18 @@ public class NotificationEventListeners {
     // and nontransactional system producers. Delivery always starts its own transaction.
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskCreatedEvent event) {
-        consume(event, event.taskId(), event.eventId(), event.actorId(), "Task assigned",
-                "A task has been assigned to you.", false);
+        routeTask(event, event.taskId(), event.projectId(), event.eventId(), event.correlationId(),
+                event.actorId() == null ? currentActor() : event.actorId(), null, List.of(), Category.ASSIGNMENT,
+                "Task assigned", "A task has been assigned to you.", CONFIGURED_CHANNELS);
     }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void on(TaskAssignedEvent event) {
+        routeTask(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(),
+                event.actorId(), event.assigneeId(), List.of(), Category.ASSIGNMENT,
+                "Task assigned", "A task has been assigned to you.", CONFIGURED_CHANNELS);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskStatusChangedEvent event) {
         consume(event, event.taskId(), event.eventId(), event.actorId(), "Task status changed",
@@ -71,13 +91,24 @@ public class NotificationEventListeners {
     }
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(CiFailureSummarizedEvent event) {
-        consume(event, event.relatedTaskId(), null, null, "CI failure analyzed",
-                "A CI failure linked to your task has been analyzed. Open the task to review it.", true);
+        UUID id = linkedFailureId(event);
+        routeTask(event, event.relatedTaskId(), null, id, null, id == null ? currentActor() : null,
+                null, List.of(), Category.CI_FAILURE, "CI failure analyzed",
+                "A CI failure linked to your task has been analyzed. Open the task to review it.",
+                id == null ? LEGACY_INBOX : LINKED_CI_SUMMARY);
     }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void on(CiTaskFailedEvent event) {
+        routeTask(event, event.taskId(), event.workspaceId(), event.eventId(), event.correlationId(), null,
+                null, List.of(), Category.CI_FAILURE, "CI failure", "A CI pipeline linked to your task failed.",
+                CONFIGURED_CHANNELS);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(RiskDeadlineFlaggedEvent event) {
-        consume(event, event.taskId(), null, null, "Deadline at risk",
-                "Your task has a deadline risk. Open the task to review it.", true);
+        routeTask(event, event.taskId(), null, null, null, currentActor(), null, List.of(), Category.DEADLINE_RISK,
+                "Deadline at risk", "Your task has a deadline risk. Open the task to review it.", CONFIGURED_CHANNELS);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -110,66 +141,84 @@ public class NotificationEventListeners {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(TaskCommentedEvent event) {
-        boolean failed = false;
-        Set<UUID> seen = new HashSet<>();
-        for (UUID mentionedId : event.mentionedUserIds()) {
-            if (mentionedId == null || mentionedId.equals(event.actorId()) || !seen.add(mentionedId)) {
-                continue;
-            }
-            try {
-                deliverIfMember(event, mentionedId, "task.comment_mentioned", "Comment mention",
-                        "You were mentioned in a comment on " + event.taskKey() + ": " + event.excerpt());
-            } catch (RuntimeException exception) {
-                failed = true;
-            }
-        }
-        UUID assigneeId = event.assigneeId();
-        if (assigneeId != null && !assigneeId.equals(event.actorId()) && seen.add(assigneeId)) {
-            try {
-                deliverIfMember(event, assigneeId, "task.commented", "New task comment",
-                        "A new comment was added to " + event.taskKey() + ": " + event.excerpt());
-            } catch (RuntimeException exception) {
-                failed = true;
-            }
-        }
-        List<UUID> watcherIds = List.of();
-        try {
-            watcherIds = Objects.requireNonNullElse(board.findTaskWatcherIds(event.taskId()), List.<UUID>of());
-        } catch (RuntimeException exception) {
-            failed = true;
-            log.error("Notification watcher lookup failed type={} exceptionType={}",
-                    event.eventType(), exception.getClass().getSimpleName());
-        }
-        for (UUID watcherId : watcherIds) {
-            if (watcherId == null || watcherId.equals(event.actorId()) || !seen.add(watcherId)) {
-                continue;
-            }
-            try {
-                deliverIfMember(event, watcherId, "task.commented", "New task comment",
-                        "A new comment was added to " + event.taskKey() + ": " + event.excerpt());
-            } catch (RuntimeException exception) {
-                failed = true;
-            }
-        }
-        recordConsumeMetric(event, failed ? "failure" : "success");
+        routeTask(event, event.taskId(), event.workspaceId(), event.eventId(), null, event.actorId(),
+                null, event.mentionedUserIds(), Category.COMMENT, "New task comment",
+                "A new comment was added to " + event.taskKey() + ": " + event.excerpt(), CONFIGURED_CHANNELS);
     }
 
-    /**
-     * Delivers one comment alert after rechecking current membership. A failure for one recipient never blocks the
-     * others; the caller records the failure outcome for the event.
-     */
-    private boolean deliverIfMember(TaskCommentedEvent event, UUID recipientId, String type, String title,
-            String content) {
+    private void routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
+            UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
+            String title, String content, DeliveryRoute route) {
+        String outcome = "skipped";
         try {
-            if (!auth.isWorkspaceMember(recipientId, event.workspaceId())) {
-                return false;
+            if (task == null) {
+                return;
             }
-            service.deliver(recipientId, event.eventId(), event.workspaceId(), event.taskId(), type, title, content);
-            return true;
+            TaskContext context = board.findTaskContext(task).orElse(null);
+            if (context == null || !context.active() || context.boardId() == null
+                    || workspace != null && !workspace.equals(context.workspaceId())
+                    || expectedAssignee != null && !expectedAssignee.equals(context.assigneeId())) {
+                return;
+            }
+            Map<UUID, Category> recipients = new LinkedHashMap<>();
+            mentions.forEach(mentioned -> recipients.put(mentioned, Category.MENTION));
+            if (context.assigneeId() != null) {
+                recipients.putIfAbsent(context.assigneeId(), category);
+            }
+            boolean failed = false;
+            if (category != Category.ASSIGNMENT) {
+                try {
+                    board.findTaskWatcherIds(task).forEach(watcher -> recipients.putIfAbsent(watcher, category));
+                } catch (RuntimeException exception) {
+                    failed = true;
+                    log.warn("Notification watcher lookup failed type={}", event.eventType());
+                }
+            }
+            recipients.remove(null);
+            recipients.remove(actor);
+            UUID stableId = eventId == null ? legacyEventId(event) : eventId;
+            for (var recipient : recipients.entrySet()) {
+                try {
+                    if (!auth.isWorkspaceMember(recipient.getKey(), context.workspaceId())) {
+                        continue;
+                    }
+                    boolean mention = recipient.getValue() == Category.MENTION;
+                    service.deliver(new TaskAlert(recipient.getKey(), stableId, context.workspaceId(), task,
+                            recipient.getValue(), correlation, event.occurredAt(),
+                            mention ? "task.comment_mentioned" : event.eventType(),
+                            mention ? "Comment mention" : title,
+                            mention && event instanceof TaskCommentedEvent comment
+                                    ? "You were mentioned in a comment on " + comment.taskKey() + ": " + comment.excerpt()
+                                    : content), route);
+                    outcome = "success";
+                } catch (RuntimeException exception) {
+                    failed = true;
+                    log.warn("Notification task delivery failed type={}", event.eventType());
+                }
+            }
+            if (failed) {
+                outcome = "failure";
+            }
         } catch (RuntimeException exception) {
-            log.error("Comment notification delivery failed type={} exceptionType={}",
-                    type, exception.getClass().getSimpleName());
-            throw exception;
+            outcome = "failure";
+            log.warn("Notification task routing failed type={}", event.eventType());
+        } finally {
+            recordConsumeMetric(event, outcome);
+        }
+    }
+
+    private static UUID linkedFailureId(CiFailureSummarizedEvent event) {
+        if (event.relatedTaskId() == null || event.pipelineId() == null) {
+            return null;
+        }
+        try {
+            UUID pipeline = UUID.fromString(event.pipelineId());
+            if (!pipeline.toString().equalsIgnoreCase(event.pipelineId())) {
+                return null;
+            }
+            return CiTaskFailedEvent.idFor(pipeline, event.relatedTaskId());
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 

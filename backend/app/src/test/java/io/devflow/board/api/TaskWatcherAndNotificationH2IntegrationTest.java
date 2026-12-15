@@ -114,6 +114,28 @@ class TaskWatcherAndNotificationH2IntegrationTest {
 
     @BeforeEach
     void setUp() {
+        // Flyway is disabled on H2. Exercise real preference reads and receipt deduplication
+        // alongside the existing inbox spy. PostgreSQL tests cover the full delivery schema.
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS notification_preferences (
+                    user_id UUID PRIMARY KEY, version BIGINT, zone_id VARCHAR(100), digest_time TIME, digest_retry_after TIMESTAMP WITH TIME ZONE,
+                    digest_cutoff_at TIMESTAMP WITH TIME ZONE, next_due_at TIMESTAMP WITH TIME ZONE)
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS notification_channels (
+                    user_id UUID, category VARCHAR(32), in_app BOOLEAN, email_mode VARCHAR(16),
+                    PRIMARY KEY (user_id, category))
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS notification_mutes (
+                    user_id UUID, workspace_id UUID, scope VARCHAR(16), target_id UUID,
+                    PRIMARY KEY (user_id, workspace_id, scope, target_id))
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS notification_receipts (
+                    event_id UUID, recipient_id UUID, received_at TIMESTAMP WITH TIME ZONE,
+                    PRIMARY KEY (event_id, recipient_id))
+                """);
         deliveredNotifications.clear();
         deliveredKeys.clear();
         Mockito.reset(notificationRepository);

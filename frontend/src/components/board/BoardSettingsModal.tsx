@@ -185,7 +185,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
               </h2>
               {board.archived && <Badge tone="warning">Đang lưu trữ</Badge>}
             </div>
-            <p className="mt-0.5 break-words text-sm text-slate-600">{board.name}</p>
+            <p className="mt-0.5 line-clamp-2 wrap-anywhere text-sm text-slate-600">{board.name}</p>
           </div>
           <button
             type="button"
@@ -200,7 +200,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
 
         <div className="devflow-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {/* 1. Board information */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+          <section className="border-b border-slate-200 pb-5">
             <h3 className="text-sm font-bold text-slate-900">Thông tin board</h3>
             <p className="mt-0.5 text-xs text-slate-600">Đổi tên và mô tả để nhóm dễ nhận biết board này.</p>
 
@@ -324,7 +324,7 @@ export function BoardSettingsModal({ board, onClose, onUpdated, onDeleted }: Boa
           </section>
 
           {/* 2. Archive / restore */}
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+          <section className="border-b border-slate-200 pb-5">
             <h3 className="text-sm font-bold text-slate-900">Lưu trữ / Khôi phục board</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-600">
               {board.archived

@@ -208,7 +208,12 @@ public class BoardPresenceService {
         if (keys != null) {
             for (SubscriptionKey key : keys) {
                 sessionRegistrations.computeIfPresent(key.sessionId(), (sid, subs) -> {
-                    subs.remove(key.subscriptionId());
+                    PresenceRegistration current = subs.get(key.subscriptionId());
+                    if (current != null
+                            && boardId.equals(current.boardId())
+                            && userId.equals(current.userId())) {
+                        subs.remove(key.subscriptionId(), current);
+                    }
                     return subs.isEmpty() ? null : subs;
                 });
             }
@@ -239,10 +244,16 @@ public class BoardPresenceService {
         if (removed == null || removed.isEmpty()) {
             return;
         }
-        for (Set<SubscriptionKey> keys : removed.values()) {
-            for (SubscriptionKey key : keys) {
+        for (Map.Entry<UUID, Set<SubscriptionKey>> entry : removed.entrySet()) {
+            UUID userId = entry.getKey();
+            for (SubscriptionKey key : entry.getValue()) {
                 sessionRegistrations.computeIfPresent(key.sessionId(), (sid, subs) -> {
-                    subs.remove(key.subscriptionId());
+                    PresenceRegistration current = subs.get(key.subscriptionId());
+                    if (current != null
+                            && boardId.equals(current.boardId())
+                            && userId.equals(current.userId())) {
+                        subs.remove(key.subscriptionId(), current);
+                    }
                     return subs.isEmpty() ? null : subs;
                 });
             }

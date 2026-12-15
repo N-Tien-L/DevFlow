@@ -19,9 +19,9 @@ interface MessageListProps {
 }
 
 const SAMPLE_PROMPTS = [
-  'Dự án còn bao nhiêu task chưa hoàn thành?',
-  'Những task nào đang quá hạn?',
-  'Gợi ý chia task cho tính năng thanh toán VNPay',
+  'Dự án còn bao nhiêu công việc chưa hoàn thành?',
+  'Những công việc nào đang quá hạn?',
+  'Gợi ý chia nhỏ tính năng thanh toán trực tuyến',
 ];
 
 function AssistantMessage({
@@ -97,7 +97,7 @@ function AssistantMessage({
             </button>
           )}
         </div>
-        <span className="mt-1 block text-[11px] text-slate-400">{message.timestamp}</span>
+        <span className="mt-1 block text-[11px] text-[var(--df-ink-muted)]">{message.timestamp}</span>
       </div>
     </li>
   );
@@ -111,7 +111,7 @@ function UserMessage({ message }: { message: ChatMessage }) {
         <div className="rounded-2xl rounded-tr-md bg-slate-900 px-3.5 py-2 text-sm leading-6 text-white shadow-2xs">
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
-        <span className="mt-1 text-[11px] text-slate-400">{message.timestamp}</span>
+        <span className="mt-1 text-[11px] text-[var(--df-ink-muted)]">{message.timestamp}</span>
       </div>
     </li>
   );
@@ -142,15 +142,14 @@ export function MessageList({
         const element = containerRef.current;
         if (element) stickToBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
       }}
-      className="devflow-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/60 px-4 py-4"
+      className="devflow-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[var(--df-canvas)] px-4 py-5 sm:px-5"
     >
       {messages.length === 0 ? (
         <div className="flex flex-col gap-3">
-          <div className="rounded-xl border border-slate-200/90 bg-white p-3.5">
-            <p className="text-sm font-semibold text-slate-900">Hỏi gì về dự án cũng được</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
-              Trợ lý trả lời dựa trên dữ liệu board của workspace, và có thể gợi ý chia một tính năng thành các task để
-              bạn tạo ngay.
+          <div className="pb-4 pt-1 sm:pt-5">
+            <p className="text-lg font-bold tracking-tight text-[var(--df-ink)]">Bạn muốn xem gì trong dự án?</p>
+            <p className="mt-2 text-sm leading-6 text-[var(--df-ink-secondary)]">
+              Kiểm tra tiến độ hoặc chia một tính năng thành các công việc. Bạn có thể sửa từng đề xuất trước khi tạo.
             </p>
           </div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gợi ý câu hỏi</p>
@@ -161,7 +160,7 @@ export function MessageList({
                 type="button"
                 onClick={() => onPrompt(prompt)}
                 disabled={!canSend}
-                className="min-h-10 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-left text-xs font-semibold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-11 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-2.5 text-left text-[13px] font-semibold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {prompt}
               </button>
@@ -169,24 +168,26 @@ export function MessageList({
           </div>
         </div>
       ) : (
-        <ol role="log" aria-live="polite" aria-relevant="additions text" aria-label="Hội thoại với trợ lý AI" className="space-y-3.5">
-          {messages.map((message) =>
-            message.role === 'user' ? (
-              <UserMessage key={message.id} message={message} />
-            ) : (
-              <AssistantMessage
-                key={message.id}
-                message={message}
-                columns={columns}
-                columnsLoading={columnsLoading}
-                boardName={boardName}
-                request={request}
-                canRetry={canSend}
-                onRetry={onRetry}
-              />
-            ),
-          )}
-        </ol>
+        <div role="log" aria-live="polite" aria-relevant="additions text" aria-label="Hội thoại với trợ lý AI">
+          <ol className="space-y-3.5">
+            {messages.map((message) =>
+              message.role === 'user' ? (
+                <UserMessage key={message.id} message={message} />
+              ) : (
+                <AssistantMessage
+                  key={message.id}
+                  message={message}
+                  columns={columns}
+                  columnsLoading={columnsLoading}
+                  boardName={boardName}
+                  request={request}
+                  canRetry={canSend}
+                  onRetry={onRetry}
+                />
+              ),
+            )}
+          </ol>
+        </div>
       )}
     </div>
   );

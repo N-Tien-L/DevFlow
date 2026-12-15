@@ -1,5 +1,8 @@
 package io.devflow.notification.internal;
 
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.CONFIGURED_CHANNELS;
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.LEGACY_INBOX;
+import static io.devflow.notification.internal.NotificationService.DeliveryRoute.LINKED_CI_SUMMARY;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -8,9 +11,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskSummary;
+import io.devflow.board.api.TaskContext;
+import io.devflow.notification.internal.NotificationService.TaskAlert;
+import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.common.event.*;
 import io.devflow.common.security.AuthenticatedActor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringJUnitConfig(NotificationEventIntegrationTest.Config.class)
 class NotificationEventIntegrationTest {
     static final UUID TASK = UUID.randomUUID(), WORKSPACE = UUID.randomUUID(), RECIPIENT = UUID.randomUUID();
-    static final UUID ACTOR = UUID.randomUUID();
+    static final UUID ACTOR = UUID.randomUUID(), BOARD = UUID.randomUUID();
     @Autowired ApplicationEventPublisher publisher;
     @Autowired BoardApi board;
     @Autowired AuthApi auth;
@@ -48,20 +55,17 @@ class NotificationEventIntegrationTest {
         reset(board, auth, service);
         when(board.findTask(TASK)).thenReturn(Optional.of(new TaskSummary(TASK, WORKSPACE, "secret", "TODO", RECIPIENT, null)));
         when(auth.isWorkspaceMember(RECIPIENT, WORKSPACE)).thenReturn(true);
+        when(board.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, BOARD, RECIPIENT, true)));
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
     static Stream<DevFlowEvent> events() {
         return Stream.of(
-            new TaskCreatedEvent(TASK, WORKSPACE, "secret", UUID.randomUUID(), UUID.randomUUID(),
-                    UUID.randomUUID(), UUID.randomUUID(), ACTOR, Instant.now()),
             new TaskStatusChangedEvent(TASK, "Todo", "Done", TaskStatusChangedEvent.StatusChangeCause.MANUAL,
                     UUID.randomUUID(), WORKSPACE, UUID.randomUUID(), UUID.randomUUID(), "TODO", "DONE",
                     UUID.randomUUID(), UUID.randomUUID(), ACTOR, Instant.now()),
             new GitPrOpenedEvent(TASK, "https://example.test/pr/1", "private/repo", ACTOR, Instant.now()),
-            new GitPrMergedEvent(TASK, "https://example.test/pr/1", "private/repo", ACTOR, Instant.now()),
-            new CiFailureSummarizedEvent("pipeline", "secret", TASK),
-            new RiskDeadlineFlaggedEvent(TASK, null, "secret", RiskDeadlineFlaggedEvent.Severity.HIGH));
+            new GitPrMergedEvent(TASK, "https://example.test/pr/1", "private/repo", ACTOR, Instant.now()));
     }
 
     @ParameterizedTest @MethodSource("events")
@@ -75,9 +79,8 @@ class NotificationEventIntegrationTest {
     }
 
     @ParameterizedTest @MethodSource("events")
-    void noneOfTheSixEventsNotifyTheActor(DevFlowEvent event) {
-        UUID actor = event instanceof TaskCreatedEvent e ? e.actorId()
-                : event instanceof TaskStatusChangedEvent e ? e.actorId()
+    void legacyEventsDoNotNotifyTheActor(DevFlowEvent event) {
+        UUID actor = event instanceof TaskStatusChangedEvent e ? e.actorId()
                 : event instanceof GitPrOpenedEvent e ? e.actorId()
                 : event instanceof GitPrMergedEvent e ? e.actorId() : RECIPIENT;
         when(board.findTask(TASK)).thenReturn(Optional.of(new TaskSummary(TASK, WORKSPACE, "task", "TODO", actor, null)));
@@ -107,16 +110,63 @@ class NotificationEventIntegrationTest {
         verify(service, times(2)).deliver(eq(RECIPIENT), ids.capture(), eq(WORKSPACE), eq(TASK),
                 eq(event.eventType()), anyString(), anyString());
         assertThat(ids.getAllValues().get(0)).isEqualTo(ids.getAllValues().get(1));
-        if (event instanceof TaskCreatedEvent e) { assertThat(ids.getValue()).isEqualTo(e.eventId()); }
         if (event instanceof TaskStatusChangedEvent e) { assertThat(ids.getValue()).isEqualTo(e.eventId()); }
     }
 
     @Test void supportsBoardPublisherThatEmitsInsideAfterCommit() {
+        var created = new TaskCreatedEvent(TASK, WORKSPACE, "private", BOARD, UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), ACTOR, Instant.now());
         new TransactionTemplate(manager).executeWithoutResult(status ->
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { publisher.publishEvent(events().findFirst().orElseThrow()); }
+                @Override public void afterCommit() { publisher.publishEvent(created); }
             }));
-        verify(service).deliver(eq(RECIPIENT), any(), eq(WORKSPACE), eq(TASK), anyString(), anyString(), anyString());
+        verify(service).deliver(alert(RECIPIENT, created.eventId(), Category.ASSIGNMENT), eq(CONFIGURED_CHANNELS));
+    }
+
+    @Test void staleOrCrossWorkspaceAssignmentIsSkipped() {
+        publisher.publishEvent(new TaskAssignedEvent(UUID.randomUUID(), WORKSPACE, BOARD,
+                TASK, UUID.randomUUID(), ACTOR, UUID.randomUUID(), Instant.now()));
+        publisher.publishEvent(new TaskAssignedEvent(UUID.randomUUID(), UUID.randomUUID(), BOARD,
+                TASK, RECIPIENT, ACTOR, UUID.randomUUID(), Instant.now()));
+        verifyNoInteractions(service);
+    }
+
+    @Test void linkedSummaryUsesSourceIdAndInAppOnly() {
+        UUID pipeline = UUID.randomUUID();
+        UUID id = CiTaskFailedEvent.idFor(pipeline, TASK);
+        publisher.publishEvent(new CiFailureSummarizedEvent(pipeline.toString(), "private", TASK));
+        publisher.publishEvent(new CiTaskFailedEvent(id, WORKSPACE, UUID.randomUUID(),
+                pipeline, TASK, UUID.randomUUID(), Instant.now()));
+        verify(service).deliver(alert(RECIPIENT, id, Category.CI_FAILURE), eq(LINKED_CI_SUMMARY));
+        verify(service).deliver(alert(RECIPIENT, id, Category.CI_FAILURE), eq(CONFIGURED_CHANNELS));
+    }
+
+    @Test void legacyPipelineSummaryUsesExistingIdAndInAppPreferences() throws Exception {
+        UUID watcher = UUID.randomUUID();
+        when(board.findTaskWatcherIds(TASK)).thenReturn(List.of(watcher, RECIPIENT, ACTOR));
+        when(auth.isWorkspaceMember(watcher, WORKSPACE)).thenReturn(true);
+        when(auth.isWorkspaceMember(ACTOR, WORKSPACE)).thenReturn(true);
+        AuthenticatedActor principal = () -> ACTOR;
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
+        var event = new CiFailureSummarizedEvent("provider-run-123", "private", TASK, Instant.EPOCH);
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        UUID existingId = UUID.nameUUIDFromBytes((event.eventType() + "\0" + mapper.writeValueAsString(event))
+                .getBytes(StandardCharsets.UTF_8));
+
+        new TransactionTemplate(manager).executeWithoutResult(status -> {
+            publisher.publishEvent(event);
+            verifyNoInteractions(service);
+        });
+        verify(service).deliver(alert(RECIPIENT, existingId, Category.CI_FAILURE), eq(LEGACY_INBOX));
+        verify(service).deliver(alert(watcher, existingId, Category.CI_FAILURE), eq(LEGACY_INBOX));
+        verifyNoMoreInteractions(service);
+    }
+
+    private static TaskAlert alert(UUID recipient, UUID event, Category category) {
+        return argThat(alert -> (recipient == null || recipient.equals(alert.recipient()))
+                && (event == null || event.equals(alert.event()))
+                && WORKSPACE.equals(alert.workspace()) && TASK.equals(alert.task()) && category == alert.category());
     }
 
     static Stream<DevFlowEvent> selfAuthoredGitEvents() {
@@ -190,10 +240,8 @@ class NotificationEventIntegrationTest {
 
         publisher.publishEvent(event);
 
-        verify(service).deliver(eq(mentioned), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.comment_mentioned"), anyString(), contains("Please review the change"));
-        verify(service).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.commented"), anyString(), contains("Please review the change"));
+        verify(service).deliver(alert(mentioned, event.eventId(), Category.MENTION), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(alert(RECIPIENT, event.eventId(), Category.COMMENT), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void mentionedAssigneeReceivesOnlyTheMentionAlert() {
@@ -202,14 +250,13 @@ class NotificationEventIntegrationTest {
 
         publisher.publishEvent(event);
 
-        verify(service, times(1)).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.comment_mentioned"), anyString(), anyString());
-        verify(service, never()).deliver(any(), any(), any(), any(), eq("task.commented"),
-                anyString(), anyString());
+        verify(service, times(1)).deliver(alert(RECIPIENT, event.eventId(), Category.MENTION), eq(CONFIGURED_CHANNELS));
+        verify(service, never()).deliver(alert(null, null, Category.COMMENT), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void actorIsExcludedAndFormerMembersAreSkipped() {
         UUID formerMember = UUID.randomUUID();
+        when(board.findTaskContext(TASK)).thenReturn(Optional.of(new TaskContext(WORKSPACE, BOARD, ACTOR, true)));
         TaskCommentedEvent event = commentEvent(ACTOR, List.of(ACTOR, formerMember));
 
         publisher.publishEvent(event);
@@ -221,13 +268,12 @@ class NotificationEventIntegrationTest {
         UUID mentioned = UUID.randomUUID();
         when(auth.isWorkspaceMember(mentioned, WORKSPACE)).thenReturn(true);
         doThrow(new IllegalStateException("realtime unavailable")).when(service)
-                .deliver(eq(mentioned), any(), any(), any(), anyString(), anyString(), anyString());
+                .deliver(alert(mentioned, null, Category.MENTION), eq(CONFIGURED_CHANNELS));
         TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(mentioned));
 
         assertThatCode(() -> publisher.publishEvent(event)).doesNotThrowAnyException();
 
-        verify(service).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.commented"), anyString(), anyString());
+        verify(service).deliver(alert(RECIPIENT, event.eventId(), Category.COMMENT), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void repeatedCommentEventDeliveryPreservesTheStableEventId() {
@@ -238,10 +284,9 @@ class NotificationEventIntegrationTest {
         publisher.publishEvent(event);
         publisher.publishEvent(event);
 
-        var ids = ArgumentCaptor.forClass(UUID.class);
-        verify(service, times(4)).deliver(any(), ids.capture(), eq(WORKSPACE), eq(TASK),
-                anyString(), anyString(), anyString());
-        assertThat(ids.getAllValues()).containsOnly(event.eventId());
+        var alerts = ArgumentCaptor.forClass(TaskAlert.class);
+        verify(service, times(4)).deliver(alerts.capture(), eq(CONFIGURED_CHANNELS));
+        assertThat(alerts.getAllValues()).extracting(TaskAlert::event).containsOnly(event.eventId());
         assertThat(event.eventId()).isEqualTo(event.commentId());
     }
 
@@ -269,9 +314,7 @@ class NotificationEventIntegrationTest {
                         UUID.randomUUID(), WORKSPACE, UUID.randomUUID(), UUID.randomUUID(), "TODO", "IN_PROGRESS",
                         UUID.randomUUID(), UUID.randomUUID(), ACTOR, Instant.now()),
                 new GitPrOpenedEvent(TASK, "https://example.test/pr/2", "private/repo", ACTOR, Instant.now()),
-                new GitPrMergedEvent(TASK, "https://example.test/pr/2", "private/repo", ACTOR, Instant.now()),
-                new CiFailureSummarizedEvent("pipeline-2", "summary", TASK),
-                new RiskDeadlineFlaggedEvent(TASK, null, "risk", RiskDeadlineFlaggedEvent.Severity.MEDIUM));
+                new GitPrMergedEvent(TASK, "https://example.test/pr/2", "private/repo", ACTOR, Instant.now()));
     }
 
     @ParameterizedTest @MethodSource("watcherEvents")
@@ -282,12 +325,6 @@ class NotificationEventIntegrationTest {
         when(board.findTaskWatcherIds(TASK)).thenReturn(List.of(watcher, RECIPIENT, ACTOR, formerWatcher));
         when(auth.isWorkspaceMember(watcher, WORKSPACE)).thenReturn(true);
         when(auth.isWorkspaceMember(formerWatcher, WORKSPACE)).thenReturn(false);
-        if (event instanceof CiFailureSummarizedEvent || event instanceof RiskDeadlineFlaggedEvent) {
-            AuthenticatedActor principal = () -> ACTOR;
-            SecurityContextHolder.getContext().setAuthentication(
-                    UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
-        }
-
         publisher.publishEvent(event);
 
         var ids = ArgumentCaptor.forClass(UUID.class);
@@ -298,6 +335,15 @@ class NotificationEventIntegrationTest {
         verify(service, never()).deliver(eq(ACTOR), any(), any(), any(), anyString(), anyString(), anyString());
         verify(service, never()).deliver(eq(formerWatcher), any(), any(), any(), anyString(), anyString(), anyString());
         assertThat(ids.getAllValues().get(0)).isEqualTo(ids.getAllValues().get(1));
+    }
+
+    @Test void deadlineAlertIncludesCurrentWatchers() {
+        UUID watcher = UUID.randomUUID();
+        when(board.findTaskWatcherIds(TASK)).thenReturn(List.of(watcher, RECIPIENT));
+        when(auth.isWorkspaceMember(watcher, WORKSPACE)).thenReturn(true);
+        publisher.publishEvent(new RiskDeadlineFlaggedEvent(TASK, null, "private", RiskDeadlineFlaggedEvent.Severity.HIGH));
+        verify(service).deliver(alert(RECIPIENT, null, Category.DEADLINE_RISK), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(alert(watcher, null, Category.DEADLINE_RISK), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void watcherOnUnassignedTaskStillReceivesStatusAlertAndPerRecipientFailuresAreIsolated() {
@@ -333,16 +379,12 @@ class NotificationEventIntegrationTest {
         TaskCommentedEvent event = commentEvent(RECIPIENT, List.of(mentionedAndWatcher));
         publisher.publishEvent(event);
 
-        verify(service, times(1)).deliver(eq(mentionedAndWatcher), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.comment_mentioned"), anyString(), anyString());
-        verify(service, never()).deliver(eq(mentionedAndWatcher), any(), any(), any(), eq("task.commented"),
-                anyString(), anyString());
-        verify(service, times(1)).deliver(eq(RECIPIENT), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.commented"), anyString(), anyString());
-        verify(service, times(1)).deliver(eq(pureWatcher), eq(event.eventId()), eq(WORKSPACE), eq(TASK),
-                eq("task.commented"), anyString(), anyString());
-        verify(service, never()).deliver(eq(ACTOR), any(), any(), any(), anyString(), anyString(), anyString());
-        verify(service, never()).deliver(eq(formerWatcher), any(), any(), any(), anyString(), anyString(), anyString());
+        verify(service).deliver(alert(mentionedAndWatcher, event.eventId(), Category.MENTION), eq(CONFIGURED_CHANNELS));
+        verify(service, never()).deliver(alert(mentionedAndWatcher, null, Category.COMMENT), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(alert(RECIPIENT, event.eventId(), Category.COMMENT), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(alert(pureWatcher, event.eventId(), Category.COMMENT), eq(CONFIGURED_CHANNELS));
+        verify(service, never()).deliver(argThat(alert -> ACTOR.equals(alert.recipient())
+                || formerWatcher.equals(alert.recipient())), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void watcherSubscribedSkipsSelfSubscriptionAndNotifiesCrossActorMember() {

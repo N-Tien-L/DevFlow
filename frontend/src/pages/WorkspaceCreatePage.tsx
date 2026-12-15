@@ -6,7 +6,7 @@ import { AuthErrorCode, fieldErrors, problemCode, retryAfterSeconds } from '../a
 import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
 import { WORKSPACE_NAME_MAX_LENGTH, validateWorkspaceName } from '../auth/validation';
-import { AuthLayout } from '../components/auth/AuthLayout';
+import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SubmitButton, TextField, linkClass } from '../components/auth/FormControls';
 import { useCountdown } from '../hooks/useCountdown';
 import { ApiError } from '../types/board';
@@ -66,12 +66,13 @@ export default function WorkspaceCreatePage() {
   }
 
   return (
-    <AuthLayout
+    <SettingsPage
+      compact
       title="Tạo workspace mới"
       description="Workspace là không gian chung để nhóm quản lý board Kanban, thành viên và tích hợp Git/CI. Bạn sẽ là chủ sở hữu."
-      footer={<Link className={linkClass} to="/workspaces">← Quay lại danh sách workspace</Link>}
+      action={<Link className={linkClass} to="/workspaces">← Quay lại danh sách workspace</Link>}
     >
-      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+      <form className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-6" onSubmit={handleSubmit} noValidate>
         <TextField
           label="Tên workspace"
           placeholder="VD: DevFlow Core Engineering"
@@ -101,10 +102,12 @@ export default function WorkspaceCreatePage() {
           </FormAlert>
         )}
 
-        <SubmitButton busy={busy} busyLabel="Đang tạo workspace…" disabled={wait.active}>
-          {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo workspace'}
-        </SubmitButton>
+        <div className="sm:w-fit">
+          <SubmitButton busy={busy} busyLabel="Đang tạo workspace…" disabled={wait.active}>
+            {wait.active ? `Thử lại sau ${wait.remaining} giây` : 'Tạo workspace'}
+          </SubmitButton>
+        </div>
       </form>
-    </AuthLayout>
+    </SettingsPage>
   );
 }

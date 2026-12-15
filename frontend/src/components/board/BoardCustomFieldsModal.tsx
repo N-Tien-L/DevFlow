@@ -399,16 +399,16 @@ export function BoardCustomFieldsModal({
         if (event.target === dialogRef.current) requestClose();
       }}
       aria-labelledby="board-custom-fields-title"
-      className="devflow-dialog m-auto max-h-[min(92dvh,760px)] w-[calc(100vw-20px)] max-w-2xl overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(92dvh,760px)] w-[calc(100vw-20px)] max-w-2xl devflow-scroll overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
     >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-200/90 px-5 py-4">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-5 sm:py-4">
         <div className="min-w-0">
           <h2 id="board-custom-fields-title" className="flex items-center gap-2 text-base font-bold text-slate-950">
             <ListIcon className="size-4 text-indigo-600" />
             <span>Trường tùy chỉnh của bảng</span>
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Định nghĩa metadata bổ sung (Văn bản, Số, Lựa chọn, Ngày) cho công việc trên bảng. Tối đa {MAX_CUSTOM_FIELDS} trường.
+            Thêm tối đa {MAX_CUSTOM_FIELDS} trường cho các công việc trên bảng.
           </p>
         </div>
         <button
@@ -422,7 +422,7 @@ export function BoardCustomFieldsModal({
         </button>
       </div>
 
-      <div className="max-h-[calc(92dvh-260px)] overflow-y-auto px-5 py-4">
+      <div className="px-4 py-4 sm:px-5">
         {!isAdminOrOwner && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700" role="status">
             <LockIcon className="mt-0.5 size-3.5 shrink-0 text-slate-500" />
@@ -672,7 +672,7 @@ export function BoardCustomFieldsModal({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
               <input
                 aria-label="Tên trường mới"
-                placeholder="Ví dụ: Môi trường, Ngân sách, Ngày triển khai…"
+                placeholder="Ví dụ: Môi trường"
                 value={newName}
                 maxLength={MAX_CUSTOM_FIELD_NAME}
                 onChange={(event) => setNewName(event.target.value)}

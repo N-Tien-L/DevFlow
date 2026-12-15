@@ -1,5 +1,6 @@
 package io.devflow.gitci.internal;
 
+import io.devflow.common.event.CiFailureRecordedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.sql.Timestamp;
@@ -13,11 +14,15 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
@@ -30,12 +35,17 @@ final class CiLogFetchWorker {
     private final GitHubWebhookProperties webhookProperties;
     private final CiLogSanitizer sanitizer;
     private final MeterRegistry metrics;
+    private final ApplicationEventPublisher events;
+    private final CiFailureClusterStore clustering;
+    private final boolean clusteringEnabled;
     private final java.util.concurrent.ExecutorService workers;
     private final Semaphore slots;
 
     CiLogFetchWorker(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubActionsProperties properties,
                      GitHubActionsReadClient github, GitHubWebhookProperties webhookProperties,
-                     CiLogSanitizer sanitizer, MeterRegistry metrics) {
+                     CiLogSanitizer sanitizer, MeterRegistry metrics, ApplicationEventPublisher events,
+                     CiFailureClusterStore clustering,
+                     @Value("${devflow.gitci.clustering.enabled:true}") boolean clusteringEnabled) {
         this.jdbc = jdbc;
         this.transactions = ciTransactions(manager);
         this.properties = properties;
@@ -43,6 +53,9 @@ final class CiLogFetchWorker {
         this.webhookProperties = webhookProperties;
         this.sanitizer = sanitizer;
         this.metrics = metrics;
+        this.events = events;
+        this.clustering = clustering;
+        this.clusteringEnabled = clusteringEnabled;
         slots = new Semaphore(properties.getSlots());
         workers = Executors.newFixedThreadPool(properties.getSlots(), task -> {
             Thread thread = new Thread(task, "ci-log-fetch");
@@ -76,7 +89,7 @@ final class CiLogFetchWorker {
     }
 
     void runOne() {
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())
+        if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("CI fetch requires an execution thread without a transaction");
         Claim claim = transactions.execute(status -> claim());
         if (claim == null) return;
@@ -170,7 +183,27 @@ final class CiLogFetchWorker {
                 VALUES (?,?,?,?,?,?,?,?,?,?)
                 """, eventId, claim.pipeline(), claim.failure(), target.repository(), claim.workspace(), target.runId(), target.attempt(),
                 GitHubActionsReadClient.repositorySlug(target.url()), target.sha(), Timestamp.from(claim.occurredAt()));
+        if (clusteringEnabled) {
+            recordClusteringJob(claim, excerpt);
+        }
         return true;
+    }
+
+    private void recordClusteringJob(Claim claim, CiLogSanitizer.Excerpt excerpt) {
+        var recorded = new CiFailureRecordedEvent(UUID.randomUUID(), claim.workspace(), claim.target().repository(),
+                claim.pipeline(), claim.failure(), GitCiReadService.correlationId(), Instant.now());
+        clustering.recorded(recorded, CiClusterSignature.extract(excerpt.text()));
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    events.publishEvent(recorded);
+                } catch (RuntimeException failure) {
+                    metrics.counter("devflow.gitci.ci.cluster.wake.errors").increment();
+                    log.warn("CI clustering wake failed; the committed job remains recoverable");
+                }
+            }
+        });
     }
 
     private String fail(Claim claim, GitHubActionsReadClient.FetchFailure error) {

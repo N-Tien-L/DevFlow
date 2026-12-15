@@ -15,6 +15,9 @@ import java.util.UUID;
  * <p>Implementations live in {@code auth-impl} and are never imported directly.
  */
 public interface AuthApi {
+    /** Only active users with verified addresses can receive workspace mail. */
+    default Optional<String> findVerifiedEmail(UUID userId) { return Optional.empty(); }
+
 
     /** Looks up a user by id. Used by other modules to resolve assignees/authors. */
     Optional<UserSummary> findUser(UUID userId);

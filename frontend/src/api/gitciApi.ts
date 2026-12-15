@@ -1,11 +1,18 @@
 import type { ApiRequest } from './boardApi';
 import { mapWithConcurrency } from '../board/boardSyncCoordinator';
 import {
+  isGitCiId,
+  parseCiFailureClusterPage,
+  parseCiFailureClusterSubmission,
   parseCreatedGitHubRepository,
   parseGitHubRepositoryList,
   parseRotatedGitHubRepositorySecret,
   parseTaskGitActivity,
   parseTaskGitSummaryBatch,
+  type CiFailureClusterPage,
+  type CiFailureClusterRequest,
+  type CiFailureClusterScope,
+  type CiFailureClusterSubmission,
   type CreatedGitHubRepository,
   type GitHubRepositoryConnection,
   type RotatedGitHubRepositorySecret,
@@ -15,6 +22,8 @@ import {
 
 export const GIT_SUMMARY_BATCH_SIZE = 50;
 const GIT_SUMMARY_CONCURRENCY = 3;
+const CI_FAILURE_CLUSTER_PAGE_SIZE = 20;
+export const CI_FAILURE_CLUSTER_MAX_PAGE = 10_000;
 
 export function chunkTaskIds(taskIds: readonly string[], chunkSize = GIT_SUMMARY_BATCH_SIZE): string[][] {
   const unique = [...new Set(taskIds.filter((id) => id.trim().length > 0))];
@@ -68,6 +77,46 @@ export async function fetchTaskGitActivity(
     { signal },
   );
   return parseTaskGitActivity(raw, workspaceId, taskId);
+}
+
+export async function fetchCiFailureClusters(
+  request: ApiRequest,
+  { workspaceId, repositoryId }: CiFailureClusterScope,
+  page: number,
+  signal?: AbortSignal,
+): Promise<CiFailureClusterPage> {
+  if (!isGitCiId(workspaceId) || !isGitCiId(repositoryId) ||
+      !Number.isInteger(page) || page < 0 || page > CI_FAILURE_CLUSTER_MAX_PAGE) {
+    throw new Error('Invalid CI failure cluster query.');
+  }
+  const query = new URLSearchParams({
+    workspaceId,
+    repositoryId,
+    page: String(page),
+    size: String(CI_FAILURE_CLUSTER_PAGE_SIZE),
+  });
+  const raw = await request<unknown>('/api/v1/gitci/failures/clusters?' + query, { signal });
+  const parsed = parseCiFailureClusterPage(raw, CI_FAILURE_CLUSTER_PAGE_SIZE);
+  if (!parsed) throw new Error('The server returned an invalid CI failure cluster page.');
+  return parsed;
+}
+
+export async function submitCiFailureCluster(
+  request: ApiRequest,
+  { workspaceId, repositoryId, failureId }: CiFailureClusterRequest,
+  signal?: AbortSignal,
+): Promise<CiFailureClusterSubmission> {
+  if (!isGitCiId(workspaceId) || !isGitCiId(repositoryId) || !isGitCiId(failureId)) {
+    throw new Error('Invalid CI failure cluster submission.');
+  }
+  const raw = await request<unknown>('/api/v1/gitci/failures/cluster', {
+    method: 'POST',
+    body: JSON.stringify({ workspaceId, repositoryId, failureId }),
+    signal,
+  });
+  const parsed = parseCiFailureClusterSubmission(raw, failureId);
+  if (!parsed) throw new Error('The server returned an invalid CI failure cluster submission.');
+  return parsed;
 }
 
 /** Registers a self-serve GitHub connection; the response carries the one-time secret. */
