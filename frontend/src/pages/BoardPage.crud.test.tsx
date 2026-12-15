@@ -870,7 +870,7 @@ describe('BoardPage CRUD integration', () => {
     await act(async () => { finishDetailLoad(); });
 
     if (archived) {
-      await waitFor(() => container?.textContent?.includes('Công việc đã được lưu trữ') || null);
+      await waitFor(() => container?.querySelector('[data-testid="board-link-warning"]')?.textContent?.includes('Công việc đã được lưu trữ') || null);
       expect(container?.querySelector('dialog')).toBeNull();
       expect(currentUrl).toBe(`/boards/${BOARD_1}`);
     } else {

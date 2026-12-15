@@ -243,6 +243,8 @@ export default function BoardPage() {
   const [pending, setPending] = useState(false);
   const [syncBlocked, setSyncBlocked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Deep-link rejections are user-initiated and must survive background sync, which owns `notice`.
+  const [linkWarning, setLinkWarning] = useState<{ boardId: string; message: string } | null>(null);
   const [activeDragName, setActiveDragName] = useState('');
   const [loadingBoards, setLoadingBoards] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -483,32 +485,32 @@ export default function BoardPage() {
     let active = true;
     const controller = new AbortController();
     setSelectedTaskDeleted(false);
+    setLinkWarning(null);
+    const warn = (message: string) => {
+      if (!active) return;
+      setLinkWarning({ boardId, message });
+      clearTaskParam();
+    };
     void getTaskDetail(request, taskParam, controller.signal).then((detail) => {
       if (!active) return;
       if (detail.boardId !== boardId) {
-        setNotice('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
-        clearTaskParam();
+        warn('Công việc không thuộc bảng này hoặc bạn không có quyền mở.');
         return;
       }
       if (detail.archived) {
-        setNotice('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
-        clearTaskParam();
+        warn('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
         return;
       }
       if (deepLinkBoardArchived) {
-        setNotice('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
-        clearTaskParam();
+        warn('Bảng đã được lưu trữ nên không thể mở công việc từ liên kết này.');
         return;
       }
       setSelectedTaskId(detail.id);
     }).catch((reason: unknown) => {
       if (!active) return;
-      if (reason instanceof ApiError && reason.status === 404) {
-        setNotice('Công việc không còn tồn tại hoặc bạn không có quyền mở.');
-      } else {
-        setNotice(errorMessage(reason));
-      }
-      clearTaskParam();
+      warn(reason instanceof ApiError && reason.status === 404
+        ? 'Công việc không còn tồn tại hoặc bạn không có quyền mở.'
+        : errorMessage(reason));
     });
     return () => { active = false; controller.abort(); };
   }, [boardId, clearTaskParam, deepLinkBoardArchived, deepLinkBoardReady, request, taskParam]);
@@ -2153,6 +2155,27 @@ export default function BoardPage() {
             <button
               type="button"
               onClick={() => setActionWarning(null)}
+              aria-label="Đóng cảnh báo"
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              <XIcon className="size-4" />
+            </button>
+          </div>
+        )}
+
+        {linkWarning && linkWarning.boardId === boardId && (
+          <div
+            className="mb-4 flex items-start justify-between gap-3 rounded-2xl border border-amber-200/90 bg-amber-50/95 px-4 py-3 text-sm text-amber-950"
+            role="alert"
+            data-testid="board-link-warning"
+          >
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <span className="min-w-0 leading-5">{linkWarning.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLinkWarning(null)}
               aria-label="Đóng cảnh báo"
               className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
