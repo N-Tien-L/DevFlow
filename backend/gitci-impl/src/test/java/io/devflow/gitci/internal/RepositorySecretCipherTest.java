@@ -53,12 +53,36 @@ class RepositorySecretCipherTest {
         assertThatThrownBy(() -> cipher.decrypt(foreign, envelope))
                 .isInstanceOf(RepositorySecretException.class);
 
-        String[] parts = envelope.split(":", 3);
-        char last = parts[2].charAt(parts[2].length() - 1);
-        char flipped = last == 'A' ? 'B' : 'A';
-        String tampered = "v1:1:" + parts[2].substring(0, parts[2].length() - 1) + flipped;
-        assertThatThrownBy(() -> cipher.decrypt(REPOSITORY, tampered))
+        // Flip real bits of the nonce, the ciphertext and the authentication tag (not base64 characters,
+        // whose low bits can be unused padding that decodes to the same bytes).
+        byte[] raw = Base64.getUrlDecoder().decode(envelope.split(":", 3)[2]);
+        for (int index : new int[] {0, 12, raw.length - 1}) {
+            byte[] tampered = raw.clone();
+            tampered[index] ^= 0x01;
+            String forged = "v1:1:" + Base64.getUrlEncoder().withoutPadding().encodeToString(tampered);
+            assertThatThrownBy(() -> cipher.decrypt(REPOSITORY, forged))
+                    .isInstanceOf(RepositorySecretException.class);
+        }
+    }
+
+    @Test
+    void rejectsNonCanonicalBase64ThatDecodesToTheSameBytes() {
+        RepositorySecretCipher cipher = cipher(KEY);
+        String envelope = cipher.encrypt(REPOSITORY, RepositorySecretCipher.generateSecret());
+        String payload = envelope.split(":", 3)[2];
+        // A 43-char secret seals to 71 bytes, so the last base64url character carries 2 unused low bits.
+        assertThat(payload.length() % 4).isEqualTo(3);
+
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        int last = alphabet.indexOf(payload.charAt(payload.length() - 1));
+        String padBitSet = payload.substring(0, payload.length() - 1) + alphabet.charAt(last ^ 0x01);
+        assertThat(Base64.getUrlDecoder().decode(padBitSet)).isEqualTo(Base64.getUrlDecoder().decode(payload));
+
+        assertThatThrownBy(() -> cipher.decrypt(REPOSITORY, "v1:1:" + padBitSet))
                 .isInstanceOf(RepositorySecretException.class);
+        assertThatThrownBy(() -> cipher.decrypt(REPOSITORY, envelope + "="))
+                .isInstanceOf(RepositorySecretException.class);
+        assertThat(cipher.decrypt(REPOSITORY, envelope)).isNotBlank();
     }
 
     @Test

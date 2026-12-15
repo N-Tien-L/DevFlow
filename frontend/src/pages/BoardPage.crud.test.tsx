@@ -870,9 +870,39 @@ describe('BoardPage CRUD integration', () => {
     await act(async () => { finishDetailLoad(); });
 
     if (archived) {
-      await waitFor(() => container?.querySelector('[data-testid="board-link-warning"]')?.textContent?.includes('Công việc đã được lưu trữ') || null);
+      const warningText = () => container?.querySelector('[data-testid="board-link-warning"]')?.textContent ?? '';
+      await waitFor(() => warningText().includes('Công việc đã được lưu trữ') || null);
       expect(container?.querySelector('dialog')).toBeNull();
       expect(currentUrl).toBe(`/boards/${BOARD_1}`);
+
+      // A later realtime resync rewrites the sync notice; it must not wipe the deep-link warning.
+      const boardFetches = () => request.mock.calls.filter(([path]) => path === `/api/v1/boards/${BOARD_1}`).length;
+      const fetchesBefore = boardFetches();
+      await act(async () => {
+        capturedOnMessage?.({
+          schemaVersion: 1,
+          eventId: '99999999-9999-4999-8999-999999999990',
+          type: 'COLUMN_UPDATED',
+          boardId: BOARD_1,
+          occurredAt: '2026-12-11T08:20:00Z',
+          correlationId: '88888888-8888-4888-8888-888888888880',
+          actorId: 'u-2',
+          data: {
+            taskId: null,
+            columnId: COL_1,
+            sourceColumnId: null,
+            destinationColumnId: null,
+            fromPosition: null,
+            toPosition: null,
+            affectedColumnIds: [COL_1],
+            changedFields: ['name'],
+            refresh: ['BOARD'],
+          },
+        });
+      });
+      await waitFor(() => boardFetches() > fetchesBefore || null);
+      await settle();
+      expect(warningText()).toContain('Công việc đã được lưu trữ nên không thể mở từ liên kết này.');
     } else {
       await waitFor(() => container?.querySelector('dialog[open]'));
       expect(currentUrl).toBe(deepLink);
