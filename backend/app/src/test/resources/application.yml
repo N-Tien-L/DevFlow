@@ -54,6 +54,10 @@ devflow:
     clustering:
       enabled: false
       retention-enabled: false
+  notification:
+    email:
+      retention-cron: "-"
+      orphan-cleanup-cron: "-"
   storage:
     enabled: true
     mode: memory

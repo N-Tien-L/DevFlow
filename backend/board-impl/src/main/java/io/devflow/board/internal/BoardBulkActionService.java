@@ -65,6 +65,7 @@ public class BoardBulkActionService {
     private final BoardListAndBulkMetrics metrics;
     private final BoardAutomationEngine automationEngine;
     private final EntityManager entityManager;
+    private final TaskEventPublisher taskEventPublisher;
     private final Clock clock;
     private final int maxTasksPerColumn;
 
@@ -81,6 +82,7 @@ public class BoardBulkActionService {
             BoardRealtimePublisher realtimePublisher,
             BoardListAndBulkMetrics metrics,
             BoardAutomationEngine automationEngine,
+            TaskEventPublisher taskEventPublisher,
             EntityManager entityManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.tasks.max-per-column:1000}") int maxTasksPerColumn) {
@@ -99,6 +101,7 @@ public class BoardBulkActionService {
         this.realtimePublisher = realtimePublisher;
         this.metrics = metrics;
         this.automationEngine = automationEngine;
+        this.taskEventPublisher = taskEventPublisher;
         this.entityManager = entityManager;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.maxTasksPerColumn = maxTasksPerColumn;
@@ -233,6 +236,7 @@ public class BoardBulkActionService {
                             continue;
                         }
                         if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
+                            UUID originalAssignee = task.getAssigneeId();
                             task.setAssigneeId(request.assigneeId());
                             taskRepository.flush();
                             auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(),
@@ -242,6 +246,10 @@ public class BoardBulkActionService {
                             anyChanged = true;
                             if (task.getAssigneeId() != null) {
                                 automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
+                            }
+                            if (!Objects.equals(originalAssignee, task.getAssigneeId())) {
+                                taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(),
+                                        task.getAssigneeId(), actorId);
                             }
                         }
                         results.add(BulkTaskItemResult.succeeded(taskId));
@@ -255,6 +263,7 @@ public class BoardBulkActionService {
                             continue;
                         }
                         if (task.getPriority() != targetPriority) {
+                            UUID originalAssignee = task.getAssigneeId();
                             task.setPriority(targetPriority);
                             taskRepository.flush();
                             auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(),
@@ -263,6 +272,10 @@ public class BoardBulkActionService {
                             changedFields.add("priority");
                             anyChanged = true;
                             automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId);
+                            if (!Objects.equals(originalAssignee, task.getAssigneeId())) {
+                                taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(),
+                                        task.getAssigneeId(), actorId);
+                            }
                         }
                         results.add(BulkTaskItemResult.succeeded(taskId));
                         succeededCount++;

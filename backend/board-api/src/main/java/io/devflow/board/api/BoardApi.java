@@ -2,7 +2,9 @@ package io.devflow.board.api;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -15,6 +17,15 @@ import java.util.UUID;
  * <p>Implementations live in {@code board-impl} and are never imported directly.
  */
 public interface BoardApi {
+    default Optional<TaskContext> findTaskContext(UUID taskId) { return Optional.empty(); }
+
+    /** Resolve a page of at most 100 task IDs for notification eligibility and mute handling. */
+    default Map<UUID, TaskContext> findTaskContexts(Set<UUID> taskIds) {
+        if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");
+        var contexts = new java.util.HashMap<UUID, TaskContext>();
+        taskIds.forEach(id -> findTaskContext(id).ifPresent(context -> contexts.put(id, context)));
+        return Map.copyOf(contexts);
+    }
 
     /** All tasks of a project — input for conversational project Q&amp;A (PRODUCT_SPEC 5.2b). */
     List<TaskSummary> findTasksByProject(UUID projectId);

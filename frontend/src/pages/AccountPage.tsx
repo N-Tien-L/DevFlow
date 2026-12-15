@@ -5,6 +5,7 @@ import { errorCodeMessage } from '../auth/authErrorMessage';
 import { errorCodeFromSearch, removeQueryParams, takeFragmentParam } from '../auth/oauthUrl';
 import { ConnectedAccounts } from '../components/account/ConnectedAccounts';
 import { DeleteAccountDialog } from '../components/account/DeleteAccountDialog';
+import { NotificationSettingsSection } from '../components/account/NotificationSettingsSection';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { FormAlert, linkClass } from '../components/auth/FormControls';
 import { LogOutIcon } from '../components/common/Icons';
@@ -88,6 +89,7 @@ export default function AccountPage() {
 
         <ConnectedAccounts methods={signInMethods} onReload={reloadSignInMethods} onUnlinked={endUnlinkedSession} />
         <PersonalAccessTokenSection />
+        <NotificationSettingsSection />
 
         <section
           aria-labelledby="account-delete-heading"

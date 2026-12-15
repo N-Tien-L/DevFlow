@@ -1,10 +1,16 @@
 import type { ApiRequest } from './boardApi';
 import type {
   MarkAllReadResponse,
+  NotificationDigestPreview,
+  NotificationMuteState,
+  NotificationMuteTarget,
   NotificationPage,
+  NotificationPreferences,
   NotificationResponse,
   UnreadCountResponse,
 } from '../types/notification';
+
+const notificationPath = '/api/v1/notifications';
 
 export function listNotifications(
   request: ApiRequest,
@@ -45,4 +51,52 @@ export function markAllAsRead(
     method: 'POST',
     signal,
   });
+}
+
+export function getNotificationPreferences(
+  request: ApiRequest,
+  signal?: AbortSignal,
+): Promise<NotificationPreferences> {
+  return request(`${notificationPath}/preferences`, { signal });
+}
+
+export function saveNotificationPreferences(
+  request: ApiRequest,
+  { version, zoneId, digestTime, channels }: NotificationPreferences,
+  signal?: AbortSignal,
+): Promise<NotificationPreferences> {
+  return request(`${notificationPath}/preferences`, {
+    method: 'PUT',
+    body: JSON.stringify({ version, zoneId, digestTime, channels }),
+    signal,
+  });
+}
+
+export function getNotificationMute(
+  request: ApiRequest,
+  { workspaceId, scope, targetId }: NotificationMuteTarget,
+  signal?: AbortSignal,
+): Promise<NotificationMuteState> {
+  const params = new URLSearchParams({ workspaceId, scope, targetId });
+  return request(`${notificationPath}/mute?${params}`, { signal });
+}
+
+export function setNotificationMute(
+  request: ApiRequest,
+  { workspaceId, scope, targetId }: NotificationMuteTarget,
+  muted: boolean,
+  signal?: AbortSignal,
+): Promise<void> {
+  return request(`${notificationPath}/mute`, {
+    method: 'POST',
+    body: JSON.stringify({ workspaceId, scope, targetId, muted }),
+    signal,
+  });
+}
+
+export function getNotificationDigestPreview(
+  request: ApiRequest,
+  signal?: AbortSignal,
+): Promise<NotificationDigestPreview> {
+  return request(`${notificationPath}/digest/preview`, { signal });
 }

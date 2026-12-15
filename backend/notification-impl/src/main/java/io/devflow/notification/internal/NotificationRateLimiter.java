@@ -12,22 +12,35 @@ import org.springframework.stereotype.Component;
 /** Bounded per-user token buckets for the single-instance deployment. */
 @Component
 public class NotificationRateLimiter {
-    private final Map<UUID, State> buckets = new ConcurrentHashMap<>();
+    enum Quota { GENERAL, MUTATION, PREVIEW }
+    private record Key(UUID user, Quota quota) {}
+
+    private final Map<Key, State> buckets = new ConcurrentHashMap<>();
     private final NotificationProperties properties;
     private long requests;
     public NotificationRateLimiter(NotificationProperties properties) { this.properties = properties; }
 
-    public synchronized void check(UUID userId) {
+    public void check(UUID userId) {
+        check(userId, Quota.GENERAL);
+    }
+
+    synchronized void check(UUID userId, Quota quota) {
+        Key key = new Key(userId, quota);
+        int capacity = switch (quota) {
+            case GENERAL -> properties.getRateLimitPerMinute();
+            case MUTATION -> 20;
+            case PREVIEW -> 10;
+        };
         long now = System.nanoTime();
         if (++requests % 256 == 0 || buckets.size() >= 10000) {
             buckets.entrySet().removeIf(entry -> now - entry.getValue().lastAccess > Duration.ofMinutes(2).toNanos());
         }
-        if (!buckets.containsKey(userId) && buckets.size() >= 10000) {
+        if (!buckets.containsKey(key) && buckets.size() >= 10000) {
             throw new NotificationException(429, "Notification rate limit reached.", 60L);
         }
-        State state = buckets.computeIfAbsent(userId, ignored -> new State(Bucket.builder().addLimit(
-                Bandwidth.builder().capacity(properties.getRateLimitPerMinute())
-                        .refillGreedy(properties.getRateLimitPerMinute(), Duration.ofMinutes(1)).build()).build()));
+        State state = buckets.computeIfAbsent(key, ignored -> new State(Bucket.builder().addLimit(
+                Bandwidth.builder().capacity(capacity)
+                        .refillGreedy(capacity, Duration.ofMinutes(1)).build()).build()));
         state.lastAccess = now;
         var probe = state.bucket.tryConsumeAndReturnRemaining(1);
         if (!probe.isConsumed()) {

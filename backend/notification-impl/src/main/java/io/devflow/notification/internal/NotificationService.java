@@ -3,7 +3,11 @@ package io.devflow.notification.internal;
 import io.devflow.notification.api.NotificationApi;
 import io.devflow.notification.api.NotificationPage;
 import io.devflow.notification.api.NotificationResponse;
+import io.devflow.notification.api.NotificationPreferences.Category;
+import io.devflow.notification.api.NotificationPreferences.EmailMode;
+import io.devflow.notification.internal.NotificationEmailStore.Intent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,14 +27,73 @@ public class NotificationService implements NotificationApi {
     private final SimpMessagingTemplate messaging;
     private final MeterRegistry metrics;
     private final TransactionTemplate deliveryTransaction;
+    private final NotificationPreferenceStore preferences;
+    private final NotificationEmailStore email;
+    private final NotificationEmailEligibility eligibility;
+    private final Clock clock;
+
+    record TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
+            UUID correlation, Instant occurredAt, String type, String title, String content) {}
+
+    enum DeliveryRoute { CONFIGURED_CHANNELS, LEGACY_INBOX, LINKED_CI_SUMMARY }
 
     public NotificationService(NotificationRepository repository, SimpMessagingTemplate messaging,
-            MeterRegistry metrics, PlatformTransactionManager transactionManager) {
+            MeterRegistry metrics, PlatformTransactionManager transactionManager,
+            NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
+            Clock clock) {
         this.repository = repository;
         this.messaging = messaging;
         this.metrics = metrics;
+        this.preferences = preferences;
+        this.email = email;
+        this.eligibility = eligibility;
+        this.clock = clock;
         deliveryTransaction = new TransactionTemplate(transactionManager);
         deliveryTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
+    void deliver(TaskAlert alert, DeliveryRoute route) {
+        NotificationResponse inserted = deliveryTransaction.execute(status -> {
+            preferences.lock(alert.recipient());
+            Instant now = clock.instant();
+            var context = eligibility.currentTask(alert.recipient(), alert.workspace(), alert.task());
+            if (context.isEmpty() || alert.category() == Category.ASSIGNMENT
+                    && !alert.recipient().equals(context.get().assigneeId())) {
+                return null;
+            }
+            UUID board = context.get().boardId();
+            // A UUID-linked legacy CI summary may win the inbox race. Leave the receipt for the authoritative CI
+            // event so it can still enqueue independent email. An existing receipt suppresses a late summary.
+            boolean linkedSummary = route == DeliveryRoute.LINKED_CI_SUMMARY;
+            boolean duplicate = linkedSummary ? email.hasReceipt(alert.event(), alert.recipient())
+                    : !email.receipt(alert.event(), alert.recipient(), now);
+            if (duplicate) {
+                return null;
+            }
+            if (preferences.muted(alert.recipient(), alert.workspace(), board, alert.task())) {
+                if (linkedSummary) {
+                    email.receipt(alert.event(), alert.recipient(), now);
+                }
+                recordMetric("devflow.notification.email.suppressed", "muted");
+                return null;
+            }
+            var channel = preferences.channel(alert.recipient(), alert.category());
+            if (route == DeliveryRoute.CONFIGURED_CHANNELS && channel.email() != EmailMode.OFF) {
+                email.enqueue(alert.event(), new Intent(UUID.randomUUID(), alert.recipient(), alert.workspace(),
+                        board, alert.task(), alert.category(), channel.email(), alert.occurredAt(),
+                        now, alert.correlation() == null ? alert.event() : alert.correlation()));
+            }
+            if (!channel.inApp()) {
+                return null;
+            }
+            var notification = new NotificationResponse(UUID.randomUUID(), alert.event(), alert.workspace(), alert.type(),
+                    plainText(alert.title(), 255), plainText(alert.content(), 4000), alert.task(), false, now, null);
+            return repository.insert(alert.recipient(), notification) ? notification : null;
+        });
+        if (inserted != null) {
+            push(alert.recipient(), inserted);
+        }
     }
 
     /** Commit independently of the completed publisher transaction before pushing. */
@@ -39,11 +102,16 @@ public class NotificationService implements NotificationApi {
         Objects.requireNonNull(recipientId);
         Objects.requireNonNull(eventId);
         NotificationResponse notification = new NotificationResponse(UUID.randomUUID(), eventId, workspaceId,
-                type, plainText(title, 255), plainText(content, 4000), taskId, false, Instant.now(), null);
+                type, plainText(title, 255), plainText(content, 4000), taskId, false, clock.instant(), null);
         boolean inserted = Boolean.TRUE.equals(deliveryTransaction.execute(status -> repository.insert(recipientId, notification)));
         if (!inserted) {
             return;
         }
+        push(recipientId, notification);
+    }
+
+    private void push(UUID recipientId, NotificationResponse notification) {
+        String type = notification.type();
         recordMetric("devflow.notification.delivered", type);
         try {
             messaging.convertAndSendToUser(recipientId.toString(), "/queue/notifications", notification);
