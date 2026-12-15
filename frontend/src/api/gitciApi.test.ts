@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiRequest } from './boardApi';
-import { chunkTaskIds, fetchTaskGitActivity, fetchTaskGitSummaries, GIT_SUMMARY_BATCH_SIZE } from './gitciApi';
+import {
+  chunkTaskIds,
+  fetchCiFailureClusters,
+  fetchTaskGitActivity,
+  fetchTaskGitSummaries,
+  GIT_SUMMARY_BATCH_SIZE,
+  submitCiFailureCluster,
+} from './gitciApi';
+import { ApiError } from '../types/board';
 
 const WS_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -91,5 +99,88 @@ describe('gitciApi', () => {
       `/api/v1/gitci/workspaces/${WS_ID}/tasks/${taskId}/activity?commitsLimit=20&prsLimit=20&ciRunsLimit=10`,
       { signal: undefined },
     );
+  });
+
+  it('requests a bounded repository page and keeps only cluster metadata', async () => {
+    const scope = { workspaceId: WS_ID, repositoryId: uuid(1) };
+    const signal = new AbortController().signal;
+    const time = '2026-12-14T10:11:12.123456Z';
+    const attempt = {
+      failureId: uuid(2), runId: '9007199254740993', runAttempt: 2, occurredAt: time,
+      method: 'STACK_HASH', similarity: null,
+    };
+    const item = {
+      clusterId: uuid(3), label: 'TypeError', count: 6, latestAt: time, method: 'VECTOR',
+      similarity: 0.91, attempts: [attempt],
+    };
+    const request = vi.fn().mockResolvedValue({
+      items: [{ ...item, embedding: [1, 0], attempts: [{ ...attempt, log: 'private excerpt' }] }],
+      hasNext: true,
+    });
+
+    await expect(fetchCiFailureClusters(request, scope, 1, signal)).resolves.toEqual({
+      items: [item], hasNext: true,
+    });
+    expect(request.mock.calls[0]).toEqual([
+      `/api/v1/gitci/failures/clusters?workspaceId=${WS_ID}&repositoryId=${scope.repositoryId}&page=1&size=20`,
+      { signal },
+    ]);
+    await expect(fetchCiFailureClusters(request, scope, 10001, signal)).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+
+    request.mockResolvedValueOnce({
+      items: [{ ...item, label: 'TypeError: private excerpt\n    at file:///tmp/build.ts' }],
+      hasNext: false,
+    });
+    await expect(fetchCiFailureClusters(request, scope, 0)).resolves.toEqual({
+      items: [{ ...item, label: 'Lỗi CI' }], hasNext: false,
+    });
+  });
+
+  it('rejects invalid pages and scores without treating them as empty results', async () => {
+    const scope = { workspaceId: WS_ID, repositoryId: uuid(1) };
+    const item = {
+      clusterId: uuid(3), label: 'TypeError', count: 1, latestAt: '2026-12-14T10:11:12Z',
+      method: 'STACK_HASH', similarity: null,
+      attempts: [{
+        failureId: uuid(2), runId: '42', runAttempt: 1, occurredAt: '2026-12-14T10:11:12Z',
+        method: 'SEED', similarity: null,
+      }],
+    };
+    const invalid = [
+      { items: [], hasNext: 'false' },
+      { items: [{ ...item, clusterId: 'invalid' }], hasNext: false },
+      { items: [{ ...item, latestAt: '2026-02-30T10:11:12Z' }], hasNext: false },
+      { items: [{ ...item, similarity: 0.9 }], hasNext: false },
+      { items: [{ ...item, method: 'VECTOR', similarity: 1.1 }], hasNext: false },
+      { items: [{ ...item, attempts: [{ ...item.attempts[0], runId: '<script>' }] }], hasNext: false },
+    ];
+    for (const body of invalid) {
+      await expect(fetchCiFailureClusters(vi.fn().mockResolvedValue(body), scope, 0)).rejects.toThrow();
+    }
+  });
+
+  it('submits only scope IDs, accepts pending and assigned replays, and preserves ProblemDetail errors', async () => {
+    const input = { workspaceId: WS_ID, repositoryId: uuid(1), failureId: uuid(2) };
+    const signal = new AbortController().signal;
+    const pending = { failureId: input.failureId, status: 'PENDING' };
+    const assigned = {
+      failureId: input.failureId, status: 'ASSIGNED', clusterId: uuid(3), method: 'STACK_HASH', similarity: null,
+    };
+    const throttled = new ApiError('Rate limited', 429, { retryAfterSeconds: 12 });
+    const request = vi.fn()
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({ ...assigned, rawLog: 'private excerpt' })
+      .mockResolvedValueOnce({ ...assigned, failureId: uuid(4) })
+      .mockRejectedValueOnce(throttled);
+
+    const inputWithExtraData = { ...input, log: 'private excerpt' };
+    await expect(submitCiFailureCluster(request, inputWithExtraData, signal)).resolves.toEqual(pending);
+    expect(request.mock.calls[0]).toEqual([
+      '/api/v1/gitci/failures/cluster', { method: 'POST', body: JSON.stringify(input), signal },
+    ]);
+    await expect(submitCiFailureCluster(request, input)).resolves.toEqual(assigned);
+    await expect(submitCiFailureCluster(request, input)).rejects.toThrow();
+    await expect(submitCiFailureCluster(request, input)).rejects.toBe(throttled);
   });
 });

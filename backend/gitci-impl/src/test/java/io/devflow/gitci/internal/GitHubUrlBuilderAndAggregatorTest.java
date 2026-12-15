@@ -206,6 +206,6 @@ class GitHubUrlBuilderAndAggregatorTest {
             String runId, int attempt, String status, String conclusion, Instant finishedAt) {
         return new CiCandidateRow(
                 TASK, repoId, sha, shaTime, shaTime, stale, repoName, repoUrl,
-                runId, attempt, status, conclusion, shaTime, finishedAt, finishedAt, shaTime);
+                runId, attempt, status, conclusion, shaTime, finishedAt, finishedAt, shaTime, null);
     }
 }

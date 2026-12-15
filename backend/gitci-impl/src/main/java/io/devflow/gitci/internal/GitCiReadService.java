@@ -442,6 +442,11 @@ class GitCiReadService {
                     SELECT rs.task_id, rs.repository_id, rs.sha, rs.sha_time, rs.sha_created_at,
                            rs.stale_for_latest_commit, rs.repo_name, rs.repository_url,
                            p.pipeline_id, p.run_attempt, p.status, p.provider_conclusion,
+                           CASE WHEN f.cluster_id IS NOT NULL OR j.status IN ('PENDING', 'PROCESSING')
+                                OR (j.status IS NULL AND (f.normalized_hash IS NOT NULL
+                                    OR (f.log_status = 'READY' AND f.log_expires_at > CURRENT_TIMESTAMP
+                                        AND f.raw_log_snippet IS NOT NULL)))
+                                THEN f.id END AS failure_id,
                            p.started_at, p.finished_at, p.provider_updated_at, p.created_at AS pipeline_created_at,
                            ROW_NUMBER() OVER (
                                PARTITION BY rs.task_id, p.repository_id, p.pipeline_id
@@ -450,11 +455,13 @@ class GitCiReadService {
                     FROM ranked_shas rs
                     JOIN ci_pipelines p
                       ON p.repository_id = rs.repository_id AND p.commit_sha = rs.sha
+                    LEFT JOIN ci_failures f ON f.pipeline_id = p.id AND f.failure_key = 'workflow-run'
+                    LEFT JOIN ci_failure_cluster_jobs j ON j.failure_id = f.id
                 )
                 SELECT task_id, repository_id, sha, sha_time, sha_created_at,
                        stale_for_latest_commit, repo_name, repository_url,
                        pipeline_id, run_attempt, status, provider_conclusion,
-                       started_at, finished_at, provider_updated_at, pipeline_created_at
+                       started_at, finished_at, provider_updated_at, pipeline_created_at, failure_id
                 FROM matched_pipelines
                 WHERE attempt_rn = 1
                 """, params, rs -> {
@@ -475,7 +482,8 @@ class GitCiReadService {
                     instant(rs.getTimestamp("started_at")),
                     instant(rs.getTimestamp("finished_at")),
                     instant(rs.getTimestamp("provider_updated_at")),
-                    instant(rs.getTimestamp("pipeline_created_at")));
+                    instant(rs.getTimestamp("pipeline_created_at")),
+                    rs.getObject("failure_id", UUID.class));
             result.computeIfAbsent(taskId, ignored -> new ArrayList<>()).add(row);
         });
         return result;
@@ -509,7 +517,7 @@ class GitCiReadService {
         };
     }
 
-    private static UUID requireUserId() {
+    static UUID requireUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null
                 || !authentication.isAuthenticated()
@@ -522,7 +530,7 @@ class GitCiReadService {
         return userId;
     }
 
-    private static UUID correlationId() {
+    static UUID correlationId() {
         String raw = MDC.get("correlationId");
         if (raw != null && !raw.isBlank()) {
             try {
@@ -534,7 +542,7 @@ class GitCiReadService {
         return UUID.randomUUID();
     }
 
-    private static void restoreMdcUser(String previousMdcUser) {
+    static void restoreMdcUser(String previousMdcUser) {
         if (previousMdcUser == null) {
             MDC.remove("userId");
         } else {

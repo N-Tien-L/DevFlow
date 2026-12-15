@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -27,7 +28,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /** RFC 7807 ProblemDetail advice strictly scoped to authenticated GitCI controllers. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(assignableTypes = {GitCiReadController.class, GitOutboxOpsController.class,
-        GitHubRepositoryOnboardingController.class, TaskPullRequestController.class})
+        GitHubRepositoryOnboardingController.class, TaskPullRequestController.class, CiFailureClusterController.class})
 class GitCiReadControllerAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(GitCiReadControllerAdvice.class);
@@ -67,6 +68,12 @@ class GitCiReadControllerAdvice {
                 "The request path or query parameters contain an invalid value.", request);
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> handleMalformedBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        recordInvalid(request);
+        return response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request body is invalid.", request);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ProblemDetail> handleBodyValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
         recordInvalid(request);
@@ -85,6 +92,8 @@ class GitCiReadControllerAdvice {
             String uri = request.getRequestURI();
             String endpoint = uri != null && uri.contains("/repositories")
                     ? "repository_onboarding"
+                    : uri != null && uri.endsWith("/failures/cluster") ? "failure_cluster_submission"
+                    : uri != null && uri.endsWith("/failures/clusters") ? "failure_clusters"
                     : uri != null && uri.endsWith("/activity") ? "task_activity"
                     : uri != null && uri.endsWith("/pull-request") ? "task_pull_requests"
                     : uri != null && uri.endsWith("/checks") ? "task_pull_request_checks" : "task_summaries";

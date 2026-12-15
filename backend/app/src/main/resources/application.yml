@@ -199,6 +199,10 @@ devflow:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
   gitci:
+    clustering:
+      enabled: ${CI_CLUSTERING_ENABLED:true}
+      retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
+      threshold: ${CI_CLUSTERING_THRESHOLD:0.85}
     read:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
