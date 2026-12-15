@@ -449,9 +449,13 @@ class GitBoardNotificationFlowIntegrationTest extends MultiModulePostgresSupport
                 assertThat(data.get("taskId")).isEqualTo(fx.taskA1().toString());
                 assertThat(data.get("changedFields")).isEqualTo(List.of("gitActivity"));
             }
-            assertThat(assigneeSocket.pollNotificationFrame(Duration.ofMillis(300))).isNull();
+            var alert = assigneeSocket.pollNotificationFrame(Duration.ofSeconds(5));
+            assertThat(alert).isNotNull();
+            assertThat(alert.get("type")).isEqualTo(EventTypes.CI_TASK_FAILED);
+            assertThat(alert.get("referenceId")).isEqualTo(fx.taskA1().toString());
+            assertThat(alert.get("workspaceId")).isEqualTo(fx.wsA().toString());
             assertThat(outsiderSocket.pollNotificationFrame(Duration.ofMillis(300))).isNull();
-            assertThat(notificationRows(fx.assigneeA())).hasSize(notifCountAfterPrOpen);
+            assertThat(notificationRows(fx.assigneeA())).hasSize(notifCountAfterPrOpen + 1);
             assertThat(metrics.counter("devflow.board.git.activity.events",
                     "kind", "CI_UPDATED", "outcome", "broadcast").count())
                     .isEqualTo(ciActivityBefore + 1);

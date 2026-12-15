@@ -165,7 +165,7 @@ export function DeleteAccountDialog({ onClose, methods = null, initialReauthToke
       aria-describedby="delete-account-description"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) close(); }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,760px)] w-[calc(100vw-24px)] max-w-lg overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+      className="devflow-dialog m-auto max-h-[min(94dvh,760px)] w-[calc(100vw-24px)] max-w-lg overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-0 text-[var(--df-ink)] shadow-2xl"
     >
       <div className="flex max-h-[min(94dvh,760px)] flex-col">
         <header className="flex shrink-0 items-start gap-3 border-b border-slate-200/85 px-5 py-4 sm:px-6 dark:border-slate-800">

@@ -67,14 +67,9 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      title="Chào mừng trở lại"
-      description="Đăng nhập để tiếp tục theo dõi board, tiến độ sprint và hoạt động Git/CI của nhóm."
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Chưa có tài khoản DevFlow?</span>
-          <Link className={linkClass} to="/register">Tạo tài khoản mới</Link>
-        </div>
-      )}
+      illustrated
+      title="Đăng nhập"
+      description={<>Chưa có tài khoản? <Link className={linkClass} to="/register">Tạo tài khoản mới</Link></>}
     >
       {notice === 'passwordReset' && (
         <FormAlert tone="success" className="mb-5">
@@ -149,8 +144,8 @@ export default function LoginPage() {
         </div>
       )}
 
-      <p className="mt-5 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/70 dark:bg-slate-950/60 dark:text-slate-400 dark:ring-slate-800">
-        <LockIcon className="size-3.5 shrink-0 text-slate-500" />
+      <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-[var(--df-ink-muted)]">
+        <LockIcon className="mt-0.5 size-3.5 shrink-0" />
         <span>Phiên đăng nhập được lưu trong tab hiện tại và tự động xóa khi đăng xuất.</span>
       </p>
     </AuthLayout>

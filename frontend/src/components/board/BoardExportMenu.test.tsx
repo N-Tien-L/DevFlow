@@ -78,12 +78,12 @@ describe('BoardExportMenu', () => {
     });
 
     // Open menu and toggle includeArchived, then export CSV.
-    const trigger = container?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    const trigger = container?.querySelector<HTMLButtonElement>('button[aria-expanded]');
     await act(async () => { trigger?.click(); });
     const checkbox = container?.querySelector<HTMLInputElement>('input[type="checkbox"]');
     await act(async () => { checkbox?.click(); });
 
-    const csvItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
+    const csvItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('[role="group"] button') ?? [])
       .find((b) => b.textContent?.includes('Xuất CSV'));
     await act(async () => { csvItem?.click(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(20); });
@@ -105,7 +105,7 @@ describe('BoardExportMenu', () => {
 
     // Re-open menu and export PDF.
     await act(async () => { trigger?.click(); });
-    const pdfItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
+    const pdfItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('[role="group"] button') ?? [])
       .find((b) => b.textContent?.includes('Xuất PDF'));
     await act(async () => { pdfItem?.click(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(20); });
@@ -137,9 +137,9 @@ describe('BoardExportMenu', () => {
     await act(async () => {
       root?.render(<BoardExportMenu boardId="board-9" />);
     });
-    const trigger = container?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    const trigger = container?.querySelector<HTMLButtonElement>('button[aria-expanded]');
     await act(async () => { trigger?.click(); });
-    const pdfItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ?? [])
+    const pdfItem = Array.from(container?.querySelectorAll<HTMLButtonElement>('[role="group"] button') ?? [])
       .find((b) => b.textContent?.includes('Xuất PDF'));
     await act(async () => { pdfItem?.click(); });
     await settle();

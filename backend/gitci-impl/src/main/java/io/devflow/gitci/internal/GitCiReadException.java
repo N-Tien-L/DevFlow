@@ -77,6 +77,21 @@ final class GitCiReadException extends RuntimeException {
                 "The requested repository connection does not exist or is not accessible.", null);
     }
 
+    static GitCiReadException failureNotFound() {
+        return new GitCiReadException(HttpStatus.NOT_FOUND, "CI_FAILURE_NOT_FOUND",
+                "The requested CI failure does not exist or is not accessible.", null);
+    }
+
+    static GitCiReadException failureIneligible() {
+        return new GitCiReadException(HttpStatus.CONFLICT, "CI_FAILURE_CLUSTER_INELIGIBLE",
+                "The requested CI failure is ineligible for clustering.", null);
+    }
+
+    static GitCiReadException clusterUnavailable() {
+        return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "CI_FAILURE_CLUSTER_UNAVAILABLE",
+                "CI failure clustering is temporarily unavailable.", null);
+    }
+
     static GitCiReadException repositoryAlreadyConnected() {
         return new GitCiReadException(HttpStatus.CONFLICT, "REPOSITORY_ALREADY_CONNECTED",
                 "This GitHub repository is already connected.", null);

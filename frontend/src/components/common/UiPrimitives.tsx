@@ -28,7 +28,7 @@ export function Badge({
   return (
     <span
       className={clsx(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-4 ring-1 ring-inset',
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold leading-4',
         BADGE_TONES[tone],
         className,
       )}
@@ -75,10 +75,10 @@ export const ISSUE_TYPE_LABEL: Record<TaskIssueType, string> = {
 };
 
 const ISSUE_TYPE_STYLE: Record<TaskIssueType, string> = {
-  TASK: 'bg-indigo-50/80 text-indigo-700 ring-indigo-200/80',
-  BUG: 'bg-rose-50 text-rose-700 ring-rose-200/90',
-  FEATURE: 'bg-emerald-50 text-emerald-700 ring-emerald-200/90',
-  CHORE: 'bg-slate-100 text-slate-700 ring-slate-200/90',
+  TASK: 'text-slate-600',
+  BUG: 'text-rose-700',
+  FEATURE: 'text-emerald-700',
+  CHORE: 'text-sky-700',
 };
 
 export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueType; className?: string }) {
@@ -87,7 +87,7 @@ export function IssueTypeBadge({ issueType, className }: { issueType: TaskIssueT
       data-testid="task-issue-type-badge"
       data-issue-type={issueType}
       className={clsx(
-        'inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide leading-4 ring-1 ring-inset',
+        'inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold leading-4 before:size-1.5 before:rounded-full before:bg-current',
         ISSUE_TYPE_STYLE[issueType] ?? ISSUE_TYPE_STYLE.TASK,
         className,
       )}
@@ -112,7 +112,7 @@ export function StoryPointsBadge({
       data-testid="task-story-points-badge"
       title={`${storyPoints} story points`}
       className={clsx(
-        'tabular-nums inline-flex shrink-0 items-center rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold leading-4 text-violet-700 ring-1 ring-inset ring-violet-200/80',
+        'tabular-nums inline-flex shrink-0 items-center gap-1.5 text-xs font-medium leading-4 text-slate-600',
         className,
       )}
     >
@@ -192,7 +192,7 @@ function hashString(seed: string) {
 }
 
 export function initialsFrom(name: string) {
-  const clean = name.trim();
+  const clean = name.replace(/\s+\(Tôi\)$/, '').trim();
   if (!clean) return '?';
   const parts = clean.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {

@@ -25,3 +25,44 @@ export interface UnreadCountResponse {
 export interface MarkAllReadResponse {
   updated: number;
 }
+
+export const notificationCategories = ['ASSIGNMENT', 'COMMENT', 'MENTION', 'CI_FAILURE', 'DEADLINE_RISK'] as const;
+export type NotificationCategory = (typeof notificationCategories)[number];
+export type NotificationEmailMode = 'OFF' | 'IMMEDIATE' | 'DAILY';
+
+export interface NotificationChannelPreference {
+  inApp: boolean;
+  email: NotificationEmailMode;
+}
+
+export interface NotificationPreferences {
+  version: number;
+  zoneId: string;
+  digestTime: string;
+  channels: Record<NotificationCategory, NotificationChannelPreference>;
+}
+
+export interface NotificationMuteTarget {
+  workspaceId: string;
+  scope: 'BOARD' | 'TASK';
+  targetId: string;
+}
+
+export interface NotificationMuteState {
+  muted: boolean;
+  effectiveMuted: boolean;
+}
+
+export interface NotificationDigestPreview {
+  zoneId: string;
+  localDate: string;
+  scheduledAt: string;
+  total: number;
+  items: {
+    category: NotificationCategory;
+    occurredAt: string;
+    workspaceId: string;
+    taskId: string;
+  }[];
+  truncated: boolean;
+}

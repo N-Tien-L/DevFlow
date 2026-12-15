@@ -15,10 +15,12 @@ it('retries failed loads, pages, opens read-only detail and preserves cards afte
   const onOpenCard = vi.fn();
   const onChanged = vi.fn();
   let failLoad = true;
+  let malformed = false;
   let lastPageEmpty = false;
   const request = vi.fn(async (path: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') throw new Error('Không thể khôi phục');
     if (failLoad) throw new Error('Không thể tải');
+    if (malformed) return [];
     const page = path.includes('page=1') ? 1 : 0;
     if (lastPageEmpty && page === 1) {
       return { items: [], page, size: 20, totalElements: 20, totalPages: 1, restoreAllowed: true };
@@ -41,6 +43,10 @@ it('retries failed loads, pages, opens read-only detail and preserves cards afte
     await render(0);
     expect(container.textContent).toContain('Không thể tải');
     failLoad = false;
+    malformed = true;
+    await click('Thử lại');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('Không thể tải kho lưu trữ');
+    malformed = false;
     await click('Thử lại');
     await click('Trang sau');
     await click('Thẻ 1');

@@ -59,6 +59,9 @@ function routeRequest(path: string) {
       { id: 'ws-2', name: 'Team Alpha', slug: 'team-alpha', role: 'MEMBER', createdAt: '' },
     ]);
   }
+  if (path === '/api/v1/workspaces/ws-2/boards?page=0&size=100&includeArchived=true') {
+    return Promise.resolve({ items: [{ ...BOARD, id: 'archived-board', archived: true }, BOARD] });
+  }
   if (path === '/api/v1/boards/board-1') return Promise.resolve(BOARD);
   if (path.startsWith('/api/v1/columns/')) return Promise.resolve({ id: 'task-1' });
   return Promise.reject(new Error(`unexpected ${path}`));
@@ -91,7 +94,8 @@ describe('ChatPanel', () => {
   };
   const askSample = async () => {
     await act(async () => {
-      buttonByText('Dự án còn bao nhiêu task')?.click();
+      buttonByText('Dự án còn bao nhiêu công việc')?.focus();
+      buttonByText('Dự án còn bao nhiêu công việc')?.click();
     });
     const sent = mocks.sendMessage.mock.calls.at(-1)?.[0] as ChatMessageRequest;
     return sent.conversationId;
@@ -153,12 +157,53 @@ describe('ChatPanel', () => {
     expect(document.activeElement).toBe(launcher());
   });
 
+  it.each(['/boards/board-1/reports', '/boards/board-1/automation', '/boards/board-1/backlog'])(
+    'uses the parent board on %s',
+    async (path) => {
+      await render(path);
+      await openPanel();
+      expect(panel().textContent).toContain('Sprint 3');
+      await askSample();
+      expect(mocks.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'ws-2' }));
+    },
+  );
+
+  it.each(['/workspaces/ws-2/members?workspace=ws-1', '/workspaces/ws-2/repositories'])(
+    'uses the workspace from the path on %s',
+    async (path) => {
+      await render(path);
+      await openPanel();
+      expect(panel().textContent).toContain('Team Alpha');
+      expect(panel().textContent).toContain('Sprint 3');
+      await askSample();
+      expect(mocks.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 'ws-2' }));
+    },
+  );
+
+  it('does not reuse the previous board when a refresh fails', async () => {
+    await render();
+    await openPanel();
+    await act(async () => launcher().click());
+    let failRefresh: (error: Error) => void = () => {};
+    const refresh = new Promise<never>((_resolve, reject) => { failRefresh = reject; });
+    mocks.request.mockReturnValueOnce(refresh);
+    await openPanel();
+    expect(panel().textContent).toContain('Đang tải workspace…');
+    expect(panel().textContent).not.toContain('Sprint 3');
+    expect(buttonByText('Dự án còn bao nhiêu')?.disabled).toBe(true);
+    await act(async () => failRefresh(new Error('unavailable')));
+    expect(panel().textContent).toContain('Không tải được thông tin workspace.');
+    expect(panel().textContent).not.toContain('Sprint 3');
+    expect(buttonByText('Dự án còn bao nhiêu')?.disabled).toBe(true);
+  });
+
   it('asks about the workspace of the open board and assembles only its own stream in seq order', async () => {
     await render();
     await openPanel();
     const conversationId = await askSample();
+    expect(document.activeElement).toBe(panel().querySelector('textarea'));
     expect(mocks.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: 'ws-2', message: 'Dự án còn bao nhiêu task chưa hoàn thành?' }),
+      expect.objectContaining({ workspaceId: 'ws-2', message: 'Dự án còn bao nhiêu công việc chưa hoàn thành?' }),
     );
 
     await deliver(
@@ -169,6 +214,7 @@ describe('ChatPanel', () => {
     );
 
     const log = container.querySelector('[role="log"]') as HTMLElement;
+    expect(log.querySelector(':scope > ol > li')).not.toBeNull();
     expect(log.textContent).toContain('Two tasks left.');
     expect(log.textContent).not.toContain('LEAKED');
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
@@ -193,7 +239,7 @@ describe('ChatPanel', () => {
     const options = Array.from(container.querySelectorAll('select option')).map((option) => option.textContent);
     expect(options).toEqual(['To do', 'Done']);
     await act(async () => {
-      buttonByText('Tạo task')?.click();
+      buttonByText('Tạo công việc')?.click();
     });
     expect(mocks.request).toHaveBeenCalledWith('/api/v1/columns/col-todo/tasks', expect.objectContaining({ method: 'POST' }));
   });
@@ -229,7 +275,7 @@ describe('ChatPanel', () => {
       buttonByText('Thử lại')?.click();
     });
     expect(mocks.sendMessage).toHaveBeenCalledTimes(2);
-    expect(mocks.sendMessage.mock.calls[1][0].message).toBe('Dự án còn bao nhiêu task chưa hoàn thành?');
+    expect(mocks.sendMessage.mock.calls[1][0].message).toBe('Dự án còn bao nhiêu công việc chưa hoàn thành?');
   });
 
   it('shows server errors in Vietnamese and offers no retry for access denied', async () => {

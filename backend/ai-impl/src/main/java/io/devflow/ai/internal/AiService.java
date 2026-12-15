@@ -1,6 +1,8 @@
 package io.devflow.ai.internal;
 
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.api.EmbeddingInput;
+import io.devflow.ai.api.EmbeddingResult;
 import io.devflow.ai.api.CiFailureSummary;
 import io.devflow.ai.api.MyTasks;
 import io.devflow.ai.api.ProjectQueryAnswer;
@@ -32,7 +34,15 @@ public class AiService implements AiServiceApi {
     private final CiSummaryLookupService ciSummaryLookupService;
     private final MyTasksService myTasksService;
 
+    private final CiEmbeddingClient embeddings;
+
+    @Override
+    public EmbeddingResult embed(EmbeddingInput input) {
+        return embeddings.embed(input);
+    }
+
     public AiService(
+            CiEmbeddingClient embeddings,
             TaskBreakdownService taskBreakdownService,
             ProjectQueryService projectQueryService,
             CiSummaryLookupService ciSummaryLookupService,
@@ -41,6 +51,7 @@ public class AiService implements AiServiceApi {
         this.projectQueryService = projectQueryService;
         this.ciSummaryLookupService = ciSummaryLookupService;
         this.myTasksService = myTasksService;
+        this.embeddings = embeddings;
     }
 
     @Override

@@ -1,28 +1,35 @@
-import type { ReactNode } from 'react';
+import { PageBoundary } from './components/common/PageBoundary';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from './auth/returnTo';
-import ChatPanel from './components/ChatPanel';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
+import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { GlobalSearch } from './components/search/GlobalSearch';
 import AccountPage from './pages/AccountPage';
-import BacklogSprintPage from './pages/BacklogSprintPage';
-import BoardAutomationPage from './pages/BoardAutomationPage';
-import BoardPage from './pages/BoardPage';
-import BoardReportsPage from './pages/BoardReportsPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import GitHubCallbackPage from './pages/GitHubCallbackPage';
 import InvitationAcceptPage from './pages/InvitationAcceptPage';
 import LoginPage from './pages/LoginPage';
-import MyTasksPage from './pages/MyTasksPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import RepositoryConnectionsPage from './pages/RepositoryConnectionsPage';
 import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
 import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
+
+const ChatPanel = lazy(() => import('./components/ChatPanel'));
+const BacklogSprintPage = lazy(() => import('./pages/BacklogSprintPage'));
+
+const BoardAutomationPage = lazy(() => import('./pages/BoardAutomationPage'));
+
+const BoardPage = lazy(() => import('./pages/BoardPage'));
+
+const BoardReportsPage = lazy(() => import('./pages/BoardReportsPage'));
+
+const MyTasksPage = lazy(() => import('./pages/MyTasksPage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready, sessionEnd } = useAuth();
@@ -36,7 +43,13 @@ function RequireAuth({ children }: { children: ReactNode }) {
     const returnTo = fresh ? null : `${location.pathname}${location.search}`;
     return <Navigate to={loginPathWithReturnTo(returnTo)} replace />;
   }
-  return children;
+  return (
+    <WorkspaceShell>
+      <PageBoundary key={location.pathname}>
+        <Suspense fallback={<CenteredMessage message="Đang mở trang…" />}>{children}</Suspense>
+      </PageBoundary>
+    </WorkspaceShell>
+  );
 }
 
 /** Login and register are for signed-out visitors; a signed-in user goes on to the app. */
@@ -64,9 +77,14 @@ function CenteredMessage({ message }: { message: string }) {
 
 function AuthenticatedApp() {
   const { user } = useAuth();
+  const { pathname, search } = useLocation();
+  // A proposal from one board must never inherit another board's destination columns.
+  const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
+    ?? new URLSearchParams(search).get('workspace') ?? '';
+  const inWorkspace = /^\/(account|workspaces|boards|my-tasks)(?:\/|$)/i.test(pathname);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f4f6fa] dark:bg-slate-950">
+    <div className="min-h-screen overflow-x-clip bg-[var(--df-canvas)]">
       <Routes>
         <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
         <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
@@ -84,8 +102,8 @@ function AuthenticatedApp() {
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceManagementPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
-        <Route path="/boards" element={<RequireAuth><BoardPage /></RequireAuth>} />
-        <Route path="/boards/:boardId" element={<RequireAuth><BoardPage /></RequireAuth>} />
+        <Route path="/boards" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
+        <Route path="/boards/:boardId" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
         <Route path="/boards/:boardId/backlog" element={<RequireAuth><BacklogSprintPage /></RequireAuth>} />
         <Route path="/boards/:boardId/reports" element={<RequireAuth><BoardReportsPage /></RequireAuth>} />
         <Route path="/boards/:boardId/automation" element={<RequireAuth><BoardAutomationPage /></RequireAuth>} />
@@ -93,8 +111,8 @@ function AuthenticatedApp() {
         <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>
-      {user && <GlobalSearch />}
-      {user && <ChatPanel />}
+      {user && !inWorkspace && <GlobalSearch floating />}
+      {user && <Suspense fallback={null}><ChatPanel key={JSON.stringify([user.id, chatScope])} /></Suspense>}
     </div>
   );
 }

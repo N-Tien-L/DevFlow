@@ -10,7 +10,6 @@ import {
   ArrowRightIcon,
   CalendarIcon,
   RefreshIcon,
-  SearchIcon,
 } from '../components/common/Icons';
 import {
   EmptyStatePanel,
@@ -143,38 +142,22 @@ export default function MyTasksPage() {
   const canGoForward = Boolean(result && page + 1 < totalPages);
 
   return (
-    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
-      <header className="border-b border-slate-200/85 bg-white/92 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Link
-              to="/boards"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            >
-              <ArrowRightIcon className="size-3.5 rotate-180" />
-              <span>Bảng Kanban</span>
-            </Link>
-            <span className="text-slate-300" aria-hidden="true">/</span>
-            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
-              Công việc của tôi
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <SearchIcon className="size-3.5 text-slate-400" />
-            <span>Nhấn <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px]">Ctrl K</kbd> để tìm nhanh mọi thẻ</span>
-          </div>
-        </div>
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
+      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          Công việc của tôi
+        </h1>
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
-        <section className="mb-4 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xs sm:p-4" aria-label="Bộ lọc công việc">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="block text-xs font-semibold text-slate-600">
+      <div className="min-w-0">
+        <section className="mb-4 rounded-xl border border-slate-100 bg-white p-4" aria-label="Bộ lọc công việc">
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Workspace
               <select
                 value={filters.workspaceId}
                 onChange={(event) => updateFilter('workspaceId', event.target.value)}
-                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="">Tất cả workspace</option>
                 {workspaces.map((workspace) => (
@@ -182,12 +165,12 @@ export default function MyTasksPage() {
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Độ ưu tiên
               <select
                 value={filters.priority}
                 onChange={(event) => updateFilter('priority', event.target.value as Filters['priority'])}
-                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="">Mọi ưu tiên</option>
                 {PRIORITIES.map((priority) => (
@@ -195,12 +178,12 @@ export default function MyTasksPage() {
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Trạng thái
               <select
                 value={filters.status}
                 onChange={(event) => updateFilter('status', event.target.value as Filters['status'])}
-                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
                 <option value="">Mọi trạng thái</option>
                 {STATUSES.map((status) => (
@@ -208,13 +191,13 @@ export default function MyTasksPage() {
                 ))}
               </select>
             </label>
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Sắp xếp
               <span className="mt-1 flex gap-1.5">
                 <select
                   value={filters.sort}
                   onChange={(event) => updateFilter('sort', event.target.value as Filters['sort'])}
-                  className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 >
                   {SORTS.map((sort) => (
                     <option key={sort.value} value={sort.value}>{sort.label}</option>
@@ -224,29 +207,29 @@ export default function MyTasksPage() {
                   aria-label="Chiều sắp xếp"
                   value={filters.direction}
                   onChange={(event) => updateFilter('direction', event.target.value as Filters['direction'])}
-                  className="min-h-10 w-24 rounded-xl border border-slate-200 bg-slate-50/70 px-2 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="min-h-10 w-24 rounded-lg border border-slate-100 bg-slate-50 px-2 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 >
                   <option value="asc">Tăng dần</option>
                   <option value="desc">Giảm dần</option>
                 </select>
               </span>
             </label>
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Hạn từ ngày
               <input
                 type="date"
                 value={filters.dueFrom}
                 onChange={(event) => updateFilter('dueFrom', event.target.value)}
-                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </label>
-            <label className="block text-xs font-semibold text-slate-600">
+            <label className="block min-w-0 text-xs font-semibold text-slate-600">
               Hạn đến ngày
               <input
                 type="date"
                 value={filters.dueTo}
                 onChange={(event) => updateFilter('dueTo', event.target.value)}
-                className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-slate-100 bg-slate-50 px-2.5 text-sm font-medium text-slate-950 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               />
             </label>
           </div>
@@ -264,15 +247,15 @@ export default function MyTasksPage() {
         </section>
 
         {error && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-900 dark:text-rose-200" role="alert">
             <div className="flex min-w-0 items-center gap-2">
-              <AlertCircleIcon className="size-4 shrink-0 text-rose-600" />
+              <AlertCircleIcon className="size-4 shrink-0 text-rose-600 dark:text-rose-200" />
               <span>{error}</span>
             </div>
             <button
               type="button"
               onClick={() => setRetryToken((token) => token + 1)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition hover:bg-rose-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-200 ring-1 ring-inset ring-rose-200 transition hover:bg-rose-100/70 dark:hover:bg-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
               <RefreshIcon className="size-3.5" />
               <span>Thử lại</span>
@@ -301,17 +284,17 @@ export default function MyTasksPage() {
         )}
 
         {result && result.items.length > 0 && (
-          <section aria-label="Danh sách công việc được giao">
-            <div className="mb-2 flex items-center justify-between px-1 text-xs text-slate-600">
+          <section aria-label="Danh sách công việc được giao" aria-busy={loading}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-xs text-slate-600">
               <span>{result.totalElements} công việc{user ? ` · ${user.fullName || user.email}` : ''}</span>
               <span>Trang {result.page + 1}/{Math.max(1, result.totalPages)}</span>
             </div>
-            <ul className={clsx('space-y-2', loading && 'opacity-60')}>
+            <ul className={clsx('divide-y divide-slate-100 rounded-xl border border-slate-100 bg-white', loading && 'opacity-60')}>
               {result.items.map((task) => (
-                <li key={task.taskId}>
+                <li key={task.taskId} className="first:rounded-t-xl last:rounded-b-xl">
                   <Link
                     to={`/boards/${task.boardId}?task=${encodeURIComponent(task.taskId)}`}
-                    className="group flex min-w-0 flex-wrap items-center gap-3 rounded-2xl border border-slate-200/90 bg-white px-3.5 py-3 shadow-2xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-indigo-50/30 hover:shadow-md hover:shadow-indigo-950/5 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 motion-reduce:hover:translate-y-0"
+                    className="group grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-[inherit] px-3.5 py-3 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset sm:grid-cols-[auto_minmax(0,1fr)_auto]"
                   >
                     <span className="font-mono-code shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
                       {task.taskKey}
@@ -331,9 +314,10 @@ export default function MyTasksPage() {
                         </span>
                       </span>
                     </span>
-                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    <span className="col-start-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:justify-end">
                       <StatusCategoryBadge category={task.status} />
                       <PriorityBadge priority={task.priority} />
+                      <ArrowRightIcon className="ml-1 hidden size-3.5 shrink-0 text-slate-500 group-hover:text-indigo-500 sm:block" />
                     </span>
                   </Link>
                 </li>

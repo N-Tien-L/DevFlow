@@ -166,6 +166,20 @@ afterEach(async () => {
 });
 
 describe('RepositoryConnectionsPage', () => {
+  it('shows a board name and lets the user recover from denied clipboard access', async () => {
+    stubServer({ connections: [BASE_CONNECTION] });
+    await mountPage();
+    const card = container.querySelector('article');
+    expect(card?.textContent).toContain(BOARD.name);
+    expect(container.querySelector('main a')?.getAttribute('href')).toBe('/boards?workspace=' + WORKSPACE.id);
+    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('denied'));
+    await act(async () => buttonNamed('Sao chép URL').click());
+    expect(card?.querySelector('[role="alert"]')?.textContent).toContain('Không sao chép được');
+    await act(async () => buttonNamed('Sao chép URL').click());
+    expect(card?.querySelector('[role="alert"]')).toBeNull();
+    expect(card?.textContent).toContain('Đã sao chép');
+  });
+
   it('registers a repository, shows the one-time secret with exact setup instructions, then clears it', async () => {
     stubServer();
     await mountPage();
@@ -192,6 +206,7 @@ describe('RepositoryConnectionsPage', () => {
     await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
     await settle();
     expect(container.textContent).not.toContain(OLD_SECRET);
+    expect(document.activeElement).toBe(buttonNamed('Kết nối'));
   });
 
   it('rotates a managed secret and shows the bounded overlap guidance', async () => {
@@ -202,8 +217,12 @@ describe('RepositoryConnectionsPage', () => {
     await settle();
 
     expect(container.textContent).toContain(NEW_SECRET);
+    expect(buttonNamed('Xoay secret').disabled).toBe(true);
+    expect(buttonNamed('Kết nối').disabled).toBe(true);
     expect(container.textContent).toContain('Secret cũ vẫn được chấp nhận đến');
     expect(container.textContent).toContain('13/12/2026');
+    await act(async () => buttonNamed('Đã lưu, ẩn secret').click());
+    expect(document.activeElement).toBe(buttonNamed('Xoay secret'));
   });
 
   it('clears a visible one-time secret when navigating to another workspace', async () => {

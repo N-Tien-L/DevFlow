@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  getNotificationDigestPreview,
+  getNotificationMute,
+  getNotificationPreferences,
+  saveNotificationPreferences,
+  setNotificationMute,
   getUnreadCount,
   listNotifications,
   markAllAsRead,
@@ -79,5 +84,53 @@ describe('notificationApi', () => {
       signal: undefined,
     });
     expect(result.updated).toBe(3);
+  });
+});
+
+describe('notification settings API', () => {
+  it('uses the preferences and preview endpoints and forwards cancellation', async () => {
+    const mockRequest = vi.fn();
+    const request = mockRequest as unknown as ApiRequest;
+    const { signal } = new AbortController();
+    const channel = { inApp: true, email: 'OFF' } as const;
+    const preferences = {
+      version: 0, zoneId: 'UTC', digestTime: '08:00',
+      channels: {
+        ASSIGNMENT: channel, COMMENT: channel, MENTION: channel, CI_FAILURE: channel, DEADLINE_RISK: channel,
+      },
+    };
+    mockRequest.mockResolvedValueOnce(preferences).mockResolvedValueOnce({ ...preferences, version: 1 });
+
+    expect(await getNotificationPreferences(request, signal)).toEqual(preferences);
+    expect(await saveNotificationPreferences(request, preferences, signal)).toMatchObject({ version: 1 });
+    await getNotificationDigestPreview(request, signal);
+
+    expect(mockRequest).toHaveBeenNthCalledWith(1, '/api/v1/notifications/preferences', { signal });
+    expect(mockRequest).toHaveBeenNthCalledWith(2, '/api/v1/notifications/preferences', {
+      method: 'PUT', body: JSON.stringify(preferences), signal,
+    });
+    expect(mockRequest).toHaveBeenNthCalledWith(3, '/api/v1/notifications/digest/preview', { signal });
+  });
+
+  it('sends only the scope identifiers and desired mute state', async () => {
+    const mockRequest = vi.fn();
+    const request = mockRequest as unknown as ApiRequest;
+    const { signal } = new AbortController();
+    const target = { workspaceId: 'workspace-id', scope: 'TASK', targetId: 'task & id' } as const;
+    mockRequest.mockResolvedValueOnce({ muted: false, effectiveMuted: true });
+
+    expect(await getNotificationMute(request, target, signal)).toEqual({ muted: false, effectiveMuted: true });
+    await setNotificationMute(request, target, false, signal);
+
+    const [url] = mockRequest.mock.calls[0];
+    const parsed = new URL(url, 'https://devflow.example');
+    expect(parsed.pathname).toBe('/api/v1/notifications/mute');
+    const query: Record<string, string> = {};
+    parsed.searchParams.forEach((value, key) => { query[key] = value; });
+    expect(query).toEqual(target);
+    expect(mockRequest.mock.calls[0][1]).toEqual({ signal });
+    expect(mockRequest).toHaveBeenNthCalledWith(2, '/api/v1/notifications/mute', {
+      method: 'POST', body: JSON.stringify({ ...target, muted: false }), signal,
+    });
   });
 });

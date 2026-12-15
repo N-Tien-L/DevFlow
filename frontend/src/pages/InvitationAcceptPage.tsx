@@ -155,7 +155,7 @@ export default function InvitationAcceptPage() {
             <ArrowRightIcon className="size-4" />
           </Link>
           <Link className={secondaryLinkClass} to="/register">Tạo tài khoản mới</Link>
-          <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600 ring-1 ring-inset ring-slate-200/70 dark:bg-slate-950/60 dark:text-slate-400 dark:ring-slate-800">
+          <p className="text-sm leading-6 text-[var(--df-ink-secondary)]">
             Chưa có tài khoản? Hãy đăng ký bằng đúng email được mời. Sau khi xác minh email, mở lại liên kết mời để tham gia.
           </p>
         </div>
@@ -173,11 +173,11 @@ export default function InvitationAcceptPage() {
     >
       <div className="space-y-4">
         {!final && (
-          <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-3.5 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-3.5">
             <Avatar seed={user.id} name={user.fullName || user.email} avatarUrl={user.avatarUrl} size="md" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{user.fullName || 'Tài khoản DevFlow'}</p>
-              <p className="truncate text-xs text-slate-600 dark:text-slate-400">{user.email}</p>
+              <p className="break-all text-xs text-[var(--df-ink-secondary)]">{user.email}</p>
             </div>
           </div>
         )}

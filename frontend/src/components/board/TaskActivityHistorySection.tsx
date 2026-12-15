@@ -44,6 +44,7 @@ export function TaskActivityHistorySection({
     try {
       const result = await listTaskActivity(request, taskId, targetPage, PAGE_SIZE, controller.signal);
       if (controller.signal.aborted) return;
+      if (!Array.isArray(result?.items)) throw new Error('Không thể tải lịch sử hoạt động.');
       setItems((current) => (append ? [...current, ...result.items] : result.items));
       setPage(result.page);
       setTotalElements(result.totalElements);
@@ -72,7 +73,7 @@ export function TaskActivityHistorySection({
     <section
       data-testid="task-activity-history-section"
       aria-labelledby="task-activity-heading"
-      className="rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
+      className="min-w-0 border-t border-slate-200 pt-4"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">

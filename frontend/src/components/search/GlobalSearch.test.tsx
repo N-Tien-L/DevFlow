@@ -124,9 +124,24 @@ describe('GlobalSearch', () => {
     vi.useRealTimers();
   });
 
+  it('does not open behind a modal that owns keyboard focus', async () => {
+    await render();
+    const dialog = document.createElement('dialog');
+    dialog.open = true;
+    document.body.append(dialog);
+    try {
+      await openWithShortcut();
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      dialog.remove();
+    }
+    await openWithShortcut();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
   it('opens from the on-screen control and from Ctrl/Cmd+K', async () => {
     await render();
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label^="Tìm kiếm toàn workspace"]');
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-keyshortcuts~="Control+K"]');
     expect(trigger).not.toBeNull();
     await act(async () => trigger?.click());
     await flush();
@@ -138,6 +153,45 @@ describe('GlobalSearch', () => {
 
     await openWithShortcut();
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('wraps Tab in the search dialog and returns focus to its trigger', async () => {
+    await render();
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-keyshortcuts]')!;
+    trigger.focus();
+    await act(async () => trigger.click());
+    await act(async () => { vi.advanceTimersByTime(20); });
+    const input = container.querySelector('input')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    expect(document.activeElement).toBe(container.querySelector('select'));
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(document.activeElement).toBe(input);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await act(async () => { vi.advanceTimersByTime(20); });
+    expect(document.activeElement).toBe(container.querySelector('button[aria-keyshortcuts]'));
+  });
+
+  it('shows a workspace load failure before typing and preserves retry when typing', async () => {
+    request.mockRejectedValueOnce(new ApiError('unavailable', 503));
+    await render();
+    await openWithShortcut();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    await type('needle');
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button')?.click());
+    await flush();
+    expect(container.textContent).toContain('First result');
+  });
+
+  it('keeps a pending request when whitespace does not change its query', async () => {
+    let resolveSearch!: (value: WorkspaceTaskSearchPageResponse) => void;
+    searchHandler = () => new Promise((resolve) => { resolveSearch = resolve; });
+    await render();
+    await openWithShortcut();
+    await type('needle');
+    await type('needle ');
+    await act(async () => resolveSearch(page([firstResult])));
+    expect(container.textContent).toContain('First result');
   });
 
   it('debounces, ignores queries under three characters and guards against stale responses', async () => {

@@ -1,6 +1,7 @@
 package io.devflow.gitci.api;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /** Single latest-attempt CI pipeline run linked to a task. */
 public record TaskGitCiRunItem(
@@ -12,5 +13,7 @@ public record TaskGitCiRunItem(
         String repositoryName,
         String url,
         Instant startedAt,
-        Instant finishedAt) {
+        Instant finishedAt,
+        UUID repositoryId,
+        UUID failureId) {
 }

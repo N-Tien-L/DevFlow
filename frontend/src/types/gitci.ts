@@ -64,7 +64,9 @@ export interface TaskGitCiRunItem {
   runId: string;
   runAttempt: number;
   commitSha: string;
+  repositoryId: string | null;
   repositoryName: string;
+  failureId: string | null;
   url: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -82,12 +84,64 @@ export interface TaskGitActivityResponse {
   ciRuns: TaskGitCiRunItem[];
 }
 
+export interface CiFailureClusterScope {
+  workspaceId: string;
+  repositoryId: string;
+}
+
+export interface CiFailureClusterRequest extends CiFailureClusterScope {
+  failureId: string;
+}
+
+export type CiFailureMatchMethod = 'SEED' | 'STACK_HASH' | 'VECTOR';
+
+interface CiFailureMatch {
+  method: CiFailureMatchMethod;
+  similarity: number | null;
+}
+
+interface CiFailureClusterAttempt extends CiFailureMatch {
+  failureId: string;
+  runId: string;
+  runAttempt: number;
+  occurredAt: string;
+}
+
+export interface CiFailureClusterItem extends CiFailureMatch {
+  clusterId: string;
+  label: string;
+  count: number;
+  latestAt: string;
+  attempts: CiFailureClusterAttempt[];
+}
+
+export interface CiFailureClusterPage {
+  items: CiFailureClusterItem[];
+  hasNext: boolean;
+}
+
+export type CiFailureClusterSubmission =
+  | { status: 'PENDING'; failureId: string }
+  | ({ status: 'ASSIGNED'; failureId: string; clusterId: string } & CiFailureMatch);
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UTC_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/;
+const SAFE_FAILURE_LABEL_RE = /^(?:(?:[A-Za-z_$][\w$]{0,63}\.){0,8}(?:[A-Za-z_$][\w$]{0,63})?(?:Exception|Error)|TS\d{4,5}|CS\d{4}|E\d{4}|ENOENT|EACCES|EPERM|ECONNREFUSED|ETIMEDOUT|EADDRINUSE|ENOSPC)$/;
 const SAFE_GITHUB_PATH_RE =
   /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/(commit\/([0-9a-f]{40}|[0-9a-f]{64})|pull\/[1-9][0-9]*|actions\/runs\/[1-9][0-9]*\/attempts\/[1-9][0-9]*)$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isGitCiId(value: unknown): value is string {
+  return typeof value === 'string' && value.length === 36 && UUID_RE.test(value);
+}
+
+function isUtcInstant(value: unknown): value is string {
+  if (typeof value !== 'string' || !UTC_INSTANT_RE.test(value) || !value.endsWith('Z')) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value.slice(0, 10);
 }
 
 function isNonNegativeInt(value: unknown): value is number {
@@ -222,17 +276,93 @@ function parseCiRunItem(raw: unknown): TaskGitCiRunItem | null {
   ) {
     return null;
   }
+  // Preserve activity from servers and cached payloads that predate cluster IDs.
+  const repositoryId = isGitCiId(raw.repositoryId) ? raw.repositoryId : null;
   return {
     status: raw.status,
     providerConclusion: typeof raw.providerConclusion === 'string' ? raw.providerConclusion : null,
     runId: raw.runId,
     runAttempt: raw.runAttempt,
     commitSha: raw.commitSha,
+    repositoryId,
     repositoryName: raw.repositoryName,
+    failureId: repositoryId && isGitCiId(raw.failureId) ? raw.failureId : null,
     url: isSafeGitHubUrl(raw.url) ? raw.url : null,
     startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
     finishedAt: typeof raw.finishedAt === 'string' ? raw.finishedAt : null,
   };
+}
+
+function parseCiFailureMatch(raw: Record<string, unknown>): CiFailureMatch | null {
+  const { method, similarity } = raw;
+  if (method === 'VECTOR') {
+    if (typeof similarity !== 'number' || !Number.isFinite(similarity) || similarity < -1 || similarity > 1) return null;
+    return { method, similarity };
+  }
+  if ((method === 'SEED' || method === 'STACK_HASH') && similarity === null) return { method, similarity: null };
+  return null;
+}
+
+function parseCiFailureClusterAttempt(raw: unknown): CiFailureClusterAttempt | null {
+  if (!isRecord(raw)) return null;
+  const { failureId, runId, runAttempt, occurredAt } = raw;
+  const match = parseCiFailureMatch(raw);
+  if (
+    !match || !isGitCiId(failureId) ||
+    typeof runId !== 'string' || !/^[1-9]\d{0,19}$/.test(runId) || runId.trim() !== runId ||
+    !isPositiveInt(runAttempt) || !Number.isSafeInteger(runAttempt) ||
+    !isUtcInstant(occurredAt)
+  ) return null;
+  return { failureId, runId, runAttempt, occurredAt, ...match };
+}
+
+function parseCiFailureClusterItem(raw: unknown): CiFailureClusterItem | null {
+  if (!isRecord(raw)) return null;
+  const { clusterId, label, count, latestAt, attempts } = raw;
+  const match = parseCiFailureMatch(raw);
+  if (
+    !match || !isGitCiId(clusterId) || typeof label !== 'string' ||
+    !isPositiveInt(count) || !Number.isSafeInteger(count) || !isUtcInstant(latestAt) ||
+    !Array.isArray(attempts) || attempts.length > 5 || attempts.length > count
+  ) return null;
+  const related: CiFailureClusterAttempt[] = [];
+  for (const attempt of attempts) {
+    const parsed = parseCiFailureClusterAttempt(attempt);
+    if (!parsed) return null;
+    related.push(parsed);
+  }
+  return {
+    clusterId, count, latestAt,
+    label: label.trim() === label && SAFE_FAILURE_LABEL_RE.test(label) ? label : 'Lỗi CI',
+    attempts: related,
+    ...match,
+  };
+}
+
+export function parseCiFailureClusterPage(raw: unknown, size: number): CiFailureClusterPage | null {
+  if (!isRecord(raw) || !Array.isArray(raw.items) || raw.items.length > size || typeof raw.hasNext !== 'boolean') {
+    return null;
+  }
+  const items: CiFailureClusterItem[] = [];
+  for (const item of raw.items) {
+    const parsed = parseCiFailureClusterItem(item);
+    if (!parsed) return null;
+    items.push(parsed);
+  }
+  return { items, hasNext: raw.hasNext };
+}
+
+export function parseCiFailureClusterSubmission(raw: unknown, expectedFailureId: string): CiFailureClusterSubmission | null {
+  if (!isRecord(raw) || !isGitCiId(raw.failureId) || raw.failureId.toLowerCase() !== expectedFailureId.toLowerCase()) {
+    return null;
+  }
+  const { failureId, status, clusterId } = raw;
+  if (status === 'PENDING' && clusterId == null && raw.method == null && raw.similarity == null) {
+    return { status, failureId };
+  }
+  const match = parseCiFailureMatch(raw);
+  if (status !== 'ASSIGNED' || !isGitCiId(clusterId) || !match) return null;
+  return { status, failureId, clusterId, ...match };
 }
 
 function parseSummary(raw: unknown): TaskGitSummary | null {

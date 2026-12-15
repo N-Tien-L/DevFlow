@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { fetchTaskGitActivity } from '../../api/gitciApi';
 import { useAuth } from '../../auth/AuthProvider';
@@ -14,6 +14,7 @@ import {
   RefreshIcon,
 } from '../common/Icons';
 import { LoadingSpinner } from '../common/UiPrimitives';
+import { CiFailureClustersPanel } from './CiFailureClustersPanel';
 import { CI_STATUS_META, PR_STATUS_META } from './TaskGitBadges';
 
 interface TaskGitActivitySectionProps {
@@ -22,8 +23,13 @@ interface TaskGitActivitySectionProps {
   refreshVersion?: number;
 }
 
-/** Read-only Git & CI drill-down panel inside TaskDetailModal (never touches task edit draft). */
-export function TaskGitActivitySection({
+/** Git & CI drill-down inside TaskDetailModal, scoped independently of the task draft. */
+export function TaskGitActivitySection(props: TaskGitActivitySectionProps) {
+  const { sessionGeneration, user } = useAuth();
+  return <ScopedTaskGitActivity key={JSON.stringify([sessionGeneration, user?.id, props.workspaceId, props.taskId])} {...props} />;
+}
+
+function ScopedTaskGitActivity({
   workspaceId,
   taskId,
   refreshVersion = 0,
@@ -32,6 +38,8 @@ export function TaskGitActivitySection({
   const [activity, setActivity] = useState<TaskGitActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [clusterRepositoryId, setClusterRepositoryId] = useState<string | null>(null);
+  const clusterPanelId = useId();
   const sequenceRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -77,10 +85,15 @@ export function TaskGitActivitySection({
   const hasData = Boolean(
     activity && (activity.totalCommits > 0 || activity.totalPullRequests > 0 || activity.totalCiRuns > 0),
   );
+  const repositories = new Map<string, string>();
+  for (const run of activity?.ciRuns ?? []) {
+    if (run.repositoryId) repositories.set(run.repositoryId, run.repositoryName);
+  }
+  const clusterRepositoryName = clusterRepositoryId ? repositories.get(clusterRepositoryId) : undefined;
 
   return (
     <section
-      className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-4"
+      className="space-y-3 min-w-0 border-t border-slate-200 pt-4"
       aria-label="Hoạt động Git và CI"
       data-testid="task-git-activity-section"
     >
@@ -154,7 +167,7 @@ export function TaskGitActivitySection({
                     </>
                   );
                   return (
-                    <li key={`${run.repositoryName}:${run.runId}:${run.runAttempt}`}>
+                    <li key={`${run.repositoryId ?? run.repositoryName}:${run.runId}:${run.runAttempt}`}>
                       {safeUrl ? (
                         <a
                           href={safeUrl}
@@ -173,6 +186,38 @@ export function TaskGitActivitySection({
                   );
                 })}
               </ul>
+              {repositories.size > 0 && (
+                <div className="space-y-2 pt-1">
+                  <div role="group" aria-label="Kho mã để xem nhóm lỗi CI" className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-700">Xem nhóm lỗi CI</span>
+                    {Array.from(repositories, ([id, name]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-expanded={clusterRepositoryId === id}
+                        aria-controls={clusterRepositoryId === id ? clusterPanelId : undefined}
+                        onClick={() => setClusterRepositoryId((current) => current === id ? null : id)}
+                        className={clsx(
+                          'min-h-9 max-w-full break-all rounded-lg border px-2.5 font-semibold text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600',
+                          clusterRepositoryId === id ? 'border-indigo-300 bg-indigo-100' : 'border-slate-200 bg-white hover:border-indigo-300',
+                        )}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  {clusterRepositoryId && clusterRepositoryName && (
+                    <CiFailureClustersPanel
+                      key={clusterRepositoryId}
+                      id={clusterPanelId}
+                      workspaceId={workspaceId}
+                      repositoryId={clusterRepositoryId}
+                      repositoryName={clusterRepositoryName}
+                      runs={activity.ciRuns}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -239,7 +284,7 @@ export function TaskGitActivitySection({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono-code font-semibold text-indigo-700">{commit.shortSha}</span>
-                          <span className="truncate text-[10px] text-slate-400">{commit.repositoryName}</span>
+                          <span className="truncate text-xs text-slate-600">{commit.repositoryName}</span>
                         </div>
                         <p className="mt-0.5 truncate text-slate-700" title={commit.messagePreview}>
                           {commit.messagePreview || 'Commit liên kết'}

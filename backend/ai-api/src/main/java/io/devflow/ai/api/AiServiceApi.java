@@ -14,6 +14,11 @@ import java.util.UUID;
  */
 public interface AiServiceApi {
 
+    /** Read-only computation for scoped, sanitized CI signatures. */
+    default EmbeddingResult embed(EmbeddingInput input) {
+        return EmbeddingResult.unavailable();
+    }
+
     /**
      * Natural-language project Q&amp;A — "how many tasks are left this sprint?",
      * "who owns the payments module?" (PRODUCT_SPEC Section 5.2b; also exposed to coding

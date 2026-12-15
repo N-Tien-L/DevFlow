@@ -414,6 +414,7 @@ public class TaskManagementService {
         }
 
         List<String> changedFields = new ArrayList<>();
+        UUID originalAssigneeId = task.getAssigneeId();
         if (!Objects.equals(task.getTitle(), title)) {
             task.setTitle(title);
             changedFields.add("title");
@@ -463,6 +464,9 @@ public class TaskManagementService {
                     && updatedAssigneeId != null
                     && Objects.equals(task.getAssigneeId(), updatedAssigneeId)) {
                 automationEngine.onTaskAssigned(board, task, updatedAssigneeId, actorId, automationContext);
+            }
+            if (!Objects.equals(originalAssigneeId, task.getAssigneeId())) {
+                taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(), task.getAssigneeId(), actorId);
             }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
