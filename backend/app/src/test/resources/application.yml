@@ -51,6 +51,9 @@ devflow:
   gitci:
     outbox:
       worker-enabled: false
+    clustering:
+      enabled: false
+      retention-enabled: false
   storage:
     enabled: true
     mode: memory

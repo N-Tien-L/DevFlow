@@ -175,6 +175,8 @@ describe('gitci types and client-side validators', () => {
       expect(activity?.ciRuns).toHaveLength(1);
       expect(activity?.ciRuns[0].status).toBe('TIMED_OUT');
       expect(activity?.ciRuns[0].url).toBeNull();
+      expect(activity?.ciRuns[0].repositoryId).toBeNull();
+      expect(activity?.ciRuns[0].failureId).toBeNull();
       expect(parseTaskGitActivity({ workspaceId: WS_ID, taskId: TASK_ID }, 'wrong-ws', TASK_ID)).toBeNull();
     });
 

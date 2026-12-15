@@ -192,6 +192,10 @@ devflow:
       retry-delay: ${STORAGE_CLEANUP_RETRY_DELAY:PT1M}
       pending-sweep-delay: ${STORAGE_PENDING_SWEEP_DELAY:PT2M}
   gitci:
+    clustering:
+      enabled: ${CI_CLUSTERING_ENABLED:true}
+      retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
+      threshold: ${CI_CLUSTERING_THRESHOLD:0.85}
     read:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
