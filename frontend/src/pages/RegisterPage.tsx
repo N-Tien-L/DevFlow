@@ -214,15 +214,10 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout
+      illustrated
       headingRef={headingRef}
       title="Tạo tài khoản"
-      description="Bắt đầu điều phối công việc của nhóm phát triển trên DevFlow."
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>Đã có tài khoản?</span>
-          <Link className={linkClass} to="/login">Đăng nhập</Link>
-        </div>
-      )}
+      description={<>Đã có tài khoản? <Link className={linkClass} to="/login">Đăng nhập</Link></>}
     >
       {urlError && <FormAlert tone="error" className="mb-5">{urlError}</FormAlert>}
       <GitHubSignIn returnTo={returnToFromSearch(location.search)} />

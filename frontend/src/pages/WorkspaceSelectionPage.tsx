@@ -3,16 +3,14 @@ import { Link } from 'react-router-dom';
 import { listWorkspaces } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { authErrorMessage } from '../auth/authErrorMessage';
-import { AuthLayout } from '../components/auth/AuthLayout';
+import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton, linkClass } from '../components/auth/FormControls';
 import {
   ArrowRightIcon,
   LayoutGridIcon,
-  LogOutIcon,
   PlusIcon,
   RefreshIcon,
   SearchIcon,
-  UserIcon,
 } from '../components/common/Icons';
 import { Avatar, EmptyStatePanel, RoleBadge } from '../components/common/UiPrimitives';
 import type { WorkspaceSummary } from '../types/board';
@@ -27,7 +25,7 @@ function workspaceBoardsPath(workspaceId: string) {
 }
 
 export default function WorkspaceSelectionPage() {
-  const { request, user, signOut } = useAuth();
+  const { request, user } = useAuth();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
@@ -63,8 +61,7 @@ export default function WorkspaceSelectionPage() {
   }, [query, state]);
 
   return (
-    <AuthLayout
-      wide
+    <SettingsPage
       title="Chọn workspace"
       description={user ? (
         <div className="mt-1 inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-300">
@@ -73,7 +70,7 @@ export default function WorkspaceSelectionPage() {
           {user.fullName && <span className="hidden truncate text-slate-500 sm:inline">· {user.email}</span>}
         </div>
       ) : undefined}
-      headerAction={(
+      action={(
         <Link
           to="/workspaces/new"
           className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:text-sm"
@@ -82,32 +79,10 @@ export default function WorkspaceSelectionPage() {
           <span>Tạo workspace</span>
         </Link>
       )}
-      footer={(
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link className={linkClass} to="/workspaces/new">Tạo workspace mới cho nhóm</Link>
-          <div className="flex flex-wrap items-center gap-1">
-            <Link
-              to="/account"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-            >
-              <UserIcon className="size-4" />
-              <span>Tài khoản</span>
-            </Link>
-            <button
-              type="button"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-              onClick={signOut}
-            >
-              <LogOutIcon className="size-4" />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
-        </div>
-      )}
     >
       {state.kind === 'loading' && (
         <div role="status" aria-label="Đang tải workspace">
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-hidden="true">
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
             {[0, 1, 2, 3].map((item) => (
               <li key={item} className="h-[88px] animate-pulse rounded-2xl border border-slate-200/80 bg-slate-100/80 motion-reduce:animate-none dark:border-slate-800 dark:bg-slate-800/70" />
             ))}
@@ -128,7 +103,6 @@ export default function WorkspaceSelectionPage() {
       {state.kind === 'ready' && state.workspaces.length === 0 && (
         <EmptyStatePanel
           icon={<LayoutGridIcon className="size-6" />}
-          eyebrow="Bắt đầu với DevFlow"
           title="Bạn chưa thuộc workspace nào"
           description="Tạo workspace mới để quản lý board Kanban và kết nối Git/CI, hoặc mở liên kết lời mời từ quản trị viên của nhóm."
           actions={(
@@ -167,13 +141,13 @@ export default function WorkspaceSelectionPage() {
               </button>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
               {filteredWorkspaces.map((workspace) => (
                 <li key={workspace.id} className="min-w-0">
-                  <div className="h-full rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md motion-reduce:hover:translate-y-0 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="h-full rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] transition hover:border-indigo-400">
                     <Link
                       to={workspaceBoardsPath(workspace.id)}
-                      className="group flex min-w-0 items-center gap-3.5 p-4 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25"
+                      className="group flex min-w-0 items-center gap-3.5 rounded-t-xl p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset"
                     >
                       <Avatar seed={workspace.id} name={workspace.name} size="lg" className="rounded-xl" />
                       <span className="min-w-0 flex-1">
@@ -190,7 +164,7 @@ export default function WorkspaceSelectionPage() {
                       <ArrowRightIcon className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 motion-reduce:group-hover:translate-x-0 dark:text-slate-500 dark:group-hover:text-indigo-400" />
                     </Link>
                     <div className="border-t border-slate-100 px-4 py-2 dark:border-slate-800">
-                      <Link to={`/workspaces/${workspace.id}/members`} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 dark:text-indigo-300">
+                      <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
                         Thành viên và lời mời
                       </Link>
                     </div>
@@ -201,6 +175,6 @@ export default function WorkspaceSelectionPage() {
           )}
         </div>
       )}
-    </AuthLayout>
+    </SettingsPage>
   );
 }

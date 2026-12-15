@@ -131,15 +131,15 @@ export function BoardTopBar({
   })();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/85 bg-white/92 backdrop-blur-xl">
-      <div className="mx-auto max-w-[1600px] px-3 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-slate-200/85 bg-[var(--df-surface)]">
+      <div className="df-switchers mx-auto max-w-[1600px] px-3 sm:px-6 lg:px-8">
         {/* Primary top bar row */}
-        <div className="flex min-h-14 items-center justify-between gap-2 sm:gap-3">
+        <div className="df-context flex min-h-14 items-center justify-between gap-2 sm:gap-3">
           {/* Left: Brand + Desktop Workspace/Board Switchers */}
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <Link
               to="/boards"
-              className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl pr-1 font-display text-sm font-extrabold tracking-tight text-slate-950 transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 sm:text-base"
+              className="df-board-home inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl pr-1 font-display text-sm font-extrabold tracking-tight text-slate-950 transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 sm:text-base"
               aria-label="Trang chủ DevFlow"
             >
               <BrandMark size="sm" />
@@ -148,7 +148,7 @@ export function BoardTopBar({
 
             {workspaces.length > 0 && (
               <div className="hidden min-w-0 items-center gap-2 lg:flex">
-                <span className="select-none text-slate-300" aria-hidden="true">/</span>
+                <span className="df-board-home select-none text-slate-300" aria-hidden="true">/</span>
                 <div className="relative flex items-center">
                   <label className="sr-only" htmlFor="workspace-picker-desktop">Workspace</label>
                   <select
@@ -216,14 +216,14 @@ export function BoardTopBar({
           </div>
 
           {/* Right: Sync Status Pill + Notifications + Account Menu */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="df-session flex shrink-0 items-center gap-1.5 sm:gap-2">
             {syncMeta && (
               syncMeta.onClick ? (
                 <button
                   type="button"
                   onClick={syncMeta.onClick}
                   title={syncMeta.fullLabel}
-                  aria-label={syncMeta.fullLabel}
+                  aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
                   className={clsx(
                     'inline-flex min-h-9 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                     syncMeta.tone,
@@ -241,7 +241,7 @@ export function BoardTopBar({
               ) : (
                 <span
                   title={syncMeta.fullLabel}
-                  aria-label={syncMeta.fullLabel}
+                  aria-label={`${syncMeta.label} · ${syncMeta.fullLabel}`}
                   className={clsx(
                     'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
                     syncMeta.tone,
@@ -270,16 +270,17 @@ export function BoardTopBar({
                 onClick={() => setAccountOpen((open) => !open)}
                 aria-expanded={accountOpen}
                 aria-haspopup="menu"
-                aria-label="Menu tài khoản và workspace"
+                title="Menu tài khoản và workspace"
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-transparent px-1.5 py-1 text-left text-sm transition hover:border-slate-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 sm:px-2"
               >
+                <span className="sr-only">Menu tài khoản và workspace · </span>
                 <Avatar
                   seed={user?.id ?? 'user'}
                   name={user?.fullName || user?.email || 'U'}
                   avatarUrl={user?.avatarUrl}
                   size="md"
                 />
-                <span className="hidden max-w-32 truncate text-xs font-semibold text-slate-800 lg:inline">
+                <span className="sr-only lg:not-sr-only lg:max-w-32 lg:truncate lg:text-xs lg:font-semibold lg:text-slate-800">
                   {user?.fullName || user?.email}
                 </span>
                 <ChevronDownIcon className={clsx('hidden size-3.5 text-slate-500 transition sm:block', accountOpen && 'rotate-180')} />
@@ -401,7 +402,7 @@ export function BoardTopBar({
 
         {/* Compact mobile/tablet context switcher strip (< 1024px) */}
         {workspaces.length > 0 && (
-          <div className="flex items-center gap-2 border-t border-slate-100 py-2 lg:hidden">
+          <div className="df-pickers flex items-center gap-2 py-2 lg:hidden">
             <div className="relative min-w-0 flex-1">
               <label className="sr-only" htmlFor="workspace-picker-mobile">Workspace</label>
               <select

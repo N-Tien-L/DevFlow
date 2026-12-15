@@ -2,6 +2,7 @@
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiRequest } from '../../api/boardApi';
 import type { TaskListItem, WorkspaceMember } from '../../types/board';
 import { BoardListView, type BoardListColumnGroup } from './BoardListView';
 
@@ -40,6 +41,7 @@ describe('BoardListView', () => {
     }
     container?.remove();
     container = null;
+    vi.unstubAllGlobals();
   });
 
   it('sorts across columns (dueDate, priority, storyPoints, taskKey) and handles multi-select checkboxes', () => {
@@ -267,5 +269,72 @@ describe('BoardListView', () => {
     act(() => moreBtn.click());
     expect(onRetry).toHaveBeenCalledWith('col-err');
     expect(onLoadMore).toHaveBeenCalledWith('col-cap');
+  });
+
+  it('previews the first visible task on desktop, aborts stale detail, and preserves the modal on narrow screens', async () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => media);
+    const t1 = makeTask({ id: 't-1', taskKey: 'T-001', title: 'First task' });
+    const t2 = makeTask({
+      id: 't-2', taskKey: 'T-002', title: 'Second task', position: 1,
+      issueType: 'BUG', storyPoints: 0, dueDate: '2026-12-15T00:00:00Z',
+    });
+    const columns: BoardListColumnGroup[] = [{
+      id: 'col-1', boardId: 'b-1', name: 'To Do', position: 0, statusCategory: 'TODO',
+      createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+      tasks: [t1, t2], visibleTasks: [t1, t2], totalElements: 2, totalPages: 1,
+      loadedPages: 1, complete: true, loading: false, error: null,
+    }];
+    const requests = new Map<string, { signal: RequestInit['signal']; resolve: (description: string) => void }>();
+    const request: ApiRequest = <T,>(path: string, init?: RequestInit) => new Promise<T>((resolve) => {
+      requests.set(path, { signal: init?.signal, resolve: (description) => resolve({ description } as T) });
+    });
+    const onOpen = vi.fn();
+
+    act(() => root?.render(
+      <BoardListView
+        columns={columns}
+        membersById={new Map()}
+        request={request}
+        selectedTaskIds={new Set()}
+        selectionEnabled
+        filtersActive={false}
+        onToggleTaskSelection={vi.fn()}
+        onToggleSelectAllVisible={vi.fn()}
+        onOpenTask={onOpen}
+        onClearFilters={vi.fn()}
+        onRetryColumn={vi.fn()}
+        onLoadMoreColumn={vi.fn()}
+      />,
+    ));
+
+    const secondTitle = container?.querySelector<HTMLButtonElement>('[data-testid="board-list-row-t-2"] button[aria-pressed]');
+    expect(container?.querySelector('aside h2')?.textContent).toBe(t1.title);
+    const secondTitleCell = secondTitle?.closest('td');
+    expect(secondTitleCell?.querySelector('[data-issue-type="BUG"]')?.textContent).toBe('Bug');
+    expect(secondTitleCell?.querySelector('[data-testid="task-story-points-badge"]')?.textContent).toBe('0 pts');
+    expect(secondTitleCell?.querySelector('time')?.dateTime).toBe(t2.dueDate);
+    act(() => secondTitle?.click());
+    expect(secondTitle?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(container?.querySelector('aside h2'));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(requests.get('/api/v1/tasks/t-1')?.signal?.aborted).toBe(true);
+
+    await act(async () => {
+      requests.get('/api/v1/tasks/t-2')?.resolve('Current description');
+      requests.get('/api/v1/tasks/t-1')?.resolve('Stale description');
+    });
+    expect(container?.querySelector('aside')?.textContent).toContain('Current description');
+    expect(container?.querySelector('aside')?.textContent).not.toContain('Stale description');
+
+    const openDetail = Array.from(container?.querySelectorAll('aside button') ?? [])
+      .find((button) => button.textContent?.includes('Mở chi tiết công việc')) as HTMLButtonElement;
+    act(() => openDetail.click());
+    expect(onOpen).toHaveBeenCalledWith(t2.id, openDetail);
+
+    act(() => { media.matches = false; media.dispatchEvent(new Event('change')); });
+    expect(container?.querySelector('aside')).toBeNull();
+    act(() => secondTitle?.click());
+    expect(onOpen).toHaveBeenLastCalledWith(t2.id, secondTitle);
   });
 });

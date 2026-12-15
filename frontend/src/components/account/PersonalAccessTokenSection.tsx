@@ -147,18 +147,24 @@ function PersonalAccessTokenManager() {
   }, null, 2) : '';
 
   return (
-    <section aria-labelledby="pat-heading" className="rounded-2xl border border-slate-200/90 p-4 dark:border-slate-800">
-      <h2 id="pat-heading" className="text-sm font-bold text-slate-950 dark:text-white">Personal access token (MCP)</h2>
+    <section aria-labelledby="pat-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+      <h2 id="pat-heading" className="text-base font-bold text-[var(--df-ink)]">Personal access token (MCP)</h2>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Token thô chỉ hiển thị một lần sau khi tạo. Không lưu token trong dự án hoặc `.mcp.json` đã commit.</p>
       {error && <div className="mt-3"><FormAlert tone="error">{error}</FormAlert></div>}
 
-      <form onSubmit={create} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto]">
-        <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} placeholder="Tên token"
-          className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-slate-700 dark:bg-slate-950" />
-        <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className="min-h-11 min-w-0 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700 dark:bg-slate-950">
-          <option value="30">30 ngày</option><option value="90">90 ngày</option><option value="365">365 ngày</option><option value="never">Không hết hạn</option>
-        </select>
-        <button disabled={busy} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Tạo token</button>
+      <form onSubmit={create} className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_auto]">
+        <label className="min-w-0 text-sm font-semibold">
+          Tên token
+          <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={100} placeholder="Tên token"
+            className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:text-sm" />
+        </label>
+        <label className="min-w-0 text-sm font-semibold">
+          Thời hạn
+          <select value={expiry} onChange={(event) => setExpiry(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm">
+            <option value="30">30 ngày</option><option value="90">90 ngày</option><option value="365">365 ngày</option><option value="never">Không hết hạn</option>
+          </select>
+        </label>
+        <button disabled={busy} className="min-h-11 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Tạo token</button>
       </form>
 
       {created && (
@@ -170,8 +176,8 @@ function PersonalAccessTokenManager() {
             <button type="button" onClick={() => copy(snippet)} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Sao chép MCP snippet</button>
             <button type="button" onClick={dismissSecret} className="min-h-9 rounded-lg border px-3 text-xs font-semibold">Đóng</button>
           </div>
-          {copyState === 'success' && <p className="text-xs text-emerald-700">Đã sao chép.</p>}
-          {copyState === 'failure' && <p className="text-xs text-rose-700">Không sao chép được. Hãy sao chép thủ công.</p>}
+          {copyState === 'success' && <p className="text-xs text-emerald-700 dark:text-emerald-300">Đã sao chép.</p>}
+          {copyState === 'failure' && <p className="text-xs text-rose-700 dark:text-rose-300">Không sao chép được. Hãy sao chép thủ công.</p>}
           <pre className="max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100"><code>{snippet}</code></pre>
         </div>
       )}
@@ -183,18 +189,18 @@ function PersonalAccessTokenManager() {
               <p className="font-semibold">{token.name}</p>
               <p className="font-mono-code text-xs text-slate-500">{token.tokenPrefix} • Tạo {new Date(token.createdAt).toLocaleDateString('vi-VN')} • {token.expired ? 'Đã hết hạn' : token.expiresAt ? `Hết hạn ${new Date(token.expiresAt).toLocaleDateString('vi-VN')}` : 'Không hết hạn'} • Lần dùng {token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString('vi-VN') : 'chưa có'}</p>
             </div>
-            <button type="button" onClick={() => { setRevokeError(null); setRevokeId(token.id); }} disabled={busy} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700">Thu hồi</button>
+            <button type="button" onClick={() => { setRevokeError(null); setRevokeId(token.id); }} disabled={busy} className="min-h-9 rounded-lg border border-rose-300 px-3 text-xs font-semibold text-rose-700 dark:border-rose-500/40 dark:text-rose-300">Thu hồi</button>
           </li>
         ))}
       </ul>
 
       {revokeId && (
-        <dialog ref={revokeDialogRef} onCancel={(event) => { event.preventDefault(); if (!busy) { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); } }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-2xl border bg-white p-5 dark:bg-slate-900">
-          <h3 className="font-bold">Thu hồi personal access token?</h3>
-          <p className="mt-2 text-sm text-slate-600">Token sẽ không còn xác thực được với MCP.</p>
+        <dialog aria-labelledby="pat-revoke-heading" ref={revokeDialogRef} onCancel={(event) => { event.preventDefault(); if (!busy) { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); } }} className="devflow-dialog m-auto w-[calc(100vw-24px)] max-w-md rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5 text-[var(--df-ink)]">
+          <h3 id="pat-revoke-heading" className="font-bold">Thu hồi personal access token?</h3>
+          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">Token sẽ không còn xác thực được với MCP.</p>
           {revokeError && <div role="alert" className="mt-3"><FormAlert tone="error">{revokeError}</FormAlert></div>}
           <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={() => { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); }} disabled={busy} className="min-h-10 rounded-lg border px-4 text-sm">Huỷ</button>
+            <button type="button" onClick={() => { revokeDialogRef.current?.close(); setRevokeId(null); setRevokeError(null); }} disabled={busy} className="min-h-10 rounded-lg border border-[var(--df-border)] px-4 text-sm">Huỷ</button>
             <button type="button" onClick={revoke} disabled={busy} className="min-h-10 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white disabled:opacity-60">Thu hồi</button>
           </div>
         </dialog>

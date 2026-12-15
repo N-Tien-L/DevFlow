@@ -212,8 +212,8 @@ function NotificationSettingsForm() {
   }
 
   return (
-    <section aria-labelledby={sectionId} className="space-y-4 rounded-2xl border border-slate-200/90 p-4 dark:border-slate-800">
-      <h2 id={sectionId} className="text-sm font-bold text-slate-950 dark:text-white">Notification preferences</h2>
+    <section aria-labelledby={sectionId} className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+      <h2 id={sectionId} className="text-base font-bold text-[var(--df-ink)]">Notification preferences</h2>
       {loading && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Loading notification preferences…</p>}
       {message && <FormAlert tone={message.tone}>
         {message.text}

@@ -226,13 +226,13 @@ export default function ChatPanel() {
         aria-controls="devflow-ai-chat-panel"
         aria-label={isOpen ? 'Đóng khung trợ lý AI DevFlow' : 'Mở khung trợ lý AI DevFlow'}
         className={clsx(
-          'fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border shadow-lg transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:bottom-5 sm:right-5',
-          'size-11 border-indigo-500/30 bg-slate-900 text-white shadow-slate-900/25 hover:bg-indigo-600 sm:w-auto sm:px-4',
+          'df-chat-trigger fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border shadow-md transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:bottom-5 sm:right-5',
+          'size-11 border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-ink)] hover:bg-[var(--df-tint)] sm:w-auto sm:px-4',
           isOpen && 'invisible',
         )}
       >
         <span className="relative inline-flex items-center justify-center">
-          <SparklesIcon className="size-4 text-indigo-300" />
+          <SparklesIcon className="size-4 text-[var(--df-brand)]" />
           {streaming && (
             <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
           )}
@@ -259,8 +259,8 @@ export default function ChatPanel() {
         inert={!isOpen}
         onKeyDown={handlePanelKeyDown}
         className={clsx(
-          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-slate-200/90 bg-white shadow-2xl shadow-slate-950/20 transition-transform duration-300 ease-out sm:w-[400px]',
-          isOpen ? 'translate-x-0' : 'translate-x-full',
+          'fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-slate-200/90 bg-white shadow-slate-950/20 transition-transform duration-300 ease-out sm:w-[400px]',
+          isOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full',
         )}
       >
         <header className="flex items-start justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-4 py-3">

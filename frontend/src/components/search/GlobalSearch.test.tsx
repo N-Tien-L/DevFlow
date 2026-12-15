@@ -124,9 +124,24 @@ describe('GlobalSearch', () => {
     vi.useRealTimers();
   });
 
+  it('does not open behind a modal that owns keyboard focus', async () => {
+    await render();
+    const dialog = document.createElement('dialog');
+    dialog.open = true;
+    document.body.append(dialog);
+    try {
+      await openWithShortcut();
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      dialog.remove();
+    }
+    await openWithShortcut();
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
   it('opens from the on-screen control and from Ctrl/Cmd+K', async () => {
     await render();
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label^="Tìm kiếm toàn workspace"]');
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-keyshortcuts~="Control+K"]');
     expect(trigger).not.toBeNull();
     await act(async () => trigger?.click());
     await flush();

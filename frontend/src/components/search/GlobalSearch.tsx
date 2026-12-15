@@ -30,7 +30,7 @@ function formatDueDate(value: string | null): string {
   return new Date(value).toLocaleDateString('vi-VN');
 }
 
-export function GlobalSearch() {
+export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) {
   const { request, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -82,6 +82,7 @@ export function GlobalSearch() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not([inert])')) return;
         openSearch();
       }
     };
@@ -212,14 +213,16 @@ export function GlobalSearch() {
           ref={triggerRef}
           type="button"
           onClick={openSearch}
-          aria-label="Tìm kiếm toàn workspace (Ctrl K)"
-          className="fixed bottom-4 left-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-lg shadow-slate-900/10 backdrop-blur transition hover:border-indigo-300 hover:text-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/25 sm:bottom-5 sm:left-5"
+          aria-keyshortcuts="Control+K Meta+K"
+          title="Tìm kiếm toàn workspace (Ctrl K)"
+          className={floating ? 'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl bg-[var(--df-surface)] p-3 shadow-md' : 'df-search'}
         >
           <SearchIcon className="size-4" />
-          <span className="hidden sm:inline">Tìm kiếm</span>
-          <kbd className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
+          <span className="sr-only sm:not-sr-only">Tìm kiếm</span>
+          <kbd aria-hidden="true" className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
             Ctrl K
           </kbd>
+          <span className="sr-only"> toàn workspace</span>
         </button>
       )}
 

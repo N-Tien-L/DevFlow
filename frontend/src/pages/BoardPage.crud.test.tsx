@@ -460,7 +460,7 @@ describe('BoardPage CRUD integration', () => {
     expect(matches.length).toBe(1);
 
     // Open TaskDetailModal by clicking the task card and delete it
-    const taskCardBtn = container?.querySelector<HTMLButtonElement>('button[aria-label*="T-101"]');
+    const taskCardBtn = container?.querySelector<HTMLButtonElement>('button[aria-label^="Mở chi tiết T-101"]');
     expect(taskCardBtn).not.toBeNull();
     await act(async () => {
       taskCardBtn?.click();

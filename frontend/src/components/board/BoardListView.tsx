@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
+import type { ApiRequest } from '../../api/boardApi';
 import type { BoardColumn, TaskIssueType, TaskListItem, TaskPriority, WorkspaceMember } from '../../types/board';
+import type { TaskGitSummary } from '../../types/gitci';
 import {
   AlertTriangleIcon,
   CalendarIcon,
   CheckSquareIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  GitPullRequestIcon,
+  PrioritySignalIcon,
   RefreshIcon,
+  UserIcon,
 } from '../common/Icons';
 import {
+  Avatar,
   BlockedBadge,
   IssueTypeBadge,
   PriorityBadge,
@@ -17,6 +23,7 @@ import {
   StoryPointsBadge,
 } from '../common/UiPrimitives';
 import { MAX_BULK_SELECTION } from './BulkActionToolbar';
+import { BoardTaskPreview } from './BoardTaskPreview';
 
 export type BoardListSortColumn =
   | 'taskKey'
@@ -37,6 +44,8 @@ export interface BoardListColumnGroup extends BoardColumn {
 interface BoardListViewProps {
   columns: readonly BoardListColumnGroup[];
   membersById: ReadonlyMap<string, WorkspaceMember>;
+  gitSummariesByTaskId?: ReadonlyMap<string, TaskGitSummary>;
+  request?: ApiRequest;
   currentUserId?: string;
   selectedTaskIds: ReadonlySet<string>;
   selectionEnabled: boolean;
@@ -64,9 +73,26 @@ const ISSUE_TYPE_RANK: Record<TaskIssueType, number> = {
   CHORE: 3,
 };
 
+const SORT_LABELS: Record<BoardListSortColumn, string> = {
+  taskKey: 'Mã',
+  title: 'Tiêu đề',
+  column: 'Cột',
+  priority: 'Ưu tiên',
+  assignee: 'Người phụ trách',
+  issueType: 'Loại',
+  storyPoints: 'Điểm',
+  dueDate: 'Hạn',
+};
+
+const PREVIEW_MEDIA = '(min-width: 1280px)';
+const STATUS_COLUMN = 'hidden @[34rem]/list:table-cell';
+const ASSIGNEE_COLUMN = 'hidden @[20rem]/list:table-cell';
+const METADATA_COLUMN = 'hidden @[54rem]/list:table-cell';
+const COMPACT_METADATA = 'inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @[54rem]/list:hidden';
+
 interface FlattenedRow {
   task: TaskListItem;
-  column: BoardColumn;
+  column: BoardListColumnGroup;
   assigneeName: string;
 }
 
@@ -84,9 +110,17 @@ function formatDueDate(iso: string | null): string {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(parsed);
 }
 
+function isOverdue(task: TaskListItem, column: BoardColumn, nowMs: number): boolean {
+  return task.dueDate !== null
+    && column.statusCategory !== 'DONE'
+    && Date.parse(task.dueDate) < nowMs;
+}
+
 export function BoardListView({
   columns,
   membersById,
+  gitSummariesByTaskId,
+  request,
   currentUserId,
   selectedTaskIds,
   selectionEnabled,
@@ -102,7 +136,21 @@ export function BoardListView({
   const [sortBy, setSortBy] = useState<BoardListSortColumn>('column');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [fallbackNow] = useState(() => new Date());
+  const [previewedTaskId, setPreviewedTaskId] = useState<string>();
+  const [desktopPreview, setDesktopPreview] = useState(() => window.matchMedia?.(PREVIEW_MEDIA).matches ?? false);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const previewTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const focusPreviewTitle = useRef(false);
+  const previewId = useId();
+
+  useEffect(() => {
+    const media = window.matchMedia?.(PREVIEW_MEDIA);
+    if (!media) return;
+    const updatePreview = () => setDesktopPreview(media.matches);
+    media.addEventListener('change', updatePreview);
+    updatePreview();
+    return () => media.removeEventListener('change', updatePreview);
+  }, []);
 
   const incompleteColumns = useMemo(
     () => columns.filter((column) => !column.complete || Boolean(column.error)),
@@ -189,6 +237,26 @@ export function BoardListView({
     return copy;
   }, [rows, sortBy, sortDirection]);
 
+  const previewIndex = Math.max(0, sortedRows.findIndex(({ task }) => task.id === previewedTaskId));
+  const previewRow = desktopPreview ? sortedRows[previewIndex] : undefined;
+  const groupByColumn = desktopPreview && sortBy === 'column';
+
+  useEffect(() => {
+    if (focusPreviewTitle.current && previewRow) {
+      focusPreviewTitle.current = false;
+      previewTitleRef.current?.focus();
+    }
+  }, [previewRow]);
+
+  const previewTask = (taskId: string) => {
+    setPreviewedTaskId(taskId);
+    if (previewRow?.task.id === taskId) {
+      previewTitleRef.current?.focus();
+      return;
+    }
+    focusPreviewTitle.current = true;
+  };
+
   const visibleTaskIds = useMemo(() => sortedRows.map((row) => row.task.id), [sortedRows]);
   const selectedVisibleCount = useMemo(
     () => visibleTaskIds.filter((id) => selectedTaskIds.has(id)).length,
@@ -213,26 +281,27 @@ export function BoardListView({
     }
   };
 
-  const renderSortButton = (column: BoardListSortColumn, label: string) => {
+  const renderSortHeader = (column: BoardListSortColumn, className: string, icon?: ReactNode) => {
     const active = sortBy === column;
     return (
-      <button
-        type="button"
-        onClick={() => toggleSort(column)}
-        data-testid={`list-sort-${column}`}
-        className="inline-flex items-center gap-1 font-semibold text-slate-600 transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      <th
+        scope="col"
+        aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}
+        className={clsx('whitespace-nowrap px-2 py-2.5', className)}
       >
-        <span>{label}</span>
-        {active ? (
-          sortDirection === 'asc' ? (
-            <ChevronUpIcon className="size-3.5 text-indigo-600" />
-          ) : (
-            <ChevronDownIcon className="size-3.5 text-indigo-600" />
-          )
-        ) : (
-          <ChevronDownIcon className="size-3.5 opacity-30" />
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={() => toggleSort(column)}
+          data-testid={`list-sort-${column}`}
+          className="inline-flex max-w-full items-center gap-0.5 rounded font-semibold text-slate-600 transition hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          {icon}
+          <span className={icon ? 'sr-only' : 'truncate'}>{SORT_LABELS[column]}</span>
+          {active && (sortDirection === 'asc'
+            ? <ChevronUpIcon className="size-3 shrink-0 text-indigo-700" />
+            : <ChevronDownIcon className="size-3 shrink-0 text-indigo-700" />)}
+        </button>
+      </th>
     );
   };
 
@@ -296,192 +365,227 @@ export function BoardListView({
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50/90">
-              <tr>
-                <th scope="col" className="w-10 px-3 py-2.5">
-                  <input
-                    ref={selectAllRef}
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    disabled={!selectionEnabled || visibleTaskIds.length === 0}
-                    onChange={() => onToggleSelectAllVisible(visibleTaskIds)}
-                    aria-label="Chọn tất cả công việc hiển thị"
-                    data-testid="list-select-all"
-                    className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
-                  />
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'taskKey' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('taskKey', 'Mã')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'title' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="min-w-[240px] px-3 py-2.5"
-                >
-                  {renderSortButton('title', 'Tiêu đề')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'column' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('column', 'Cột')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'priority' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('priority', 'Ưu tiên')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'assignee' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('assignee', 'Người phụ trách')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'issueType' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('issueType', 'Loại')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'storyPoints' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('storyPoints', 'Điểm')}
-                </th>
-                <th
-                  scope="col"
-                  aria-sort={sortBy === 'dueDate' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  className="whitespace-nowrap px-3 py-2.5"
-                >
-                  {renderSortButton('dueDate', 'Hạn')}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {sortedRows.map(({ task, column, assigneeName }) => {
-                const selected = selectedTaskIds.has(task.id);
-                const statusMeta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
-                const dueTimestamp = task.dueDate ? Date.parse(task.dueDate) : Number.NaN;
-                const isOverdue = !Number.isNaN(dueTimestamp)
-                  && column.statusCategory !== 'DONE'
-                  && dueTimestamp < nowMs;
-                const selectionCapReached = !selected && selectedTaskIds.size >= MAX_BULK_SELECTION;
-
-                return (
-                  <tr
-                    key={task.id}
-                    data-testid={`board-list-row-${task.id}`}
-                    className={clsx(
-                      'transition hover:bg-slate-50/90',
-                      selected && 'bg-indigo-50/60 hover:bg-indigo-50/80',
-                    )}
-                  >
-                    <td className="px-3 py-2.5">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
+            <p className="text-xs font-semibold text-slate-600">{sortedRows.length} công việc</p>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor={`${previewId}-sort`} className="text-xs font-semibold text-slate-600">Sắp xếp</label>
+              <select
+                id={`${previewId}-sort`}
+                value={sortBy}
+                onChange={(event) => { setSortBy(event.target.value as BoardListSortColumn); setSortDirection('asc'); }}
+                className="min-h-8 max-w-36 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-500"
+              >
+                {Object.entries(SORT_LABELS).map(([column, label]) => <option value={column} key={column}>{label}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={() => toggleSort(sortBy)}
+                aria-label={sortDirection === 'asc' ? 'Đổi sang thứ tự giảm dần' : 'Đổi sang thứ tự tăng dần'}
+                title={sortDirection === 'asc' ? 'Đang sắp xếp tăng dần' : 'Đang sắp xếp giảm dần'}
+                className="grid size-8 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-indigo-500"
+              >
+                {sortDirection === 'asc' ? <ChevronUpIcon className="size-4" /> : <ChevronDownIcon className="size-4" />}
+              </button>
+            </div>
+          </div>
+          <div className={clsx(previewRow && 'grid grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)]')}>
+            <div className={clsx('@container/list min-w-0', previewRow && 'devflow-scroll max-h-[max(420px,calc(100dvh-235px))] overflow-auto')}>
+              <table className="w-full table-fixed text-left text-xs">
+                <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50">
+                  <tr>
+                    <th scope="col" className="w-9 px-2.5 py-2.5">
                       <input
+                        ref={selectAllRef}
                         type="checkbox"
-                        checked={selected}
-                        disabled={!selectionEnabled || selectionCapReached}
-                        onChange={() => onToggleTaskSelection(task.id)}
-                        aria-label={`Chọn công việc ${task.taskKey}`}
-                        data-testid={`list-select-${task.id}`}
-                        className="size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-40"
+                        checked={allVisibleSelected}
+                        disabled={!selectionEnabled || visibleTaskIds.length === 0}
+                        onChange={() => onToggleSelectAllVisible(visibleTaskIds)}
+                        aria-label="Chọn tất cả công việc hiển thị"
+                        data-testid="list-select-all"
+                        className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
                       />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] font-semibold text-slate-500">
-                      <button
-                        type="button"
-                        onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                        className="hover:text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    </th>
+                    {renderSortHeader('taskKey', 'w-[4.75rem]')}
+                    {renderSortHeader('title', '')}
+                    {renderSortHeader('column', groupByColumn ? 'hidden' : clsx(STATUS_COLUMN, 'w-24'))}
+                    {renderSortHeader('priority', 'w-10', <PrioritySignalIcon priority="HIGH" />)}
+                    {renderSortHeader('assignee', clsx(ASSIGNEE_COLUMN, 'w-10'), <UserIcon className="size-3.5" />)}
+                    {renderSortHeader('issueType', clsx(METADATA_COLUMN, 'w-20'))}
+                    {renderSortHeader('storyPoints', clsx(METADATA_COLUMN, 'w-16'))}
+                    {renderSortHeader('dueDate', clsx(METADATA_COLUMN, 'w-28'))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {sortedRows.map(({ task, column, assigneeName }, index) => {
+                    const selected = selectedTaskIds.has(task.id);
+                    const previewed = previewRow?.task.id === task.id;
+                    const statusMeta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
+                    const overdue = isOverdue(task, column, nowMs);
+                    const selectionCapReached = !selected && selectedTaskIds.size >= MAX_BULK_SELECTION;
+                    const member = task.assigneeId ? membersById.get(task.assigneeId) : undefined;
+                    const gitSummary = gitSummariesByTaskId?.get(task.id);
+                    const issueType = <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />;
+                    const storyPoints = task.storyPoints == null ? null : <StoryPointsBadge storyPoints={task.storyPoints} />;
+                    const dueDate = task.dueDate ? (
+                      <time
+                        dateTime={task.dueDate}
+                        className={clsx('tabular-nums inline-flex items-center gap-1 font-semibold', overdue ? 'text-rose-700' : 'text-slate-600')}
                       >
-                        {task.taskKey}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                          className="text-left font-semibold text-slate-900 hover:text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                        >
-                          {task.title}
-                        </button>
-                        {(task.blocked || (task.blockedByCount ?? 0) > 0) && (
-                          <BlockedBadge blockedByCount={task.blockedByCount} />
+                        <span className="sr-only">Hạn </span>
+                        <CalendarIcon className="size-3 shrink-0" aria-hidden="true" />
+                        {formatDueDate(task.dueDate)}
+                      </time>
+                    ) : null;
+
+                    return (
+                      <Fragment key={task.id}>
+                        {groupByColumn && sortedRows[index - 1]?.column.id !== column.id && (
+                          <tr className="bg-slate-50">
+                            <th scope="row" colSpan={3} className="px-3 py-2.5">
+                              <span className="flex items-center gap-2 font-bold text-slate-800">
+                                <span className={clsx('size-2 rounded-full', statusMeta.dot)} aria-hidden="true" />
+                                <span className="wrap-anywhere">{column.name}</span>
+                                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                                  {column.visibleTasks.length}
+                                </span>
+                              </span>
+                            </th>
+                            <td />
+                            <td className={ASSIGNEE_COLUMN} />
+                            <td colSpan={3} className={METADATA_COLUMN} />
+                          </tr>
                         )}
-                        {(task.checklistTotal ?? 0) > 0 && (
-                          <span className="tabular-nums inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            <CheckSquareIcon className="size-3 text-slate-400" />
-                            <span>{task.checklistCompleted ?? 0}/{task.checklistTotal}</span>
-                          </span>
-                        )}
-                      </div>
-                      {task.labels && task.labels.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {task.labels.slice(0, 4).map((label) => (
-                            <span
-                              key={label.id}
-                              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.25 text-[10px] font-medium text-slate-700"
-                            >
-                              <span className="size-1.5 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
-                              <span className="max-w-[110px] truncate">{label.name}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        <span className={clsx('size-2 rounded-full', statusMeta.dot)} aria-hidden="true" />
-                        <span>{column.name}</span>
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      <PriorityBadge priority={task.priority} />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
-                      {assigneeName || <span className="text-slate-400">Chưa giao</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      {task.storyPoints != null
-                        ? <StoryPointsBadge storyPoints={task.storyPoints} />
-                        : <span className="text-slate-400">—</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      {task.dueDate ? (
-                        <span
+                        <tr
+                          data-testid={`board-list-row-${task.id}`}
                           className={clsx(
-                            'tabular-nums inline-flex items-center gap-1 font-medium',
-                            isOverdue ? 'text-rose-700' : 'text-slate-600',
+                            'transition hover:bg-slate-50',
+                            selected && 'bg-indigo-50/60',
+                            previewed && 'bg-indigo-50 shadow-[inset_3px_0_var(--color-indigo-600)] hover:bg-indigo-50',
                           )}
                         >
-                          <CalendarIcon className="size-3" />
-                          <span>{formatDueDate(task.dueDate)}</span>
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                          <td className="px-2.5 py-2">
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              disabled={!selectionEnabled || selectionCapReached}
+                              onChange={() => onToggleTaskSelection(task.id)}
+                              aria-label={`Chọn công việc ${task.taskKey}`}
+                              data-testid={`list-select-${task.id}`}
+                              className="size-4 rounded border-slate-300 accent-indigo-600 disabled:opacity-40"
+                            />
+                          </td>
+                          <td className="px-2 py-2 font-mono-code text-[11px] font-semibold text-slate-600">
+                            <button
+                              type="button"
+                              onClick={(event) => onOpenTask(task.id, event.currentTarget)}
+                              aria-label={`Mở chi tiết ${task.taskKey}`}
+                              className="max-w-full truncate rounded align-middle hover:text-indigo-700 hover:underline focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              {task.taskKey}
+                            </button>
+                          </td>
+                          <td className="px-2 py-2">
+                            <button
+                              type="button"
+                              aria-controls={desktopPreview ? previewId : undefined}
+                              aria-pressed={desktopPreview ? previewed : undefined}
+                              onClick={(event) => desktopPreview ? previewTask(task.id) : onOpenTask(task.id, event.currentTarget)}
+                              className="min-h-8 w-full rounded text-left text-sm font-bold leading-snug wrap-anywhere text-slate-950 hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              {task.title}
+                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+                              {!groupByColumn && (
+                                <span className="inline-flex max-w-full items-center gap-1.5 font-semibold text-slate-600 @[34rem]/list:hidden">
+                                  <span className={clsx('size-1.5 shrink-0 rounded-full', statusMeta.dot)} aria-hidden="true" />
+                                  <span className="truncate">{column.name}</span>
+                                </span>
+                              )}
+                              <span className={COMPACT_METADATA}>
+                                {issueType}
+                                {storyPoints}
+                                {dueDate}
+                              </span>
+                              {(task.blocked || (task.blockedByCount ?? 0) > 0) && <BlockedBadge blockedByCount={task.blockedByCount} />}
+                              {(task.checklistTotal ?? 0) > 0 && (
+                                <span className="tabular-nums inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                                  <CheckSquareIcon className="size-3" />
+                                  {task.checklistCompleted ?? 0}/{task.checklistTotal}
+                                </span>
+                              )}
+                              {gitSummary?.primaryPr && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600"
+                                  title={`Pull request #${gitSummary.primaryPr.prNumber}`}
+                                >
+                                  <GitPullRequestIcon className="size-3" />
+                                  <span>#{gitSummary.primaryPr.prNumber}</span>
+                                </span>
+                              )}
+                              {task.labels?.slice(0, 4).map((label) => (
+                                <span
+                                  key={label.id}
+                                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                                >
+                                  <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} aria-hidden="true" />
+                                  <span className="truncate">{label.name}</span>
+                                </span>
+                              ))}
+                            </div>
+                          </td>
+                          <td className={clsx('px-2 py-2', groupByColumn ? 'hidden' : STATUS_COLUMN)}>
+                            <span title={column.name} className="flex items-center gap-1.5 font-semibold text-slate-700">
+                              <span className={clsx('size-2 shrink-0 rounded-full', statusMeta.dot)} aria-hidden="true" />
+                              <span className="truncate">{column.name}</span>
+                            </span>
+                          </td>
+                          <td className="px-2 py-2">
+                            <PriorityBadge priority={task.priority} className="px-1 [&>span]:sr-only" />
+                          </td>
+                          <td className={clsx(ASSIGNEE_COLUMN, 'px-2 py-2')}>
+                            <span className="flex min-w-0 items-center gap-1.5 text-slate-700" title={assigneeName || 'Chưa giao'}>
+                              {task.assigneeId
+                                ? <Avatar seed={task.assigneeId} name={assigneeName} avatarUrl={member?.avatarUrl} size="xs" />
+                                : <UserIcon className="size-4 shrink-0 text-slate-500" />}
+                              <span className="sr-only">{assigneeName || 'Chưa giao'}</span>
+                            </span>
+                          </td>
+                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
+                            {issueType}
+                          </td>
+                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
+                            {storyPoints ?? <span className="text-slate-500">—</span>}
+                          </td>
+                          <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
+                            {dueDate ?? <span className="text-slate-500">—</span>}
+                          </td>
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {previewRow && (
+              <BoardTaskPreview
+                id={previewId}
+                titleRef={previewTitleRef}
+                task={previewRow.task}
+                column={previewRow.column}
+                member={previewRow.task.assigneeId ? membersById.get(previewRow.task.assigneeId) : undefined}
+                assigneeName={previewRow.assigneeName}
+                dueDate={formatDueDate(previewRow.task.dueDate)}
+                overdue={isOverdue(previewRow.task, previewRow.column, nowMs)}
+                gitSummary={gitSummariesByTaskId?.get(previewRow.task.id)}
+                request={request}
+                previousTaskId={sortedRows[previewIndex - 1]?.task.id}
+                nextTaskId={sortedRows[previewIndex + 1]?.task.id}
+                onPreviewTask={previewTask}
+                onOpenTask={onOpenTask}
+              />
+            )}
+          </div>
         </div>
       )}
     </section>

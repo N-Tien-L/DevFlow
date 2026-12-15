@@ -16,11 +16,9 @@ import {
 } from '../api/boardApi';
 import { problemCode, retryAfterSeconds } from '../api/problemDetail';
 import { useAuth } from '../auth/AuthProvider';
-import { BoardSubNav } from '../components/board/BoardSubNav';
 import {
   AlertCircleIcon,
   ArchiveIcon,
-  ArrowRightIcon,
   CalendarIcon,
   CheckCircleIcon,
   ChevronDownIcon,
@@ -661,16 +659,16 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         key={sprint.id}
         data-testid={`sprint-card-${sprint.id}`}
         className={clsx(
-          'rounded-2xl border bg-white p-4 shadow-2xs transition',
+          'rounded-xl border bg-white p-4',
           sprint.status === 'ACTIVE'
-            ? 'border-emerald-300/90 ring-1 ring-emerald-200/70'
+            ? 'border-indigo-300 border-l-4 border-l-indigo-500'
             : 'border-slate-200/90',
         )}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-extrabold text-slate-950 sm:text-base">{sprint.name}</h3>
+              <h3 className="text-sm font-extrabold break-words text-slate-950 sm:text-base">{sprint.name}</h3>
               <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
               <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                 <CalendarIcon className="size-3.5" />
@@ -726,7 +724,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         <div className="mt-3 flex items-center gap-3">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-indigo-500 motion-safe:transition-all"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -756,7 +754,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                     <IssueTypeBadge issueType={task.issueType} />
                     <Link
                       to={`/boards/${boardId}?task=${task.id}`}
-                      className="truncate font-semibold text-slate-900 hover:text-indigo-700 hover:underline"
+                      className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-500 hover:underline"
                     >
                       {task.title}
                     </Link>
@@ -775,7 +773,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleRemoveFromSprint(sprint.id, task.id)}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        className="rounded-lg border border-slate-100 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-700 dark:hover:text-rose-200 disabled:opacity-50"
                       >
                         Đưa về Backlog
                       </button>
@@ -797,60 +795,56 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
   };
 
   return (
-    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200/85 bg-white/92 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <Link
-              to={`/boards/${boardId}`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ArrowRightIcon className="size-3.5 rotate-180" />
-              <span>Bảng Kanban</span>
-            </Link>
-            <span className="text-slate-300" aria-hidden="true">/</span>
-            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
-              {board ? `${board.name} · Backlog & Sprint` : 'Backlog & Sprint'}
-            </h1>
-            {readOnly && (
-              <Badge tone="warning">
-                <ArchiveIcon className="size-3" />
-                <span>Đã lưu trữ · Chỉ xem</span>
-              </Badge>
-            )}
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
+      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-end gap-2">
+              <h1 className="min-w-0 font-display text-2xl font-extrabold tracking-tight break-words text-slate-950 sm:text-3xl">
+                {board && (
+                  <>
+                    <span className="mb-1 block text-sm font-semibold tracking-normal text-slate-600">{board.name}</span>
+                    <span className="sr-only">{' · '}</span>
+                  </>
+                )}
+                Backlog & Sprint
+              </h1>
+              {readOnly && (
+                <Badge tone="warning">
+                  <ArchiveIcon className="size-3" />
+                  <span>Đã lưu trữ · Chỉ xem</span>
+                </Badge>
+              )}
+            </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <BoardSubNav boardId={boardId} activeTab="backlog" />
-            <button
-              type="button"
-              onClick={() => void loadData(false)}
-              disabled={loading || busy}
-              aria-label="Làm mới dữ liệu"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshIcon className="size-3.5" />
-              <span>Làm mới</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void loadData(false)}
+            disabled={loading || busy}
+            aria-label="Làm mới dữ liệu"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
+          >
+            <RefreshIcon className="size-3.5" />
+            <span>Làm mới</span>
+          </button>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      <div className="min-w-0 space-y-5">
         {actionError && (
           <div
             role="alert"
-            className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
+            className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-xs font-medium text-rose-800 dark:text-rose-200"
           >
             <div className="flex items-start gap-2">
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
               <span>{actionError}</span>
             </div>
             <button
               type="button"
               onClick={() => setActionError(null)}
               aria-label="Đóng thông báo lỗi"
-              className="rounded-lg p-1 text-rose-600 hover:bg-rose-100"
+              className="rounded-lg p-1 text-rose-600 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900"
             >
               <XIcon className="size-3.5" />
             </button>
@@ -860,7 +854,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
         {actionNotice && (
           <div
             role="status"
-            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800"
+            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200"
           >
             <span>{actionNotice}</span>
             <button
@@ -900,14 +894,9 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
             {/* Sprints Section */}
             <section className="space-y-3" aria-label="Danh sách Sprint">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">
-                    Quản lý Sprint
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Mỗi board chỉ chạy tối đa 1 sprint tại một thời điểm để giữ tập trung phạm vi.
-                  </p>
-                </div>
+                <h2 className="font-display text-lg font-extrabold tracking-tight text-slate-950">
+                  Quản lý Sprint
+                </h2>
                 {!readOnly && (
                   <button
                     type="button"
@@ -955,17 +944,19 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
 
             {/* Product Backlog Section */}
             <section
-              className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5"
+              className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5"
               aria-label="Product Backlog"
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-800">
+                  <h2 className="font-display text-lg font-extrabold tracking-tight text-slate-950">
                     Product Backlog
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    Kéo thả hoặc dùng nút Lên/Xuống để sắp xếp thứ tự ưu tiên theo LexoRank.
-                  </p>
+                  {!readOnly && (
+                    <p className="text-xs text-slate-500">
+                      Kéo thả hoặc dùng nút lên và xuống để sắp xếp thứ tự ưu tiên.
+                    </p>
+                  )}
                 </div>
                 <span className="tabular-nums rounded-xl bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
                   {backlog?.totalCount ?? 0} công việc · {backlog?.totalStoryPoints ?? 0} story points
@@ -991,12 +982,12 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                         onDrop={(e) => handleDrop(e, task.id)}
                         onDragEnd={handleDragEnd}
                         className={clsx(
-                          'flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 text-xs transition',
+                          'flex flex-col gap-2.5 px-3 py-2.5 text-xs transition xl:flex-row xl:items-center xl:justify-between',
                           dragTaskId === task.id && 'opacity-50',
                           isOver ? 'border-t-2 border-t-indigo-500 bg-indigo-50/40' : 'hover:bg-slate-50/80',
                         )}
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                           <span
                             className="cursor-grab text-slate-400 active:cursor-grabbing"
                             aria-hidden="true"
@@ -1015,7 +1006,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                           <IssueTypeBadge issueType={task.issueType} />
                           <Link
                             to={`/boards/${boardId}?task=${task.id}`}
-                            className="truncate font-semibold text-slate-900 hover:text-indigo-700 hover:underline"
+                            className="min-w-0 font-semibold break-words text-slate-950 hover:text-indigo-500 hover:underline"
                           >
                             {task.title}
                           </Link>
@@ -1038,7 +1029,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 onClick={() => void reorderBacklogByIndex(index, index - 1)}
                                 aria-label={`Di chuyển lên: ${task.title}`}
                                 title="Di chuyển lên"
-                                className="grid size-7 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-40"
+                                className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronUpIcon className="size-3.5" />
                               </button>
@@ -1048,7 +1039,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                 onClick={() => void reorderBacklogByIndex(index, index + 1)}
                                 aria-label={`Di chuyển xuống: ${task.title}`}
                                 title="Di chuyển xuống"
-                                className="grid size-7 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 disabled:opacity-40"
+                                className="grid size-8 place-items-center rounded-lg border border-slate-100 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
                               >
                                 <ChevronDownIcon className="size-3.5" />
                               </button>
@@ -1066,7 +1057,7 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
                                   void handleAssignToSprint(task.id, selected);
                                 }
                               }}
-                              className="min-h-7 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                              className="max-w-full min-h-8 rounded-lg border border-slate-100 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                             >
                               <option value="">+ Đưa vào sprint…</option>
                               {assignableSprints.map((s) => (
@@ -1166,9 +1157,9 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               <div
                 role="alert"
                 data-testid="modal-error"
-                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-3 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
               >
-                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
                 <span>{modalError}</span>
               </div>
             )}
@@ -1304,9 +1295,9 @@ function BacklogSprintPageContent({ boardId }: { boardId: string }) {
               <div
                 role="alert"
                 data-testid="modal-error"
-                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+                className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-3 py-2.5 text-xs font-medium text-rose-800 dark:text-rose-200"
               >
-                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
                 <span>{modalError}</span>
               </div>
             )}

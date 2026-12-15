@@ -12,20 +12,22 @@ import {
 import { LoadingSpinner } from '../common/UiPrimitives';
 
 const inputClass =
-  'min-h-11 w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-2xs outline-none transition placeholder:text-slate-400 focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-65 sm:text-sm dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-slate-900';
+  'min-h-11 w-full rounded-lg border bg-[var(--df-surface)] px-3 py-2 text-base text-[var(--df-ink)] outline-none transition placeholder:text-[var(--df-ink-muted)] focus:ring-2 disabled:cursor-not-allowed disabled:bg-[var(--df-surface-subtle)] disabled:opacity-65 sm:text-sm';
 const validInputClass =
-  'border-slate-300/90 hover:border-slate-400/90 focus:border-indigo-500 focus:ring-indigo-500/15 dark:border-slate-700 dark:hover:border-slate-600 dark:focus:border-indigo-400 dark:focus:ring-indigo-500/25';
+  'border-[var(--df-border)] hover:border-[var(--df-ink-muted)] focus:border-indigo-500 focus:ring-indigo-500/20';
 const invalidInputClass =
-  'border-rose-400 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-500/15 dark:border-rose-500/70 dark:bg-rose-950/20 dark:focus:ring-rose-500/25';
+  'border-rose-400 bg-rose-50/30 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500/70 dark:bg-rose-950/20';
 
 export const linkClass =
-  'font-semibold text-indigo-600 underline-offset-4 transition hover:text-indigo-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:text-indigo-400 dark:hover:text-indigo-300';
+  'font-semibold text-indigo-700 underline-offset-4 transition hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300';
 
 export const primaryLinkClass =
-  'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition hover:bg-indigo-700 active:scale-[0.99] focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100 dark:shadow-none dark:focus-visible:ring-indigo-500/40';
+  'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-center text-sm font-bold text-white transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60';
 
-export const secondaryLinkClass =
-  'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus-visible:ring-indigo-500/30';
+const secondaryButtonClass =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 py-2 text-sm font-semibold text-[var(--df-ink)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60';
+
+export const secondaryLinkClass = `${secondaryButtonClass} w-full text-center`;
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   label: string;
@@ -159,7 +161,7 @@ export function SecondaryButton({ children, className, ...props }: PropsWithChil
       type="button"
       {...props}
       className={clsx(
-        'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus-visible:ring-indigo-500/30',
+        secondaryButtonClass,
         className,
       )}
     >

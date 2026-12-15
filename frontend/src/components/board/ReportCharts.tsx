@@ -126,6 +126,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
           <button
             type="button"
+            aria-pressed={unit === 'points'}
             onClick={() => setUnit('points')}
             className={clsx(
               'rounded-md px-2.5 py-1 transition',
@@ -136,6 +137,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
           </button>
           <button
             type="button"
+            aria-pressed={unit === 'tasks'}
             onClick={() => setUnit('tasks')}
             className={clsx(
               'rounded-md px-2.5 py-1 transition',
@@ -147,7 +149,12 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-50/50 p-3">
+      <div
+        className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-indigo-500"
+        role="region"
+        aria-label="Biểu đồ Sprint Burndown"
+        tabIndex={0}
+      >
         <svg
           role="img"
           aria-label={`Biểu đồ Burndown cho ${report.sprintName} theo ${unit === 'points' ? 'story points' : 'số công việc'}`}
@@ -163,10 +170,10 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={label === 0 ? '#cbd5e1' : '#e2e8f0'}
+                  stroke="var(--df-border)"
                   strokeDasharray={label === 0 ? undefined : '3 3'}
                 />
-                <text x={padLeft - 8} y={y + 3.5} textAnchor="end" fontSize="10" fill="#64748b">
+                <text x={padLeft - 8} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--df-ink-muted)">
                   {label}
                 </text>
               </g>
@@ -183,19 +190,19 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
                 cx={xFor(0)}
                 cy={yFor(singleIdealVal)}
                 r="4.5"
-                fill="#ffffff"
-                stroke="#94a3b8"
+                fill="var(--df-surface, white)"
+                stroke="var(--color-slate-400)"
                 strokeWidth="2"
                 data-testid="burndown-single-ideal-dot"
               />
             </g>
           ) : (
-            <path d={idealPath} fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5 4" />
+            <path d={idealPath} fill="none" stroke="var(--color-slate-400)" strokeWidth="2" strokeDasharray="5 4" />
           )}
 
           {/* Actual remaining line */}
           {actualPath && (
-            <path d={actualPath} fill="none" stroke="#4f46e5" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+            <path d={actualPath} fill="none" stroke="var(--df-brand, var(--color-indigo-600))" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
           )}
 
           {actualPoints.map((entry) => (
@@ -207,8 +214,8 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
                 cx={xFor(entry.idx)}
                 cy={yFor(entry.val)}
                 r="4"
-                fill="#4f46e5"
-                stroke="#ffffff"
+                fill="var(--df-brand, var(--color-indigo-600))"
+                stroke="var(--df-surface, white)"
                 strokeWidth="1.5"
               />
             </g>
@@ -224,7 +231,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
                 y={height - 10}
                 textAnchor="middle"
                 fontSize="10"
-                fill="#64748b"
+                fill="var(--df-ink-muted)"
               >
                 {shortDate(point.date)}
               </text>
@@ -238,7 +245,7 @@ export function BurndownChart({ report }: { report: BurndownReportResponse }) {
             <span>Đường lý tưởng (Ideal)</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-4 bg-indigo-600" aria-hidden="true" />
+            <span className="inline-block h-0.5 w-4 bg-[var(--df-brand)]" aria-hidden="true" />
             <span>Còn lại thực tế (Actual)</span>
           </span>
         </div>
@@ -285,7 +292,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     {
       key: 'DONE',
       label: 'Hoàn thành',
-      fill: '#10b981',
+      fill: 'var(--color-emerald-500)',
       fillOpacity: 0.78,
       upper: (p: (typeof series)[number]) => p.doneCount,
       lower: () => 0,
@@ -293,7 +300,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     {
       key: 'IN_REVIEW',
       label: 'Chờ duyệt',
-      fill: '#8b5cf6',
+      fill: 'var(--color-violet-500)',
       fillOpacity: 0.72,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount,
       lower: (p: (typeof series)[number]) => p.doneCount,
@@ -301,7 +308,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     {
       key: 'IN_PROGRESS',
       label: 'Đang làm',
-      fill: '#0ea5e9',
+      fill: 'var(--color-sky-500)',
       fillOpacity: 0.72,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount + p.inProgressCount,
       lower: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount,
@@ -309,7 +316,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
     {
       key: 'TODO',
       label: 'Cần làm',
-      fill: '#94a3b8',
+      fill: 'var(--color-slate-400)',
       fillOpacity: 0.65,
       upper: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount + p.inProgressCount + p.todoCount,
       lower: (p: (typeof series)[number]) => p.doneCount + p.inReviewCount + p.inProgressCount,
@@ -336,7 +343,12 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-50/50 p-3">
+      <div
+        className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-3 focus-visible:outline-2 focus-visible:outline-indigo-500"
+        role="region"
+        aria-label="Biểu đồ luồng tích lũy"
+        tabIndex={0}
+      >
         <svg
           role="img"
           aria-label={`Biểu đồ luồng tích lũy CFD trong ${report.windowDays} ngày`}
@@ -352,10 +364,10 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke={label === 0 ? '#cbd5e1' : '#e2e8f0'}
+                  stroke="var(--df-border)"
                   strokeDasharray={label === 0 ? undefined : '3 3'}
                 />
-                <text x={padLeft - 6} y={y + 3.5} textAnchor="end" fontSize="10" fill="#64748b">
+                <text x={padLeft - 6} y={y + 3.5} textAnchor="end" fontSize="10" fill="var(--df-ink-muted)">
                   {label}
                 </text>
               </g>
@@ -388,7 +400,7 @@ export function CfdChart({ report }: { report: CfdReportResponse }) {
                   </title>
                 </rect>
                 {show && (
-                  <text x={xFor(idx)} y={height - 8} textAnchor="middle" fontSize="10" fill="#64748b">
+                  <text x={xFor(idx)} y={height - 8} textAnchor="middle" fontSize="10" fill="var(--df-ink-muted)">
                     {shortDate(point.date)}
                   </text>
                 )}
@@ -447,13 +459,13 @@ export function DurationHistogramChart({
   const plotH = height - padTop - padBottom;
   const slotW = buckets.length > 0 ? plotW / buckets.length : plotW;
   const barW = Math.min(44, slotW * 0.58);
-  const barFill = accentColor === 'emerald' ? '#10b981' : '#6366f1';
+  const barFill = accentColor === 'emerald' ? 'var(--color-emerald-500)' : 'var(--df-brand, var(--color-indigo-600))';
 
   return (
-    <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs sm:p-5">
-      <div className="mb-3 flex items-start justify-between gap-2">
+    <section className="min-w-0 rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-bold text-slate-950 sm:text-base">{title}</h2>
+          <h2 className="font-display text-base font-extrabold tracking-tight text-slate-950">{title}</h2>
           <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
         </div>
         <Badge tone={accentColor === 'emerald' ? 'success' : 'brand'}>
@@ -464,19 +476,19 @@ export function DurationHistogramChart({
 
       {/* KPI summary cards */}
       <div className="mb-4 grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+        <div className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 sm:px-3">
           <p className="text-[11px] font-medium text-slate-500">Trung bình</p>
           <p className="tabular-nums mt-0.5 text-sm font-extrabold text-slate-950" data-testid={`${title}-avg`}>
             {formatHours(report.averageHours)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+        <div className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 sm:px-3">
           <p className="text-[11px] font-medium text-slate-500">Trung vị (P50)</p>
           <p className="tabular-nums mt-0.5 text-sm font-extrabold text-slate-950" data-testid={`${title}-median`}>
             {formatHours(report.medianHours)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2">
+        <div className="rounded-xl border border-slate-100 bg-slate-50 px-2 py-2 sm:px-3">
           <p className="text-[11px] font-medium text-slate-500">P85</p>
           <p className="tabular-nums mt-0.5 text-sm font-extrabold text-slate-950" data-testid={`${title}-p85`}>
             {formatHours(report.p85Hours)}
@@ -489,15 +501,20 @@ export function DurationHistogramChart({
           Chưa có thẻ hoàn thành đủ điều kiện trong {report.windowDays} ngày qua.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200/80 bg-slate-50/50 p-2.5">
+        <div
+          className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 focus-visible:outline-2 focus-visible:outline-indigo-500"
+          role="region"
+          aria-label={`Biểu đồ ${title}`}
+          tabIndex={0}
+        >
           <svg
             role="img"
             aria-label={`Biểu đồ phân bố ${title}`}
             viewBox={`0 0 ${width} ${height}`}
             className="h-40 w-full min-w-[300px]"
           >
-            <line x1={padLeft} y1={padTop + plotH} x2={width - padRight} y2={padTop + plotH} stroke="#cbd5e1" />
-            <line x1={padLeft} y1={padTop + plotH / 2} x2={width - padRight} y2={padTop + plotH / 2} stroke="#e2e8f0" strokeDasharray="3 3" />
+            <line x1={padLeft} y1={padTop + plotH} x2={width - padRight} y2={padTop + plotH} stroke="var(--df-border)" />
+            <line x1={padLeft} y1={padTop + plotH / 2} x2={width - padRight} y2={padTop + plotH / 2} stroke="var(--df-border)" strokeDasharray="3 3" />
 
             {buckets.map((bucket, idx) => {
               const cx = padLeft + slotW * idx + slotW / 2;
@@ -516,11 +533,11 @@ export function DurationHistogramChart({
                     opacity={bucket.count > 0 ? 0.9 : 0}
                   />
                   {bucket.count > 0 && (
-                    <text x={cx} y={y - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#334155">
+                    <text x={cx} y={y - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="var(--df-ink)">
                       {bucket.count}
                     </text>
                   )}
-                  <text x={cx} y={padTop + plotH + 17} textAnchor="middle" fontSize="10" fill="#64748b">
+                  <text x={cx} y={padTop + plotH + 17} textAnchor="middle" fontSize="10" fill="var(--df-ink-muted)">
                     {bucket.label}
                   </text>
                 </g>
@@ -552,14 +569,14 @@ export function WorkloadChart({
       {report.overloadedMemberCount > 0 && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-800"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-xs text-rose-800 dark:text-rose-200"
         >
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
           <div>
             <p className="font-bold">
               Phát hiện {report.overloadedMemberCount} thành viên đang quá tải
             </p>
-            <p className="mt-0.5 text-rose-700">
+            <p className="mt-0.5 text-rose-700 dark:text-rose-200">
               Ngưỡng hiện tại: tối đa {report.maxTasksThreshold} công việc hoặc {report.maxPointsThreshold} story points đang mở.
               Hãy cân nhắc phân bổ lại công việc trong backlog hoặc sprint.
             </p>
@@ -582,7 +599,7 @@ export function WorkloadChart({
         </div>
         <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5">
           <p className="text-[11px] font-medium text-slate-500">Thành viên quá tải</p>
-          <p className={clsx('tabular-nums mt-0.5 text-lg font-extrabold', report.overloadedMemberCount > 0 ? 'text-rose-700' : 'text-emerald-700')}>
+          <p className={clsx('tabular-nums mt-0.5 text-lg font-extrabold', report.overloadedMemberCount > 0 ? 'text-rose-700 dark:text-rose-200' : 'text-emerald-700 dark:text-emerald-200')}>
             {report.overloadedMemberCount}
           </p>
         </div>
@@ -609,19 +626,19 @@ export function WorkloadChart({
                 className={clsx(
                   'rounded-xl border p-3.5 transition',
                   member.overloaded
-                    ? 'border-rose-300/90 bg-rose-50/45'
+                    ? 'border-rose-300/90 bg-rose-50/45 dark:bg-rose-950/30'
                     : 'border-slate-200/90 bg-white',
                 )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                     <Avatar
                       seed={member.assigneeId}
                       name={displayName}
                       avatarUrl={directoryEntry?.avatarUrl}
                       size="sm"
                     />
-                    <span className="truncate text-sm font-bold text-slate-900">{displayName}</span>
+                    <span className="min-w-0 text-sm font-bold break-words text-slate-950">{displayName}</span>
                     {member.overloaded && (
                       <Badge tone="danger" className="py-0.5">
                         <AlertTriangleIcon className="size-3" />
@@ -634,12 +651,12 @@ export function WorkloadChart({
                       </Badge>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 text-xs font-semibold text-slate-700">
-                    <span className={clsx('tabular-nums', taskOver && 'text-rose-700')}>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+                    <span className={clsx('tabular-nums', taskOver && 'text-rose-700 dark:text-rose-200')}>
                       {member.taskCount}/{report.maxTasksThreshold} công việc
                     </span>
                     <span className="text-slate-300">·</span>
-                    <span className={clsx('tabular-nums', pointsOver && 'text-rose-700')}>
+                    <span className={clsx('tabular-nums', pointsOver && 'text-rose-700 dark:text-rose-200')}>
                       {member.storyPoints}/{report.maxPointsThreshold} pts
                     </span>
                   </div>

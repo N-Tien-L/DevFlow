@@ -85,7 +85,7 @@ export function BoardColumnView({
       ref={ref}
       data-wip-exceeded={wipExceeded ? 'true' : undefined}
       className={clsx(
-        'flex w-[min(86vw,324px)] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-[#eaedf4]/80 transition sm:w-[316px] xl:w-[328px]',
+        'flex w-[min(86vw,292px)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-slate-50 transition sm:w-[284px] @[58rem]/kanban:w-[clamp(230px,calc((100cqw-3rem)/4),306px)]',
         isDragging && 'opacity-50',
         isDropTarget
           ? 'border-indigo-400 ring-2 ring-indigo-500/20'
@@ -95,22 +95,19 @@ export function BoardColumnView({
       )}
       aria-label={`Cột ${column.name}`}
     >
-      {/* Status accent hairline */}
-      <div className={clsx('h-1 w-full', wipExceeded ? 'bg-amber-500' : meta.bar)} aria-hidden="true" />
-
       <header
         className={clsx(
-          'flex items-center gap-2 border-b px-3 py-3',
+          'flex items-center gap-1.5 border-b px-2.5 py-1.5',
           wipExceeded
             ? 'border-amber-200/85 bg-amber-50/75'
-            : 'border-slate-200/75 bg-white/55',
+            : 'border-slate-200',
         )}
       >
         <button
           ref={handleRef}
           type="button"
           disabled={!canReorder}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default disabled:opacity-40"
           aria-label={`Sắp xếp cột ${column.name}`}
           title={canReorder ? 'Kéo để sắp xếp cột' : 'Không thể sắp xếp cột lúc này'}
         >
@@ -178,7 +175,7 @@ export function BoardColumnView({
       </header>
 
       <div
-        className="devflow-scroll max-h-[calc(100dvh-285px)] min-h-36 space-y-2.5 overflow-y-auto p-2.5 sm:max-h-[calc(100dvh-250px)]"
+        className="devflow-scroll max-h-[max(180px,calc(100dvh-285px))] min-h-28 space-y-2 overflow-y-auto p-2 sm:max-h-[max(180px,calc(100dvh-250px))]"
         aria-label={`Danh sách công việc ${column.name}`}
       >
         {column.loading && column.tasks.length === 0 && (
@@ -273,13 +270,13 @@ export function BoardColumnView({
       </div>
 
       {canManage && onAddTask && (
-        <footer className="border-t border-slate-200/75 bg-white/55 px-2.5 py-2">
+        <footer className="px-2 pb-2">
           <button
             type="button"
             onClick={() => onAddTask(column.id)}
             aria-label={`Thêm công việc vào cột ${column.name}`}
             title={`Thêm công việc vào cột ${column.name}`}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-white hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex min-h-10 w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white hover:text-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <PlusIcon className="size-4" />
             <span>Thêm công việc</span>

@@ -1137,15 +1137,15 @@ export function TaskDetailModal({
       aria-labelledby="task-detail-title"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:w-[min(960px,calc(100vw-32px))] sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))]"
     >
       <div className="flex max-h-[min(94dvh,900px)] flex-col">
         {/* Sticky Modal Header */}
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200/85 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {task?.taskKey && (
-                <span className="font-mono-code rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80">
+                <span className="font-mono-code text-xs font-bold text-indigo-700">
                   {task.taskKey}
                 </span>
               )}
@@ -1170,7 +1170,7 @@ export function TaskDetailModal({
                 </Badge>
               )}
             </div>
-            <h2 id="task-detail-title" className="mt-1.5 break-words text-base font-bold leading-snug text-slate-950 sm:text-lg">
+            <h2 id="task-detail-title" className="mt-1.5 wrap-anywhere text-base font-bold leading-snug tracking-tight text-slate-950 sm:text-xl">
               {task?.title ?? 'Chi tiết công việc'}
             </h2>
           </div>
@@ -1187,7 +1187,7 @@ export function TaskDetailModal({
                   ? 'Không tải được trạng thái theo dõi — nhấn để thử lại'
                   : undefined}
                 className={clsx(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55 sm:px-3',
                   watchers?.watching
                     ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/80'
                     : watchersLoadFailed && watchers === null
@@ -1200,7 +1200,7 @@ export function TaskDetailModal({
                   : watchersLoadFailed && watchers === null
                     ? <RefreshIcon className="size-3.5" />
                     : <EyeIcon className="size-3.5" />}
-                <span>
+                <span className="sr-only sm:not-sr-only">
                   {watcherWait.active
                     ? `Chờ ${watcherWait.remaining}s`
                     : watchersLoadFailed && watchers === null

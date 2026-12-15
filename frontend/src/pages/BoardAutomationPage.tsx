@@ -22,10 +22,8 @@ import {
 } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { boardCrudErrorMessage } from '../board/boardValidation';
-import { BoardSubNav } from '../components/board/BoardSubNav';
 import {
   AlertCircleIcon,
-  ArrowRightIcon,
   CalendarIcon,
   CheckSquareIcon,
   ClockIcon,
@@ -291,6 +289,23 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
     () => new Map(templates.map((tpl) => [tpl.id, tpl])),
     [templates],
   );
+
+  const latestExecutionByRule = useMemo(() => {
+    const latest = new Map<string, BoardAutomationExecution>();
+    for (const execution of executions) {
+      if (!execution.ruleId) continue;
+      const current = latest.get(execution.ruleId);
+      if (!current || Date.parse(execution.executedAt) > Date.parse(current.executedAt)) {
+        latest.set(execution.ruleId, execution);
+      }
+    }
+    return latest;
+  }, [executions]);
+  const automationTabs = [
+    { id: 'rules', label: 'Quy tắc tự động', count: rules.length, icon: SparklesIcon },
+    { id: 'templates', label: 'Mẫu công việc', count: templates.length, icon: CheckSquareIcon },
+    { id: 'recurring', label: 'Công việc định kỳ', count: recurringTasks.length, icon: ClockIcon },
+  ] as const;
 
   const isAdmin = userRole === 'ADMIN' || userRole === 'OWNER';
   const canMutate = isAdmin && !board?.archived;
@@ -851,44 +866,36 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
   };
 
   return (
-    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200/85 bg-white/92 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <Link
-              to={`/boards/${boardId}`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              <ArrowRightIcon className="size-3.5 rotate-180" />
-              <span>Bảng Kanban</span>
-            </Link>
-            <span className="text-slate-300" aria-hidden="true">/</span>
-            <h1 className="truncate font-display text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
-              {board ? `${board.name} · Tự động hóa` : 'Tự động hóa & Mẫu công việc'}
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <BoardSubNav boardId={boardId} activeTab="automation" />
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              disabled={loading || busy}
-              aria-label="Làm mới dữ liệu tự động hóa"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshIcon className="size-3.5" />
-              <span>Làm mới</span>
-            </button>
-          </div>
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-8 text-slate-950 sm:px-6">
+      <header className="mb-5 border-b border-slate-100 pt-5 pb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="min-w-0 font-display text-2xl font-extrabold tracking-tight break-words text-slate-950 sm:text-3xl">
+            {board && (
+              <>
+                <span className="mb-1 block text-sm font-semibold tracking-normal text-slate-600">{board.name}</span>
+                <span className="sr-only">{' · '}</span>
+              </>
+            )}
+            Tự động hóa
+          </h1>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading || busy}
+            aria-label="Làm mới dữ liệu tự động hóa"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-100 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
+          >
+            <RefreshIcon className="size-3.5" />
+            <span>Làm mới</span>
+          </button>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6">
+      <div className="min-w-0 space-y-5">
         {!loading && !error && !isAdmin && (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50/90 px-4 py-3 text-sm text-sky-900"
+            className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 dark:bg-sky-950/50 px-4 py-3 text-sm text-sky-900 dark:text-sky-200"
           >
             <InfoIcon className="mt-0.5 size-4 shrink-0 text-sky-600" />
             <span>
@@ -900,7 +907,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
         {!loading && !error && board?.archived && (
           <div
             role="status"
-            className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/50 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
           >
             <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-amber-600" />
             <span>Board đang ở trạng thái lưu trữ. Hãy khôi phục board để thay đổi cấu hình tự động hóa.</span>
@@ -910,17 +917,17 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
         {actionError && (
           <div
             role="alert"
-            className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+            className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 px-4 py-3 text-sm text-rose-900 dark:text-rose-200"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+              <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
               <span>{actionError}</span>
             </div>
             <button
               type="button"
               onClick={() => setActionError(null)}
               aria-label="Đóng thông báo lỗi"
-              className="rounded-lg p-1 text-rose-600 hover:bg-rose-100"
+              className="rounded-lg p-1 text-rose-600 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900"
             >
               <XIcon className="size-4" />
             </button>
@@ -931,15 +938,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
         <div
           role="tablist"
           aria-label="Danh mục tự động hóa"
-          className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-2xs"
+          className="flex flex-wrap items-center gap-1 border-b border-slate-100"
         >
-          {(
-            [
-              { id: 'rules', label: `Quy tắc tự động (${rules.length})`, icon: SparklesIcon },
-              { id: 'templates', label: `Mẫu công việc (${templates.length})`, icon: CheckSquareIcon },
-              { id: 'recurring', label: `Công việc định kỳ (${recurringTasks.length})`, icon: ClockIcon },
-            ] as const
-          ).map((tab) => {
+          {automationTabs.map((tab, index) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
             return (
@@ -950,16 +951,32 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 id={`automation-tab-${tab.id}`}
                 aria-selected={selected}
                 aria-controls={`automation-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => {
+                  const lastIndex = automationTabs.length - 1;
+                  let nextIndex = index;
+                  switch (event.key) {
+                    case 'ArrowLeft': nextIndex = index === 0 ? lastIndex : index - 1; break;
+                    case 'ArrowRight': nextIndex = index === lastIndex ? 0 : index + 1; break;
+                    case 'Home': nextIndex = 0; break;
+                    case 'End': nextIndex = lastIndex; break;
+                    default: return;
+                  }
+                  event.preventDefault();
+                  const next = automationTabs[nextIndex].id;
+                  setActiveTab(next);
+                  document.getElementById(`automation-tab-${next}`)?.focus();
+                }}
                 className={clsx(
-                  'inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                  '-mb-px inline-flex min-h-10 items-center gap-1.5 rounded-t-lg border-b-2 px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset',
                   selected
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                    ? 'border-indigo-500 bg-indigo-50 text-indigo-500'
+                    : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950',
                 )}
               >
                 <Icon className="size-3.5 shrink-0" />
-                <span>{tab.label}</span>
+                <span>{tab.label} <span className="tabular-nums">({tab.count})</span></span>
               </button>
             );
           })}
@@ -999,12 +1016,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 aria-labelledby="automation-tab-rules"
                 className="space-y-5"
               >
-                <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+                <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Quy tắc tự động (Butler-lite)</h2>
+                      <h2 className="text-base font-bold text-slate-950">Quy tắc tự động</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Tự động phản ứng theo sự kiện trên board (tối đa 50 quy tắc, bảo vệ chống lặp vô hạn).
+                        Thiết lập tối đa 50 quy tắc phản ứng với sự kiện trên board.
                       </p>
                     </div>
                     {canMutate && (
@@ -1043,9 +1060,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       {ruleFormError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs font-medium text-rose-800 dark:text-rose-200"
                         >
-                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
                           <span>{ruleFormError}</span>
                         </div>
                       )}
@@ -1090,7 +1107,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </label>
 
                           {triggerType === 'TASK_MOVED_TO_COLUMN' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Cột kích hoạt
                               <select
                                 aria-label="Cột kích hoạt"
@@ -1107,7 +1124,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {triggerType === 'TASK_MOVED_TO_CATEGORY' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Nhóm trạng thái
                               <select
                                 aria-label="Nhóm trạng thái kích hoạt"
@@ -1123,7 +1140,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {triggerType === 'TASK_PRIORITY_CHANGED' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Mức ưu tiên mới
                               <select
                                 aria-label="Mức ưu tiên kích hoạt"
@@ -1139,7 +1156,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {triggerType === 'TASK_ASSIGNED' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Người được giao (tùy chọn)
                               <select
                                 aria-label="Người được giao kích hoạt"
@@ -1172,7 +1189,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           </label>
 
                           {actionType === 'MOVE_TO_COLUMN' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Cột đích
                               <select
                                 aria-label="Cột đích hành động"
@@ -1189,7 +1206,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {actionType === 'SET_PRIORITY' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Độ ưu tiên áp dụng
                               <select
                                 aria-label="Độ ưu tiên hành động"
@@ -1205,7 +1222,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {actionType === 'ASSIGN_USER' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Thành viên phụ trách
                               <select
                                 aria-label="Thành viên hành động"
@@ -1222,7 +1239,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {actionType === 'ADD_LABEL' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Nhãn cần gắn
                               <select
                                 aria-label="Nhãn hành động"
@@ -1239,7 +1256,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           )}
 
                           {actionType === 'ADD_COMMENT' && (
-                            <label className="block text-xs font-semibold text-slate-600">
+                            <label className="block text-xs font-semibold text-slate-700">
                               Nội dung bình luận (tối đa 1.000 ký tự)
                               <textarea
                                 rows={2}
@@ -1282,60 +1299,75 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     />
                   ) : (
                     <ul className="divide-y divide-slate-200/80">
-                      {rules.map((rule) => (
-                        <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-slate-950">{rule.name}</span>
-                              <Badge tone={rule.enabled ? 'success' : 'neutral'}>
-                                {rule.enabled ? 'Đang bật' : 'Đã tắt'}
-                              </Badge>
+                      {rules.map((rule) => {
+                        const execution = latestExecutionByRule.get(rule.id);
+                        return (
+                          <li key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold break-words text-slate-950">{rule.name}</span>
+                                <Badge tone={rule.enabled ? 'success' : 'neutral'}>
+                                  {rule.enabled ? 'Đang bật' : 'Đã tắt'}
+                                </Badge>
+                              </div>
+                              <p className="mt-1 text-xs text-slate-600">
+                                <span className="font-medium text-slate-800">{describeTrigger(rule)}</span>
+                                {' → '}
+                                <span className="font-medium text-indigo-700">{describeAction(rule)}</span>
+                              </p>
+                              {execution && (
+                                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                                  <span>Lần chạy gần nhất</span>
+                                  <Badge tone={EXECUTION_STATUS_META[execution.status].tone}>
+                                    {EXECUTION_STATUS_META[execution.status].label}
+                                  </Badge>
+                                  <span>{formatDateTime(execution.executedAt)}</span>
+                                  {execution.status !== 'SUCCEEDED' && (
+                                    <span className="break-words">{formatExecutionReason(execution.reason, execution.status)}</span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                            <p className="mt-1 text-xs text-slate-600">
-                              <span className="font-medium text-slate-800">{describeTrigger(rule)}</span>
-                              {' -> '}
-                              <span className="font-medium text-indigo-700">{describeAction(rule)}</span>
-                            </p>
-                          </div>
 
-                          {canMutate && (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleToggleRule(rule)}
-                                className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                              >
-                                {rule.enabled ? 'Tắt' : 'Bật'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                aria-label={`Sửa quy tắc ${rule.name}`}
-                                onClick={() => openEditRuleForm(rule)}
-                                className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-50"
-                              >
-                                <EditPencilIcon className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                aria-label={`Xóa quy tắc ${rule.name}`}
-                                onClick={() => void handleDeleteRule(rule.id)}
-                                className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                              >
-                                <TrashIcon className="size-3.5" />
-                              </button>
-                            </div>
-                          )}
-                        </li>
-                      ))}
+                            {canMutate && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => void handleToggleRule(rule)}
+                                  className="min-h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                >
+                                  {rule.enabled ? 'Tắt' : 'Bật'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={`Sửa quy tắc ${rule.name}`}
+                                  onClick={() => openEditRuleForm(rule)}
+                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-indigo-600 disabled:opacity-50"
+                                >
+                                  <EditPencilIcon className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={`Xóa quy tắc ${rule.name}`}
+                                  onClick={() => void handleDeleteRule(rule.id)}
+                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200 disabled:opacity-50"
+                                >
+                                  <TrashIcon className="size-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </section>
 
                 {/* Recent Execution History */}
-                <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+                <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <HistoryIcon className="size-4 text-slate-500" />
@@ -1357,8 +1389,13 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       Chưa có lượt thực thi tự động nào được ghi nhận trên board này.
                     </p>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
+                    <div
+                      className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-indigo-500"
+                      role="region"
+                      aria-label="Bảng lịch sử thực thi"
+                      tabIndex={0}
+                    >
+                      <table className="w-full min-w-[32rem] text-left text-xs">
                         <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                           <tr>
                             <th className="py-2 pr-3">Thời gian</th>
@@ -1385,6 +1422,14 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                 </td>
                                 <td className="py-2.5 text-slate-600">
                                   {formatExecutionReason(entry.reason, entry.status)}
+                                  {entry.triggerTaskId && (
+                                    <Link
+                                      to={`/boards/${boardId}?task=${encodeURIComponent(entry.triggerTaskId)}`}
+                                      className="mt-1 block w-fit font-semibold text-indigo-500 hover:underline"
+                                    >
+                                      Mở công việc
+                                    </Link>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -1405,10 +1450,10 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 aria-labelledby="automation-tab-templates"
                 className="space-y-5"
               >
-                <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+                <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Mẫu công việc (Task Templates)</h2>
+                      <h2 className="text-base font-bold text-slate-950">Mẫu công việc</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
                         Gồm 2 mẫu mặc định (Bug / Feature) và tối đa 30 mẫu tùy chỉnh kèm checklist tự động khi tạo thẻ.
                       </p>
@@ -1449,9 +1494,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       {tplFormError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs font-medium text-rose-800 dark:text-rose-200"
                         >
-                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
                           <span>{tplFormError}</span>
                         </div>
                       )}
@@ -1555,16 +1600,23 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                     </form>
                   )}
 
-                  <div className="grid gap-4 md:grid-cols-2">
+                  {templates.length === 0 && (
+                    <EmptyStatePanel
+                      icon={<CheckSquareIcon className="size-6" />}
+                      title="Chưa có mẫu công việc"
+                      description="Mẫu lưu sẵn loại, độ ưu tiên và checklist để dùng khi tạo thẻ."
+                    />
+                  )}
+                  <div className="grid gap-3 md:grid-cols-2">
                     {templates.map((tpl) => (
                       <article
                         key={tpl.id}
-                        className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4"
+                        className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-100 bg-slate-50 p-4"
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-semibold text-slate-950">{tpl.name}</h3>
+                              <h3 className="min-w-0 font-semibold break-words text-slate-950">{tpl.name}</h3>
                               {tpl.builtIn ? (
                                 <Badge tone="brand">Mẫu mặc định</Badge>
                               ) : (
@@ -1588,7 +1640,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   disabled={busy}
                                   aria-label={`Xóa mẫu ${tpl.name}`}
                                   onClick={() => void handleDeleteTemplate(tpl.id)}
-                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200"
                                 >
                                   <TrashIcon className="size-3.5" />
                                 </button>
@@ -1634,12 +1686,12 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                 aria-labelledby="automation-tab-recurring"
                 className="space-y-5"
               >
-                <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
+                <section className="rounded-xl border border-slate-100 bg-white p-4 sm:p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-bold text-slate-950">Công việc định kỳ (Recurring Tasks)</h2>
+                      <h2 className="text-base font-bold text-slate-950">Công việc định kỳ</h2>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Tự động tạo thẻ định kỳ hàng ngày, hàng tuần hoặc hàng tháng với cơ chế chống tạo trùng an toàn khi retry.
+                        Lên lịch tạo thẻ hằng ngày, hằng tuần hoặc hằng tháng.
                       </p>
                     </div>
                     {canMutate && (
@@ -1678,9 +1730,9 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                       {recFormError && (
                         <div
                           role="alert"
-                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+                          className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/50 p-3 text-xs font-medium text-rose-800 dark:text-rose-200"
                         >
-                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-200" />
                           <span>{recFormError}</span>
                         </div>
                       )}
@@ -1885,7 +1937,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                           <li key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-slate-950">{schedule.title}</span>
+                                <span className="min-w-0 font-semibold break-words text-slate-950">{schedule.title}</span>
                                 <Badge tone={schedule.enabled ? 'success' : 'neutral'}>
                                   {schedule.enabled ? 'Đang chạy' : 'Tạm dừng'}
                                 </Badge>
@@ -1924,7 +1976,7 @@ function BoardAutomationPageContent({ boardId }: { boardId: string }) {
                                   disabled={busy}
                                   aria-label={`Xóa lịch ${schedule.title}`}
                                   onClick={() => void handleDeleteRecurring(schedule.id)}
-                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                                  className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-100 bg-white text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-600 dark:hover:text-rose-200 disabled:opacity-50"
                                 >
                                   <TrashIcon className="size-3.5" />
                                 </button>
