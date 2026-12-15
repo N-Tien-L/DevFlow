@@ -28,6 +28,7 @@ import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
+import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
 import io.devflow.board.internal.repository.TaskLinkRepository;
 import io.devflow.board.internal.repository.TaskRepository;
@@ -83,6 +84,7 @@ public class TaskManagementService {
     private final TaskLinkRepository linkRepository;
     private final TaskChecklistReader checklistReader;
     private final TaskChecklistItemRepository checklistItemRepository;
+    private final TaskCommentReactionRepository commentReactionRepository;
     private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final TaskWatcherRepository watcherRepository;
     private final TaskAttachmentReader attachmentReader;
@@ -113,6 +115,7 @@ public class TaskManagementService {
             TaskLinkRepository linkRepository,
             TaskChecklistReader checklistReader,
             TaskChecklistItemRepository checklistItemRepository,
+            TaskCommentReactionRepository commentReactionRepository,
             TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
             TaskAttachmentReader attachmentReader,
@@ -135,6 +138,7 @@ public class TaskManagementService {
         this.linkRepository = linkRepository;
         this.checklistReader = checklistReader;
         this.checklistItemRepository = checklistItemRepository;
+        this.commentReactionRepository = commentReactionRepository;
         this.customFieldValueRepository = customFieldValueRepository;
         this.watcherRepository = watcherRepository;
         this.attachmentReader = attachmentReader;
@@ -614,6 +618,7 @@ public class TaskManagementService {
         taskReferences.removeTask(taskId);
         linkRepository.deleteByTaskId(taskId);
         checklistItemRepository.deleteByTaskId(taskId);
+        commentReactionRepository.deleteByTaskId(taskId);
         customFieldValueRepository.deleteByTaskId(taskId);
         watcherRepository.deleteByTaskId(taskId);
         transitionRepository.deleteByTaskId(taskId);

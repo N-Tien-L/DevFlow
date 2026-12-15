@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
+import { useI18n } from '../../i18n/I18nProvider';
 import { BarChartIcon, KanbanIcon, LayoutGridIcon, SparklesIcon } from '../common/Icons';
 
 export type BoardSubNavTab = 'kanban' | 'backlog' | 'reports' | 'automation';
@@ -11,16 +12,17 @@ interface BoardSubNavProps {
 }
 
 export function BoardSubNav({ boardId, activeTab, className }: BoardSubNavProps) {
+  const { t } = useI18n();
   const tabs: { id: BoardSubNavTab; label: string; to: string; icon: typeof KanbanIcon }[] = [
-    { id: 'kanban', label: 'Công việc', to: `/boards/${boardId}`, icon: KanbanIcon },
-    { id: 'backlog', label: 'Backlog & Sprint', to: `/boards/${boardId}/backlog`, icon: LayoutGridIcon },
-    { id: 'reports', label: 'Báo cáo', to: `/boards/${boardId}/reports`, icon: BarChartIcon },
-    { id: 'automation', label: 'Tự động hóa', to: `/boards/${boardId}/automation`, icon: SparklesIcon },
+    { id: 'kanban', label: t('subnav.kanban'), to: `/boards/${boardId}`, icon: KanbanIcon },
+    { id: 'backlog', label: t('subnav.backlog'), to: `/boards/${boardId}/backlog`, icon: LayoutGridIcon },
+    { id: 'reports', label: t('subnav.reports'), to: `/boards/${boardId}/reports`, icon: BarChartIcon },
+    { id: 'automation', label: t('subnav.automation'), to: `/boards/${boardId}/automation`, icon: SparklesIcon },
   ];
 
   return (
     <nav
-      aria-label="Chuyển đổi góc nhìn board"
+      aria-label={t('subnav.ariaLabel')}
       className={clsx('df-subnav', className)}
     >
       {tabs.map((tab) => {

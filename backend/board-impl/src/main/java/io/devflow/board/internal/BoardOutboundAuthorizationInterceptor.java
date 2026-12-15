@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -18,19 +19,29 @@ import org.springframework.stereotype.Component;
 public class BoardOutboundAuthorizationInterceptor implements ExecutorChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(BoardOutboundAuthorizationInterceptor.class);
-    private static final String BOARD_TOPIC_PREFIX = "/topic/boards/";
 
     private final BoardSubscriptionRegistry subscriptionRegistry;
     private final WorkspaceMembershipPermissionService permissionService;
+    private final BoardPresenceService presenceService;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
+    @Autowired
     public BoardOutboundAuthorizationInterceptor(
             BoardSubscriptionRegistry subscriptionRegistry,
             WorkspaceMembershipPermissionService permissionService,
+            BoardPresenceService presenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.subscriptionRegistry = subscriptionRegistry;
         this.permissionService = permissionService;
+        this.presenceService = presenceService;
         this.meterRegistryProvider = meterRegistryProvider;
+    }
+
+    BoardOutboundAuthorizationInterceptor(
+            BoardSubscriptionRegistry subscriptionRegistry,
+            WorkspaceMembershipPermissionService permissionService,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(subscriptionRegistry, permissionService, null, meterRegistryProvider);
     }
 
     @Override
@@ -42,8 +53,7 @@ public class BoardOutboundAuthorizationInterceptor implements ExecutorChannelInt
                 message, org.springframework.messaging.simp.SimpMessageHeaderAccessor.class);
         if (accessor == null
                 || accessor.getMessageType() != SimpMessageType.MESSAGE
-                || accessor.getDestination() == null
-                || !accessor.getDestination().startsWith(BOARD_TOPIC_PREFIX)) {
+                || !BoardTopicDestination.isBoardTopic(accessor.getDestination())) {
             return message;
         }
 
@@ -51,19 +61,37 @@ public class BoardOutboundAuthorizationInterceptor implements ExecutorChannelInt
         String subscriptionId = accessor.getSubscriptionId();
         String destination = accessor.getDestination();
         AuthenticatedSession identity = subscriptionRegistry.identityForSession(sessionId);
-        UUID boardId = parseCanonicalBoardId(destination);
-        boolean canonical = boardId != null;
-        BoardSubscription trackedSubscription = canonical
-                ? subscriptionRegistry.find(sessionId, subscriptionId) : null;
-        boolean registered = identity != null && canonical && subscriptionRegistry.isAuthorized(sessionId, identity,
-                subscriptionId, boardId);
+        BoardTopicDestination target = BoardTopicDestination.parse(destination);
+        boolean canonical = target != null;
+        boolean registered = identity != null
+                && canonical
+                && subscriptionRegistry.isAuthorized(
+                        sessionId, identity, subscriptionId, target.boardId(), target.presence());
         if (!registered) {
+            // Since expiresAt is per-session, evict the entire expired session so no sibling /presence sub lingers.
+            if (identity != null && !identity.expiresAt().isAfter(java.time.Instant.now())) {
+                subscriptionRegistry.unregisterSession(sessionId);
+                if (presenceService != null) {
+                    presenceService.unregisterSession(sessionId);
+                }
+            }
             record("denied");
             return null;
         }
 
         BoardSubscription subscription = subscriptionRegistry.find(sessionId, subscriptionId);
-        if (subscription == null || !isMember(identity, subscription.workspaceId())) {
+        if (subscription == null) {
+            record("denied");
+            return null;
+        }
+        MembershipCheck membership = checkMembership(identity, subscription.workspaceId());
+        if (membership != MembershipCheck.MEMBER) {
+            if (membership == MembershipCheck.NOT_MEMBER) {
+                subscriptionRegistry.unregister(sessionId, subscriptionId);
+                if (presenceService != null) {
+                    presenceService.evictUserFromBoard(subscription.boardId(), identity.userId());
+                }
+            }
             record("denied");
             return null;
         }
@@ -71,24 +99,22 @@ public class BoardOutboundAuthorizationInterceptor implements ExecutorChannelInt
         return message;
     }
 
-    private boolean isMember(AuthenticatedSession identity, UUID workspaceId) {
+    private MembershipCheck checkMembership(AuthenticatedSession identity, UUID workspaceId) {
         try {
-            return permissionService.isMember(identity.userId(), workspaceId);
+            return permissionService.isMember(identity.userId(), workspaceId)
+                    ? MembershipCheck.MEMBER
+                    : MembershipCheck.NOT_MEMBER;
         } catch (RuntimeException exception) {
             log.error("Board realtime delivery membership check unavailable userId={} exceptionType={}",
                     identity.userId(), exception.getClass().getSimpleName());
-            return false;
+            return MembershipCheck.UNAVAILABLE;
         }
     }
 
-    private static UUID parseCanonicalBoardId(String destination) {
-        try {
-            String suffix = destination.substring(BOARD_TOPIC_PREFIX.length());
-            UUID boardId = UUID.fromString(suffix);
-            return boardId.toString().equals(suffix) ? boardId : null;
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+    private enum MembershipCheck {
+        MEMBER,
+        NOT_MEMBER,
+        UNAVAILABLE
     }
 
     @Override

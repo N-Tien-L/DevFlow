@@ -45,6 +45,8 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
     private static final Pattern TASK_WATCHERS = Pattern.compile("^/api/v1/tasks/[^/]+/watchers$");
 
     private static final Pattern TASK_COMMENT_ITEM = Pattern.compile("^/api/v1/tasks/[^/]+/comments/[^/]+$");
+    private static final Pattern TASK_COMMENT_REACTIONS =
+            Pattern.compile("^/api/v1/tasks/[^/]+/comments/[^/]+/reactions$");
     private static final Pattern TASK_ATTACHMENT_PRESIGN =
             Pattern.compile("^/api/v1/tasks/[^/]+/attachments/presign$");
     private static final Pattern TASK_ATTACHMENT_CONFIRM =
@@ -158,7 +160,8 @@ public class TaskRequestSizeLimitFilter extends OncePerRequestFilter {
                 || ("PATCH".equals(method) && RECURRING_TASK_ITEM.matcher(path).matches())
                 || ("POST".equals(method) && BOARD_CUSTOM_FIELDS.matcher(path).matches())
                 || ("PATCH".equals(method) && BOARD_CUSTOM_FIELD_ITEM.matcher(path).matches())
-                || ("PUT".equals(method) && TASK_CUSTOM_FIELDS.matcher(path).matches());
+                || ("PUT".equals(method) && TASK_CUSTOM_FIELDS.matcher(path).matches())
+                || ("POST".equals(method) && TASK_COMMENT_REACTIONS.matcher(path).matches());
     }
 
     private static String requestPath(HttpServletRequest request) {

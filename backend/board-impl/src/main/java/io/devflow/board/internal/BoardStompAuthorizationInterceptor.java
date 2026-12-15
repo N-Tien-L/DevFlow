@@ -3,43 +3,61 @@ package io.devflow.board.internal;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.common.security.AuthenticatedSession;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
-import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.broker.AbstractBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
-import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/** Validates Board subscriptions before they reach the in-memory broker. */
+/**
+ * Validates Board mutation and presence STOMP subscriptions before they reach the in-memory broker,
+ * and updates server-verified presence after the broker registers or removes presence subscriptions.
+ */
 @Component
-public class BoardStompAuthorizationInterceptor implements ChannelInterceptor {
+public class BoardStompAuthorizationInterceptor implements ExecutorChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(BoardStompAuthorizationInterceptor.class);
-    private static final String BOARD_TOPIC_PREFIX = "/topic/boards/";
     private static final int MAX_SUBSCRIPTIONS_PER_SESSION = 10;
 
     private final BoardRepository boardRepository;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardSubscriptionRegistry subscriptionRegistry;
+    private final BoardPresenceService presenceService;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
+    @Autowired
     public BoardStompAuthorizationInterceptor(
             BoardRepository boardRepository,
             WorkspaceMembershipPermissionService permissionService,
             BoardSubscriptionRegistry subscriptionRegistry,
+            BoardPresenceService presenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
         this.permissionService = permissionService;
         this.subscriptionRegistry = subscriptionRegistry;
+        this.presenceService = presenceService;
         this.meterRegistryProvider = meterRegistryProvider;
+    }
+
+    /** Convenience constructor for isolated unit tests that do not exercise presence tracking. */
+    BoardStompAuthorizationInterceptor(
+            BoardRepository boardRepository,
+            WorkspaceMembershipPermissionService permissionService,
+            BoardSubscriptionRegistry subscriptionRegistry,
+            ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(boardRepository, permissionService, subscriptionRegistry, null, meterRegistryProvider);
     }
 
     @Override
@@ -58,28 +76,65 @@ public class BoardStompAuthorizationInterceptor implements ChannelInterceptor {
         };
     }
 
+    @Override
+    public void afterMessageHandled(
+            Message<?> message,
+            MessageChannel channel,
+            MessageHandler handler,
+            Exception exception) {
+        if (exception != null || presenceService == null || !(handler instanceof AbstractBrokerMessageHandler)) {
+            return;
+        }
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor == null || accessor.getCommand() != StompCommand.SUBSCRIBE) {
+            return;
+        }
+        BoardTopicDestination parsed = BoardTopicDestination.parse(accessor.getDestination());
+        if (parsed == null || !parsed.presence()) {
+            return;
+        }
+        String sessionId = accessor.getSessionId();
+        String subscriptionId = accessor.getSubscriptionId();
+        if (!StringUtils.hasText(sessionId) || !StringUtils.hasText(subscriptionId)) {
+            return;
+        }
+        BoardSubscription active = subscriptionRegistry.find(sessionId, subscriptionId);
+        AuthenticatedSession identity = subscriptionRegistry.identityForSession(sessionId);
+        if (active == null || !active.presence() || !active.boardId().equals(parsed.boardId())
+                || identity == null || !identity.expiresAt().isAfter(Instant.now())) {
+            return;
+        }
+        presenceService.registerSubscription(
+                active.boardId(),
+                active.workspaceId(),
+                identity.userId(),
+                sessionId,
+                subscriptionId,
+                identity.expiresAt());
+        // Guard against concurrent UNSUBSCRIBE/DISCONNECT or same-subscriptionId reuse on another board/topic.
+        if (!active.equals(subscriptionRegistry.find(sessionId, subscriptionId))) {
+            presenceService.unregisterSubscriptionIfMatches(
+                    sessionId, subscriptionId, active.boardId(), identity.userId());
+        }
+    }
+
     private Message<?> authorizeBoardSubscription(Message<?> message, StompHeaderAccessor accessor) {
         String destination = accessor.getDestination();
-        if (destination == null || !destination.startsWith(BOARD_TOPIC_PREFIX)) {
+        if (!BoardTopicDestination.isBoardTopic(destination)) {
             return message;
         }
 
-        UUID boardId;
-        try {
-            String suffix = destination.substring(BOARD_TOPIC_PREFIX.length());
-            boardId = UUID.fromString(suffix);
-            if (!boardId.toString().equals(suffix)) {
-                return reject(accessor, "INVALID_DESTINATION");
-            }
-        } catch (IllegalArgumentException exception) {
+        BoardTopicDestination parsed = BoardTopicDestination.parse(destination);
+        if (parsed == null) {
             return reject(accessor, "INVALID_DESTINATION");
         }
+        UUID boardId = parsed.boardId();
 
         String sessionId = accessor.getSessionId();
         String subscriptionId = accessor.getSubscriptionId();
         AuthenticatedSession identity = sessionIdentity(accessor);
         if (!StringUtils.hasText(sessionId) || !StringUtils.hasText(subscriptionId) || identity == null
-                || !identity.expiresAt().isAfter(java.time.Instant.now())) {
+                || !identity.expiresAt().isAfter(Instant.now())) {
             return reject(accessor, "AUTH_REQUIRED");
         }
         if (subscriptionRegistry.find(sessionId, subscriptionId) != null) {
@@ -96,7 +151,7 @@ public class BoardStompAuthorizationInterceptor implements ChannelInterceptor {
             return reject(accessor, "RATE_LIMITED");
         }
         if (!subscriptionRegistry.register(sessionId, identity, subscriptionId,
-                new BoardSubscription(boardId, workspaceId.get()))) {
+                new BoardSubscription(boardId, workspaceId.get(), parsed.presence()))) {
             return reject(accessor, "INVALID_DESTINATION");
         }
         recordCounter("devflow.websocket.board.subscriptions", "accepted");
@@ -116,21 +171,26 @@ public class BoardStompAuthorizationInterceptor implements ChannelInterceptor {
     private Message<?> unregister(Message<?> message, StompHeaderAccessor accessor) {
         String sessionId = accessor.getSessionId();
         String subscriptionId = accessor.getSubscriptionId();
-        if (StringUtils.hasText(sessionId) && StringUtils.hasText(subscriptionId)
-                && subscriptionRegistry.find(sessionId, subscriptionId) != null) {
-            subscriptionRegistry.unregister(sessionId, subscriptionId);
+        if (StringUtils.hasText(sessionId) && StringUtils.hasText(subscriptionId)) {
+            BoardSubscription removed = subscriptionRegistry.unregisterAndReturn(sessionId, subscriptionId);
+            if (removed != null && removed.presence() && presenceService != null) {
+                presenceService.unregisterSubscription(sessionId, subscriptionId);
+            }
         }
         return message;
     }
 
     private Message<?> disconnect(Message<?> message, StompHeaderAccessor accessor) {
         subscriptionRegistry.onDisconnect(accessor);
+        if (presenceService != null) {
+            presenceService.unregisterSession(accessor.getSessionId());
+        }
         return message;
     }
 
     private Message<?> authorizeBoardSend(Message<?> message, StompHeaderAccessor accessor) {
         String destination = accessor.getDestination();
-        if (destination != null && (destination.startsWith(BOARD_TOPIC_PREFIX)
+        if (destination != null && (BoardTopicDestination.isBoardTopic(destination)
                 || destination.startsWith("/app/boards"))) {
             return reject(accessor, "ACCESS_DENIED");
         }

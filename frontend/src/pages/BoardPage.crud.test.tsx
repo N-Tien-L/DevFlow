@@ -206,6 +206,9 @@ describe('BoardPage CRUD integration', () => {
       if (path === `/api/v1/boards/${BOARD_NEW}`) {
         return boardsById.get(BOARD_NEW);
       }
+      if (path === `/api/v1/boards/${BOARD_NEW}/presence`) {
+        return { boardId: BOARD_NEW, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      }
       if (path.includes('/tasks?')) {
         return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
       }
@@ -289,6 +292,9 @@ describe('BoardPage CRUD integration', () => {
         };
         board.columns = [...board.columns, created];
         return created;
+      }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
       }
       if (path.includes('/tasks?')) {
         return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
@@ -403,6 +409,9 @@ describe('BoardPage CRUD integration', () => {
       if (path === `/api/v1/tasks/${TASK_NEW}` && method === 'DELETE') {
         tasks.splice(0, tasks.length);
         return undefined;
+      }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
       }
       if (path.includes('/task-summaries')) {
         return { workspaceId: WS_1, items: [] };
@@ -531,6 +540,9 @@ describe('BoardPage CRUD integration', () => {
         boardState = null;
         return undefined;
       }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      }
       if (path.includes('/tasks?')) {
         return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
       }
@@ -642,6 +654,9 @@ describe('BoardPage CRUD integration', () => {
       if (path === `/api/v1/boards/${BOARD_NEW}`) {
         return boardsById.get(BOARD_NEW);
       }
+      if (path === `/api/v1/boards/${BOARD_NEW}/presence`) {
+        return { boardId: BOARD_NEW, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      }
       if (path.includes('/tasks?')) {
         return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
       }
@@ -730,6 +745,9 @@ describe('BoardPage CRUD integration', () => {
       if (path === `/api/v1/columns/${colNewId}` && method === 'DELETE') {
         board.columns = board.columns.filter((c) => c.id !== colNewId);
         return undefined;
+      }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
       }
       if (path.includes('/tasks?')) {
         return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
@@ -858,6 +876,9 @@ describe('BoardPage CRUD integration', () => {
       if (path === `${detailPath}/checklist-items`) return [];
       if (path === `${detailPath}/watchers`) {
         return { taskId: TASK_NEW, watcherCount: 0, watching: false, watcherIds: [] };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
       }
       if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
       return {};

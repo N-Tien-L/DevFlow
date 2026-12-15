@@ -2,6 +2,7 @@ package io.devflow.board.internal;
 
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.WorkspaceSummary;
+import io.devflow.board.api.CommentReactionSummary;
 import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.UpdateTaskCommentRequest;
 import io.devflow.board.api.BoardMutationData;
@@ -17,6 +18,7 @@ import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
+import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.common.event.TaskCommentedEvent;
 import java.time.Clock;
@@ -52,6 +54,8 @@ public class TaskCommentService {
     private static final int MAX_MENTIONS = 10;
     private final CommentRepository commentRepository;
     private final CommentMentionRepository mentionRepository;
+    private final TaskCommentReactionRepository reactionRepository;
+    private final TaskCommentReactionService reactionService;
     private final TaskRepository taskRepository;
     private final BoardRepository boardRepository;
     private final AuthenticatedActorProvider actorProvider;
@@ -64,12 +68,15 @@ public class TaskCommentService {
     private final Clock clock;
 
     public TaskCommentService(CommentRepository commentRepository, CommentMentionRepository mentionRepository,
+            TaskCommentReactionRepository reactionRepository, TaskCommentReactionService reactionService,
             TaskRepository taskRepository, BoardRepository boardRepository, AuthenticatedActorProvider actorProvider,
             WorkspaceMembershipPermissionService permissionService, BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher, TaskEventPublisher eventPublisher,
             BoardTaskMutationMetrics mutationMetrics, AuthApi authApi, ObjectProvider<Clock> clockProvider) {
         this.commentRepository = commentRepository;
         this.mentionRepository = mentionRepository;
+        this.reactionRepository = reactionRepository;
+        this.reactionService = reactionService;
         this.taskRepository = taskRepository;
         this.boardRepository = boardRepository;
         this.actorProvider = actorProvider;
@@ -89,12 +96,19 @@ public class TaskCommentService {
         }
         TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElseThrow(BoardApiException::notFound);
         BoardEntity board = task.getColumn().getBoard();
-        requireMember(actorProvider.requireUserId(), board.getWorkspaceId());
+        UUID actorId = actorProvider.requireUserId();
+        requireMember(actorId, board.getWorkspaceId());
         Page<CommentEntity> result = commentRepository.findAllByTask_Id(taskId,
                 PageRequest.of(page, size, Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("id"))));
         Map<UUID, List<CommentMentionEntity>> mentionsByComment = mentionsFor(result.getContent());
+        List<UUID> commentIds = result.getContent().stream().map(CommentEntity::getId).toList();
+        Map<UUID, List<CommentReactionSummary>> reactionsByComment =
+                reactionService.reactionsByCommentIds(commentIds, actorId);
         return new TaskCommentPageResponse(result.getContent().stream()
-                .map(comment -> toResponse(comment, mentionsByComment.getOrDefault(comment.getId(), List.of())))
+                .map(comment -> toResponse(
+                        comment,
+                        mentionsByComment.getOrDefault(comment.getId(), List.of()),
+                        reactionsByComment.getOrDefault(comment.getId(), List.of())))
                 .toList(), result.getNumber(), result.getSize(), result.getTotalElements(),
                 result.getTotalPages());
     }
@@ -119,7 +133,7 @@ public class TaskCommentService {
                 saved.getId(), actorId, task.getAssigneeId(),
                 validatedMentions.stream().map(ValidatedMention::userId).toList(),
                 TaskCommentedEvent.excerptOf(content));
-        return toResponse(saved, saved.getMentions());
+        return toResponse(saved, saved.getMentions(), List.of());
     }
 
     @Transactional(timeout = 6)
@@ -133,16 +147,19 @@ public class TaskCommentService {
         }
         requireVersion(commentId, comment.getVersion(), ifMatch);
         String content = cleanContent(request.content());
+        List<CommentReactionSummary> existingReactions = reactionService
+                .reactionsByCommentIds(List.of(commentId), actorId)
+                .getOrDefault(commentId, List.of());
         if (content.equals(comment.getContent())) {
             mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.NO_OP);
-            return toResponse(comment, comment.getMentions());
+            return toResponse(comment, comment.getMentions(), existingReactions);
         }
         comment.edit(content, clock.instant().truncatedTo(ChronoUnit.MICROS));
         mentionRepository.deleteByCommentId(commentId);
         commentRepository.flush();
         recordCommentChange(task, commentId, actorId, "EDIT");
         mutationMetrics.afterCommit(BoardTaskMutationMetrics.Operation.EDIT, BoardTaskMutationMetrics.Outcome.CHANGED);
-        return toResponse(comment, List.of());
+        return toResponse(comment, List.of(), existingReactions);
     }
 
     @Transactional(timeout = 6)
@@ -156,6 +173,8 @@ public class TaskCommentService {
             requireModerator(actorId, task.getColumn().getBoard().getWorkspaceId());
         }
         requireVersion(commentId, target.getVersion(), ifMatch);
+        reactionRepository.deleteByCommentId(commentId);
+        mentionRepository.deleteByCommentId(commentId);
         if (commentRepository.deleteScopedVersion(taskId, commentId, target.getVersion()) != 1) {
             throw BoardApiException.commentChanged();
         }
@@ -339,14 +358,18 @@ public class TaskCommentService {
         if (!permissionService.isMember(actorId, workspaceId)) throw BoardApiException.notFound();
     }
 
-    private TaskCommentResponse toResponse(CommentEntity comment, List<CommentMentionEntity> mentions) {
+    private TaskCommentResponse toResponse(
+            CommentEntity comment,
+            List<CommentMentionEntity> mentions,
+            List<CommentReactionSummary> reactions) {
         return new TaskCommentResponse(comment.getId(), comment.getTask().getId(), comment.getAuthorId(),
                 comment.getContent(), mentions.stream()
                         .sorted(Comparator.comparingInt(CommentMentionEntity::getStartOffset))
                         .map(mention -> new TaskCommentMention(mention.getUserId(), mention.getStartOffset(),
                                 mention.getEndOffset()))
                         .toList(),
-                comment.getCreatedAt(), comment.getUpdatedAt(), comment.getEditedAt(), comment.getVersion());
+                comment.getCreatedAt(), comment.getUpdatedAt(), comment.getEditedAt(), comment.getVersion(),
+                reactions);
     }
 
     private record ValidatedMention(UUID userId, int start, int end) {

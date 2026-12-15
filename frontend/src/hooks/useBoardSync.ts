@@ -1,6 +1,8 @@
 import { Client, ReconnectionTimeMode } from '@stomp/stompjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseBoardMutationMessage, type BoardMutationMessage } from '../realtime/boardMutation';
+import { parseBoardPresenceMessage } from '../realtime/boardPresence';
+import type { BoardPresenceResponse } from '../types/board';
 
 export type BoardConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'error';
 const BOARD_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -11,6 +13,7 @@ interface UseBoardSyncOptions {
   sessionGeneration: number;
   getValidAccessToken(options?: { minValidityMs?: number; signal?: AbortSignal }): Promise<string>;
   onMessage(message: BoardMutationMessage): void;
+  onPresenceMessage?(snapshot: BoardPresenceResponse): void;
   onMalformedMessage(): void;
   onConnected(reconnected: boolean): void;
   onStatus(status: BoardConnectionStatus): void;
@@ -34,6 +37,7 @@ export function useBoardSync({
   sessionGeneration,
   getValidAccessToken,
   onMessage,
+  onPresenceMessage,
   onMalformedMessage,
   onConnected,
   onStatus,
@@ -42,11 +46,13 @@ export function useBoardSync({
   const [retryGeneration, setRetryGeneration] = useState(0);
   const clientRef = useRef<Client | null>(null);
   const messageRef = useRef(onMessage);
+  const presenceRef = useRef(onPresenceMessage);
   const malformedRef = useRef(onMalformedMessage);
   const connectedRef = useRef(onConnected);
   const statusRef = useRef(onStatus);
 
   messageRef.current = onMessage;
+  presenceRef.current = onPresenceMessage;
   malformedRef.current = onMalformedMessage;
   connectedRef.current = onConnected;
   statusRef.current = onStatus;
@@ -111,6 +117,13 @@ export function useBoardSync({
           if (message) messageRef.current(message);
           else malformedRef.current();
         });
+        if (presenceRef.current) {
+          client.subscribe(`/topic/boards/${boardId}/presence`, (frame) => {
+            if (!active) return;
+            const snapshot = parseBoardPresenceMessage(frame.body, boardId);
+            if (snapshot) presenceRef.current?.(snapshot);
+          });
+        }
         connectedRef.current(reconnected);
 
         if (renewalTimer !== undefined) window.clearTimeout(renewalTimer);

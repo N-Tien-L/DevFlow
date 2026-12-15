@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import type { BoardConnectionStatus } from '../../hooks/useBoardSync';
+import { useI18n } from '../../i18n/I18nProvider';
 import type { BoardSummary, UserSummary, WorkspaceSummary } from '../../types/board';
 import {
   ArchiveIcon,
@@ -52,6 +53,7 @@ export function BoardTopBar({
   onSignOut,
   onCreateBoard,
 }: BoardTopBarProps) {
+  const { locale, setLocale, t } = useI18n();
   const [accountOpen, setAccountOpen] = useState(false);
   const accountTriggerRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -88,8 +90,8 @@ export function BoardTopBar({
     if (!boardId) return null;
     if (connectionStatus === 'connected' && !syncBlocked) {
       return {
-        label: 'Realtime',
-        fullLabel: 'Đồng bộ realtime đang hoạt động · Dữ liệu đã đối soát',
+        label: t('topbar.sync.realtime'),
+        fullLabel: t('topbar.sync.realtimeFull'),
         tone: 'bg-emerald-50 text-emerald-700 ring-emerald-200/90',
         dot: 'bg-emerald-500',
         spin: false,
@@ -99,8 +101,8 @@ export function BoardTopBar({
     }
     if (connectionStatus === 'offline') {
       return {
-        label: 'Ngoại tuyến',
-        fullLabel: 'Mất kết nối mạng · Board đang ở chế độ chỉ đọc. Nhấn để kết nối lại.',
+        label: t('topbar.sync.offline'),
+        fullLabel: t('topbar.sync.offlineFull'),
         tone: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/80',
         dot: 'bg-amber-500',
         spin: false,
@@ -110,8 +112,8 @@ export function BoardTopBar({
     }
     if (connectionStatus === 'error') {
       return {
-        label: 'Mất đồng bộ',
-        fullLabel: 'Không kết nối được đồng bộ realtime. Nhấn để thử lại.',
+        label: t('topbar.sync.error'),
+        fullLabel: t('topbar.sync.errorFull'),
         tone: 'bg-rose-50 text-rose-700 ring-rose-200/90 hover:bg-rose-100/80',
         dot: 'bg-rose-500',
         spin: false,
@@ -120,8 +122,8 @@ export function BoardTopBar({
       };
     }
     return {
-      label: connectionStatus === 'reconnecting' ? 'Kết nối lại…' : 'Đang đồng bộ…',
-      fullLabel: 'Đang đồng bộ và đối soát dữ liệu board mới nhất.',
+      label: connectionStatus === 'reconnecting' ? t('topbar.sync.reconnecting') : t('topbar.sync.syncing'),
+      fullLabel: t('topbar.sync.syncingFull'),
       tone: 'bg-amber-50 text-amber-800 ring-amber-200/90 hover:bg-amber-100/70',
       dot: 'bg-amber-500',
       spin: true,
@@ -140,7 +142,7 @@ export function BoardTopBar({
             <Link
               to="/boards"
               className="df-board-home inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl pr-1 font-display text-sm font-extrabold tracking-tight text-slate-950 transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 sm:text-base"
-              aria-label="Trang chủ DevFlow"
+              aria-label={t('topbar.homeLabel')}
             >
               <BrandMark size="sm" />
               <span>DevFlow</span>
@@ -150,7 +152,7 @@ export function BoardTopBar({
               <div className="hidden min-w-0 items-center gap-2 lg:flex">
                 <span className="df-board-home select-none text-slate-300" aria-hidden="true">/</span>
                 <div className="relative flex items-center">
-                  <label className="sr-only" htmlFor="workspace-picker-desktop">Workspace</label>
+                  <label className="sr-only" htmlFor="workspace-picker-desktop">{t('topbar.workspace')}</label>
                   <select
                     id="workspace-picker-desktop"
                     className="min-h-9 max-w-48 appearance-none rounded-lg border border-slate-200/90 bg-slate-50/90 py-1.5 pl-2.5 pr-8 text-xs font-semibold text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 xl:max-w-56"
@@ -174,17 +176,17 @@ export function BoardTopBar({
                   <>
                     <span className="select-none text-slate-300" aria-hidden="true">/</span>
                     <div className="relative flex items-center">
-                      <label className="sr-only" htmlFor="board-picker-desktop">Board</label>
+                      <label className="sr-only" htmlFor="board-picker-desktop">{t('topbar.board')}</label>
                       <select
                         id="board-picker-desktop"
                         className="min-h-9 max-w-52 appearance-none rounded-lg border border-slate-200/90 bg-slate-50/90 py-1.5 pl-2.5 pr-8 text-xs font-semibold text-slate-800 transition hover:border-slate-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 xl:max-w-64"
                         value={boardId ?? ''}
                         onChange={(event) => onBoardChange(event.target.value)}
                       >
-                        <option value="" disabled>Chọn board</option>
+                        <option value="" disabled>{t('topbar.selectBoard')}</option>
                         {boards.map((item) => (
                           <option key={item.id} value={item.id}>
-                            {item.name}{item.archived ? ' · Đã lưu trữ' : ''}
+                            {item.name}{item.archived ? ` · ${t('common.archived')}` : ''}
                           </option>
                         ))}
                       </select>
@@ -197,18 +199,18 @@ export function BoardTopBar({
                   <button
                     type="button"
                     onClick={onCreateBoard}
-                    aria-label="Tạo board mới"
+                    aria-label={t('topbar.createBoardAria')}
                     className="min-h-9 shrink-0 rounded-lg border border-indigo-200/90 bg-indigo-50/80 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
                   >
                     <PlusIcon className="size-3.5" />
-                    <span>Tạo board</span>
+                    <span>{t('topbar.createBoard')}</span>
                   </button>
                 )}
 
                 {currentBoardArchived && (
                   <Badge tone="warning" className="hidden lg:inline-flex">
                     <ArchiveIcon className="size-3" />
-                    <span>Lưu trữ</span>
+                    <span>{t('common.archivedShort')}</span>
                   </Badge>
                 )}
               </div>
@@ -261,6 +263,45 @@ export function BoardTopBar({
               )
             )}
 
+            {/* Language Switcher (VI / EN) */}
+            <div
+              role="group"
+              aria-label={t('i18n.switchGroupLabel')}
+              data-testid="locale-switcher"
+              className="inline-flex min-h-8 items-center rounded-lg border border-slate-200/90 bg-slate-50/90 p-0.5 text-[11px] font-bold"
+            >
+              <button
+                type="button"
+                data-testid="locale-btn-vi"
+                aria-pressed={locale === 'vi'}
+                aria-label={t('i18n.switchToVi')}
+                onClick={() => setLocale('vi')}
+                className={clsx(
+                  'rounded-md px-2 py-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                  locale === 'vi'
+                    ? 'bg-white text-indigo-700 shadow-2xs ring-1 ring-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800',
+                )}
+              >
+                {t('i18n.vi')}
+              </button>
+              <button
+                type="button"
+                data-testid="locale-btn-en"
+                aria-pressed={locale === 'en'}
+                aria-label={t('i18n.switchToEn')}
+                onClick={() => setLocale('en')}
+                className={clsx(
+                  'rounded-md px-2 py-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                  locale === 'en'
+                    ? 'bg-white text-indigo-700 shadow-2xs ring-1 ring-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800',
+                )}
+              >
+                {t('i18n.en')}
+              </button>
+            </div>
+
             <NotificationBell onSelectTask={onSelectTask} />
 
             {/* Account Dropdown */}
@@ -271,10 +312,10 @@ export function BoardTopBar({
                 onClick={() => setAccountOpen((open) => !open)}
                 aria-expanded={accountOpen}
                 aria-haspopup="menu"
-                title="Menu tài khoản và workspace"
+                title={t('topbar.accountMenuAria')}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-transparent px-1.5 py-1 text-left text-sm transition hover:border-slate-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 sm:px-2"
               >
-                <span className="sr-only">Menu tài khoản và workspace · </span>
+                <span className="sr-only">{t('topbar.accountMenuAria')} · </span>
                 <Avatar
                   seed={user?.id ?? 'user'}
                   name={user?.fullName || user?.email || 'U'}
@@ -291,7 +332,7 @@ export function BoardTopBar({
                 <div
                   ref={accountMenuRef}
                   role="menu"
-                  aria-label="Tùy chọn tài khoản"
+                  aria-label={t('topbar.accountMenuOptions')}
                   className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-slate-900/12 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72"
                 >
                   <div className="border-b border-slate-100 bg-slate-50/75 px-4 py-3">
@@ -304,7 +345,7 @@ export function BoardTopBar({
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-slate-950">
-                          {user?.fullName || 'Tài khoản DevFlow'}
+                          {user?.fullName || t('topbar.defaultAccountName')}
                         </p>
                         <p className="truncate text-xs text-slate-600">{user?.email}</p>
                       </div>
@@ -327,7 +368,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <LayoutGridIcon className="size-4 text-slate-500" />
-                      <span>Tất cả workspace</span>
+                      <span>{t('topbar.allWorkspaces')}</span>
                     </Link>
                     <Link
                       to="/my-tasks"
@@ -336,7 +377,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <CalendarIcon className="size-4 text-indigo-600" />
-                      <span>Công việc của tôi</span>
+                      <span>{t('topbar.myTasks')}</span>
                     </Link>
                     {workspaceId && onCreateBoard && (
                       <button
@@ -349,7 +390,7 @@ export function BoardTopBar({
                         className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                       >
                         <PlusIcon className="size-4 text-indigo-600" />
-                        <span>Tạo board mới</span>
+                        <span>{t('topbar.createBoardMenu')}</span>
                       </button>
                     )}
                     <Link
@@ -359,7 +400,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <PlusIcon className="size-4 text-indigo-600" />
-                      <span>Tạo workspace mới</span>
+                      <span>{t('topbar.createWorkspaceMenu')}</span>
                     </Link>
                     <Link
                       to={workspaceId ? `/workspaces/${workspaceId}/repositories` : '/workspaces'}
@@ -368,7 +409,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <LayoutGridIcon className="size-4 text-indigo-600" />
-                      <span>Kết nối GitHub</span>
+                      <span>{t('topbar.githubConnections')}</span>
                     </Link>
                     <Link
                       to="/account"
@@ -377,7 +418,7 @@ export function BoardTopBar({
                       className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
                     >
                       <UserIcon className="size-4 text-slate-500" />
-                      <span>Tài khoản</span>
+                      <span>{t('topbar.account')}</span>
                     </Link>
                   </div>
 
@@ -392,7 +433,7 @@ export function BoardTopBar({
                       className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-700 transition hover:bg-rose-50 focus:bg-rose-50 focus:outline-none"
                     >
                       <LogOutIcon className="size-4 text-rose-600" />
-                      <span>Đăng xuất</span>
+                      <span>{t('topbar.signOut')}</span>
                     </button>
                   </div>
                 </div>
@@ -405,7 +446,7 @@ export function BoardTopBar({
         {workspaces.length > 0 && (
           <div className="df-pickers flex items-center gap-2 py-2 lg:hidden">
             <div className="relative min-w-0 flex-1">
-              <label className="sr-only" htmlFor="workspace-picker-mobile">Workspace</label>
+              <label className="sr-only" htmlFor="workspace-picker-mobile">{t('topbar.workspace')}</label>
               <select
                 id="workspace-picker-mobile"
                 className="min-h-10 w-full appearance-none truncate rounded-lg border border-slate-200/90 bg-slate-50 py-1.5 pl-2.5 pr-7 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
@@ -423,17 +464,17 @@ export function BoardTopBar({
 
             {boards.length > 0 && (
               <div className="relative min-w-0 flex-1">
-                <label className="sr-only" htmlFor="board-picker-mobile">Board</label>
+                <label className="sr-only" htmlFor="board-picker-mobile">{t('topbar.board')}</label>
                 <select
                   id="board-picker-mobile"
                   className="min-h-10 w-full appearance-none truncate rounded-lg border border-slate-200/90 bg-slate-50 py-1.5 pl-2.5 pr-7 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   value={boardId ?? ''}
                   onChange={(event) => onBoardChange(event.target.value)}
                 >
-                  <option value="" disabled>Chọn board</option>
+                  <option value="" disabled>{t('topbar.selectBoard')}</option>
                   {boards.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.name}{item.archived ? ' · Lưu trữ' : ''}
+                      {item.name}{item.archived ? ` · ${t('common.archivedShort')}` : ''}
                     </option>
                   ))}
                 </select>
@@ -445,12 +486,12 @@ export function BoardTopBar({
               <button
                 type="button"
                 onClick={onCreateBoard}
-                aria-label="Tạo board mới"
-                title="Tạo board mới"
+                aria-label={t('topbar.createBoardAria')}
+                title={t('topbar.createBoardAria')}
                 className="min-h-10 shrink-0 rounded-lg border border-indigo-200/90 bg-indigo-50/80 px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
               >
                 <PlusIcon className="size-4" />
-                <span className="hidden sm:inline">{boards.length > 0 ? 'Tạo board' : 'Board mới'}</span>
+                <span className="hidden sm:inline">{boards.length > 0 ? t('topbar.createBoard') : t('topbar.newBoardShort')}</span>
               </button>
             )}
           </div>

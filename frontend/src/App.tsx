@@ -7,6 +7,7 @@ import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
 import { WorkspaceShell } from './components/layout/WorkspaceShell';
 import { GlobalSearch } from './components/search/GlobalSearch';
+import { I18nProvider, useI18n } from './i18n/I18nProvider';
 import AccountPage from './pages/AccountPage';
 import EmailVerificationPage from './pages/EmailVerificationPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -33,8 +34,9 @@ const MyTasksPage = lazy(() => import('./pages/MyTasksPage'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready, sessionEnd } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
-  if (!ready) return <CenteredMessage message="Đang kiểm tra phiên đăng nhập…" />;
+  if (!ready) return <CenteredMessage message={t('common.checkingSession')} />;
   if (!user) {
     // An explicit sign-out or an erased account starts fresh; an expired session or a deep link comes back to
     // where the user was.
@@ -46,7 +48,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return (
     <WorkspaceShell>
       <PageBoundary key={location.pathname}>
-        <Suspense fallback={<CenteredMessage message="Đang mở trang…" />}>{children}</Suspense>
+        <Suspense fallback={<CenteredMessage message={t('common.openingPage')} />}>{children}</Suspense>
       </PageBoundary>
     </WorkspaceShell>
   );
@@ -55,8 +57,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
 /** Login and register are for signed-out visitors; a signed-in user goes on to the app. */
 function GuestOnly({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
+  const { t } = useI18n();
   const location = useLocation();
-  if (!ready) return <CenteredMessage message="Đang mở DevFlow…" />;
+  if (!ready) return <CenteredMessage message={t('common.openingApp')} />;
   if (user) return <Navigate to={location.pathname === '/login' ? returnToFromSearch(location.search) : DEFAULT_AFTER_LOGIN} replace />;
   return children;
 }
@@ -118,5 +121,11 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
-  return <AuthProvider><AuthenticatedApp /></AuthProvider>;
+  return (
+    <I18nProvider>
+      <AuthProvider>
+        <AuthenticatedApp />
+      </AuthProvider>
+    </I18nProvider>
+  );
 }

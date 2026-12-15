@@ -130,4 +130,36 @@ describe('parseBoardMutationMessage', () => {
     expect(backlogMsg?.type).toBe('BACKLOG_UPDATED');
     expect(backlogMsg?.data.refresh).toEqual(['BACKLOG']);
   });
+
+  it('refreshes open task comments when CARD_UPDATED includes commentReactions', () => {
+    const parsed = parseBoardMutationMessage(
+      JSON.stringify({
+        schemaVersion: 1,
+        eventId: EVENT_ID,
+        type: 'CARD_UPDATED',
+        boardId: BOARD_ID,
+        occurredAt: '2026-12-14T08:00:00Z',
+        correlationId: CORR_ID,
+        actorId: ACTOR_ID,
+        data: {
+          taskId: TASK_ID,
+          columnId: COL_ID,
+          sourceColumnId: null,
+          destinationColumnId: null,
+          fromPosition: null,
+          toPosition: 0,
+          affectedColumnIds: [COL_ID],
+          changedFields: ['commentReactions'],
+          refresh: ['TASK_DETAIL'],
+        },
+      }),
+      BOARD_ID,
+    );
+
+    expect(parsed).not.toBeNull();
+    const scopes = scopesFromBoardMutation(parsed!, TASK_ID, COL_ID, false);
+    expect(scopes.refreshTaskDetail).toBe(true);
+    expect(scopes.refreshComments).toBe(true);
+    expect(scopes.full).toBe(false);
+  });
 });

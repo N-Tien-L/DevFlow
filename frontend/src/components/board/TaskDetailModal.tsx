@@ -9,7 +9,7 @@ import { NotificationMuteMenu } from '../notification/NotificationMuteMenu';
 import { MAX_COMMENT_MENTIONS, commentSegments, findMentionTrigger, insertMention, pruneDraftMentions, serializeMentions, type DraftMention } from '../../board/commentMentions';
 import { boardCrudErrorMessage, validateScheduleRange } from '../../board/boardValidation';
 import { useCountdown } from '../../hooks/useCountdown';
-import { ApiError, FIBONACCI_STORY_POINTS, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
+import { ApiError, FIBONACCI_STORY_POINTS, type CommentReactionSummary, type TaskComment, type TaskCommentPage, type TaskDetail, type TaskIssueType, type TaskListItem, type TaskPriority, type TaskWatchersResponse, type WorkspaceMember, type WorkspaceSummary } from '../../types/board';
 import { removeTaskPullRequests, removeWorkspacePullRequests } from '../../stores/taskPullRequestCache';
 import {
   AlertCircleIcon,
@@ -39,6 +39,7 @@ import {
   StatusCategoryBadge,
   StoryPointsBadge,
 } from '../common/UiPrimitives';
+import { CommentReactionsBar } from './CommentReactionsBar';
 import { TaskActivityHistorySection } from './TaskActivityHistorySection';
 import { TaskAttachmentsSection } from './TaskAttachmentsSection';
 import { TaskChecklistSection } from './TaskChecklistSection';
@@ -1075,6 +1076,12 @@ export function TaskDetailModal({
     onChecklistProgressChange?.(taskId, completed, total);
   }, [onChecklistProgressChange, taskId]);
 
+  const handleCommentReactionsUpdated = useCallback((commentId: string, nextReactions: CommentReactionSummary[]) => {
+    setComments((current) => current.map((item) => (
+      item.id === commentId ? { ...item, reactions: nextReactions } : item
+    )));
+  }, []);
+
   const toggleWatch = async () => {
     if (!task || remoteDeleted || remoteUnavailable || watcherBusy || watcherWait.active || watchersLoading) return;
     if (watchersLoadFailed && watchers === null) {
@@ -1565,6 +1572,14 @@ export function TaskDetailModal({
                                 {comment.editedAt && (
                                   <time className="text-xs text-slate-500" dateTime={comment.editedAt}>Đã chỉnh sửa</time>
                                 )}
+                                <CommentReactionsBar
+                                  key={`${taskId}:${comment.id}`}
+                                  taskId={taskId}
+                                  commentId={comment.id}
+                                  reactions={comment.reactions ?? []}
+                                  disabled={isArchived || remoteDeleted || remoteUnavailable}
+                                  onUpdated={handleCommentReactionsUpdated}
+                                />
                                 {!isArchived && (
                                   <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
                                     {user?.id === comment.authorId && (
