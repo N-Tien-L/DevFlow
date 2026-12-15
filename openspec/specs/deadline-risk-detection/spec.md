@@ -114,18 +114,19 @@ The system SHALL publish `risk.deadline_flagged` for a task only when its severi
 - **THEN** only one event is published for that task and severity
 
 ### Requirement: The event carries task, severity and a plain reason
-Each flag SHALL publish `risk.deadline_flagged`, with the payload and delivery below.
-- **Payload:** the task id, `sprintId = null`, the severity, and a short reason built from a fixed template, for example "Due in 20 hours and not started".
-- **Reason content:** the reason SHALL contain no task title, description or user data.
-- **Delivery:** the event SHALL reach consumers only after the flag is durably recorded.
+After durable recording, each flag SHALL publish `risk.deadline_flagged` with task ID, null sprintId, severity and a short fixed-template reason without task title, description or user data. Publication SHALL remain independent of channel settings and board/task mutes, which govern recipient delivery.
 
 #### Scenario: Notification receives the flag
-- **WHEN** a task is flagged HIGH
+- **WHEN** a task is flagged HIGH and in-app deadline alerts are enabled and unmuted
 - **THEN** after the flag is recorded, the task's assignee gets one "Deadline at risk" in-app notification
 
 #### Scenario: Recording fails
 - **WHEN** storing the flag fails
 - **THEN** no event is published for that task in that run, and it is re-evaluated on the next run
+
+#### Scenario: Muted deadline
+- **WHEN** an assignee disables deadline alerts in-app or mutes the board or task
+- **THEN** flag publication still occurs and the assignee receives no corresponding inbox or realtime alert
 
 ### Requirement: Scans are bounded and observable
 The system SHALL stop a scan run once it reaches the per-run task limit (default 500) or the time budget (default 30 seconds), and leave the remaining tasks for the next run.
