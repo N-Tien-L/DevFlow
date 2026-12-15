@@ -26,7 +26,7 @@
 - [x] 5.1 Run `./gradlew check` (including `:verifyModuleBoundaries` and Testcontainers) from `backend/`.
 - [x] 5.2 Run `npm run lint`, `npm test`, and `npm run build` from `frontend/`.
 - [x] 5.3 Run `openspec validate t-067-task-attachments-object-storage --strict` and verify all tasks are complete.
-- [ ] 5.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-067.
+- [x] 5.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-067 ([PR #83](https://github.com/N-Tien-L/DevFlow/pull/83) merged, follow-up [PR #90](https://github.com/N-Tien-L/DevFlow/pull/90)).
 
 ## Workflow follow-up
 

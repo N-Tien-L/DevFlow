@@ -20,7 +20,7 @@
 - [x] 4.1 Run `./gradlew check` (including `:verifyModuleBoundaries` and Testcontainers) from `backend/`.
 - [x] 4.2 Run `npm run lint`, `npm test`, and `npm run build` from `frontend/`.
 - [x] 4.3 Run `openspec validate t-074-timeline-calendar-and-wip-limits --strict` and verify all tasks are complete.
-- [ ] 4.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-074.
+- [x] 4.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-074 ([PR #86](https://github.com/N-Tien-L/DevFlow/pull/86) merged).
 
 ## Workflow follow-up
 

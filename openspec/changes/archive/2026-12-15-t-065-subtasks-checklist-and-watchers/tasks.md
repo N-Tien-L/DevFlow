@@ -25,7 +25,7 @@
 - [x] 5.1 Run `./gradlew check` (including `:verifyModuleBoundaries` and Testcontainers) from `backend/`.
 - [x] 5.2 Run `npm run lint`, `npm test`, and `npm run build` from `frontend/`.
 - [x] 5.3 Run `openspec validate t-065-subtasks-checklist-and-watchers --strict` and verify all tasks are complete.
-- [ ] 5.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-065.
+- [x] 5.4 Open the implementation PR targeting `develop` with test evidence and link it on Trello T-065 ([PR #82](https://github.com/N-Tien-L/DevFlow/pull/82) merged).
 
 ## Workflow follow-up
 
