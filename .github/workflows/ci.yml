@@ -29,7 +29,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # The repository default branch is `main` but integration happens on `develop`; setup-gradle only
+      # writes its cache from the default branch, so without this every job resolved cold from Maven
+      # Central and hit HTTP 429. Only trusted pushes to develop/main write the cache; PRs read it.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
 
       # Integration tests use Testcontainers (PostgreSQL 17); Docker is preinstalled on ubuntu-latest.
       - name: Check

@@ -93,6 +93,11 @@ class RepositorySecretCipher {
         }
         try {
             byte[] raw = Base64.getUrlDecoder().decode(parts[2]);
+            // The JDK decoder ignores non-zero trailing pad bits and accepts '=' padding, so several strings
+            // decode to the same bytes. Accept only the exact form encrypt() writes: one encoding per envelope.
+            if (!Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(parts[2])) {
+                throw new RepositorySecretException("Secret ciphertext encoding is invalid");
+            }
             if (raw.length <= NONCE_BYTES) throw new RepositorySecretException("Secret ciphertext is truncated");
             byte[] nonce = new byte[NONCE_BYTES];
             System.arraycopy(raw, 0, nonce, 0, NONCE_BYTES);

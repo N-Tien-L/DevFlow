@@ -390,6 +390,41 @@ class CiFailureWorkerAndContractIntegrationTest {
     }
 
     @Test
+    void claimSkipsAJobRowHeldByAnotherTransactionAndTakesTheNextDueJob() throws Exception {
+        // TX-04 regression: a peer holds the job row of the oldest due job (its claim is not committed yet)
+        // while that job's pipeline row is free. The claim must skip it and take the next due job instead
+        // of selecting it, then blocking on / matching 0 rows of the job UPDATE and returning empty.
+        UUID p1 = seedPendingFailure(REPOSITORY, "2101", 1);
+        UUID p2 = seedPendingFailure(REPOSITORY, "2102", 1);
+        jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()-interval '2 seconds' WHERE pipeline_id=?", p1);
+        jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()-interval '1 second' WHERE pipeline_id=?", p2);
+        when(github.fetch(any(), anyLong())).thenReturn(archive("Error: next due job claimed"));
+
+        try (var peer = dataSource.getConnection()) {
+            peer.setAutoCommit(false);
+            try (var st = peer.prepareStatement("""
+                    UPDATE ci_log_fetch_jobs SET status='PROCESSING', claim_token=?, attempts=attempts+1,
+                        lease_until=now() + interval '60 seconds' WHERE pipeline_id=?
+                    """)) {
+                st.setObject(1, UUID.randomUUID());
+                st.setObject(2, p1);
+                assertThat(st.executeUpdate()).isOne();
+            }
+            try {
+                fetch.runOne();
+                assertThat(logStatus(p2)).isEqualTo("READY");
+                assertThat(logStatus(p1)).isEqualTo("PENDING");
+            } finally {
+                peer.rollback();
+            }
+        }
+
+        fetch.runOne();
+        assertThat(logStatus(p1)).isEqualTo("READY");
+        assertThat(jobMap(p1)).containsEntry("status", "DONE").containsEntry("attempts", 1);
+    }
+
+    @Test
     void outboxHandlesCrashRedeliveryExhaustionRunbookRequeuePauseResumeAndConsumerSemantics() throws Exception {
         // EVT-02: simulated crash after publish before mark PUBLISHED -> same eventId redelivered, inbox dedupes to 1
         UUID p1 = seedPendingFailure(REPOSITORY, "3001", 1);

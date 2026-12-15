@@ -208,7 +208,7 @@ class CiFailureMigrationIntegrationTest extends GitCiPostgresSupport {
                 SELECT j.pipeline_id FROM ci_log_fetch_jobs j JOIN ci_pipelines p ON p.id=j.pipeline_id
                 WHERE j.attempts<8 AND ((j.status='PENDING' AND j.next_attempt_at<=CURRENT_TIMESTAMP)
                     OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP))
-                ORDER BY j.next_attempt_at,j.pipeline_id LIMIT 1 FOR UPDATE OF p SKIP LOCKED
+                ORDER BY j.next_attempt_at,j.pipeline_id LIMIT 1 FOR UPDATE OF p, j SKIP LOCKED
                 """, String.class));
         assertThat(claimPlan).contains("idx_ci_log_fetch_pending");
 
