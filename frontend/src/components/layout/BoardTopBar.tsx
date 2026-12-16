@@ -11,6 +11,7 @@ import {
   ChevronDownIcon,
   LayoutGridIcon,
   LogOutIcon,
+  MessageSquareIcon,
   PlusIcon,
   UserIcon,
   WifiOffIcon,
@@ -410,6 +411,15 @@ export function BoardTopBar({
                     >
                       <LayoutGridIcon className="size-4 text-indigo-600" />
                       <span>{t('topbar.githubConnections')}</span>
+                    </Link>
+                    <Link
+                      to={workspaceId ? `/workspaces/${workspaceId}/webhooks` : '/workspaces'}
+                      role="menuitem"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                    >
+                      <MessageSquareIcon className="size-4 text-indigo-600" />
+                      <span>Webhook thông báo chat</span>
                     </Link>
                     <Link
                       to="/account"

@@ -198,6 +198,28 @@ devflow:
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
+    # T-063 workspace chat webhook destinations. The URL is the credential: it is encrypted with the
+    # 256-bit key below (base64) and never returned in plaintext. Host patterns live here, never in Java,
+    # so an operator can extend a provider's host families without a release (design D6a).
+    webhooks:
+      key: ${NOTIFICATION_WEBHOOK_SECRET_KEY:}
+      current-key-version: ${NOTIFICATION_WEBHOOK_SECRET_KEY_VERSION:1}
+      host-allow-list-enabled: ${NOTIFICATION_WEBHOOKS_HOST_ALLOW_LIST_ENABLED:true}
+      worker-enabled: ${NOTIFICATION_WEBHOOKS_WORKER_ENABLED:true}
+      retention-days: ${NOTIFICATION_WEBHOOKS_RETENTION_DAYS:30}
+      retention-cron: "${NOTIFICATION_WEBHOOKS_RETENTION_CRON:0 45 3 * * *}"
+      allowed-hosts:
+        slack:
+          - hooks.slack.com
+        discord:
+          - discord.com
+          - discordapp.com
+          - ptb.discord.com
+          - canary.discord.com
+        teams:
+          - "*.webhook.office.com"
+          - "*.logic.azure.com"
+          - "*.environment.api.powerplatform.com"
   gitci:
     clustering:
       enabled: ${CI_CLUSTERING_ENABLED:true}

@@ -20,6 +20,7 @@ import RepositoryConnectionsPage from './pages/RepositoryConnectionsPage';
 import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
 import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
+import WorkspaceWebhookSettingsPage from './pages/WorkspaceWebhookSettingsPage';
 
 const ChatPanel = lazy(() => import('./components/ChatPanel'));
 const BacklogSprintPage = lazy(() => import('./pages/BacklogSprintPage'));
@@ -111,6 +112,7 @@ function AuthenticatedApp() {
         <Route path="/boards/:boardId/reports" element={<RequireAuth><BoardReportsPage /></RequireAuth>} />
         <Route path="/boards/:boardId/automation" element={<RequireAuth><BoardAutomationPage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/repositories" element={<RequireAuth><RepositoryConnectionsPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/webhooks" element={<RequireAuth><WorkspaceWebhookSettingsPage /></RequireAuth>} />
         <Route path="/my-tasks" element={<RequireAuth><MyTasksPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to={DEFAULT_AFTER_LOGIN} replace />} />
       </Routes>

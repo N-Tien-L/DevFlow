@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(NotificationProperties.class)
+@EnableConfigurationProperties({NotificationProperties.class, NotificationWebhookProperties.class})
 public class NotificationConfiguration {
     @Bean("notificationEmailExecutor")
     ThreadPoolTaskExecutor notificationEmailExecutor() {
