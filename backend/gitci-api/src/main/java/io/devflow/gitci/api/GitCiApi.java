@@ -1,6 +1,7 @@
 package io.devflow.gitci.api;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Legacy Git/CI scaffold. CI excerpts are served through the authorized
@@ -11,4 +12,22 @@ public interface GitCiApi {
     /** Unsupported legacy lookup. Use the typed event with workspace context. */
     @Deprecated
     Optional<CiFailureInfo> findFailure(String pipelineId);
+
+    /**
+     * Returns the task's newest linked failed CI attempt by chronology
+     * ({@code COALESCE(finished_at, started_at, created_at) DESC, run_attempt DESC, id DESC}),
+     * strictly scoped to {@code workspaceId} and resolved through {@code ci_failed_task_links}.
+     * The winning attempt is selected before its {@code log_status} is inspected, so a pending or
+     * terminally failed newest attempt is never replaced by an older ready one. Empty when the task
+     * has no linked failure (attempts recorded before that link table are not backfilled).
+     */
+    Optional<TaskFailedCiAttempt> findLatestFailedAttemptForTask(UUID workspaceId, UUID taskId);
+
+    /**
+     * Returns the linked failed attempt identified by {@code pipelineId}, matching either the
+     * internal attempt UUID or the provider run id, but only when {@code ci_failed_task_links} links
+     * it to {@code taskId} inside {@code workspaceId}. A run belonging to another task or another
+     * workspace matches nothing. Blank or null {@code pipelineId} yields {@link Optional#empty()}.
+     */
+    Optional<TaskFailedCiAttempt> findLinkedFailedAttemptForTask(UUID workspaceId, UUID taskId, String pipelineId);
 }

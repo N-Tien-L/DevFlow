@@ -116,8 +116,8 @@ try {
 
   const tools = await rpc('tools/list', {});
   const names = (tools?.result?.tools ?? []).map((tool) => tool.name).sort();
-  const expected = ['getMyTasks', 'lookupCiFailure', 'queryProject'];
-  ok = check('G11-13', 'tools/list exposes the three MCP tools',
+  const expected = ['getMyTasks', 'lookupCiFailure', 'lookupTaskFailure', 'queryProject'];
+  ok = check('G11-13', 'tools/list exposes the four MCP tools',
     JSON.stringify(names) === JSON.stringify(expected), names.join(',')) && ok;
 
   const myTasks = await rpc('tools/call', { name: 'getMyTasks', arguments: { workspaceId: ctx.workspaceId } });

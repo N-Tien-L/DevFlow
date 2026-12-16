@@ -1,0 +1,49 @@
+package io.devflow.ai.internal.fix;
+
+import io.devflow.ai.api.AiChecklistProposal;
+import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Checks a checklist answer against the board's own checklist rules (T-060 D2/D3): 1-10 items, each 1-255 characters
+ * after trimming, matching {@code TaskChecklistService.MAX_ITEMS_PER_TASK} and its 255-character title cap.
+ *
+ * <p>Items are normalized (control characters and line breaks removed, whitespace collapsed, trimmed). An answer
+ * outside the bounds rejects the whole proposal; nothing is truncated and no item is silently dropped, so the user
+ * reviews exactly what the model proposed. Rejection messages name the rule only.
+ */
+final class AiChecklistValidator {
+
+    // Control characters except tab and newline; a checklist item is single-line, so both are collapsed too.
+    private static final Pattern CONTROL = Pattern.compile("\\p{Cntrl}");
+    private static final Pattern WHITESPACE_RUN = Pattern.compile("\\s+");
+
+    private AiChecklistValidator() {
+    }
+
+    static AiChecklistDraft normalize(AiChecklistDraft draft) {
+        if (draft == null) {
+            throw new AiMalformedOutputException("answer empty or did not match AiChecklistDraft");
+        }
+        List<String> items = draft.items();
+        if (items == null || items.isEmpty() || items.size() > AiChecklistProposal.MAX_ITEMS) {
+            throw new AiMalformedOutputException("items count outside 1-" + AiChecklistProposal.MAX_ITEMS);
+        }
+        List<String> normalized = new ArrayList<>(items.size());
+        for (String item : items) {
+            normalized.add(item(item));
+        }
+        return new AiChecklistDraft(List.copyOf(normalized));
+    }
+
+    private static String item(String item) {
+        String cleaned = item == null ? "" : WHITESPACE_RUN.matcher(CONTROL.matcher(item).replaceAll(""))
+                .replaceAll(" ").strip();
+        if (cleaned.isEmpty() || cleaned.length() > AiChecklistProposal.MAX_ITEM_LENGTH) {
+            throw new AiMalformedOutputException("items item length outside 1-" + AiChecklistProposal.MAX_ITEM_LENGTH);
+        }
+        return cleaned;
+    }
+}

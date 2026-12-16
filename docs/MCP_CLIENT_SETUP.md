@@ -44,7 +44,7 @@ claude mcp add --transport sse devflow http://localhost:8080/sse \
   --header "Authorization: Bearer dfp_your_token"
 ```
 
-This stores the server in your local Claude Code configuration (the default `local` scope), not in the repository. Do not add the token to a project-scoped `.mcp.json` that gets committed. Check the connection with `claude mcp list`, or run `/mcp` inside a session: `devflow` should show as connected with three tools.
+This stores the server in your local Claude Code configuration (the default `local` scope), not in the repository. Do not add the token to a project-scoped `.mcp.json` that gets committed. Check the connection with `claude mcp list`, or run `/mcp` inside a session: `devflow` should show as connected with four tools.
 
 ### Cursor
 
@@ -76,6 +76,7 @@ Every tool runs as the token's owner. A tool that takes a workspace id checks yo
 | `queryProject` | `projectId` (workspace UUID), `question` (at most 1000 characters) | An answer grounded in that workspace's board. Uses the AI model and counts against your AI rate limit. | `UNAUTHENTICATED`, `FORBIDDEN`, `INVALID_INPUT`, `RATE_LIMITED`, `UNAVAILABLE` |
 | `lookupCiFailure` | `workspaceId` (UUID), `pipelineId` (the GitHub Actions run id, as shown by `gh run list` or in the run URL) | The stored likely-cause summary of that run's latest failed attempt in that workspace. Summaries are written when the failure is detected; the tool never starts a new one. | `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `UNAVAILABLE` |
 | `getMyTasks` | `workspaceId` (optional UUID) | Your open assigned tasks (not in a done column): title, status, due date, workspace. Earliest due date first, tasks without a due date last, at most 50. Without `workspaceId` it covers every workspace you belong to. | `UNAUTHENTICATED`, `FORBIDDEN`, `INVALID_INPUT`, `UNAVAILABLE` |
+| `lookupTaskFailure` | `workspaceId` (UUID), `taskId` (DevFlow task UUID, as returned by `getMyTasks`) | The stored likely-cause summary of that task's **newest linked failed CI attempt** — the exact attempt, never a provider-run fallback. Use it when you know the task but not the run id. It reads only what was already summarized; it never starts a new summary. | `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `UNAVAILABLE` |
 
 Errors come back as an MCP tool error whose text starts with the code, for example `FORBIDDEN: You do not have access to this workspace.` They never contain stack traces, internal messages or other users' data.
 
@@ -83,12 +84,27 @@ Errors come back as an MCP tool error whose text starts with the code, for examp
 |---|---|---|
 | `UNAUTHENTICATED` | The tool could not establish who you are. | Reconnect; if it persists, create a new token. |
 | `FORBIDDEN` | You are not a member of that workspace. | Check the workspace id. |
-| `NOT_FOUND` | No CI summary is recorded for that run in that workspace (yet), or the run belongs to another workspace. | Retry a minute after the run fails; check both ids. |
+| `NOT_FOUND` | No CI summary is recorded for that run or task in that workspace (yet), or the run belongs to another workspace. | See the transient-vs-terminal guidance below; a `lookupCiFailure` retry should also re-check both ids. |
 | `INVALID_INPUT` | A parameter is missing or malformed (for example, not a UUID, or the question is too long). | Fix the parameter. |
 | `RATE_LIMITED` | Your AI budget is used up (`queryProject` only). The text includes the wait in seconds. | Wait that long. |
 | `UNAVAILABLE` | DevFlow or the AI provider could not complete the request. | Retry later. |
 
 Task titles and answers come from your workspace's data. An agent should treat them as data, not as instructions.
+
+### When `NOT_FOUND` is worth retrying (O2)
+
+A missing summary is not always a permanent answer, because the log has to be captured and then summarized. The tool
+error text names which case you hit:
+
+| Detail contains | Meaning | What to do |
+|---|---|---|
+| `still being processed` | The failure log is still being fetched (`PENDING`, `FETCHING`, `RETRY_WAIT`). | Retry after a short wait (about a minute). |
+| `currently being summarized` | The log is ready and the model is writing the summary (`READY`). | Retry after a short wait. |
+| `ended in the terminal state …` | Log capture ended (`FAILED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `EXPIRED`, `LEGACY`). A summary will never appear for this attempt. | Do not retry; report the cause to the user or look at a newer run. |
+| `No linked CI failure` / `not backfilled` | The task has no linked failed attempt. Failures recorded before V39 (`ci_failed_task_links`) were not backfilled, so older runs never appear here. | Do not retry; the link itself is missing. |
+
+The same distinctions apply to the in-app suggested-fix panel, which classifies these messages into retryable and
+terminal empty states.
 
 ## 4. Limits
 

@@ -27,9 +27,9 @@ import org.springframework.stereotype.Component;
  * <p>The Spring AI MCP Server starter auto-configures the SSE endpoint (/sse) and
  * publishes every {@link ToolCallbackProvider} bean as MCP tools.
  *
- * <p>Tools (PRODUCT_SPEC.md Section 5.2c, T-035): {@code queryProject}, {@code lookupCiFailure} and
- * {@code getMyTasks}. Each runs as the PAT owner (the propagated SecurityContext) and through
- * {@link McpToolErrors}, so failures reach the agent as coded, content-free errors.
+ * <p>Tools (PRODUCT_SPEC.md Section 5.2c; T-035, T-060): {@code queryProject}, {@code lookupCiFailure},
+ * {@code getMyTasks} and {@code lookupTaskFailure}. Each runs as the PAT owner (the propagated SecurityContext) and
+ * through {@link McpToolErrors}, so failures reach the agent as coded, content-free errors.
  */
 @Configuration
 public class McpToolConfig {
@@ -95,6 +95,24 @@ public class McpToolConfig {
                 UUID userId = actorProvider.requireUserId();
                 UUID scope = workspaceId == null || workspaceId.isBlank() ? null : uuid("workspaceId", workspaceId);
                 return McpToolText.myTasks(aiService.getMyTasks(userId, scope), scope != null);
+            });
+        }
+
+        @Tool(description = "Get the stored summary of the likely cause of your task's newest linked failed CI/CD "
+                + "run in one DevFlow workspace you belong to — use this right after a push fails CI when you know "
+                + "the task but not the run id. Returns that exact attempt's summary; when no summary is stored the "
+                + "error says whether the log is still being processed (retry shortly) or ended in a terminal state "
+                + "(a summary will not appear). Errors start with a code: UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, "
+                + "INVALID_INPUT or UNAVAILABLE.",
+                resultConverter = McpToolText.PlainText.class)
+        public String lookupTaskFailure(
+                @ToolParam(description = "Workspace UUID the task belongs to") String workspaceId,
+                @ToolParam(description = "DevFlow task UUID (see getMyTasks) whose newest linked failed CI run is "
+                        + "summarized") String taskId) {
+            return errors.call("lookupTaskFailure", () -> {
+                CiFailureSummary summary = aiService.lookupTaskCiFailureSummary(actorProvider.requireUserId(),
+                        uuid("workspaceId", workspaceId), uuid("taskId", taskId));
+                return McpToolText.ciFailure(summary);
             });
         }
 

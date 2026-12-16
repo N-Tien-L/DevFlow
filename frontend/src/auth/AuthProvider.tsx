@@ -4,6 +4,7 @@ import { login, refreshTokens } from '../api/authApi';
 import { readJsonResponse } from '../api/problemDetail';
 import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
+import type { ApiRequestInit } from '../api/boardApi';
 
 interface Session {
   accessToken: string;
@@ -32,7 +33,7 @@ interface AuthContextValue {
   /** Drops the session after GitHub was unlinked, which revoked every token; the login page then says so. */
   endUnlinkedSession(): void;
   getValidAccessToken(options?: { minValidityMs?: number; signal?: AbortSignal }): Promise<string>;
-  request<T>(path: string, init?: RequestInit): Promise<T>;
+  request<T>(path: string, init?: ApiRequestInit): Promise<T>;
 }
 
 const STORAGE_KEY = 'devflow.session.v1';
@@ -188,31 +189,34 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const endDeletedAccountSession = useCallback(() => applySession(null, true, 'accountDeleted'), [applySession]);
   const endUnlinkedSession = useCallback(() => applySession(null, true, 'githubUnlinked'), [applySession]);
 
-  const request = useCallback(async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+  const request = useCallback(async <T,>(path: string, init: ApiRequestInit = {}): Promise<T> => {
     let current = sessionRef.current;
     if (!current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
     const generation = sessionGenerationRef.current;
+    // Per-call override for the two AI endpoints (T-060 D4). Every other caller keeps REQUEST_TIMEOUT_MS.
+    const { timeoutMs, ...fetchInit } = init;
+    const timeoutForCall = timeoutMs ?? REQUEST_TIMEOUT_MS;
     const method = (init.method ?? 'GET').toUpperCase();
     const mutation = method !== 'GET';
     // One attempt = fetch + body read under the same timeout and caller signal, so a server that sends
     // headers and then stalls still times out. A 401 body is discarded and reported as UNAUTHORIZED.
     const attempt = async (accessToken: string): Promise<{ value: T } | typeof UNAUTHORIZED> => {
-      const headers = new Headers(init.headers);
+      const headers = new Headers(fetchInit.headers);
       headers.set('Authorization', `Bearer ${accessToken}`);
-      if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+      if (fetchInit.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
       const controller = new AbortController();
       let timedOut = false;
       const timeout = setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, REQUEST_TIMEOUT_MS);
-      const onCallerAbort = () => controller.abort(init.signal?.reason);
-      init.signal?.addEventListener('abort', onCallerAbort, { once: true });
-      if (init.signal?.aborted) onCallerAbort();
+      }, timeoutForCall);
+      const onCallerAbort = () => controller.abort(fetchInit.signal?.reason);
+      fetchInit.signal?.addEventListener('abort', onCallerAbort, { once: true });
+      if (fetchInit.signal?.aborted) onCallerAbort();
       try {
         let response: Response;
         try {
-          response = await fetch(path, { ...init, headers, signal: controller.signal });
+          response = await fetch(path, { ...fetchInit, headers, signal: controller.signal });
         } catch {
           throw new ApiError(timedOut ? 'Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.' : 'Không kết nối được máy chủ. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
         }
@@ -225,12 +229,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         } catch (reason) {
           // The server answered, so a mutation may already be applied; the body just never arrived in full.
           if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
-          if (init.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
+          if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
           throw reason;
         }
       } finally {
         clearTimeout(timeout);
-        init.signal?.removeEventListener('abort', onCallerAbort);
+        fetchInit.signal?.removeEventListener('abort', onCallerAbort);
       }
     };
 

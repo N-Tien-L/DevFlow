@@ -323,11 +323,172 @@ class McpServerIntegrationTest {
         }
     }
 
+    // --- lookupTaskFailure (T-060 O2/O3/O4) ---
+
+    @Test
+    void toolsListIncludesAllFourDevFlowTools() throws Exception {
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode tools = session.request("tools/list", Map.of());
+
+            assertThat(tools.path("result").path("tools").findValuesAsText("name"))
+                    .contains("queryProject", "lookupCiFailure", "getMyTasks", "lookupTaskFailure");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureReturnsTheNewestLinkedAttemptSummary() throws Exception {
+        Workspace project = workspace(alice, "Task failure project");
+        UUID task = task(column(project, "To do", 0, "TODO"), "Failing build", alice.id(), null);
+        LinkedAttempt summarized = linkedFailedAttempt(project, task, "9101", 1, "READY",
+                Instant.parse("2026-12-01T09:00:00Z"));
+        double modelCalls = modelCalls();
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", task.toString()));
+
+            assertThat(McpSseClient.isError(response)).as(response.toString()).isFalse();
+            assertThat(McpSseClient.text(response))
+                    .startsWith("CI failure summary for run " + summarized.providerRunId() + " (attempt 1)")
+                    .contains("timeout in OrderTest")
+                    .contains("at commit " + SHA_NEW);
+        }
+        assertThat(toolCalls("lookupTaskFailure", "success")).isEqualTo(1.0);
+        assertThat(modelCalls()).isEqualTo(modelCalls);
+    }
+
+    @Test
+    void lookupTaskFailurePrefersTheNewerRunEvenAtALowerAttemptNumber() throws Exception {
+        Workspace project = workspace(alice, "Chronology project");
+        UUID task = task(column(project, "To do", 0, "TODO"), "Two failed runs", alice.id(), null);
+        linkedFailedAttempt(project, task, "9201", 2, "READY", Instant.parse("2026-12-01T09:00:00Z"));
+        LinkedAttempt newer = linkedFailedAttempt(project, task, "9202", 1, "READY",
+                Instant.parse("2026-12-02T09:00:00Z"));
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", task.toString()));
+
+            assertThat(McpSseClient.text(response))
+                    .startsWith("CI failure summary for run " + newer.providerRunId() + " (attempt 1)");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureNeverFallsBackToAnOlderSummarizedAttemptAfterARerun() throws Exception {
+        Workspace project = workspace(alice, "Rerun project");
+        UUID task = task(column(project, "To do", 0, "TODO"), "Rerun failed", alice.id(), null);
+        // Attempt 1 had a stored summary; the rerun at attempt 2 failed before its log was summarized.
+        ciPipeline(project, "9301", 1, SHA_OLD, Instant.parse("2026-12-01T09:00:00Z"),
+                Instant.parse("2026-12-01T09:05:00Z"), "READY", task, true);
+        ciPipeline(project, "9301", 2, SHA_NEW, Instant.parse("2026-12-01T10:00:00Z"),
+                Instant.parse("2026-12-01T10:05:00Z"), "FAILED", task, false);
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", task.toString()));
+
+            String text = McpSseClient.text(response);
+            assertThat(text).startsWith("NOT_FOUND: ")
+                    .contains("FAILED")
+                    .contains("will not appear")
+                    .doesNotContain("- Attempt one summary");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureKeepsStoredSummariesReadableAfterLogExpiry() throws Exception {
+        Workspace project = workspace(alice, "Expired log project");
+        UUID task = task(column(project, "To do", 0, "TODO"), "Log expired", alice.id(), null);
+        LinkedAttempt expired = linkedFailedAttempt(project, task, "9401", 1, "EXPIRED",
+                Instant.parse("2026-12-01T09:00:00Z"));
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", task.toString()));
+
+            assertThat(McpSseClient.isError(response)).as(response.toString()).isFalse();
+            assertThat(McpSseClient.text(response))
+                    .startsWith("CI failure summary for run " + expired.providerRunId())
+                    .doesNotContain("EXPIRED");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureSeparatesTransientFromTerminalMissingSummaries() throws Exception {
+        Workspace project = workspace(alice, "Classification project");
+        UUID pending = task(column(project, "To do", 0, "TODO"), "Log pending", alice.id(), null);
+        UUID ready = task(column(project, "To do", 1, "TODO"), "Awaiting summary", alice.id(), null);
+        UUID denied = task(column(project, "To do", 2, "TODO"), "No permission", alice.id(), null);
+        UUID failed = task(column(project, "To do", 3, "TODO"), "Log capture failed", alice.id(), null);
+        linkedFailedAttempt(project, pending, "9501", 1, "PENDING", Instant.parse("2026-12-01T09:00:00Z"), false);
+        linkedFailedAttempt(project, ready, "9502", 1, "READY", Instant.parse("2026-12-01T09:00:00Z"), false);
+        linkedFailedAttempt(project, denied, "9503", 1, "PERMISSION_DENIED",
+                Instant.parse("2026-12-01T09:00:00Z"), false);
+        linkedFailedAttempt(project, failed, "9504", 1, "FAILED", Instant.parse("2026-12-01T09:00:00Z"), false);
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            assertThat(McpSseClient.text(lookupTaskFailure(session, project, pending))).isEqualTo(
+                    "NOT_FOUND: The CI failure log for this attempt is still being processed. Please retry shortly.");
+            assertThat(McpSseClient.text(lookupTaskFailure(session, project, ready))).isEqualTo(
+                    "NOT_FOUND: The CI failure log is ready and is currently being summarized. Please retry shortly.");
+            assertThat(McpSseClient.text(lookupTaskFailure(session, project, denied)))
+                    .startsWith("NOT_FOUND: ")
+                    .contains("PERMISSION_DENIED")
+                    .contains("will not appear");
+            assertThat(McpSseClient.text(lookupTaskFailure(session, project, failed)))
+                    .startsWith("NOT_FOUND: ")
+                    .contains("FAILED")
+                    .contains("will not appear");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureReportsForeignTasksAsNotFound() throws Exception {
+        TestUser outsider = activeUser("task-outsider");
+        Workspace mine = workspace(alice, "My CI tasks");
+        Workspace theirs = workspace(outsider, "Their CI tasks");
+        UUID foreignTask = task(column(theirs, "To do", 0, "TODO"), "Not yours", outsider.id(), null);
+        linkedFailedAttempt(theirs, foreignTask, "9601", 1, "READY", Instant.parse("2026-12-01T09:00:00Z"));
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode response = lookupTaskFailure(session, mine, foreignTask);
+
+            assertThat(McpSseClient.text(response)).isEqualTo("NOT_FOUND: No linked CI failure is recorded for this "
+                    + "task in this workspace. Failures recorded prior to V39 are not backfilled.");
+        }
+    }
+
+    @Test
+    void lookupTaskFailureRefusesNonMembersAndInvalidInput() throws Exception {
+        TestUser outsider = activeUser("task-non-member");
+        Workspace project = workspace(alice, "Members only");
+        UUID task = task(column(project, "To do", 0, "TODO"), "Member task", alice.id(), null);
+        linkedFailedAttempt(project, task, "9701", 1, "READY", Instant.parse("2026-12-01T09:00:00Z"));
+
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(outsider))) {
+            assertThat(McpSseClient.text(lookupTaskFailure(session, project, task)))
+                    .isEqualTo("FORBIDDEN: You do not have access to this workspace.");
+        }
+        try (McpSseClient session = McpSseClient.connect(baseUrl(), newToken(alice))) {
+            JsonNode invalidWorkspace = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", "not-a-uuid", "taskId", task.toString()));
+            JsonNode invalidTask = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", "not-a-uuid"));
+            JsonNode missingTask = session.callTool("lookupTaskFailure",
+                    Map.of("workspaceId", project.id().toString(), "taskId", " "));
+
+            assertThat(McpSseClient.text(invalidWorkspace))
+                    .isEqualTo("INVALID_INPUT: workspaceId must be a UUID.");
+            assertThat(McpSseClient.text(invalidTask)).isEqualTo("INVALID_INPUT: taskId must be a UUID.");
+            assertThat(McpSseClient.text(missingTask)).isEqualTo("INVALID_INPUT: taskId is required.");
+        }
+    }
+
     // --- getMyTasks ---
 
     @Test
-    void getMyTasksListsOnlyThePatOwnersOpenTasks() throws Exception {
-        TestUser bob = activeUser("tasks-bob");
+    void getMyTasksListsOnlyThePatOwnersOpenTasks() throws Exception {        TestUser bob = activeUser("tasks-bob");
         Workspace shared = workspace(alice, "Shared board", bob);
         Workspace bobs = workspace(bob, "Bob only");
         Workspace deleted = workspace(alice, "Deleted later");
@@ -359,7 +520,86 @@ class McpServerIntegrationTest {
 
     // --- Helpers ---
 
+    private static final String SHA_NEW = "a".repeat(40);
+    private static final String SHA_OLD = "b".repeat(40);
+
     private record Workspace(UUID id, UUID boardId) {}
+
+    private record LinkedAttempt(UUID pipelineId, String providerRunId) {}
+
+    private JsonNode lookupTaskFailure(McpSseClient session, Workspace workspace, UUID taskId) throws Exception {
+        return session.callTool("lookupTaskFailure",
+                Map.of("workspaceId", workspace.id().toString(), "taskId", taskId.toString()));
+    }
+
+    /**
+     * Inserts one failed CI attempt for {@code taskId} and links it through {@code ci_failed_task_links} (V39). A
+     * summarized attempt also gets the matching {@code ai_ci_summaries} row keyed by its internal attempt id.
+     */
+    private LinkedAttempt linkedFailedAttempt(Workspace workspace, UUID taskId, String providerRunId, int runAttempt,
+            String logStatus, Instant finishedAt) {
+        return linkedFailedAttempt(workspace, taskId, providerRunId, runAttempt, logStatus, finishedAt, true);
+    }
+
+    private LinkedAttempt linkedFailedAttempt(Workspace workspace, UUID taskId, String providerRunId, int runAttempt,
+            String logStatus, Instant finishedAt, boolean summarized) {
+        UUID pipelineId = ciPipeline(workspace, providerRunId, runAttempt, runAttempt == 1 ? SHA_NEW : SHA_OLD,
+                finishedAt.minusSeconds(300), finishedAt, logStatus, taskId, summarized);
+        return new LinkedAttempt(pipelineId, providerRunId);
+    }
+
+    private UUID ciPipeline(Workspace workspace, String providerRunId, int runAttempt, String commitSha,
+            Instant startedAt, Instant finishedAt, String logStatus, UUID taskId, boolean summarized) {
+        UUID repositoryId = repository(workspace);
+        UUID pipelineId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO ci_pipelines(id, repository_id, pipeline_id, run_attempt, commit_sha, branch, status,
+                    provider_status, provider_conclusion, started_at, finished_at)
+                VALUES (?, ?, ?, ?, ?, 'main', 'FAILED', 'completed', 'failure', ?, ?)
+                """, pipelineId, repositoryId, providerRunId, runAttempt, commitSha, Timestamp.from(startedAt),
+                Timestamp.from(finishedAt));
+        insertAggregateFailure(pipelineId, logStatus);
+        jdbc.update("INSERT INTO ci_failed_task_links(pipeline_id, task_id) VALUES (?, ?)", pipelineId, taskId);
+        if (summarized) {
+            jdbc.update("""
+                    INSERT INTO ai_ci_summaries(pipeline_id, workspace_id, provider_run_id, run_attempt, repo,
+                        commit_sha, summary_markdown, source)
+                    VALUES (?, ?, ?, ?, 'org/api', ?, ?, 'LLM')
+                    """, pipelineId.toString(), workspace.id(), providerRunId, runAttempt, commitSha,
+                    "- Attempt one summary: timeout in OrderTest\n- Fix the fixture");
+        }
+        return pipelineId;
+    }
+
+    /** V19 ck_ci_log_ready: a READY row must carry a complete, self-consistent log projection. */
+    private void insertAggregateFailure(UUID pipelineId, String logStatus) {
+        if (!"READY".equals(logStatus)) {
+            jdbc.update("""
+                    INSERT INTO ci_failures(pipeline_id, failure_key, stage_name, job_name, log_status)
+                    VALUES (?, 'workflow-run', 'workflow', 'aggregate', ?)
+                    """, pipelineId, logStatus);
+            return;
+        }
+        UUID failureId = UUID.randomUUID();
+        String snippet = "synthetic T-060 MCP log for " + failureId;
+        jdbc.update("""
+                INSERT INTO ci_failures(id, pipeline_id, failure_key, stage_name, job_name, log_status, raw_log_snippet,
+                    raw_log_reference, log_bytes, log_digest, log_event_id, log_ready_at, log_expires_at)
+                VALUES (?, ?, 'workflow-run', 'workflow', 'aggregate', 'READY', ?, ?, octet_length(CAST(? AS text)), ?,
+                    ?, clock_timestamp(), clock_timestamp() + interval '1 hour')
+                """, failureId, pipelineId, snippet, "ci-log:" + failureId, snippet, "a".repeat(64),
+                UUID.randomUUID());
+    }
+
+    private UUID repository(Workspace workspace) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO repositories(id, workspace_id, provider, remote_repo_id, name, repository_url,
+                    webhook_secret_ref)
+                VALUES (?, ?, 'GITHUB', ?, 'org/api', 'https://github.com/devflow-test/api', 'test:t060:mcp')
+                """, id, workspace.id(), id.toString());
+        return id;
+    }
 
     private double modelCalls() {
         return meterRegistry.find("devflow.ai.requests").counters().stream().mapToDouble(c -> c.count()).sum();

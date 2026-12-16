@@ -65,4 +65,48 @@ public interface AiServiceApi {
      *                          read (never a partial list)
      */
     MyTasks getMyTasks(UUID userId, UUID workspaceId);
+
+    /**
+     * Returns the stored likely-cause summary of the task's newest linked failed CI attempt in one workspace
+     * (T-060 O2/O4; exposed to coding agents as the MCP tool {@code lookupTaskFailure}). Membership is checked before
+     * any read; the winning attempt is selected by chronology and its summary is read by exact internal attempt id
+     * only, so an older attempt's summary never stands in for a rerun that has none. Missing summaries are reported
+     * with fixed text distinguishing transient processing from a terminal log state. Read-only: never starts a
+     * summarization and never writes to the board, and never probes Board for task existence.
+     *
+     * @param userId      the authenticated caller; must be a member of {@code workspaceId}, checked before any read
+     * @param workspaceId the workspace the task and its linked CI attempts are scoped to
+     * @param taskId      DevFlow task whose newest linked failed CI attempt is resolved
+     * @throws RuntimeException forbidden for a foreign workspace; not found when the task has no linked failed
+     *                          attempt or that attempt has no stored summary; unavailable when GitCI data cannot be
+     *                          read (fail closed)
+     */
+    CiFailureSummary lookupTaskCiFailureSummary(UUID userId, UUID workspaceId, UUID taskId);
+
+    /**
+     * Proposes a structured remediation for a task's failed CI attempt (T-060 D3; {@code POST
+     * /api/v1/ai/tasks/{taskId}/suggested-fix}). Read-only: never writes to the board, never applies the diff and
+     * never executes a step. The workspace is resolved from {@code taskId}, never accepted from the client.
+     *
+     * @param userId  the authenticated caller; must be a member of the task's workspace
+     * @param taskId  DevFlow task whose failure is remediated
+     * @param request optional explicit {@code pipelineId}; null or blank means the newest linked failed attempt
+     * @throws RuntimeException 400 missing task id, 401 missing caller, 403 foreign workspace, 404 unknown task or no
+     *                          stored summary, 409 n/a, 429 rate limited, 502 unusable model answer, 503 unavailable
+     *                          dependency or provider
+     */
+    SuggestedFix suggestedFix(UUID userId, UUID taskId, SuggestedFixRequest request);
+
+    /**
+     * Proposes a reviewable checklist for a task (T-060 D2; {@code POST /api/v1/ai/tasks/{taskId}/checklist}). It
+     * never writes to the board: items are only persisted by the user through the existing Board checklist endpoint.
+     *
+     * @param userId  the authenticated caller; must be a member of the task's workspace
+     * @param taskId  DevFlow task the checklist is proposed for
+     * @param request optional explicit {@code pipelineId} used to ground the proposal on one linked failed attempt
+     * @throws RuntimeException 400 missing task id, 401 missing caller, 403 foreign workspace, 404 unknown task, 409
+     *                          archived task, 429 rate limited, 502 unusable model answer, 503 unavailable dependency
+     *                          or provider
+     */
+    AiChecklistProposal proposeChecklist(UUID userId, UUID taskId, AiChecklistRequest request);
 }

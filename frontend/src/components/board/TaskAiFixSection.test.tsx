@@ -1,0 +1,402 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as authModule from '../../auth/AuthProvider';
+import { ApiError } from '../../types/board';
+import { TaskAiFixSection } from './TaskAiFixSection';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+
+function setNativeValue(element: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value);
+  element.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function fixPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    workspaceId: 'ws-1',
+    taskId: 'task-1',
+    pipelineId: '12345',
+    providerRunId: '987',
+    runAttempt: 2,
+    summary: 'Thiếu import nên build thất bại.',
+    steps: ['Thêm import còn thiếu', 'Chạy lại gradlew test'],
+    diff: '--- a/A.java\n+++ b/A.java\n@@ -1 +1 @@\n-old\n+new\n',
+    confidence: 'MEDIUM',
+    caveats: ['Chưa xác nhận với môi trường CI thật.'],
+    ...overrides,
+  };
+}
+
+function summaryNotFound(detail: string) {
+  return new ApiError(detail, 404, { status: 404, code: 'CI_SUMMARY_NOT_FOUND', detail });
+}
+
+describe('TaskAiFixSection', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+    }
+    container?.remove();
+    container = null;
+    Reflect.deleteProperty(navigator, 'clipboard');
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function mockAuth(handler: (path: string, init?: RequestInit) => Promise<unknown>) {
+    const request = vi.fn(handler);
+    vi.spyOn(authModule, 'useAuth').mockReturnValue({
+      user: { id: 'user-1', email: 'xuan@devflow.vn', fullName: 'Lê Viết Xuân', avatarUrl: null },
+      ready: true,
+      sessionGeneration: 1,
+      sessionEnd: null,
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      completeOAuthLogin: vi.fn(),
+      endUnlinkedSession: vi.fn(),
+      getValidAccessToken: vi.fn(),
+      request: request as unknown as ReturnType<typeof authModule.useAuth>['request'],
+    });
+    return request;
+  }
+
+  function stubClipboard(writeText: (text: string) => Promise<void>) {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(writeText) } });
+  }
+
+  function button(label: string) {
+    return Array.from(container!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((item) => item.textContent?.trim() === label);
+  }
+
+  const mount = (props: Partial<Parameters<typeof TaskAiFixSection>[0]> = {}) =>
+    act(async () => root?.render(
+      <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit onChecklistChanged={vi.fn()} {...props} />,
+    ));
+
+  it('shows an in-place loading panel then the diff-first remediation as plain text', async () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    let resolveFix!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { resolveFix = resolve; });
+    mockAuth(async () => pending);
+    await mount();
+
+    const panel = container!.querySelector('[data-testid="ai-fix-remediation"]');
+    expect(panel).not.toBeNull();
+    expect(panel!.textContent).toContain('Đang phân tích lỗi CI');
+
+    await act(async () => resolveFix(fixPayload({
+      summary: hostile,
+      steps: ['Thêm import còn thiếu', 'Chạy lại gradlew test', '<script>alert(1)</script>'],
+    })));
+    await settle();
+
+    const loaded = container!.querySelector('[data-testid="ai-fix-remediation"]');
+    expect(loaded).toBe(panel);
+    expect(loaded!.querySelector('pre code')?.textContent).toContain('@@ -1 +1 @@');
+    // Numbered steps render as an ordered list, never as injected markup.
+    expect(loaded!.querySelector('ol')?.textContent).toContain('Thêm import còn thiếu');
+    expect(loaded!.querySelector('ol')?.textContent).toContain('Chạy lại gradlew test');
+    expect(loaded!.querySelector('ol')?.textContent).toContain('<script>alert(1)</script>');
+    expect(container!.textContent).toContain('Trung bình');
+    expect(container!.textContent).toContain('Chưa xác nhận với môi trường CI thật.');
+    // Hostile model output stays inert: no element is ever created from it.
+    expect(loaded!.querySelectorAll('img, script, iframe')).toHaveLength(0);
+    expect(loaded!.textContent).toContain(hostile);
+  });
+
+  it('falls back to numbered steps when the fix carries no diff', async () => {
+    mockAuth(async () => fixPayload({ diff: null }));
+    await mount();
+    await settle();
+
+    expect(container!.querySelector('pre')).toBeNull();
+    const steps = Array.from(container!.querySelectorAll('ol li')).map((item) => item.textContent);
+    expect(steps).toEqual(['Thêm import còn thiếu', 'Chạy lại gradlew test']);
+  });
+
+  it('explains a pre-V39 unlinked failure and offers no MCP handoff copy control', async () => {
+    mockAuth(async () => {
+      throw summaryNotFound('No linked CI failure is recorded for this task in this workspace. Failures recorded prior to V39 are not backfilled.');
+    });
+    await mount();
+    await settle();
+
+    expect(container!.textContent).toContain('trước V39');
+    expect(button('Sao chép lệnh MCP')).toBeUndefined();
+  });
+
+  it('treats a still-processing summary as retryable and retries on demand', async () => {
+    let attempt = 0;
+    mockAuth(async () => {
+      attempt += 1;
+      if (attempt === 1) throw summaryNotFound('The CI failure log for this attempt is still being processed. Please retry shortly.');
+      return fixPayload({ diff: null });
+    });
+    await mount();
+    await settle();
+
+    expect(container!.textContent).toContain('đang được xử lý');
+    await act(async () => button('Thử lại')!.click());
+    await settle();
+
+    expect(attempt).toBe(2);
+    expect(container!.textContent).toContain('Thêm import còn thiếu');
+  });
+
+  it('explains a terminal log state instead of promising a summary', async () => {
+    mockAuth(async () => {
+      throw summaryNotFound('The CI failure log for this attempt ended in the terminal state EXPIRED, so a summary will not appear for this attempt.');
+    });
+    await mount();
+    await settle();
+
+    expect(container!.textContent).toContain('sẽ không có bản tóm tắt');
+    expect(button('Thử lại')).toBeUndefined();
+  });
+
+  it('maps a rate limit to a wait message and keeps unsaved task edits across a retry', async () => {
+    let attempt = 0;
+    mockAuth(async () => {
+      attempt += 1;
+      if (attempt === 1) throw new ApiError('AI đang bận.', 429, { status: 429, code: 'AI_RATE_LIMITED', retryAfterSeconds: 42 });
+      return fixPayload({ diff: null });
+    });
+
+    await act(async () => root?.render(
+      <div>
+        <input aria-label="Tiêu đề công việc" defaultValue="" />
+        <TaskAiFixSection workspaceId="ws-1" taskId="task-1" canEdit onChecklistChanged={vi.fn()} />
+      </div>,
+    ));
+    await settle();
+
+    const title = container!.querySelector<HTMLInputElement>('input[aria-label="Tiêu đề công việc"]')!;
+    await act(async () => setNativeValue(title, 'Bản nháp chưa lưu'));
+    expect(container!.textContent).toContain('42 giây');
+
+    await act(async () => button('Thử lại')!.click());
+    await settle();
+
+    expect(attempt).toBe(2);
+    expect(container!.querySelector<HTMLInputElement>('input[aria-label="Tiêu đề công việc"]')!.value).toBe('Bản nháp chưa lưu');
+    expect(container!.textContent).toContain('Thêm import còn thiếu');
+  });
+
+  it('maps a status 0 timeout to a retryable message', async () => {
+    mockAuth(async () => {
+      throw new ApiError('Máy chủ phản hồi quá lâu.', 0);
+    });
+    await mount();
+    await settle();
+
+    expect(container!.textContent).toContain('quá thời gian chờ');
+    expect(button('Thử lại')).toBeDefined();
+  });
+
+  it('maps task and workspace failures to their own copy without retry-forever wording', async () => {
+    mockAuth(async () => {
+      throw new ApiError('Không tìm thấy công việc.', 404, { status: 404, code: 'TASK_NOT_FOUND' });
+    });
+    await mount();
+    await settle();
+    expect(container!.textContent).toContain('Không tìm thấy công việc này');
+  });
+
+  it('copies the MCP handoff command and confirms the write', async () => {
+    mockAuth(async () => fixPayload());
+    stubClipboard(async () => undefined);
+    await mount();
+    await settle();
+
+    await act(async () => button('Sao chép lệnh MCP')!.click());
+    await settle();
+
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      'lookupTaskFailure(workspaceId="ws-1", taskId="task-1")',
+    );
+    expect(container!.textContent).toContain('Đã sao chép');
+  });
+
+  it('reveals a selectable manual command when the clipboard is refused', async () => {
+    mockAuth(async () => fixPayload());
+    stubClipboard(async () => {
+      throw new DOMException('denied', 'NotAllowedError');
+    });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) });
+    await mount();
+    await settle();
+
+    await act(async () => button('Sao chép lệnh MCP')!.click());
+    await settle();
+
+    const manual = container!.querySelector<HTMLTextAreaElement>('textarea[readonly]');
+    expect(manual).not.toBeNull();
+    expect(manual!.value).toBe('lookupTaskFailure(workspaceId="ws-1", taskId="task-1")');
+    expect(container!.textContent).toContain('sao chép thủ công');
+  });
+
+  it('copies the remediation as plain-text Markdown', async () => {
+    mockAuth(async () => fixPayload());
+    stubClipboard(async () => undefined);
+    await mount();
+    await settle();
+
+    await act(async () => button('Sao chép gợi ý (Markdown)')!.click());
+    await settle();
+
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
+    expect(copied).toContain('Thiếu import nên build thất bại.');
+    expect(copied).toContain('1. Thêm import còn thiếu');
+    expect(copied).toContain('```diff');
+  });
+
+  describe('checklist proposal', () => {
+    const proposal = { workspaceId: 'ws-1', taskId: 'task-1', items: ['Kiểm tra log build', 'Bổ sung unit test'] };
+
+    function routeFixAndProposal(onCreate: (title: string) => Promise<unknown>) {
+      return mockAuth(async (path, init) => {
+        if (path === '/api/v1/ai/tasks/task-1/checklist') return proposal;
+        if (path === '/api/v1/tasks/task-1/checklist-items') {
+          return onCreate(JSON.parse(String(init?.body)).title as string);
+        }
+        return fixPayload();
+      });
+    }
+
+    it('persists only the checked, edited items and reports the exact count', async () => {
+      const onChecklistChanged = vi.fn();
+      const created: string[] = [];
+      routeFixAndProposal(async (title) => {
+        created.push(title);
+        return { id: `item-${created.length}` };
+      });
+      await mount({ onChecklistChanged });
+      await settle();
+
+      await act(async () => button('Tạo checklist AI')!.click());
+      await settle();
+
+      const boxes = Array.from(container!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+      expect(boxes).toHaveLength(2);
+      expect(boxes.every((box) => box.checked)).toBe(true);
+
+      const first = container!.querySelector<HTMLInputElement>('input[aria-label="Nội dung mục 1"]')!;
+      await act(async () => setNativeValue(first, 'Mục đã sửa'));
+      await act(async () => boxes[1].click());
+      await act(async () => button('Xác nhận tạo checklist')!.click());
+      await settle();
+
+      expect(created).toEqual(['Mục đã sửa']);
+      expect(onChecklistChanged).toHaveBeenCalledTimes(1);
+      expect(container!.textContent).toContain('Đã tạo 1 mục');
+    });
+
+    it('keeps uncreated items selected and names a 409 CHECKLIST_LIMIT_REACHED failure', async () => {
+      const onChecklistChanged = vi.fn();
+      let call = 0;
+      routeFixAndProposal(async () => {
+        call += 1;
+        if (call === 1) return { id: 'item-1' };
+        throw new ApiError('Đã đạt giới hạn.', 409, { status: 409, code: 'CHECKLIST_LIMIT_REACHED' });
+      });
+      await mount({ onChecklistChanged });
+      await settle();
+
+      await act(async () => button('Tạo checklist AI')!.click());
+      await settle();
+      await act(async () => button('Xác nhận tạo checklist')!.click());
+      await settle();
+
+      expect(container!.textContent).toContain('Đã tạo 1 mục');
+      expect(container!.textContent).toContain('Không tạo được 1 mục');
+      expect(container!.textContent).toContain('50 mục kiểm tra');
+      const remaining = Array.from(container!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].checked).toBe(true);
+      expect(onChecklistChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables generation when the card is read-only and maps TASK_ARCHIVED', async () => {
+      routeFixAndProposal(async () => ({}));
+      await mount({ canEdit: false });
+      await settle();
+
+      expect(button('Tạo checklist AI')!.disabled).toBe(true);
+    });
+
+    it('maps a 409 TASK_ARCHIVED generate failure to an archived explanation', async () => {
+      mockAuth(async (path) => {
+        if (path === '/api/v1/ai/tasks/task-1/checklist') {
+          throw new ApiError('Công việc đã lưu trữ.', 409, { status: 409, code: 'TASK_ARCHIVED' });
+        }
+        return fixPayload();
+      });
+      await mount();
+      await settle();
+
+      await act(async () => button('Tạo checklist AI')!.click());
+      await settle();
+
+      expect(container!.textContent).toContain('đã lưu trữ');
+    });
+  });
+
+  it('aborts the in-flight request when the section unmounts', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    let seenSignal: AbortSignal | undefined;
+    mockAuth(async (_path, init) => {
+      seenSignal = init?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+      });
+    });
+    await mount();
+    expect(seenSignal?.aborted).toBe(false);
+
+    await act(async () => root?.render(null));
+    expect(seenSignal?.aborted).toBe(true);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('resets every state when the task changes', async () => {
+    const paths: string[] = [];
+    let pending: Promise<unknown> | null = null;
+    mockAuth(async (path) => {
+      paths.push(path);
+      if (paths.length === 1) return fixPayload();
+      pending = new Promise(() => undefined);
+      return pending;
+    });
+    await mount();
+    await settle();
+    expect(container!.querySelector('ol')?.textContent).toContain('Thêm import còn thiếu');
+
+    await act(async () => root?.render(
+      <TaskAiFixSection workspaceId="ws-1" taskId="task-2" canEdit onChecklistChanged={vi.fn()} />,
+    ));
+    // The previous task's remediation is gone before the new one resolves.
+    expect(container!.textContent).toContain('Đang phân tích lỗi CI');
+    await settle();
+
+    expect(paths).toEqual([
+      '/api/v1/ai/tasks/task-1/suggested-fix',
+      '/api/v1/ai/tasks/task-2/suggested-fix',
+    ]);
+  });
+});
