@@ -41,3 +41,6 @@ CLAUDE.local.md
 .playwright-mcp/
 .review-worktrees/
 .claude/skills/personal-*
+
+# Worktree-local agent notes
+/.agents/memory/
