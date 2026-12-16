@@ -423,7 +423,8 @@ describe('TaskDetailModal', () => {
     let shiftOnOffPageRead = false;
     mockAuth(async (path, init) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;
-      if (init?.method === 'POST') {
+      // Scope the send to comment routes: the modal also POSTs to the AI suggested-fix endpoint (T-060).
+      if (init?.method === 'POST' && path.includes('/comments')) {
         thread.push(confirmed);
         return confirmed;
       }

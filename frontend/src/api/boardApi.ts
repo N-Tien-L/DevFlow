@@ -67,7 +67,12 @@ import {
 } from '../types/board';
 import { parseProblemDetail, problemMessage } from './problemDetail';
 
-export type ApiRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
+/**
+ * Authenticated request options. `timeoutMs` overrides the provider's default 10 s wait for that one call only
+ * (T-060 D4 uses 30 s for the two AI endpoints); it is stripped before `fetch` sees the init.
+ */
+export type ApiRequestInit = RequestInit & { timeoutMs?: number };
+export type ApiRequest = <T>(path: string, init?: ApiRequestInit) => Promise<T>;
 
 export function listWorkspaces(request: ApiRequest, signal?: AbortSignal) {
   return request<WorkspaceSummary[]>('/api/v1/auth/workspaces', { signal });

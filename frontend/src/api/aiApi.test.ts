@@ -1,0 +1,173 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider, useAuth } from '../auth/AuthProvider';
+import { ApiError } from '../types/board';
+import { AI_REQUEST_TIMEOUT_MS, requestAiChecklist, requestSuggestedFix } from './aiApi';
+import type { ApiRequest, ApiRequestInit } from './boardApi';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const STORAGE_KEY = 'devflow.session.v1';
+const user = { id: 'u1', email: 'an@devflow.dev', fullName: 'An', avatarUrl: null };
+
+const suggestedFixPayload = {
+  workspaceId: 'ws-1',
+  taskId: 'task-1',
+  pipelineId: '12345',
+  providerRunId: '987',
+  runAttempt: 2,
+  summary: 'Thiếu import nên build thất bại.',
+  steps: ['Thêm import còn thiếu', 'Chạy lại gradlew test'],
+  diff: '--- a/A.java\n+++ b/A.java\n@@ -1 +1 @@\n-old\n+new\n',
+  confidence: 'MEDIUM',
+  caveats: ['Chưa xác nhận với môi trường CI thật.'],
+};
+
+const checklistPayload = {
+  workspaceId: 'ws-1',
+  taskId: 'task-1',
+  items: ['Kiểm tra log build', 'Bổ sung unit test'],
+};
+
+function recordingRequest(result: unknown) {
+  const calls: { path: string; init?: ApiRequestInit }[] = [];
+  const request = vi.fn(async (path: string, init?: ApiRequestInit) => {
+    calls.push({ path, init });
+    return result;
+  }) as unknown as ApiRequest;
+  return { request, calls };
+}
+
+describe('aiApi', () => {
+  it('posts a suggested-fix request with a 30 s per-call timeout and parses the fix', async () => {
+    const { request, calls } = recordingRequest(suggestedFixPayload);
+
+    await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345' })).resolves.toEqual(suggestedFixPayload);
+
+    expect(AI_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/suggested-fix');
+    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 30_000 });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ pipelineId: '12345' });
+  });
+
+  it('posts an AI checklist request with no pipelineId as an empty JSON body', async () => {
+    const { request, calls } = recordingRequest(checklistPayload);
+
+    await expect(requestAiChecklist(request, 'task-1')).resolves.toEqual(checklistPayload);
+
+    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/checklist');
+    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 30_000 });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
+  });
+
+  it('keeps the ProblemDetail code and retryAfterSeconds a 429 reports', async () => {
+    const request = vi.fn(async () => {
+      throw new ApiError('AI đang bận.', 429, { status: 429, code: 'AI_RATE_LIMITED', retryAfterSeconds: 42 });
+    }) as unknown as ApiRequest;
+
+    await expect(requestSuggestedFix(request, 'task-1')).rejects.toMatchObject({
+      status: 429,
+      problem: { code: 'AI_RATE_LIMITED', retryAfterSeconds: 42 },
+    });
+  });
+
+  it('passes the caller AbortSignal to both AI calls', async () => {
+    const controller = new AbortController();
+    const request = vi.fn(async (_path: string, init?: ApiRequestInit) => {
+      expect(init?.signal).toBe(controller.signal);
+      throw new DOMException('aborted', 'AbortError');
+    }) as unknown as ApiRequest;
+
+    await expect(requestSuggestedFix(request, 'task-1', { signal: controller.signal })).rejects.toBeInstanceOf(DOMException);
+    await expect(requestAiChecklist(request, 'task-1', { signal: controller.signal })).rejects.toBeInstanceOf(DOMException);
+  });
+
+  it('turns a malformed body into a retryable error instead of returning bad data', async () => {
+    const { request } = recordingRequest({ workspaceId: 'ws-1', taskId: 'task-1', summary: 42 });
+
+    await expect(requestSuggestedFix(request, 'task-1')).rejects.toMatchObject({ status: 0 });
+    await expect(requestAiChecklist(request, 'task-1')).rejects.toMatchObject({ status: 0 });
+  });
+});
+
+describe('AuthProvider per-call timeout', () => {
+  let root: Root | null = null;
+  let auth: ReturnType<typeof useAuth>;
+
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+  function json(status: number, body: unknown) {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** Headers arrive at once, the body never does; aborting the signal errors the body, like real fetch. */
+  let lastFetchInit: RequestInit | undefined;
+  function stalledBody(init?: RequestInit) {
+    lastFetchInit = init;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        init?.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')), { once: true });
+      },
+    });
+    return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  beforeEach(() => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: 'access-1', refreshToken: 'refresh-1', user }));
+    function Probe() {
+      auth = useAuth();
+      return null;
+    }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/v1/auth/me') return json(200, user);
+      // Any other path answers headers then stalls, which is what the per-call timeout races against.
+      return stalledBody(init);
+    }) as unknown as typeof fetch);
+    root = createRoot(document.createElement('div'));
+    act(() => {
+      if (root) root.render(createElement(AuthProvider, null, createElement(Probe)));
+    });
+    return settle();
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await act(async () => root?.unmount());
+    root = null;
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to the 10 s timeout when timeoutMs is omitted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const outcome = auth.request('/api/v1/tasks/task-1').catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(9_999);
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toMatchObject({ status: 0 });
+    expect(lastFetchInit).not.toHaveProperty('timeoutMs');
+  });
+
+  it('uses the 30 s per-call timeout only when timeoutMs is passed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const outcome = auth.request('/api/v1/ai/tasks/task-1/suggested-fix', { method: 'POST', body: '{}', timeoutMs: 30_000 })
+      .catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(10_001);
+    let settled = false;
+    void outcome.then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(await outcome).toMatchObject({ status: 0 });
+    expect(lastFetchInit).not.toHaveProperty('timeoutMs');
+  });
+});

@@ -352,6 +352,15 @@ devflow:
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
       max-summary-words: 100
       max-output-tokens: 512
+    # Suggested-fix remediations (T-060 D3): one structured answer per failed CI attempt.
+    suggested-fix:
+      max-output-tokens: ${AI_SUGGESTED_FIX_MAX_OUTPUT_TOKENS:2048}
+      # One extra model call when the structured answer is malformed or fails validation.
+      max-output-attempts: ${AI_SUGGESTED_FIX_MAX_OUTPUT_ATTEMPTS:2}
+    # AI checklist proposals (T-060 D2): 1-10 short items grounded on the task and its CI summary.
+    ai-checklist:
+      max-output-tokens: ${AI_CHECKLIST_MAX_OUTPUT_TOKENS:1024}
+      max-output-attempts: ${AI_CHECKLIST_MAX_OUTPUT_ATTEMPTS:2}
     # Deadline risk detection (T-037): an hourly rules-only scan of open, assigned tasks due soon. Publishes
     # risk.deadline_flagged once per task, assignee, severity and due date; Notification alerts the assignee.
     # AI_RISK_SCAN_ENABLED=false stops the scan only; pace tracking and the daily purge keep running.

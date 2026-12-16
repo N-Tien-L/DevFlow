@@ -68,6 +68,12 @@ public class AiProperties {
     private final CiSummary ciSummary = new CiSummary();
 
     @Valid
+    private final SuggestedFix suggestedFix = new SuggestedFix();
+
+    @Valid
+    private final AiChecklist aiChecklist = new AiChecklist();
+
+    @Valid
     private final Mcp mcp = new Mcp();
 
     @Valid
@@ -132,6 +138,14 @@ public class AiProperties {
 
     public CiSummary getCiSummary() {
         return ciSummary;
+    }
+
+    public SuggestedFix getSuggestedFix() {
+        return suggestedFix;
+    }
+
+    public AiChecklist getAiChecklist() {
+        return aiChecklist;
     }
 
     public Risk getRisk() {
@@ -350,9 +364,74 @@ public class AiProperties {
         }
     }
 
+    /**
+     * Suggested-fix remediations (T-060 D3): one structured answer per failed CI attempt, bounded by the field caps in
+     * {@link io.devflow.ai.api.SuggestedFix}.
+     */
+    public static class SuggestedFix {
+
+        /** Completion-token cap; a summary, up to 8 steps and a diff need more than the chat default. */
+        @Min(256)
+        @Max(16384)
+        private int maxOutputTokens = 2048;
+
+        /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        public int getMaxOutputTokens() {
+            return maxOutputTokens;
+        }
+
+        public void setMaxOutputTokens(int maxOutputTokens) {
+            this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
+    /**
+     * AI checklist proposals (T-060 D2): 1-10 short items grounded on the task and its optional CI summary, so a
+     * smaller completion budget than a remediation suffices.
+     */
+    public static class AiChecklist {
+
+        /** Completion-token cap; ten checklist items fit well inside the chat default. */
+        @Min(128)
+        @Max(16384)
+        private int maxOutputTokens = 1024;
+
+        /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        public int getMaxOutputTokens() {
+            return maxOutputTokens;
+        }
+
+        public void setMaxOutputTokens(int maxOutputTokens) {
+            this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
     /** MCP server for AI coding agents (T-035). */
     public static class Mcp {
-
         /** Upper bound on open MCP sessions overall; when reached, new streams are refused with 503. */
         @Min(1)
         @Max(1_000_000)
