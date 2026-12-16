@@ -9,8 +9,10 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import io.micrometer.core.instrument.Timer;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -113,6 +115,20 @@ public class AiChatGateway {
         return new AiCompletion(attempt.value(), attempt.model(), attempt.promptTokens(), attempt.completionTokens());
     }
 
+    private static final Map<Class<?>, Integer> STRUCTURED_FORMAT_OVERHEAD = new ConcurrentHashMap<>();
+
+    /**
+     * Exact character overhead appended to the system prompt by {@link #completeEntity} for {@code type}'s
+     * JSON-schema format instructions, so prompt budgeters reserve space before {@code maxPromptChars} validation.
+     */
+    public static int structuredFormatOverheadChars(Class<?> type) {
+        Objects.requireNonNull(type, "type");
+        return STRUCTURED_FORMAT_OVERHEAD.computeIfAbsent(type, t -> {
+            String format = new QuietBeanOutputConverter<>(t).getFormat();
+            return format == null || format.isEmpty() ? 0 : 2 + format.length();
+        });
+    }
+
     /**
      * Asks for a JSON answer bound to {@code type} through Spring AI structured output.
      *
@@ -134,6 +150,45 @@ public class AiChatGateway {
                     // failure. It converts to a null entity and is rejected below, outside the breaker.
                     ResponseEntity<ChatResponse, T> answer = request.call().responseEntity(converter);
                     return new Attempt<>(answer.response(), answer.entity());
+                },
+                value -> {
+                    if (value == null) {
+                        throw new AiMalformedOutputException(
+                                "answer empty or did not match " + type.getSimpleName());
+                    }
+                    return validator.apply(value);
+                });
+        return new AiStructuredCompletion<>(attempt.value(), attempt.model(), attempt.promptTokens(),
+                attempt.completionTokens());
+    }
+
+    /**
+     * Asks for a JSON answer bound to {@code type} with JSON-schema format instructions confined to the
+     * system message (never appended to the user message) and validated against {@code maxPromptChars}
+     * before the provider call (T-073 D4/D8).
+     */
+    public <T> AiStructuredCompletion<T> completeEntityWithSystemSchema(AiFeature feature, String systemPrompt,
+            String userPrompt, Class<T> type, Integer maxTokens, UnaryOperator<T> validator) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(validator, "validator");
+        QuietBeanOutputConverter<T> converter = new QuietBeanOutputConverter<>(type);
+        String format = converter.getFormat();
+        String effectiveSystemPrompt;
+        if (format == null || format.isEmpty()) {
+            effectiveSystemPrompt = systemPrompt;
+        } else if (systemPrompt == null || systemPrompt.isBlank()) {
+            effectiveSystemPrompt = format;
+        } else {
+            effectiveSystemPrompt = systemPrompt + "\n\n" + format;
+        }
+        Attempt<T> attempt = execute(feature, effectiveSystemPrompt, userPrompt, maxTokens,
+                request -> {
+                    ChatResponse response = request.call().chatResponse();
+                    String text = response == null || response.getResult() == null
+                            ? null
+                            : response.getResult().getOutput().getText();
+                    T entity = StringUtils.hasText(text) ? converter.convert(text) : null;
+                    return new Attempt<>(response, entity);
                 },
                 value -> {
                     if (value == null) {

@@ -47,6 +47,7 @@ import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
 import { TaskAiFixSection } from './TaskAiFixSection';
+import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 
@@ -1983,6 +1984,11 @@ export function TaskDetailModal({
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     refreshVersion={gitActivityRefreshVersion}
+                  />
+
+                  <TaskSummarySection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
                   />
 
                   <TaskAiFixSection

@@ -1,5 +1,6 @@
 package io.devflow.gitci.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,4 +31,13 @@ public interface GitCiApi {
      * workspace matches nothing. Blank or null {@code pipelineId} yields {@link Optional#empty()}.
      */
     Optional<TaskFailedCiAttempt> findLinkedFailedAttemptForTask(UUID workspaceId, UUID taskId, String pipelineId);
+
+    /**
+     * Read-only workspace-and-task-scoped Git &amp; CI summary lookup for internal callers (T-073).
+     * Never reads {@code SecurityContextHolder} or consumes HTTP GitCI rate-limit quota; enforces the
+     * existing 50-task batch ceiling and returns an empty list when no records match the workspace/task scope.
+     */
+    default TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+        return new TaskGitSummaryBatchResponse(workspaceId, List.of());
+    }
 }

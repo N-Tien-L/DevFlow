@@ -13,6 +13,7 @@ import {
   LogOutIcon,
   MessageSquareIcon,
   PlusIcon,
+  SparklesIcon,
   UserIcon,
   WifiOffIcon,
 } from '../common/Icons';
@@ -35,6 +36,7 @@ interface BoardTopBarProps {
   onRetryConnection(): void;
   onSignOut(): void;
   onCreateBoard?(): void;
+  onCreateBoardWithAi?(): void;
 }
 
 export function BoardTopBar({
@@ -53,6 +55,7 @@ export function BoardTopBar({
   onRetryConnection,
   onSignOut,
   onCreateBoard,
+  onCreateBoardWithAi,
 }: BoardTopBarProps) {
   const { locale, setLocale, t } = useI18n();
   const [accountOpen, setAccountOpen] = useState(false);
@@ -205,6 +208,19 @@ export function BoardTopBar({
                   >
                     <PlusIcon className="size-3.5" />
                     <span>{t('topbar.createBoard')}</span>
+                  </button>
+                )}
+
+                {workspaceId && onCreateBoardWithAi && (
+                  <button
+                    type="button"
+                    onClick={onCreateBoardWithAi}
+                    aria-label={t('topbar.createBoardWithAiAria')}
+                    data-testid="topbar-create-board-ai"
+                    className="min-h-9 shrink-0 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
+                  >
+                    <SparklesIcon className="size-3.5" />
+                    <span>{t('topbar.createBoardWithAi')}</span>
                   </button>
                 )}
 
@@ -394,6 +410,20 @@ export function BoardTopBar({
                         <span>{t('topbar.createBoardMenu')}</span>
                       </button>
                     )}
+                    {workspaceId && onCreateBoardWithAi && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          onCreateBoardWithAi();
+                        }}
+                        className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                      >
+                        <SparklesIcon className="size-4 text-indigo-600" />
+                        <span>{t('topbar.createBoardWithAiMenu')}</span>
+                      </button>
+                    )}
                     <Link
                       to="/workspaces/new"
                       role="menuitem"
@@ -502,6 +532,19 @@ export function BoardTopBar({
               >
                 <PlusIcon className="size-4" />
                 <span className="hidden sm:inline">{boards.length > 0 ? t('topbar.createBoard') : t('topbar.newBoardShort')}</span>
+              </button>
+            )}
+
+            {workspaceId && onCreateBoardWithAi && (
+              <button
+                type="button"
+                onClick={onCreateBoardWithAi}
+                aria-label={t('topbar.createBoardWithAiAria')}
+                title={t('topbar.createBoardWithAiAria')}
+                className="min-h-10 shrink-0 rounded-lg border border-slate-200/90 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 inline-flex items-center gap-1.5"
+              >
+                <SparklesIcon className="size-4" />
+                <span className="hidden sm:inline">{t('topbar.createBoardWithAi')}</span>
               </button>
             )}
           </div>

@@ -3,6 +3,7 @@ import {
   confirmTaskAttachment,
   createBoard,
   createBoardFilterPreset,
+  createBoardFromDraft,
   createColumn,
   createTask,
   createTaskChecklistItem,
@@ -419,5 +420,64 @@ describe('boardApi CRUD helpers', () => {
       '/api/v1/boards/board-1/schedule?from=2026-12-01&to=2026-12-31',
       { signal: controller.signal },
     );
+  });
+
+  it('createBoardFromDraft posts reviewed draft with Idempotency-Key header, AbortSignal, and trimmed fields (T-073)', async () => {
+    const request = vi.fn().mockResolvedValue({ id: 'board-new' }) as unknown as ApiRequest;
+    const controller = new AbortController();
+
+    await createBoardFromDraft(
+      request,
+      'ws-1',
+      {
+        name: '  Roadmap Q1  ',
+        columns: [
+          { name: '  Backlog  ', statusCategory: 'TODO' },
+          { name: 'Done', statusCategory: 'DONE' },
+        ],
+        tasks: [
+          { columnIndex: 0, title: '  Viết spec  ', description: '  Chi tiết  ' },
+          { columnIndex: 1, title: 'Hoàn tất setup', description: '   ' },
+        ],
+      },
+      { idempotencyKey: 'key-uuid-1', signal: controller.signal },
+    );
+
+    expect(request).toHaveBeenCalledWith('/api/v1/workspaces/ws-1/boards/from-draft', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'key-uuid-1' },
+      body: JSON.stringify({
+        name: 'Roadmap Q1',
+        columns: [
+          { name: 'Backlog', statusCategory: 'TODO' },
+          { name: 'Done', statusCategory: 'DONE' },
+        ],
+        tasks: [
+          { columnIndex: 0, title: 'Viết spec', description: 'Chi tiết' },
+          { columnIndex: 1, title: 'Hoàn tất setup', description: null },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    await createBoardFromDraft(request, 'ws/2', {
+      name: 'Plain Board',
+      columns: [
+        { name: 'Todo', statusCategory: 'TODO' },
+        { name: 'Done', statusCategory: 'DONE' },
+      ],
+      tasks: [{ columnIndex: 0, title: 'Init' }],
+    });
+    expect(request).toHaveBeenLastCalledWith('/api/v1/workspaces/ws%2F2/boards/from-draft', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'Plain Board',
+        columns: [
+          { name: 'Todo', statusCategory: 'TODO' },
+          { name: 'Done', statusCategory: 'DONE' },
+        ],
+        tasks: [{ columnIndex: 0, title: 'Init', description: null }],
+      }),
+    });
   });
 });

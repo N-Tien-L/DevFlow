@@ -18,6 +18,7 @@ import io.devflow.board.internal.entity.StatusCategory;
 import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
 import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.BoardCustomFieldRepository;
+import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
@@ -61,6 +62,7 @@ public class BoardManagementService {
     private static final int MAX_WIP_LIMIT = 500;
 
     private final BoardRepository boardRepository;
+    private final BoardDraftSaveReceiptRepository draftSaveReceiptRepository;
     private final BoardCustomFieldRepository customFieldRepository;
     private final TaskCommentReactionRepository commentReactionRepository;
     private final TaskCustomFieldValueRepository customFieldValueRepository;
@@ -89,6 +91,7 @@ public class BoardManagementService {
 
     public BoardManagementService(
             BoardRepository boardRepository,
+            BoardDraftSaveReceiptRepository draftSaveReceiptRepository,
             BoardCustomFieldRepository customFieldRepository,
             TaskCommentReactionRepository commentReactionRepository,
             TaskCustomFieldValueRepository customFieldValueRepository,
@@ -115,6 +118,7 @@ public class BoardManagementService {
             BoardPresenceService boardPresenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
+        this.draftSaveReceiptRepository = draftSaveReceiptRepository;
         this.customFieldRepository = customFieldRepository;
         this.commentReactionRepository = commentReactionRepository;
         this.customFieldValueRepository = customFieldValueRepository;
@@ -271,6 +275,7 @@ public class BoardManagementService {
         taskTemplateRepository.deleteByBoardId(boardId);
         transitionRepository.deleteByBoardId(boardId);
         sprintRepository.deleteByBoardId(boardId);
+        draftSaveReceiptRepository.deleteByBoardId(boardId);
         int deleted = jdbcTemplate.update("DELETE FROM boards WHERE id = ?", boardId);
         if (deleted != 1) {
             throw BoardApiException.notFound();

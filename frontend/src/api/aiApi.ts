@@ -1,21 +1,35 @@
 import type { ApiRequest } from './boardApi';
 import {
   parseAiChecklistProposal,
+  parseBoardDraftProposal,
   parseSuggestedFix,
+  parseTaskSummaryProposal,
   type AiChecklistProposal,
+  type BoardDraftProposal,
   type SuggestedFix,
+  type TaskSummaryProposal,
 } from '../types/ai';
 import { ApiError } from '../types/board';
 
 /**
- * Per-call wait for the two AI remediation endpoints only (T-060 D4). Model calls take longer than the 10 s global
- * timeout, so these two requests opt in; every other call keeps `REQUEST_TIMEOUT_MS`.
+ * Per-call wait for AI endpoints (T-060 D4, T-073 D10). Model calls take longer than the 10 s global timeout, so
+ * AI requests opt in; every other call keeps `REQUEST_TIMEOUT_MS`.
  */
 export const AI_REQUEST_TIMEOUT_MS = 30_000;
 
 export interface AiRequestOptions {
   /** Optional exact CI attempt to ground the request; omitted means the task's newest linked failed attempt. */
   pipelineId?: string;
+  signal?: AbortSignal;
+}
+
+export interface TaskSummaryOptions {
+  /** Optional workspace scope verified server-side before loading task comments or Git/CI context. */
+  workspaceId?: string;
+  signal?: AbortSignal;
+}
+
+export interface BoardDraftOptions {
   signal?: AbortSignal;
 }
 
@@ -63,5 +77,46 @@ export async function requestAiChecklist(
   const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/checklist`, init(options));
   const proposal = parseAiChecklistProposal(raw, taskId);
   if (!proposal) throw malformed('Máy chủ trả về checklist gợi ý không đúng định dạng.');
+  return proposal;
+}
+
+/** `POST /api/v1/ai/tasks/{taskId}/summary` — structured, editable summary of a task's thread and optional Git/CI context. */
+export async function summarizeTask(
+  request: ApiRequest,
+  taskId: string,
+  options: TaskSummaryOptions = {},
+): Promise<TaskSummaryProposal> {
+  const workspaceId = options.workspaceId?.trim();
+  const body = workspaceId ? { workspaceId } : {};
+  const raw = await request<unknown>(`/api/v1/ai/tasks/${encodeURIComponent(taskId)}/summary`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const proposal = parseTaskSummaryProposal(raw, taskId, workspaceId || undefined);
+  if (!proposal) throw malformed('Máy chủ trả về bản tóm tắt công việc không đúng định dạng.');
+  return proposal;
+}
+
+/** `POST /api/v1/ai/board-drafts` — reviewable board scaffold generated from a project description; never persists anything. */
+export async function proposeBoardDraft(
+  request: ApiRequest,
+  workspaceId: string,
+  description: string,
+  options: BoardDraftOptions = {},
+): Promise<BoardDraftProposal> {
+  const trimmedWorkspaceId = workspaceId.trim();
+  const raw = await request<unknown>('/api/v1/ai/board-drafts', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspaceId: trimmedWorkspaceId,
+      description: description.trim(),
+    }),
+    timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+  const proposal = parseBoardDraftProposal(raw, trimmedWorkspaceId);
+  if (!proposal) throw malformed('Máy chủ trả về bản nháp board không đúng định dạng.');
   return proposal;
 }

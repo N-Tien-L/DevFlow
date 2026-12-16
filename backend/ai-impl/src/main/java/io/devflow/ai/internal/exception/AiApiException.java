@@ -54,6 +54,12 @@ public final class AiApiException extends RuntimeException {
                 "The AI assistant returned an unusable answer. Please try again or rephrase the request.", null);
     }
 
+    /** The model kept answering in an unusable shape (T-073); nothing partial is returned. */
+    public static AiApiException invalidResponse() {
+        return new AiApiException(HttpStatus.BAD_GATEWAY, "AI_INVALID_RESPONSE",
+                "The AI assistant returned an unusable answer. Please try again or rephrase the request.", null);
+    }
+
     public static AiApiException membershipCheckUnavailable() {
         return new AiApiException(HttpStatus.SERVICE_UNAVAILABLE, "MEMBERSHIP_CHECK_UNAVAILABLE",
                 "Workspace access could not be verified. Please try again later.", null);

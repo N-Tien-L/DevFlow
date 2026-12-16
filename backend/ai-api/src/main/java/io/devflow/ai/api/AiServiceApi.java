@@ -109,4 +109,28 @@ public interface AiServiceApi {
      *                          or provider
      */
     AiChecklistProposal proposeChecklist(UUID userId, UUID taskId, AiChecklistRequest request);
+
+    /**
+     * Produces a structured, editable summary of a card's comment thread and optional linked Git/CI context
+     * (T-073; {@code POST /api/v1/ai/tasks/{taskId}/summary}). Read-only: never persists output or mutates the board.
+     *
+     * @param userId  the authenticated caller; must be a live member of the task's workspace
+     * @param taskId  DevFlow task to summarize
+     * @param request optional request carrying an optional {@code workspaceId} hint
+     */
+    default TaskSummaryProposal summarizeTask(UUID userId, UUID taskId, TaskSummaryRequest request) {
+        throw new UnsupportedOperationException("summarizeTask is not implemented");
+    }
+
+    /**
+     * Generates a reviewable board draft (columns with status categories and starter tasks) from a project
+     * description (T-073; {@code POST /api/v1/ai/board-drafts}). Read-only: never creates boards, columns, or tasks.
+     *
+     * @param userId      the authenticated caller; must be a live member of {@code workspaceId}
+     * @param workspaceId workspace the draft is prepared for
+     * @param description project brief, at most {@link BoardDraftRequest#MAX_DESCRIPTION_LENGTH} characters
+     */
+    default BoardDraftProposal proposeBoardDraft(UUID userId, UUID workspaceId, String description) {
+        throw new UnsupportedOperationException("proposeBoardDraft is not implemented");
+    }
 }

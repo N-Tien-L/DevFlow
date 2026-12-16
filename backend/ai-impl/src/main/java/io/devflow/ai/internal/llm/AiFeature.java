@@ -8,7 +8,9 @@ public enum AiFeature {
     CI_SUMMARY("ci_summary"),
     CHAT("chat"),
     SUGGESTED_FIX("suggested_fix"),
-    AI_CHECKLIST("ai_checklist");
+    AI_CHECKLIST("ai_checklist"),
+    TASK_SUMMARY("task_summary"),
+    BOARD_DRAFT("board_draft");
 
     private final String tag;
 

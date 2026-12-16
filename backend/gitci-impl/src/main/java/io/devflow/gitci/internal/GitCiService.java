@@ -3,10 +3,13 @@ package io.devflow.gitci.internal;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
+import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -71,12 +74,22 @@ public class GitCiService implements GitCiApi {
 
     private final NamedParameterJdbcTemplate namedJdbc;
     private final TransactionTemplate readTx;
+    private final GitCiTaskSummaryQuery taskSummaryQuery;
 
     GitCiService(JdbcTemplate jdbc, PlatformTransactionManager txManager) {
+        this(jdbc, txManager, new GitCiTaskSummaryQuery(jdbc));
+    }
+
+    @Autowired
+    GitCiService(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager txManager,
+            GitCiTaskSummaryQuery taskSummaryQuery) {
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         TransactionTemplate template = new TransactionTemplate(txManager);
         template.setReadOnly(true);
         this.readTx = template;
+        this.taskSummaryQuery = taskSummaryQuery;
     }
 
     @Override
@@ -107,6 +120,11 @@ public class GitCiService implements GitCiApi {
                 .addValue("taskId", taskId)
                 .addValue("pipelineId", pipelineId);
         return readAttempt(ATTEMPT_SELECT + PIPELINE_PREDICATE + ORDER_AND_LIMIT, params);
+    }
+
+    @Override
+    public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+        return taskSummaryQuery.queryTaskSummaries(workspaceId, taskIds);
     }
 
     private Optional<TaskFailedCiAttempt> readAttempt(String sql, MapSqlParameterSource params) {
