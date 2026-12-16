@@ -75,7 +75,9 @@ gh api -X PUT repos/N-Tien-L/DevFlow/branches/develop/protection \
 
 ## Daily workflow
 
-See AGENTS.md section 8: card → `/openspec-propose` → review → `/openspec-apply-change` → verify → `devflow-reviewer` subagent + `differential-review` → `gh pr create --base develop` → merge → `/openspec-archive-change`.
+Follow [the ticket workflow](../AGENTS.md#ticket-workflow) and [the dispatch approval rules](../.agents/rules/agent-runtime.md#dispatch-approval-stage-6b). Start inline. Present the task, scope, exact model, effort and limit for each proposed assignment and wait for approval before starting any worker, including an independent reviewer.
+
+Keep `DISPATCH.md` and `policy.json` under `~/.agents/skills/devflow-local/`. A new worktree reads them there. Its optional `.agents/memory/model-roster.md` stays Git-ignored. If the policy files are unavailable, continue inline. Runtime hook setup and trust are local to each account or host.
 
 ## Known gaps (follow-up tickets)
 

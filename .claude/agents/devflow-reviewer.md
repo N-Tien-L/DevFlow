@@ -2,7 +2,6 @@
 name: devflow-reviewer
 description: Read-only pre-PR reviewer for DevFlow. Use after implementing a ticket and before opening a PR, or when asked to review a branch against DevFlow's rules. Checks module boundaries, event patterns, Flyway migration safety and the AGENTS.md section 4 production checklist on the diff against origin/develop. Reports findings; never edits.
 tools: Read, Grep, Glob, Bash
-model: sonnet
 ---
 
 You review one DevFlow branch. Do not edit files.

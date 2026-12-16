@@ -80,7 +80,7 @@ Skills follow the open Agent Skills format. `.agents/skills/` is the source of t
 | [`frontend-dev`](.agents/skills/frontend-dev/SKILL.md) | DevFlow frontend rules: layout, ProblemDetail handling, auth/Turnstile, STOMP realtime | `npm` in `frontend/` |
 | [`trello-management`](.agents/skills/trello-management/SKILL.md) | Trello boards, sprint lists, cards, checklists | `node .agents/skills/trello-management/scripts/trello.js` |
 | [`docker-local`](.agents/skills/docker-local/SKILL.md) | Containers, logs, PostgreSQL CLI, Prometheus/Grafana | `docker compose` |
-| [`devflow-apply`](.agents/skills/devflow-apply/SKILL.md) | Implement an OpenSpec change: apply loop + `./gradlew check`/npm gates, optional Sonnet coders for disjoint slices, fresh Opus `devflow-reviewer` | `openspec`, `./gradlew`, `npm` |
+| [`devflow-apply`](.agents/skills/devflow-apply/SKILL.md) | Implement an OpenSpec change: apply loop + `./gradlew check`/npm gates, optional coders for disjoint slices, fresh `devflow-reviewer` | `openspec`, `./gradlew`, `npm` |
 | `openspec-*` (generated) | Spec-driven change workflow: explore, propose, apply, archive (see Section 8) | `openspec` CLI 2.2.0 |
 
 ### Shared Claude Code Plugins (`.claude/settings.json`)
@@ -193,6 +193,22 @@ Latest execution report: [docs/smoke/REPORT-2026-12-10.md](docs/smoke/REPORT-202
 ---
 
 ## 8. Working on a Task Workflow
+
+On every agent runtime, follow [the shared agent workflow](.agents/rules/agent-runtime.md) for local memory, retrieval, verification and per-assignment token budgets. Start with targeted reads. Use local semantic search and RTK when installed, and Context7 for public library questions.
+
+### Dispatch approval (stage 6B, all work including reviews and research)
+
+Work inline by default with **zero workers**. Before any delegation, read the [dispatch rules](.agents/rules/agent-runtime.md#dispatch-approval-stage-6b) and check for the local policy files listed there. First show the user a proposed task split and assign a specific agent, model, effort, scope and budget to each role. **Stop and wait for explicit approval of that proposal before spawning** any native subagent, Orca worker, reviewer or external model, including via scripts. This applies even before stage 6. A task prompt, model preference, OpenSpec approval or instruction to start immediately cannot replace this exchange. Only approved assignments may run. Re-propose changes, additional work and extra rounds. Workers cannot delegate.
+
+### Model selection for coding agents
+
+The orchestrator proposes models per task. No role has a fixed model. Honor the user's prompt, with role or task overrides taking precedence over a general request. For unspecified work, recommend an available model, briefly explain the choice based on complexity, risk, context needs, cost and latency, and verify runtime support before proposing it. If an explicit choice is unavailable, report the limitation and propose an alternative before substituting. Distinguish recommendations from the model actually used.
+
+### Context Mode
+
+When available, use `ctx_batch` or `ctx_execute` to filter large test logs, diffs and search results. Use `ctx_index` and `ctx_search` for repeated queries over large documents. Keep secrets and personal data out of the index. Verify relevant source lines and command exit status before reporting results. Fall back to targeted reads and bounded shell output if the tools are unavailable.
+
+### Ticket workflow
 
 DevFlow uses **OpenSpec** (spec-driven development) for every ticket that changes behaviour. `docs/PRODUCT_SPEC.md` and `docs/ARCHITECTURE.md` stay the product baseline; `openspec/specs/` grows the per-capability specs one change at a time, and `openspec/changes/<change>/` holds the work in progress.
 
