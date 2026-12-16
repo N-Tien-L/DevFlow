@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 /** Bounded per-user token buckets for the single-instance deployment. */
 @Component
 public class NotificationRateLimiter {
-    enum Quota { GENERAL, MUTATION, PREVIEW }
+    enum Quota { GENERAL, MUTATION, PREVIEW, WEBHOOK_MANAGE, WEBHOOK_TEST }
     private record Key(UUID user, Quota quota) {}
 
     private final Map<Key, State> buckets = new ConcurrentHashMap<>();
@@ -30,6 +30,10 @@ public class NotificationRateLimiter {
             case GENERAL -> properties.getRateLimitPerMinute();
             case MUTATION -> 20;
             case PREVIEW -> 10;
+            // T-063: workspace webhook administration and the Test button have their own buckets, so a
+            // programme of settings edits cannot exhaust the webhook quota (and vice versa).
+            case WEBHOOK_MANAGE -> properties.getWebhookManagePerMinute();
+            case WEBHOOK_TEST -> properties.getWebhookTestPerMinute();
         };
         long now = System.nanoTime();
         if (++requests % 256 == 0 || buckets.size() >= 10000) {
