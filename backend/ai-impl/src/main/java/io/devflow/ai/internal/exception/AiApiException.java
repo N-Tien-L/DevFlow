@@ -35,6 +35,14 @@ public final class AiApiException extends RuntimeException {
         return new AiApiException(HttpStatus.NOT_FOUND, code, detail, null);
     }
 
+    /**
+     * The request conflicts with the current state (e.g. an archived task); {@code detail} must be fixed text, since it
+     * is shown to clients.
+     */
+    public static AiApiException conflict(String code, String detail) {
+        return new AiApiException(HttpStatus.CONFLICT, code, detail, null);
+    }
+
     public static AiApiException rateLimited(long retryAfterSeconds) {
         return new AiApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_RATE_LIMITED",
                 "Too many AI requests. Please wait before trying again.", retryAfterSeconds);
@@ -49,6 +57,11 @@ public final class AiApiException extends RuntimeException {
     public static AiApiException membershipCheckUnavailable() {
         return new AiApiException(HttpStatus.SERVICE_UNAVAILABLE, "MEMBERSHIP_CHECK_UNAVAILABLE",
                 "Workspace access could not be verified. Please try again later.", null);
+    }
+
+    /** A dependency needed for this request could not be read; nothing partial is returned. */
+    public static AiApiException serviceUnavailable(String code, String detail) {
+        return new AiApiException(HttpStatus.SERVICE_UNAVAILABLE, code, detail, null);
     }
 
     /** The project's board data could not be read; nothing was sent to the model. */

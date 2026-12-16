@@ -46,6 +46,7 @@ import { TaskChecklistSection } from './TaskChecklistSection';
 import { TaskCustomFieldsSection } from './TaskCustomFieldsSection';
 import { TaskDependenciesSection } from './TaskDependenciesSection';
 import { TaskGitActivitySection } from './TaskGitActivitySection';
+import { TaskAiFixSection } from './TaskAiFixSection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
 
@@ -304,6 +305,7 @@ export function TaskDetailModal({
   const [localDetailRefreshVersion, setLocalDetailRefreshVersion] = useState(0);
   const [localCommentsRefreshVersion, setLocalCommentsRefreshVersion] = useState(0);
   const [localLinksRefreshVersion, setLocalLinksRefreshVersion] = useState(0);
+  const [localChecklistRefreshVersion, setLocalChecklistRefreshVersion] = useState(0);
   const [watchers, setWatchers] = useState<TaskWatchersResponse | null>(null);
   const [watchersLoading, setWatchersLoading] = useState(false);
   const [watchersLoadFailed, setWatchersLoadFailed] = useState(false);
@@ -1462,7 +1464,7 @@ export function TaskDetailModal({
                   <TaskChecklistSection
                     taskId={task.id}
                     canEdit={!isArchived && !saving}
-                    refreshVersion={checklistRefreshVersion}
+                    refreshVersion={checklistRefreshVersion + localChecklistRefreshVersion}
                     onProgressChange={handleChecklistProgressChange}
                   />
 
@@ -1981,6 +1983,13 @@ export function TaskDetailModal({
                     workspaceId={task.workspaceId}
                     taskId={task.id}
                     refreshVersion={gitActivityRefreshVersion}
+                  />
+
+                  <TaskAiFixSection
+                    workspaceId={task.workspaceId}
+                    taskId={task.id}
+                    canEdit={!isArchived && !saving}
+                    onChecklistChanged={() => setLocalChecklistRefreshVersion((version) => version + 1)}
                   />
 
                   <TaskActivityHistorySection

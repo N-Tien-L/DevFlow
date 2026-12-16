@@ -1,0 +1,191 @@
+package io.devflow.ai.internal.fix;
+
+import io.devflow.ai.api.AiChecklistProposal;
+import io.devflow.ai.api.AiChecklistRequest;
+import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
+import io.devflow.ai.internal.ci.TaskCiSummaryResolver.ResolvedTaskCiSummary;
+import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.exception.AiApiException;
+import io.devflow.ai.internal.exception.AiProviderUnavailableException;
+import io.devflow.ai.internal.llm.AiChatGateway;
+import io.devflow.ai.internal.llm.AiFeature;
+import io.devflow.ai.internal.llm.AiMalformedOutputException;
+import io.devflow.ai.internal.llm.AiStructuredCompletion;
+import io.devflow.ai.internal.security.AiRateLimiter;
+import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
+import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.TaskContext;
+import io.devflow.board.api.TaskSummary;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Proposes a reviewable checklist for a task (T-060 D2). The AI module has no write path to Board: this service only
+ * returns items, and the user persists the confirmed ones through the existing Board endpoint
+ * {@code POST /api/v1/tasks/{taskId}/checklist-items}.
+ *
+ * <p>Order of checks (design D4): caller (401) — {@link #propose} also rejects a missing task id (400) — per-user AI
+ * rate limit (429), task context (404 {@code TASK_NOT_FOUND}, 503 when Board cannot be read), workspace membership
+ * (403, or a fail-closed 503), archived task (409 {@code TASK_ARCHIVED}), optional CI grounding, then the model. So a
+ * foreign workspace, an unknown task, an archived card and an exhausted budget all cost zero model calls.
+ *
+ * <p>The workspace always comes from {@link BoardApi#findTaskContext}, never from request data (O4). An answer outside
+ * the checklist caps is asked for again up to {@code devflow.ai.ai-checklist.max-output-attempts} times in total, then
+ * fails with 502 and no partial proposal. Logs carry ids and counts only — never prompts, keys or model output.
+ */
+@Service
+public class AiChecklistService {
+
+    private static final Logger log = LoggerFactory.getLogger(AiChecklistService.class);
+
+    private static final String RESULT_SUCCESS = "success";
+    private static final String RESULT_RATE_LIMITED = "rate_limited";
+    private static final String RESULT_TASK_NOT_FOUND = "task_not_found";
+    private static final String RESULT_FORBIDDEN = "forbidden";
+    private static final String RESULT_TASK_ARCHIVED = "task_archived";
+    private static final String RESULT_INVALID_OUTPUT = "invalid_output";
+    private static final String RESULT_PROVIDER_UNAVAILABLE = "provider_unavailable";
+    private static final String RESULT_ERROR = "error";
+
+    private final AiChatGateway gateway;
+    private final AiRateLimiter rateLimiter;
+    private final WorkspaceMembershipChecker membership;
+    private final BoardApi boardApi;
+    private final TaskCiSummaryResolver resolver;
+    private final AiProperties properties;
+    private final MeterRegistry registry;
+
+    @Autowired
+    public AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter,
+            WorkspaceMembershipChecker membership, BoardApi boardApi, TaskCiSummaryResolver resolver,
+            AiProperties properties, ObjectProvider<MeterRegistry> registryProvider) {
+        this(gateway, rateLimiter, membership, boardApi, resolver, properties,
+                registryProvider.getIfAvailable(SimpleMeterRegistry::new));
+    }
+
+    /** Test seam: the same service over an explicit registry, so a slice test can assert on the bounded counter. */
+    AiChecklistService(AiChatGateway gateway, AiRateLimiter rateLimiter, WorkspaceMembershipChecker membership,
+            BoardApi boardApi, TaskCiSummaryResolver resolver, AiProperties properties, MeterRegistry registry) {
+        this.gateway = gateway;
+        this.rateLimiter = rateLimiter;
+        this.membership = membership;
+        this.boardApi = boardApi;
+        this.resolver = resolver;
+        this.properties = properties;
+        this.registry = registry;
+    }
+
+    /**
+     * @param userId  the authenticated caller; must be a member of the task's workspace
+     * @param taskId  DevFlow task the checklist is proposed for
+     * @param request optional explicit {@code pipelineId} used to ground the proposal on one linked failed attempt
+     * @throws AiApiException 400/401/403/404/409/429/502/503 as documented on the class
+     */
+    public AiChecklistProposal propose(UUID userId, UUID taskId, AiChecklistRequest request) {
+        if (userId == null) {
+            throw AiApiException.authenticationRequired();
+        }
+        if (taskId == null) {
+            throw AiApiException.badRequest("TASK_REQUIRED", "taskId is required.");
+        }
+        String result = RESULT_ERROR;
+        try {
+            rateLimiter.check(userId, AiFeature.AI_CHECKLIST.tag());
+
+            TaskContext context = taskContext(taskId);
+            membership.requireMember(userId, context.workspaceId());
+            if (!context.active()) {
+                throw AiApiException.conflict("TASK_ARCHIVED",
+                        "This task is archived, so no checklist can be proposed for it.");
+            }
+            AiChecklistProposal proposal = propose(userId, taskId, context.workspaceId(), optionalSummary(
+                    context.workspaceId(), taskId, request));
+            result = RESULT_SUCCESS;
+            return proposal;
+        } catch (AiApiException failure) {
+            result = switch (failure.code()) {
+                case "AI_RATE_LIMITED" -> RESULT_RATE_LIMITED;
+                case "TASK_NOT_FOUND" -> RESULT_TASK_NOT_FOUND;
+                case "WORKSPACE_ACCESS_DENIED" -> RESULT_FORBIDDEN;
+                case "TASK_ARCHIVED" -> RESULT_TASK_ARCHIVED;
+                case "AI_OUTPUT_INVALID" -> RESULT_INVALID_OUTPUT;
+                default -> RESULT_ERROR;
+            };
+            throw failure;
+        } catch (AiProviderUnavailableException unavailable) {
+            result = RESULT_PROVIDER_UNAVAILABLE;
+            throw unavailable;
+        } finally {
+            registry.counter("devflow.ai.checklist_proposal", "result", result).increment();
+        }
+    }
+
+    private Optional<ResolvedTaskCiSummary> optionalSummary(UUID workspaceId, UUID taskId,
+            AiChecklistRequest request) {
+        return resolver.findOptionalSummaryForAuthorizedWorkspace(workspaceId, taskId,
+                request == null ? null : request.pipelineId());
+    }
+
+    private AiChecklistProposal propose(UUID userId, UUID taskId, UUID workspaceId,
+            Optional<ResolvedTaskCiSummary> ciContext) {
+        TaskSummary task = taskOf(taskId);
+        String storedSummary = ciContext.map(resolved -> resolved.summary().summaryMarkdown()).orElse(null);
+        String userPrompt = AiChecklistPrompts.user(
+                task == null ? null : task.title(),
+                task == null ? null : task.status(),
+                storedSummary);
+
+        int attempts = properties.getAiChecklist().getMaxOutputAttempts();
+        for (int attemptNumber = 1; attemptNumber <= attempts; attemptNumber++) {
+            try {
+                AiStructuredCompletion<AiChecklistDraft> completion = gateway.completeEntity(
+                        AiFeature.AI_CHECKLIST, AiChecklistPrompts.SYSTEM, userPrompt, AiChecklistDraft.class,
+                        properties.getAiChecklist().getMaxOutputTokens(), AiChecklistValidator::normalize);
+                AiChecklistDraft draft = completion.entity();
+                log.info("AI checklist proposed userId={} workspaceId={} taskId={} items={} ciGrounded={} attempt={} "
+                                + "model={}", userId, workspaceId, taskId, draft.items().size(), ciContext.isPresent(),
+                        attemptNumber, completion.model());
+                return new AiChecklistProposal(workspaceId, taskId, draft.items());
+            } catch (AiMalformedOutputException malformed) {
+                log.warn("AI checklist answer unusable userId={} workspaceId={} taskId={} attempt={}/{} reason={}",
+                        userId, workspaceId, taskId, attemptNumber, attempts, malformed.getMessage());
+            }
+        }
+        throw AiApiException.outputInvalid();
+    }
+
+    /**
+     * Reads the task's current scope. An unreadable Board is a 503, never a 404: an outage must not look like a task
+     * that does not exist.
+     */
+    private TaskContext taskContext(UUID taskId) {
+        Optional<TaskContext> context;
+        try {
+            context = boardApi.findTaskContext(taskId);
+        } catch (RuntimeException failure) {
+            log.error("Task context could not be read taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            throw AiApiException.projectDataUnavailable();
+        }
+        return context.orElseThrow(() -> AiApiException.notFound("TASK_NOT_FOUND",
+                "No task with this id exists."));
+    }
+
+    /** Optional grounding only: a proposal does not require the task details to be readable. */
+    private TaskSummary taskOf(UUID taskId) {
+        try {
+            return boardApi.findTask(taskId).orElse(null);
+        } catch (RuntimeException failure) {
+            log.warn("Task details could not be read for grounding taskId={} exceptionType={}", taskId,
+                    failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+}
