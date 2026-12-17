@@ -151,7 +151,20 @@ def extract(run, tmp):
         )
 
 
-def live(label):
+def preflight(gate, assignment):
+    """Check authorization without spending it, then recheck at consumption."""
+    gate.check_grant(assignment, HERE)
+    key = credential()
+    check_budget(key)
+    gate.consume(assignment, HERE)
+    return key
+
+
+def live(assignment):
+    # A3 never reached inference. Its replacement has a separate grant and
+    # spent marker, but occupies the original measurement slot.
+    label = "A3" if assignment == "A3R1" else assignment
+    require(assignment != "A3", "The original A3 authorization is spent")
     # This additional gate is mandatory even when a shell hook is unavailable.
     require(label in ORDER and Path.cwd() == WORK, "Invalid trial workspace")
     import importlib.util
@@ -159,11 +172,9 @@ def live(label):
     spec = importlib.util.spec_from_file_location("dispatch", GUARD / "round_gate.py")
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
-    gate.consume(label, HERE)
+    key = preflight(gate, assignment)
     run = ROUND / label
     ctx = 200000 if label.startswith("A") else 1048576
-    key = credential()
-    check_budget(key)
     with tempfile.TemporaryDirectory(dir="/dev/shm") as memory:
         tmp = Path(memory)
         with Gateway(

@@ -137,3 +137,17 @@ fault on its own. A1 and A2 lack these fields and remain unattributed.
 
 From this directory run `python3 -B -m unittest discover -s tests` and
 `python3 -B trial.py --offline` to exercise the diagnostics without inference.
+
+## Preflight and the A3 replacement
+
+The original A3 stopped during the provider budget lookup before any model
+request. Keep its spent marker and failure record. The separately authorized
+assignment A3R1 uses the same A3 measurement slot and input. It has its own
+plan, expiring grant and spent marker. B3 requires the replacement's completion
+and independent verification records.
+
+Before contacting the provider, the runner checks the workspace, plan and
+unspent grant without consuming it. It verifies the existing hard stop, then
+revalidates and consumes the grant under the trial lock. A failed budget check
+leaves the grant untouched and the original expiration unchanged. No automatic
+retry occurs. A successful preflight consumes the grant before sandbox setup.
