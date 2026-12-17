@@ -59,6 +59,9 @@ node .agents/skills/trello-management/scripts/trello.js list-boards
 # List all board members
 node .agents/skills/trello-management/scripts/trello.js list-members
 
+# List existing labels on the board
+node .agents/skills/trello-management/scripts/trello.js list-labels
+
 # List all columns/lists on the default board
 node .agents/skills/trello-management/scripts/trello.js list-lists
 
@@ -80,9 +83,10 @@ node .agents/skills/trello-management/scripts/trello.js get-card <cardId>
 ### 3. Creating Tasks / Cards
 ```bash
 # Create a new card in a list (e.g. Backlog or To Do)
-node .agents/skills/trello-management/scripts/trello.js create-card <listId> --name "T-011: Implement JWT Refresh Token" --desc "Details here" --color "sky"
+node .agents/skills/trello-management/scripts/trello.js create-card <listId> --name "T-011: Implement JWT Refresh Token" --desc "Details here" --member tienlam15 --labels "Frontend,P1 - High"
 
-# Supported colors: sky, blue, purple, green, yellow, lime, orange, pink, red, black
+# Members and labels can be board usernames/IDs and existing label names/IDs; use commas for multiple values.
+# Optional cover colors: sky, blue, purple, green, yellow, lime, orange, pink, red, black
 ```
 
 ### 4. Moving & Updating Cards
@@ -92,6 +96,9 @@ node .agents/skills/trello-management/scripts/trello.js move-card <cardId> <targ
 
 # Update card title or description
 node .agents/skills/trello-management/scripts/trello.js update-card <cardId> --name "New Title" --desc "New description"
+
+# Set the card's assigned members and labels (supplying either option replaces that assignment set)
+node .agents/skills/trello-management/scripts/trello.js update-card <cardId> --members "tienlam15,xuanle2" --label "Frontend"
 
 # Archive / close card
 node .agents/skills/trello-management/scripts/trello.js update-card <cardId> --closed
@@ -127,6 +134,7 @@ node .agents/skills/trello-management/scripts/trello.js search "DnD"
 
 1. **When breaking down a feature into tickets:**
    - Query `list-lists` to find the `Backlog` (`6aa2a6f3ec35f4c26d96df17`) or `To Do` (`6aa2a6f88929c8c5e64b0cc6`) column.
+   - Use `list-members` and `list-labels` to identify valid assignments. When the owner and labels are known, pass `--member` and `--labels` to `create-card` so they appear as Trello badges; do not rely only on `owner:` text in the description.
    - Run `create-card` for each subtask with clear acceptance criteria in the description.
    - Add a checklist using `add-checklist` and `add-checkitem`.
 

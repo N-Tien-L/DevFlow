@@ -124,6 +124,50 @@ async function getCurrentUser() {
   }
 }
 
+function getOptionList(parsed, singular, plural) {
+  const value = parsed[plural] ?? parsed[singular];
+  if (value === undefined) return null;
+  if (typeof value !== 'string') {
+    throw new Error(`--${plural} requires comma-separated names or IDs.`);
+  }
+  const values = value.split(',').map(item => item.trim()).filter(Boolean);
+  if (values.length === 0) {
+    throw new Error(`--${plural} requires at least one name or ID.`);
+  }
+  return values;
+}
+
+function resolveNames(values, candidates, kind) {
+  return values.map(value => {
+    const normalized = value.replace(/^@/, '').toLowerCase();
+    const matches = candidates.filter(candidate =>
+      [candidate.id, candidate.username, candidate.fullName, candidate.name]
+        .filter(Boolean)
+        .some(field => field.toLowerCase() === normalized)
+    );
+    if (matches.length !== 1) {
+      const available = candidates
+        .map(candidate => candidate.username ? `@${candidate.username}` : candidate.name)
+        .filter(Boolean)
+        .join(', ');
+      const reason = matches.length > 1 ? 'is ambiguous' : 'was not found';
+      throw new Error(`${kind} "${value}" ${reason}${available ? `. Available: ${available}` : ''}.`);
+    }
+    return matches[0].id;
+  });
+}
+
+async function resolveCardAssignments(boardId, members, labels) {
+  const [boardMembers, boardLabels] = await Promise.all([
+    members ? apiRequest('GET', `/boards/${boardId}/members?fields=id,username,fullName`) : [],
+    labels ? apiRequest('GET', `/boards/${boardId}/labels?limit=1000&fields=id,name,color`) : []
+  ]);
+  return {
+    memberIds: members ? resolveNames(members, boardMembers, 'Member') : null,
+    labelIds: labels ? resolveNames(labels, boardLabels, 'Label') : null
+  };
+}
+
 // 3. CLI Argument Parser
 function parseArgs(args) {
   const result = { _: [] };
@@ -188,6 +232,16 @@ async function main() {
         members.forEach(m => {
           const isMe = (m.id === me.id || m.username === me.username) ? ' [CURRENT USER]' : '';
           console.log(`- ${m.fullName} (@${m.username})${isMe} (ID: ${m.id})`);
+        });
+        break;
+      }
+
+      case 'list-labels': {
+        const boardId = parsed._[1] || defaultBoardId;
+        const labels = await apiRequest('GET', `/boards/${boardId}/labels?limit=1000&fields=name,id,color`);
+        console.log(`\n🏷️ Labels on Board [${boardId}]:`);
+        labels.forEach(label => {
+          console.log(`- ${label.name || '(unnamed)'} (${label.color || 'no color'}) (ID: ${label.id})`);
         });
         break;
       }
@@ -274,10 +328,13 @@ async function main() {
           console.error('Usage: trello get-card <cardId>');
           process.exit(1);
         }
-        const card = await apiRequest('GET', `/cards/${cardId}?checklists=all&actions=commentCard&fields=name,id,desc,url,idList,labels,due,closed`);
+        const card = await apiRequest('GET', `/cards/${cardId}?checklists=all&actions=commentCard&members=true&member_fields=fullName,username&fields=name,id,desc,url,idList,labels,due,closed,idMembers`);
         console.log(`\n📌 Card: ${card.name} (ID: ${card.id})`);
         console.log(`URL: ${card.url}`);
         console.log(`List ID: ${card.idList}`);
+        if (card.members && card.members.length) {
+          console.log(`Members: ${card.members.map(member => `${member.fullName} (@${member.username})`).join(', ')}`);
+        }
         if (card.labels && card.labels.length) {
           console.log(`Labels: ${card.labels.map(l => l.name || l.color).join(', ')}`);
         }
@@ -304,9 +361,11 @@ async function main() {
         const desc = parsed.desc || '';
         const color = parsed.color;
         const pos = parsed.pos || 'bottom';
+        const members = getOptionList(parsed, 'member', 'members');
+        const labels = getOptionList(parsed, 'label', 'labels');
 
         if (!listId || !name) {
-          console.error('Usage: trello create-card <listId> --name "Title" [--desc "Description"] [--color "sky|blue|..."]');
+          console.error('Usage: trello create-card <listId> --name "Title" [--desc "..."] [--member username] [--label "Label name"]');
           process.exit(1);
         }
 
@@ -318,6 +377,12 @@ async function main() {
         };
         if (color) {
           payload.cover = { color, size: 'normal', brightness: 'light' };
+        }
+        if (members || labels) {
+          const list = await apiRequest('GET', `/lists/${listId}?fields=idBoard`);
+          const assignments = await resolveCardAssignments(list.idBoard, members, labels);
+          if (assignments.memberIds) payload.idMembers = assignments.memberIds.join(',');
+          if (assignments.labelIds) payload.idLabels = assignments.labelIds.join(',');
         }
 
         const card = await apiRequest('POST', '/cards', payload);
@@ -341,9 +406,11 @@ async function main() {
       case 'update-card': {
         const cardId = parsed._[1];
         if (!cardId) {
-          console.error('Usage: trello update-card <cardId> [--name "..."] [--desc "..."] [--listId "..."] [--closed]');
+          console.error('Usage: trello update-card <cardId> [--name "..."] [--desc "..."] [--listId "..."] [--member username] [--label "Label name"] [--closed]');
           process.exit(1);
         }
+        const members = getOptionList(parsed, 'member', 'members');
+        const labels = getOptionList(parsed, 'label', 'labels');
         const payload = {};
         if (parsed.name) payload.name = parsed.name;
         if (parsed['desc-file']) {
@@ -353,6 +420,12 @@ async function main() {
         }
         if (parsed.listId) payload.idList = parsed.listId;
         if (parsed.closed !== undefined) payload.closed = parsed.closed === true || parsed.closed === 'true';
+        if (members || labels) {
+          const card = await apiRequest('GET', `/cards/${cardId}?fields=idBoard`);
+          const assignments = await resolveCardAssignments(card.idBoard, members, labels);
+          if (assignments.memberIds) payload.idMembers = assignments.memberIds.join(',');
+          if (assignments.labelIds) payload.idLabels = assignments.labelIds.join(',');
+        }
 
         const updated = await apiRequest('PUT', `/cards/${cardId}`, payload);
         console.log(`✅ Card updated: "${updated.name}"`);
@@ -442,14 +515,15 @@ Usage: node .agents/skills/trello-management/scripts/trello.js <command> [option
 Commands:
   list-boards                               List all accessible boards
   list-members [boardId]                    List all members on a board
+  list-labels [boardId]                     List all labels on a board
   list-lists [boardId]                      List all lists/columns on a board
   create-list <name> [boardId]              Create a new column/list
   list-cards <listId> [options]             List cards in a list (--mine, --member <user>)
   my-cards [listId]                         List all cards assigned to Tien Lam (@tienlam15)
   get-card <cardId>                         Get card details, description & checklists
-  create-card <listId> --name "..."         Create a new card (supports --desc, --color, --pos)
+  create-card <listId> --name "..."         Create a card (supports --member(s), --label(s), --desc, --color)
   move-card <cardId> <targetListId>         Move card to another column
-  update-card <cardId> [options]            Update card (--name, --desc, --listId, --closed)
+  update-card <cardId> [options]            Update card (--name, --desc, --listId, --member(s), --label(s), --closed)
   add-checklist <cardId> --name "..."       Add a checklist to a card
   add-checkitem <checklistId> --name ".."   Add an item to a checklist
   check-item <cardId> <checkItemId>         Mark checkitem complete or incomplete (--state)
