@@ -4,14 +4,19 @@ import io.devflow.ai.internal.config.AiProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * Sanitizes CI logs by masking credentials, tokens, connection strings and private keys
- * with {@code [REDACTED]}, and truncates oversized logs to an error-focused window (T-031).
+ * Sanitizes CI logs by masking credentials, tokens, connection strings, and private keys with
+ * {@code [REDACTED]}, and reduces oversized logs using the diversity-aware multi-failure reducer
+ * ported from {@code gladiator_ci_v4} (T-031, T-080).
+ *
+ * <p>Full redaction runs unconditionally even on logs exceeding 120 KB; private-key block and URI
+ * credential scanning run in linear time to guard against ReDoS on adversarial 200 KB+ inputs.
  */
 @Component
 public class LogSanitizer {
@@ -19,34 +24,41 @@ public class LogSanitizer {
     public static final String REDACTED = "[REDACTED]";
     public static final String TRUNCATED_MARKER = "... [truncated] ...\n";
 
-    // 1. Private key blocks (RSA, EC, DSA, OPENSSH)
-    private static final Pattern PRIVATE_KEY_PATTERN = Pattern.compile(
-            "-----BEGIN\\s+[A-Z0-9_-]*\\s*PRIVATE\\s+KEY-----[\\s\\S]*?-----END\\s+[A-Z0-9_-]*\\s*PRIVATE\\s+KEY-----",
+    /** Reduced CI log plus optional redacted {@code [VERIFIED LOG SIGNALS]} block. */
+    public record ReducedLog(String reducedLog, String signalsBlock) {
+        public ReducedLog {
+            reducedLog = reducedLog != null ? reducedLog : "";
+            signalsBlock = signalsBlock != null ? signalsBlock : "";
+        }
+    }
+
+    // 1. Private key block boundaries (RSA, EC, DSA, OPENSSH, PKCS8) — scanned linearly
+    private static final Pattern PRIVATE_KEY_BEGIN = Pattern.compile(
+            "-----BEGIN\\s++(?:[A-Z0-9_-]++\\s*+)?PRIVATE\\s++KEY-----",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PRIVATE_KEY_END = Pattern.compile(
+            "-----END\\s++(?:[A-Z0-9_-]++\\s*+)?PRIVATE\\s++KEY-----",
             Pattern.CASE_INSENSITIVE);
 
     // 2. JWT tokens: eyJ...
     private static final Pattern JWT_PATTERN = Pattern.compile(
-            "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}(?:\\.[A-Za-z0-9_-]+)?\\b");
+            "\\beyJ[A-Za-z0-9_-]{10,}+\\.[A-Za-z0-9_-]{10,}+(?:\\.[A-Za-z0-9_-]++)?\\b");
 
-    // 3. Authorization headers: Authorization: Bearer <token>
+    // 3. Authorization headers: Authorization: Bearer/Basic <token>
     private static final Pattern AUTH_HEADER_PATTERN = Pattern.compile(
-            "(?i)\\b(Authorization\\s*:\\s*(?:Bearer|Basic)\\s+)\\S+");
+            "(?i)\\b(Authorization\\s*+:\\s*+(?:Bearer|Basic)\\s++)\\S++");
 
-    // 4. URI passwords: postgresql://user:pass@host:5432/db
-    private static final Pattern URI_CREDENTIALS_PATTERN = Pattern.compile(
-            "(?i)((?:jdbc:[a-z0-9]+|postgresql|postgres|mysql|mongodb|redis)://)([^/\\s:]*):([^\\s]+)@([^@/\\s]+(?::\\d+)?(?:/[^\\s]*)?)");
+    // 4. URI scheme prefix — authority inspected linearly in a single bounded pass so repeated schemes are O(n)
+    private static final Pattern URI_SCHEME_PATTERN = Pattern.compile(
+            "(?i)(?:jdbc:[a-z0-9]++|postgresql|postgres|mysql|mongodb|redis|https?|amqps?|s?ftp)://");
 
-    // 5. Key-value secrets: password=..., secret="...", api_key: '...'
+    // 5. Key-value secrets: password=..., secret="...", api_key: '...', client_secret=...
     private static final Pattern KEY_VALUE_SECRET_PATTERN = Pattern.compile(
-            "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key)\\b(\\s*[:=]\\s*)(?:\"[^\"\\r\\n]*\"|'[^'\\r\\n]*'|[^\\s,;'\"]+)");
+            "(?i)\\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\\b(\\s*+[:=]\\s*+)(?:\"[^\"\\r\\n]*+\"|'[^'\\r\\n]*+'|[^\\s,;'\"\\r\\n]++)");
 
-    // 6. Well-known API key formats
+    // 6. Well-known API key formats (including fine-grained github_pat_ tokens)
     private static final Pattern API_KEYS_PATTERN = Pattern.compile(
-            "\\b(gh[pousr]_[A-Za-z0-9_]{36,}|glpat-[A-Za-z0-9\\-_]{20,}|xox[baprs]-[0-9]{10,}-[0-9]{10,}-[a-zA-Z0-9]{20,}|sk-[a-zA-Z0-9_-]{20,}|AKIA[0-9A-Z]{16})\\b");
-
-    // Keywords that identify error lines in CI logs
-    private static final Pattern ERROR_LINE_PATTERN = Pattern.compile(
-            "(?i)\\b(error|fatal|exception|failed|failure|build failed|compilation failure|assertionerror)\\b|^\\s*at\\s+[\\w$.]+\\([\\w$.]+:\\d+\\)");
+            "\\b(?:github_pat_[A-Za-z0-9_]{20,}+|gh[pousr]_[A-Za-z0-9_]{20,}+|glpat-[A-Za-z0-9_-]{20,}+|xox[baprs]-[A-Za-z0-9-]{10,}+|sk-[A-Za-z0-9_-]{20,}+|AKIA[0-9A-Z]{16})\\b");
 
     private final List<Pattern> configuredPatterns;
 
@@ -68,34 +80,21 @@ public class LogSanitizer {
     }
 
     /**
-     * Replaces secrets and credentials with {@code [REDACTED]}.
+     * Replaces secrets and credentials with {@code [REDACTED]} (or {@code [REDACTED_PRIVATE_KEY]} /
+     * {@code [REDACTED_JWT]}). Runs all patterns regardless of input size.
      */
     public String sanitize(String rawLog) {
         if (!StringUtils.hasText(rawLog)) {
             return "";
         }
 
-        String result = rawLog;
-
-        // 1. Private keys
-        result = PRIVATE_KEY_PATTERN.matcher(result).replaceAll("[REDACTED_PRIVATE_KEY]");
-
-        // 2. JWTs
+        String result = redactPrivateKeys(rawLog);
         result = JWT_PATTERN.matcher(result).replaceAll("[REDACTED_JWT]");
-
-        // 3. Authorization headers
         result = AUTH_HEADER_PATTERN.matcher(result).replaceAll("$1" + REDACTED);
-
-        // 4. URI passwords
-        result = URI_CREDENTIALS_PATTERN.matcher(result).replaceAll("$1$2:" + REDACTED + "@$4");
-
-        // 5. Key-value secrets
+        result = redactUriCredentials(result);
         result = KEY_VALUE_SECRET_PATTERN.matcher(result).replaceAll("$1$2" + REDACTED);
-
-        // 6. Well-known API keys
         result = API_KEYS_PATTERN.matcher(result).replaceAll(REDACTED);
 
-        // 7. Configured patterns from application properties
         for (Pattern pattern : configuredPatterns) {
             result = pattern.matcher(result).replaceAll(REDACTED);
         }
@@ -104,86 +103,161 @@ public class LogSanitizer {
     }
 
     /**
-     * Truncates log to at most {@code maxSizeKb} kilobytes, preserving the window around errors.
+     * Redacts secrets, strips ANSI/CR/BOM/timestamps/benign post-cleanup/download noise, extracts
+     * optional {@code [VERIFIED LOG SIGNALS]}, and reduces the log using diversity-aware multi-failure
+     * windowing strictly within {@code maxChars} and {@code maxSignalsChars}.
+     */
+    public ReducedLog reduce(String rawLog, String repo, int maxChars, int maxSignalsChars) {
+        if (!StringUtils.hasText(rawLog) || maxChars <= 0) {
+            return new ReducedLog("", "");
+        }
+        String sanitized = sanitize(rawLog);
+        int boundedSignals = Math.max(0, maxSignalsChars);
+        CiLogReducer.RawReduction raw = CiLogReducer.reduce(
+                sanitized, repo, maxChars, boundedSignals, CiLogReducer.OMITTED_MARKER, this::sanitize);
+        if (raw.reducedLog().isEmpty()) {
+            return new ReducedLog("", "");
+        }
+        String safeSignals = boundedSignals > 0
+                ? CiLogReducer.clampSignalsBlock(sanitize(raw.signalsBlock()), boundedSignals)
+                : "";
+        String safeLog = CiLogReducer.clampToBudget(sanitize(raw.reducedLog()), maxChars, CiLogReducer.OMITTED_MARKER);
+        return new ReducedLog(safeLog, safeSignals);
+    }
+
+    /**
+     * Truncates a log strictly to at most {@code Math.max(256, maxSizeKb * 1024)} characters while
+     * preserving error windows and the log tail.
      */
     public String truncateAroundError(String log, int maxSizeKb) {
         if (!StringUtils.hasText(log)) {
             return "";
         }
-        int maxChars = Math.max(1024, maxSizeKb * 1024);
+        int maxChars = maxSizeKb <= 0
+                ? 256
+                : (int) Math.max(256L, Math.min(Integer.MAX_VALUE, maxSizeKb * 1024L));
         if (log.length() <= maxChars) {
             return log;
         }
+        String markerLine = TRUNCATED_MARKER.stripTrailing();
+        String reduced = CiLogReducer.reduceLogOnly(log, null, maxChars, markerLine, UnaryOperator.identity());
+        if (reduced.isEmpty()) {
+            int tailBudget = Math.max(0, maxChars - TRUNCATED_MARKER.length());
+            return TRUNCATED_MARKER + CiLogReducer.safeSuffix(log.stripTrailing(), tailBudget);
+        }
+        if (!reduced.contains(TRUNCATED_MARKER)) {
+            int bodyBudget = Math.max(0, maxChars - TRUNCATED_MARKER.length());
+            if (reduced.length() > bodyBudget) {
+                reduced = CiLogReducer.safeSuffix(reduced, bodyBudget);
+            }
+            reduced = TRUNCATED_MARKER + reduced;
+        }
+        return reduced.length() <= maxChars ? reduced : CiLogReducer.safePrefix(reduced, maxChars);
+    }
 
-        String[] lines = log.split("\r?\n", -1);
-        int totalLines = lines.length;
-
-        // Find line indices with error keywords
-        List<Integer> errorIndices = new ArrayList<>();
-        for (int i = 0; i < totalLines; i++) {
-            if (ERROR_LINE_PATTERN.matcher(lines[i]).find()) {
-                errorIndices.add(i);
+    private static String redactPrivateKeys(String input) {
+        Matcher begin = PRIVATE_KEY_BEGIN.matcher(input);
+        if (!begin.find()) {
+            return input;
+        }
+        Matcher end = PRIVATE_KEY_END.matcher(input);
+        StringBuilder out = new StringBuilder(input.length());
+        int cursor = 0;
+        while (true) {
+            out.append(input, cursor, begin.start()).append("[REDACTED_PRIVATE_KEY]");
+            if (!end.find(begin.end())) {
+                return out.toString();
+            }
+            cursor = end.end();
+            if (!begin.find(cursor)) {
+                break;
             }
         }
+        out.append(input, cursor, input.length());
+        return out.toString();
+    }
 
-        if (errorIndices.isEmpty()) {
-            // No error keyword found: take the last maxChars (tail of CI run)
-            int startChar = log.length() - maxChars;
-            return TRUNCATED_MARKER + log.substring(startChar);
+    private static String redactUriCredentials(String input) {
+        if (input.indexOf("://") < 0 || input.indexOf('@') < 0) {
+            return input;
         }
-
-        // Include context around first and last detected errors
-        int firstError = errorIndices.get(0);
-        int lastError = errorIndices.get(errorIndices.size() - 1);
-
-        int startLine = Math.max(0, firstError - 20);
-        int endLine = Math.min(totalLines - 1, lastError + 20);
-
-        StringBuilder sb = new StringBuilder();
-        if (startLine > 0) {
-            sb.append(TRUNCATED_MARKER);
-        }
-
-        int estimatedLength = 0;
-        for (int i = startLine; i <= endLine; i++) {
-            estimatedLength += lines[i].length() + 1;
-        }
-
-        if (estimatedLength <= maxChars) {
-            for (int i = startLine; i <= endLine; i++) {
-                sb.append(lines[i]).append('\n');
+        Matcher scheme = URI_SCHEME_PATTERN.matcher(input);
+        StringBuilder out = null;
+        int copiedUntil = 0;
+        int len = input.length();
+        while (scheme.find()) {
+            int schemeEnd = scheme.end();
+            int authEnd = schemeEnd;
+            int colon = -1;
+            int at = -1;
+            while (authEnd < len) {
+                char c = input.charAt(authEnd);
+                if (c == '/' || c == '?' || c == '#' || c == '"' || c == '\'' || Character.isWhitespace(c)) {
+                    break;
+                }
+                if (c == ':' && colon < 0) {
+                    colon = authEnd;
+                } else if (c == '@') {
+                    at = authEnd;
+                }
+                authEnd++;
             }
-        } else {
-            // Span is larger than maxChars: include head error context, marker, and tail error context
-            int halfBudget = Math.max(256, (maxChars - TRUNCATED_MARKER.length() * 2) / 2);
-            int current = startLine;
-            while (current <= endLine && sb.length() < halfBudget) {
-                sb.append(lines[current++]).append('\n');
+            if (colon < 0 || at <= colon + 1) {
+                continue;
             }
-            sb.append(TRUNCATED_MARKER);
-
-            List<String> tailLines = new ArrayList<>();
-            int tailLength = 0;
-            int tailIndex = endLine;
-            while (tailIndex >= current && tailLength < halfBudget) {
-                tailLines.add(lines[tailIndex]);
-                tailLength += lines[tailIndex].length() + 1;
-                tailIndex--;
+            // Scan backward bounded by nextAt so a trailing dangling '@' (e.g. ",x@)" or ",x@[::1")
+            // cannot skip redacting an earlier credential while keeping repeated "@[" strictly O(n).
+            // Continuing with scheme.find() is safe and O(n) without skipping an adjacent ",redis://",
+            // because every scheme ends at "://" (where authEnd stops on '/').
+            int chosenAt = -1;
+            for (int i = at, nextAt = authEnd; i > colon + 1; i--) {
+                if (input.charAt(i) == '@') {
+                    if (hasValidUriHost(input, i + 1, nextAt)) {
+                        chosenAt = i;
+                        break;
+                    }
+                    nextAt = i;
+                }
             }
-            for (int i = tailLines.size() - 1; i >= 0; i--) {
-                sb.append(tailLines.get(i)).append('\n');
+            if (chosenAt <= colon + 1) {
+                continue;
             }
+            if (out == null) {
+                out = new StringBuilder(len);
+            }
+            out.append(input, copiedUntil, colon + 1).append(REDACTED);
+            copiedUntil = chosenAt;
         }
-
-        if (endLine < totalLines - 1) {
-            sb.append(TRUNCATED_MARKER);
+        if (out == null) {
+            return input;
         }
+        out.append(input, copiedUntil, len);
+        return out.toString();
+    }
 
-        String truncated = sb.toString();
-        if (truncated.length() > maxChars) {
-            truncated = truncated.substring(0, maxChars) + "\n" + TRUNCATED_MARKER;
+    private static boolean hasValidUriHost(String input, int start, int end) {
+        if (start >= end) {
+            return false;
         }
-
-        return truncated;
+        if (input.charAt(start) == '[') {
+            for (int i = start + 1; i < end; i++) {
+                if (input.charAt(i) == ']') {
+                    return i > start + 1;
+                }
+            }
+            return false;
+        }
+        int hostEnd = start;
+        while (hostEnd < end) {
+            char c = input.charAt(hostEnd);
+            if (c == ')' || c == ']' || c == '}' || c == ',' || c == ';' || c == '<' || c == '>') {
+                break;
+            }
+            hostEnd++;
+        }
+        while (hostEnd > start && (input.charAt(hostEnd - 1) == ':' || input.charAt(hostEnd - 1) == '.')) {
+            hostEnd--;
+        }
+        return hostEnd > start && input.charAt(start) != ':';
     }
 }

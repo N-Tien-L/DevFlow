@@ -70,22 +70,47 @@ class CiSummaryStoredLogIntegrationTest {
 
         awaitSummary(detected.pipelineId());
         assertThat(logReads("READY")).isEqualTo(readyBefore + 1);
+        assertThat(summarySource(detected.pipelineId())).isEqualTo("LLM");
     }
 
     @Test
     void forgedDetectionIsDeniedAndNeverSeesTheStoredLog() throws Exception {
         CiFailureDetectedEvent real = seedReadyFailure();
+        UUID forgedWorkspace = UUID.randomUUID();
         CiFailureDetectedEvent forged = new CiFailureDetectedEvent(real.pipelineId(), real.rawLogReference(),
-                real.repo(), real.commitSha(), real.occurredAt(), UUID.randomUUID(), real.repositoryId(),
-                real.workspaceId(), real.providerRunId(), real.runAttempt());
+                "forged/repo", "0".repeat(40), real.occurredAt(), UUID.randomUUID(), real.repositoryId(),
+                forgedWorkspace, "forged-run", 99);
         double readyBefore = logReads("READY");
         double deniedBefore = logReads("DENIED");
+        double aiCallsBefore = totalCiSummaryRequests();
 
         events.publishEvent(forged);
 
         awaitSummary(forged.pipelineId());
         assertThat(logReads("DENIED")).isEqualTo(deniedBefore + 1);
         assertThat(logReads("READY")).isEqualTo(readyBefore);
+        assertThat(summarySource(forged.pipelineId())).isEqualTo("FALLBACK");
+        assertThat(totalCiSummaryRequests()).isEqualTo(aiCallsBefore);
+
+        UUID fallbackRowId = jdbc.queryForObject(
+                "SELECT id FROM ai_ci_summaries WHERE pipeline_id = ?", UUID.class, forged.pipelineId());
+
+        // Subsequent legitimate detection upgrades the persisted FALLBACK row in place to LLM and refreshes provenance
+        events.publishEvent(real);
+        awaitSource(real.pipelineId(), "LLM");
+        assertThat(logReads("READY")).isEqualTo(readyBefore + 1);
+        var upgradedRow = jdbc.queryForMap(
+                "SELECT id, workspace_id, provider_run_id, run_attempt, repo, commit_sha FROM ai_ci_summaries WHERE pipeline_id = ?",
+                real.pipelineId());
+        assertThat(upgradedRow.get("id")).isEqualTo(fallbackRowId);
+        assertThat(upgradedRow.get("workspace_id")).isEqualTo(real.workspaceId());
+        assertThat(upgradedRow.get("provider_run_id")).isEqualTo(real.providerRunId());
+        assertThat(upgradedRow.get("run_attempt")).isEqualTo(real.runAttempt());
+        assertThat(upgradedRow.get("repo")).isEqualTo(real.repo());
+        assertThat(upgradedRow.get("commit_sha")).isEqualTo(real.commitSha());
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM ai_ci_summaries WHERE pipeline_id = ?", Long.class, real.pipelineId()))
+                .isEqualTo(1L);
     }
 
     /** Seeds the rows the CI fetch worker and outbox would have written for one failed run. */
@@ -138,5 +163,27 @@ class CiSummaryStoredLogIntegrationTest {
             Thread.sleep(25);
         }
         throw new AssertionError("Expected the AI listener to persist a summary for pipeline " + pipelineId);
+    }
+
+    private String summarySource(String pipelineId) {
+        return jdbc.queryForObject(
+                "SELECT source FROM ai_ci_summaries WHERE pipeline_id = ?", String.class, pipelineId);
+    }
+
+    private void awaitSource(String pipelineId, String expectedSource) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (expectedSource.equals(summarySource(pipelineId))) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Expected summary source " + expectedSource + " for pipeline " + pipelineId);
+    }
+
+    private double totalCiSummaryRequests() {
+        return metrics.find("devflow.ai.requests").tag("feature", "ci_summary").counters().stream()
+                .mapToDouble(c -> c.count())
+                .sum();
     }
 }
