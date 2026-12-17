@@ -3,6 +3,10 @@ package io.devflow.ai.internal.support;
 import io.devflow.gitci.api.CiFailureInfo;
 import io.devflow.gitci.api.GitCiApi;
 import io.devflow.gitci.api.TaskFailedCiAttempt;
+import io.devflow.gitci.api.TaskGitSummary;
+import io.devflow.gitci.api.TaskGitSummaryBatchResponse;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,16 +15,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.stereotype.Component;
 
 /**
- * Stands in for the Git &amp; CI module's {@link GitCiApi} in ai-impl slice tests: linked failed attempts per
- * {@code (workspaceId, taskId)} from memory, plus a way to make reads fail and a counter so tests can prove the
- * membership check runs before any GitCI interaction.
+ * Stands in for the Git &amp; CI module's {@link GitCiApi} in ai-impl slice tests: linked failed attempts and task
+ * Git/CI summaries per {@code (workspaceId, taskId)} from memory, plus failure injection and read counters.
  */
 @Component
 public class TestGitCiDirectory implements GitCiApi {
 
     private final Map<String, TaskFailedCiAttempt> latest = new ConcurrentHashMap<>();
     private final Map<String, TaskFailedCiAttempt> linked = new ConcurrentHashMap<>();
+    private final Map<String, TaskGitSummary> gitSummaries = new ConcurrentHashMap<>();
     private final AtomicInteger reads = new AtomicInteger();
+    private final AtomicInteger summaryReads = new AtomicInteger();
     private volatile RuntimeException failure;
 
     public void setLatestFailedAttempt(UUID workspaceId, UUID taskId, TaskFailedCiAttempt attempt) {
@@ -32,20 +37,30 @@ public class TestGitCiDirectory implements GitCiApi {
         linked.put(key(workspaceId, taskId) + "/" + pipelineId, attempt);
     }
 
+    public void setTaskGitSummary(UUID workspaceId, TaskGitSummary summary) {
+        gitSummaries.put(key(workspaceId, summary.taskId()), summary);
+    }
+
     public void clear() {
         latest.clear();
         linked.clear();
+        gitSummaries.clear();
         failure = null;
         reads.set(0);
+        summaryReads.set(0);
     }
 
-    /** Every attempt read throws, so tests can prove a dependency failure fails closed. */
+    /** Every attempt or summary read throws, so tests can prove a dependency failure behaves safely. */
     public void failReads(RuntimeException cause) {
         this.failure = cause;
     }
 
     public int reads() {
         return reads.get();
+    }
+
+    public int summaryReads() {
+        return summaryReads.get();
     }
 
     @Override
@@ -70,6 +85,29 @@ public class TestGitCiDirectory implements GitCiApi {
             return Optional.empty();
         }
         return Optional.ofNullable(linked.get(key(workspaceId, taskId) + "/" + pipelineId));
+    }
+
+    @Override
+    public TaskGitSummaryBatchResponse findTaskGitSummaries(UUID workspaceId, List<UUID> taskIds) {
+        summaryReads.incrementAndGet();
+        RuntimeException broken = failure;
+        if (broken != null) {
+            throw broken;
+        }
+        if (workspaceId == null || taskIds == null || taskIds.isEmpty()) {
+            return new TaskGitSummaryBatchResponse(workspaceId, List.of());
+        }
+        if (taskIds.size() > 50) {
+            throw new IllegalArgumentException("At most 50 taskIds are supported");
+        }
+        List<TaskGitSummary> items = new ArrayList<>();
+        for (UUID taskId : taskIds) {
+            TaskGitSummary summary = gitSummaries.get(key(workspaceId, taskId));
+            if (summary != null) {
+                items.add(summary);
+            }
+        }
+        return new TaskGitSummaryBatchResponse(workspaceId, items);
     }
 
     @Override

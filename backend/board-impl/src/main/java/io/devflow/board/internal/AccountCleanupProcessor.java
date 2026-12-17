@@ -14,6 +14,7 @@ import io.devflow.board.internal.repository.BoardAuditRepository;
 import io.devflow.board.internal.repository.BoardAutomationExecutionRepository;
 import io.devflow.board.internal.repository.BoardAutomationRuleRepository;
 import io.devflow.board.internal.repository.BoardCustomFieldRepository;
+import io.devflow.board.internal.repository.BoardDraftSaveReceiptRepository;
 import io.devflow.board.internal.repository.BoardFilterPresetRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRepository;
 import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
@@ -81,6 +82,7 @@ public class AccountCleanupProcessor {
     private final BoardCustomFieldRepository customFieldRepository;
     private final BoardFilterPresetRepository filterPresetRepository;
     private final BoardRepository boardRepository;
+    private final BoardDraftSaveReceiptRepository draftSaveReceiptRepository;
     private final TaskChecklistItemRepository checklistItemRepository;
     private final TaskCustomFieldValueRepository customFieldValueRepository;
     private final TaskWatcherRepository watcherRepository;
@@ -113,6 +115,7 @@ public class AccountCleanupProcessor {
             BoardCustomFieldRepository customFieldRepository,
             BoardFilterPresetRepository filterPresetRepository,
             BoardRepository boardRepository,
+            BoardDraftSaveReceiptRepository draftSaveReceiptRepository,
             TaskChecklistItemRepository checklistItemRepository,
             TaskCustomFieldValueRepository customFieldValueRepository,
             TaskWatcherRepository watcherRepository,
@@ -141,6 +144,7 @@ public class AccountCleanupProcessor {
         this.customFieldRepository = customFieldRepository;
         this.filterPresetRepository = filterPresetRepository;
         this.boardRepository = boardRepository;
+        this.draftSaveReceiptRepository = draftSaveReceiptRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.customFieldValueRepository = customFieldValueRepository;
         this.watcherRepository = watcherRepository;
@@ -250,6 +254,7 @@ public class AccountCleanupProcessor {
                 int recurringCreators = recurringTaskRepository.anonymiseCreator(subject, DeletedUser.ID);
                 int recurringAssignees = recurringTaskRepository.unassignUser(subject);
                 int customFields = customFieldRepository.anonymiseCreator(subject, DeletedUser.ID);
+                int draftReceipts = draftSaveReceiptRepository.deleteByActorId(subject);
                 int audits = auditRepository.anonymiseActor(subject, DeletedUser.ID);
                 yield "user " + subject + ": " + tasks + " tasks unassigned, " + comments
                         + " comments, " + mentions + " mentions, " + commentReactions
@@ -261,6 +266,7 @@ public class AccountCleanupProcessor {
                         + taskTemplates + " task templates, " + recurringCreators + " recurring creators, "
                         + recurringAssignees + " recurring assignees, "
                         + customFields + " custom fields, "
+                        + draftReceipts + " draft receipts deleted, "
                         + archives + " archive actors and " + audits + " audit rows anonymised";
             }
             case WORKSPACE -> {
@@ -283,6 +289,7 @@ public class AccountCleanupProcessor {
                     transitionRepository.deleteByBoardIdIn(boardIds);
                     sprintRepository.deleteByBoardIdIn(boardIds);
                 }
+                draftSaveReceiptRepository.deleteByWorkspaceId(subject);
                 int boards = boardRepository.deleteByWorkspaceId(subject);
                 yield "workspace " + subject + ": " + boards + " boards, " + attachments
                         + " attachments queued for deletion and " + audits + " audit rows deleted";

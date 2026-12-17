@@ -118,6 +118,57 @@ export function createBoard(
   });
 }
 
+export interface DraftColumnInput {
+  name: string;
+  statusCategory: ColumnStatusCategory;
+}
+
+export interface DraftTaskInput {
+  columnIndex: number;
+  title: string;
+  description?: string | null;
+}
+
+export interface CreateBoardFromDraftInput {
+  name: string;
+  columns: DraftColumnInput[];
+  tasks: DraftTaskInput[];
+}
+
+export function createBoardFromDraft(
+  request: ApiRequest,
+  workspaceId: string,
+  payload: CreateBoardFromDraftInput,
+  options?: { idempotencyKey?: string; signal?: AbortSignal },
+) {
+  const body = {
+    name: payload.name.trim(),
+    columns: payload.columns.map((column) => ({
+      name: column.name.trim(),
+      statusCategory: column.statusCategory,
+    })),
+    tasks: payload.tasks.map((task) => {
+      const trimmedDescription = task.description?.trim();
+      return {
+        columnIndex: task.columnIndex,
+        title: task.title.trim(),
+        description: trimmedDescription ? trimmedDescription : null,
+      };
+    }),
+  };
+  const idempotencyKey = options?.idempotencyKey?.trim();
+  const init: ApiRequestInit = {
+    method: 'POST',
+    body: JSON.stringify(body),
+    ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+    ...(options?.signal ? { signal: options.signal } : {}),
+  };
+  return request<BoardResponse>(
+    `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/boards/from-draft`,
+    init,
+  );
+}
+
 export function updateBoard(
   request: ApiRequest,
   boardId: string,

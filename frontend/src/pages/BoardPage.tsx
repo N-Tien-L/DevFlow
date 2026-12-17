@@ -44,6 +44,7 @@ import { BoardTimelineView } from '../components/board/BoardTimelineView';
 import { BoardViewSwitcher } from '../components/board/BoardViewSwitcher';
 import { BulkActionToolbar, MAX_BULK_SELECTION, type BulkActionSubmission } from '../components/board/BulkActionToolbar';
 import { ColumnModal } from '../components/board/ColumnModal';
+import { AiBoardDraftModal } from '../components/board/AiBoardDraftModal';
 import { CreateBoardModal } from '../components/board/CreateBoardModal';
 import { CreateTaskModal } from '../components/board/CreateTaskModal';
 import { FilterPresetsBar } from '../components/board/FilterPresetsBar';
@@ -66,6 +67,7 @@ import {
   RefreshIcon,
   SearchIcon,
   SettingsIcon,
+  SparklesIcon,
   UserIcon,
   XIcon,
 } from '../components/common/Icons';
@@ -276,6 +278,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [scheduleRefreshVersion, setScheduleRefreshVersion] = useState(0);
   const [selectedTaskDeleted, setSelectedTaskDeleted] = useState(false);
   const [createBoardOpen, setCreateBoardOpen] = useState(false);
+  const [aiBoardDraftOpen, setAiBoardDraftOpen] = useState(false);
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
   const [columnModal, setColumnModal] = useState<{ mode: 'create' } | { mode: 'edit'; columnId: string } | null>(null);
   const [createTaskColumnId, setCreateTaskColumnId] = useState<string | null>(null);
@@ -1288,6 +1291,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     setBoards([]);
     setBoard(null);
     setBoardSettingsOpen(false);
+    setAiBoardDraftOpen(false);
     setColumnModal(null);
     setCreateTaskColumnId(null);
     setActionWarning(null);
@@ -1332,6 +1336,16 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
   const closeCreateBoardModal = useCallback(() => {
     setCreateBoardOpen(false);
+    restoreModalReturnFocus();
+  }, [restoreModalReturnFocus]);
+
+  const openAiBoardDraftModal = useCallback(() => {
+    rememberModalTrigger();
+    setAiBoardDraftOpen(true);
+  }, [rememberModalTrigger]);
+
+  const closeAiBoardDraftModal = useCallback(() => {
+    setAiBoardDraftOpen(false);
     restoreModalReturnFocus();
   }, [restoreModalReturnFocus]);
 
@@ -1397,6 +1411,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
   const handleBoardCreated = useCallback((created: BoardResponse, partialWarning?: string) => {
     setCreateBoardOpen(false);
+    setAiBoardDraftOpen(false);
     restoreModalReturnFocus();
     upsertBoardSummary({
       id: created.id,
@@ -2144,6 +2159,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     selectedTaskId
     || createTaskColumnId
     || createBoardOpen
+    || aiBoardDraftOpen
     || boardSettingsOpen
     || columnModal
     || labelsOpen
@@ -2191,6 +2207,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
         onRetryConnection={realtime.retry}
         onSignOut={signOut}
         onCreateBoard={workspaceId ? openCreateBoardModal : undefined}
+        onCreateBoardWithAi={workspaceId ? openAiBoardDraftModal : undefined}
       />
 
       <div className="mx-auto max-w-[1600px] px-3 pb-24 pt-4 sm:px-6 sm:pt-5 lg:px-8">
@@ -2313,6 +2330,14 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   >
                     <PlusIcon className="size-4" />
                     <span>Tạo board mới</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAiBoardDraftModal()}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
+                  >
+                    <SparklesIcon className="size-4" />
+                    <span>{t('topbar.createBoardWithAiMenu')}</span>
                   </button>
                   <Link
                     to="/workspaces"
@@ -3095,6 +3120,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             workspaceName={activeWorkspace?.name ?? 'Workspace'}
             onClose={closeCreateBoardModal}
             onCreated={handleBoardCreated}
+          />
+        )}
+
+        {aiBoardDraftOpen && workspaceId && (
+          <AiBoardDraftModal
+            workspaceId={workspaceId}
+            workspaceName={activeWorkspace?.name ?? 'Workspace'}
+            onClose={closeAiBoardDraftModal}
+            onCreated={(created) => handleBoardCreated(created)}
           />
         )}
       </div>

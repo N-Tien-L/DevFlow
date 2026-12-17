@@ -3,6 +3,7 @@ package io.devflow.ai.internal;
 import io.devflow.ai.api.AiChecklistProposal;
 import io.devflow.ai.api.AiChecklistRequest;
 import io.devflow.ai.api.AiServiceApi;
+import io.devflow.ai.api.BoardDraftProposal;
 import io.devflow.ai.api.EmbeddingInput;
 import io.devflow.ai.api.EmbeddingResult;
 import io.devflow.ai.api.CiFailureSummary;
@@ -11,13 +12,17 @@ import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.SuggestedFix;
 import io.devflow.ai.api.SuggestedFixRequest;
 import io.devflow.ai.api.TaskBreakdownProposal;
+import io.devflow.ai.api.TaskSummaryProposal;
+import io.devflow.ai.api.TaskSummaryRequest;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
 import io.devflow.ai.internal.ci.CiFailureSummarizerService;
 import io.devflow.ai.internal.ci.CiSummaryLookupService;
 import io.devflow.ai.internal.ci.TaskCiSummaryResolver;
+import io.devflow.ai.internal.draft.BoardDraftService;
 import io.devflow.ai.internal.fix.AiChecklistService;
 import io.devflow.ai.internal.fix.SuggestedFixService;
 import io.devflow.ai.internal.qa.ProjectQueryService;
+import io.devflow.ai.internal.summary.TaskSummaryService;
 import io.devflow.ai.internal.tasks.MyTasksService;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -43,6 +48,8 @@ public class AiService implements AiServiceApi {
     private final TaskCiSummaryResolver taskCiSummaryResolver;
     private final SuggestedFixService suggestedFixService;
     private final AiChecklistService aiChecklistService;
+    private final TaskSummaryService taskSummaryService;
+    private final BoardDraftService boardDraftService;
 
     private final CiEmbeddingClient embeddings;
 
@@ -59,7 +66,9 @@ public class AiService implements AiServiceApi {
             MyTasksService myTasksService,
             TaskCiSummaryResolver taskCiSummaryResolver,
             SuggestedFixService suggestedFixService,
-            AiChecklistService aiChecklistService) {
+            AiChecklistService aiChecklistService,
+            TaskSummaryService taskSummaryService,
+            BoardDraftService boardDraftService) {
         this.taskBreakdownService = taskBreakdownService;
         this.projectQueryService = projectQueryService;
         this.ciSummaryLookupService = ciSummaryLookupService;
@@ -67,6 +76,8 @@ public class AiService implements AiServiceApi {
         this.taskCiSummaryResolver = taskCiSummaryResolver;
         this.suggestedFixService = suggestedFixService;
         this.aiChecklistService = aiChecklistService;
+        this.taskSummaryService = taskSummaryService;
+        this.boardDraftService = boardDraftService;
         this.embeddings = embeddings;
     }
 
@@ -103,5 +114,15 @@ public class AiService implements AiServiceApi {
     @Override
     public AiChecklistProposal proposeChecklist(UUID userId, UUID taskId, AiChecklistRequest request) {
         return aiChecklistService.propose(userId, taskId, request);
+    }
+
+    @Override
+    public TaskSummaryProposal summarizeTask(UUID userId, UUID taskId, TaskSummaryRequest request) {
+        return taskSummaryService.summarize(userId, taskId, request);
+    }
+
+    @Override
+    public BoardDraftProposal proposeBoardDraft(UUID userId, UUID workspaceId, String description) {
+        return boardDraftService.propose(userId, workspaceId, description);
     }
 }

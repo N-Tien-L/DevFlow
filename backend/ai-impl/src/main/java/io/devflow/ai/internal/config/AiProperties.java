@@ -74,6 +74,12 @@ public class AiProperties {
     private final AiChecklist aiChecklist = new AiChecklist();
 
     @Valid
+    private final TaskSummary taskSummary = new TaskSummary();
+
+    @Valid
+    private final BoardDraft boardDraft = new BoardDraft();
+
+    @Valid
     private final Mcp mcp = new Mcp();
 
     @Valid
@@ -146,6 +152,14 @@ public class AiProperties {
 
     public AiChecklist getAiChecklist() {
         return aiChecklist;
+    }
+
+    public TaskSummary getTaskSummary() {
+        return taskSummary;
+    }
+
+    public BoardDraft getBoardDraft() {
+        return boardDraft;
     }
 
     public Risk getRisk() {
@@ -407,6 +421,70 @@ public class AiProperties {
         @Min(128)
         @Max(16384)
         private int maxOutputTokens = 1024;
+
+        /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        public int getMaxOutputTokens() {
+            return maxOutputTokens;
+        }
+
+        public void setMaxOutputTokens(int maxOutputTokens) {
+            this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
+    /**
+     * AI card comment and Git/CI summarizer (T-073): bounded 4-section structured summary, read-only.
+     */
+    public static class TaskSummary {
+
+        /** Completion-token cap; a 4-section summary with bounded bullets fits comfortably in 1024 tokens. */
+        @Min(128)
+        @Max(16384)
+        private int maxOutputTokens = 1024;
+
+        /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        public int getMaxOutputTokens() {
+            return maxOutputTokens;
+        }
+
+        public void setMaxOutputTokens(int maxOutputTokens) {
+            this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+    }
+
+    /**
+     * AI board draft generator (T-073): 2-6 columns with status categories and 1-12 starter tasks, read-only.
+     */
+    public static class BoardDraft {
+
+        /** Completion-token cap; a max-size 6-column / 12-task board draft needs headroom beyond 1024 tokens. */
+        @Min(256)
+        @Max(16384)
+        private int maxOutputTokens = 2048;
 
         /** Model calls per request when the answer is malformed or invalid (1 = no second try). */
         @Min(1)

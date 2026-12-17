@@ -1,0 +1,990 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent, SyntheticEvent } from 'react';
+import clsx from 'clsx';
+import { proposeBoardDraft } from '../../api/aiApi';
+import { createBoardFromDraft } from '../../api/boardApi';
+import { AuthErrorCode, problemCode, problemMessage, retryAfterSeconds } from '../../api/problemDetail';
+import { useAuth } from '../../auth/AuthProvider';
+import { useCountdown } from '../../hooks/useCountdown';
+import { useI18n } from '../../i18n/I18nProvider';
+import {
+  BOARD_DRAFT_COLUMN_CATEGORIES,
+  BOARD_DRAFT_MAX_BOARD_NAME_LENGTH,
+  BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH,
+  BOARD_DRAFT_MAX_COLUMNS,
+  BOARD_DRAFT_MAX_DESCRIPTION_LENGTH,
+  BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH,
+  BOARD_DRAFT_MAX_TASK_TITLE_LENGTH,
+  BOARD_DRAFT_MAX_TASKS,
+  BOARD_DRAFT_MIN_COLUMNS,
+  BOARD_DRAFT_MIN_TASKS,
+  type BoardDraftColumnCategory,
+  type BoardDraftProposal,
+} from '../../types/ai';
+import { ApiError, type BoardResponse } from '../../types/board';
+import {
+  AlertCircleIcon,
+  PlusIcon,
+  RefreshIcon,
+  SparklesIcon,
+  TrashIcon,
+  XIcon,
+} from '../common/Icons';
+import { LoadingSpinner } from '../common/UiPrimitives';
+
+export interface AiBoardDraftModalProps {
+  workspaceId: string;
+  workspaceName: string;
+  onClose(): void;
+  onCreated(board: BoardResponse): void;
+}
+
+interface EditableColumn {
+  id: number;
+  name: string;
+  statusCategory: BoardDraftColumnCategory;
+}
+
+interface EditableTask {
+  id: number;
+  columnIndex: number;
+  title: string;
+  description: string;
+}
+
+interface EditableBoardDraft {
+  sourceDescriptionSummary: string;
+  boardName: string;
+  columns: EditableColumn[];
+  tasks: EditableTask[];
+}
+
+function isAbort(reason: unknown): boolean {
+  return (
+    (reason instanceof DOMException && reason.name === 'AbortError') ||
+    (reason instanceof Error && reason.name === 'AbortError')
+  );
+}
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function validateEditableDraft(draft: EditableBoardDraft): string | null {
+  const name = draft.boardName.trim();
+  if (!name) return 'Vui lòng nhập tên board.';
+  if (name.length > BOARD_DRAFT_MAX_BOARD_NAME_LENGTH) {
+    return `Tên board không được vượt quá ${BOARD_DRAFT_MAX_BOARD_NAME_LENGTH} ký tự.`;
+  }
+  if (draft.columns.length < BOARD_DRAFT_MIN_COLUMNS || draft.columns.length > BOARD_DRAFT_MAX_COLUMNS) {
+    return `Board cần có từ ${BOARD_DRAFT_MIN_COLUMNS} đến ${BOARD_DRAFT_MAX_COLUMNS} cột.`;
+  }
+  const seenColumns = new Set<string>();
+  for (let i = 0; i < draft.columns.length; i += 1) {
+    const colName = draft.columns[i].name.trim();
+    if (!colName) return `Cột thứ ${i + 1} không được để trống tên.`;
+    if (colName.length > BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH) {
+      return `Tên cột thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH} ký tự.`;
+    }
+    const normalized = colName.toLowerCase();
+    if (seenColumns.has(normalized)) {
+      return `Tên cột “${colName}” bị trùng lặp. Mỗi cột cần có tên duy nhất.`;
+    }
+    seenColumns.add(normalized);
+  }
+  if (draft.tasks.length < BOARD_DRAFT_MIN_TASKS || draft.tasks.length > BOARD_DRAFT_MAX_TASKS) {
+    return `Board cần có từ ${BOARD_DRAFT_MIN_TASKS} đến ${BOARD_DRAFT_MAX_TASKS} công việc khởi đầu.`;
+  }
+  for (let i = 0; i < draft.tasks.length; i += 1) {
+    const task = draft.tasks[i];
+    const title = task.title.trim();
+    if (!title) return `Công việc thứ ${i + 1} không được để trống tiêu đề.`;
+    if (title.length > BOARD_DRAFT_MAX_TASK_TITLE_LENGTH) {
+      return `Tiêu đề công việc thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_TASK_TITLE_LENGTH} ký tự.`;
+    }
+    if (task.description.length > BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH) {
+      return `Mô tả công việc thứ ${i + 1} không được vượt quá ${BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH} ký tự.`;
+    }
+    if (!Number.isInteger(task.columnIndex) || task.columnIndex < 0 || task.columnIndex >= draft.columns.length) {
+      return `Công việc thứ ${i + 1} đang trỏ tới cột không hợp lệ.`;
+    }
+  }
+  return null;
+}
+
+function mapGenerateError(reason: unknown): { message: string; retryAfter?: number } {
+  if (reason instanceof ApiError) {
+    if (reason.status === 0) {
+      return {
+        message: 'Yêu cầu quá thời gian chờ hoặc mất kết nối. Chưa có board nào được tạo, bạn có thể thử lại.',
+      };
+    }
+    if (reason.status === 401) {
+      return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+    }
+    switch (problemCode(reason)) {
+      case 'AI_DESCRIPTION_UNPLANNABLE':
+        return {
+          message: problemMessage(
+            reason.problem ?? { status: reason.status },
+            'Mô tả dự án chưa đủ rõ ràng để AI lập kế hoạch board. Hãy bổ sung mục tiêu hoặc tính năng chính.',
+          ),
+        };
+      case 'VALIDATION_ERROR':
+        return { message: 'Mô tả dự án phải có từ 1 đến 4.000 ký tự.' };
+      case 'WORKSPACE_ACCESS_DENIED':
+        return { message: 'Bạn không có quyền tạo bản nháp board trong workspace này.' };
+      case 'AI_RATE_LIMITED':
+      case AuthErrorCode.RateLimitExceeded: {
+        const wait = retryAfterSeconds(reason) ?? 10;
+        return { message: `Bạn đã dùng hết hạn mức AI. Thử lại sau ${wait} giây.`, retryAfter: wait };
+      }
+      case 'AI_INVALID_RESPONSE':
+      case 'AI_OUTPUT_INVALID':
+        return { message: 'AI trả về bản nháp không hợp lệ. Vui lòng thử lại.' };
+      case 'AI_PROVIDER_UNAVAILABLE':
+        return { message: 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau ít phút.' };
+      default:
+        return {
+          message: problemMessage(reason.problem ?? { status: reason.status }, 'Không tạo được bản nháp board. Vui lòng thử lại.'),
+        };
+    }
+  }
+  return { message: 'Không tạo được bản nháp board. Vui lòng thử lại.' };
+}
+
+function mapSaveError(reason: unknown): { message: string; retryAfter?: number; regenerateKey?: boolean } {
+  if (reason instanceof ApiError) {
+    if (reason.status === 0) {
+      return {
+        message: 'Mất kết nối hoặc quá thời gian chờ khi lưu board. Bạn có thể nhấn thử lại an toàn mà không tạo trùng board.',
+      };
+    }
+    if (reason.status === 401) {
+      return { message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.' };
+    }
+    switch (problemCode(reason)) {
+      case 'IDEMPOTENCY_KEY_CONFLICT':
+        return {
+          message: 'Khóa chống trùng lặp không khớp với nội dung hiện tại. Đã làm mới khóa, bạn có thể nhấn Lưu board lại.',
+          regenerateKey: true,
+        };
+      case 'VALIDATION_ERROR':
+        return {
+          message: problemMessage(
+            reason.problem ?? { status: reason.status },
+            'Thông tin bản nháp chưa hợp lệ. Hãy kiểm tra lại tên board, các cột và công việc.',
+          ),
+        };
+      case AuthErrorCode.RateLimitExceeded: {
+        const wait = retryAfterSeconds(reason) ?? 5;
+        return { message: `Bạn thao tác quá nhanh. Vui lòng thử lại sau ${wait} giây.`, retryAfter: wait };
+      }
+      case 'WORKSPACE_ACCESS_DENIED':
+        return { message: 'Bạn không còn quyền tạo board trong workspace này.' };
+      default:
+        if (reason.status === 403) {
+          return { message: 'Bạn không còn quyền tạo board trong workspace này.' };
+        }
+        if (reason.status === 404) {
+          return { message: 'Workspace không còn tồn tại.' };
+        }
+        return {
+          message: problemMessage(
+            reason.problem ?? { status: reason.status },
+            'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.',
+          ),
+        };
+    }
+  }
+  return { message: 'Không lưu được board. Nội dung bạn đã chỉnh sửa vẫn được giữ, vui lòng thử lại.' };
+}
+
+/**
+ * AI Board Draft Generator & Review Modal (T-073).
+ * Generates a read-only draft via `POST /api/v1/ai/board-drafts`, lets the user edit every board/column/task field
+ * as inert plain text, manages `Idempotency-Key` lifecycle (fresh key on draft arrival and every edit; reused key on
+ * retry of an unchanged draft), and aborts in-flight requests on workspace/session change.
+ */
+export function AiBoardDraftModal(props: AiBoardDraftModalProps) {
+  const { sessionGeneration, user } = useAuth();
+  return (
+    <ScopedAiBoardDraftModal
+      key={JSON.stringify([sessionGeneration, user?.id, props.workspaceId])}
+      {...props}
+    />
+  );
+}
+
+function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreated }: AiBoardDraftModalProps) {
+  const { request } = useAuth();
+  const { t } = useI18n();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const [description, setDescription] = useState('');
+  const [promptError, setPromptError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+
+  const [draft, setDraft] = useState<EditableBoardDraft | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const generateWait = useCountdown();
+  const saveWait = useCountdown();
+
+  const generateControllerRef = useRef<AbortController | null>(null);
+  const saveControllerRef = useRef<AbortController | null>(null);
+  const generateSeqRef = useRef(0);
+  const savingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const nextIdRef = useRef(1);
+
+  const toEditableDraft = useCallback((proposal: BoardDraftProposal): EditableBoardDraft => ({
+    sourceDescriptionSummary: proposal.sourceDescriptionSummary,
+    boardName: proposal.boardName,
+    columns: proposal.columns.map((column) => ({
+      id: nextIdRef.current++,
+      name: column.name,
+      statusCategory: column.statusCategory,
+    })),
+    tasks: proposal.tasks.map((task) => ({
+      id: nextIdRef.current++,
+      columnIndex: task.columnIndex,
+      title: task.title,
+      description: task.description ?? '',
+    })),
+  }), []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || dialog.open) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      generateControllerRef.current?.abort();
+      generateControllerRef.current = null;
+      saveControllerRef.current?.abort();
+      saveControllerRef.current = null;
+      savingRef.current = false;
+    };
+  }, []);
+
+  const updateDraft = useCallback((updater: (current: EditableBoardDraft) => EditableBoardDraft) => {
+    setDraft((current) => (current ? updater(current) : current));
+    idempotencyKeyRef.current = generateIdempotencyKey();
+    setValidationError(null);
+    setSaveError(null);
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (saving || savingRef.current) return;
+    generateControllerRef.current?.abort();
+    generateControllerRef.current = null;
+    dialogRef.current?.close?.();
+    onClose();
+  }, [onClose, saving]);
+
+  const handleCancel = useCallback(
+    (event: SyntheticEvent<HTMLDialogElement>) => {
+      event.preventDefault();
+      requestClose();
+    },
+    [requestClose],
+  );
+
+  const runGenerate = useCallback(async () => {
+    if (generating || saving || generateWait.active) return;
+    const trimmed = description.trim();
+    if (!trimmed) {
+      setPromptError('Vui lòng nhập mô tả dự án trước khi tạo bản nháp.');
+      return;
+    }
+    if (description.length > BOARD_DRAFT_MAX_DESCRIPTION_LENGTH) {
+      setPromptError(`Mô tả dự án không được vượt quá ${BOARD_DRAFT_MAX_DESCRIPTION_LENGTH.toLocaleString('vi-VN')} ký tự.`);
+      return;
+    }
+
+    generateControllerRef.current?.abort();
+    const controller = new AbortController();
+    generateControllerRef.current = controller;
+    const seq = ++generateSeqRef.current;
+
+    setPromptError(null);
+    setGenerateError(null);
+    setGenerating(true);
+
+    try {
+      const proposal = await proposeBoardDraft(request, workspaceId, trimmed, { signal: controller.signal });
+      if (controller.signal.aborted || seq !== generateSeqRef.current) return;
+      setDraft(toEditableDraft(proposal));
+      idempotencyKeyRef.current = generateIdempotencyKey();
+      setValidationError(null);
+      setSaveError(null);
+    } catch (reason) {
+      if (controller.signal.aborted || seq !== generateSeqRef.current || isAbort(reason)) return;
+      const mapped = mapGenerateError(reason);
+      setGenerateError(mapped.message);
+      if (mapped.retryAfter) generateWait.start(mapped.retryAfter);
+    } finally {
+      if (generateControllerRef.current === controller) generateControllerRef.current = null;
+      if (!controller.signal.aborted && seq === generateSeqRef.current) setGenerating(false);
+    }
+  }, [description, generateWait, generating, request, saving, toEditableDraft, workspaceId]);
+
+  const discardDraft = useCallback(() => {
+    if (saving || savingRef.current) return;
+    generateControllerRef.current?.abort();
+    generateControllerRef.current = null;
+    generateSeqRef.current += 1;
+    setGenerating(false);
+    setGenerateError(null);
+    setValidationError(null);
+    setSaveError(null);
+    setDraft(null);
+    idempotencyKeyRef.current = null;
+  }, [saving]);
+
+  const handleSave = useCallback(async () => {
+    if (!draft || saving || savingRef.current || generating || saveWait.active) return;
+    const clientError = validateEditableDraft(draft);
+    if (clientError) {
+      setValidationError(clientError);
+      return;
+    }
+
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = generateIdempotencyKey();
+    }
+    const idempotencyKey = idempotencyKeyRef.current;
+
+    saveControllerRef.current?.abort();
+    const controller = new AbortController();
+    saveControllerRef.current = controller;
+    savingRef.current = true;
+    setSaving(true);
+    setValidationError(null);
+    setSaveError(null);
+
+    try {
+      const created = await createBoardFromDraft(
+        request,
+        workspaceId,
+        {
+          name: draft.boardName.trim(),
+          columns: draft.columns.map((col) => ({
+            name: col.name.trim(),
+            statusCategory: col.statusCategory,
+          })),
+          tasks: draft.tasks.map((task) => ({
+            columnIndex: task.columnIndex,
+            title: task.title.trim(),
+            description: task.description.trim() || null,
+          })),
+        },
+        { idempotencyKey, signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
+      setDraft(null);
+      idempotencyKeyRef.current = null;
+      dialogRef.current?.close?.();
+      onCreated(created);
+    } catch (reason) {
+      if (controller.signal.aborted || isAbort(reason)) return;
+      const mapped = mapSaveError(reason);
+      if (mapped.regenerateKey) {
+        idempotencyKeyRef.current = generateIdempotencyKey();
+      }
+      if (mapped.retryAfter) saveWait.start(mapped.retryAfter);
+      setSaveError(mapped.message);
+    } finally {
+      if (saveControllerRef.current === controller) {
+        saveControllerRef.current = null;
+        savingRef.current = false;
+      }
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  }, [draft, generating, onCreated, request, saveWait, saving, workspaceId]);
+
+  const handleFormSubmit = useCallback(
+    (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (draft) {
+        void handleSave();
+      } else {
+        void runGenerate();
+      }
+    },
+    [draft, handleSave, runGenerate],
+  );
+
+  const addColumn = useCallback(() => {
+    updateDraft((current) => {
+      if (current.columns.length >= BOARD_DRAFT_MAX_COLUMNS) return current;
+      const existingLower = new Set(current.columns.map((c) => c.name.trim().toLowerCase()));
+      let suffix = current.columns.length + 1;
+      let candidate = `Cột ${suffix}`;
+      while (existingLower.has(candidate.toLowerCase())) {
+        suffix += 1;
+        candidate = `Cột ${suffix}`;
+      }
+      return {
+        ...current,
+        columns: [
+          ...current.columns,
+          { id: nextIdRef.current++, name: candidate, statusCategory: 'TODO' },
+        ],
+      };
+    });
+  }, [updateDraft]);
+
+  const moveColumn = useCallback(
+    (columnIndex: number, delta: -1 | 1) => {
+      updateDraft((current) => {
+        const targetIndex = columnIndex + delta;
+        if (targetIndex < 0 || targetIndex >= current.columns.length) return current;
+        const nextColumns = [...current.columns];
+        const [moved] = nextColumns.splice(columnIndex, 1);
+        nextColumns.splice(targetIndex, 0, moved);
+        const nextTasks = current.tasks.map((task) => {
+          if (task.columnIndex === columnIndex) {
+            return { ...task, columnIndex: targetIndex };
+          }
+          if (task.columnIndex === targetIndex) {
+            return { ...task, columnIndex: columnIndex };
+          }
+          return task;
+        });
+        return { ...current, columns: nextColumns, tasks: nextTasks };
+      });
+    },
+    [updateDraft],
+  );
+
+  const removeColumn = useCallback(
+    (columnIndex: number) => {
+      updateDraft((current) => {
+        if (current.columns.length <= BOARD_DRAFT_MIN_COLUMNS) return current;
+        const nextColumns = current.columns.filter((_, idx) => idx !== columnIndex);
+        const nextTasks = current.tasks.map((task) => {
+          if (task.columnIndex === columnIndex) {
+            return { ...task, columnIndex: Math.min(columnIndex, nextColumns.length - 1) };
+          }
+          if (task.columnIndex > columnIndex) {
+            return { ...task, columnIndex: task.columnIndex - 1 };
+          }
+          return task;
+        });
+        return { ...current, columns: nextColumns, tasks: nextTasks };
+      });
+    },
+    [updateDraft],
+  );
+
+  const addTask = useCallback(() => {
+    updateDraft((current) => {
+      if (current.tasks.length >= BOARD_DRAFT_MAX_TASKS) return current;
+      return {
+        ...current,
+        tasks: [
+          ...current.tasks,
+          { id: nextIdRef.current++, columnIndex: 0, title: '', description: '' },
+        ],
+      };
+    });
+  }, [updateDraft]);
+
+  const moveTask = useCallback(
+    (taskIndex: number, delta: -1 | 1) => {
+      updateDraft((current) => {
+        const targetIndex = taskIndex + delta;
+        if (targetIndex < 0 || targetIndex >= current.tasks.length) return current;
+        const nextTasks = [...current.tasks];
+        const [moved] = nextTasks.splice(taskIndex, 1);
+        nextTasks.splice(targetIndex, 0, moved);
+        return { ...current, tasks: nextTasks };
+      });
+    },
+    [updateDraft],
+  );
+
+  const removeTask = useCallback(
+    (taskId: number) => {
+      updateDraft((current) => {
+        if (current.tasks.length <= BOARD_DRAFT_MIN_TASKS) return current;
+        return {
+          ...current,
+          tasks: current.tasks.filter((task) => task.id !== taskId),
+        };
+      });
+    },
+    [updateDraft],
+  );
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="ai-board-draft-title"
+      data-testid="ai-board-draft-modal"
+      onCancel={handleCancel}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) requestClose();
+      }}
+      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:w-[min(860px,calc(100vw-32px))] sm:rounded-3xl"
+    >
+      <div className="flex max-h-[min(94dvh,900px)] flex-col">
+        <header className="flex shrink-0 items-start gap-3 border-b border-slate-200/85 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
+            <SparklesIcon className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="ai-board-draft-title" className="text-base font-bold tracking-tight text-slate-950 sm:text-lg">
+              {t('ai.boardDraft.title')}
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-600">
+              {t('ai.boardDraft.subtitle', { workspaceName })}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            disabled={saving}
+            aria-label={t('ai.boardDraft.closeAria')}
+            className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <XIcon className="size-5" />
+          </button>
+        </header>
+
+        <form onSubmit={handleFormSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <div className="devflow-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            {/* Prompt input section */}
+            <section className="space-y-2">
+              <label htmlFor="ai-board-draft-prompt" className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                {t('ai.boardDraft.promptLabel')} <span className="text-rose-600" aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="ai-board-draft-prompt"
+                rows={4}
+                maxLength={BOARD_DRAFT_MAX_DESCRIPTION_LENGTH}
+                disabled={generating || saving}
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                  setPromptError(null);
+                }}
+                aria-invalid={promptError ? true : undefined}
+                placeholder={t('ai.boardDraft.promptPlaceholder')}
+                className={clsx(
+                  'w-full resize-y rounded-xl border bg-slate-50/60 p-3 text-sm leading-6 text-slate-900 outline-none transition placeholder:text-slate-400 focus:bg-white focus:ring-4 disabled:cursor-not-allowed disabled:bg-slate-100/80 disabled:text-slate-600',
+                  promptError
+                    ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/15'
+                    : 'border-slate-300/90 focus:border-indigo-500 focus:ring-indigo-500/15',
+                )}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {promptError ? (
+                  <p className="text-xs font-medium text-rose-700" role="alert">
+                    {promptError}
+                  </p>
+                ) : (
+                  <span className="text-xs text-slate-500">{t('ai.boardDraft.promptHint')}</span>
+                )}
+                <span className="tabular-nums text-[11px] text-slate-500" data-testid="ai-board-draft-char-count">
+                  {description.length}/{BOARD_DRAFT_MAX_DESCRIPTION_LENGTH}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={generating || saving || generateWait.active}
+                  onClick={() => void runGenerate()}
+                  data-testid="ai-board-draft-generate-btn"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  {generating ? (
+                    <LoadingSpinner className="size-4 text-indigo-700" />
+                  ) : draft ? (
+                    <RefreshIcon className="size-4" />
+                  ) : (
+                    <SparklesIcon className="size-4" />
+                  )}
+                  <span>
+                    {generating
+                      ? t('ai.boardDraft.generating')
+                      : generateWait.active
+                        ? `Thử lại sau ${generateWait.remaining} giây`
+                        : draft
+                          ? t('ai.boardDraft.regenerate')
+                          : t('ai.boardDraft.generate')}
+                  </span>
+                </button>
+
+                {draft && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={discardDraft}
+                    data-testid="ai-board-draft-discard-btn"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-55"
+                  >
+                    <XIcon className="size-4" />
+                    <span>{t('ai.boardDraft.discard')}</span>
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {generateError && (
+              <div
+                className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+                role="alert"
+                data-testid="ai-board-draft-generate-error"
+              >
+                <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                <div className="min-w-0 flex-1">
+                  <p>{generateError}</p>
+                  <button
+                    type="button"
+                    disabled={generating || saving || generateWait.active}
+                    onClick={() => void runGenerate()}
+                    className="mt-1.5 text-xs font-semibold text-rose-700 underline hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                  >
+                    {t('common.retry')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Editable review state */}
+            {draft && (
+              <div className="space-y-5 border-t border-slate-200 pt-5" data-testid="ai-board-draft-review">
+                <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-3 text-xs text-indigo-950">
+                  <p className="font-semibold">{t('ai.boardDraft.reviewNotice')}</p>
+                  <p className="mt-1 text-indigo-900/90">
+                    <span className="font-semibold">{t('ai.boardDraft.sourceSummaryLabel')}:</span>{' '}
+                    <span data-testid="ai-board-draft-source-summary">{draft.sourceDescriptionSummary}</span>
+                  </p>
+                </div>
+
+                {validationError && (
+                  <div
+                    className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-900"
+                    role="alert"
+                    data-testid="ai-board-draft-validation-error"
+                  >
+                    <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <span>{validationError}</span>
+                  </div>
+                )}
+
+                {saveError && (
+                  <div
+                    className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+                    role="alert"
+                    data-testid="ai-board-draft-save-error"
+                  >
+                    <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <div className="min-w-0 flex-1">
+                      <p>{saveError}</p>
+                      <button
+                        type="button"
+                        disabled={saving || generating || saveWait.active}
+                        onClick={() => void handleSave()}
+                        data-testid="ai-board-draft-retry-save-btn"
+                        className="mt-1.5 text-xs font-semibold text-rose-700 underline hover:text-rose-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50"
+                      >
+                        {t('ai.boardDraft.retrySave')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Board name */}
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    {t('ai.boardDraft.boardNameLabel')} <span className="text-rose-600" aria-hidden="true">*</span>
+                  </span>
+                  <input
+                    id="ai-board-draft-name"
+                    type="text"
+                    maxLength={BOARD_DRAFT_MAX_BOARD_NAME_LENGTH}
+                    disabled={saving || generating}
+                    value={draft.boardName}
+                    onChange={(event) =>
+                      updateDraft((current) => ({ ...current, boardName: event.target.value }))
+                    }
+                    className="min-h-11 w-full rounded-xl border border-slate-300/90 bg-white px-3.5 py-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                  />
+                </label>
+
+                {/* Columns editor (2..6) */}
+                <section className="space-y-2.5" data-testid="ai-board-draft-columns">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      {t('ai.boardDraft.columnsLabel', { count: draft.columns.length })}
+                    </h3>
+                    <button
+                      type="button"
+                      disabled={saving || generating || draft.columns.length >= BOARD_DRAFT_MAX_COLUMNS}
+                      onClick={addColumn}
+                      data-testid="ai-board-draft-add-column"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <PlusIcon className="size-3.5" />
+                      <span>{t('ai.boardDraft.addColumn')}</span>
+                    </button>
+                  </div>
+
+                  <ul className="space-y-2">
+                    {draft.columns.map((column, index) => (
+                      <li
+                        key={column.id}
+                        className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 sm:flex-nowrap"
+                      >
+                        <input
+                          type="text"
+                          value={column.name}
+                          maxLength={BOARD_DRAFT_MAX_COLUMN_NAME_LENGTH}
+                          disabled={saving || generating}
+                          aria-label={`${t('ai.boardDraft.columnNamePlaceholder')} ${index + 1}`}
+                          placeholder={t('ai.boardDraft.columnNamePlaceholder')}
+                          onChange={(event) => {
+                            const nextName = event.target.value;
+                            updateDraft((current) => ({
+                              ...current,
+                              columns: current.columns.map((item) =>
+                                item.id === column.id ? { ...item, name: nextName } : item,
+                              ),
+                            }));
+                          }}
+                          className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                        />
+                        <select
+                          value={column.statusCategory}
+                          disabled={saving || generating}
+                          aria-label={t('ai.boardDraft.columnCategoryLabel', { index: index + 1 })}
+                          onChange={(event) => {
+                            const nextCategory = event.target.value as BoardDraftColumnCategory;
+                            updateDraft((current) => ({
+                              ...current,
+                              columns: current.columns.map((item) =>
+                                item.id === column.id ? { ...item, statusCategory: nextCategory } : item,
+                              ),
+                            }));
+                          }}
+                          className="min-h-9 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                        >
+                          {BOARD_DRAFT_COLUMN_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>
+                              {t(`ai.boardDraft.category.${category}`)}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={saving || generating || index === 0}
+                          onClick={() => moveColumn(index, -1)}
+                          aria-label={`Move column ${index + 1} up`}
+                          data-testid={`ai-board-draft-move-column-up-${index}`}
+                          className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving || generating || index === draft.columns.length - 1}
+                          onClick={() => moveColumn(index, 1)}
+                          aria-label={`Move column ${index + 1} down`}
+                          data-testid={`ai-board-draft-move-column-down-${index}`}
+                          className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving || generating || draft.columns.length <= BOARD_DRAFT_MIN_COLUMNS}
+                          onClick={() => removeColumn(index)}
+                          aria-label={`${t('ai.boardDraft.removeColumn')} ${index + 1}`}
+                          className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <TrashIcon className="size-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+
+                {/* Starter tasks editor (1..12) */}
+                <section className="space-y-2.5" data-testid="ai-board-draft-tasks">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      {t('ai.boardDraft.tasksLabel', { count: draft.tasks.length })}
+                    </h3>
+                    <button
+                      type="button"
+                      disabled={saving || generating || draft.tasks.length >= BOARD_DRAFT_MAX_TASKS}
+                      onClick={addTask}
+                      data-testid="ai-board-draft-add-task"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <PlusIcon className="size-3.5" />
+                      <span>{t('ai.boardDraft.addTask')}</span>
+                    </button>
+                  </div>
+
+                  <ul className="space-y-2.5">
+                    {draft.tasks.map((task, index) => (
+                      <li
+                        key={task.id}
+                        className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                          <input
+                            type="text"
+                            value={task.title}
+                            maxLength={BOARD_DRAFT_MAX_TASK_TITLE_LENGTH}
+                            disabled={saving || generating}
+                            aria-label={`${t('ai.boardDraft.taskTitlePlaceholder')} ${index + 1}`}
+                            placeholder={t('ai.boardDraft.taskTitlePlaceholder')}
+                            onChange={(event) => {
+                              const nextTitle = event.target.value;
+                              updateDraft((current) => ({
+                                ...current,
+                                tasks: current.tasks.map((item) =>
+                                  item.id === task.id ? { ...item, title: nextTitle } : item,
+                                ),
+                              }));
+                            }}
+                            className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                          />
+                          <select
+                            value={String(task.columnIndex)}
+                            disabled={saving || generating}
+                            aria-label={t('ai.boardDraft.taskColumnLabel', { index: index + 1 })}
+                            onChange={(event) => {
+                              const nextIndex = Number(event.target.value);
+                              updateDraft((current) => ({
+                                ...current,
+                                tasks: current.tasks.map((item) =>
+                                  item.id === task.id ? { ...item, columnIndex: nextIndex } : item,
+                                ),
+                              }));
+                            }}
+                            className="min-h-9 rounded-lg border border-slate-300/90 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                          >
+                            {draft.columns.map((column, colIdx) => (
+                              <option key={column.id} value={String(colIdx)}>
+                                {column.name.trim() || `#${colIdx + 1}`}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={saving || generating || index === 0}
+                            onClick={() => moveTask(index, -1)}
+                            aria-label={`Move task ${index + 1} up`}
+                            data-testid={`ai-board-draft-move-task-up-${index}`}
+                            className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving || generating || index === draft.tasks.length - 1}
+                            onClick={() => moveTask(index, 1)}
+                            aria-label={`Move task ${index + 1} down`}
+                            data-testid={`ai-board-draft-move-task-down-${index}`}
+                            className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            disabled={saving || generating || draft.tasks.length <= BOARD_DRAFT_MIN_TASKS}
+                            onClick={() => removeTask(task.id)}
+                            aria-label={`${t('ai.boardDraft.removeTask')} ${index + 1}`}
+                            className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <TrashIcon className="size-4" />
+                          </button>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={task.description}
+                          maxLength={BOARD_DRAFT_MAX_TASK_DESCRIPTION_LENGTH}
+                          disabled={saving || generating}
+                          aria-label={`${t('ai.boardDraft.taskDescPlaceholder')} ${index + 1}`}
+                          placeholder={t('ai.boardDraft.taskDescPlaceholder')}
+                          onChange={(event) => {
+                            const nextDesc = event.target.value;
+                            updateDraft((current) => ({
+                              ...current,
+                              tasks: current.tasks.map((item) =>
+                                item.id === task.id ? { ...item, description: nextDesc } : item,
+                              ),
+                            }));
+                          }}
+                          className="w-full resize-y rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-5 text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
+          </div>
+
+          <footer className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-slate-200/85 bg-slate-50/70 px-4 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+            <button
+              type="button"
+              onClick={requestClose}
+              disabled={saving}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {t('common.close')}
+            </button>
+            {draft && (
+              <button
+                type="submit"
+                disabled={saving || generating || saveWait.active}
+                aria-busy={saving || undefined}
+                data-testid="ai-board-draft-save-btn"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {saving && <LoadingSpinner className="size-4 text-white" />}
+                <span>
+                  {saving
+                    ? t('ai.boardDraft.saving')
+                    : saveWait.active
+                      ? `Thử lại sau ${saveWait.remaining} giây`
+                      : t('ai.boardDraft.save')}
+                </span>
+              </button>
+            )}
+          </footer>
+        </form>
+      </div>
+    </dialog>
+  );
+}

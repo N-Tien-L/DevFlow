@@ -1,49 +1,118 @@
 package io.devflow.board.internal;
 
+import io.devflow.auth.api.AuthApi;
+import io.devflow.auth.api.UserSummary;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ColumnStatusCategory;
+import io.devflow.board.api.TaskCommentExcerpt;
+import io.devflow.board.api.TaskCommentThread;
+import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
-import io.devflow.board.api.TaskContext;
+import io.devflow.board.internal.entity.BoardEntity;
+import io.devflow.board.internal.entity.CommentEntity;
 import io.devflow.board.internal.entity.TaskEntity;
 import io.devflow.board.internal.repository.BoardRepository;
+import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskWatcherRepository;
+import io.devflow.common.event.DeletedUser;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 
 /** Read-only public BoardApi implementation. Project ids represent workspace ids. */
 @Service
-@Transactional(readOnly = true)
 public class BoardService implements BoardApi {
+
+    private static final Logger log = LoggerFactory.getLogger(BoardService.class);
 
     /** Upper bound on one deadline-candidate read, whatever the caller asks for. */
     static final int MAX_DEADLINE_CANDIDATES = 5000;
 
+    /** Non-PII fallback author label when AuthApi lookup fails transiently or user is missing. */
+    static final String FALLBACK_AUTHOR_DISPLAY_NAME = "Th\u00e0nh vi\u00ean";
+
+    private static final Sort NEWEST_COMMENTS_FIRST =
+            Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+
     private final TaskRepository taskRepository;
     private final BoardRepository boardRepository;
     private final TaskWatcherRepository watcherRepository;
+    private final CommentRepository commentRepository;
+    private final AuthApi authApi;
+    private final TransactionTemplate readTx;
 
+    @Autowired
     public BoardService(
             TaskRepository taskRepository,
             BoardRepository boardRepository,
-            TaskWatcherRepository watcherRepository) {
+            TaskWatcherRepository watcherRepository,
+            CommentRepository commentRepository,
+            ObjectProvider<AuthApi> authApiProvider,
+            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+        this(
+                taskRepository,
+                boardRepository,
+                watcherRepository,
+                commentRepository,
+                authApiProvider == null ? null : authApiProvider.getIfAvailable(),
+                transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable());
+    }
+
+    BoardService(
+            TaskRepository taskRepository,
+            BoardRepository boardRepository,
+            TaskWatcherRepository watcherRepository,
+            CommentRepository commentRepository,
+            AuthApi authApi) {
+        this(taskRepository, boardRepository, watcherRepository, commentRepository, authApi, null);
+    }
+
+    private BoardService(
+            TaskRepository taskRepository,
+            BoardRepository boardRepository,
+            TaskWatcherRepository watcherRepository,
+            CommentRepository commentRepository,
+            AuthApi authApi,
+            PlatformTransactionManager transactionManager) {
         this.taskRepository = taskRepository;
         this.boardRepository = boardRepository;
         this.watcherRepository = watcherRepository;
+        this.commentRepository = commentRepository;
+        this.authApi = authApi;
+        if (transactionManager != null) {
+            TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setReadOnly(true);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+            this.readTx = template;
+        } else {
+            this.readTx = null;
+        }
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<TaskSummary> findTasksByProject(UUID projectId) {
         return taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId).stream()
                 .map(this::toSummary)
@@ -51,11 +120,13 @@ public class BoardService implements BoardApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<TaskContext> findTaskContext(UUID taskId) {
         return taskRepository.findTaskWithBoard(taskId).map(BoardService::taskContext);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Map<UUID, TaskContext> findTaskContexts(Set<UUID> taskIds) {
         if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");
         if (taskIds.isEmpty()) return Map.of();
@@ -70,11 +141,13 @@ public class BoardService implements BoardApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<TaskSummary> findTask(UUID taskId) {
         return taskRepository.findTaskWithBoard(taskId).map(this::toSummary);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<BoardSummary> findBoard(UUID boardId) {
         if (boardId == null) return Optional.empty();
         return boardRepository.findById(boardId).map(board -> new BoardSummary(
@@ -106,11 +179,138 @@ public class BoardService implements BoardApi {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<UUID> findTaskWatcherIds(UUID taskId) {
         if (taskId == null) {
             return List.of();
         }
         return watcherRepository.findWatcherUserIdsByTaskId(taskId);
+    }
+
+    @Override
+    public Optional<TaskCommentThread> findTaskCommentThread(UUID workspaceId, UUID taskId, int maxComments) {
+        if (workspaceId == null || taskId == null) {
+            return Optional.empty();
+        }
+        int boundedLimit = Math.clamp(maxComments, 1, TaskCommentThread.MAX_COMMENTS);
+        Optional<ThreadSnapshot> snapshotOpt = readTx != null
+                ? readTx.execute(ignored -> loadThreadSnapshot(workspaceId, taskId, boundedLimit))
+                : loadThreadSnapshot(workspaceId, taskId, boundedLimit);
+        if (snapshotOpt == null || snapshotOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        ThreadSnapshot snapshot = snapshotOpt.get();
+        Map<UUID, UserSummary> resolvedAuthors = resolveAuthorsOutsideTx(snapshot.comments());
+        List<TaskCommentExcerpt> excerpts = snapshot.comments().stream()
+                .map(row -> new TaskCommentExcerpt(
+                        row.id(),
+                        resolveAuthorDisplayName(row.authorId(), resolvedAuthors),
+                        row.content(),
+                        row.createdAt()))
+                .toList();
+        boolean truncated = snapshot.totalCommentCount() > excerpts.size();
+        return Optional.of(new TaskCommentThread(
+                snapshot.taskId(),
+                snapshot.workspaceId(),
+                snapshot.boardId(),
+                snapshot.title(),
+                snapshot.description(),
+                snapshot.status(),
+                snapshot.active(),
+                snapshot.totalCommentCount(),
+                truncated,
+                excerpts));
+    }
+
+    private Optional<ThreadSnapshot> loadThreadSnapshot(UUID workspaceId, UUID taskId, int limit) {
+        Optional<TaskEntity> taskOpt = taskRepository.findTaskWithBoard(taskId);
+        if (taskOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        TaskEntity task = taskOpt.get();
+        BoardEntity board = task.getColumn().getBoard();
+        if (!workspaceId.equals(board.getWorkspaceId())) {
+            return Optional.empty();
+        }
+        boolean active = !board.isArchived() && !task.isArchived();
+        if (!active) {
+            return Optional.of(new ThreadSnapshot(
+                    task.getId(),
+                    board.getWorkspaceId(),
+                    board.getId(),
+                    task.getTitle(),
+                    task.getDescription(),
+                    task.getColumn().getStatusCategory().name(),
+                    false,
+                    0,
+                    List.of()));
+        }
+        Page<CommentEntity> page = commentRepository.findAllByTask_Id(
+                taskId, PageRequest.of(0, limit, NEWEST_COMMENTS_FIRST));
+        List<CommentRow> rows = page.getContent().stream()
+                .map(comment -> new CommentRow(
+                        comment.getId(),
+                        comment.getAuthorId(),
+                        comment.getContent(),
+                        comment.getCreatedAt()))
+                .toList();
+        int totalCount = (int) Math.min(page.getTotalElements(), Integer.MAX_VALUE);
+        return Optional.of(new ThreadSnapshot(
+                task.getId(),
+                board.getWorkspaceId(),
+                board.getId(),
+                task.getTitle(),
+                task.getDescription(),
+                task.getColumn().getStatusCategory().name(),
+                true,
+                totalCount,
+                rows));
+    }
+
+    private Map<UUID, UserSummary> resolveAuthorsOutsideTx(List<CommentRow> comments) {
+        if (comments.isEmpty() || authApi == null) {
+            return Map.of();
+        }
+        Set<UUID> authorIds = new LinkedHashSet<>();
+        for (CommentRow comment : comments) {
+            UUID authorId = comment.authorId();
+            if (authorId != null && !DeletedUser.ID.equals(authorId)) {
+                authorIds.add(authorId);
+            }
+        }
+        if (authorIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            Map<UUID, UserSummary> users = authApi.findUsers(authorIds);
+            return users == null ? Map.of() : users;
+        } catch (RuntimeException exception) {
+            log.warn("Comment author display-name lookup failed; falling back to generic label exceptionType={}",
+                    exception.getClass().getSimpleName());
+            return Map.of();
+        }
+    }
+
+    private static String resolveAuthorDisplayName(UUID authorId, Map<UUID, UserSummary> resolvedAuthors) {
+        if (DeletedUser.ID.equals(authorId)) {
+            return DeletedUser.DISPLAY_NAME;
+        }
+        if (authorId == null) {
+            return FALLBACK_AUTHOR_DISPLAY_NAME;
+        }
+        UserSummary summary = resolvedAuthors.get(authorId);
+        if (summary != null && StringUtils.hasText(summary.displayName())) {
+            String candidate = summary.displayName().strip();
+            // D2: never forward email-shaped display names (including email fallbacks) to AI prompts.
+            if (!looksLikeEmail(candidate)) {
+                return candidate;
+            }
+        }
+        return FALLBACK_AUTHOR_DISPLAY_NAME;
+    }
+
+    private static boolean looksLikeEmail(String value) {
+        return value.indexOf('@') >= 0;
     }
 
     private TaskSummary toSummary(TaskEntity task) {
@@ -124,4 +324,17 @@ public class BoardService implements BoardApi {
                 task.getAssigneeId(),
                 task.getDueDate() == null ? null : task.getDueDate().atZone(ZoneOffset.UTC).toLocalDate());
     }
+
+    private record CommentRow(UUID id, UUID authorId, String content, Instant createdAt) {}
+
+    private record ThreadSnapshot(
+            UUID taskId,
+            UUID workspaceId,
+            UUID boardId,
+            String title,
+            String description,
+            String status,
+            boolean active,
+            int totalCommentCount,
+            List<CommentRow> comments) {}
 }

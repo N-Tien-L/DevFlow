@@ -383,6 +383,14 @@ devflow:
     ai-checklist:
       max-output-tokens: ${AI_CHECKLIST_MAX_OUTPUT_TOKENS:1024}
       max-output-attempts: ${AI_CHECKLIST_MAX_OUTPUT_ATTEMPTS:2}
+    # AI card comment/Git summarizer (T-073): bounded 4-section structured summary, read-only.
+    task-summary:
+      max-output-tokens: ${AI_TASK_SUMMARY_MAX_OUTPUT_TOKENS:1024}
+      max-output-attempts: ${AI_TASK_SUMMARY_MAX_OUTPUT_ATTEMPTS:2}
+    # AI board draft generator (T-073): 2-6 columns with categories and 1-12 starter tasks, read-only.
+    board-draft:
+      max-output-tokens: ${AI_BOARD_DRAFT_MAX_OUTPUT_TOKENS:2048}
+      max-output-attempts: ${AI_BOARD_DRAFT_MAX_OUTPUT_ATTEMPTS:2}
     # Deadline risk detection (T-037): an hourly rules-only scan of open, assigned tasks due soon. Publishes
     # risk.deadline_flagged once per task, assignee, severity and due date; Notification alerts the assignee.
     # AI_RISK_SCAN_ENABLED=false stops the scan only; pace tracking and the daily purge keep running.

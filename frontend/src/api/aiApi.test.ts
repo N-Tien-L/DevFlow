@@ -4,7 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../auth/AuthProvider';
 import { ApiError } from '../types/board';
-import { AI_REQUEST_TIMEOUT_MS, requestAiChecklist, requestSuggestedFix } from './aiApi';
+import {
+  AI_REQUEST_TIMEOUT_MS,
+  proposeBoardDraft,
+  requestAiChecklist,
+  requestSuggestedFix,
+  summarizeTask,
+} from './aiApi';
 import type { ApiRequest, ApiRequestInit } from './boardApi';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -89,6 +95,95 @@ describe('aiApi', () => {
 
     await expect(requestSuggestedFix(request, 'task-1')).rejects.toMatchObject({ status: 0 });
     await expect(requestAiChecklist(request, 'task-1')).rejects.toMatchObject({ status: 0 });
+  });
+
+  it('posts a task summary request with AI_REQUEST_TIMEOUT_MS, optional workspaceId, and parses the response', async () => {
+    const summaryPayload = {
+      workspaceId: 'ws-1',
+      taskId: 'task-1',
+      overview: 'Tóm tắt ngắn gọn luồng thảo luận.',
+      decisions: ['Chốt thiết kế API'],
+      openQuestions: [],
+      nextActions: ['Viết test tích hợp'],
+      includedCommentCount: 12,
+      totalCommentCount: 18,
+      truncated: true,
+      selectionStrategy: 'NEWEST_FIRST',
+      gitContextIncluded: false,
+      gitContext: null,
+    };
+    const { request, calls } = recordingRequest(summaryPayload);
+    const controller = new AbortController();
+
+    await expect(
+      summarizeTask(request, 'task-1', { workspaceId: 'ws-1', signal: controller.signal }),
+    ).resolves.toEqual(summaryPayload);
+
+    expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/summary');
+    expect(calls[0].init).toMatchObject({
+      method: 'POST',
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal: controller.signal,
+    });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ workspaceId: 'ws-1' });
+  });
+
+  it('posts an empty JSON object for summarizeTask when workspaceId is omitted and rejects malformed summaries', async () => {
+    const valid = {
+      workspaceId: 'ws-1',
+      taskId: 'task/1',
+      overview: 'Tổng quan',
+      decisions: [],
+      openQuestions: [],
+      nextActions: [],
+      includedCommentCount: 2,
+      totalCommentCount: 2,
+      truncated: false,
+      selectionStrategy: 'ALL',
+      gitContextIncluded: false,
+      gitContext: null,
+    };
+    const { request, calls } = recordingRequest(valid);
+
+    await expect(summarizeTask(request, 'task/1')).resolves.toEqual(valid);
+    expect(calls[0].path).toBe('/api/v1/ai/tasks/task%2F1/summary');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
+
+    const malformed = recordingRequest({ ...valid, selectionStrategy: 'UNKNOWN' });
+    await expect(summarizeTask(malformed.request, 'task/1')).rejects.toMatchObject({ status: 0 });
+  });
+
+  it('posts a board draft request with AI_REQUEST_TIMEOUT_MS, trimmed description, AbortSignal, and strict validation', async () => {
+    const draftPayload = {
+      workspaceId: 'ws-1',
+      sourceDescriptionSummary: 'Quản lý phát hành sản phẩm',
+      boardName: 'Release Tracker',
+      columns: [
+        { name: 'Backlog', statusCategory: 'TODO' },
+        { name: 'Done', statusCategory: 'DONE' },
+      ],
+      tasks: [{ columnIndex: 0, title: 'Lập kế hoạch phát hành', description: 'Chốt mốc release' }],
+    };
+    const { request, calls } = recordingRequest(draftPayload);
+    const controller = new AbortController();
+
+    await expect(
+      proposeBoardDraft(request, 'ws-1', '  Xây dựng bảng theo dõi phát hành  ', { signal: controller.signal }),
+    ).resolves.toEqual(draftPayload);
+
+    expect(calls[0].path).toBe('/api/v1/ai/board-drafts');
+    expect(calls[0].init).toMatchObject({
+      method: 'POST',
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+      signal: controller.signal,
+    });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      workspaceId: 'ws-1',
+      description: 'Xây dựng bảng theo dõi phát hành',
+    });
+
+    const malformed = recordingRequest({ ...draftPayload, workspaceId: 'ws-other' });
+    await expect(proposeBoardDraft(malformed.request, 'ws-1', 'valid brief')).rejects.toMatchObject({ status: 0 });
   });
 });
 

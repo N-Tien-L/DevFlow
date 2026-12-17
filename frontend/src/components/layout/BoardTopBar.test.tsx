@@ -341,5 +341,30 @@ describe('BoardTopBar', () => {
       );
       expect(createBoardMenuItem).toBeUndefined();
     });
+
+    it('renders AI board draft trigger when workspaceId and onCreateBoardWithAi are provided', async () => {
+      const onCreateBoardWithAi = vi.fn();
+      await act(async () => {
+        root?.render(
+          <MemoryRouter>
+            <BoardTopBar
+              {...baseProps}
+              boards={[{ id: 'b-1', workspaceId: 'ws-1', name: 'Board 1', description: null, archived: false, createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z' }]}
+              boardId="b-1"
+              connectionStatus="connected"
+              syncBlocked={false}
+              onCreateBoardWithAi={onCreateBoardWithAi}
+            />
+          </MemoryRouter>,
+        );
+      });
+
+      const aiButton = container?.querySelector<HTMLButtonElement>('[data-testid="topbar-create-board-ai"]');
+      expect(aiButton).not.toBeNull();
+      await act(async () => {
+        aiButton!.click();
+      });
+      expect(onCreateBoardWithAi).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -54,4 +54,16 @@ public interface BoardApi {
      * without crossing module internals (T-065). Returns an empty list when {@code taskId} is null or has no watchers.
      */
     List<UUID> findTaskWatcherIds(UUID taskId);
+
+    /**
+     * Read-only task fields plus up to {@code maxComments} newest comments ({@code createdAt DESC, id DESC})
+     * strictly scoped to {@code workspaceId}, with privacy-safe author display names (never email) (T-073).
+     *
+     * @param workspaceId workspace that must own the task
+     * @param taskId      task identifier
+     * @param maxComments maximum comments to return, bounded to {@code 1..200}
+     */
+    default Optional<TaskCommentThread> findTaskCommentThread(UUID workspaceId, UUID taskId, int maxComments) {
+        return Optional.empty();
+    }
 }
