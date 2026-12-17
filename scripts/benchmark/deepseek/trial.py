@@ -120,6 +120,9 @@ def observe(run, cmd, server):
                 "events": snapshots,
                 "requests": server.requests,
                 "blocked": server.blocked.is_set(),
+                "gateway_failure": server.failure,
+                "gateway_attempts": server.attempt,
+                "gateway_stage_at_stop": server.stage,
             }
             (run / "execution.json").write_text(json.dumps(result))
     return result
@@ -253,6 +256,13 @@ else: raise AssertionError()
             require(
                 server.blocked.is_set() and len(server.requests) == 1,
                 "Wrong model allowed",
+            )
+            require(
+                server.failure["attempt"] == 2
+                and server.failure["stage"] == "request_model"
+                and not server.failure["sent"]
+                and server.failure["status"] is None,
+                "Pre-send error incorrectly attributed to earlier HTTP 200",
             )
             server.shutdown()
             print("Sandbox gateway accepted synthetic high and blocked alternate model")

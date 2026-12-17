@@ -116,3 +116,24 @@ session DB is discarded to avoid retaining model reasoning. Source changes
 are sampled, so a change timestamp is an observation bound. Independently
 verify every result, including interrupted runs. Freeze edits to harness
 code after issuing plans since the grant binds the code digest.
+
+## Gateway diagnostics for A3 and B3
+
+The supervisor records the first gateway failure in `execution.json` as
+`gateway_failure`. A null value means no exception was observed at capture
+time. Inspect `gateway_stage_at_stop` for a request still active at timeout.
+`gateway_attempts` counts local POST attempts. The upstream request count
+remains the length of `requests`. An attempt is marked sent only once the
+HTTP client returns from sending it. A send exception can occur after a
+partial transmission. The HTTP status belongs to that attempt alone.
+
+Stages distinguish local request validation (including model, effort and
+output), upstream send and headers, HTTP status, SSE decoding, response model,
+provider error events and writes to the local client. Failure details contain
+only time, attempt number, stage, exception class, numeric errno if available,
+send status and HTTP status. Do not log exception messages or payloads.
+A stage identifies where the error surfaced and cannot establish provider
+fault on its own. A1 and A2 lack these fields and remain unattributed.
+
+From this directory run `python3 -B -m unittest discover -s tests` and
+`python3 -B trial.py --offline` to exercise the diagnostics without inference.
