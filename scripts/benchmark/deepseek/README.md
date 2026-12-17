@@ -1,0 +1,82 @@
+# Offline coding benchmark preflight
+
+This directory deliberately provides no inference launcher. Dispatch is a separate,
+owner-controlled step. No prompt, model credentials, raw DB, generated source or
+operator policy belongs in Git.
+
+## Reproduce
+
+Use Linux with bubblewrap, Git, Python 3.11+, GNU tar, flock, the original local
+OpenCode database and snapshot store, the configured wrapper, Context Mode and
+RTK plugins, JDK 21 and populated Gradle wrapper and dependency caches.
+Run from this directory, serially.
+
+```sh
+python3 -B runner.py
+python3 -B collect.py
+# Substitute the directory printed by runner.py
+python3 -B verify.py "$HOME/deepseek-opencode2-benchmark/dry-XXXXXXXX/A"
+```
+
+The first command reconstructs the user text via a read-only SQL projection.
+It requires the original first assistant snapshot tree, the pristine Auth source
+subtree and the pinned SHA-256 of the extracted file manifest. The manifest
+includes paths, byte digests and owner executable bits. No linked worktree is
+opened. The snapshot includes other lanes as they existed at the start of W1.
+The original absolute path in the brief resolves to a private bind mount only
+inside bubblewrap. Do not run the brief on the host.
+
+The local probe rebuilds the relevant provider settings with a placeholder,
+copies the read/edit/shell rules, global instructions and RTK hook, and enables
+the Context Mode plugin and MCP server. It excludes unrelated providers, status
+plugins and Context7. The global control uses declared limits. A and B override
+the output ceiling to 32000 and set the context ceiling to 200000 and 1048576.
+The local model endpoint verifies advertised limits and variants. This cannot
+prove the sampling effort or completion limit sent to a remote server.
+
+All probes run without external networking or inherited credentials. The
+OpenCode DB must contain zero messages. A separate stdio check exercises
+indexing, search and execution with synthetic text. These disposable homes are
+never inputs to live runs. The source is read-only except for Auth src. The
+private home and temporary files remain writable. An accelerated clock scales
+180, 420, 720 and 900 seconds by 0.002. The test checks a denied write, recovers
+a synthetic file and checks an inherited lock after killing the PID namespace.
+The observations include file digests, not file bodies. This tests timeout
+mechanics, not sustained performance or adversarial containment.
+
+## Measurement and verification
+
+The replay checks known W1 counts and independently sums token fields with SQL.
+Only projected message metadata and tool parts are examined. Tool bodies are
+processed in memory. File identities are hashed. Times are milliseconds from
+the first message. TTFT is creation to first token, summarized by median,
+nearest-rank p95 and max. Tool duration uses the union of run intervals.
+The input total includes fresh, cached and cache-write tokens. Projected size
+adds output, reasoning count and an approximate UTF-16 tool text estimate.
+HTTP requests and retries remain unknown. Duplicate read ratio counts repeat
+paths, including distinct ranges. Exact repeated inputs have a same_as index.
+Post-compaction overlap counts UTF-8 bytes in normalized lines of at least 40
+characters against the frozen pre-compaction set, following the historical
+exclusions. None of these proxies measures correctness.
+
+Verification checks the input manifest, rejects symlinks and out-of-scope
+changes, and copies the result into a fresh sandbox. Only Gradle caches and the
+wrapper distribution are seeded. The gate uses offline mode, no persistent
+daemon and no build cache. Test counts come from fresh JUnit XML. A zero exit
+with unchanged source is a control. Never promote a gate result to PASS without
+reviewing the actual diff, new tests, retained assertions and OpenSpec 2.1–2.4.
+
+## Before a live experiment
+
+Keep dispatch blocked until the route, scope, spend and data transfer have
+explicit authorization and supported enforcement. The offline probe cannot
+be converted into a worker by passing it a prompt. A live adapter must keep
+credentials outside the tool sandbox, restrict egress and delegation, check
+the actual model and effort, isolate fresh sessions and indexes, enforce the
+one-use launch budget and avoid retaining private reasoning. Verify build
+scratch space and cache parity in that adapter. Preserve source observations
+and sanitized telemetry on interruption. Validate actual test and write times
+against the diff and command outcomes. Record unavailable data as unknown.
+Keep verification time separate. Pair AB, BA, AB and retain failures in all
+denominators. Without a threshold crossing in A the compaction hypothesis
+remains untested.
