@@ -1,0 +1,50 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+const browser=await chromium.launch();
+try{
+for(const width of [1440,390]){
+ const p=await browser.newPage({viewport:{width,height:900},hasTouch:width===390});
+ p.setDefaultTimeout(4500);
+ const errors=[];
+ p.on("pageerror",e=>errors.push(e.message));
+ await p.goto("http://127.0.0.1:4180/#settings");
+ const root=p.locator("[data-settings]");
+ const btn=name=>root.getByRole("button",{name,exact:typeof name==="string"});
+ const click=async name=>width===390?btn(name).tap():btn(name).click();
+ const section=id=>root.locator('[data-section="'+id+'"]').click();
+ await click("Mô phỏng lỗi");
+ await root.getByText(/HTTP 503/).waitFor();
+ await click("Thử lại");
+ await root.locator("li").first().getByText("Thành công").waitFor();
+ await click(/Microsoft Teams/);
+ assert.ok(await btn("Gửi thử").isDisabled());
+ await root.getByLabel("Microsoft Teams CI_FAILURE").check();
+ await click("Gửi thử");
+ const member=root.getByLabel("Xem với quyền thành viên");
+ await member.check();
+ assert.ok(await btn("Gửi thử").isDisabled());
+ await section("members");
+ assert.equal(await btn("Mời thành viên").count(),0);
+ await member.uncheck();
+ await click("Mời thành viên");await click("Gửi lời mời");
+ await root.getByText("linh@example.com").waitFor();
+ await root.locator("button").filter({hasText:"Thu hồi"}).first().click();
+ await click(/Anh Ly/);await click("Xác nhận");
+ await btn(/Anh Ly.*Quản trị/).waitFor();
+ await section("repos");
+ await click("Kết nối kho mã");await click("Xác nhận kết nối");
+ await root.getByText("devflow/mobile",{exact:true}).waitFor();
+ await btn("Thay khoá").first().click();await click("Xác nhận");
+ await root.getByText(/Đã thay khoá/).waitFor();
+ await section("preferences");
+ await root.getByLabel("Nhắc đến tôi · Trong app").uncheck();
+ await root.getByLabel("CI thất bại · Email").selectOption("daily");
+ await click("Xem trước");await click("Lưu thay đổi");
+ await click("Xem thông báo");
+ await p.getByRole("button",{name:"Nhận lượt nhắc T-204"}).click();
+ await p.getByText(/Bạn đã tắt lượt nhắc/).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log(width,"passed");
+ await p.close();
+}
+}finally{await browser.close()}

@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { withBrowser, productUrl, desktop, mobile } from './product-harness.mjs';
+await withBrowser(async browser => {
+  for (const viewport of [desktop,mobile]) {
+    const page = await browser.newPage({viewport});
+    page.setDefaultTimeout(4000);
+    const errors = [];
+    page.on('pageerror', e=>errors.push(e.message));
+    await page.goto(productUrl('triage'));
+    const rows = page.locator('[data-pr]');
+    await rows.first().click();
+    const owner = page.locator('[data-ownership]');
+    await owner.waitFor();
+    const height = (await owner.boundingBox()).height;
+    if(viewport === desktop) assert.ok(height < (await page.locator('[data-incident]').boundingBox()).height);
+    await page.goBack();
+    await page.locator('[data-runs]').waitFor();
+    assert.equal(await rows.count(),1);
+    await page.locator('[data-runs] button').nth(1).click();
+    assert.equal(await rows.count(),2);
+    await rows.first().click();
+    await page.locator('main button:visible').filter({hasText:/Xem công việc|View task/}).click();
+    const box = page.locator('[data-reactions]').first();
+    await box.locator('button').click();
+    const icons = page.locator('[data-slot=popover-content] button');
+    await icons.first().waitFor();
+    assert.equal(await icons.count(),6);
+    await icons.nth(1).click();
+    const chip = box.locator('[aria-pressed=true]');
+    await chip.waitFor();
+    assert.equal(await chip.getAttribute('title'),'Tien Lam');
+    await icons.first().waitFor({state:"hidden"});
+    await chip.click();
+    assert.equal(await box.locator('button').count(),1);
+    await page.keyboard.press("Escape");
+    await page.locator('[data-reactions]').first().waitFor({state:"hidden"});
+    await page.locator('main a[href="#product/triage"]').click();
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),2);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+    console.log(viewport.width, height, 'OK');
+    await page.close();
+  }
+});
