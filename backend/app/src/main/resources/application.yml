@@ -224,7 +224,7 @@ devflow:
     clustering:
       enabled: ${CI_CLUSTERING_ENABLED:true}
       retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
-      threshold: ${CI_CLUSTERING_THRESHOLD:0.85}
+      threshold: ${CI_CLUSTERING_THRESHOLD:${AI_EMBEDDING_THRESHOLD:0.85}}
     read:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
@@ -369,11 +369,24 @@ devflow:
       max-output-tokens: 512
       # One extra model call when the answer is empty or too long.
       max-output-attempts: 2
-    # CI failure summarization (T-031): summarizes failure log into 3 bullet points <= 100 words.
+    # CI failure summarization (T-031, T-080): summarizes failure log into 3 bullet points <= 100 content words.
     ci-summary:
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
+      log-budget-chars: ${AI_CI_LOG_BUDGET_CHARS:9600}
       max-summary-words: 100
       max-output-tokens: 512
+      max-output-attempts: ${AI_CI_MAX_OUTPUT_ATTEMPTS:2}
+      max-signals-chars: ${AI_CI_MAX_SIGNALS_CHARS:960}
+    # Independent embedding provider for CI failure clustering (T-080), decoupled from devflow.ai.provider.
+    embedding:
+      provider: ${AI_EMBEDDING_PROVIDER:none}
+      base-url: ${AI_EMBEDDING_BASE_URL:https://api.openai.com}
+      api-key: ${AI_EMBEDDING_API_KEY:}
+      model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+      threshold: ${AI_EMBEDDING_THRESHOLD:0.85}
+      send-dimensions: ${AI_EMBEDDING_SEND_DIMENSIONS:true}
+      timeout: ${AI_EMBEDDING_TIMEOUT:5s}
     # Suggested-fix remediations (T-060 D3): one structured answer per failed CI attempt.
     suggested-fix:
       max-output-tokens: ${AI_SUGGESTED_FIX_MAX_OUTPUT_TOKENS:2048}
