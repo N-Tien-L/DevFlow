@@ -70,6 +70,9 @@
     ]
   },
   "extraKnownMarketplaces": {
+    "context-mode": {
+      "source": { "source": "github", "repo": "mksglu/context-mode" }
+    },
     "claude-plugins-official": {
       "source": { "source": "github", "repo": "anthropics/claude-plugins-official" }
     },
@@ -81,6 +84,7 @@
     }
   },
   "enabledPlugins": {
+    "context-mode@context-mode": true,
     "superpowers@claude-plugins-official": true,
     "playwright@claude-plugins-official": true,
     "skill-creator@claude-plugins-official": true,
