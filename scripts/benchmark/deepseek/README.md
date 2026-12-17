@@ -1,7 +1,6 @@
 # Offline coding benchmark preflight
 
-This directory deliberately provides no inference launcher. Dispatch is a separate,
-owner-controlled step. No prompt, model credentials, raw DB, generated source or
+The default preflight is offline. Live dispatch is a separate, owner-controlled step. No prompt, model credentials, raw DB, generated source or
 operator policy belongs in Git.
 
 ## Reproduce
@@ -66,11 +65,11 @@ daemon and no build cache. Test counts come from fresh JUnit XML. A zero exit
 with unchanged source is a control. Never promote a gate result to PASS without
 reviewing the actual diff, new tests, retained assertions and OpenSpec 2.1–2.4.
 
-## Before a live experiment
+## Live execution safeguards
 
 Keep dispatch blocked until the route, scope, spend and data transfer have
 explicit authorization and supported enforcement. The offline probe cannot
-be converted into a worker by passing it a prompt. A live adapter must keep
+be converted into a worker by passing it a prompt. The live adapter must keep
 credentials outside the tool sandbox, restrict egress and delegation, check
 the actual model and effort, isolate fresh sessions and indexes, enforce the
 one-use launch budget and avoid retaining private reasoning. Verify build
@@ -90,3 +89,30 @@ trial records to a new private directory under the benchmark root. These are
 planning records only. They neither authorize a launch nor establish what
 effort a provider received. Repeat the checkout check before each trial and
 keep ignored handoff and history files out of the worker namespace.
+
+## Guarded terminal adapter
+
+Run `python3 -B trial.py --offline` to test the network namespace, private
+socket and request validation with a synthetic client and fake upstream.
+This test does not dispatch an agent. The ordinary preflight runner remains
+offline. Live execution requires the owner-managed guard, exact checkout,
+pinned harness, an unused grant for the specific trial and the previous
+trial's verification record. A consumed grant cannot be retried. The global
+metered setting remains unchanged. The provider budget is a shared monthly
+limit, not a fresh allowance per experiment.
+
+The host verifies the active buyer key and hard stop before opening inference.
+Only the host gateway receives the key. The worker reaches a loopback relay in
+a private network namespace. The gateway validates the model, high effort,
+streaming mode and completion ceiling, supplies 32000 if the ceiling is absent,
+and removes delegation tools from the advertised list. Its request records
+count upstream calls and HTTP status codes. Unexpected requests or errors
+close the gate. This is an additional control, not an adversarial security
+boundary. The worker can see its own ephemeral runtime state.
+
+Worker HOME, DB, Context Mode index and build scratch space are temporary.
+Only source, execution metadata and sanitized measurements persist. The raw
+session DB is discarded to avoid retaining model reasoning. Source changes
+are sampled, so a change timestamp is an observation bound. Independently
+verify every result, including interrupted runs. Freeze edits to harness
+code after issuing plans since the grant binds the code digest.
