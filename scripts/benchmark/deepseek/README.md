@@ -80,3 +80,13 @@ against the diff and command outcomes. Record unavailable data as unknown.
 Keep verification time separate. Pair AB, BA, AB and retain failures in all
 denominators. Without a threshold crossing in A the compaction hypothesis
 remains untested.
+
+## Round 1 preflight
+
+Run `python3 -B round_one.py` to compare the designated feature checkout to
+the original snapshot. This reads Git without optional index writes and checks
+all non-ignored paths, bytes and executable bits. It writes six NOT_STARTED
+trial records to a new private directory under the benchmark root. These are
+planning records only. They neither authorize a launch nor establish what
+effort a provider received. Repeat the checkout check before each trial and
+keep ignored handoff and history files out of the worker namespace.
