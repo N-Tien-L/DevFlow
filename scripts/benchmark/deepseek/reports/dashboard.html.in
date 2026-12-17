@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="vi">
+    <meta charset="utf-8" /><meta
+        name="viewport"
+        content="width=device-width,initial-scale=1"
+    />
+    <meta
+        http-equiv="Content-Security-Policy"
+        content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>DevFlow · Thử nghiệm cửa sổ ngữ cảnh</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            background: #f3f5f4;
+            color: #152d33;
+            font:
+                15px/1.55 system-ui,
+                sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        main {
+            width: min(1190px, 94%);
+            margin: auto;
+            padding: 36px 0 60px;
+        }
+        h1 {
+            font-size: clamp(25px, 4vw, 40px);
+            letter-spacing: -0.04em;
+            line-height: 1.2;
+            margin: 8px 0;
+        }
+        h2 {
+            font-size: 18px;
+            margin: 0 0 12px;
+        }
+        p {
+            color: #52656b;
+            margin: 6px 0 14px;
+        }
+        header,
+        nav,
+        .row,
+        .keys {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        header {
+            justify-content: space-between;
+        }
+        small {
+            font-weight: 700;
+            color: #12635f;
+            letter-spacing: 0.1em;
+        }
+        button,
+        select {
+            font: inherit;
+            color: inherit;
+            background: white;
+            border: 1px solid #c6d2d3;
+            padding: 7px 13px;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+        button[aria-pressed="true"] {
+            background: #16383d;
+            color: white;
+        }
+        button:hover,
+        select:hover {
+            border-color: #00635d;
+        }
+        article,
+        .stats > div {
+            background: white;
+            border: 1px solid #dde5e4;
+            border-radius: 12px;
+            padding: 20px;
+            min-width: 0;
+        }
+        .stats,
+        .charts {
+            display: grid;
+            gap: 14px;
+            margin: 16px 0;
+        }
+        .stats {
+            grid-template-columns: repeat(4, 1fr);
+        }
+        .stats b {
+            font-size: clamp(20px, 2.15vw, 27px);
+            display: block;
+            letter-spacing: -0.03em;
+        }
+        .charts {
+            grid-template-columns: 1fr 1fr;
+        }
+        .keys {
+            gap: 6px 16px;
+            color: #41585d;
+            font-size: 13px;
+        }
+        .sw {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            margin-right: 5px;
+        }
+        .bars {
+            margin: 18px 0;
+        }
+        .row {
+            flex-wrap: nowrap;
+            gap: 9px;
+            font-size: 13px;
+            margin: 11px 0;
+        }
+        .row b {
+            width: 26px;
+        }
+        .track {
+            background: #edf2f2;
+            display: flex;
+            height: 15px;
+            position: relative;
+            flex: 1;
+            border-radius: 3px;
+        }
+        .track i {
+            display: block;
+            height: 100%;
+        }
+        .row output {
+            min-width: 85px;
+            text-align: right;
+        }
+        .tick {
+            position: absolute;
+            top: -3px;
+            height: 21px !important;
+            width: 2px;
+            background: #142424;
+        }
+        .scroll {
+            overflow: auto;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            white-space: nowrap;
+            text-align: right;
+            font-size: 14px;
+        }
+        td,
+        th {
+            padding: 11px 9px;
+            border-bottom: 1px solid #edf0ef;
+        }
+        th {
+            color: #54686a;
+            font-weight: 600;
+        }
+        th:first-child,
+        td:first-child {
+            text-align: left;
+        }
+        svg {
+            width: 100%;
+            display: block;
+            min-width: 600px;
+        }
+        svg text {
+            font: 13px system-ui;
+            fill: #49626a;
+        }
+        .warn {
+            border-left: 4px solid #be6014;
+            background: #fff5e7;
+            color: #683700;
+            padding: 12px 16px;
+        }
+        #detail {
+            background: #173e42;
+            color: white;
+            padding: 14px 20px;
+            border-radius: 8px;
+            margin: 12px 0;
+        }
+        #detail p {
+            color: #d1e4e0;
+            margin: 0;
+        }
+        #detail select {
+            color: #16383d;
+        }
+        @media (max-width: 820px) {
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .charts {
+                grid-template-columns: 1fr;
+            }
+            article,
+            .stats > div {
+                padding: 14px;
+            }
+            .stats b {
+                font-size: 21px;
+            }
+        }
+    </style>
+    <main>
+        <header>
+            <div>
+                <small
+                    >DEVFLOW &nbsp; / &nbsp; T-064 L1 &nbsp; / &nbsp; ROUND
+                    1</small
+                >
+                <h1>Context 200K và 1M</h1>
+            </div>
+            <nav id="filters" aria-label="Lọc theo cặp"></nav>
+        </header>
+        <p>
+            DeepSeek V4.1 Flash 1214 · OpenCode2 2.5.1 · Surplus · high · 32.000
+            output · 900 giây/lượt
+        </p>
+        <p class="warn">
+            Cả ba lượt A dừng trước 170K. Chưa đo được tác động của compaction.
+            Thời gian dừng sớm không thể hiện tốc độ hoàn thành.
+        </p>
+        <div class="stats" id="stats"></div>
+        <article>
+            <h2>Context đầu vào theo thời gian</h2>
+            <div class="keys" id="legend"></div>
+            <div class="scroll" id="plot"></div>
+            <p>
+                Đường ngang đánh dấu mốc 170K của A. Hình thoi đỏ biểu thị lần
+                nén. Vòng cam đánh dấu finish=length. Điểm cuối là lần ghi nhận
+                token gần nhất. Di chuột lên điểm để xem số liệu.
+            </p>
+        </article>
+        <div id="detail">
+            <header>
+                <strong>Chi tiết lượt</strong
+                ><select id="focusRun" aria-label="Xem chi tiết lượt"></select>
+            </header>
+            <p id="info"></p>
+        </div>
+        <div class="charts" id="panels"></div>
+        <article>
+            <h2>Hoàn thành và kiểm chứng độc lập</h2>
+            <div class="scroll" id="scores"></div>
+            <p>
+                Chỉ tính PASS nếu worker hoàn thành đúng hạn và đáp ứng tiêu
+                chí. Test xanh trên baseline không chứng minh đã triển khai. Dấu
+                — biểu thị chưa quan sát được.
+            </p>
+        </article>
+        <p>
+            Chạy ngoại tuyến · Số liệu từ execution.json, telemetry.json và
+            verification.json · Chi phí do runtime báo, chưa đối soát hóa đơn.
+        </p>
+    </main>
+    <script>
+        const data = __DATA__;
+        const el = (id) => document.getElementById(id),
+            fmt = (x) =>
+                x == null
+                    ? "—"
+                    : x.toLocaleString("vi-VN", { maximumFractionDigits: 2 }),
+            sec = (x) => (x == null ? "—" : fmt(x) + " s");
+        const palette = [
+            "#167c78",
+            "#5846ae",
+            "#439b92",
+            "#9276c1",
+            "#004f4d",
+            "#382878",
+            "#be6014",
+            "#8b3541",
+        ];
+        const color = (x) => palette[(+x[1] - 1) * 2 + (x[0] == "B" ? 1 : 0)],
+            key = (name, c) =>
+                '<span><i class="sw" style="background:' +
+                c +
+                '"></i>' +
+                name +
+                "</span>";
+        let rows = [];
+        function chart() {
+            el("legend").innerHTML = rows
+                .map(({ metrics: m }) => key(m.trial, color(m.trial)))
+                .join("");
+            const X = (s) => 65 + (s * 960) / 900,
+                top = Math.max(300000, ...data.map((r) => r.metrics.peak)),
+                Y = (v) => 275 - (v / top) * 250;
+            let svg =
+                '<svg role="img" aria-label="Context theo giây" viewBox="0 0 1060 314">';
+            for (const v of [0, 100000, 170000, 200000, 300000]) {
+                svg +=
+                    '<path d="M65 ' +
+                    Y(v) +
+                    'H1025" stroke="' +
+                    (v === 170000 ? "#b65714" : "#dce6e7") +
+                    '" stroke-dasharray="5 4"/><text x="5" y="' +
+                    (Y(v) + 4) +
+                    '">' +
+                    v / 1000 +
+                    "K</text>";
+            }
+            for (const t of [0, 180, 420, 720, 900])
+                svg +=
+                    '<text text-anchor="middle" x="' +
+                    X(t) +
+                    '" y="301">' +
+                    t +
+                    "s</text>";
+            for (const r of rows) {
+                const m = r.metrics,
+                    a = r.timeline.filter((i) => i.metered),
+                    c = color(m.trial);
+                svg +=
+                    '<polyline fill="none" stroke-width="2.6" stroke="' +
+                    c +
+                    '" points="' +
+                    a
+                        .map((i) => X(i.at_ms / 1000) + "," + Y(i.context))
+                        .join(" ") +
+                    '"/>';
+                for (const i of a)
+                    svg +=
+                        '<circle cx="' +
+                        X(i.at_ms / 1000) +
+                        '" cy="' +
+                        Y(i.context) +
+                        '" r="3" fill="' +
+                        c +
+                        '"><title>' +
+                        m.trial +
+                        " · " +
+                        sec(i.at_ms / 1000) +
+                        " · " +
+                        fmt(i.context) +
+                        " token</title></circle>";
+                for (const i of a.filter((i) => i.finish === "length"))
+                    svg +=
+                        '<circle cx="' +
+                        X(i.at_ms / 1000) +
+                        '" cy="' +
+                        Y(i.context) +
+                        '" r="7" fill="none" stroke="#c4530a" stroke-width="3"><title>' +
+                        m.trial +
+                        " · length · " +
+                        i.reasoning +
+                        " reasoning · " +
+                        i.output +
+                        " output</title></circle>";
+                for (const i of r.timeline.filter(
+                    (i) => i.kind === "compaction",
+                ))
+                    svg +=
+                        '<path d="M0 -6L6 0L0 6L-6 0Z" fill="#c62525" transform="translate(' +
+                        X(i.at_ms / 1000) +
+                        " " +
+                        Y(i.context) +
+                        ')"/>';
+            }
+            el("plot").innerHTML = svg + "</svg>";
+        }
+        function bars(
+            title,
+            notes,
+            names,
+            values,
+            display,
+            max = 0,
+            timeline = false,
+        ) {
+            const totals = rows.map((r) =>
+                values(r).reduce((x, y) => x + y, 0),
+            );
+            max = max || Math.max(1, ...totals);
+            el("panels").insertAdjacentHTML(
+                "beforeend",
+                "<article><h2>" +
+                    title +
+                    '</h2><div class="keys">' +
+                    names.map((n, i) => key(n, palette[i])).join("") +
+                    '</div><div class="bars">' +
+                    rows
+                        .map((r) => {
+                            const m = r.metrics;
+                            return (
+                                '<div class="row"><b>' +
+                                m.trial +
+                                '</b><div class="track">' +
+                                values(r)
+                                    .map(
+                                        (v, i) =>
+                                            '<i title="' +
+                                            (names[i] || title) +
+                                            " · " +
+                                            fmt(v) +
+                                            '" style="width:' +
+                                            (100 * v) / max +
+                                            "%;background:" +
+                                            (names.length
+                                                ? palette[i]
+                                                : color(m.trial)) +
+                                            '"></i>',
+                                    )
+                                    .join("") +
+                                (timeline
+                                    ? r.events
+                                          .map(
+                                              (s) =>
+                                                  '<i class="tick" title="' +
+                                                  sec(s) +
+                                                  '" style="left:' +
+                                                  (100 * s) / max +
+                                                  '%"></i>',
+                                          )
+                                          .join("")
+                                    : "") +
+                                "</div><output>" +
+                                display(r) +
+                                "</output></div>"
+                            );
+                        })
+                        .join("") +
+                    "</div><p>" +
+                    notes +
+                    "</p></article>",
+            );
+        }
+        function detail() {
+            const r = rows.find(
+                    (x) => x.metrics.trial === el("focusRun").value,
+                ),
+                m = r.metrics;
+            el("info").textContent = [
+                m.trial + " · " + m.status,
+                "Context tối đa " + fmt(m.peak),
+                "TTFT trung vị " + sec(m.ttft_med_ms / 1000),
+                "p95 " + sec(m.ttft_p95_ms / 1000),
+                "Chờ " + sec(m.wait_ms / 1000),
+                "Tool " + sec(m.tool_union_ms / 1000),
+                "HTTP 200 " + m.ok_http + "/" + m.http,
+                "Lỗi tool " + m.errors,
+                "Cut " + m.cut,
+                "Nén " + m.compactions,
+                "Length " + m.length,
+                "Chi phí " + m.cost.toFixed(6) + " USD",
+                r.failure ? "Gateway " + r.failure.stage : "",
+            ]
+                .filter(Boolean)
+                .join("   ·   ");
+        }
+        function draw(pair) {
+            rows = data.filter(
+                (r) => !pair || r.metrics.trial.endsWith(String(pair)),
+            );
+            const ms = rows.map((r) => r.metrics),
+                sum = (k) => ms.reduce((a, m) => a + m[k], 0);
+            el("filters")
+                .querySelectorAll("button")
+                .forEach((b, i) => b.setAttribute("aria-pressed", i === pair));
+            el("stats").innerHTML = [
+                [
+                    "Hoàn thành đúng hạn",
+                    ms.filter((m) => m.status === "PASS").length +
+                        "/" +
+                        ms.length,
+                ],
+                [
+                    "Có mã mới",
+                    ms.filter((m) => m.changed > 0).length + "/" + ms.length,
+                ],
+                ["Tổng token", fmt(sum("total_tokens"))],
+                ["Thời gian worker", sec(sum("wall"))],
+            ]
+                .map(([k, v]) => "<div>" + k + "<b>" + v + "</b></div>")
+                .join("");
+            el("focusRun").innerHTML = ms
+                .map((m) => "<option>" + m.trial + "</option>")
+                .join("");
+            chart();
+            detail();
+            el("panels").innerHTML = "";
+            bars(
+                "Thời gian worker",
+                "Vạch đen là lần phát hiện thay đổi file. Chưa tính thời gian kiểm chứng.",
+                [],
+                (r) => [r.metrics.wall],
+                (r) => sec(r.metrics.wall),
+                900,
+                true,
+            );
+            bars(
+                "Lần ghi đầu tiên",
+                "Ghi nhận trên đĩa. Lượt chưa ghi file được giữ trống.",
+                [],
+                (r) => [r.metrics.first_write || 0],
+                (r) => sec(r.metrics.first_write),
+                900,
+            );
+            bars(
+                "Token theo loại",
+                "Di chuột lên mỗi đoạn để xem số lượng. Input chứa cả phần đã cache.",
+                ["Mới", "Cache hit", "Ghi cache", "Output", "Reasoning"],
+                (r) =>
+                    [
+                        "fresh",
+                        "cached",
+                        "cache_write",
+                        "output",
+                        "reasoning",
+                    ].map((k) => r.metrics[k]),
+                (r) => fmt(r.metrics.total_tokens),
+            );
+            const tools = [
+                ...new Set(rows.flatMap((r) => Object.keys(r.tools))),
+            ];
+            bars(
+                "Lượt dùng tool",
+                "Gồm cả thao tác lỗi và thao tác chưa hoàn tất.",
+                tools,
+                (r) => tools.map((k) => r.tools[k] || 0),
+                (r) => fmt(r.metrics.tools),
+            );
+            bars(
+                "Tỷ lệ Read lặp",
+                "Cùng đường dẫn được tính lặp kể cả khi đọc vùng khác. Không gồm shell hay MCP.",
+                [],
+                (r) => [100 * r.metrics.duplicate_read_ratio],
+                (r) => fmt(100 * r.metrics.duplicate_read_ratio) + "%",
+                100,
+            );
+            bars(
+                "Token sinh ra",
+                "Đếm token do runtime ghi nhận. Không thu thập nội dung suy luận.",
+                ["Output", "Reasoning"],
+                (r) => [r.metrics.output, r.metrics.reasoning],
+                (r) => fmt(r.metrics.output + r.metrics.reasoning),
+            );
+            el("scores").innerHTML =
+                "<table><thead><tr>" +
+                [
+                    "Lượt",
+                    "Kết quả",
+                    "File",
+                    "Dòng + / −",
+                    "Test mới",
+                    "Đạt / tổng",
+                    "Lỗi",
+                    "Bỏ qua",
+                    "Kiểm chứng",
+                ]
+                    .map((x) => "<th>" + x + "</th>")
+                    .join("") +
+                "</tr></thead><tbody>" +
+                ms
+                    .map(
+                        (m) =>
+                            "<tr>" +
+                            [
+                                m.trial,
+                                m.status,
+                                m.changed,
+                                m.added + " / " + m.deleted,
+                                m.tests_added,
+                                m.tests -
+                                    m.failures -
+                                    m.skipped -
+                                    m.errors_junit +
+                                    " / " +
+                                    m.tests,
+                                m.failures + m.errors_junit,
+                                m.skipped,
+                                sec(m.verify_s),
+                            ]
+                                .map((x) => "<td>" + x + "</td>")
+                                .join("") +
+                            "</tr>",
+                    )
+                    .join("") +
+                "</tbody></table>";
+        }
+        el("focusRun").onchange = detail;
+        ["Tất cả", "Cặp 1", "Cặp 2", "Cặp 3"].forEach((name, i) => {
+            let b = document.createElement("button");
+            b.textContent = name;
+            b.onclick = () => draw(i);
+            el("filters").append(b);
+        });
+        draw(0);
+    </script>
+</html>
