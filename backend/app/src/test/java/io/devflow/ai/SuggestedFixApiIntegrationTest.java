@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.llm.DeterministicChatModel;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -34,9 +35,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-060 D2/D3/D4/O5 through the real application (PostgreSQL 17 + Flyway): the suggested-fix and AI checklist
@@ -58,10 +56,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.ai.model.audio.transcription=none"
 })
 @AutoConfigureMockMvc
-@Testcontainers
 @ExtendWith(OutputCaptureExtension.class)
 @DisplayName("Suggested-fix and AI checklist REST endpoints (PostgreSQL 17, deterministic provider)")
-class SuggestedFixApiIntegrationTest {
+class SuggestedFixApiIntegrationTest extends SharedPostgresDatabase {
 
     private static final String FIX_PATH = "/api/v1/ai/tasks/{taskId}/suggested-fix";
     private static final String CHECKLIST_PATH = "/api/v1/ai/tasks/{taskId}/checklist";
@@ -69,11 +66,7 @@ class SuggestedFixApiIntegrationTest {
     private static final String KEY_CANARY = "sk-live-CANARY-9021";
     private static final String SHA = "a".repeat(40);
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {

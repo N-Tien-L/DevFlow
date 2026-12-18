@@ -14,6 +14,7 @@ import io.devflow.notification.internal.ChatWebhookDeliverySender.Kind;
 import io.devflow.notification.internal.ChatWebhookDeliverySender.Result;
 import io.devflow.notification.internal.ChatWebhookDeliveryStore.Claim;
 import io.devflow.notification.internal.ChatWebhookDeliveryStore.Status;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -36,9 +37,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-063 Task 4.4: PostgreSQL 17 behaviour the H2 suite cannot prove.
@@ -51,17 +49,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * <p>The outbound call is replaced by stubbing {@link ChatWebhookDeliverySender}, so no socket is ever
  * opened and no credential leaves the JVM.
  */
-@Testcontainers
 @SpringBootTest(properties = {
         "devflow.notification.webhooks.worker-enabled=false",
         "devflow.notification.webhooks.retention-cron=-",
         "devflow.notification.webhooks.key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 })
-class ChatWebhookDeliveryPostgresIntegrationTest {
+class ChatWebhookDeliveryPostgresIntegrationTest extends SharedPostgresDatabase {
     private static final Instant START = Instant.parse("2026-12-15T10:00:00Z");
     private static final AtomicReference<Instant> NOW = new AtomicReference<>(START);
 
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     @Autowired JdbcTemplate jdbc;
     @Autowired ChatWebhookStore store;

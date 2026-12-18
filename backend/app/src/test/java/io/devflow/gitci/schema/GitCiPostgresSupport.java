@@ -21,11 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** Isolated schemas on an ephemeral PostgreSQL container; never uses the local Compose database. */
-@Testcontainers
+/** Isolated schemas on a dedicated PostgreSQL container shared by the V6 contract suite for one JVM. */
 abstract class GitCiPostgresSupport {
     static final List<String> TABLES = List.of("repositories", "git_commits", "pull_requests", "ci_pipelines", "ci_failures");
     static final List<String> MIGRATIONS = List.of("V1__init_schema.sql", "V2__board_schema.sql",
@@ -33,9 +30,12 @@ abstract class GitCiPostgresSupport {
             "V5__task_version_for_optimistic_updates.sql", "V6__gitci_schema.sql");
     static final String SHA = "a".repeat(40);
 
-    @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
             .withDatabaseName("devflow_t020").withUsername("devflow").withPassword("test-only");
+
+    static {
+        POSTGRES.start();
+    }
 
     String schema;
     JdbcTemplate jdbc;

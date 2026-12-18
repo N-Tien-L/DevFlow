@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.devflow.common.event.CiFailureDetectedEvent;
 import io.devflow.common.event.CiFailureLogReadRequestedEvent;
 import io.devflow.common.event.CiFailureLogReadRequestedEvent.Status;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,13 +49,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CiWorkflowWebhookHttpIntegrationTest {
+class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
     private static final UUID REPOSITORY = UUID.fromString("ae566c4f-e4ea-4300-9c8b-785095fcd458");
     private static final UUID REPOSITORY_B = UUID.fromString("bf677d50-f5fb-4411-ad9c-896106fde569");
     private static final String KEY = "t025-fixture-do-not-use-000011112222";
@@ -64,7 +61,7 @@ class CiWorkflowWebhookHttpIntegrationTest {
     private static final String SHA = "b".repeat(40);
     private static final String TOKEN = "github_pat_canary_is_never_persisted";
     private static final String UPDATED = "2026-11-10T10:00:10Z";
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationEventPublisher events;

@@ -3,6 +3,7 @@ package io.devflow.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.common.event.CiFailureDetectedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,25 +20,20 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-031: the AI summarizer reads a stored {@code ci-log:<uuid>} log through the real Git &amp; CI
  * {@code CiFailureLogReader} on PostgreSQL 17, with the detection event as provenance, instead of
  * summarizing the reference string itself.
  */
-@Testcontainers
 @SpringBootTest(properties = {
         "devflow.gitci.outbox.worker-enabled=false",
         "devflow.gitci.ci.fetch-enabled=false",
         "devflow.gitci.ci.publish-enabled=false"
 })
-class CiSummaryStoredLogIntegrationTest {
+class CiSummaryStoredLogIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     private static final String STORED_LOG = "Error: AssertionError - expected status 200 but got 500";
 

@@ -10,6 +10,7 @@ import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.board.internal.BoardRealtimeBroadcaster;
 import io.devflow.common.event.*;
 import io.devflow.gitci.internal.GitDomainEventOutbox;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -43,20 +44,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 /** Real PostgreSQL/Flyway, HTTP/HMAC, event bus, transaction proxies and two authorized STOMP clients. */
-@Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "devflow.gitci.outbox.worker-enabled=false", "devflow.board.git.auto-transition-enabled=true",
         "devflow.board.tasks.max-per-column=3"})
-class GitTaskTransitionIntegrationTest {
+class GitTaskTransitionIntegrationTest extends SharedPostgresDatabase {
     static final UUID REPO = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47642424");
     static final String KEY = "test-only-t024-secret-0123456789-abcdef";
     static final Instant TIME = Instant.parse("2026-11-18T01:00:00Z");
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationEventPublisher events;

@@ -3,6 +3,7 @@ package io.devflow.ai.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -15,23 +16,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-037 (design D3, D4, D7): the AI module's completion-pace and deadline-risk flag tables. Both use raw UUIDs and no
  * foreign keys to Board or Auth tables (module-boundaries 3.2).
  */
-@Testcontainers
 @DisplayName("ai_task_completions / ai_deadline_risk_flags migration (PostgreSQL 17)")
-class DeadlineRiskMigrationIntegrationTest {
+class DeadlineRiskMigrationIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     private final JdbcTemplate admin = new JdbcTemplate(new DriverManagerDataSource(
             POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));

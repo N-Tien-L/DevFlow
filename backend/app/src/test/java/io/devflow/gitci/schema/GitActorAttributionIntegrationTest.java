@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.GitPrMergedEvent;
 import io.devflow.common.event.GitPrOpenedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -24,23 +25,19 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-049 D8 end to end on PostgreSQL: signed webhook, durable outbox, publish-time actor resolution through the real
  * AuthApi, and the events a consumer would receive.
  */
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "devflow.gitci.outbox.worker-enabled=false", "devflow.board.git.auto-transition-enabled=false"})
-class GitActorAttributionIntegrationTest {
+class GitActorAttributionIntegrationTest extends SharedPostgresDatabase {
     static final UUID REPO = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47645777");
     static final String KEY = "test-only-t049-secret-0123456789-abcdef";
     static final long AUTHOR_GH = 1_000_001L, MERGER_GH = 2_000_002L, OUTSIDER_GH = 3_000_003L, STRANGER_GH = 4_000_004L;
     static final Set<String> PUBLIC_FIELDS = Set.of("taskId", "prUrl", "repo", "actorId", "occurredAt", "eventId", "repositoryId", "workspaceId");
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired Probe probe;

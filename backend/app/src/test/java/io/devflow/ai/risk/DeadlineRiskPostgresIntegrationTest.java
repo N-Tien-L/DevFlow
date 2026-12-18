@@ -13,6 +13,7 @@ import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent.Severity;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,9 +40,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-037 (design D4, D5): flag de-duplication against PostgreSQL (the conditional upsert is PostgreSQL-specific) and
@@ -49,12 +47,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * with {@code ddl-auto: validate}, so it also proves the AI entities match the migration. It also runs the pace
  * tracker's SQL (insert-if-absent, then move forward) against PostgreSQL.
  */
-@Testcontainers
 @SpringBootTest
-class DeadlineRiskPostgresIntegrationTest {
+class DeadlineRiskPostgresIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry registry) {

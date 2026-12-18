@@ -18,6 +18,7 @@ import io.devflow.board.internal.BoardRealtimeBroadcaster;
 import io.devflow.common.event.TaskGitActivityChangedEvent;
 import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -54,15 +55,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * End-to-end PostgreSQL 17 integration tests for T-026 GitCI Read APIs, security/IDOR,
  * aggregation rules, realtime STOMP invalidations, query plans, and lifecycle cleanup.
  */
-@Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "devflow.gitci.outbox.worker-enabled=false",
@@ -71,7 +68,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "devflow.board.git.auto-transition-enabled=false",
         "devflow.gitci.read.rate-limit.capacity=100"
 })
-class GitCiReadApiAndRealtimeIntegrationTest {
+class GitCiReadApiAndRealtimeIntegrationTest extends SharedPostgresDatabase {
 
     private static final UUID REPO_FE = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47640026");
     private static final UUID REPO_BE = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47640027");
@@ -79,8 +76,7 @@ class GitCiReadApiAndRealtimeIntegrationTest {
     private static final String SECRET = "test-only-t026-secret-0123456789-abcdef";
     private static final Instant T0 = Instant.parse("2026-11-27T09:00:00Z");
 
-    @Container
-    private static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    private static final Database DB = newPostgresDatabase();
 
     @LocalServerPort int port;
     @Autowired MockMvc mvc;

@@ -2,6 +2,7 @@ package io.devflow.gitci.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -20,17 +21,13 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class GitHubWebhookHttpIntegrationTest {
+class GitHubWebhookHttpIntegrationTest extends SharedPostgresDatabase {
     private static final UUID REPO = UUID.fromString("b199e15a-7a6a-4e56-bc4b-625f47645555");
     private static final String KEY = "test-only-secret-0123456789-abcdef";
     private static final String BODY = "{\"zen\":\"test\",\"hook_id\":1,\"repository\":{\"id\":123}}";
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
 
