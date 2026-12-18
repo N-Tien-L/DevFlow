@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent.Decision;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -86,5 +87,17 @@ class AiWorkspaceWriteFenceTest {
         assertThatThrownBy(() -> fence.require(null))
                 .isInstanceOf(AiWorkspaceWriteDeniedException.class);
         assertThat(published).isEmpty();
+    }
+
+    @Test
+    void requireAllSkipsNullsDeduplicatesAndOrdersUnsignedUuid() {
+        UUID high = UUID.fromString("80000000-0000-0000-0000-000000000001");
+        UUID low = UUID.fromString("7fffffff-ffff-ffff-ffff-ffffffffffff");
+        AiWorkspaceWriteFence fence = fence(request -> request.recordDecision(true));
+
+        fence.requireAll(Arrays.asList(high, null, low, high, null));
+
+        assertThat(published).extracting(WorkspaceWriteAccessRequestedEvent::workspaceId)
+                .containsExactly(low, high);
     }
 }

@@ -68,6 +68,9 @@ public class AiProperties {
     private final CiSummary ciSummary = new CiSummary();
 
     @Valid
+    private final Embedding embedding = new Embedding();
+
+    @Valid
     private final SuggestedFix suggestedFix = new SuggestedFix();
 
     @Valid
@@ -144,6 +147,10 @@ public class AiProperties {
 
     public CiSummary getCiSummary() {
         return ciSummary;
+    }
+
+    public Embedding getEmbedding() {
+        return embedding;
     }
 
     public SuggestedFix getSuggestedFix() {
@@ -557,6 +564,11 @@ public class AiProperties {
         @Max(1024)
         private int maxLogSizeKb = 32;
 
+        /** Target character budget for the reduced CI log (capped dynamically by {@code chat.max-prompt-chars}). */
+        @Min(256)
+        @Max(200_000)
+        private int logBudgetChars = 9600;
+
         /** Upper bound on word count for CI failure summary. */
         @Min(10)
         @Max(500)
@@ -566,6 +578,16 @@ public class AiProperties {
         @Min(64)
         @Max(4096)
         private int maxOutputTokens = 512;
+
+        /** Total model calls per summary when output fails validation (1 = no retry, 2 = one repair retry). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        /** Maximum character budget for the extracted {@code [VERIFIED LOG SIGNALS]} block (0 disables it). */
+        @Min(0)
+        @Max(4000)
+        private int maxSignalsChars = 960;
 
         /** Additional regex patterns to redact sensitive secrets from CI logs. */
         private List<String> secretPatterns = new ArrayList<>();
@@ -585,6 +607,14 @@ public class AiProperties {
             this.maxLogSizeKb = maxLogSizeKb;
         }
 
+        public int getLogBudgetChars() {
+            return logBudgetChars;
+        }
+
+        public void setLogBudgetChars(int logBudgetChars) {
+            this.logBudgetChars = logBudgetChars;
+        }
+
         public int getMaxSummaryWords() {
             return maxSummaryWords;
         }
@@ -601,6 +631,22 @@ public class AiProperties {
             this.maxOutputTokens = maxOutputTokens;
         }
 
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+
+        public int getMaxSignalsChars() {
+            return maxSignalsChars;
+        }
+
+        public void setMaxSignalsChars(int maxSignalsChars) {
+            this.maxSignalsChars = maxSignalsChars;
+        }
+
         public List<String> getSecretPatterns() {
             return secretPatterns;
         }
@@ -615,6 +661,118 @@ public class AiProperties {
 
         public void setAllowedLogHosts(List<String> allowedLogHosts) {
             this.allowedLogHosts = allowedLogHosts != null ? new ArrayList<>(allowedLogHosts) : new ArrayList<>();
+        }
+    }
+
+    /**
+     * Independent embedding provider settings for CI failure clustering (T-080), decoupled from the chat
+     * {@link #provider} so clustering works when chat uses Gemini or the deterministic fallback.
+     */
+    public static class Embedding {
+
+        /** Supported embedding provider modes. */
+        public enum EmbeddingProvider {
+            NONE, OPENAI, OPENAI_COMPATIBLE
+        }
+
+        /** Selected embedding provider; {@link EmbeddingProvider#NONE} disables outbound embedding calls. */
+        @NotNull
+        private EmbeddingProvider provider = EmbeddingProvider.NONE;
+
+        /** Scheme, host, and optional base path of the embedding endpoint. */
+        private String baseUrl = "https://api.openai.com";
+
+        /** Secret; never logged. */
+        private String apiKey = "";
+
+        /** Embedding model identifier sent to the provider. */
+        private String model = "text-embedding-3-small";
+
+        /** Expected embedding vector dimension (right-zero-padded into {@code vector(1536)} when &lt; 1536). */
+        @Min(1)
+        @Max(1536)
+        private int dimensions = 1536;
+
+        /** Default cosine similarity threshold shared as fallback by {@code devflow.gitci.clustering.threshold}. */
+        @DecimalMin("-1.0")
+        @DecimalMax("1.0")
+        private double threshold = 0.85;
+
+        /** Whether to include the {@code dimensions} field in the embedding request JSON body. */
+        private boolean sendDimensions = true;
+
+        /** Total per-request HTTP deadline including response body consumption. */
+        @NotNull
+        private Duration timeout = Duration.ofSeconds(5);
+
+        /** Deadline must be strictly positive (null is reported by {@code @NotNull}). */
+        @AssertTrue(message = "devflow.ai.embedding.timeout must be positive")
+        public boolean isTimeoutPositive() {
+            return timeout == null || (!timeout.isNegative() && !timeout.isZero());
+        }
+
+        public EmbeddingProvider getProvider() {
+            return provider;
+        }
+
+        public void setProvider(EmbeddingProvider provider) {
+            this.provider = provider;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public int getDimensions() {
+            return dimensions;
+        }
+
+        public void setDimensions(int dimensions) {
+            this.dimensions = dimensions;
+        }
+
+        public double getThreshold() {
+            return threshold;
+        }
+
+        public void setThreshold(double threshold) {
+            this.threshold = threshold;
+        }
+
+        public boolean isSendDimensions() {
+            return sendDimensions;
+        }
+
+        public void setSendDimensions(boolean sendDimensions) {
+            this.sendDimensions = sendDimensions;
+        }
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
         }
     }
 

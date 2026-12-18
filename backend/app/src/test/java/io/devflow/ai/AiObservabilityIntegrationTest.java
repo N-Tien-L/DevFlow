@@ -59,4 +59,14 @@ class AiObservabilityIntegrationTest {
                 .andExpect(jsonPath("$.components.aiProvider.details.provider").value("deterministic"))
                 .andExpect(jsonPath("$.components.aiProvider.details.circuitBreaker").value("CLOSED"));
     }
+
+    @Test
+    void exportsCiEmbeddingCircuitBreakerMetrics() throws Exception {
+        String scrape = mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(scrape)
+                .containsPattern("resilience4j_circuitbreaker_[a-z_]+\\{[^}]*name=\"ciEmbedding\"[^}]*}");
+    }
 }

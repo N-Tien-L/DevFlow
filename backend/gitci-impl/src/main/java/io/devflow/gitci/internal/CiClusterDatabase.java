@@ -28,14 +28,15 @@ final class CiClusterDatabase {
                 connection -> "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())));
         if (!postgres) return;
         vector = Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_attribute a
+                SELECT (
+                    SELECT COUNT(*) FROM pg_attribute a
                     JOIN pg_type t ON t.oid=a.atttypid
                     JOIN pg_extension e ON e.extnamespace=t.typnamespace AND e.extname='vector'
-                    WHERE a.attrelid=to_regclass('ci_failures') AND a.attname='embedding'
-                        AND NOT a.attisdropped AND t.typname='vector' AND a.atttypmod=1536
+                    WHERE NOT a.attisdropped AND t.typname='vector' AND a.atttypmod=1536
                         AND pg_type_is_visible(t.oid)
-                )
+                        AND ((a.attrelid=to_regclass('ci_failures') AND a.attname='embedding')
+                          OR (a.attrelid=to_regclass('ci_failure_clusters') AND a.attname IN ('centroid','centroid_sum')))
+                ) = 3
                 """, Boolean.class));
         if (!vector) log.warn("CI failure clustering is using normalized hashes because vector storage is unavailable");
     }

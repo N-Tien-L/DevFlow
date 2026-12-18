@@ -66,41 +66,57 @@ class CiSummaryStoredLogIntegrationTest extends SharedPostgresDatabase {
 
         awaitSummary(detected.pipelineId());
         assertThat(logReads("READY")).isEqualTo(readyBefore + 1);
+        assertThat(summarySource(detected.pipelineId())).isEqualTo("LLM");
     }
 
     @Test
     void forgedDetectionIsDeniedAndNeverSeesTheStoredLog() throws Exception {
         CiFailureDetectedEvent real = seedReadyFailure();
+        UUID forgedWorkspace = seedWorkspace();
         CiFailureDetectedEvent forged = new CiFailureDetectedEvent(real.pipelineId(), real.rawLogReference(),
-                real.repo(), real.commitSha(), real.occurredAt(), UUID.randomUUID(), real.repositoryId(),
-                real.workspaceId(), real.providerRunId(), real.runAttempt());
+                "forged/repo", "0".repeat(40), real.occurredAt(), UUID.randomUUID(), real.repositoryId(),
+                forgedWorkspace, "forged-run", 99);
         double readyBefore = logReads("READY");
         double deniedBefore = logReads("DENIED");
+        double aiCallsBefore = totalCiSummaryRequests();
 
         events.publishEvent(forged);
 
         awaitSummary(forged.pipelineId());
         assertThat(logReads("DENIED")).isEqualTo(deniedBefore + 1);
         assertThat(logReads("READY")).isEqualTo(readyBefore);
+        assertThat(summarySource(forged.pipelineId())).isEqualTo("FALLBACK");
+        assertThat(totalCiSummaryRequests()).isEqualTo(aiCallsBefore);
+
+        UUID fallbackRowId = jdbc.queryForObject(
+                "SELECT id FROM ai_ci_summaries WHERE pipeline_id = ?", UUID.class, forged.pipelineId());
+
+        // Subsequent legitimate detection upgrades the persisted FALLBACK row in place to LLM and refreshes provenance
+        events.publishEvent(real);
+        awaitSource(real.pipelineId(), "LLM");
+        assertThat(logReads("READY")).isEqualTo(readyBefore + 1);
+        var upgradedRow = jdbc.queryForMap(
+                "SELECT id, workspace_id, provider_run_id, run_attempt, repo, commit_sha FROM ai_ci_summaries WHERE pipeline_id = ?",
+                real.pipelineId());
+        assertThat(upgradedRow.get("id")).isEqualTo(fallbackRowId);
+        assertThat(upgradedRow.get("workspace_id")).isEqualTo(real.workspaceId());
+        assertThat(upgradedRow.get("provider_run_id")).isEqualTo(real.providerRunId());
+        assertThat(upgradedRow.get("run_attempt")).isEqualTo(real.runAttempt());
+        assertThat(upgradedRow.get("repo")).isEqualTo(real.repo());
+        assertThat(upgradedRow.get("commit_sha")).isEqualTo(real.commitSha());
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM ai_ci_summaries WHERE pipeline_id = ?", Long.class, real.pipelineId()))
+                .isEqualTo(1L);
     }
 
     /** Seeds the rows the CI fetch worker and outbox would have written for one failed run. */
     private CiFailureDetectedEvent seedReadyFailure() throws Exception {
-        UUID workspace = UUID.randomUUID();
-        UUID owner = UUID.randomUUID();
+        UUID workspace = seedWorkspace();
         UUID repository = UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
         String sha = "b".repeat(40);
         String runId = "9001";
         Instant occurredAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        jdbc.update("""
-                INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at)
-                VALUES (?, ?, 'hash', 'CI Owner', 'ACTIVE', CURRENT_TIMESTAMP)
-                """, owner, "ci-" + owner + "@devflow.test");
-        jdbc.update("""
-                INSERT INTO workspaces(id, name, slug, owner_id)
-                VALUES (?, 'CI Workspace', ?, ?)
-                """, workspace, "ci-" + workspace, owner);
         jdbc.update("""
                 INSERT INTO repositories(id, workspace_id, provider, remote_repo_id, name, repository_url, webhook_secret_ref)
                 VALUES (?, ?, 'GITHUB', '9001', 'devflow-test/ci', 'https://github.com/devflow-test/ci', 'test:ci')
@@ -128,6 +144,20 @@ class CiSummaryStoredLogIntegrationTest extends SharedPostgresDatabase {
                 occurredAt, eventId, repository, workspace, runId, 1);
     }
 
+    private UUID seedWorkspace() {
+        UUID workspace = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at)
+                VALUES (?, ?, 'hash', 'CI Owner', 'ACTIVE', CURRENT_TIMESTAMP)
+                """, owner, "ci-" + owner + "@devflow.test");
+        jdbc.update("""
+                INSERT INTO workspaces(id, name, slug, owner_id)
+                VALUES (?, 'CI Workspace', ?, ?)
+                """, workspace, "ci-" + workspace, owner);
+        return workspace;
+    }
+
     private double logReads(String outcome) {
         return metrics.counter("devflow.gitci.ci.log.reads", "outcome", outcome).count();
     }
@@ -143,5 +173,27 @@ class CiSummaryStoredLogIntegrationTest extends SharedPostgresDatabase {
             Thread.sleep(25);
         }
         throw new AssertionError("Expected the AI listener to persist a summary for pipeline " + pipelineId);
+    }
+
+    private String summarySource(String pipelineId) {
+        return jdbc.queryForObject(
+                "SELECT source FROM ai_ci_summaries WHERE pipeline_id = ?", String.class, pipelineId);
+    }
+
+    private void awaitSource(String pipelineId, String expectedSource) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (expectedSource.equals(summarySource(pipelineId))) {
+                return;
+            }
+            Thread.sleep(25);
+        }
+        throw new AssertionError("Expected summary source " + expectedSource + " for pipeline " + pipelineId);
+    }
+
+    private double totalCiSummaryRequests() {
+        return metrics.find("devflow.ai.requests").tag("feature", "ci_summary").counters().stream()
+                .mapToDouble(c -> c.count())
+                .sum();
     }
 }

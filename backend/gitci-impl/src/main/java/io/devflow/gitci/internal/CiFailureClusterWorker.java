@@ -33,7 +33,8 @@ final class CiFailureClusterWorker {
     private static final Logger log = LoggerFactory.getLogger(CiFailureClusterWorker.class);
     private static final String METRIC = "devflow.gitci.ci.cluster.";
     private static final int SLOTS = 2;
-    private static final int DIMENSIONS = 1536;
+    static final int MAX_DIMENSIONS = 1536;
+    static final double MIN_NORM = 1e-12;
     private static final Pattern MODEL_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_./:@+-]{0,254}");
 
     private final CiFailureClusterStore store;
@@ -181,21 +182,68 @@ final class CiFailureClusterWorker {
         if (result == null || !"OK".equals(result.status()) || result.modelKey() == null
                 || !MODEL_KEY.matcher(result.modelKey()).matches()) return null;
         float[] values = result.values();
-        if (values.length != DIMENSIONS) return null;
-        var serialized = new StringBuilder(DIMENSIONS * 8).append('[');
-        double norm = 0.0;
-        for (float value : values) {
+        int dimensions = values.length;
+        if (dimensions < 1 || dimensions > MAX_DIMENSIONS) return null;
+        double[] raw = new double[dimensions];
+        for (int i = 0; i < dimensions; i++) {
+            float value = values[i];
             if (!Float.isFinite(value)) return null;
-            norm += (double) value * value;
+            raw[i] = value;
         }
-        if (norm == 0.0) return null;
-        // Unit normalization also prevents fp32 overflow or underflow in the database cosine operator.
-        double scale = Math.sqrt(norm);
-        for (int index = 0; index < values.length; index++) {
+        double[] unit = l2Normalize(raw);
+        if (unit == null) return null;
+        return new Vector(result.modelKey(), dimensions, unit, formatPaddedVector(unit));
+    }
+
+    static double[] l2Normalize(double[] values) {
+        double normSq = 0.0;
+        for (double value : values) {
+            if (!Double.isFinite(value)) return null;
+            normSq += value * value;
+        }
+        if (!Double.isFinite(normSq)) return null;
+        double norm = Math.sqrt(normSq);
+        if (!Double.isFinite(norm) || norm < MIN_NORM) return null;
+        double[] unit = new double[values.length];
+        for (int i = 0; i < values.length; i++) {
+            unit[i] = values[i] / norm;
+        }
+        return unit;
+    }
+
+    static String formatPaddedVector(double[] values) {
+        var serialized = new StringBuilder(values.length * 14 + (MAX_DIMENSIONS - values.length) * 2 + 2).append('[');
+        for (int index = 0; index < MAX_DIMENSIONS; index++) {
             if (index > 0) serialized.append(',');
-            serialized.append((float) (values[index] / scale));
+            if (index < values.length) {
+                float component = (float) values[index];
+                if (component == 0.0f) component = 0.0f; // normalize -0.0
+                serialized.append(component);
+            } else {
+                serialized.append('0');
+            }
         }
-        return new Vector(result.modelKey(), serialized.append(']').toString());
+        return serialized.append(']').toString();
+    }
+
+    static double[] parseVectorPrefix(String literal, int dimensions) {
+        if (literal == null || dimensions < 1 || dimensions > MAX_DIMENSIONS
+                || literal.length() < 3 || literal.charAt(0) != '[' || literal.charAt(literal.length() - 1) != ']') {
+            return null;
+        }
+        String[] parts = literal.substring(1, literal.length() - 1).split(",", -1);
+        if (parts.length != MAX_DIMENSIONS) return null;
+        double[] prefix = new double[dimensions];
+        try {
+            for (int i = 0; i < dimensions; i++) {
+                double parsed = Double.parseDouble(parts[i].trim());
+                if (!Double.isFinite(parsed)) return null;
+                prefix[i] = parsed;
+            }
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+        return prefix;
     }
 
     @Scheduled(initialDelayString = "${devflow.gitci.clustering.retention-ms:60000}",

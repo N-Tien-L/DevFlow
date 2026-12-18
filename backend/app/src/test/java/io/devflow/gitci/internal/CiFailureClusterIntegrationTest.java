@@ -125,8 +125,8 @@ class CiFailureClusterIntegrationTest extends SharedPostgresDatabase {
 
     @Test
     void racesSubmissionsAndReplayAndCountsLateArrivalOnce() throws Exception {
-        UUID failure = ready(repository, "30", "ValueError: secret payload");
-        UUID older = ready(repository, "20", "ValueError: different message");
+        UUID failure = ready(repository, "30", "ValueError: request 101 failed");
+        UUID older = ready(repository, "20", "ValueError: request 202 failed");
         try (var callers = Executors.newFixedThreadPool(2)) {
             Callable<Void> request = () -> {
                 submit(member, workspace, repository, failure, 202).andExpect(jsonPath("$.status").value("PENDING"));
@@ -230,8 +230,10 @@ class CiFailureClusterIntegrationTest extends SharedPostgresDatabase {
 
     @Test
     void unusableAndExhaustedWorkCannotBeRestarted() throws Exception {
-        UUID empty = ready(repository, "1", "error: no structured evidence");
+        UUID empty = ready(repository, "1", "[redacted]");
         submit(member, workspace, repository, empty, 409);
+        UUID secretOnly = ready(repository, "11", "Authorization: Bearer super-secret-token-123456");
+        submit(member, workspace, repository, secretOnly, 409);
         UUID exhausted = ready(repository, "2", "ValueError");
         submit(member, workspace, repository, exhausted, 202);
         jdbc.update("""

@@ -1,6 +1,8 @@
 package io.devflow.ai.internal;
 
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import java.util.Collection;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -32,5 +34,22 @@ public class AiWorkspaceWriteFence {
         if (!request.isGranted()) {
             throw new AiWorkspaceWriteDeniedException();
         }
+    }
+
+    /** Fences multiple workspaces in deterministic unsigned 128-bit UUID lock order matching Auth. */
+    public void requireAll(Collection<UUID> workspaceIds) {
+        if (workspaceIds == null || workspaceIds.isEmpty()) {
+            return;
+        }
+        workspaceIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted((left, right) -> {
+                    int msb = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+                    return msb != 0
+                            ? msb
+                            : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
+                })
+                .forEach(this::require);
     }
 }
