@@ -48,6 +48,13 @@ public class NotificationExceptionHandler {
         return response.body(body);
     }
 
+    @ExceptionHandler(NotificationWorkspaceWriteDeniedException.class)
+    public ResponseEntity<ProblemDetail> workspaceWriteDenied(
+            NotificationWorkspaceWriteDeniedException exception, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(problem(404, null, "Notification target not found.", request));
+    }
+
     @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,
             MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
             MissingServletRequestParameterException.class})

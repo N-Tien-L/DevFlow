@@ -20,13 +20,27 @@ public class WorkspaceMembershipPermissionService {
 
     private final ApplicationEventPublisher eventPublisher;
     private final UserWriteLock userWriteLock;
+    private final BoardWorkspaceWriteFence writeFence;
 
-    public WorkspaceMembershipPermissionService(ApplicationEventPublisher eventPublisher, UserWriteLock userWriteLock) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkspaceMembershipPermissionService(
+            ApplicationEventPublisher eventPublisher,
+            UserWriteLock userWriteLock,
+            BoardWorkspaceWriteFence writeFence) {
         this.eventPublisher = eventPublisher;
         this.userWriteLock = userWriteLock;
+        this.writeFence = writeFence;
+    }
+
+    WorkspaceMembershipPermissionService(ApplicationEventPublisher eventPublisher, UserWriteLock userWriteLock) {
+        this(eventPublisher, userWriteLock, new BoardWorkspaceWriteFence(eventPublisher));
     }
 
     public boolean isMember(UUID userId, UUID workspaceId) {
+        // Global lock hierarchy (T-064): Level 2 shared 0x7064 BEFORE Level 4 UserWriteLock (0x7009).
+        if (!writeFence.isAllowed(workspaceId)) {
+            return false;
+        }
         userWriteLock.lockShared(userId);
         UUID correlationId = BoardRequestContext.correlationId();
         WorkspaceMembershipCheckRequestedEvent event =

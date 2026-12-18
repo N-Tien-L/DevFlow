@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.risk;
 
+import io.devflow.ai.internal.AiWorkspaceWriteFence;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import java.sql.Timestamp;
@@ -46,13 +47,15 @@ public class DeadlineRiskFlagger {
 
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final AiWorkspaceWriteFence writeFence;
     private final Clock clock;
     private final TransactionTemplate flagTransaction;
 
-    public DeadlineRiskFlagger(JdbcTemplate jdbc, ApplicationEventPublisher events, ObjectProvider<Clock> clock,
-            PlatformTransactionManager transactionManager) {
+    public DeadlineRiskFlagger(JdbcTemplate jdbc, ApplicationEventPublisher events, AiWorkspaceWriteFence writeFence,
+            ObjectProvider<Clock> clock, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.events = events;
+        this.writeFence = writeFence;
         this.clock = clock.getIfAvailable(Clock::systemUTC);
         // Its own transaction even if a caller has one, so the flag is committed before anything is published.
         this.flagTransaction = new TransactionTemplate(transactionManager);
@@ -68,9 +71,13 @@ public class DeadlineRiskFlagger {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(assessment, "assessment");
         Instant now = clock.instant();
-        Integer affected = flagTransaction.execute(status -> jdbc.update(UPSERT, candidate.taskId(),
-                Timestamp.from(candidate.dueDate()), candidate.assigneeId(), candidate.workspaceId(),
-                assessment.severity().name(), rank(assessment.severity()), Timestamp.from(now)));
+        Integer affected = flagTransaction.execute(status -> {
+            // Take the shared workspace lifecycle lease inside the flag transaction before writing the row.
+            writeFence.require(candidate.workspaceId());
+            return jdbc.update(UPSERT, candidate.taskId(), Timestamp.from(candidate.dueDate()),
+                    candidate.assigneeId(), candidate.workspaceId(), assessment.severity().name(),
+                    rank(assessment.severity()), Timestamp.from(now));
+        });
         if (affected == null || affected != 1) {
             return false;
         }

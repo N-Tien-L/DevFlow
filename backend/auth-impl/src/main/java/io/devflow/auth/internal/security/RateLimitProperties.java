@@ -25,6 +25,12 @@ public class RateLimitProperties {
     public static final String INVITATION_ACCEPT = "invitation-accept";
     public static final String WORKSPACE_INVITATION_MANAGE = "workspace-invitation-manage";
     public static final String WORKSPACE_MEMBER_MANAGE = "workspace-member-manage";
+    // T-064 workspace settings and audit endpoints, per user.
+    public static final String WORKSPACE_SETTINGS_READ = "workspace-settings-read";
+    public static final String WORKSPACE_SETTINGS_WRITE = "workspace-settings-write";
+    public static final String WORKSPACE_DELETE = "workspace-delete";
+    public static final String AUDIT_LOG_LIST = "audit-log-list";
+    public static final String AUDIT_LOG_EXPORT = "audit-log-export";
     // Personal access tokens (T-038): management per user, MCP usage per token, failed attempts per IP.
     public static final String PAT_CREATE = "pat-create";
     public static final String PAT_MANAGE = "pat-manage";
@@ -53,6 +59,11 @@ public class RateLimitProperties {
             Map.entry(INVITATION_ACCEPT, new Policy(10, Duration.ofMinutes(1))),
             Map.entry(WORKSPACE_INVITATION_MANAGE, new Policy(60, Duration.ofMinutes(1))),
             Map.entry(WORKSPACE_MEMBER_MANAGE, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(WORKSPACE_SETTINGS_READ, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(WORKSPACE_SETTINGS_WRITE, new Policy(20, Duration.ofMinutes(1))),
+            Map.entry(WORKSPACE_DELETE, new Policy(5, Duration.ofMinutes(15))),
+            Map.entry(AUDIT_LOG_LIST, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(AUDIT_LOG_EXPORT, new Policy(10, Duration.ofMinutes(10))),
             Map.entry(PAT_CREATE, new Policy(10, Duration.ofHours(1))),
             Map.entry(PAT_MANAGE, new Policy(60, Duration.ofMinutes(1))),
             Map.entry(PAT_USE, new Policy(300, Duration.ofMinutes(1))),

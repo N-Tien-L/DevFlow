@@ -4,6 +4,7 @@ import io.devflow.board.api.BoardPresenceResponse;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -287,6 +288,13 @@ public class BoardPresenceService {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onWorkspaceDeleted(WorkspaceDeletedEvent event) {
+        if (event != null) {
+            evictWorkspace(event.workspaceId());
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onWorkspaceErasureRequested(WorkspaceErasureRequestedEvent event) {
         if (event != null) {
             evictWorkspace(event.workspaceId());
         }

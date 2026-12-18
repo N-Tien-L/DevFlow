@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -42,6 +43,7 @@ public class GitDomainEventOutbox {
     private final ApplicationEventPublisher publisher;
     private final MeterRegistry metrics;
     private final GitActorResolver actors;
+    private final WorkspaceWriteFence writeFence;
     private final TransactionTemplate transactions;
     private final TransactionTemplate outsideTransaction;
     private final boolean workerEnabled;
@@ -72,10 +74,20 @@ public class GitDomainEventOutbox {
             ApplicationEventPublisher publisher, MeterRegistry metrics, boolean workerEnabled) {
         this(jdbc, manager, publisher, metrics, null, workerEnabled,
                 DEFAULT_BATCH_SIZE, DEFAULT_LEASE_SECONDS,
-                DEFAULT_PUBLISHED_RETENTION_DAYS, DEFAULT_FAILED_ALERT_AFTER_DAYS, DEFAULT_FAILED_RETENTION_DAYS);
+                DEFAULT_PUBLISHED_RETENTION_DAYS, DEFAULT_FAILED_ALERT_AFTER_DAYS, DEFAULT_FAILED_RETENTION_DAYS,
+                WorkspaceWriteFence.legacyBackwardCompatible());
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
+    GitDomainEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager,
+            ApplicationEventPublisher publisher, MeterRegistry metrics, GitActorResolver actors,
+            boolean workerEnabled, int batchSize, int leaseSeconds,
+            int publishedRetentionDays, int failedAlertAfterDays, int failedRetentionDays) {
+        this(jdbc, manager, publisher, metrics, actors, workerEnabled, batchSize, leaseSeconds,
+                publishedRetentionDays, failedAlertAfterDays, failedRetentionDays,
+                WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
     GitDomainEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager,
             ApplicationEventPublisher publisher, MeterRegistry metrics, GitActorResolver actors,
             @Value("${devflow.gitci.outbox.worker-enabled:true}") boolean workerEnabled,
@@ -83,13 +95,15 @@ public class GitDomainEventOutbox {
             @Value("${devflow.gitci.outbox.lease-seconds:120}") int leaseSeconds,
             @Value("${devflow.gitci.outbox.published-retention-days:7}") int publishedRetentionDays,
             @Value("${devflow.gitci.outbox.failed-alert-after-days:1}") int failedAlertAfterDays,
-            @Value("${devflow.gitci.outbox.failed-retention-days:30}") int failedRetentionDays) {
+            @Value("${devflow.gitci.outbox.failed-retention-days:30}") int failedRetentionDays,
+            WorkspaceWriteFence writeFence) {
         validateConfiguration(batchSize, leaseSeconds, publishedRetentionDays, failedAlertAfterDays, failedRetentionDays);
         this.jdbc = jdbc;
         this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
         this.publisher = publisher;
         this.metrics = metrics;
         this.actors = actors;
+        this.writeFence = writeFence;
         this.workerEnabled = workerEnabled;
         this.batchSize = batchSize;
         this.leaseSeconds = leaseSeconds;
@@ -146,6 +160,7 @@ public class GitDomainEventOutbox {
         if (pending.isEmpty()) return;
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Git outbox requires a transaction");
+        writeFence.requireAll(workspaceIdsForRepositories(pending.stream().map(Pending::repository).toList()));
         int[][] counts = jdbc.batchUpdate("""
                 INSERT INTO git_domain_event_outbox(id,repository_id,task_id,event_type,git_object_key,repo,pr_url,author,occurred_at,actor_github_id,workspace_id)
                 SELECT ?,?,?,?,?,?,?,?,?,?,workspace_id FROM repositories WHERE id=? ON CONFLICT(repository_id,event_type,git_object_key,task_id) DO NOTHING
@@ -168,6 +183,14 @@ public class GitDomainEventOutbox {
         });
     }
 
+    private List<UUID> workspaceIdsForRepositories(List<UUID> repositoryIds) {
+        var ids = repositoryIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return List.of();
+        return namedJdbc.queryForList("""
+                SELECT DISTINCT workspace_id FROM repositories WHERE id IN (:ids) ORDER BY workspace_id
+                """, new MapSqlParameterSource("ids", ids), UUID.class);
+    }
+
     @Scheduled(fixedDelayString = "${devflow.gitci.outbox.poll-interval-ms:1000}")
     void poll() {
         if (!workerEnabled) return;
@@ -188,6 +211,15 @@ public class GitDomainEventOutbox {
 
     public List<Entry> claim() {
         return transactions.execute(ignored -> {
+            var workspaces = jdbc.queryForList("""
+                    SELECT DISTINCT workspace_id FROM git_domain_event_outbox
+                    WHERE (attempts>=8 AND ((status='PROCESSING' AND lease_until<=CURRENT_TIMESTAMP) OR status='PENDING'))
+                       OR (attempts<8 AND ((status='PENDING' AND next_attempt_at<=CURRENT_TIMESTAMP)
+                            OR (status='PROCESSING' AND lease_until<=CURRENT_TIMESTAMP)))
+                    ORDER BY workspace_id
+                    """, UUID.class);
+            if (workspaces.isEmpty()) return List.<Entry>of();
+            writeFence.requireAll(workspaces);
             jdbc.execute("SET LOCAL lock_timeout = '2s'");
             jdbc.execute("SET LOCAL statement_timeout = '4s'");
             var exhausted = jdbc.queryForList("""
@@ -220,35 +252,45 @@ public class GitDomainEventOutbox {
     }
 
     private void publishOutsideTransaction(Entry entry, GitActorResolver.Cache cache) {
-        Integer owned = jdbc.queryForObject("""
-                SELECT count(*) FROM git_domain_event_outbox WHERE id=? AND status='PROCESSING'
-                    AND claim_token=? AND lease_until>CURRENT_TIMESTAMP
-                    AND EXISTS (SELECT 1 FROM repositories r WHERE r.id=repository_id AND r.workspace_id=git_domain_event_outbox.workspace_id)
-                """, Integer.class, entry.id(), entry.token());
-        if (owned == null || owned == 0) return; // Deleted, expired or reclaimed; do not publish stale claims.
-        int renewed = jdbc.update("""
-                UPDATE git_domain_event_outbox SET lease_until=CURRENT_TIMESTAMP + (? * INTERVAL '1 second')
-                WHERE status='PROCESSING' AND claim_token=? AND lease_until>CURRENT_TIMESTAMP
-                """, leaseSeconds, entry.token());
-        if (renewed == 0) return; // Lease expired before renewal; do not publish stale claims.
+        Boolean prepared = transactions.execute(ignored -> {
+            writeFence.require(entry.workspaceId());
+            Integer owned = jdbc.queryForObject("""
+                    SELECT count(*) FROM git_domain_event_outbox WHERE id=? AND status='PROCESSING'
+                        AND claim_token=? AND lease_until>CURRENT_TIMESTAMP
+                        AND EXISTS (SELECT 1 FROM repositories r WHERE r.id=repository_id AND r.workspace_id=git_domain_event_outbox.workspace_id)
+                    """, Integer.class, entry.id(), entry.token());
+            if (owned == null || owned == 0) return false; // Deleted, expired or reclaimed; do not publish stale claims.
+            int renewed = jdbc.update("""
+                    UPDATE git_domain_event_outbox SET lease_until=CURRENT_TIMESTAMP + (? * INTERVAL '1 second')
+                    WHERE status='PROCESSING' AND claim_token=? AND lease_until>CURRENT_TIMESTAMP
+                    """, leaseSeconds, entry.token());
+            return renewed > 0; // Lease expired before renewal; do not publish stale claims.
+        });
+        if (!Boolean.TRUE.equals(prepared)) return;
         long start = System.nanoTime();
         try {
             // Resolved here, outside any transaction and after the lease check; it never throws and never blocks the event.
             publisher.publishEvent(entry.event(actors == null ? null
                     : actors.resolve(entry.type(), entry.actorGithubId(), entry.workspaceId(), cache)));
-            int changed = jdbc.update("""
-                    UPDATE git_domain_event_outbox SET status='PUBLISHED',published_at=CURRENT_TIMESTAMP,
-                        claim_token=NULL,lease_until=NULL WHERE id=? AND status='PROCESSING' AND claim_token=?
-                    """, entry.id(), entry.token());
-            if (changed == 1) metric(entry.type(), "published", 1);
+            Boolean published = transactions.execute(ignored -> {
+                writeFence.require(entry.workspaceId());
+                return jdbc.update("""
+                        UPDATE git_domain_event_outbox SET status='PUBLISHED',published_at=CURRENT_TIMESTAMP,
+                            claim_token=NULL,lease_until=NULL WHERE id=? AND status='PROCESSING' AND claim_token=?
+                        """, entry.id(), entry.token()) == 1;
+            });
+            if (Boolean.TRUE.equals(published)) metric(entry.type(), "published", 1);
         } catch (RuntimeException ex) {
             boolean failed = entry.attempts() >= MAX_ATTEMPTS;
             long delay = ThreadLocalRandom.current().nextLong(backoffSeconds(entry.attempts()), backoffSeconds(entry.attempts()) * 2 + 1);
-            int changed = jdbc.update("""
-                    UPDATE git_domain_event_outbox SET status=?,next_attempt_at=CURRENT_TIMESTAMP + (? * INTERVAL '1 second'),
-                        claim_token=NULL,lease_until=NULL WHERE id=? AND status='PROCESSING' AND claim_token=?
-                    """, failed ? "FAILED" : "PENDING", delay, entry.id(), entry.token());
-            if (changed == 1) {
+            Integer changed = transactions.execute(ignored -> {
+                writeFence.require(entry.workspaceId());
+                return jdbc.update("""
+                        UPDATE git_domain_event_outbox SET status=?,next_attempt_at=CURRENT_TIMESTAMP + (? * INTERVAL '1 second'),
+                            claim_token=NULL,lease_until=NULL WHERE id=? AND status='PROCESSING' AND claim_token=?
+                        """, failed ? "FAILED" : "PENDING", delay, entry.id(), entry.token());
+            });
+            if (changed != null && changed == 1) {
                 metric(entry.type(), failed ? "failed" : "retry", 1);
                 log.warn("Git outbox delivery deferred id={} type={} attempts={} failed={}", entry.id(), entry.type(), entry.attempts(), failed);
             }
@@ -262,18 +304,26 @@ public class GitDomainEventOutbox {
 
     /** Internal operational requeue preserving the immutable event snapshot. */
     public boolean requeue(UUID id) {
-        List<String> types = jdbc.queryForList("""
-                UPDATE git_domain_event_outbox
-                SET status='PENDING',attempts=0,next_attempt_at=CURRENT_TIMESTAMP,claim_token=NULL,lease_until=NULL
-                WHERE id=? AND status='FAILED'
-                RETURNING event_type
-                """, String.class, id);
-        types.forEach(type -> metric(type, "requeued", 1));
-        return !types.isEmpty();
+        return Boolean.TRUE.equals(transactions.execute(ignored -> {
+            var workspaces = jdbc.queryForList(
+                    "SELECT DISTINCT workspace_id FROM git_domain_event_outbox WHERE id=? AND status='FAILED'",
+                    UUID.class, id);
+            if (workspaces.isEmpty()) return false;
+            writeFence.requireAll(workspaces);
+            List<String> types = jdbc.queryForList("""
+                    UPDATE git_domain_event_outbox
+                    SET status='PENDING',attempts=0,next_attempt_at=CURRENT_TIMESTAMP,claim_token=NULL,lease_until=NULL
+                    WHERE id=? AND status='FAILED'
+                    RETURNING event_type
+                    """, String.class, id);
+            types.forEach(type -> metric(type, "requeued", 1));
+            return !types.isEmpty();
+        }));
     }
 
     /** Workspace-scoped single-event requeue used by the audited admin/ops API (T-047). */
     boolean requeueInWorkspace(UUID workspaceId, UUID eventId) {
+        writeFence.require(workspaceId);
         List<String> types = jdbc.queryForList("""
                 UPDATE git_domain_event_outbox
                 SET status='PENDING',attempts=0,next_attempt_at=CURRENT_TIMESTAMP,claim_token=NULL,lease_until=NULL
@@ -286,6 +336,7 @@ public class GitDomainEventOutbox {
 
     /** Workspace-scoped filtered bulk requeue with bounded batch size and SKIP LOCKED (T-047). */
     List<UUID> requeueFilteredInWorkspace(UUID workspaceId, UUID repositoryId, String eventType, int limit) {
+        writeFence.require(workspaceId);
         StringBuilder where = new StringBuilder("workspace_id = :workspaceId AND status = 'FAILED'");
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("workspaceId", workspaceId)
@@ -324,6 +375,19 @@ public class GitDomainEventOutbox {
      * 3) Purges FAILED rows older than {@code failedRetentionDays}.
      */
     public CleanupSummary cleanWithSummary() {
+        return java.util.Objects.requireNonNull(transactions.execute(ignored -> cleanWithSummaryInTransaction()));
+    }
+
+    private CleanupSummary cleanWithSummaryInTransaction() {
+        var workspaces = jdbc.queryForList("""
+                SELECT DISTINCT workspace_id FROM git_domain_event_outbox
+                WHERE (status='PUBLISHED' AND published_at < CURRENT_TIMESTAMP - (? * INTERVAL '1 day'))
+                   OR (status='FAILED' AND created_at < CURRENT_TIMESTAMP - (? * INTERVAL '1 day'))
+                ORDER BY workspace_id
+                """, UUID.class, publishedRetentionDays, failedRetentionDays);
+        if (!workspaces.isEmpty()) {
+            writeFence.requireAll(workspaces);
+        }
         int publishedPurged = jdbc.update("""
                 DELETE FROM git_domain_event_outbox WHERE id IN
                     (SELECT id FROM git_domain_event_outbox WHERE status='PUBLISHED'

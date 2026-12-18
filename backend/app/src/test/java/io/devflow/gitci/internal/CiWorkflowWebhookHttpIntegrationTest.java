@@ -146,7 +146,7 @@ class CiWorkflowWebhookHttpIntegrationTest {
                 INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at)
                 VALUES (?,?,'fixture','CI Recipient','ACTIVE',now())
                 """, recipient, recipient + "@example.invalid");
-        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CI',?,?)",
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CI',?,?) ON CONFLICT (id) DO NOTHING",
                 workspace, workspace.toString(), recipient);
         jdbc.update("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES (?,?,'MEMBER')", workspace, recipient);
         UUID board = jdbc.queryForObject("INSERT INTO boards(workspace_id,name) VALUES (?,'CI') RETURNING id",
@@ -225,8 +225,15 @@ class CiWorkflowWebhookHttpIntegrationTest {
 
     @BeforeEach void fixtures() {
         jdbc.update("DELETE FROM repositories");
+        jdbc.update("DELETE FROM workspaces");
+        jdbc.update("DELETE FROM users");
+        UUID owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at) VALUES (?,?,'hash','CI Owner','ACTIVE',CURRENT_TIMESTAMP)",
+                owner, "ci-" + owner + "@devflow.test");
         workspace = UUID.randomUUID();
         workspaceB = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CI WS A',?,?), (?,'CI WS B',?,?)",
+                workspace, "ci-a-" + workspace, owner, workspaceB, "ci-b-" + workspaceB, owner);
         jdbc.update("""
                 INSERT INTO repositories(id,workspace_id,provider,remote_repo_id,name,repository_url,webhook_secret_ref)
                 VALUES (?,?,'GITHUB','123','fixture','https://github.com/example/repo','t025:test'),
@@ -467,7 +474,7 @@ class CiWorkflowWebhookHttpIntegrationTest {
                 member, member + "@example.invalid");
         jdbc.update("INSERT INTO users(id,email,password_hash,full_name,status) VALUES (?,?,'fixture','Test Outsider','ACTIVE')",
                 outsider, outsider + "@example.invalid");
-        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Fixture',?,?)", workspace, workspace.toString(), member);
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Fixture',?,?) ON CONFLICT (id) DO NOTHING", workspace, workspace.toString(), member);
         jdbc.update("INSERT INTO workspace_members(workspace_id,user_id,role) VALUES (?,?,'MEMBER')", workspace, member);
         assertThat(send(workflow(1, "failure"), UUID.randomUUID().toString())).isEqualTo(204);
         UUID pipeline = jdbc.queryForObject("SELECT id FROM ci_pipelines", UUID.class);

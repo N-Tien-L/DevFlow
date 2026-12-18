@@ -2,6 +2,7 @@ package io.devflow.board.internal.repository;
 
 import io.devflow.board.internal.entity.BoardFilterPresetEntity;
 import io.devflow.board.internal.entity.FilterPresetScope;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,4 +76,8 @@ public interface BoardFilterPresetRepository extends JpaRepository<BoardFilterPr
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from BoardFilterPresetEntity preset where preset.boardId = :boardId")
     int deleteByBoardId(@Param("boardId") UUID boardId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from BoardFilterPresetEntity preset where preset.boardId in :boardIds")
+    int deleteByBoardIdIn(@Param("boardIds") Collection<UUID> boardIds);
 }

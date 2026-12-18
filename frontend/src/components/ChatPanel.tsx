@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nProvider';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import clsx from 'clsx';
@@ -41,6 +42,7 @@ function timeLabel() {
 }
 
 export default function ChatPanel() {
+  const { t } = useI18n();
   const { user, request, getValidAccessToken } = useAuth();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
@@ -229,7 +231,7 @@ export default function ChatPanel() {
         onClick={() => (isOpen ? close() : open())}
         aria-expanded={isOpen}
         aria-controls="devflow-ai-chat-panel"
-        aria-label={isOpen ? 'Đóng khung trợ lý AI DevFlow' : 'Mở khung trợ lý AI DevFlow'}
+        aria-label={isOpen ? t('shell.closeAssistant') : t('shell.openAssistant')}
         className={clsx(
           'df-chat-trigger fixed bottom-4 right-4 z-40 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border shadow-md transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 sm:bottom-5 sm:right-5',
           'size-11 border-[var(--df-border)] bg-[var(--df-surface)] text-[var(--df-ink)] hover:bg-[var(--df-tint)] sm:w-auto sm:px-4',
@@ -242,7 +244,7 @@ export default function ChatPanel() {
             <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-amber-400 ring-2 ring-slate-900" aria-hidden="true" />
           )}
         </span>
-        <span className="hidden text-xs font-semibold sm:inline">Trợ lý AI</span>
+        <span className="hidden text-xs font-semibold sm:inline">{t('shell.assistant')}</span>
       </button>
 
       <div

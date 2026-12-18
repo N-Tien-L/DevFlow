@@ -82,6 +82,8 @@ export interface WorkspaceSummary {
   slug: string;
   role: string;
   createdAt: string;
+  /** Optional soft default-board hint; callers must verify the board is active before opening it. */
+  defaultBoardId?: string | null;
 }
 
 export interface AuthResponse {

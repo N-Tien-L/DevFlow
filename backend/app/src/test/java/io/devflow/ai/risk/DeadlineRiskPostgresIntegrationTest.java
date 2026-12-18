@@ -105,6 +105,15 @@ class DeadlineRiskPostgresIntegrationTest {
         jdbc.update("DELETE FROM boards");
         jdbc.update("DELETE FROM workspaces WHERE slug LIKE 't037-%'");
         jdbc.update("DELETE FROM users WHERE email LIKE 't037-%'");
+        UUID ownerId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at)
+                VALUES (?, ?, 'hash', 'T037 Owner', 'ACTIVE', CURRENT_TIMESTAMP)
+                """, ownerId, "t037-" + ownerId + "@devflow.test");
+        jdbc.update("""
+                INSERT INTO workspaces(id, name, slug, owner_id)
+                VALUES (?, 'T037 Workspace', ?, ?)
+                """, workspaceId, "t037-" + workspaceId, ownerId);
         delivered.received.clear();
         delivered.receivedInsideTransaction.clear();
     }
@@ -205,10 +214,10 @@ class DeadlineRiskPostgresIntegrationTest {
 
     @Test
     void aFailedInsertPublishesNothing() {
-        TaskDeadlineCandidate withoutWorkspace = new TaskDeadlineCandidate(
-                UUID.randomUUID(), null, UUID.randomUUID(), due, ColumnStatusCategory.TODO);
+        TaskDeadlineCandidate withoutAssignee = new TaskDeadlineCandidate(
+                UUID.randomUUID(), workspaceId, null, due, ColumnStatusCategory.TODO);
 
-        assertThatThrownBy(() -> flagger.flag(withoutWorkspace, assessment(Severity.HIGH)))
+        assertThatThrownBy(() -> flagger.flag(withoutAssignee, assessment(Severity.HIGH)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(delivered.received).isEmpty();

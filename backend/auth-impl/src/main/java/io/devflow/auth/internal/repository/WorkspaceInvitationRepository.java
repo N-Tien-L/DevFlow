@@ -3,6 +3,7 @@ package io.devflow.auth.internal.repository;
 import io.devflow.auth.internal.entity.InvitationStatus;
 import io.devflow.auth.internal.entity.WorkspaceInvitationEntity;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -63,4 +64,13 @@ public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceIn
     @Modifying
     @Query("DELETE FROM WorkspaceInvitationEntity i WHERE i.expiresAt < :cutoff OR i.revokedAt < :cutoff")
     int deleteStaleInvitations(@Param("cutoff") Instant cutoff);
+
+    /** Explicit workspace invitation cleanup for H2 FK parity alongside PostgreSQL ON DELETE CASCADE (T-064). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM WorkspaceInvitationEntity i WHERE i.workspace.id = :workspaceId")
+    int deleteByWorkspaceId(@Param("workspaceId") UUID workspaceId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM WorkspaceInvitationEntity i WHERE i.workspace.id IN :workspaceIds")
+    int deleteByWorkspaceIdIn(@Param("workspaceIds") Collection<UUID> workspaceIds);
 }

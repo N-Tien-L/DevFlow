@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.devflow.ai.internal.AiWorkspaceWriteFence;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.entity.CiSummaryEntity;
 import io.devflow.ai.internal.entity.CiSummarySource;
@@ -21,6 +22,7 @@ import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.common.event.CiFailureDetectedEvent;
+import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -52,8 +54,14 @@ class CiFailureSummarizerServiceTest {
         validator = new CiSummaryValidator(100);
         metrics = mock(AiMetrics.class);
 
+        CiSummaryWriter writer = new CiSummaryWriter(repository, new AiWorkspaceWriteFence(event -> {
+            if (event instanceof WorkspaceWriteAccessRequestedEvent request) {
+                request.recordDecision(true);
+            }
+        }));
         service = new CiFailureSummarizerService(
                 repository,
+                writer,
                 chatGateway,
                 sanitizer,
                 logFetcher,

@@ -50,8 +50,14 @@ class GitHubWebhookHttpIntegrationTest {
 
     @Test
     void authenticatesRawBytesAndDeduplicatesOnlyCommittedPing() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID workspaceId = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at) VALUES (?, ?, 'hash', 'GH Owner', 'ACTIVE', CURRENT_TIMESTAMP)",
+                owner, "gh-" + owner + "@devflow.test");
+        jdbc.update("INSERT INTO workspaces(id, name, slug, owner_id) VALUES (?, 'GH WS', ?, ?)",
+                workspaceId, "gh-" + workspaceId, owner);
         jdbc.update("INSERT INTO repositories(id, workspace_id, provider, remote_repo_id, name, repository_url, webhook_secret_ref) "
-                + "VALUES (?, ?, 'GITHUB', '123', 'fixture', 'https://github.com/test/repo', 'test:repo')", REPO, UUID.randomUUID());
+                + "VALUES (?, ?, 'GITHUB', '123', 'fixture', 'https://github.com/test/repo', 'test:repo')", REPO, workspaceId);
         assertThat(send(BODY, "wrong", "one", "ping").statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM github_webhook_receipts", Integer.class)).isZero();
         String signature = sign(BODY);

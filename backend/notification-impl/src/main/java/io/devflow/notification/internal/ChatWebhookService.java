@@ -42,11 +42,21 @@ class ChatWebhookService {
     private final ChatWebhookDeliverySender sender;
     private final ChatWebhookRenderer renderer;
     private final ChatWebhookMetrics metrics;
+    private final NotificationWorkspaceWriteFence writeFence;
 
     ChatWebhookService(ChatWebhookStore store, ChatWebhookCipher cipher, ChatWebhookUrlValidator validator,
             NotificationWebhookProperties properties, AuthApi auth, ChatWebhookBreakerStateReader breaker,
             TransactionOperations transactions, ChatWebhookDeliveryStore deliveries, ChatWebhookDeliverySender sender,
             ChatWebhookRenderer renderer, ChatWebhookMetrics metrics) {
+        this(store, cipher, validator, properties, auth, breaker, transactions, deliveries, sender, renderer, metrics,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ChatWebhookService(ChatWebhookStore store, ChatWebhookCipher cipher, ChatWebhookUrlValidator validator,
+            NotificationWebhookProperties properties, AuthApi auth, ChatWebhookBreakerStateReader breaker,
+            TransactionOperations transactions, ChatWebhookDeliveryStore deliveries, ChatWebhookDeliverySender sender,
+            ChatWebhookRenderer renderer, ChatWebhookMetrics metrics, NotificationWorkspaceWriteFence writeFence) {
         this.store = store;
         this.cipher = cipher;
         this.validator = validator;
@@ -58,6 +68,7 @@ class ChatWebhookService {
         this.sender = sender;
         this.renderer = renderer;
         this.metrics = metrics;
+        this.writeFence = writeFence;
     }
 
     /** One validated, normalized request; {@code url} is null unless the client supplied a usable one. */
@@ -92,6 +103,7 @@ class ChatWebhookService {
         UUID webhookId = java.util.UUID.randomUUID();
         String ciphertext = cipher.encrypt(workspaceId, webhookId, command.url());
         return transactions.execute(status -> {
+            writeFence.require(workspaceId);
             if (store.count(workspaceId) >= ChatWebhookStore.MAX_DESTINATIONS) {
                 throw invalid(Map.of("label", "This workspace already has the maximum of "
                         + ChatWebhookStore.MAX_DESTINATIONS + " destinations."));
@@ -128,6 +140,7 @@ class ChatWebhookService {
             }
             String ciphertext = cipher.encrypt(workspaceId, webhookId, command.url());
             ChatWebhookDestinationResponse updated = transactions.execute(status -> {
+                writeFence.require(workspaceId);
                 if (store.labelTaken(workspaceId, command.label(), webhookId)) {
                     throw duplicateLabel();
                 }
@@ -136,7 +149,7 @@ class ChatWebhookService {
                         List.copyOf(command.events()));
                 return response(workspaceId, webhookId);
             });
-            onEnabledChanged(webhookId, command.enabled());
+            onEnabledChanged(webhookId, workspaceId, command.enabled());
             return updated;
         }
 
@@ -156,6 +169,7 @@ class ChatWebhookService {
             }
         }
         ChatWebhookDestinationResponse updated = transactions.execute(status -> {
+            writeFence.require(workspaceId);
             if (store.labelTaken(workspaceId, command.label(), webhookId)) {
                 throw duplicateLabel();
             }
@@ -163,13 +177,14 @@ class ChatWebhookService {
                     List.copyOf(command.events()));
             return response(workspaceId, webhookId);
         });
-        onEnabledChanged(webhookId, command.enabled());
+        onEnabledChanged(webhookId, workspaceId, command.enabled());
         return updated;
     }
 
     @Transactional
     void delete(UUID actorId, UUID workspaceId, UUID webhookId) {
         requireManager(actorId, workspaceId);
+        writeFence.require(workspaceId);
         if (!store.delete(workspaceId, webhookId)) {
             throw webhookNotFound();
         }
@@ -250,11 +265,14 @@ class ChatWebhookService {
     }
 
     /** Task 4.1: a disable cancels queued work and forgets the breaker; enabling replays nothing. */
-    private void onEnabledChanged(UUID webhookId, boolean enabled) {
+    private void onEnabledChanged(UUID webhookId, UUID workspaceId, boolean enabled) {
         if (enabled) {
             return;
         }
-        transactions.executeWithoutResult(status -> deliveries.cancelPending(webhookId, java.time.Instant.now()));
+        transactions.executeWithoutResult(status -> {
+            writeFence.require(workspaceId);
+            deliveries.cancelPending(webhookId, java.time.Instant.now());
+        });
         sender.evict(webhookId);
     }
 
