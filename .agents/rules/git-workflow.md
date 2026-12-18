@@ -97,3 +97,4 @@ GitHub pre-fills `.github/pull_request_template.md`. When writing a description 
 ### 3.3 Merge Strategy
 - **Target Branch:** `develop` for features/fixes (`gh pr create --base develop`); `main` for release milestones only.
 - **Merge Type:** Use **Squash and Merge** into `develop` to preserve clean, linear history.
+- **No direct pushes:** `develop` and `main` are protected on GitHub. Every change — including docs, chores and OpenSpec archive/sync-only PRs — goes through a short-lived branch and a PR against `develop`. No approval is required; self-merge once the `CI Gate` check is green (`gh pr merge --auto --squash --delete-branch`).
