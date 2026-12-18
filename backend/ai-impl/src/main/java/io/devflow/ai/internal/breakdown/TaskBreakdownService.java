@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.breakdown;
 
 import io.devflow.ai.api.TaskBreakdownProposal;
+import io.devflow.ai.api.TaskBreakdownProposal.ProposedTask;
 import io.devflow.ai.api.TaskBreakdownRequest;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
@@ -11,6 +12,7 @@ import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.llm.AiStructuredCompletion;
 import io.devflow.ai.internal.security.AiRateLimiter;
+import io.devflow.ai.internal.security.PromptDefense;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.board.api.BoardApi;
@@ -83,6 +85,20 @@ public class TaskBreakdownService {
     }
 
     public TaskBreakdownProposal propose(UUID userId, UUID workspaceId, String description) {
+        return propose(userId, workspaceId, description, true);
+    }
+
+    /**
+     * Internal entry point for callers that already verified workspace membership (e.g.
+     * {@code ChatStreamService}). Still enforces authentication (401), input validation (400),
+     * and the per-user AI rate limit (429); skips only the redundant membership check.
+     */
+    public TaskBreakdownProposal proposeVerifiedMember(UUID userId, UUID workspaceId, String description) {
+        return propose(userId, workspaceId, description, false);
+    }
+
+    private TaskBreakdownProposal propose(
+            UUID userId, UUID workspaceId, String description, boolean checkMembership) {
         if (userId == null) {
             throw AiApiException.authenticationRequired();
         }
@@ -98,7 +114,9 @@ public class TaskBreakdownService {
                     + TaskBreakdownRequest.MAX_DESCRIPTION_LENGTH + " characters.");
         }
         rateLimiter.check(userId, AiFeature.TASK_BREAKDOWN.tag());
-        membership.requireMember(userId, workspaceId);
+        if (checkMembership) {
+            membership.requireMember(userId, workspaceId);
+        }
 
         AiProperties.Breakdown breakdown = properties.getBreakdown();
         int maxPromptChars = properties.getChat().getMaxPromptChars();
@@ -142,9 +160,10 @@ public class TaskBreakdownService {
                             return result.normalized();
                         },
                         capturedFailure::set);
+                TaskBreakdownProposal proposal = stripEchoedDatamarkers(completion.entity());
                 log.info("Task breakdown proposed userId={} workspaceId={} subtasks={} attempt={} model={}",
-                        userId, workspaceId, completion.entity().subtasks().size(), attempt, completion.model());
-                return completion.entity();
+                        userId, workspaceId, proposal.subtasks().size(), attempt, completion.model());
+                return proposal;
             } catch (AiPromptRejectedException rejected) {
                 if (attempt == 1) {
                     throw rejected;
@@ -220,6 +239,21 @@ public class TaskBreakdownService {
                     workspaceId, ex.getClass().getSimpleName());
             return List.of();
         }
+    }
+
+    private static TaskBreakdownProposal stripEchoedDatamarkers(TaskBreakdownProposal proposal) {
+        if (proposal == null || proposal.subtasks() == null) {
+            return proposal;
+        }
+        List<ProposedTask> cleaned = proposal.subtasks().stream()
+                .map(task -> task == null ? null : new ProposedTask(
+                        PromptDefense.stripEchoedDatamarkers(task.title()),
+                        PromptDefense.stripEchoedDatamarkers(task.description()),
+                        task.checklist() == null ? null : task.checklist().stream()
+                                .map(PromptDefense::stripEchoedDatamarkers)
+                                .toList()))
+                .toList();
+        return new TaskBreakdownProposal(cleaned);
     }
 
     private static List<String> buildDiagnostics(

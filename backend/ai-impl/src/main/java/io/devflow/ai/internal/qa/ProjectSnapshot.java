@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.qa;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
@@ -15,14 +16,16 @@ record ProjectSnapshot(Summary summary, List<TaskEntry> tasks) {
     static final ObjectMapper JSON = new ObjectMapper();
 
     /**
-     * @param today          UTC date the overdue and due-soon counts refer to
-     * @param byStatus       tasks per status category, in board order (TODO, IN_PROGRESS, IN_REVIEW, DONE)
-     * @param tasksNotListed tasks counted here but missing from {@code tasks} (finished ones are left out first)
-     * @param otherAssignees people with tasks who are not in {@code assignees}
+     * @param today                  UTC date the overdue and due-soon counts refer to
+     * @param byStatus               tasks per status category, in board order (TODO, IN_PROGRESS, IN_REVIEW, DONE)
+     * @param tasksNotListed         tasks counted here but missing from {@code tasks}
+     * @param otherAssignees         people with tasks who are not in {@code assignees}
+     * @param partialSnapshotWarning non-null notice emitted only when {@code tasksNotListed > 0}
      */
     record Summary(String today, int totalTasks, int tasksListed, int tasksNotListed, Map<String, Integer> byStatus,
             int notDone, int done, int unassignedNotDone, int overdueNotDone, int dueWithin7DaysNotDone,
-            List<AssigneeLoad> assignees, int otherAssignees) {
+            List<AssigneeLoad> assignees, int otherAssignees,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String partialSnapshotWarning) {
     }
 
     /** @param asker true for the person asking the question */
@@ -30,9 +33,10 @@ record ProjectSnapshot(Summary summary, List<TaskEntry> tasks) {
     }
 
     /**
+     * @param id       short deterministic citation id ({@code "T1"}, {@code "T2"}, ...) assigned after slicing
      * @param assignee display name, {@code null} when unassigned
      * @param due      ISO date, {@code null} when there is no due date
      */
-    record TaskEntry(String title, String status, String assignee, String due, boolean overdue) {
+    record TaskEntry(String id, String title, String status, String assignee, String due, boolean overdue) {
     }
 }

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.ai.internal.TestAiApplication;
+import io.devflow.ai.internal.security.LanguageDetector;
 import io.devflow.ai.internal.support.TestActors;
 import io.devflow.ai.internal.support.TestBoardDirectory;
 import io.devflow.ai.internal.support.TestMembershipDirectory;
@@ -179,9 +180,10 @@ class ProjectQueryApiIntegrationTest {
             off-topic   | Khi n\u00e0o d\u1ef1 \u00e1n ph\u00e1t h\u00e0nh?
             """)
     void saysThereIsNoInformationOutsideTheShapesItKnows(String kind, String question) throws Exception {
+        String expected = ProjectQueryPrompts.noInformation(LanguageDetector.detect(question));
         ask(project.projectId, question)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.answer").value(ProjectQueryPrompts.NO_INFORMATION));
+                .andExpect(jsonPath("$.answer").value(expected));
     }
 
     @ParameterizedTest(name = "{0}")

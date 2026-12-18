@@ -65,4 +65,22 @@ public class AiMetrics {
         Objects.requireNonNull(feature, "feature");
         registry.counter("devflow.ai.structured_output.fallbacks", "feature", feature.tag()).increment();
     }
+
+    /** {@code reason}: unanswerable | missing_element | loose_abstention | nli_rejected | exhausted | other */
+    public void recordQaAbstention(String reason) {
+        String normalized = switch (reason == null ? "" : reason) {
+            case "unanswerable", "missing_element", "loose_abstention", "nli_rejected", "exhausted" -> reason;
+            default -> "other";
+        };
+        registry.counter("devflow.ai.qa.abstentions", "reason", normalized).increment();
+    }
+
+    /** {@code outcome}: supported | rejected | fail_open | other */
+    public void recordQaNliCheck(String outcome) {
+        String normalized = switch (outcome == null ? "" : outcome) {
+            case "supported", "rejected", "fail_open" -> outcome;
+            default -> "other";
+        };
+        registry.counter("devflow.ai.qa.nli_checks", "outcome", normalized).increment();
+    }
 }

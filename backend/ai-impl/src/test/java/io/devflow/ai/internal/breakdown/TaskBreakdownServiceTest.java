@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.api.TaskBreakdownProposal.ProposedTask;
+import io.devflow.ai.api.TaskBreakdownRequest;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
 import io.devflow.ai.internal.exception.AiPromptRejectedException;
@@ -570,6 +571,71 @@ class TaskBreakdownServiceTest {
         assertThat(repairRetries("validation_failed")).isEqualTo(1);
         assertThat(wastedTokens("prompt")).isEqualTo(30);
         assertThat(wastedTokens("completion")).isEqualTo(6);
+    }
+
+    @Test
+    void proposeVerifiedMemberSkipsMembershipWhileEnforcingAuthValidationAndRateLimit() {
+        TaskBreakdownProposal valid = validProposal(3);
+        stubGateway((attempt, validator, observer) ->
+                new AiStructuredCompletion<>(validator.apply(valid), "gpt-test", 40, 20));
+        doThrow(AiApiException.forbidden()).when(membership).requireMember(userId, workspaceId);
+
+        assertThat(service.proposeVerifiedMember(userId, workspaceId, "Add CSV export")).isEqualTo(valid);
+        verify(rateLimiter).check(userId, AiFeature.TASK_BREAKDOWN.tag());
+        verifyNoInteractions(membership);
+
+        assertThatThrownBy(() -> service.propose(userId, workspaceId, "Add CSV export"))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(membership).requireMember(userId, workspaceId);
+
+        assertThatThrownBy(() -> service.proposeVerifiedMember(null, workspaceId, "Add CSV export"))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThatThrownBy(() -> service.proposeVerifiedMember(userId, null, "Add CSV export"))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThatThrownBy(() -> service.proposeVerifiedMember(userId, workspaceId, "   "))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThatThrownBy(() -> service.proposeVerifiedMember(
+                userId, workspaceId, "a".repeat(TaskBreakdownRequest.MAX_DESCRIPTION_LENGTH + 1)))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        doThrow(AiApiException.rateLimited(15)).when(rateLimiter).check(userId, AiFeature.TASK_BREAKDOWN.tag());
+        assertThatThrownBy(() -> service.proposeVerifiedMember(userId, workspaceId, "Add CSV export"))
+                .isInstanceOf(AiApiException.class)
+                .extracting(ex -> ((AiApiException) ex).status()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void stripsEchoedDatamarkersFromAcceptedProposalWhilePreservingExpressions() {
+        TaskBreakdownProposal echoed = new TaskBreakdownProposal(List.of(
+                new ProposedTask("Implement^OAuth^login",
+                        "Configure^callback^URL with 2^3 retries and x^2 backoff.",
+                        List.of("Add^PKCE^support", "Validate ^[A-Z] pattern")),
+                new ProposedTask("Thiết^kế^CSDL",
+                        "Lưu^phiên^đăng^nhập cho^người^dùng.",
+                        List.of("Tạo^bảng^token")),
+                new ProposedTask("Add^unit^tests",
+                        "Cover^success^and^error^flows.",
+                        List.of("Verify^state^parameter"))));
+        stubGateway((attempt, validator, observer) ->
+                new AiStructuredCompletion<>(validator.apply(echoed), "gpt-test", 50, 25));
+
+        TaskBreakdownProposal result = service.proposeVerifiedMember(userId, workspaceId, "Add OAuth login");
+
+        assertThat(result.subtasks()).containsExactly(
+                new ProposedTask("Implement OAuth login",
+                        "Configure callback URL with 2^3 retries and x^2 backoff.",
+                        List.of("Add PKCE support", "Validate ^[A-Z] pattern")),
+                new ProposedTask("Thiết kế CSDL",
+                        "Lưu phiên đăng nhập cho người dùng.",
+                        List.of("Tạo bảng token")),
+                new ProposedTask("Add unit tests",
+                        "Cover success and error flows.",
+                        List.of("Verify state parameter")));
     }
 
     @FunctionalInterface

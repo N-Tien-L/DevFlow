@@ -4,16 +4,18 @@ import io.devflow.ai.api.ChatMessageRequest;
 import io.devflow.ai.api.ChatMessageResponse;
 import io.devflow.ai.api.ProjectQueryAnswer;
 import io.devflow.ai.api.TaskBreakdownProposal;
+import io.devflow.ai.internal.ChatIntentClassifier.ChatIntent;
 import io.devflow.ai.internal.breakdown.TaskBreakdownService;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiApiException;
-import io.devflow.ai.internal.llm.AiFeature;
+import io.devflow.ai.internal.exception.AiPromptRejectedException;
+import io.devflow.ai.internal.exception.AiProviderUnavailableException;
 import io.devflow.ai.internal.qa.ProjectQueryService;
-import io.devflow.ai.internal.security.AiRateLimiter;
+import io.devflow.ai.internal.security.LanguageDetector;
+import io.devflow.ai.internal.security.LanguageDetector.Language;
 import io.devflow.ai.internal.security.WorkspaceMembershipChecker;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,9 +35,11 @@ import org.springframework.stereotype.Service;
 /**
  * Per-user streaming chat sessions over STOMP (T-034).
  *
- * <p>Checks workspace membership before routing a message to {@link TaskBreakdownService} (task proposal
- * intents) or {@link ProjectQueryService} (grounded project Q&amp;A); both apply the per-user AI rate limit.
- * Every frame goes only to the caller's own {@code /user/queue/chat}.
+ * <p>Checks workspace membership once before routing a message via {@link ChatIntentClassifier} to a
+ * localized standalone greeting (no LLM call, exempt from the AI rate limit), {@link TaskBreakdownService}
+ * (task proposal intents), or {@link ProjectQueryService} (grounded project Q&amp;A); both downstream
+ * services apply the per-user AI rate limit. Every frame goes only to the caller's own
+ * {@code /user/queue/chat}.
  *
  * <p>The answer is produced and validated in full (T-033 output checks) before it is split into chunks, so
  * no unvalidated model text reaches the client.
@@ -50,14 +54,19 @@ public class ChatStreamService implements DisposableBean {
     private static final Logger log = LoggerFactory.getLogger(ChatStreamService.class);
     private static final String CHAT_DESTINATION = "/queue/chat";
     private static final int DEFAULT_CHUNK_SIZE = 25;
-    static final String PROPOSAL_INTRO = "Dưới đây là gợi ý các task cần làm:";
-    static final String GREETING = "Xin chào! Tôi là trợ lý AI của DevFlow. "
+    private static final String ERROR_PROVIDER_UNAVAILABLE =
+            "The AI assistant is temporarily unavailable. Please try again later.";
+    static final String PROPOSAL_INTRO_EN = "Here are the suggested subtasks:";
+    static final String PROPOSAL_INTRO_VI = "Dưới đây là gợi ý các task cần làm:";
+    static final String GREETING_EN = "Hello! I'm DevFlow's AI assistant. "
+            + "You can ask about your project's tasks and progress, "
+            + "or ask me to break a requirement down into subtasks.";
+    static final String GREETING_VI = "Xin chào! Tôi là trợ lý AI của DevFlow. "
             + "Tôi có thể giúp bạn giải đáp thắc mắc về tiến độ dự án, các task trên board, "
             + "hoặc hỗ trợ gợi ý chia nhỏ task. Bạn cần hỗ trợ gì hôm nay?";
 
     private final SimpMessagingTemplate messagingTemplate;
     private final WorkspaceMembershipChecker membershipChecker;
-    private final AiRateLimiter rateLimiter;
     private final TaskBreakdownService taskBreakdownService;
     private final ProjectQueryService projectQueryService;
     private final AiProperties properties;
@@ -68,13 +77,11 @@ public class ChatStreamService implements DisposableBean {
     public ChatStreamService(
             SimpMessagingTemplate messagingTemplate,
             WorkspaceMembershipChecker membershipChecker,
-            AiRateLimiter rateLimiter,
             TaskBreakdownService taskBreakdownService,
             ProjectQueryService projectQueryService,
             AiProperties properties) {
         this.messagingTemplate = messagingTemplate;
         this.membershipChecker = membershipChecker;
-        this.rateLimiter = rateLimiter;
         this.taskBreakdownService = taskBreakdownService;
         this.projectQueryService = projectQueryService;
         this.properties = properties;
@@ -179,38 +186,63 @@ public class ChatStreamService implements DisposableBean {
         UUID userId = stream.key.userId();
         UUID conversationId = stream.key.conversationId();
         try {
-            // 1. Membership first (IDOR guard), so non-members get no greeting or proposal either.
+            // 1. Membership first (IDOR guard), checked once here; downstream services accept verified members.
             membershipChecker.requireMember(userId, workspaceId);
 
-            // 2. Task breakdown proposal
-            if (isTaskBreakdownRequest(message)) {
-                TaskBreakdownProposal proposal = taskBreakdownService.propose(userId, workspaceId, message);
-                Map<String, Object> metadata = Map.of("proposals", proposal.subtasks());
-                stream.emit(ChatMessageResponse.proposal(conversationId, 0, PROPOSAL_INTRO, metadata));
-                stream.emit(ChatMessageResponse.end(conversationId, 1));
-                return;
-            }
+            // 2. Classify intent and detect language (never log raw user messages).
+            ChatIntent intent = ChatIntentClassifier.classify(message);
+            Language language = LanguageDetector.detect(message);
 
-            // 3. Greeting: no model call, but it still costs a rate-limit token.
-            if (isGreeting(message)) {
-                rateLimiter.check(userId, AiFeature.CHAT.tag());
-                streamChunks(stream, GREETING);
-                return;
+            switch (intent) {
+                case GREETING -> {
+                    // No LLM call: exempt from AiRateLimiter (membership & stream-concurrency guards still apply).
+                    streamChunks(stream, language == Language.VI ? GREETING_VI : GREETING_EN);
+                }
+                case TASK_BREAKDOWN -> {
+                    TaskBreakdownProposal proposal =
+                            taskBreakdownService.proposeVerifiedMember(userId, workspaceId, message);
+                    String intro = language == Language.VI ? PROPOSAL_INTRO_VI : PROPOSAL_INTRO_EN;
+                    Map<String, Object> metadata = Map.of("proposals", proposal.subtasks());
+                    stream.emit(ChatMessageResponse.proposal(conversationId, 0, intro, metadata));
+                    stream.emit(ChatMessageResponse.end(conversationId, 1));
+                }
+                case PROJECT_QA -> {
+                    ProjectQueryAnswer answer =
+                            projectQueryService.answerVerifiedMember(userId, workspaceId, message);
+                    streamChunks(stream, answer.answer());
+                }
             }
-
-            // 4. Grounded project Q&A
-            ProjectQueryAnswer answer = projectQueryService.answer(userId, workspaceId, message);
-            streamChunks(stream, answer.answer());
         } catch (AiApiException apiEx) {
             log.warn("AI API error during chat user={} conversationId={} status={} code={}",
                     userId, conversationId, apiEx.status(), apiEx.code());
             stream.emit(ChatMessageResponse.error(conversationId, apiEx.code(), apiEx.getMessage()));
+        } catch (AiProviderUnavailableException unavailable) {
+            if (stream.isCancelled()) {
+                log.debug("Chat stream ended after cancel conversationId={}", conversationId);
+                return;
+            }
+            log.warn("AI provider unavailable during chat user={} conversationId={} exceptionType={}",
+                    userId, conversationId, unavailable.getClass().getSimpleName());
+            stream.emit(ChatMessageResponse.error(
+                    conversationId, "AI_PROVIDER_UNAVAILABLE", ERROR_PROVIDER_UNAVAILABLE));
+        } catch (AiPromptRejectedException rejected) {
+            if (stream.isCancelled()) {
+                log.debug("Chat stream ended after cancel conversationId={}", conversationId);
+                return;
+            }
+            String code = (rejected.getCode() == null || rejected.getCode().isBlank())
+                    ? "AI_PROMPT_REJECTED"
+                    : rejected.getCode();
+            log.warn("AI prompt rejected during chat user={} conversationId={} code={} exceptionType={}",
+                    userId, conversationId, code, rejected.getClass().getSimpleName());
+            stream.emit(ChatMessageResponse.error(conversationId, code, safePromptRejectedMessage(code)));
         } catch (RuntimeException ex) {
             if (stream.isCancelled()) {
                 log.debug("Chat stream ended after cancel conversationId={}", conversationId);
                 return;
             }
-            log.error("Unexpected error in chat stream user={} conversationId={}", userId, conversationId, ex);
+            log.error("Unexpected error in chat stream user={} conversationId={} exceptionType={}",
+                    userId, conversationId, ex.getClass().getSimpleName());
             stream.emit(ChatMessageResponse.error(conversationId, "AI_CHAT_FAILED",
                     "An error occurred while processing your message."));
         }
@@ -257,24 +289,12 @@ public class ChatStreamService implements DisposableBean {
         return chunks;
     }
 
-    private boolean isTaskBreakdownRequest(String message) {
-        String lower = message.toLowerCase(Locale.ROOT);
-        return lower.contains("chia task")
-                || lower.contains("tạo task")
-                || lower.contains("phân rã task")
-                || lower.contains("phân rã công việc")
-                || lower.contains("gợi ý task")
-                || lower.contains("gợi ý chia")
-                || lower.contains("break down")
-                || lower.contains("breakdown")
-                || lower.contains("subtask");
-    }
-
-    private boolean isGreeting(String message) {
-        String lower = message.toLowerCase(Locale.ROOT);
-        return lower.equals("hi") || lower.equals("hello") || lower.equals("hey")
-                || lower.equals("xin chào") || lower.equals("chào") || lower.equals("chào bạn")
-                || lower.startsWith("xin chào") || lower.startsWith("chào bot");
+    private static String safePromptRejectedMessage(String code) {
+        return switch (code) {
+            case "AI_PROMPT_EMPTY" -> "The request for the AI assistant is empty.";
+            case "AI_PROMPT_TOO_LARGE" -> "The request is too large for the AI assistant.";
+            default -> "The request could not be processed by the AI assistant.";
+        };
     }
 
     private boolean tryAcquire(UUID userId) {

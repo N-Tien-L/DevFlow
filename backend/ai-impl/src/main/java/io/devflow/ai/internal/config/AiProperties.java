@@ -1041,10 +1041,15 @@ public class AiProperties {
     }
 
     /**
-     * Grounded project Q&amp;A (T-033). Summary counts always cover every task; these limits only bound
+     * Grounded project Q&amp;A (T-033, T-082). Summary counts always cover every task; these limits only bound
      * the per-task list given to the model, which also stays within {@code chat.max-prompt-chars}.
      */
     public static class Qa {
+
+        /** Grounding strictness for project Q&amp;A (T-082): {@code STRICT} enables Pass-2 NLI and full gap checks. */
+        public enum AbstentionMode {
+            STRICT, BALANCED
+        }
 
         /** Optional model override within the active provider; blank falls back to the provider default. */
         @Size(max = MAX_MODEL_LENGTH)
@@ -1076,14 +1081,24 @@ public class AiProperties {
         @Max(200)
         private int maxAssignees = 30;
 
+        /** Completion-token cap; 6-field grounded JSON with scratchpad requires 1024 tokens (T-082). */
         @Min(64)
         @Max(4096)
-        private int maxOutputTokens = 512;
+        private int maxOutputTokens = 1024;
 
         /** Model calls per request when the answer is empty or invalid (1 = no second try). */
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        /** Abstention policy ({@code strict} = strict gap audit + conditional Pass-2 NLI; {@code balanced} = relaxed gap audit). */
+        @NotNull
+        private AbstentionMode abstentionMode = AbstentionMode.STRICT;
+
+        /** Completion-token cap for conditional Pass-2 NLI verification calls (T-082). */
+        @Min(32)
+        @Max(512)
+        private int nliMaxTokens = 80;
 
         public String getModel() {
             return model;
@@ -1147,6 +1162,22 @@ public class AiProperties {
 
         public void setMaxOutputAttempts(int maxOutputAttempts) {
             this.maxOutputAttempts = maxOutputAttempts;
+        }
+
+        public AbstentionMode getAbstentionMode() {
+            return abstentionMode;
+        }
+
+        public void setAbstentionMode(AbstentionMode abstentionMode) {
+            this.abstentionMode = abstentionMode;
+        }
+
+        public int getNliMaxTokens() {
+            return nliMaxTokens;
+        }
+
+        public void setNliMaxTokens(int nliMaxTokens) {
+            this.nliMaxTokens = nliMaxTokens;
         }
     }
 
