@@ -1,7 +1,11 @@
 name: CI
 
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 19 * * *"
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
     branches: [develop, main]
   push:
     branches: [develop, main]
@@ -10,11 +14,70 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      spec: ${{ steps.scope.outputs.spec }}
+      tools: ${{ steps.scope.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+        run: |
+          python3 -m unittest discover -s scripts/ci
+          python3 scripts/ci/scope.py | tee -a "$GITHUB_OUTPUT"
+
+  spec:
+    needs: changes
+    if: needs.changes.outputs.spec == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npx --yes @fission-ai/openspec@2.2.0 validate --all --strict --no-interactive
+        env:
+          OPENSPEC_TELEMETRY: '0'
+
+  tools:
+    needs: changes
+    if: needs.changes.outputs.tools == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check repository scripts and agent configuration
+        run: |
+          python3 -m compileall -q scripts .agents .claude
+          git ls-files -z -- scripts .agents .claude | while IFS= read -r -d '' file; do
+            case "$file" in
+              *.sh) bash -n "$file" ;;
+              *.js|*.mjs) node --check "$file" ;;
+              *.json) python3 -m json.tool "$file" >/dev/null ;;
+            esac
+          done
+
   backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     name: Backend (check + module boundaries)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -49,6 +112,8 @@ jobs:
           retention-days: 7
 
   frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     name: Frontend (lint + test + build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -68,3 +133,21 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  gate:
+    name: CI Gate
+    needs: [changes, backend, frontend, spec, tools]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            .changes.result == "success" and
+            all(("backend", "frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
+              ($selected == "true" and .[$job].result == "success") or
+              ($selected == "false" and .[$job].result == "skipped"); .)
+          ' <<< "$RESULTS"
