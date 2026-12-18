@@ -78,13 +78,16 @@ public interface WorkspaceSecurityAuditEventRepository
         return findAll(spec, PageRequest.of(0, pageSize, sort)).getContent();
     }
 
-    @Query("""
-            SELECT e.id FROM WorkspaceSecurityAuditEventEntity e
+    String ACCOUNT_REFERENCE_FILTER = """
             WHERE e.actorId = :userId
                OR e.subjectId = :userId
                OR (e.resourceType = 'MEMBER' AND e.resourceId = :userId)
-            ORDER BY e.id ASC
-            """)
+            """;
+
+    @Query("SELECT DISTINCT e.workspaceId FROM WorkspaceSecurityAuditEventEntity e " + ACCOUNT_REFERENCE_FILTER)
+    List<UUID> findWorkspaceIdsForAnonymization(@Param("userId") UUID userId);
+
+    @Query("SELECT e.id FROM WorkspaceSecurityAuditEventEntity e " + ACCOUNT_REFERENCE_FILTER + "ORDER BY e.id ASC")
     List<UUID> findIdsForAnonymization(@Param("userId") UUID userId);
 
     @Modifying(clearAutomatically = false, flushAutomatically = false)

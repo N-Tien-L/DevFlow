@@ -20,7 +20,6 @@ import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.LogMasking;
-import io.devflow.auth.internal.support.UuidOrder;
 import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.UserAccountDeletedEvent;
@@ -128,11 +127,8 @@ public class AccountDeletionService {
             throw new ReauthenticationFailedException();
         }
 
-        List<UUID> ownedWorkspaceIds = workspaceRepository.findIdsByOwnerIdOrderByIdAsc(actorId);
-        ownedWorkspaceIds.sort(UuidOrder.COMPARATOR);
-        // Global lock order: users (level 1, already held) -> exclusive 0x7064 (level 2, workspace id ASC)
-        // -> workspaces row locks (level 3).
-        workspaceLifecycleLock.lockExclusiveAll(ownedWorkspaceIds);
+        String email = user.getEmail();
+        lockAffectedWorkspaces(actorId, email);
 
         List<UUID> soleWorkspaces = new ArrayList<>();
         List<OwnershipTransferRequiredException.BlockingWorkspace> blocking = new ArrayList<>();
@@ -150,7 +146,6 @@ public class AccountDeletionService {
             throw new OwnershipTransferRequiredException(blocking);
         }
 
-        String email = user.getEmail();
         if (!soleWorkspaces.isEmpty()) {
             workspaceAuditRepository.deleteByWorkspaceIdIn(soleWorkspaces);
             workspaceMemberRepository.deleteByWorkspaceIdIn(soleWorkspaces);
@@ -178,6 +173,16 @@ public class AccountDeletionService {
         metrics.accountDeleted("success");
         log.info("User {} erased their account ({} sole-owned workspaces and {} invitations deleted)",
                 actorId, soleWorkspaces.size(), invitations);
+    }
+
+    private void lockAffectedWorkspaces(UUID actorId, String email) {
+        List<UUID> owned = workspaceRepository.findIdsByOwnerIdOrderByIdAsc(actorId);
+        List<UUID> affected = new ArrayList<>(workspaceMemberRepository.findWorkspaceIdsByUserId(actorId));
+        affected.addAll(workspaceAuditRepository.findWorkspaceIdsForAnonymization(actorId));
+        affected.addAll(invitationRepository.findWorkspaceIdsAffectedByAccountDeletion(actorId, email));
+        // Workspace erasure holds an exclusive lifecycle lock while deleting Board and then Auth records.
+        // Fence the Auth rows account erasure will touch, including references in former workspaces.
+        workspaceLifecycleLock.lockForAccountDeletion(owned, affected);
     }
 
     /**

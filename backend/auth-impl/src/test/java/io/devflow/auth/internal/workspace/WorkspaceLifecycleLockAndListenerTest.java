@@ -7,11 +7,13 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.devflow.auth.internal.listener.WorkspaceWriteAccessListener;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -62,6 +64,26 @@ class WorkspaceLifecycleLockAndListenerTest {
                 any(org.springframework.jdbc.core.ResultSetExtractor.class), eq(0x7064), eq(low.hashCode()));
         order.verify(jdbc).query(eq("select pg_advisory_xact_lock(?, ?)"),
                 any(org.springframework.jdbc.core.ResultSetExtractor.class), eq(0x7064), eq(high.hashCode()));
+    }
+
+    @Test
+    void lockForAccountDeletion_usesExclusiveModeAtFirstUuidWithTheSameKey() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        WorkspaceLifecycleLock lock = new WorkspaceLifecycleLock(jdbc);
+        ReflectionTestUtils.setField(lock, "supported", true);
+        UUID earliest = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID independent = UUID.fromString("00000000-0000-0000-0000-000000000020");
+        UUID owned = UUID.fromString("00000000-0000-0001-0000-000000000000");
+        assertThat(earliest.hashCode()).isEqualTo(owned.hashCode());
+
+        lock.lockForAccountDeletion(List.of(owned), List.of(independent, owned, earliest));
+
+        InOrder order = inOrder(jdbc);
+        order.verify(jdbc).query(eq("select pg_advisory_xact_lock(?, ?)"),
+                any(org.springframework.jdbc.core.ResultSetExtractor.class), eq(0x7064), eq(owned.hashCode()));
+        order.verify(jdbc).query(eq("select pg_advisory_xact_lock_shared(?, ?)"),
+                any(org.springframework.jdbc.core.ResultSetExtractor.class), eq(0x7064), eq(independent.hashCode()));
+        verifyNoMoreInteractions(jdbc);
     }
 
     @Test

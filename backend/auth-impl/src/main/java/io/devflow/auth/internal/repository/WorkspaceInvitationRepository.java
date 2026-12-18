@@ -51,6 +51,13 @@ public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceIn
             + "AND i.status = io.devflow.auth.internal.entity.InvitationStatus.PENDING")
     int markRevoked(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId, @Param("now") Instant now);
 
+    /** Covers invitations deleted by address and author/acceptor references cleared by the user FK. */
+    @Query("""
+            SELECT DISTINCT i.workspace.id FROM WorkspaceInvitationEntity i
+            WHERE i.email = :email OR i.invitedBy = :userId OR i.acceptedBy = :userId
+            """)
+    List<UUID> findWorkspaceIdsAffectedByAccountDeletion(@Param("userId") UUID userId, @Param("email") String email);
+
     /**
      * Deletes every invitation addressed to an email, whatever its state (erasure of that address).
      */
