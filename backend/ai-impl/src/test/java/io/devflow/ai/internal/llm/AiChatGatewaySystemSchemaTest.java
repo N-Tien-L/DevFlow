@@ -22,6 +22,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 
 @DisplayName("AiChatGateway.completeEntityWithSystemSchema: role isolation and exact maxPromptChars guard")
@@ -86,5 +87,39 @@ class AiChatGatewaySystemSchemaTest {
                 v -> v))
                 .isInstanceOf(AiPromptRejectedException.class);
         assertThat(capturedPrompt.get()).isNull();
+    }
+
+    @Test
+    void appliesPerFeatureModelAndTemperatureWithoutAttachingResponseFormat() {
+        AtomicReference<Prompt> capturedPrompt = new AtomicReference<>();
+        ChatModel stubModel = prompt -> {
+            capturedPrompt.set(prompt);
+            return new ChatResponse(List.of(new Generation(
+                    new AssistantMessage("{\"overview\":\"ok\",\"items\":[]}"))));
+        };
+
+        AiProperties properties = new AiProperties();
+        properties.getTaskSummary().setModel("gpt-summary-override");
+        properties.getTaskSummary().setTemperature(0.0);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MeterRegistry> provider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(provider.getIfAvailable(Mockito.any())).thenReturn(new SimpleMeterRegistry());
+
+        AiChatGateway gateway = new AiChatGateway(
+                ChatClient.builder(stubModel).build(),
+                new AiResilience(Retry.ofDefaults("test"), CircuitBreaker.ofDefaults("test")),
+                new AiMetrics(provider),
+                properties,
+                new AiProviderInfo(AiProviderInfo.OPENAI, "gpt-default", null));
+
+        AiStructuredCompletion<SampleSchema> completion = gateway.completeEntityWithSystemSchema(
+                AiFeature.TASK_SUMMARY, "System.", "User.", SampleSchema.class, 256, v -> v);
+
+        assertThat(completion.model()).isEqualTo("gpt-summary-override");
+        assertThat(capturedPrompt.get().getOptions()).isInstanceOf(OpenAiChatOptions.class);
+        OpenAiChatOptions opts = (OpenAiChatOptions) capturedPrompt.get().getOptions();
+        assertThat(opts.getModel()).isEqualTo("gpt-summary-override");
+        assertThat(opts.getTemperature()).isEqualTo(0.0);
+        assertThat(opts.getResponseFormat()).isNull();
     }
 }

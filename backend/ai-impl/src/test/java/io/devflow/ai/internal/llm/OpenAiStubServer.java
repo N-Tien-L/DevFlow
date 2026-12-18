@@ -31,10 +31,13 @@ public final class OpenAiStubServer {
     public record RecordedRequest(String method, String path, String authorization, String body) {
     }
 
+    public record ScriptedResponse(int status, String body) {
+    }
+
     private final HttpServer server;
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private final List<RecordedRequest> requests = new CopyOnWriteArrayList<>();
-    private final Deque<String> queuedBodies = new ConcurrentLinkedDeque<>();
+    private final Deque<ScriptedResponse> queuedResponses = new ConcurrentLinkedDeque<>();
     private volatile int status = 200;
     private volatile String body = SUCCESS_BODY;
     private volatile long delayMs;
@@ -70,8 +73,16 @@ public final class OpenAiStubServer {
 
     /** Answers 200 with these bodies in order, then with the regular scripted response. */
     public void respondInSequence(List<String> bodies) {
-        queuedBodies.clear();
-        queuedBodies.addAll(bodies);
+        queuedResponses.clear();
+        for (String queuedBody : bodies) {
+            queuedResponses.add(new ScriptedResponse(200, queuedBody));
+        }
+    }
+
+    /** Answers with these (status, body) responses in order, then with the regular scripted response. */
+    public void respondStatusesInSequence(List<ScriptedResponse> responses) {
+        queuedResponses.clear();
+        queuedResponses.addAll(responses);
     }
 
     /** OpenAI chat completion envelope whose assistant message content is {@code content}. */
@@ -84,8 +95,13 @@ public final class OpenAiStubServer {
         }
     }
 
+    /** OpenAI chat completion envelope with no {@code model} field in the response body. */
+    public static String completionWithoutModel(String content) {
+        return completionWithContent(content).replace("\"model\":\"gpt-test-model\",", "");
+    }
+
     public void reset() {
-        queuedBodies.clear();
+        queuedResponses.clear();
         requests.clear();
         respond(200, SUCCESS_BODY, 0);
     }
@@ -105,9 +121,9 @@ public final class OpenAiStubServer {
         requests.add(new RecordedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
                 exchange.getRequestHeaders().getFirst("Authorization"), requestBody));
         try {
-            String queued = queuedBodies.poll();
-            int responseStatus = queued != null ? 200 : status;
-            byte[] payload = (queued != null ? queued : body).getBytes(StandardCharsets.UTF_8);
+            ScriptedResponse queued = queuedResponses.poll();
+            int responseStatus = queued != null ? queued.status() : status;
+            byte[] payload = (queued != null ? queued.body() : body).getBytes(StandardCharsets.UTF_8);
             int head = queued != null ? -1 : bytesBeforeDelay;
             if (queued == null && head < 0 && delayMs > 0) {
                 Thread.sleep(delayMs);
