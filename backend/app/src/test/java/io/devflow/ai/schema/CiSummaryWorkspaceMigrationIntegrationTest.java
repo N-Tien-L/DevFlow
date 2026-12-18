@@ -2,6 +2,7 @@ package io.devflow.ai.schema;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -10,23 +11,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-035 (design D3, D7): {@code ai_ci_summaries} records the workspace a summary belongs to, so the MCP
  * {@code lookupCiFailure} tool can be scoped by workspace. Additive: legacy rows keep {@code workspace_id = NULL}.
  */
-@Testcontainers
 @DisplayName("ai_ci_summaries.workspace_id migration (PostgreSQL 17)")
-class CiSummaryWorkspaceMigrationIntegrationTest {
+class CiSummaryWorkspaceMigrationIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     private final JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(
             POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));

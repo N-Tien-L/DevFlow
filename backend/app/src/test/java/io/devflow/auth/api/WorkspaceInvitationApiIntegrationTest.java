@@ -23,6 +23,7 @@ import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
 import io.devflow.auth.internal.workspace.InvitationEmailRequestedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.mail.Session;
@@ -55,9 +56,6 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-007: workspace creation and member invitations through the public REST API, on PostgreSQL 17 with the
@@ -76,14 +74,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 })
 @AutoConfigureMockMvc
 @RecordApplicationEvents
-@Testcontainers
-class WorkspaceInvitationApiIntegrationTest {
+class WorkspaceInvitationApiIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {
