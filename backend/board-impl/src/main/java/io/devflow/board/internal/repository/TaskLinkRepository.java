@@ -2,6 +2,7 @@ package io.devflow.board.internal.repository;
 
 import io.devflow.board.internal.entity.TaskLinkEntity;
 import java.util.Collection;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -99,6 +100,10 @@ public interface TaskLinkRepository extends JpaRepository<TaskLinkEntity, UUID> 
     @Modifying(clearAutomatically = false, flushAutomatically = true)
     @Query("delete from TaskLinkEntity link where link.boardId = :boardId")
     int deleteByBoardId(@Param("boardId") UUID boardId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from TaskLinkEntity link where link.boardId in :boardIds")
+    int deleteByBoardIdIn(@Param("boardIds") Collection<UUID> boardIds);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update TaskLinkEntity link set link.createdBy = :replacement where link.createdBy = :userId")

@@ -47,10 +47,51 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName.set("app.jar")
 }
 
+val ciAppShard = providers.gradleProperty("ciAppShard")
+val ciAppPlan = providers.gradleProperty("ciAppPlan")
+
 tasks.named<Test>("test") {
     // :app:test caches up to 32 Spring Boot integration contexts; Gradle's 512m default heap OOMs on CI.
     maxHeapSize = "1536m"
     // T-050: VirtualThreadPinningExtension reads JFR stacks; the default depth (64) can cut off DevFlow frames that
     // sit below deep Spring/Hibernate call chains.
     jvmArgs("-XX:FlightRecorderOptions:stackdepth=256")
+
+    ciAppShard.orNull?.let { shard ->
+        val pgShards = listOf("app-pg-a", "app-pg-b")
+        require(shard == "app-h2" || shard in pgShards) { "Unknown app CI shard" }
+        val planDirectory = file(ciAppPlan.get())
+        val selectedParts = if (shard == "app-h2") pgShards else listOf(shard)
+        val classes = selectedParts.flatMap { part ->
+            planDirectory.resolve(part).readLines().also { names ->
+                require(names.isNotEmpty() && names.all { it.matches(Regex("[\\w.]+")) }) {
+                    "Invalid app CI shard plan"
+                }
+            }
+        }
+        require(classes.toSet().size == classes.size) { "Duplicate app CI shard class" }
+        filter {
+            classes.flatMap { name -> listOf(name, "$name\$*") }.forEach { pattern ->
+                if (shard == "app-h2") {
+                    excludeTestsMatching(pattern)
+                } else {
+                    includeTestsMatching(pattern)
+                }
+            }
+        }
+    }
+}
+
+tasks.register<JavaExec>("ciTestInventory") {
+    description = "Discovers the complete app test inventory without executing tests."
+    group = "verification"
+    val tests = sourceSets.test.get()
+    val script = rootProject.file("../scripts/ci/AppTestInventory.java")
+    val inventory = layout.buildDirectory.file("ci-app-test-inventory.txt").get().asFile
+    inputs.file(script)
+    outputs.file(inventory)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    mainClass.set(script.absolutePath)
+    classpath = tests.runtimeClasspath
+    args(listOf(inventory.absolutePath) + tests.output.classesDirs.map { it.absolutePath })
 }

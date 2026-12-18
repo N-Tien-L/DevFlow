@@ -20,13 +20,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 /**
@@ -55,72 +50,34 @@ public class CiFailureSummarizerService {
             """.strip();
 
     private static final int BUDGET_SAFETY_MARGIN_CHARS = 32;
-    private static final int PERSIST_TIMEOUT_SECONDS = 5;
     private static final Logger log = LoggerFactory.getLogger(CiFailureSummarizerService.class);
 
     private final CiSummaryRepository repository;
+    private final CiSummaryWriter writer;
     private final AiChatGateway chatGateway;
     private final LogSanitizer sanitizer;
     private final CiLogFetcher logFetcher;
     private final CiSummaryValidator validator;
     private final AiProperties properties;
     private final AiMetrics metrics;
-    private final TransactionOperations persistTransaction;
-
-    @Autowired
-    public CiFailureSummarizerService(
-            CiSummaryRepository repository,
-            AiChatGateway chatGateway,
-            LogSanitizer sanitizer,
-            CiLogFetcher logFetcher,
-            CiSummaryValidator validator,
-            AiProperties properties,
-            AiMetrics metrics,
-            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
-        this(repository, chatGateway, sanitizer, logFetcher, validator, properties, metrics,
-                buildTransactionOperations(transactionManagerProvider));
-    }
 
     public CiFailureSummarizerService(
             CiSummaryRepository repository,
+            CiSummaryWriter writer,
             AiChatGateway chatGateway,
             LogSanitizer sanitizer,
             CiLogFetcher logFetcher,
             CiSummaryValidator validator,
             AiProperties properties,
             AiMetrics metrics) {
-        this(repository, chatGateway, sanitizer, logFetcher, validator, properties, metrics,
-                TransactionOperations.withoutTransaction());
-    }
-
-    private CiFailureSummarizerService(
-            CiSummaryRepository repository,
-            AiChatGateway chatGateway,
-            LogSanitizer sanitizer,
-            CiLogFetcher logFetcher,
-            CiSummaryValidator validator,
-            AiProperties properties,
-            AiMetrics metrics,
-            TransactionOperations persistTransaction) {
         this.repository = repository;
+        this.writer = writer;
         this.chatGateway = chatGateway;
         this.sanitizer = sanitizer;
         this.logFetcher = logFetcher;
         this.validator = validator;
         this.properties = properties;
         this.metrics = metrics;
-        this.persistTransaction = persistTransaction;
-    }
-
-    private static TransactionOperations buildTransactionOperations(
-            ObjectProvider<PlatformTransactionManager> provider) {
-        PlatformTransactionManager manager = provider == null ? null : provider.getIfAvailable();
-        if (manager == null) {
-            return TransactionOperations.withoutTransaction();
-        }
-        TransactionTemplate template = new TransactionTemplate(manager);
-        template.setTimeout(PERSIST_TIMEOUT_SECONDS);
-        return template;
     }
 
     /**
@@ -313,7 +270,7 @@ public class CiFailureSummarizerService {
             String metricResult) {
         if (existingFallback != null) {
             if (source == CiSummarySource.LLM) {
-                return upgradeFallback(pipelineId, workspaceId, providerRunId, runAttempt,
+                return upgradeFallback(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
                         repo, commitSha, summaryMarkdown);
             }
             metrics.ciSummary(metricResult);
@@ -323,7 +280,7 @@ public class CiFailureSummarizerService {
         CiSummaryEntity entity = new CiSummaryEntity(pipelineId, workspaceId, providerRunId, runAttempt,
                 repo, commitSha, summaryMarkdown, source);
         try {
-            repository.saveAndFlush(entity);
+            writer.save(entity);
             metrics.ciSummary(metricResult);
             return new CiSummaryResult(summaryMarkdown, true);
         } catch (DataIntegrityViolationException concurrent) {
@@ -332,7 +289,7 @@ public class CiFailureSummarizerService {
             if (source == CiSummarySource.LLM
                     && raced.isPresent()
                     && raced.get().getSource() == CiSummarySource.FALLBACK) {
-                return upgradeFallback(pipelineId, workspaceId, providerRunId, runAttempt,
+                return upgradeFallback(raced.get(), pipelineId, workspaceId, providerRunId, runAttempt,
                         repo, commitSha, summaryMarkdown);
             }
             metrics.ciSummary("skipped_duplicate");
@@ -342,6 +299,7 @@ public class CiFailureSummarizerService {
     }
 
     private CiSummaryResult upgradeFallback(
+            CiSummaryEntity existingFallback,
             String pipelineId,
             UUID workspaceId,
             String providerRunId,
@@ -349,21 +307,9 @@ public class CiFailureSummarizerService {
             String repo,
             String commitSha,
             String summaryMarkdown) {
-        CiSummaryResult result = persistTransaction.execute(status -> {
-            Optional<CiSummaryEntity> locked = repository.findByPipelineIdForUpdate(pipelineId);
-            if (locked.isEmpty()) {
-                log.info("Fallback CI summary disappeared before upgrade for pipeline={}, skipping", pipelineId);
-                return new CiSummaryResult(summaryMarkdown, false);
-            }
-            CiSummaryEntity entity = locked.get();
-            if (entity.getSource() == CiSummarySource.LLM) {
-                log.info("CI summary already upgraded to LLM for pipeline={}, returning existing entry", pipelineId);
-                return new CiSummaryResult(entity.getSummaryMarkdown(), false);
-            }
-            entity.upgradeToLlm(workspaceId, providerRunId, runAttempt, repo, commitSha, summaryMarkdown);
-            repository.save(entity);
-            return new CiSummaryResult(summaryMarkdown, true);
-        });
+        CiSummaryResult result = writer.upgradeFallback(
+                pipelineId, existingFallback.getWorkspaceId(), workspaceId,
+                providerRunId, runAttempt, repo, commitSha, summaryMarkdown);
         boolean upgraded = result != null && result.newlyCreated();
         metrics.ciSummary(upgraded ? "success" : "skipped_duplicate");
         return result != null ? result : new CiSummaryResult(summaryMarkdown, false);

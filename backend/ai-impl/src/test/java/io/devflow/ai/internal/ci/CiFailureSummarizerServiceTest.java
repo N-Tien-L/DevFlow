@@ -13,6 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.devflow.ai.internal.AiWorkspaceWriteDeniedException;
+import io.devflow.ai.internal.AiWorkspaceWriteFence;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.entity.CiSummaryEntity;
 import io.devflow.ai.internal.entity.CiSummarySource;
@@ -28,6 +30,7 @@ import io.devflow.ai.internal.llm.AiResilience;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.common.event.CiFailureDetectedEvent;
+import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -36,6 +39,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -59,6 +63,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class CiFailureSummarizerServiceTest {
 
     private CiSummaryRepository repository;
+    private CiSummaryWriter writer;
     private AiChatGateway chatGateway;
     private LogSanitizer sanitizer;
     private CiLogFetcher logFetcher;
@@ -77,8 +82,14 @@ class CiFailureSummarizerServiceTest {
         validator = new CiSummaryValidator(100);
         metrics = mock(AiMetrics.class);
 
+        writer = new CiSummaryWriter(repository, new AiWorkspaceWriteFence(event -> {
+            if (event instanceof WorkspaceWriteAccessRequestedEvent request) {
+                request.recordDecision(true);
+            }
+        }));
         service = new CiFailureSummarizerService(
                 repository,
+                writer,
                 chatGateway,
                 sanitizer,
                 logFetcher,
@@ -276,7 +287,7 @@ class CiFailureSummarizerServiceTest {
             return DeterministicCiSummaryResponder.SUMMARY;
         });
         CiFailureSummarizerService realService = new CiFailureSummarizerService(
-                repository, realGateway, sanitizer, logFetcher, validator, properties, metrics);
+                repository, writer, realGateway, sanitizer, logFetcher, validator, properties, metrics);
 
         String pipelineId = "pipe-large-" + sizeKb;
         when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.empty());
@@ -312,7 +323,7 @@ class CiFailureSummarizerServiceTest {
             return DeterministicCiSummaryResponder.SUMMARY;
         });
         CiFailureSummarizerService realService = new CiFailureSummarizerService(
-                repository, realGateway, sanitizer, logFetcher, validator, properties, metrics);
+                repository, writer, realGateway, sanitizer, logFetcher, validator, properties, metrics);
 
         when(repository.findByPipelineId("pipe-tight")).thenReturn(Optional.empty());
         when(logFetcher.fetch("ref")).thenReturn(rawLog);
@@ -335,7 +346,7 @@ class CiFailureSummarizerServiceTest {
             return DeterministicCiSummaryResponder.SUMMARY;
         });
         CiFailureSummarizerService realService = new CiFailureSummarizerService(
-                repository, realGateway, sanitizer, logFetcher, validator, properties, metrics);
+                repository, writer, realGateway, sanitizer, logFetcher, validator, properties, metrics);
 
         when(repository.findByPipelineId("pipe-tiny")).thenReturn(Optional.empty());
         when(logFetcher.fetch("ref")).thenReturn("ERROR: boom");
@@ -390,7 +401,7 @@ class CiFailureSummarizerServiceTest {
             return valid;
         });
         CiFailureSummarizerService realService = new CiFailureSummarizerService(
-                repository, realGateway, sanitizer, logFetcher, validator, properties, metrics);
+                repository, writer, realGateway, sanitizer, logFetcher, validator, properties, metrics);
 
         when(repository.findByPipelineId("pipe-repair")).thenReturn(Optional.empty());
         when(logFetcher.fetch("ref")).thenReturn("ERROR: AssertionError in OrderServiceTest");
@@ -419,7 +430,7 @@ class CiFailureSummarizerServiceTest {
             return calls.get() == 1 ? "   " : "- Still only one bullet";
         });
         CiFailureSummarizerService realService = new CiFailureSummarizerService(
-                repository, realGateway, sanitizer, logFetcher, validator, properties, metrics);
+                repository, writer, realGateway, sanitizer, logFetcher, validator, properties, metrics);
 
         when(repository.findByPipelineId("pipe-exhaust")).thenReturn(Optional.empty());
         when(logFetcher.fetch("ref")).thenReturn("ERROR: fail");
@@ -541,6 +552,106 @@ class CiFailureSummarizerServiceTest {
         assertThat(result.newlyCreated()).isTrue();
         assertThat(result.summaryMarkdown()).isEqualTo(llmSummary);
         assertThat(fallbackRow.getSource()).isEqualTo(CiSummarySource.LLM);
+    }
+
+    @Test
+    void deniedWorkspaceFencePreventsInsert() {
+        UUID deniedWorkspace = UUID.randomUUID();
+        CiFailureSummarizerService fencedService = serviceWithFence(Set.of(deniedWorkspace), new ArrayList<>());
+        when(repository.findByPipelineId("pipe-denied-insert")).thenReturn(Optional.empty());
+        when(logFetcher.fetch("ref")).thenReturn("ERROR: boom");
+        when(chatGateway.completeText(any(), any(), any(), any(), any()))
+                .thenReturn(new AiCompletion("- A.\n- B.\n- C.", "gpt-4o-mini", 10, 10));
+
+        assertThatThrownBy(() -> fencedService.summarizeForEvent(
+                "pipe-denied-insert", deniedWorkspace, "1", 1, "ref", "org/repo", "sha"))
+                .isInstanceOf(AiWorkspaceWriteDeniedException.class);
+
+        verify(repository, never()).saveAndFlush(any());
+        verify(repository, never()).save(any());
+        verify(metrics, never()).ciSummary(anyString());
+    }
+
+    @Test
+    void deniedWorkspaceFenceOnOldOrNewWorkspacePreventsFallbackUpgrade() {
+        UUID oldWorkspace = UUID.randomUUID();
+        UUID newWorkspace = UUID.randomUUID();
+        when(logFetcher.fetch("ref")).thenReturn("ERROR: boom");
+        when(chatGateway.completeText(any(), any(), any(), any(), any()))
+                .thenReturn(new AiCompletion("- A.\n- B.\n- C.", "gpt-4o-mini", 10, 10));
+
+        for (UUID denied : List.of(oldWorkspace, newWorkspace)) {
+            String pipelineId = "pipe-denied-upgrade-" + denied;
+            CiSummaryEntity existing = new CiSummaryEntity(
+                    pipelineId, oldWorkspace, "1", 1, "old/repo", "old-sha",
+                    CiFailureSummarizerService.FALLBACK_SUMMARY, CiSummarySource.FALLBACK);
+            when(repository.findByPipelineId(pipelineId)).thenReturn(Optional.of(existing));
+            when(repository.findByPipelineIdForUpdate(pipelineId)).thenReturn(Optional.of(existing));
+
+            CiFailureSummarizerService fencedService = serviceWithFence(Set.of(denied), new ArrayList<>());
+            assertThatThrownBy(() -> fencedService.summarizeForEvent(
+                    pipelineId, newWorkspace, "2", 2, "ref", "new/repo", "new-sha"))
+                    .isInstanceOf(AiWorkspaceWriteDeniedException.class);
+
+            assertThat(existing.getSource()).isEqualTo(CiSummarySource.FALLBACK);
+            assertThat(existing.getWorkspaceId()).isEqualTo(oldWorkspace);
+            assertThat(existing.getSummaryMarkdown()).isEqualTo(CiFailureSummarizerService.FALLBACK_SUMMARY);
+        }
+
+        // Row replaced under the same pipelineId with a third denied workspace between pre-check and FOR UPDATE
+        UUID replacedWorkspace = UUID.randomUUID();
+        CiSummaryEntity staleSnapshot = new CiSummaryEntity(
+                "pipe-replaced", oldWorkspace, "1", 1, "old/repo", "old-sha",
+                CiFailureSummarizerService.FALLBACK_SUMMARY, CiSummarySource.FALLBACK);
+        CiSummaryEntity lockedRow = new CiSummaryEntity(
+                "pipe-replaced", replacedWorkspace, "1", 1, "other/repo", "other-sha",
+                CiFailureSummarizerService.FALLBACK_SUMMARY, CiSummarySource.FALLBACK);
+        when(repository.findByPipelineId("pipe-replaced")).thenReturn(Optional.of(staleSnapshot));
+        when(repository.findByPipelineIdForUpdate("pipe-replaced")).thenReturn(Optional.of(lockedRow));
+
+        CiFailureSummarizerService replacedService = serviceWithFence(Set.of(replacedWorkspace), new ArrayList<>());
+        assertThatThrownBy(() -> replacedService.summarizeForEvent(
+                "pipe-replaced", newWorkspace, "2", 2, "ref", "new/repo", "new-sha"))
+                .isInstanceOf(AiWorkspaceWriteDeniedException.class);
+        assertThat(lockedRow.getSource()).isEqualTo(CiSummarySource.FALLBACK);
+        assertThat(lockedRow.getWorkspaceId()).isEqualTo(replacedWorkspace);
+
+        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
+        verify(metrics, never()).ciSummary(anyString());
+    }
+
+    @Test
+    void fallbackUpgradeFencesOldAndNewWorkspacesInUnsignedUuidOrder() {
+        UUID higher = UUID.fromString("f0000000-0000-0000-0000-000000000001");
+        UUID lower = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        List<UUID> fenced = new ArrayList<>();
+        CiFailureSummarizerService fencedService = serviceWithFence(Set.of(), fenced);
+        CiSummaryEntity existing = new CiSummaryEntity(
+                "pipe-order", higher, "1", 1, "old/repo", "old-sha",
+                CiFailureSummarizerService.FALLBACK_SUMMARY, CiSummarySource.FALLBACK);
+        when(repository.findByPipelineId("pipe-order")).thenReturn(Optional.of(existing));
+        when(repository.findByPipelineIdForUpdate("pipe-order")).thenReturn(Optional.of(existing));
+        when(logFetcher.fetch("ref")).thenReturn("ERROR: boom");
+        when(chatGateway.completeText(any(), any(), any(), any(), any()))
+                .thenReturn(new AiCompletion("- A.\n- B.\n- C.", "gpt-4o-mini", 10, 10));
+
+        var result = fencedService.summarizeForEvent("pipe-order", lower, "2", 2, "ref", "new/repo", "new-sha");
+
+        assertThat(result.newlyCreated()).isTrue();
+        assertThat(fenced).containsExactly(lower, higher);
+        verify(repository).save(existing);
+    }
+
+    private CiFailureSummarizerService serviceWithFence(Set<UUID> deniedWorkspaces, List<UUID> fencedOrder) {
+        CiSummaryWriter customWriter = new CiSummaryWriter(repository, new AiWorkspaceWriteFence(event -> {
+            if (event instanceof WorkspaceWriteAccessRequestedEvent request) {
+                fencedOrder.add(request.workspaceId());
+                request.recordDecision(!deniedWorkspaces.contains(request.workspaceId()));
+            }
+        }));
+        return new CiFailureSummarizerService(
+                repository, customWriter, chatGateway, sanitizer, logFetcher, validator, properties, metrics);
     }
 
     @SuppressWarnings("unchecked")

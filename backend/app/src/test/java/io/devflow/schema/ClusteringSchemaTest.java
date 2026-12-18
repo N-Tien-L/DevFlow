@@ -61,7 +61,7 @@ class ClusteringSchemaTest {
             var user = postgres.getUsername();
             var password = postgres.getPassword();
 
-            Flyway.configure().dataSource(url, user, password).target("42").load().migrate();
+            Flyway.configure().dataSource(url, user, password).target("43").load().migrate();
             UUID populatedCluster = UUID.randomUUID();
             UUID emptyCluster = UUID.randomUUID();
             UUID repository = UUID.randomUUID();
@@ -162,7 +162,7 @@ class ClusteringSchemaTest {
                     .schemas(appSchema)
                     .defaultSchema(appSchema)
                     .initSql("SET search_path TO " + appSchema + ", " + extSchema)
-                    .target("42")
+                    .target("43")
                     .load()
                     .migrate();
             // Run the remaining migration with neither public nor ext_vec on search_path.

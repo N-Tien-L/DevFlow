@@ -17,6 +17,7 @@ import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
 import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,9 +50,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-038: personal access tokens for MCP clients, through the REST API and the MCP paths, on PostgreSQL 17 with
@@ -74,17 +72,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureMockMvc
 @Import(PersonalAccessTokenApiIntegrationTest.McpProbeController.class)
 @ExtendWith(OutputCaptureExtension.class)
-@Testcontainers
-class PersonalAccessTokenApiIntegrationTest {
+class PersonalAccessTokenApiIntegrationTest extends SharedPostgresDatabase {
 
     private static final String TOKEN_PATTERN = "dfp_[0-9a-f]{12}[A-Za-z0-9_-]{43}";
     private static final String PROBE = "/mcp/test/whoami";
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {

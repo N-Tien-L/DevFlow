@@ -6,6 +6,8 @@ import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
+import io.devflow.board.api.WorkspaceAuditSlice;
+import io.devflow.board.api.WorkspaceAuditSliceQuery;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -124,6 +126,11 @@ public class TestBoardDirectory implements BoardApi {
                 thread.totalCommentCount(),
                 true,
                 thread.comments().subList(0, bound)));
+    }
+
+    @Override
+    public WorkspaceAuditSlice findWorkspaceAuditSlice(WorkspaceAuditSliceQuery query) {
+        return WorkspaceAuditSlice.empty();
     }
 
     private static String threadKey(UUID workspaceId, UUID taskId) {

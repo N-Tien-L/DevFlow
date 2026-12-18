@@ -82,6 +82,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/me", "/api/v1/auth/workspaces/**", "/api/v1/auth/workspaces",
                                 "/api/v1/auth/invitations/**", "/api/v1/auth/tokens", "/api/v1/auth/tokens/**")
                         .authenticated()
+                        // T-064 workspace settings/audit: JWT only (personal access tokens are MCP-only).
+                        .requestMatchers("/api/v1/workspaces/**", "/api/v1/audit-logs", "/api/v1/audit-logs/**")
+                        .authenticated()
                         // GitHub identity (T-049): own sign-in methods, unlink, and starting LINK / REAUTH flows. The
                         // callback stays public: it is GitHub's browser redirect and takes the user from the flow row.
                         .requestMatchers("/api/v1/auth/me/**", "/api/v1/auth/identities/**",

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -31,4 +32,9 @@ public interface CiSummaryRepository extends JpaRepository<CiSummaryEntity, UUID
     /** Latest failed attempt of a provider run in a workspace (T-035); rows without a workspace never match. */
     Optional<CiSummaryEntity> findFirstByWorkspaceIdAndProviderRunIdOrderByRunAttemptDescCreatedAtDesc(
             UUID workspaceId, String providerRunId);
+
+    /** Deletes every summary owned by an erased workspace (T-064); legacy null-workspace rows never match. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from CiSummaryEntity s where s.workspaceId = :workspaceId")
+    int deleteByWorkspaceId(@Param("workspaceId") UUID workspaceId);
 }

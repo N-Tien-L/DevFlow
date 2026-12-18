@@ -60,6 +60,20 @@ public final class EventTypes {
      */
     public static final String WORKSPACE_DELETED = "workspace.deleted";
 
+    /**
+     * Synchronous transactional erasure contract published by Auth during explicit workspace deletion (T-064).
+     * Required participants ({@code BOARD}, {@code GITCI}, {@code AI}, {@code NOTIFICATION}) must join the deleting
+     * transaction with {@code @Transactional(MANDATORY)} and acknowledge exactly once.
+     */
+    public static final String WORKSPACE_ERASURE_REQUESTED = "workspace.erasure_requested";
+
+    /**
+     * Synchronous Pattern C write-fence request published before workspace-scoped writes outside Auth (T-064).
+     * Auth acquires shared {@code WorkspaceLifecycleLock (0x7064)}, checks workspace existence without locking the
+     * {@code workspaces} row, and records {@code GRANTED} or {@code DENIED}. Callers must fail closed.
+     */
+    public static final String WORKSPACE_WRITE_ACCESS_REQUESTED = "workspace.write_access_requested";
+
     private EventTypes() {
     }
 }

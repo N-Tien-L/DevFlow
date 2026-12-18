@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { workspaceRoleLabel } from '../../auth/workspaceRole';
@@ -165,10 +166,11 @@ export function StatusCategoryBadge({ category, className }: { category: ColumnS
 }
 
 export function RoleBadge({ role, className }: { role: string; className?: string }) {
+  const { t } = useI18n();
   const tone: BadgeTone = role === 'OWNER' ? 'brand' : role === 'ADMIN' ? 'violet' : 'neutral';
   return (
     <Badge tone={tone} className={className}>
-      {workspaceRoleLabel(role)}
+      {workspaceRoleLabel(role, t)}
     </Badge>
   );
 }

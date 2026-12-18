@@ -55,6 +55,9 @@ public class NotificationRepository {
                     (SELECT id FROM notifications WHERE created_at < ? ORDER BY created_at, id LIMIT ?)
                 """, Timestamp.from(cutoff), limit);
     }
+    public int deleteByWorkspaceId(UUID workspaceId) {
+        return jdbc.update("DELETE FROM notifications WHERE workspace_id = ?", workspaceId);
+    }
     private static NotificationResponse map(ResultSet rs, int row) throws SQLException {
         Timestamp readAt = rs.getTimestamp("read_at");
         return new NotificationResponse(rs.getObject("id", UUID.class), rs.getObject("event_id", UUID.class),

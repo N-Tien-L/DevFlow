@@ -30,13 +30,24 @@ public class GitTaskTransitionService {
     private final ObjectMapper json;
     private final boolean enabled;
     private final io.micrometer.core.instrument.MeterRegistry metrics;
+    private final BoardWorkspaceWriteFence writeFence;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public GitTaskTransitionService(BoardRepository boards, TaskRepository tasks, ColumnRepository columns,
             TaskMoveExecutor moves, JdbcTemplate jdbc, ObjectMapper json,
             io.micrometer.core.instrument.MeterRegistry metrics,
-            @Value("${devflow.board.git.auto-transition-enabled:false}") boolean enabled) {
+            @Value("${devflow.board.git.auto-transition-enabled:false}") boolean enabled,
+            BoardWorkspaceWriteFence writeFence) {
         this.boards = boards; this.tasks = tasks; this.columns = columns;
         this.moves = moves; this.jdbc = jdbc; this.json = json; this.enabled = enabled; this.metrics = metrics;
+        this.writeFence = writeFence;
+    }
+
+    GitTaskTransitionService(BoardRepository boards, TaskRepository tasks, ColumnRepository columns,
+            TaskMoveExecutor moves, JdbcTemplate jdbc, ObjectMapper json,
+            io.micrometer.core.instrument.MeterRegistry metrics,
+            boolean enabled) {
+        this(boards, tasks, columns, moves, jdbc, json, metrics, enabled, null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 6)
@@ -52,6 +63,10 @@ public class GitTaskTransitionService {
         Instant receivedAt = Instant.now();
         jdbc.execute("SET LOCAL lock_timeout = '2s'");
         jdbc.execute("SET LOCAL statement_timeout = '4s'");
+        // Level 2 shared 0x7064 write fence before Level 6 boards row lock (T-064).
+        if (writeFence != null && !writeFence.isAllowed(event.workspaceId())) {
+            return "MISSING";
+        }
         var boardId = tasks.findBoardIdByTaskId(event.taskId()).orElse(null);
         if (boardId == null) return "MISSING";
         long lockStarted = System.nanoTime();

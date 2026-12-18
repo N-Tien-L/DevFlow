@@ -30,6 +30,7 @@ public class NotificationService implements NotificationApi {
     private final NotificationPreferenceStore preferences;
     private final NotificationEmailStore email;
     private final NotificationEmailEligibility eligibility;
+    private final NotificationWorkspaceWriteFence writeFence;
     private final Clock clock;
 
     record TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
@@ -41,12 +42,22 @@ public class NotificationService implements NotificationApi {
             MeterRegistry metrics, PlatformTransactionManager transactionManager,
             NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
             Clock clock) {
+        this(repository, messaging, metrics, transactionManager, preferences, email, eligibility, clock,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public NotificationService(NotificationRepository repository, SimpMessagingTemplate messaging,
+            MeterRegistry metrics, PlatformTransactionManager transactionManager,
+            NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
+            Clock clock, NotificationWorkspaceWriteFence writeFence) {
         this.repository = repository;
         this.messaging = messaging;
         this.metrics = metrics;
         this.preferences = preferences;
         this.email = email;
         this.eligibility = eligibility;
+        this.writeFence = writeFence;
         this.clock = clock;
         deliveryTransaction = new TransactionTemplate(transactionManager);
         deliveryTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -55,6 +66,9 @@ public class NotificationService implements NotificationApi {
     /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
     void deliver(TaskAlert alert, DeliveryRoute route) {
         NotificationResponse inserted = deliveryTransaction.execute(status -> {
+            if (alert.workspace() != null) {
+                writeFence.require(alert.workspace());
+            }
             preferences.lock(alert.recipient());
             Instant now = clock.instant();
             var context = eligibility.currentTask(alert.recipient(), alert.workspace(), alert.task());
@@ -103,7 +117,12 @@ public class NotificationService implements NotificationApi {
         Objects.requireNonNull(eventId);
         NotificationResponse notification = new NotificationResponse(UUID.randomUUID(), eventId, workspaceId,
                 type, plainText(title, 255), plainText(content, 4000), taskId, false, clock.instant(), null);
-        boolean inserted = Boolean.TRUE.equals(deliveryTransaction.execute(status -> repository.insert(recipientId, notification)));
+        boolean inserted = Boolean.TRUE.equals(deliveryTransaction.execute(status -> {
+            if (workspaceId != null) {
+                writeFence.require(workspaceId);
+            }
+            return repository.insert(recipientId, notification);
+        }));
         if (!inserted) {
             return;
         }

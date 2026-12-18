@@ -3,6 +3,7 @@ package io.devflow.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.common.event.CiFailureDetectedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,25 +20,20 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-031: the AI summarizer reads a stored {@code ci-log:<uuid>} log through the real Git &amp; CI
  * {@code CiFailureLogReader} on PostgreSQL 17, with the detection event as provenance, instead of
  * summarizing the reference string itself.
  */
-@Testcontainers
 @SpringBootTest(properties = {
         "devflow.gitci.outbox.worker-enabled=false",
         "devflow.gitci.ci.fetch-enabled=false",
         "devflow.gitci.ci.publish-enabled=false"
 })
-class CiSummaryStoredLogIntegrationTest {
+class CiSummaryStoredLogIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     private static final String STORED_LOG = "Error: AssertionError - expected status 200 but got 500";
 
@@ -76,7 +72,7 @@ class CiSummaryStoredLogIntegrationTest {
     @Test
     void forgedDetectionIsDeniedAndNeverSeesTheStoredLog() throws Exception {
         CiFailureDetectedEvent real = seedReadyFailure();
-        UUID forgedWorkspace = UUID.randomUUID();
+        UUID forgedWorkspace = seedWorkspace();
         CiFailureDetectedEvent forged = new CiFailureDetectedEvent(real.pipelineId(), real.rawLogReference(),
                 "forged/repo", "0".repeat(40), real.occurredAt(), UUID.randomUUID(), real.repositoryId(),
                 forgedWorkspace, "forged-run", 99);
@@ -115,7 +111,7 @@ class CiSummaryStoredLogIntegrationTest {
 
     /** Seeds the rows the CI fetch worker and outbox would have written for one failed run. */
     private CiFailureDetectedEvent seedReadyFailure() throws Exception {
-        UUID workspace = UUID.randomUUID();
+        UUID workspace = seedWorkspace();
         UUID repository = UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
         String sha = "b".repeat(40);
@@ -146,6 +142,20 @@ class CiSummaryStoredLogIntegrationTest {
                 java.sql.Timestamp.from(occurredAt));
         return new CiFailureDetectedEvent(pipeline.toString(), "ci-log:" + failure, "devflow-test/ci", sha,
                 occurredAt, eventId, repository, workspace, runId, 1);
+    }
+
+    private UUID seedWorkspace() {
+        UUID workspace = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at)
+                VALUES (?, ?, 'hash', 'CI Owner', 'ACTIVE', CURRENT_TIMESTAMP)
+                """, owner, "ci-" + owner + "@devflow.test");
+        jdbc.update("""
+                INSERT INTO workspaces(id, name, slug, owner_id)
+                VALUES (?, 'CI Workspace', ?, ?)
+                """, workspace, "ci-" + workspace, owner);
+        return workspace;
     }
 
     private double logReads(String outcome) {

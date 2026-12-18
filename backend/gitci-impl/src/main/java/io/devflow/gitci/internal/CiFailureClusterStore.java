@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,9 +35,17 @@ final class CiFailureClusterStore {
     private final TransactionTemplate transactions;
     private final CiClusterDatabase database;
     private final double threshold;
+    private final WorkspaceWriteFence writeFence;
 
     CiFailureClusterStore(JdbcTemplate jdbc, PlatformTransactionManager manager, CiClusterDatabase database,
                           @Value("${devflow.gitci.clustering.threshold:0.85}") double threshold) {
+        this(jdbc, manager, database, threshold, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    CiFailureClusterStore(JdbcTemplate jdbc, PlatformTransactionManager manager, CiClusterDatabase database,
+                          @Value("${devflow.gitci.clustering.threshold:0.85}") double threshold,
+                          WorkspaceWriteFence writeFence) {
         if (!Double.isFinite(threshold) || threshold < -1 || threshold > 1) {
             throw new IllegalArgumentException("CI clustering threshold must be between -1 and 1");
         }
@@ -44,6 +53,7 @@ final class CiFailureClusterStore {
         this.transactions = CiLogFetchWorker.ciTransactions(manager);
         this.database = database;
         this.threshold = threshold;
+        this.writeFence = writeFence;
     }
 
     record Claim(UUID workspaceId, UUID repositoryId, UUID pipelineId, UUID failureId, UUID token,
@@ -84,12 +94,14 @@ final class CiFailureClusterStore {
 
     // Joined to the READY transaction. The caller publishes the event only after that commit.
     void recorded(CiFailureRecordedEvent event, CiClusterSignature signature) {
+        writeFence.require(event.workspaceId());
         if (signature != null) persistSignature(event.failureId(), signature);
         enqueue(event.failureId(), event.eventId(), event.correlationId());
     }
 
     CiFailureClusterSubmission submit(CiFailureClusterRequest request, UUID correlationId, boolean enabled) {
         return transactions.execute(status -> {
+            writeFence.require(request.workspaceId());
             CiLogFetchWorker.timeouts(jdbc);
             lockRepository(request.workspaceId(), request.repositoryId());
             var rows = jdbc.query("""
@@ -144,6 +156,16 @@ final class CiFailureClusterStore {
 
     int exhaustExpiredClaims() {
         Integer count = transactions.execute(status -> {
+            var workspaces = jdbc.queryForList("""
+                    SELECT DISTINCT r.workspace_id FROM ci_failure_cluster_jobs j
+                    JOIN ci_failures f ON f.id=j.failure_id
+                    JOIN ci_pipelines p ON p.id=f.pipeline_id
+                    JOIN repositories r ON r.id=p.repository_id
+                    WHERE j.attempts>=? AND j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP
+                    ORDER BY r.workspace_id
+                    """, UUID.class, MAX_CLAIMS);
+            if (workspaces.isEmpty()) return 0;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             return jdbc.update("""
                     UPDATE ci_failure_cluster_jobs SET status='FAILED',claim_token=NULL,lease_until=NULL
@@ -159,6 +181,17 @@ final class CiFailureClusterStore {
 
     Claim claim() {
         return transactions.execute(status -> {
+            var workspaces = jdbc.queryForList("""
+                    SELECT DISTINCT r.workspace_id FROM ci_failure_cluster_jobs j
+                    JOIN ci_failures f ON f.id=j.failure_id
+                    JOIN ci_pipelines p ON p.id=f.pipeline_id
+                    JOIN repositories r ON r.id=p.repository_id
+                    WHERE j.attempts<? AND ((j.status='PENDING' AND j.next_attempt_at<=CURRENT_TIMESTAMP)
+                        OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP))
+                    ORDER BY r.workspace_id
+                    """, UUID.class, MAX_CLAIMS);
+            if (workspaces.isEmpty()) return null;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             var rows = jdbc.query("""
                     WITH owned AS (
@@ -207,10 +240,11 @@ final class CiFailureClusterStore {
     }
 
     private Assignment assignInTransaction(Claim claim, Vector vector) {
+        writeFence.require(claim.workspaceId());
         CiLogFetchWorker.timeouts(jdbc);
-        if (!lockRepository(claim.workspaceId(), claim.repositoryId())) return null;
         // The namespace differs from the ingestion advisory lock. Hash collisions only serialize work.
         jdbc.query("SELECT pg_advisory_xact_lock(13724376,hashtext(CAST(? AS text)))", (rs, n) -> 1, claim.repositoryId());
+        if (!lockRepository(claim.workspaceId(), claim.repositoryId())) return null;
         var rows = jdbc.query("""
                 SELECT f.normalized_hash,f.normalization_version,f.cluster_id,
                 """ + READABLE + " AS readable, NULL AS excerpt" + SCOPE + OWNED + " FOR UPDATE OF f, j",
@@ -418,6 +452,7 @@ final class CiFailureClusterStore {
     boolean retry(Claim claim) {
         String state = claim.attempts() >= MAX_CLAIMS ? "FAILED" : "PENDING";
         Integer changed = transactions.execute(status -> {
+            writeFence.require(claim.workspaceId());
             CiLogFetchWorker.timeouts(jdbc);
             return finish(claim, state, CiLogFetchWorker.backoff(claim.attempts()));
         });
@@ -443,6 +478,28 @@ final class CiFailureClusterStore {
 
     void purge() {
         transactions.executeWithoutResult(status -> {
+            String workspaceQuery = database.vector()
+                    ? """
+                            SELECT DISTINCT r.workspace_id FROM ci_failures f
+                            JOIN ci_pipelines p ON p.id=f.pipeline_id
+                            JOIN repositories r ON r.id=p.repository_id
+                            WHERE f.embedding IS NOT NULL
+                              AND (f.log_status<>'READY' OR f.log_expires_at<=CURRENT_TIMESTAMP)
+                            UNION
+                            SELECT DISTINCT r.workspace_id FROM ci_failure_clusters c
+                            JOIN repositories r ON r.id=c.repository_id
+                            WHERE NOT EXISTS (SELECT 1 FROM ci_failures f WHERE f.cluster_id=c.id)
+                            ORDER BY workspace_id
+                            """
+                    : """
+                            SELECT DISTINCT r.workspace_id FROM ci_failure_clusters c
+                            JOIN repositories r ON r.id=c.repository_id
+                            WHERE NOT EXISTS (SELECT 1 FROM ci_failures f WHERE f.cluster_id=c.id)
+                            ORDER BY workspace_id
+                            """;
+            var workspaces = jdbc.queryForList(workspaceQuery, UUID.class);
+            if (workspaces.isEmpty()) return;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             if (database.vector()) {
                 jdbc.update("""

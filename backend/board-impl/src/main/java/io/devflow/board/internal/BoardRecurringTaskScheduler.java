@@ -62,7 +62,9 @@ public class BoardRecurringTaskScheduler {
     private final TransactionTemplate requiresNewTx;
     private final Clock clock;
     private final boolean enabled;
+    private final BoardWorkspaceWriteFence writeFence;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public BoardRecurringTaskScheduler(
             BoardRecurringTaskRepository recurringRepository,
             BoardRecurringTaskRunRepository runRepository,
@@ -74,7 +76,8 @@ public class BoardRecurringTaskScheduler {
             EntityManager entityManager,
             PlatformTransactionManager transactionManager,
             ObjectProvider<Clock> clockProvider,
-            @Value("${devflow.board.recurring.enabled:true}") boolean enabled) {
+            @Value("${devflow.board.recurring.enabled:true}") boolean enabled,
+            BoardWorkspaceWriteFence writeFence) {
         this.recurringRepository = recurringRepository;
         this.runRepository = runRepository;
         this.boardRepository = boardRepository;
@@ -88,6 +91,7 @@ public class BoardRecurringTaskScheduler {
         this.requiresNewTx.setTimeout(WRITE_TX_TIMEOUT_SECONDS);
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.enabled = enabled;
+        this.writeFence = writeFence;
     }
 
     @Scheduled(fixedDelayString = "${devflow.board.recurring.poll-interval:PT1M}")
@@ -169,6 +173,20 @@ public class BoardRecurringTaskScheduler {
                     return Boolean.FALSE;
                 }
 
+                // Level 2 shared 0x7064 write fence before Level 4 UserWriteLock and Level 6 boards row lock (T-064).
+                UUID workspaceId = boardRepository.findWorkspaceIdByBoardId(boardId).orElse(null);
+                if (workspaceId == null || (writeFence != null && !writeFence.isAllowed(workspaceId))) {
+                    metrics.recordRecurringRun("skipped");
+                    return Boolean.FALSE;
+                }
+
+                // Pre-check assignee membership BEFORE locking the board row (Level 4 before Level 6).
+                UUID precheckedAssigneeId = recurringRepository.findById(scheduleId)
+                        .map(BoardRecurringTaskEntity::getAssigneeId)
+                        .orElse(null);
+                boolean precheckedAssigneeIsMember = precheckedAssigneeId != null
+                        && permissionService.isMember(precheckedAssigneeId, workspaceId);
+
                 // Global lock hierarchy: ALWAYS lock boards FIRST before locking child recurring rows.
                 BoardEntity board = boardRepository.findByIdForUpdateSkipLocked(boardId).orElse(null);
                 if (board == null) {
@@ -224,8 +242,16 @@ public class BoardRecurringTaskScheduler {
                 }
 
                 UUID assigneeId = schedule.getAssigneeId();
-                if (assigneeId != null && !permissionService.isMember(assigneeId, board.getWorkspaceId())) {
-                    assigneeId = null;
+                if (assigneeId != null) {
+                    if (!assigneeId.equals(precheckedAssigneeId)) {
+                        // Assignee changed concurrently after pre-check; skip this tick so the next tick
+                        // locks UserWriteLock(newAssignee) in strict Level 4 -> Level 6 order.
+                        metrics.recordRecurringRun("skipped");
+                        return Boolean.FALSE;
+                    }
+                    if (!precheckedAssigneeIsMember) {
+                        assigneeId = null;
+                    }
                 }
                 UUID actorId = schedule.getCreatedBy() != null ? schedule.getCreatedBy() : DeletedUser.ID;
 

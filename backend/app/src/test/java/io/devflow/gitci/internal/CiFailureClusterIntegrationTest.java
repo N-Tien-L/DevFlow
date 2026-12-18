@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.common.event.CiFailureRecordedEvent;
 import io.devflow.gitci.api.CiFailureClusterRequest;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,11 +45,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {
         "devflow.gitci.clustering.enabled=true",
@@ -59,9 +56,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "devflow.gitci.ci.publish-enabled=false",
         "devflow.gitci.ci.retention-enabled=false"
 })
-class CiFailureClusterIntegrationTest {
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+class CiFailureClusterIntegrationTest extends SharedPostgresDatabase {
+    static final Database DB = newPostgresDatabase();
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {

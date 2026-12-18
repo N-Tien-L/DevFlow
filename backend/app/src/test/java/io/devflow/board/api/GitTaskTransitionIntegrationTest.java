@@ -10,6 +10,7 @@ import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.board.internal.BoardRealtimeBroadcaster;
 import io.devflow.common.event.*;
 import io.devflow.gitci.internal.GitDomainEventOutbox;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -43,20 +44,18 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.*;
 
 /** Real PostgreSQL/Flyway, HTTP/HMAC, event bus, transaction proxies and two authorized STOMP clients. */
-@Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "devflow.gitci.outbox.worker-enabled=false", "devflow.board.git.auto-transition-enabled=true",
         "devflow.board.tasks.max-per-column=3"})
-class GitTaskTransitionIntegrationTest {
+class GitTaskTransitionIntegrationTest extends SharedPostgresDatabase {
     static final UUID REPO = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47642424");
     static final String KEY = "test-only-t024-secret-0123456789-abcdef";
     static final Instant TIME = Instant.parse("2026-11-18T01:00:00Z");
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationEventPublisher events;
@@ -214,8 +213,11 @@ class GitTaskTransitionIntegrationTest {
     }
 
     @Test void archivedMissingForeignAndLegacyEventsFailClosed() {
+        UUID foreignWorkspace = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Foreign WS',?,?)",
+                foreignWorkspace, "foreign-" + foreignWorkspace, member);
         skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME),"INVALID_EVENT");
-        skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME,UUID.randomUUID(),REPO,UUID.randomUUID()),"TENANT_MISMATCH");
+        skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME,UUID.randomUUID(),REPO,foreignWorkspace),"TENANT_MISMATCH");
         jdbc.update("UPDATE boards SET is_archived=true WHERE id=?",board);
         events.publishEvent(event(2,UUID.randomUUID(),TIME));
         assertThat(row().get("column_id")).isEqualTo(columns.get("TODO"));
@@ -743,10 +745,15 @@ class GitTaskTransitionIntegrationTest {
         UUID eventId=UUID.randomUUID(); var initial=(GitCommitLinkedEvent)event(0,eventId,TIME);
         events.publishEvent(initial); UUID otherTask=task(columns.get("TODO"),0);
         var before=row(); var otherBefore=jdbc.queryForMap("SELECT * FROM tasks WHERE id=?",otherTask);
+        UUID foreignWorkspace = UUID.randomUUID();
+        if (changed.equals("workspace")) {
+            jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Foreign WS',?,?)",
+                    foreignWorkspace, "foreign-" + foreignWorkspace, member);
+        }
         DevFlowEvent conflict=changed.equals("type")?event(2,eventId,TIME):new GitCommitLinkedEvent(
                 changed.equals("task")?otherTask:task,changed.equals("objectKey")?"b".repeat(40):initial.commitSha(),initial.repo(),
                 changed.equals("author")?"different-author":null,changed.equals("timestamp")?TIME.plusSeconds(1):TIME,eventId,
-                changed.equals("repository")?UUID.randomUUID():REPO,changed.equals("workspace")?UUID.randomUUID():workspace);
+                changed.equals("repository")?UUID.randomUUID():REPO,changed.equals("workspace")?foreignWorkspace:workspace);
         if(changed.equals("workspace")) {
             double beforeSkip=metrics.counter("devflow.board.git.transitions","eventType",EventTypes.GIT_COMMIT_LINKED,"outcome","SKIPPED","reason","TENANT_MISMATCH").count();
             events.publishEvent(conflict);

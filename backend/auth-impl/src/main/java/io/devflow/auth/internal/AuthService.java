@@ -163,7 +163,8 @@ public class AuthService implements AuthApi {
                         workspace.getName(),
                         workspace.getSlug(),
                         membership.getRole().name(),
-                        workspace.getCreatedAt()
+                        workspace.getCreatedAt(),
+                        workspace.getDefaultBoardId()
                 ));
             }
         }

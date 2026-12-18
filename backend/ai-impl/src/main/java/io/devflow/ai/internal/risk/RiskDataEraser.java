@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.risk;
 
+import io.devflow.ai.internal.repository.CiSummaryRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -13,15 +14,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Deletes the AI module's deadline-risk data for removed tasks and deleted workspaces (T-037, design D6). Plain SQL,
- * so a delete inside Board's transaction never flushes or clears Board's persistence context.
+ * so a delete inside Board's transaction never flushes or clears Board's persistence context; workspace erasure also
+ * removes the workspace's CI summaries (T-064).
  */
 @Component
 public class RiskDataEraser {
 
     private final NamedParameterJdbcTemplate jdbc;
+    private final CiSummaryRepository ciSummaries;
 
-    public RiskDataEraser(JdbcTemplate jdbc) {
+    public RiskDataEraser(JdbcTemplate jdbc, CiSummaryRepository ciSummaries) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.ciSummaries = ciSummaries;
     }
 
     /** Upper bound on the daily purge of expired flags. */
@@ -51,5 +55,6 @@ public class RiskDataEraser {
         Map<String, Object> params = Map.of("workspaceId", workspaceId);
         jdbc.update("DELETE FROM ai_deadline_risk_flags WHERE workspace_id = :workspaceId", params);
         jdbc.update("DELETE FROM ai_task_completions WHERE workspace_id = :workspaceId", params);
+        ciSummaries.deleteByWorkspaceId(workspaceId);
     }
 }

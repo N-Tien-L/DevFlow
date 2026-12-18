@@ -29,6 +29,8 @@ import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import io.devflow.auth.internal.workspace.InvitationEmailRequestedEvent;
+import io.devflow.auth.internal.workspace.WorkspaceAuditWriter;
+import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
 import java.time.Clock;
 import java.time.Instant;
@@ -66,6 +68,8 @@ public class WorkspaceInvitationService {
     private final AuthMetrics metrics;
     private final Clock clock;
     private final UserIdentityRepository identityRepository;
+    private final WorkspaceLifecycleLock workspaceLifecycleLock;
+    private final WorkspaceAuditWriter auditWriter;
 
     public WorkspaceInvitationService(
             UserRepository userRepository,
@@ -78,7 +82,9 @@ public class WorkspaceInvitationService {
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
             Clock clock,
-            UserIdentityRepository identityRepository) {
+            UserIdentityRepository identityRepository,
+            WorkspaceLifecycleLock workspaceLifecycleLock,
+            WorkspaceAuditWriter auditWriter) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -90,6 +96,8 @@ public class WorkspaceInvitationService {
         this.metrics = metrics;
         this.clock = clock;
         this.identityRepository = identityRepository;
+        this.workspaceLifecycleLock = workspaceLifecycleLock;
+        this.auditWriter = auditWriter;
     }
 
     /**
@@ -103,21 +111,30 @@ public class WorkspaceInvitationService {
     @Transactional
     public WorkspaceInvitationSummary invite(UUID actorId, UUID workspaceId, CreateInvitationRequest request) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_INVITE, actorId.toString());
-        WorkspaceRole actorRole = requireManager(actorId, workspaceId);
         WorkspaceRole role = request.role() == null
                 ? WorkspaceRole.MEMBER
                 : WorkspaceRole.valueOf(request.role().toUpperCase(Locale.ROOT));
+
+        String email = InputSanitizer.normalizeEmail(request.email());
+        Instant now = clock.instant();
+        // Lock order: users (level 1) -> shared 0x7064 (level 2) -> workspaces (level 3) -> workspace_members.
+        // Authorize strictly UNDER lock so a concurrently demoted manager cannot issue invitations.
+        userRepository.findByIdForUpdate(actorId)
+                .orElseThrow(() -> new WorkspacePermissionDeniedException(MANAGE_DENIED));
+        workspaceLifecycleLock.lockShared(workspaceId);
+        WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId)
+                .orElseThrow(() -> new WorkspacePermissionDeniedException(MANAGE_DENIED));
+        WorkspaceRole actorRole = workspaceMemberRepository.findByWorkspaceIdAndUserIdForUpdate(workspaceId, actorId)
+                .map(WorkspaceMemberEntity::getRole)
+                .orElse(null);
+        if (actorRole != WorkspaceRole.OWNER && actorRole != WorkspaceRole.ADMIN) {
+            metrics.workspaceInvitation("forbidden");
+            throw new WorkspacePermissionDeniedException(MANAGE_DENIED);
+        }
         if (role == WorkspaceRole.ADMIN && actorRole != WorkspaceRole.OWNER) {
             metrics.workspaceInvitation("forbidden");
             throw new WorkspacePermissionDeniedException("Only the workspace owner can invite admins.");
         }
-
-        String email = InputSanitizer.normalizeEmail(request.email());
-        Instant now = clock.instant();
-        userRepository.findByIdForUpdate(actorId)
-                .orElseThrow(() -> new WorkspacePermissionDeniedException(MANAGE_DENIED));
-        WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new WorkspacePermissionDeniedException(MANAGE_DENIED));
 
         Optional<WorkspaceInvitationEntity> open =
                 invitationRepository.findByWorkspaceIdAndEmailAndStatus(workspaceId, email, InvitationStatus.PENDING);
@@ -142,6 +159,8 @@ public class WorkspaceInvitationService {
         Instant expiresAt = now.plus(properties.getInvitationTtl());
         WorkspaceInvitationEntity invitation = invitationRepository.saveAndFlush(new WorkspaceInvitationEntity(
                 workspace, email, role, tokenGenerator.hash(rawToken), actorId, expiresAt));
+        auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_INVITATION_CREATED,
+                "INVITATION", invitation.getId(), actorId, null, List.of("role"));
 
         String inviterName = userRepository.findById(actorId).map(UserEntity::getFullName).orElse("A DevFlow user");
         eventPublisher.publishEvent(new InvitationEmailRequestedEvent(invitation.getId(), email, inviterName,
@@ -175,11 +194,14 @@ public class WorkspaceInvitationService {
     @Transactional
     public void revoke(UUID actorId, UUID workspaceId, UUID invitationId) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_INVITATION_MANAGE, actorId.toString());
+        workspaceLifecycleLock.lockShared(workspaceId);
         requireManager(actorId, workspaceId);
         if (invitationRepository.markRevoked(invitationId, workspaceId, clock.instant()) == 0) {
             metrics.workspaceInvitationRevoke("not_found");
             throw new ResourceNotFoundException("Pending invitation not found.");
         }
+        auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_INVITATION_REVOKED,
+                "INVITATION", invitationId, actorId, null, List.of("status"));
         metrics.workspaceInvitationRevoke("success");
         log.info("User {} revoked invitation {} of workspace {}", actorId, invitationId, workspaceId);
     }
@@ -216,6 +238,7 @@ public class WorkspaceInvitationService {
             throw new InvitationExpiredException();
         }
 
+        workspaceLifecycleLock.lockShared(invitation.getWorkspace().getId());
         WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(invitation.getWorkspace().getId())
                 .orElseThrow(InvalidInvitationException::new);
         WorkspaceRole invitedRole = invitation.getRole();
@@ -240,10 +263,12 @@ public class WorkspaceInvitationService {
             metrics.workspaceInvitationAccept("success");
         }
 
+        auditWriter.record(workspace.getId(), WorkspaceAuditWriter.WORKSPACE_INVITATION_ACCEPTED,
+                "INVITATION", invitation.getId(), actorId, actorId, List.of("status"));
         log.info("User {} accepted invitation {} and is {} of workspace {}",
                 actorId, invitation.getId(), role, workspace.getId());
         return new WorkspaceSummary(workspace.getId(), workspace.getName(), workspace.getSlug(), role.name(),
-                workspace.getCreatedAt());
+                workspace.getCreatedAt(), workspace.getDefaultBoardId());
     }
 
     /**

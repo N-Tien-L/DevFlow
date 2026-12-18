@@ -9,10 +9,12 @@ import {
   BrandMark,
   CalendarIcon,
   ChevronDownIcon,
+  ClockIcon,
   LayoutGridIcon,
   LogOutIcon,
   MessageSquareIcon,
   PlusIcon,
+  SettingsIcon,
   SparklesIcon,
   UserIcon,
   WifiOffIcon,
@@ -451,6 +453,28 @@ export function BoardTopBar({
                       <MessageSquareIcon className="size-4 text-indigo-600" />
                       <span>Webhook thông báo chat</span>
                     </Link>
+                    {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+                      <Link
+                        to={`/workspaces/${workspaceId}/settings`}
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                      >
+                        <SettingsIcon className="size-4 text-indigo-600" />
+                        <span>Cài đặt workspace</span>
+                      </Link>
+                    )}
+                    {workspaceId && (activeWorkspace?.role === 'OWNER' || activeWorkspace?.role === 'ADMIN') && (
+                      <Link
+                        to={`/workspaces/${workspaceId}/audit-logs`}
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className="flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-950 focus:bg-slate-100 focus:outline-none"
+                      >
+                        <ClockIcon className="size-4 text-indigo-600" />
+                        <span>Nhật ký kiểm toán</span>
+                      </Link>
+                    )}
                     <Link
                       to="/account"
                       role="menuitem"
