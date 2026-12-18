@@ -320,8 +320,10 @@ devflow:
     provider: ${AI_PROVIDER:deterministic}
     require-provider: ${AI_REQUIRE_PROVIDER:false}
     chat:
+      model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}
       temperature: 0.2
+      structured-output-enabled: ${AI_STRUCTURED_OUTPUT_ENABLED:true}
       max-prompt-chars: 16000
       # STOMP chat (T-034): pacing between streamed chunks, and how many answers may run at once.
       stream-delay-ms: 20
@@ -357,24 +359,34 @@ devflow:
       capacity: ${AI_RATE_LIMIT_CAPACITY:10}
       period: ${AI_RATE_LIMIT_PERIOD:10m}
     breakdown:
-      max-output-tokens: 2048
+      model: ${AI_BREAKDOWN_MODEL:}
+      temperature: ${AI_BREAKDOWN_TEMPERATURE:0.1}
+      repair-temperature: ${AI_BREAKDOWN_REPAIR_TEMPERATURE:0.0}
+      max-output-tokens: ${AI_BREAKDOWN_MAX_TOKENS:2048}
       # One extra model call when the structured answer is malformed or fails validation.
       max-output-attempts: 2
+      few-shot-enabled: ${AI_BREAKDOWN_FEW_SHOT_ENABLED:false}
+      backlog-context-enabled: ${AI_BREAKDOWN_BACKLOG_CONTEXT_ENABLED:false}
+      backlog-context-max-tasks: ${AI_BREAKDOWN_BACKLOG_CONTEXT_MAX_TASKS:10}
     # Grounded project Q&A (T-033): summary counts cover every task; these bound the per-task list.
     qa:
+      model: ${AI_QA_MODEL:}
+      temperature: ${AI_QA_TEMPERATURE:0.0}
       max-tasks: 150
       max-title-chars: 120
       max-context-chars: 10000
       max-assignees: 30
-      max-output-tokens: 512
+      max-output-tokens: ${AI_QA_MAX_TOKENS:512}
       # One extra model call when the answer is empty or too long.
       max-output-attempts: 2
     # CI failure summarization (T-031, T-080): summarizes failure log into 3 bullet points <= 100 content words.
     ci-summary:
+      model: ${AI_CI_SUMMARY_MODEL:}
+      temperature: ${AI_CI_SUMMARY_TEMPERATURE:0.0}
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
       log-budget-chars: ${AI_CI_LOG_BUDGET_CHARS:9600}
       max-summary-words: 100
-      max-output-tokens: 512
+      max-output-tokens: ${AI_CI_SUMMARY_MAX_TOKENS:512}
       max-output-attempts: ${AI_CI_MAX_OUTPUT_ATTEMPTS:2}
       max-signals-chars: ${AI_CI_MAX_SIGNALS_CHARS:960}
     # Independent embedding provider for CI failure clustering (T-080), decoupled from devflow.ai.provider.

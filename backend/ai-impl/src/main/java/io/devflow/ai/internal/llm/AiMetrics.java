@@ -3,6 +3,7 @@ package io.devflow.ai.internal.llm;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -40,5 +41,28 @@ public class AiMetrics {
 
     public void ciSummary(String result) {
         registry.counter("devflow.ai.ci_summary", "result", result).increment();
+    }
+
+    /** {@code reason}: validation_failed | invalid_json */
+    public void recordBreakdownRepairRetry(String reason) {
+        String normalized = switch (reason == null ? "" : reason) {
+            case "validation_failed", "invalid_json" -> reason;
+            default -> "other";
+        };
+        registry.counter("devflow.ai.breakdown.repair_retries", "reason", normalized).increment();
+    }
+
+    public void recordBreakdownWastedTokens(int promptTokens, int completionTokens) {
+        if (promptTokens > 0) {
+            registry.counter("devflow.ai.breakdown.wasted_tokens", "type", "prompt").increment(promptTokens);
+        }
+        if (completionTokens > 0) {
+            registry.counter("devflow.ai.breakdown.wasted_tokens", "type", "completion").increment(completionTokens);
+        }
+    }
+
+    public void recordStructuredOutputFallback(AiFeature feature) {
+        Objects.requireNonNull(feature, "feature");
+        registry.counter("devflow.ai.structured_output.fallbacks", "feature", feature.tag()).increment();
     }
 }

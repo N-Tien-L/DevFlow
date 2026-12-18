@@ -10,11 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.api.TaskBreakdownProposal;
 import io.devflow.ai.internal.TestAiApplication;
+import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.exception.AiProviderUnavailableException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +83,9 @@ class OpenAiProviderIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AiProperties aiProperties;
 
     @DynamicPropertySource
     static void providerUrl(DynamicPropertyRegistry registry) {
@@ -233,5 +239,107 @@ class OpenAiProviderIntegrationTest {
         assertThat(healthIndicator.health().getStatus()).isEqualTo(AiProviderHealthIndicator.DEGRADED);
         assertThat(healthIndicator.health().getDetails()).containsEntry("provider", AiProviderInfo.OPENAI)
                 .containsEntry("model", "gpt-test-model");
+    }
+
+    @Test
+    void sendsPerFeatureModelTemperatureAndNativeJsonSchemaAndLogsResolvedModel(CapturedOutput output)
+            throws Exception {
+        String prevQaModel = aiProperties.getQa().getModel();
+        String prevBreakdownModel = aiProperties.getBreakdown().getModel();
+        try {
+            aiProperties.getQa().setModel("gpt-qa-override");
+            aiProperties.getBreakdown().setModel("gpt-breakdown-override");
+
+            String proposalJson = "{\"subtasks\":[{\"title\":\"T1\",\"description\":\"D1\",\"checklist\":[\"C1\"]}]}";
+            PROVIDER.respondStatusesInSequence(List.of(
+                    new OpenAiStubServer.ScriptedResponse(200,
+                            OpenAiStubServer.completionWithoutModel("CI ok")),
+                    new OpenAiStubServer.ScriptedResponse(200,
+                            OpenAiStubServer.completionWithoutModel("QA ok")),
+                    new OpenAiStubServer.ScriptedResponse(200,
+                            OpenAiStubServer.completionWithoutModel(proposalJson)),
+                    new OpenAiStubServer.ScriptedResponse(200,
+                            OpenAiStubServer.completionWithoutModel(proposalJson)),
+                    new OpenAiStubServer.ScriptedResponse(400,
+                            "{\"error\":{\"code\":\"context_length_exceeded\",\"message\":\"CTX-CANARY\"}}")));
+
+            AiCompletion ci = gateway.complete(AiFeature.CI_SUMMARY, "sys", "ci log");
+            AiCompletion qa = gateway.complete(AiFeature.PROJECT_QA, "sys", "question");
+            AiStructuredCompletion<TaskBreakdownProposal> breakdown = gateway.completeEntity(
+                    AiFeature.TASK_BREAKDOWN, "sys", "requirement", TaskBreakdownProposal.class, 1500, v -> v);
+            gateway.completeEntity(AiFeature.TASK_BREAKDOWN, "sys", "repair", TaskBreakdownProposal.class,
+                    1500, 0.0, v -> v, null);
+
+            assertThat(ci.model()).isEqualTo("gpt-test-model");
+            assertThat(qa.model()).isEqualTo("gpt-qa-override");
+            assertThat(breakdown.model()).isEqualTo("gpt-breakdown-override");
+
+            JsonNode ciBody = objectMapper.readTree(PROVIDER.requests().get(0).body());
+            assertThat(ciBody.path("model").asText()).isEqualTo("gpt-test-model");
+            assertThat(ciBody.path("temperature").isNumber()).isTrue();
+            assertThat(ciBody.path("temperature").doubleValue()).isEqualTo(0.0);
+
+            JsonNode qaBody = objectMapper.readTree(PROVIDER.requests().get(1).body());
+            assertThat(qaBody.path("model").asText()).isEqualTo("gpt-qa-override");
+            assertThat(qaBody.path("temperature").isNumber()).isTrue();
+            assertThat(qaBody.path("temperature").doubleValue()).isEqualTo(0.0);
+
+            JsonNode bdBody = objectMapper.readTree(PROVIDER.requests().get(2).body());
+            assertThat(bdBody.path("model").asText()).isEqualTo("gpt-breakdown-override");
+            assertThat(bdBody.path("temperature").doubleValue()).isEqualTo(0.1);
+            assertThat(bdBody.path("max_tokens").asInt()).isEqualTo(1500);
+            JsonNode rf = bdBody.path("response_format");
+            assertThat(rf.path("type").asText()).isEqualTo("json_schema");
+            assertThat(rf.path("json_schema").path("name").asText()).isEqualTo("task_breakdown_proposal");
+            assertThat(rf.path("json_schema").path("strict").asBoolean()).isTrue();
+            assertThat(rf.path("json_schema").path("schema").has("$schema")).isFalse();
+            assertThat(bdBody.path("messages").get(1).path("content").asText())
+                    .isEqualTo("requirement").doesNotContain("JSON Schema");
+
+            JsonNode repairBody = objectMapper.readTree(PROVIDER.requests().get(3).body());
+            assertThat(repairBody.path("temperature").isNumber()).isTrue();
+            assertThat(repairBody.path("temperature").doubleValue()).isEqualTo(0.0);
+
+            // Unrelated 400 does NOT fall back and logs resolved model without response body.
+            assertThatThrownBy(() -> gateway.completeEntity(
+                    AiFeature.PROJECT_QA, "sys", "too big", TaskBreakdownProposal.class, 300, v -> v))
+                    .isInstanceOf(AiProviderUnavailableException.class);
+            assertThat(PROVIDER.requests()).hasSize(5);
+            assertThat(output).contains("model=gpt-qa-override").doesNotContain("CTX-CANARY");
+        } finally {
+            aiProperties.getQa().setModel(prevQaModel);
+            aiProperties.getBreakdown().setModel(prevBreakdownModel);
+        }
+    }
+
+    @Test
+    void completeEntityFallsBackOnceToTextFormatOnHttp400UnsupportedResponseFormat(CapturedOutput output)
+            throws Exception {
+        double fallbacksBefore = meterRegistry.counter(
+                "devflow.ai.structured_output.fallbacks", "feature", "breakdown").count();
+        double errorsBefore = meterRegistry.counter(
+                "devflow.ai.requests", "feature", "breakdown", "result", "error").count();
+        String proposalJson = "{\"subtasks\":[{\"title\":\"T1\",\"description\":\"D1\",\"checklist\":[\"C1\"]}]}";
+        PROVIDER.respondStatusesInSequence(List.of(
+                new OpenAiStubServer.ScriptedResponse(400,
+                        "{\"error\":{\"param\":\"response_format\",\"message\":\"unsupported UNSUP-CANARY\"}}"),
+                new OpenAiStubServer.ScriptedResponse(200, OpenAiStubServer.completionWithContent(proposalJson))));
+
+        AiStructuredCompletion<TaskBreakdownProposal> result = gateway.completeEntity(
+                AiFeature.TASK_BREAKDOWN, "sys", "requirement", TaskBreakdownProposal.class, 1000, v -> v);
+
+        assertThat(result.entity().subtasks()).hasSize(1);
+        assertThat(PROVIDER.requests()).hasSize(2);
+        JsonNode first = objectMapper.readTree(PROVIDER.requests().get(0).body());
+        JsonNode second = objectMapper.readTree(PROVIDER.requests().get(1).body());
+        assertThat(first.path("response_format").path("type").asText()).isEqualTo("json_schema");
+        assertThat(second.has("response_format") && !second.path("response_format").isNull()).isFalse();
+        assertThat(second.path("messages").get(1).path("content").asText()).contains("JSON");
+        assertThat(meterRegistry.counter("devflow.ai.structured_output.fallbacks", "feature", "breakdown").count())
+                .isEqualTo(fallbacksBefore + 1.0);
+        assertThat(meterRegistry.counter("devflow.ai.requests", "feature", "breakdown", "result", "error").count())
+                .isEqualTo(errorsBefore);
+        assertThat(resilience.circuitBreaker().getMetrics().getNumberOfFailedCalls()).isZero();
+        assertThat(output).doesNotContain("UNSUP-CANARY");
     }
 }
