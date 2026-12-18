@@ -1,6 +1,7 @@
 package io.devflow.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,14 +10,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.common.event.DeletedUser;
+import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,6 +30,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +41,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -177,31 +184,16 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
             CountDownLatch start = new CountDownLatch(1);
-
             Future<Integer> deleteAccountFuture = pool.submit(() -> {
-                start.await(5, TimeUnit.SECONDS);
-                return mvc.perform(delete("/api/v1/auth/me")
-                                .header(HttpHeaders.AUTHORIZATION, bearer(victim))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(json.writeValueAsString(Map.of("password", rawPassword))))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return eraseAccount(victim, rawPassword);
             });
-
             Future<Integer> deleteWsAFuture = pool.submit(() -> {
-                start.await(5, TimeUnit.SECONDS);
-                return mvc.perform(delete("/api/v1/workspaces/{id}", fx.wsA())
-                                .header(HttpHeaders.AUTHORIZATION, bearer(fx.ownerA()))
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(json.writeValueAsString(Map.of("confirmationName", "Workspace A"))))
-                        .andReturn()
-                        .getResponse()
-                        .getStatus();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return eraseWorkspaceA(fx);
             });
-
             Future<Integer> boardWriteWsBFuture = pool.submit(() -> {
-                start.await(5, TimeUnit.SECONDS);
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
                 return mvc.perform(post("/api/v1/columns/{columnId}/tasks", fx.colsB().get("TODO"))
                                 .header(HttpHeaders.AUTHORIZATION, bearer(fx.ownerB()))
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -212,10 +204,9 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
             });
 
             start.countDown();
-
-            assertThat(deleteAccountFuture.get(15, TimeUnit.SECONDS)).isEqualTo(204);
-            assertThat(deleteWsAFuture.get(15, TimeUnit.SECONDS)).isEqualTo(204);
-            assertThat(boardWriteWsBFuture.get(15, TimeUnit.SECONDS)).isEqualTo(201);
+            assertThat(deleteAccountFuture.get(15, TimeUnit.SECONDS)).as("Account deletion").isEqualTo(204);
+            assertThat(deleteWsAFuture.get(15, TimeUnit.SECONDS)).as("Workspace A deletion").isEqualTo(204);
+            assertThat(boardWriteWsBFuture.get(15, TimeUnit.SECONDS)).as("Board write in Workspace B").isEqualTo(201);
 
             // wsA is fully erased.
             assertWorkspaceCompletelyErased(fx.wsA());
@@ -227,6 +218,101 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    enum WorkspaceAccountOverlap {
+        MEMBERSHIP, NOTIFICATION, AUTH_AUDIT, INVITATION_INVITER, INVITATION_ADDRESS
+    }
+
+    @ParameterizedTest
+    @EnumSource(WorkspaceAccountOverlap.class)
+    void workspaceErasureAndAccountDeletionFollowCompatibleLockOrder(WorkspaceAccountOverlap overlap) throws Exception {
+        TenantFixture fx = seedStandardFixture();
+        String rawPassword = "Passw0rd!LockOrder";
+        UUID victim = insertUser("victim-lock-order", rawPassword);
+        addMember(fx.wsB(), victim, "MEMBER");
+        Instant now = Instant.parse("2026-12-10T12:00:00Z");
+        insertBoardAudit(UUID.randomUUID(), fx.wsA(), victim, "CREATE", "TASK", now);
+        UUID retainedAudit = UUID.randomUUID();
+        insertBoardAudit(retainedAudit, fx.wsB(), victim, "UPDATE", "TASK", now);
+        switch (overlap) {
+            case MEMBERSHIP -> addMember(fx.wsA(), victim, "MEMBER");
+            case NOTIFICATION -> jdbc.update("""
+                    INSERT INTO notifications(id, event_id, workspace_id, recipient_id, type, title, content, created_at)
+                    VALUES (?, ?, ?, ?, 'TASK_ASSIGNED', 'Assigned', 'Body', ?)
+                    """, UUID.randomUUID(), UUID.randomUUID(), fx.wsA(), victim, Timestamp.from(now));
+            case AUTH_AUDIT -> insertAuthAudit(UUID.randomUUID(), fx.wsA(), victim, "WORKSPACE_SETTINGS_UPDATED", now);
+            case INVITATION_INVITER, INVITATION_ADDRESS -> jdbc.update("""
+                    INSERT INTO workspace_invitations(id, workspace_id, email, token_hash, invited_by, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, UUID.randomUUID(), fx.wsA(),
+                    overlap == WorkspaceAccountOverlap.INVITATION_ADDRESS
+                            ? jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, victim)
+                            : "invitee@test.local",
+                    UUID.randomUUID().toString(),
+                    overlap == WorkspaceAccountOverlap.INVITATION_INVITER ? victim : fx.ownerA(),
+                    Timestamp.from(now));
+        }
+
+        CountDownLatch paused = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        // Workspace-first holds Board audit locks. Account-first has reached the event after deleting the user.
+        boolean workspaceFirst = overlap == WorkspaceAccountOverlap.MEMBERSHIP;
+        if (workspaceFirst) {
+            hook.pauseOnWorkspace(fx.wsA(), paused, release);
+        } else {
+            hook.pauseOnAccount(victim, paused, release);
+        }
+
+        Callable<Integer> eraseAccount = () -> eraseAccount(victim, rawPassword);
+        Callable<Integer> eraseWorkspace = () -> eraseWorkspaceA(fx);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first = pool.submit(workspaceFirst ? eraseWorkspace : eraseAccount);
+            assertThat(paused.await(5, TimeUnit.SECONDS)).as("first erasure reached its transaction hook").isTrue();
+            Future<Integer> second = pool.submit(workspaceFirst ? eraseAccount : eraseWorkspace);
+            // Let PostgreSQL confirm the second transaction waits for the first before releasing it.
+            await().atMost(Duration.ofSeconds(5)).until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(
+                        SELECT 1 FROM pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND ? = ANY (pg_blocking_pids(pid))
+                    )
+                    """, Boolean.class, hook.erasureBackendPid())));
+
+            release.countDown();
+            Future<Integer> account = workspaceFirst ? second : first;
+            Future<Integer> workspace = workspaceFirst ? first : second;
+            assertThat(account.get(15, TimeUnit.SECONDS)).as("account deletion").isEqualTo(204);
+            assertThat(workspace.get(15, TimeUnit.SECONDS)).as("workspace deletion").isEqualTo(204);
+            assertWorkspaceCompletelyErased(fx.wsA());
+            assertThat(jdbc.queryForObject("SELECT actor_id FROM board_audit_events WHERE id = ?",
+                    UUID.class, retainedAudit)).isEqualTo(DeletedUser.ID);
+            assertThat(jdbc.queryForObject("SELECT client_ip FROM board_audit_events WHERE id = ?",
+                    String.class, retainedAudit)).isNull();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private int eraseAccount(UUID victim, String rawPassword) throws Exception {
+        return mvc.perform(delete("/api/v1/auth/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(victim))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("password", rawPassword))))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+    }
+
+    private int eraseWorkspaceA(TenantFixture fx) throws Exception {
+        return mvc.perform(delete("/api/v1/workspaces/{id}", fx.wsA())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(fx.ownerA()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("confirmationName", "Workspace A"))))
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 
     @Test
@@ -361,6 +447,7 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
     private void assertWorkspaceCompletelyErased(UUID wsId) {
         assertThat(countForWorkspace("workspaces", "id", wsId)).isZero();
         assertThat(countForWorkspace("workspace_members", "workspace_id", wsId)).isZero();
+        assertThat(countForWorkspace("workspace_invitations", "workspace_id", wsId)).isZero();
         assertThat(countForWorkspace("workspace_security_audit_events", "workspace_id", wsId)).isZero();
         assertThat(countForWorkspace("boards", "workspace_id", wsId)).isZero();
         assertThat(countForWorkspace("board_audit_events", "workspace_id", wsId)).isZero();
@@ -409,7 +496,10 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
 
     @Component
     static class ErasureTestHook {
+        private final JdbcTemplate jdbc;
+        private final AtomicReference<Integer> erasureBackendPid = new AtomicReference<>();
         private final AtomicReference<UUID> pauseWorkspace = new AtomicReference<>();
+        private final AtomicReference<UUID> pauseUser = new AtomicReference<>();
         private final AtomicReference<CountDownLatch> enteredLatch = new AtomicReference<>();
         private final AtomicReference<CountDownLatch> releaseLatch = new AtomicReference<>();
         private final AtomicReference<UUID> failWorkspace = new AtomicReference<>();
@@ -418,8 +508,22 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         private final AtomicReference<WorkspaceErasureRequestedEvent.Participant> dupParticipant =
                 new AtomicReference<>();
 
+        ErasureTestHook(JdbcTemplate jdbc) {
+            this.jdbc = jdbc;
+        }
+
+        int erasureBackendPid() {
+            return erasureBackendPid.get();
+        }
+
         void pauseOnWorkspace(UUID wsId, CountDownLatch entered, CountDownLatch release) {
             pauseWorkspace.set(wsId);
+            enteredLatch.set(entered);
+            releaseLatch.set(release);
+        }
+
+        void pauseOnAccount(UUID userId, CountDownLatch entered, CountDownLatch release) {
+            pauseUser.set(userId);
             enteredLatch.set(entered);
             releaseLatch.set(release);
         }
@@ -435,7 +539,9 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         }
 
         void reset() {
+            erasureBackendPid.set(null);
             pauseWorkspace.set(null);
+            pauseUser.set(null);
             enteredLatch.set(null);
             releaseLatch.set(null);
             failWorkspace.set(null);
@@ -449,25 +555,34 @@ class WorkspaceErasureAndAuditPostgresIntegrationTest extends MultiModulePostgre
         @Transactional(propagation = Propagation.MANDATORY)
         public void onWorkspaceErasure(WorkspaceErasureRequestedEvent event) {
             if (event.workspaceId().equals(pauseWorkspace.get())) {
-                CountDownLatch entered = enteredLatch.get();
-                CountDownLatch release = releaseLatch.get();
-                if (entered != null) {
-                    entered.countDown();
-                }
-                if (release != null) {
-                    try {
-                        release.await(10, TimeUnit.SECONDS);
-                    } catch (InterruptedException ex) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException(ex);
-                    }
-                }
+                assertThat(event.acknowledgedParticipants()).contains(WorkspaceErasureRequestedEvent.Participant.BOARD);
+                pauseErasure();
             }
             if (event.workspaceId().equals(failWorkspace.get())) {
                 throw new IllegalStateException(failMessage.get());
             }
             if (event.workspaceId().equals(dupWorkspace.get()) && dupParticipant.get() != null) {
                 event.acknowledge(dupParticipant.get());
+            }
+        }
+
+        @EventListener
+        @Order(Ordered.HIGHEST_PRECEDENCE)
+        @Transactional(propagation = Propagation.MANDATORY)
+        public void onAccountErasure(UserAccountDeletedEvent event) {
+            if (event.userId().equals(pauseUser.get())) {
+                pauseErasure();
+            }
+        }
+
+        private void pauseErasure() {
+            erasureBackendPid.set(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+            enteredLatch.get().countDown();
+            try {
+                assertThat(releaseLatch.get().await(10, TimeUnit.SECONDS)).as("release erasure hook").isTrue();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Erasure hook interrupted", ex);
             }
         }
     }

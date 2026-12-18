@@ -2,8 +2,12 @@ package io.devflow.auth.internal.workspace;
 
 import io.devflow.auth.internal.support.UuidOrder;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -38,6 +42,26 @@ public class WorkspaceLifecycleLock {
 
     public void lockExclusive(UUID workspaceId) {
         lock("select pg_advisory_xact_lock(?, ?)", workspaceId);
+    }
+
+    /** Locks owned workspaces exclusively and other affected workspaces in shared mode, ordered by UUID. */
+    public void lockForAccountDeletion(Collection<UUID> ownedWorkspaceIds, Collection<UUID> otherWorkspaceIds) {
+        Set<UUID> ordered = new TreeSet<>(UuidOrder.COMPARATOR);
+        ordered.addAll(ownedWorkspaceIds);
+        ordered.addAll(otherWorkspaceIds);
+        Set<Integer> exclusiveKeys = ownedWorkspaceIds.stream().map(UUID::hashCode).collect(Collectors.toSet());
+        Set<Integer> acquiredKeys = new HashSet<>();
+        for (UUID workspaceId : ordered) {
+            int key = workspaceId.hashCode();
+            if (acquiredKeys.add(key)) {
+                // Take the strongest mode on the first occurrence of a key, including hash collisions.
+                if (exclusiveKeys.contains(key)) {
+                    lockExclusive(workspaceId);
+                } else {
+                    lockShared(workspaceId);
+                }
+            }
+        }
     }
 
     /** Exclusive locks for multiple workspaces, acquired in ascending workspace-id order to prevent deadlocks. */

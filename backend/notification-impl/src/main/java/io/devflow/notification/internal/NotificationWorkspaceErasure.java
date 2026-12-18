@@ -3,6 +3,8 @@ package io.devflow.notification.internal;
 import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import java.util.UUID;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +33,10 @@ class NotificationWorkspaceErasure {
         this.webhookCleanup = webhookCleanup;
     }
 
+    // GitCI reads Board first. Delete Notification rows before Board because account erasure
+    // deletes them through user FK cascades before it locks Board audit rows.
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     @Transactional(propagation = Propagation.MANDATORY)
     public void eraseWorkspace(WorkspaceErasureRequestedEvent event) {
         UUID workspaceId = event.workspaceId();

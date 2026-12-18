@@ -1,0 +1,91 @@
+name: Backend CI shard
+
+on:
+  workflow_call:
+    inputs:
+      shard:
+        required: true
+        type: string
+    outputs:
+      proof:
+        description: Gradle checks and test inventory both passed
+        value: ${{ jobs.check.outputs.proof }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Gradle check
+    strategy:
+      matrix:
+        shard: ['${{ inputs.shard }}']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      proof: ${{ steps.verify.outputs.proof }}
+    env:
+      SHARD: ${{ inputs.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Integration happens on develop. Only trusted branch pushes write the cache.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+      - name: Check shard
+        id: gradle
+        run: |
+          start=$SECONDS
+          trap 'echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"' EXIT
+          cd backend
+          case "$SHARD" in
+            modules)
+              ./gradlew :ciModulesCheck --console=plain
+              ;;
+            app-h2|app-pg-a|app-pg-b)
+              plan="$RUNNER_TEMP/app-test-plan"
+              python3 ../scripts/ci/backend_shards.py . prepare --plan-dir "$plan"
+              task=:app:test
+              if [[ "$SHARD" == app-h2 ]]; then task=:app:check; fi
+              ./gradlew :app:ciTestInventory "$task" --console=plain \
+                -PciAppShard="$SHARD" -PciAppPlan="$plan"
+              ;;
+            *)
+              exit 1
+              ;;
+          esac
+      - name: Verify and summarize test inventory
+        id: verify
+        if: always()
+        env:
+          CHECK_OUTCOME: ${{ steps.gradle.outcome }}
+          CHECK_SECONDS: ${{ steps.gradle.outputs.seconds }}
+        run: |
+          summary="$RUNNER_TEMP/backend-summary.md"
+          status=0
+          {
+            printf '### Backend %s\n\n' "$SHARD"
+            printf 'Check outcome **%s**. Elapsed seconds **%s**.\n\n' "$CHECK_OUTCOME" "${CHECK_SECONDS:-unavailable}"
+            if [[ -f scripts/ci/backend_shards.py ]]; then
+              python3 scripts/ci/backend_shards.py backend "$SHARD" || status=$?
+            else
+              printf 'Test inventory verification was unavailable.\n'
+              status=1
+            fi
+          } > "$summary"
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$CHECK_OUTCOME" == success && "$status" == 0 ]]
+          echo "proof=ok" >> "$GITHUB_OUTPUT"
+      - name: Upload failure summary
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-${{ inputs.shard }}-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/backend-summary.md
+          retention-days: 7

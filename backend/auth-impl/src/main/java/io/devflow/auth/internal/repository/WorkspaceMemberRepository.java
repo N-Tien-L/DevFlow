@@ -40,6 +40,9 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     List<WorkspaceMemberEntity> findAllByUserId(UUID userId);
 
+    @Query("SELECT m.workspace.id FROM WorkspaceMemberEntity m WHERE m.user.id = :userId")
+    List<UUID> findWorkspaceIdsByUserId(@Param("userId") UUID userId);
+
     long countByWorkspaceIdAndUserIdNot(UUID workspaceId, UUID userId);
 
     /** Explicit member cleanup for H2 FK parity alongside PostgreSQL ON DELETE CASCADE (T-064). */
