@@ -5,6 +5,7 @@ on:
   schedule:
     - cron: "17 19 * * *"
   pull_request:
+    # Base branch changes also arrive as edited events.
     types: [opened, synchronize, reopened, edited, ready_for_review]
     branches: [develop, main]
   push:
@@ -14,11 +15,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # Only validation runs for the same PR compete. Unique groups also protect
+  # pushes from replacement while pending, even with three rapid pushes.
+  group: >-
+    ci-${{ github.event_name == 'pull_request' &&
+      !(github.event.action == 'edited' && !github.event.changes.base &&
+        (github.event.changes.title || github.event.changes.body)) &&
+      github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   changes:
+    if: >-
+      ${{ !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -35,7 +45,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
-          FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+          FULL: ${{ github.base_ref == 'main' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event.action == 'edited' }}
         run: |
           python3 -m unittest discover -s scripts/ci
           python3 scripts/ci/scope.py | tee -a "$GITHUB_OUTPUT"
@@ -75,41 +85,34 @@ jobs:
             esac
           done
 
-  backend:
+  backend-modules:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
-    name: Backend (check + module boundaries)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      # The repository default branch is `main` but integration happens on `develop`; setup-gradle only
-      # writes its cache from the default branch, so without this every job resolved cold from Maven
-      # Central and hit HTTP 429. Only trusted pushes to develop/main write the cache; PRs read it.
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
-
-      # Integration tests use Testcontainers (PostgreSQL 17); Docker is preinstalled on ubuntu-latest.
-      - name: Check
-        run: ./gradlew check :verifyModuleBoundaries --console=plain
-
-      - name: Upload test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-test-reports
-          path: backend/**/build/reports/tests/
-          retention-days: 7
+    name: Backend (modules)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: modules
+  backend-h2:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app H2 and general)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-h2
+  backend-pg-a:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL A)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-a
+  backend-pg-b:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    name: Backend (app PostgreSQL B)
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      shard: app-pg-b
 
   frontend:
     needs: changes
@@ -135,9 +138,16 @@ jobs:
       - run: npm run build
 
   gate:
-    name: CI Gate
-    needs: [changes, backend, frontend, spec, tools]
-    if: always()
+    # GitHub treats a skipped job as successful for required checks.
+    name: >-
+      ${{ github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body) &&
+        'CI Metadata Edit' || 'CI Gate' }}
+    needs: [changes, backend-modules, backend-h2, backend-pg-a, backend-pg-b, frontend, spec, tools]
+    if: >-
+      always() &&
+      !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
+        !github.event.changes.base && (github.event.changes.title || github.event.changes.body))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -147,7 +157,11 @@ jobs:
         run: |
           jq -e '
             .changes.result == "success" and
-            all(("backend", "frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
+            all(("frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
               ($selected == "true" and .[$job].result == "success") or
+              ($selected == "false" and .[$job].result == "skipped"); .) and
+            all(("backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b") as $job |
+              .changes.outputs.backend as $selected |
+              ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
               ($selected == "false" and .[$job].result == "skipped"); .)
           ' <<< "$RESULTS"

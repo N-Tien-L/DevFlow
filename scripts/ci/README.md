@@ -1,6 +1,6 @@
 # DevFlow CI
 
-Require **CI Gate** on main. Leave develop open to direct pushes. The gate checks
+Require **CI Gate** on develop and main. The gate checks
 the result of every selected job and accepts skips only for unselected jobs.
 
 For develop pushes, compare the entire push against its previous tip. For PRs,
@@ -14,10 +14,25 @@ Main, manual and nightly runs select all jobs. GitHub enables the schedule
 branch. Draft PRs use the same selection as ordinary PRs. Agent checks validate
 syntax without starting local services or contacting model providers.
 
+PR title and body edits leave in-flight runs alone and receive a non-required
+metadata check. Base changes run full CI against the new base. Pushes each get
+their own concurrency group.
+
+Backend selection requires four successful jobs with inventory proof. Modules
+runs root and non-app checks, including module boundaries. App H2/general runs
+app checks with PostgreSQL classes excluded. App PostgreSQL A covers auth, board
+and cross-module integration. PostgreSQL B covers AI, configuration, GitCI,
+notification and schema. Each app job compares its report with its share of the
+JUnit inventory, including nested classes and parameterized-only classes.
+
+CI publishes report counts and Gradle elapsed time in each backend job's
+summary. A failed job stores its summary as a short-lived artifact. Full local
+verification remains `./gradlew check :verifyModuleBoundaries` in `backend/`.
+
 Run from the repository root with Python 3, jq and actionlint installed.
 
 ```sh
 python3 -m unittest discover -s scripts/ci
-actionlint .github/workflows/ci.yml
+actionlint .github/workflows/ci.yml .github/workflows/ci-backend.yml
 BASE=origin/develop HEAD_SHA=HEAD FULL=false python3 scripts/ci/scope.py
 ```
