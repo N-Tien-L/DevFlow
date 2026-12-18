@@ -13,12 +13,16 @@ import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
+import io.devflow.auth.internal.repository.WorkspaceSecurityAuditEventRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.LogMasking;
+import io.devflow.auth.internal.support.UuidOrder;
+import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
+import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import java.time.Clock;
@@ -59,6 +63,8 @@ public class AccountDeletionService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final WorkspaceInvitationRepository invitationRepository;
+    private final WorkspaceSecurityAuditEventRepository workspaceAuditRepository;
+    private final WorkspaceLifecycleLock workspaceLifecycleLock;
     private final AccountDeletionAuditRepository auditRepository;
     private final PasswordEncoder passwordEncoder;
     private final RateLimiterService rateLimiterService;
@@ -74,6 +80,8 @@ public class AccountDeletionService {
             WorkspaceRepository workspaceRepository,
             WorkspaceMemberRepository workspaceMemberRepository,
             WorkspaceInvitationRepository invitationRepository,
+            WorkspaceSecurityAuditEventRepository workspaceAuditRepository,
+            WorkspaceLifecycleLock workspaceLifecycleLock,
             AccountDeletionAuditRepository auditRepository,
             PasswordEncoder passwordEncoder,
             RateLimiterService rateLimiterService,
@@ -87,6 +95,8 @@ public class AccountDeletionService {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.invitationRepository = invitationRepository;
+        this.workspaceAuditRepository = workspaceAuditRepository;
+        this.workspaceLifecycleLock = workspaceLifecycleLock;
         this.auditRepository = auditRepository;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiterService = rateLimiterService;
@@ -118,9 +128,15 @@ public class AccountDeletionService {
             throw new ReauthenticationFailedException();
         }
 
+        List<UUID> ownedWorkspaceIds = workspaceRepository.findIdsByOwnerIdOrderByIdAsc(actorId);
+        ownedWorkspaceIds.sort(UuidOrder.COMPARATOR);
+        // Global lock order: users (level 1, already held) -> exclusive 0x7064 (level 2, workspace id ASC)
+        // -> workspaces row locks (level 3).
+        workspaceLifecycleLock.lockExclusiveAll(ownedWorkspaceIds);
+
         List<UUID> soleWorkspaces = new ArrayList<>();
         List<OwnershipTransferRequiredException.BlockingWorkspace> blocking = new ArrayList<>();
-        for (WorkspaceEntity workspace : workspaceRepository.findAllByOwnerIdForUpdate(actorId)) {
+        for (WorkspaceEntity workspace : workspaceRepository.findAllByOwnerIdForUpdateByIdAsc(actorId)) {
             long otherMembers = workspaceMemberRepository.countByWorkspaceIdAndUserIdNot(workspace.getId(), actorId);
             if (otherMembers == 0) {
                 soleWorkspaces.add(workspace.getId());
@@ -136,8 +152,16 @@ public class AccountDeletionService {
 
         String email = user.getEmail();
         if (!soleWorkspaces.isEmpty()) {
+            workspaceAuditRepository.deleteByWorkspaceIdIn(soleWorkspaces);
+            workspaceMemberRepository.deleteByWorkspaceIdIn(soleWorkspaces);
+            invitationRepository.deleteByWorkspaceIdIn(soleWorkspaces);
             workspaceRepository.deleteAllByIdIn(soleWorkspaces);
         }
+        // Remove remaining memberships FIRST (blocks on any in-flight FOR UPDATE membership writers
+        // such as updateMemberRole/removeMember so their audit rows commit before anonymization).
+        workspaceMemberRepository.deleteByUserId(actorId);
+        // Synchronous Auth audit anonymization in id ASC order (T-064).
+        workspaceAuditRepository.anonymizeActorAndSubject(actorId, DeletedUser.ID);
         int invitations = invitationRepository.deleteAllByEmail(email);
         userRepository.deleteAccount(actorId);
 

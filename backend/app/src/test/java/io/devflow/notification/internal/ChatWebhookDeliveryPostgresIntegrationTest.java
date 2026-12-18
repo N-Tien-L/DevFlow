@@ -423,7 +423,8 @@ class ChatWebhookDeliveryPostgresIntegrationTest {
         UUID destination = destination("Account", true, "SLACK");
         enqueue(destination, UUID.randomUUID());
 
-        events.publishEvent(new UserAccountDeletedEvent(owner, NOW.get()));
+        new TransactionTemplate(transactionManager).executeWithoutResult(
+                status -> events.publishEvent(new UserAccountDeletedEvent(owner, NOW.get())));
 
         assertThat(countIn("chat_webhook_destinations", "workspace_id", workspace)).isOne();
         assertThat(countIn("chat_webhook_deliveries", "workspace_id", workspace)).isOne();

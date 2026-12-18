@@ -44,6 +44,7 @@ public class CiFailureSummarizerService {
     private static final Logger log = LoggerFactory.getLogger(CiFailureSummarizerService.class);
 
     private final CiSummaryRepository repository;
+    private final CiSummaryWriter writer;
     private final AiChatGateway chatGateway;
     private final LogSanitizer sanitizer;
     private final CiLogFetcher logFetcher;
@@ -53,6 +54,7 @@ public class CiFailureSummarizerService {
 
     public CiFailureSummarizerService(
             CiSummaryRepository repository,
+            CiSummaryWriter writer,
             AiChatGateway chatGateway,
             LogSanitizer sanitizer,
             CiLogFetcher logFetcher,
@@ -60,6 +62,7 @@ public class CiFailureSummarizerService {
             AiProperties properties,
             AiMetrics metrics) {
         this.repository = repository;
+        this.writer = writer;
         this.chatGateway = chatGateway;
         this.sanitizer = sanitizer;
         this.logFetcher = logFetcher;
@@ -171,7 +174,7 @@ public class CiFailureSummarizerService {
         String pipelineId = entity.getPipelineId();
         String summaryMarkdown = entity.getSummaryMarkdown();
         try {
-            repository.save(entity);
+            writer.save(entity);
             metrics.ciSummary(metricResult);
             return new CiSummaryResult(summaryMarkdown, true);
         } catch (DataIntegrityViolationException concurrent) {

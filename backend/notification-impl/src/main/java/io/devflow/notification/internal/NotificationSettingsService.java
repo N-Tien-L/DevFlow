@@ -27,14 +27,23 @@ class NotificationSettingsService {
     private final NotificationEmailStore outbox;
     private final AuthApi auth;
     private final BoardApi board;
+    private final NotificationWorkspaceWriteFence writeFence;
     private final Clock clock;
 
     NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             AuthApi auth, BoardApi board, Clock clock) {
+        this(preferences, outbox, auth, board, clock,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            AuthApi auth, BoardApi board, Clock clock, NotificationWorkspaceWriteFence writeFence) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.auth = auth;
         this.board = board;
+        this.writeFence = writeFence;
         this.clock = clock;
     }
 
@@ -95,6 +104,7 @@ class NotificationSettingsService {
 
     @Transactional(timeout = 5)
     public void mute(UUID user, MuteTarget target, boolean muted) {
+        writeFence.require(target.workspaceId());
         // Check before creating the lock row, then validate the scope again under the settings lock.
         authorize(user, target);
         preferences.lock(user);

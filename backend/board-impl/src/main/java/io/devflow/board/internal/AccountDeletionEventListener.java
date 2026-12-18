@@ -4,8 +4,11 @@ import io.devflow.board.internal.entity.AccountCleanupKind;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -30,16 +33,29 @@ public class AccountDeletionEventListener {
         this.processor = processor;
     }
 
-    /** Inside Auth's deletion transaction. */
+    /**
+     * Inside Auth's deletion transaction: enqueues durable full user cleanup AND synchronously anonymizes
+     * {@code board_audit_events} under {@link UserWriteLock} in {@code id ASC} order (T-064).
+     */
     @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
     public void record(UserAccountDeletedEvent event) {
         processor.enqueue(AccountCleanupKind.USER, event.userId(), event.userId());
+        processor.anonymiseUserAuditSynchronously(event.userId());
     }
 
-    /** Inside Auth's deletion transaction. */
+    /** Inside Auth's sole-workspace account-deletion transaction. */
     @EventListener
     public void record(WorkspaceDeletedEvent event) {
         processor.enqueue(AccountCleanupKind.WORKSPACE, event.workspaceId(), event.deletedByUserId());
+    }
+
+    /** Inside Auth's explicit workspace deletion transaction (T-064): synchronous cleanup + BOARD ack. */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onWorkspaceErasureRequested(WorkspaceErasureRequestedEvent event) {
+        processor.eraseWorkspaceSynchronously(event.workspaceId());
+        event.acknowledge(WorkspaceErasureRequestedEvent.Participant.BOARD);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

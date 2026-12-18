@@ -18,9 +18,12 @@ import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
-import io.devflow.auth.internal.support.InputSanitizer;
+import io.devflow.auth.internal.support.WorkspaceNameSanitizer;
 import io.devflow.auth.internal.support.WorkspaceSlugs;
+import io.devflow.auth.internal.workspace.WorkspaceAuditWriter;
+import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -44,6 +47,8 @@ public class WorkspaceService {
     private final WorkspaceProperties properties;
     private final RateLimiterService rateLimiterService;
     private final AuthMetrics metrics;
+    private final WorkspaceLifecycleLock workspaceLifecycleLock;
+    private final WorkspaceAuditWriter auditWriter;
 
     public WorkspaceService(
             UserRepository userRepository,
@@ -51,13 +56,17 @@ public class WorkspaceService {
             WorkspaceMemberRepository workspaceMemberRepository,
             WorkspaceProperties properties,
             RateLimiterService rateLimiterService,
-            AuthMetrics metrics) {
+            AuthMetrics metrics,
+            WorkspaceLifecycleLock workspaceLifecycleLock,
+            WorkspaceAuditWriter auditWriter) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
         this.properties = properties;
         this.rateLimiterService = rateLimiterService;
         this.metrics = metrics;
+        this.workspaceLifecycleLock = workspaceLifecycleLock;
+        this.auditWriter = auditWriter;
     }
 
     /**
@@ -68,9 +77,9 @@ public class WorkspaceService {
     public WorkspaceSummary createWorkspace(UUID actorId, CreateWorkspaceRequest request) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_CREATE, actorId.toString());
 
-        String name = InputSanitizer.sanitizeDisplayName(request.name());
-        if (name.isEmpty()) {
-            throw new InvalidFieldException("name", "Workspace name must contain visible characters");
+        String name = WorkspaceNameSanitizer.normalize(request.name());
+        if (name == null) {
+            throw new InvalidFieldException("name", "Workspace name must contain 1-100 visible characters.");
         }
 
         UserEntity owner = userRepository.findByIdForUpdate(actorId)
@@ -115,6 +124,7 @@ public class WorkspaceService {
 
         UserEntity newOwner = userRepository.findByIdForUpdate(newOwnerId).filter(UserEntity::isActive)
                 .orElseThrow(() -> notAMember());
+        workspaceLifecycleLock.lockShared(workspaceId);
         WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
         // Re-checked under the lock: a concurrent transfer may have moved the workspace already.
         requireOwner(actorId, workspace == null ? null : workspace.getOwner().getId());
@@ -126,17 +136,20 @@ public class WorkspaceService {
         workspace.setOwner(newOwner);
         target.setRole(WorkspaceRole.OWNER);
         previous.setRole(WorkspaceRole.ADMIN);
+        auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_OWNERSHIP_TRANSFERRED,
+                "WORKSPACE", workspaceId, actorId, newOwnerId, List.of("ownerId", "role"));
 
         metrics.workspaceOwnershipTransferred("success");
         log.info("User {} transferred ownership of workspace {} to user {}", actorId, workspaceId, newOwnerId);
         return new WorkspaceSummary(workspace.getId(), workspace.getName(), workspace.getSlug(),
-                WorkspaceRole.ADMIN.name(), workspace.getCreatedAt());
+                WorkspaceRole.ADMIN.name(), workspace.getCreatedAt(), workspace.getDefaultBoardId());
     }
 
     @Transactional
     public void updateMemberRole(UUID actorId, UUID workspaceId, UUID memberId,
             UpdateWorkspaceMemberRoleRequest request) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_MEMBER_MANAGE, actorId.toString());
+        workspaceLifecycleLock.lockShared(workspaceId);
         WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
         requireMemberManager(actorId, workspace, "role_changed");
         WorkspaceMemberEntity target = workspaceMemberRepository
@@ -148,7 +161,11 @@ public class WorkspaceService {
                     "The owner role can only change through ownership transfer.");
         }
         WorkspaceRole role = WorkspaceRole.valueOf(request.role().toUpperCase(Locale.ROOT));
-        target.setRole(role);
+        if (target.getRole() != role) {
+            target.setRole(role);
+            auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_MEMBER_ROLE_CHANGED,
+                    "MEMBER", memberId, actorId, memberId, List.of("role"));
+        }
         metrics.workspaceMemberManaged("role_changed", "success");
         log.info("User {} changed member {} role to {} in workspace {}", actorId, memberId, role, workspaceId);
     }
@@ -156,6 +173,7 @@ public class WorkspaceService {
     @Transactional
     public void removeMember(UUID actorId, UUID workspaceId, UUID memberId) {
         rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_MEMBER_MANAGE, actorId.toString());
+        workspaceLifecycleLock.lockShared(workspaceId);
         WorkspaceEntity workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
         requireMemberManager(actorId, workspace, "removed");
         WorkspaceMemberEntity target = workspaceMemberRepository
@@ -167,6 +185,8 @@ public class WorkspaceService {
                     "The workspace owner cannot be removed.");
         }
         workspaceMemberRepository.delete(target);
+        auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_MEMBER_REMOVED,
+                "MEMBER", memberId, actorId, memberId, List.of());
         metrics.workspaceMemberManaged("removed", "success");
         log.info("User {} removed member {} from workspace {}", actorId, memberId, workspaceId);
     }

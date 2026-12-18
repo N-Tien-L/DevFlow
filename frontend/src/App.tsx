@@ -21,6 +21,8 @@ import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
 import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
 import WorkspaceWebhookSettingsPage from './pages/WorkspaceWebhookSettingsPage';
+import WorkspaceSettingsPage from './pages/WorkspaceSettingsPage';
+import WorkspaceAuditLogPage from './pages/WorkspaceAuditLogPage';
 
 const ChatPanel = lazy(() => import('./components/ChatPanel'));
 const BacklogSprintPage = lazy(() => import('./pages/BacklogSprintPage'));
@@ -105,6 +107,8 @@ function AuthenticatedApp() {
         <Route path="/workspaces" element={<RequireAuth><WorkspaceSelectionPage /></RequireAuth>} />
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceManagementPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/settings" element={<RequireAuth><WorkspaceSettingsPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/audit-logs" element={<RequireAuth><WorkspaceAuditLogPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />

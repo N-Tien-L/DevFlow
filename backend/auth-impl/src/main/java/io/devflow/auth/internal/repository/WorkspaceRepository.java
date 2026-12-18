@@ -37,6 +37,14 @@ public interface WorkspaceRepository extends JpaRepository<WorkspaceEntity, UUID
     @Query("SELECT w FROM WorkspaceEntity w WHERE w.owner.id = :ownerId ORDER BY w.createdAt")
     List<WorkspaceEntity> findAllByOwnerIdForUpdate(@Param("ownerId") UUID ownerId);
 
+    /** Workspaces owned by a user locked in workspace id order (global lock hierarchy level 3). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT w FROM WorkspaceEntity w WHERE w.owner.id = :ownerId ORDER BY w.id ASC")
+    List<WorkspaceEntity> findAllByOwnerIdForUpdateByIdAsc(@Param("ownerId") UUID ownerId);
+
+    @Query("SELECT w.id FROM WorkspaceEntity w WHERE w.owner.id = :ownerId ORDER BY w.id ASC")
+    List<UUID> findIdsByOwnerIdOrderByIdAsc(@Param("ownerId") UUID ownerId);
+
     /**
      * Bulk delete; members and invitations go with them through {@code ON DELETE CASCADE}.
      */

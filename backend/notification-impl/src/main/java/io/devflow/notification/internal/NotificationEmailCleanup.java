@@ -43,7 +43,10 @@ class NotificationEmailCleanup {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeWorkspace(WorkspaceDeletedEvent event) {
-        UUID workspace = event.workspaceId();
+        removeWorkspaceRows(event.workspaceId());
+    }
+
+    void removeWorkspaceRows(UUID workspace) {
         jdbc.update("DELETE FROM notification_mutes WHERE workspace_id = ?", workspace);
         jdbc.update("DELETE FROM notification_email_outbox WHERE workspace_id = ?", workspace);
     }

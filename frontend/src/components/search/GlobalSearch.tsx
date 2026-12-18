@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
@@ -31,6 +32,7 @@ function formatDueDate(value: string | null): string {
 }
 
 export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) {
+  const { t } = useI18n();
   const { request, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -232,15 +234,15 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
           type="button"
           onClick={openSearch}
           aria-keyshortcuts="Control+K Meta+K"
-          title="Tìm kiếm toàn workspace (Ctrl K)"
+          aria-label={t('shell.searchWorkspace')}
+          title={`${t('shell.searchWorkspace')} (Ctrl K)`}
           className={floating ? 'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-xl bg-[var(--df-surface)] p-3 shadow-md' : 'df-search'}
         >
           <SearchIcon className="size-4" />
-          <span className="sr-only sm:not-sr-only">Tìm kiếm</span>
+          <span className="sr-only sm:not-sr-only">{t('shell.search')}</span>
           <kbd aria-hidden="true" className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono-code text-[10px] text-slate-500 sm:inline">
             Ctrl K
           </kbd>
-          <span className="sr-only"> toàn workspace</span>
         </button>
       )}
 
@@ -254,7 +256,7 @@ export function GlobalSearch({ floating = false }: { floating?: boolean } = {}) 
             role="dialog"
             onKeyDown={handleDialogKeyDown}
             aria-modal="true"
-            aria-label="Tìm kiếm toàn workspace"
+            aria-label={t('shell.searchWorkspace')}
             className="flex max-h-[min(calc(100dvh-1.5rem),720px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] shadow-2xl shadow-slate-950/25 sm:max-h-[min(84dvh,720px)]"
           >
             <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2.5">

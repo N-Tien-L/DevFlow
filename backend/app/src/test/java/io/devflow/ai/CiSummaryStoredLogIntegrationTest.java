@@ -91,11 +91,20 @@ class CiSummaryStoredLogIntegrationTest {
     /** Seeds the rows the CI fetch worker and outbox would have written for one failed run. */
     private CiFailureDetectedEvent seedReadyFailure() throws Exception {
         UUID workspace = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
         UUID repository = UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
         String sha = "b".repeat(40);
         String runId = "9001";
         Instant occurredAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        jdbc.update("""
+                INSERT INTO users(id, email, password_hash, full_name, status, email_verified_at)
+                VALUES (?, ?, 'hash', 'CI Owner', 'ACTIVE', CURRENT_TIMESTAMP)
+                """, owner, "ci-" + owner + "@devflow.test");
+        jdbc.update("""
+                INSERT INTO workspaces(id, name, slug, owner_id)
+                VALUES (?, 'CI Workspace', ?, ?)
+                """, workspace, "ci-" + workspace, owner);
         jdbc.update("""
                 INSERT INTO repositories(id, workspace_id, provider, remote_repo_id, name, repository_url, webhook_secret_ref)
                 VALUES (?, ?, 'GITHUB', '9001', 'devflow-test/ci', 'https://github.com/devflow-test/ci', 'test:ci')

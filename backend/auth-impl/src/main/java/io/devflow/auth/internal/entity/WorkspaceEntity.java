@@ -7,6 +7,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.util.UUID;
 
 /**
  * JPA entity representing a Workspace (project / organization space).
@@ -24,6 +25,9 @@ public class WorkspaceEntity extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
     private UserEntity owner;
+
+    @Column(name = "default_board_id")
+    private UUID defaultBoardId;
 
     protected WorkspaceEntity() {
         // Required by JPA
@@ -57,5 +61,13 @@ public class WorkspaceEntity extends BaseEntity {
 
     public void setOwner(UserEntity owner) {
         this.owner = owner;
+    }
+
+    public UUID getDefaultBoardId() {
+        return defaultBoardId;
+    }
+
+    public void setDefaultBoardId(UUID defaultBoardId) {
+        this.defaultBoardId = defaultBoardId;
     }
 }

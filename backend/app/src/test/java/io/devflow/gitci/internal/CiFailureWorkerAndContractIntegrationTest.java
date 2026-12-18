@@ -162,8 +162,15 @@ class CiFailureWorkerAndContractIntegrationTest {
     @BeforeEach
     void setup() {
         jdbc.update("DELETE FROM repositories");
+        jdbc.update("DELETE FROM workspaces");
+        jdbc.update("DELETE FROM users");
+        UUID owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at) VALUES (?,?,'hash','CI Worker Owner','ACTIVE',CURRENT_TIMESTAMP)",
+                owner, "ciw-" + owner + "@devflow.test");
         workspace = UUID.randomUUID();
         workspaceB = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CIW WS A',?,?), (?,'CIW WS B',?,?)",
+                workspace, "ciw-a-" + workspace, owner, workspaceB, "ciw-b-" + workspaceB, owner);
         jdbc.update("""
                 INSERT INTO repositories(id,workspace_id,provider,remote_repo_id,name,repository_url,webhook_secret_ref)
                 VALUES (?,?,'GITHUB','501','repo-a','https://github.com/example/repo-a','ref:a'),

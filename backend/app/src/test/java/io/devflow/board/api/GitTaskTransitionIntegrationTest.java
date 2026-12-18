@@ -214,8 +214,11 @@ class GitTaskTransitionIntegrationTest {
     }
 
     @Test void archivedMissingForeignAndLegacyEventsFailClosed() {
+        UUID foreignWorkspace = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Foreign WS',?,?)",
+                foreignWorkspace, "foreign-" + foreignWorkspace, member);
         skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME),"INVALID_EVENT");
-        skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME,UUID.randomUUID(),REPO,UUID.randomUUID()),"TENANT_MISMATCH");
+        skipWithoutReceipt(new GitCommitLinkedEvent(task,"a".repeat(40),"test/repo",null,TIME,UUID.randomUUID(),REPO,foreignWorkspace),"TENANT_MISMATCH");
         jdbc.update("UPDATE boards SET is_archived=true WHERE id=?",board);
         events.publishEvent(event(2,UUID.randomUUID(),TIME));
         assertThat(row().get("column_id")).isEqualTo(columns.get("TODO"));
@@ -743,10 +746,15 @@ class GitTaskTransitionIntegrationTest {
         UUID eventId=UUID.randomUUID(); var initial=(GitCommitLinkedEvent)event(0,eventId,TIME);
         events.publishEvent(initial); UUID otherTask=task(columns.get("TODO"),0);
         var before=row(); var otherBefore=jdbc.queryForMap("SELECT * FROM tasks WHERE id=?",otherTask);
+        UUID foreignWorkspace = UUID.randomUUID();
+        if (changed.equals("workspace")) {
+            jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Foreign WS',?,?)",
+                    foreignWorkspace, "foreign-" + foreignWorkspace, member);
+        }
         DevFlowEvent conflict=changed.equals("type")?event(2,eventId,TIME):new GitCommitLinkedEvent(
                 changed.equals("task")?otherTask:task,changed.equals("objectKey")?"b".repeat(40):initial.commitSha(),initial.repo(),
                 changed.equals("author")?"different-author":null,changed.equals("timestamp")?TIME.plusSeconds(1):TIME,eventId,
-                changed.equals("repository")?UUID.randomUUID():REPO,changed.equals("workspace")?UUID.randomUUID():workspace);
+                changed.equals("repository")?UUID.randomUUID():REPO,changed.equals("workspace")?foreignWorkspace:workspace);
         if(changed.equals("workspace")) {
             double beforeSkip=metrics.counter("devflow.board.git.transitions","eventType",EventTypes.GIT_COMMIT_LINKED,"outcome","SKIPPED","reason","TENANT_MISMATCH").count();
             events.publishEvent(conflict);

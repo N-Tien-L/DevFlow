@@ -1,0 +1,601 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import {
+  downloadAuditLogExport,
+  listAuditLogs,
+  triggerAuditExportDownload,
+} from '../api/workspaceSettingsApi';
+import { hasProblemCode, retryAfterSeconds } from '../api/problemDetail';
+import { useAuth } from '../auth/AuthProvider';
+import { SettingsPage } from '../components/account/SettingsPage';
+import { FormAlert, SecondaryButton, linkClass } from '../components/auth/FormControls';
+import { LoadingSpinner } from '../components/common/UiPrimitives';
+import { useI18n } from '../i18n/I18nProvider';
+import {
+  AUDIT_AUTH_ACTIONS,
+  AUDIT_BOARD_ACTIONS,
+  type AuditEventSource,
+  type AuditLogExportOptions,
+  type AuditLogPageResponse,
+} from '../types/audit';
+import { ApiError } from '../types/board';
+
+const MAX_PAGE = 199;
+
+const ALL_ACTIONS = [...AUDIT_AUTH_ACTIONS, ...AUDIT_BOARD_ACTIONS] as const;
+const ACTION_SET = new Set<string>(ALL_ACTIONS);
+
+function actionBelongsToSource(action: string, source: AuditEventSource | ''): boolean {
+  if (!action) return true;
+  if (source === 'AUTH') return (AUDIT_AUTH_ACTIONS as readonly string[]).includes(action);
+  if (source === 'BOARD') return (AUDIT_BOARD_ACTIONS as readonly string[]).includes(action);
+  return ACTION_SET.has(action);
+}
+
+function isValidPage(raw: string | null): boolean {
+  if (raw === null || raw === '') return true;
+  if (!/^\d+$/.test(raw)) return false;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 && value <= MAX_PAGE;
+}
+
+function parsePage(raw: string | null): number {
+  if (!raw || !isValidPage(raw)) return 0;
+  return Number(raw);
+}
+
+function parseSource(raw: string | null): AuditEventSource | '' {
+  return raw === 'AUTH' || raw === 'BOARD' ? raw : '';
+}
+
+function parseAction(raw: string | null, source: AuditEventSource | ''): string {
+  if (!raw || !ACTION_SET.has(raw)) return '';
+  return actionBelongsToSource(raw, source) ? raw : '';
+}
+
+/** Unknown enum values or malformed page numbers must surface a validation error, never an unfiltered feed. */
+function hasInvalidFilterParams(params: URLSearchParams): boolean {
+  const rawSource = params.get('source');
+  if (rawSource !== null && rawSource !== '' && rawSource !== 'AUTH' && rawSource !== 'BOARD') return true;
+  const source = parseSource(rawSource);
+  const rawAction = params.get('action');
+  if (rawAction !== null && rawAction !== '' && (!ACTION_SET.has(rawAction) || !actionBelongsToSource(rawAction, source))) {
+    return true;
+  }
+  return !isValidPage(params.get('page'));
+}
+
+function formatLocalDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(date);
+}
+
+function formatEventTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString();
+}
+
+function utcTitle(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toISOString().replace('T', ' ').replace('Z', ' UTC');
+}
+
+function exportErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): string {
+  const wait = retryAfterSeconds(reason) ?? 5;
+  if (reason instanceof ApiError && reason.status === 403) {
+    return t('audit.exportErrorPermission');
+  }
+  if (hasProblemCode(reason, 'AUDIT_EXPORT_LIMIT_EXCEEDED') || (reason instanceof ApiError && reason.status === 422)) {
+    return t('audit.exportErrorLimit');
+  }
+  if (hasProblemCode(reason, 'AUDIT_EXPORT_BUSY') && reason instanceof ApiError && reason.status === 503) {
+    return t('audit.exportErrorUnavailable', { seconds: wait });
+  }
+  if (hasProblemCode(reason, 'RATE_LIMIT_EXCEEDED')) {
+    return t('audit.exportErrorRateLimited', { seconds: wait });
+  }
+  if (hasProblemCode(reason, 'AUDIT_EXPORT_BUSY') || (reason instanceof ApiError && reason.status === 429)) {
+    return t('audit.exportErrorBusy', { seconds: wait });
+  }
+  if (
+    hasProblemCode(reason, 'INVALID_EXPORT_PARAMETER')
+    || hasProblemCode(reason, 'INVALID_EXPORT_FORMAT')
+    || hasProblemCode(reason, 'INVALID_AUDIT_FILTER')
+    || (reason instanceof ApiError && reason.status === 400)
+  ) {
+    return t('audit.exportErrorInvalid');
+  }
+  if (reason instanceof ApiError && reason.status === 503) {
+    return t('audit.exportErrorUnavailable', { seconds: wait });
+  }
+  if (reason instanceof ApiError && reason.problem?.detail) {
+    return reason.problem.detail;
+  }
+  return t('audit.exportErrorGeneric');
+}
+
+function listErrorMessage(reason: unknown, t: ReturnType<typeof useI18n>['t']): string {
+  if (
+    hasProblemCode(reason, 'INVALID_AUDIT_FILTER')
+    || (reason instanceof ApiError && reason.status === 400)
+  ) {
+    return t('audit.invalidFilter');
+  }
+  if (reason instanceof ApiError && reason.status === 429) {
+    return t('workspaceSettings.deleteErrorRateLimited', { seconds: retryAfterSeconds(reason) ?? 5 });
+  }
+  if (reason instanceof ApiError && reason.problem?.detail) {
+    return reason.problem.detail;
+  }
+  return t('audit.loadError');
+}
+
+export default function WorkspaceAuditLogPage() {
+  const { workspaceId = '' } = useParams<{ workspaceId: string }>();
+  const { request, user, sessionGeneration, getValidAccessToken } = useAuth();
+  const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scope = `${user?.id ?? ''}:${workspaceId}:${sessionGeneration}`;
+
+  const source = parseSource(searchParams.get('source'));
+  const actor = searchParams.get('actor') ?? '';
+  const action = parseAction(searchParams.get('action'), source);
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const cutoff = searchParams.get('cutoff') ?? '';
+  const page = parsePage(searchParams.get('page'));
+  const invalidFilterParams = hasInvalidFilterParams(searchParams);
+
+  const [state, setState] = useState<
+    | { kind: 'loading' }
+    | { kind: 'forbidden' }
+    | { kind: 'error'; message: string }
+    | { kind: 'ready'; data: AuditLogPageResponse }
+  >({ kind: 'loading' });
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  // Local draft values for text inputs; applied to the URL on submit so shared links carry them.
+  const [actorDraft, setActorDraft] = useState(actor);
+  const [fromDraft, setFromDraft] = useState(from);
+  const [toDraft, setToDraft] = useState(to);
+
+  const exportController = useRef<AbortController | null>(null);
+  const exportBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const lastAppliedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      exportController.current?.abort();
+      exportController.current = null;
+      exportBusyRef.current = false;
+    };
+  }, []);
+
+  // Switching workspace or session aborts any running export and discards its result.
+  useEffect(() => {
+    setExportError(null);
+    setExporting(null);
+    exportController.current?.abort();
+    exportController.current = null;
+    exportBusyRef.current = false;
+    setState({ kind: 'loading' });
+    lastAppliedRef.current = null;
+  }, [scope]);
+
+  useEffect(() => {
+    setActorDraft(actor);
+    setFromDraft(from);
+    setToDraft(to);
+  }, [actor, from, to]);
+
+  const updateParams = useCallback((mutate: (next: URLSearchParams) => void, replace = false) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      mutate(next);
+      return next;
+    }, { replace });
+  }, [setSearchParams]);
+
+  const requestKey = useMemo(() => JSON.stringify({
+    workspaceId, source, actor, action, from, to, cutoff, page, invalidFilterParams, refreshEpoch,
+  }), [workspaceId, source, actor, action, from, to, cutoff, page, invalidFilterParams, refreshEpoch]);
+
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    if (invalidFilterParams) {
+      lastAppliedRef.current = null;
+      setRefreshing(false);
+      setState({ kind: 'error', message: t('audit.invalidFilter') });
+      return undefined;
+    }
+    const keyWithoutCutoff = JSON.stringify({ workspaceId, source, actor, action, from, to, page, refreshEpoch });
+    if (lastAppliedRef.current === `${keyWithoutCutoff}|${cutoff}`) return undefined;
+
+    const controller = new AbortController();
+    if (!cutoff) setRefreshing(true);
+    setState((current) => (current.kind === 'ready' && cutoff ? current : { kind: 'loading' }));
+    listAuditLogs(request, {
+      workspaceId,
+      source: source || undefined,
+      actor: actor || undefined,
+      action: action || undefined,
+      from: from || undefined,
+      to: to || undefined,
+      cutoff: cutoff || undefined,
+      page: page > 0 ? page : undefined,
+    }, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      lastAppliedRef.current = `${keyWithoutCutoff}|${data.cutoff}`;
+      setState({ kind: 'ready', data });
+      if (!cutoff && data.cutoff) {
+        // Persisting the server-minted cutoff updates the current history entry without adding a duplicate.
+        updateParams((next) => {
+          if (!next.get('cutoff')) next.set('cutoff', data.cutoff);
+        }, true);
+      }
+    }).catch((reason: unknown) => {
+      if (controller.signal.aborted) return;
+      lastAppliedRef.current = null;
+      if (reason instanceof ApiError && reason.status === 403) {
+        setState({ kind: 'forbidden' });
+        return;
+      }
+      setState({ kind: 'error', message: listErrorMessage(reason, t) });
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefreshing(false);
+    });
+
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey, request, scope]);
+
+  function changeFilter(mutate: (next: URLSearchParams) => void) {
+    updateParams((next) => {
+      mutate(next);
+      next.delete('page');
+      next.delete('cutoff');
+    });
+  }
+
+  function submitTextFilters() {
+    changeFilter((next) => {
+      if (actorDraft.trim()) next.set('actor', actorDraft.trim());
+      else next.delete('actor');
+      if (fromDraft.trim()) next.set('from', fromDraft.trim());
+      else next.delete('from');
+      if (toDraft.trim()) next.set('to', toDraft.trim());
+      else next.delete('to');
+    });
+  }
+
+  function clearFilters() {
+    setActorDraft('');
+    setFromDraft('');
+    setToDraft('');
+    updateParams((next) => {
+      ['source', 'actor', 'action', 'from', 'to', 'cutoff', 'page'].forEach((name) => next.delete(name));
+    });
+  }
+
+  function refreshLatest() {
+    lastAppliedRef.current = null;
+    const hadCutoffOrPage = searchParams.has('cutoff') || searchParams.has('page');
+    if (hadCutoffOrPage) {
+      updateParams((next) => {
+        next.delete('cutoff');
+        next.delete('page');
+      });
+    } else {
+      setRefreshEpoch((value) => value + 1);
+    }
+  }
+
+  function gotoPage(nextPage: number) {
+    if (nextPage < 0 || nextPage > MAX_PAGE) return;
+    updateParams((next) => {
+      if (nextPage === 0) next.delete('page');
+      else next.set('page', String(nextPage));
+    });
+  }
+
+  const data = state.kind === 'ready' ? state.data : null;
+  const activeCutoff = data?.cutoff ?? cutoff;
+
+  async function exportLogs(format: 'csv' | 'json') {
+    if (exportBusyRef.current) return;
+    exportBusyRef.current = true;
+    setExporting(format);
+    setExportError(null);
+    const controller = new AbortController();
+    exportController.current = controller;
+    const exportScope = scope;
+    try {
+      const options: AuditLogExportOptions = {
+        workspaceId,
+        format,
+        source: source || undefined,
+        actor: actor || undefined,
+        action: action || undefined,
+        from: from || undefined,
+        to: to || undefined,
+        cutoff: activeCutoff || undefined,
+        signal: controller.signal,
+      };
+      const downloaded = await downloadAuditLogExport(getValidAccessToken, options);
+      if (controller.signal.aborted || !mountedRef.current || currentScope.current !== exportScope) return;
+      triggerAuditExportDownload(downloaded.blob, downloaded.filename);
+    } catch (reason) {
+      if (controller.signal.aborted || !mountedRef.current || currentScope.current !== exportScope) return;
+      setExportError(exportErrorMessage(reason, t));
+    } finally {
+      if (exportController.current === controller) {
+        exportController.current = null;
+        exportBusyRef.current = false;
+        if (mountedRef.current && currentScope.current === exportScope) setExporting(null);
+      }
+    }
+  }
+
+  return (
+    <SettingsPage
+      title={t('audit.title')}
+      description={t('audit.description')}
+      action={(
+        <div className="flex flex-wrap items-center gap-3">
+          <Link className={linkClass} to={`/workspaces/${workspaceId}/settings`}>
+            {t('workspaceSettings.navSettings')}
+          </Link>
+          <Link className={linkClass} to="/workspaces">{t('audit.back')}</Link>
+        </div>
+      )}
+    >
+      {state.kind === 'forbidden' && (
+        <section aria-labelledby="audit-forbidden-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-5">
+          <h2 id="audit-forbidden-heading" className="text-base font-bold text-rose-700 dark:text-rose-300">
+            {t('audit.forbiddenTitle')}
+          </h2>
+          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">{t('audit.forbiddenDescription')}</p>
+        </section>
+      )}
+
+      {state.kind !== 'forbidden' && (
+      <div className="space-y-4">
+        <section aria-labelledby="audit-filters-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="audit-filters-heading" className="text-base font-bold">{t('audit.filtersTitle')}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                title={activeCutoff ? utcTitle(activeCutoff) : undefined}
+                data-testid="audit-cutoff"
+              >
+                {activeCutoff ? t('audit.dataUntil', { time: formatLocalDateTime(activeCutoff) }) : t('audit.dataUntilUnavailable')}
+              </span>
+              <button
+                type="button"
+                onClick={refreshLatest}
+                disabled={refreshing || state.kind === 'loading'}
+                className="min-h-9 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300"
+              >
+                {t('audit.refreshLatest')}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('audit.sourceLabel')}>
+            {([
+              { value: '' as const, label: t('audit.sourceAll') },
+              { value: 'AUTH' as const, label: t('audit.sourceAuth') },
+              { value: 'BOARD' as const, label: t('audit.sourceBoard') },
+            ]).map((option) => (
+              <button
+                key={option.value || 'all'}
+                type="button"
+                aria-pressed={source === option.value}
+                onClick={() => changeFilter((next) => {
+                  if (option.value) next.set('source', option.value);
+                  else next.delete('source');
+                  const currentAction = next.get('action');
+                  if (currentAction && !actionBelongsToSource(currentAction, option.value)) next.delete('action');
+                })}
+                className={
+                  source === option.value
+                    ? 'min-h-9 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white'
+                    : 'min-h-9 rounded-lg border border-[var(--df-border)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)]'
+                }
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            onSubmit={(event) => { event.preventDefault(); submitTextFilters(); }}
+          >
+            <label className="block min-w-0 text-xs font-semibold">
+              {t('audit.actorLabel')}
+              <input
+                value={actorDraft}
+                onChange={(event) => setActorDraft(event.target.value)}
+                placeholder={t('audit.actorPlaceholder')}
+                aria-label={t('audit.actorLabel')}
+                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+              />
+            </label>
+            <label className="block min-w-0 text-xs font-semibold">
+              {t('audit.actionLabel')}
+              <select
+                value={action}
+                onChange={(event) => changeFilter((next) => {
+                  if (event.target.value) next.set('action', event.target.value);
+                  else next.delete('action');
+                })}
+                aria-label={t('audit.actionLabel')}
+                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+              >
+                <option value="">{t('audit.allActions')}</option>
+                {source !== 'BOARD' && (
+                  <optgroup label={t('audit.authActionsGroup')}>
+                    {AUDIT_AUTH_ACTIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </optgroup>
+                )}
+                {source !== 'AUTH' && (
+                  <optgroup label={t('audit.boardActionsGroup')}>
+                    {AUDIT_BOARD_ACTIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+            <label className="block min-w-0 text-xs font-semibold">
+              {t('audit.fromLabel')}
+              <input
+                value={fromDraft}
+                onChange={(event) => setFromDraft(event.target.value)}
+                placeholder="2026-01-01T00:00:00Z"
+                aria-label={t('audit.fromLabel')}
+                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+              />
+            </label>
+            <label className="block min-w-0 text-xs font-semibold">
+              {t('audit.toLabel')}
+              <input
+                value={toDraft}
+                onChange={(event) => setToDraft(event.target.value)}
+                placeholder="2026-12-31T23:59:59Z"
+                aria-label={t('audit.toLabel')}
+                className="mt-1 min-h-10 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-sm"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+              <button
+                type="submit"
+                className="min-h-10 rounded-lg bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                {t('audit.applyFilters')}
+              </button>
+              <SecondaryButton onClick={clearFilters} className="min-h-10 px-3.5 text-xs">
+                {t('audit.clearFilters')}
+              </SecondaryButton>
+            </div>
+          </form>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={exporting !== null}
+              aria-busy={exporting === 'csv' || undefined}
+              onClick={() => void exportLogs('csv')}
+              className="min-h-10 rounded-lg border border-[var(--df-border)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:opacity-60"
+            >
+              {exporting === 'csv' ? t('audit.exporting') : t('audit.exportCsv')}
+            </button>
+            <button
+              type="button"
+              disabled={exporting !== null}
+              aria-busy={exporting === 'json' || undefined}
+              onClick={() => void exportLogs('json')}
+              className="min-h-10 rounded-lg border border-[var(--df-border)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:opacity-60"
+            >
+              {exporting === 'json' ? t('audit.exporting') : t('audit.exportJson')}
+            </button>
+          </div>
+          {data && (
+            <span className="text-xs font-medium text-[var(--df-ink-muted)]" data-testid="audit-page-info">
+              {t('audit.pageInfo', { page: data.page + 1 })}
+            </span>
+          )}
+        </div>
+
+        {exportError && <FormAlert tone="error">{exportError}</FormAlert>}
+
+        {state.kind === 'loading' && (
+          <div role="status" className="flex items-center gap-2 text-sm text-[var(--df-ink-muted)]">
+            <LoadingSpinner className="size-4" />
+            <span>{t('audit.loading')}</span>
+          </div>
+        )}
+
+        {state.kind === 'error' && <FormAlert tone="error">{state.message}</FormAlert>}
+
+        {data?.pageLimitReached && (
+          <div
+            role="status"
+            data-testid="audit-page-limit-banner"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+          >
+            <p className="font-semibold">{t('audit.limitReachedTitle')}</p>
+            <p className="mt-1">{t('audit.limitReachedDescription')}</p>
+          </div>
+        )}
+
+        {state.kind === 'ready' && data && (
+          <section className="overflow-x-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
+            {data.items.length === 0 ? (
+              <p className="p-4 text-sm text-[var(--df-ink-muted)]">{t('audit.empty')}</p>
+            ) : (
+              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+                <caption className="sr-only">{t('audit.tableCaption')}</caption>
+                <thead className="border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] text-[var(--df-ink-secondary)]">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colTime')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colSource')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colAction')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colResourceType')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colResourceId')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colActorKind')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colActorId')}</th>
+                    <th scope="col" className="px-3 py-2 font-semibold">{t('audit.colChangedFields')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--df-border)]">
+                  {data.items.map((item) => (
+                    <tr key={item.id}>
+                      <td className="whitespace-nowrap px-3 py-2" title={utcTitle(item.occurredAt)}>{formatEventTime(item.occurredAt)}</td>
+                      <td className="px-3 py-2">{item.source}</td>
+                      <td className="px-3 py-2 font-mono-code">{item.action}</td>
+                      <td className="px-3 py-2">{item.resourceType}</td>
+                      <td className="break-all px-3 py-2">{item.resourceId ?? '—'}</td>
+                      <td className="px-3 py-2">{item.actorKind}</td>
+                      <td className="break-all px-3 py-2">{item.actorId ?? '—'}</td>
+                      <td className="break-all px-3 py-2">{item.changedFields.length > 0 ? item.changedFields.join(', ') : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--df-border)] p-3">
+              <SecondaryButton disabled={page <= 0} onClick={() => gotoPage(page - 1)} className="min-h-9 px-3 text-xs">
+                {t('audit.prev')}
+              </SecondaryButton>
+              <SecondaryButton disabled={!data.hasNext || page >= MAX_PAGE} onClick={() => gotoPage(page + 1)} className="min-h-9 px-3 text-xs">
+                {t('audit.next')}
+              </SecondaryButton>
+            </div>
+          </section>
+        )}
+      </div>
+      )}
+    </SettingsPage>
+  );
+}

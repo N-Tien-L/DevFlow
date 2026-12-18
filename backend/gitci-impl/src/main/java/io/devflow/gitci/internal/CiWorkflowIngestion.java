@@ -41,18 +41,25 @@ final class CiWorkflowIngestion {
     private final GitHubActionsProperties properties;
     private final MeterRegistry metrics;
     private final ApplicationEventPublisher events;
+    private final WorkspaceWriteFence writeFence;
 
     CiWorkflowIngestion(JdbcTemplate jdbc, GitHubActionsProperties properties, MeterRegistry metrics) {
         this(jdbc, properties, metrics, null);
     }
 
-    @Autowired
     CiWorkflowIngestion(JdbcTemplate jdbc, GitHubActionsProperties properties, MeterRegistry metrics,
                         ApplicationEventPublisher events) {
+        this(jdbc, properties, metrics, events, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    CiWorkflowIngestion(JdbcTemplate jdbc, GitHubActionsProperties properties, MeterRegistry metrics,
+                        ApplicationEventPublisher events, WorkspaceWriteFence writeFence) {
         this.jdbc = jdbc;
         this.properties = properties;
         this.metrics = metrics;
         this.events = events;
+        this.writeFence = writeFence;
     }
 
     record Attempt(String runId, int number, String sha, String branch, String status, String conclusion,
@@ -107,6 +114,13 @@ final class CiWorkflowIngestion {
             afterCommit("ignored");
             return;
         }
+        UUID effectiveWorkspace = workspace;
+        if (effectiveWorkspace == null) {
+            var rows = jdbc.queryForList("SELECT workspace_id FROM repositories WHERE id=?", UUID.class, repository);
+            if (rows.isEmpty() || rows.getFirst() == null) throw new WorkspaceWriteDeniedException();
+            effectiveWorkspace = rows.getFirst();
+        }
+        writeFence.require(effectiveWorkspace);
         List<Stored> stored = jdbc.query("""
                 SELECT id,commit_sha,branch,status,provider_conclusion,started_at,provider_updated_at
                 FROM ci_pipelines WHERE repository_id=? AND pipeline_id=? AND run_attempt=?
@@ -115,7 +129,8 @@ final class CiWorkflowIngestion {
                 repository, attempt.runId(), attempt.number());
         if (stored.isEmpty()) {
             UUID pipeline = insert(repository, attempt);
-            notifyLinkedTasks(repository, workspace, attempt.sha(), attempt.status().equals("FAILED") ? pipeline : null);
+            notifyLinkedTasks(repository, effectiveWorkspace, attempt.sha(),
+                    attempt.status().equals("FAILED") ? pipeline : null);
             afterCommit("accepted");
             return;
         }
@@ -135,7 +150,7 @@ final class CiWorkflowIngestion {
                     """, attempt.branch(), attempt.status(), attempt.conclusion(), sqlTime(attempt.started()),
                     sqlTime(attempt.updated()), sqlTime(attempt.updated()), previous.id());
             if (!terminal && attempt.status().equals("FAILED")) enqueue(repository, previous.id());
-            notifyLinkedTasks(repository, workspace, attempt.sha(),
+            notifyLinkedTasks(repository, effectiveWorkspace, attempt.sha(),
                     !terminal && attempt.status().equals("FAILED") ? previous.id() : null);
         }
         afterCommit(order > 0 ? "accepted" : "duplicate");
