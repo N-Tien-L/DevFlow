@@ -50,6 +50,9 @@ class AiPropertiesRoutingTest {
 
         assertThat(properties.getCiSummary().getTemperature()).isEqualTo(0.0);
         assertThat(properties.getQa().getTemperature()).isEqualTo(0.0);
+        assertThat(properties.getQa().getMaxOutputTokens()).isEqualTo(1024);
+        assertThat(properties.getQa().getAbstentionMode()).isEqualTo(AiProperties.Qa.AbstentionMode.STRICT);
+        assertThat(properties.getQa().getNliMaxTokens()).isEqualTo(80);
         assertThat(properties.getBreakdown().getTemperature()).isEqualTo(0.1);
         assertThat(properties.getBreakdown().getRepairTemperature()).isEqualTo(0.0);
         assertThat(properties.getBreakdown().isFewShotEnabled()).isFalse();
@@ -294,6 +297,63 @@ class AiPropertiesRoutingTest {
                 .isEqualTo(1.0);
         assertThat(registry.counter("devflow.ai.structured_output.fallbacks", "feature", "suggested_fix").count())
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    void validatesQaAbstentionModeAndNliMaxTokensBounds() {
+        AiProperties nullMode = new AiProperties();
+        nullMode.getQa().setAbstentionMode(null);
+        assertThat(violationPaths(nullMode)).contains("qa.abstentionMode");
+
+        AiProperties balanced = new AiProperties();
+        balanced.getQa().setAbstentionMode(AiProperties.Qa.AbstentionMode.BALANCED);
+        assertThat(validator.validate(balanced)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { -1, 0, 31, 513, 1024 })
+    void rejectsQaNliMaxTokensOutsideRange(int invalid) {
+        AiProperties properties = new AiProperties();
+        properties.getQa().setNliMaxTokens(invalid);
+        assertThat(violationPaths(properties)).contains("qa.nliMaxTokens");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 32, 80, 512 })
+    void acceptsQaNliMaxTokensWithinRange(int valid) {
+        AiProperties properties = new AiProperties();
+        properties.getQa().setNliMaxTokens(valid);
+        assertThat(validator.validate(properties)).isEmpty();
+    }
+
+    @Test
+    void recordsT082QaAbstentionAndNliCheckMetricsWithLowCardinalityClamping() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        @SuppressWarnings("unchecked")
+        ObjectProvider<MeterRegistry> provider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(provider.getIfAvailable(Mockito.any())).thenReturn(registry);
+        AiMetrics metrics = new AiMetrics(provider);
+
+        for (String reason : new String[] {
+                "unanswerable", "missing_element", "loose_abstention", "nli_rejected", "exhausted" }) {
+            metrics.recordQaAbstention(reason);
+            assertThat(registry.counter("devflow.ai.qa.abstentions", "reason", reason).count()).isEqualTo(1.0);
+        }
+        metrics.recordQaAbstention("unexpected_reason");
+        metrics.recordQaAbstention("");
+        metrics.recordQaAbstention(null);
+        assertThat(registry.counter("devflow.ai.qa.abstentions", "reason", "other").count()).isEqualTo(3.0);
+        assertThat(registry.find("devflow.ai.qa.abstentions").tag("reason", "unexpected_reason").counter()).isNull();
+
+        for (String outcome : new String[] { "supported", "rejected", "fail_open" }) {
+            metrics.recordQaNliCheck(outcome);
+            assertThat(registry.counter("devflow.ai.qa.nli_checks", "outcome", outcome).count()).isEqualTo(1.0);
+        }
+        metrics.recordQaNliCheck("unexpected_outcome");
+        metrics.recordQaNliCheck("");
+        metrics.recordQaNliCheck(null);
+        assertThat(registry.counter("devflow.ai.qa.nli_checks", "outcome", "other").count()).isEqualTo(3.0);
+        assertThat(registry.find("devflow.ai.qa.nli_checks").tag("outcome", "unexpected_outcome").counter()).isNull();
     }
 
     private static Set<String> violationPaths(AiProperties properties) {

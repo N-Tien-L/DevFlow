@@ -368,7 +368,7 @@ devflow:
       few-shot-enabled: ${AI_BREAKDOWN_FEW_SHOT_ENABLED:false}
       backlog-context-enabled: ${AI_BREAKDOWN_BACKLOG_CONTEXT_ENABLED:false}
       backlog-context-max-tasks: ${AI_BREAKDOWN_BACKLOG_CONTEXT_MAX_TASKS:10}
-    # Grounded project Q&A (T-033): summary counts cover every task; these bound the per-task list.
+    # Grounded project Q&A (T-033, T-082): summary counts cover every task; these bound the per-task list.
     qa:
       model: ${AI_QA_MODEL:}
       temperature: ${AI_QA_TEMPERATURE:0.0}
@@ -376,9 +376,12 @@ devflow:
       max-title-chars: 120
       max-context-chars: 10000
       max-assignees: 30
-      max-output-tokens: ${AI_QA_MAX_TOKENS:512}
-      # One extra model call when the answer is empty or too long.
+      max-output-tokens: ${AI_QA_MAX_TOKENS:1024}
+      # One extra model call when the answer is empty or invalid.
       max-output-attempts: 2
+      # strict (default): strict gap audit + conditional Pass-2 NLI; balanced: relaxed gap audit without Pass-2 NLI.
+      abstention-mode: ${AI_QA_ABSTENTION_MODE:strict}
+      nli-max-tokens: ${AI_QA_NLI_MAX_TOKENS:80}
     # CI failure summarization (T-031, T-080): summarizes failure log into 3 bullet points <= 100 content words.
     ci-summary:
       model: ${AI_CI_SUMMARY_MODEL:}
