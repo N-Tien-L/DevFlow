@@ -113,7 +113,7 @@ describe('workspaceSettingsApi', () => {
   });
 
   it('downloads an authenticated CSV/JSON export without page and parses its filename', async () => {
-    const fetchMock = vi.fn(async () => new Response(new Blob(['id,action\r\n'], { type: 'text/csv; charset=UTF-8' }), {
+    const fetchMock = vi.fn(async () => new Response('id,action\r\n', {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=UTF-8',
@@ -133,7 +133,8 @@ describe('workspaceSettingsApi', () => {
 
     expect(getToken).toHaveBeenCalledWith({ signal: undefined });
     expect(result.filename).toBe('workspace-audit.csv');
-    expect(result.blob).toBeInstanceOf(Blob);
+    expect(result.blob.type).toMatch(/^text\/csv\b/);
+    expect(result.blob.size).toBe('id,action\r\n'.length);
     const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(path.startsWith('/api/v1/audit-logs/export?')).toBe(true);
     const params = new URLSearchParams(path.split('?')[1]);
