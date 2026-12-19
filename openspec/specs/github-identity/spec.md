@@ -22,15 +22,15 @@ The system SHALL expose `GET /api/v1/auth/providers`, an unauthenticated endpoin
 - **THEN** the application refuses to start
 
 ### Requirement: Password sign-in is unchanged
-Email and password registration, verification, login, refresh, password reset and Turnstile protection SHALL keep their existing behaviour and error responses for accounts that have a password.
+Email and password registration, verification, login, refresh, password reset and Turnstile protection SHALL behave the same for accounts that have a password whether or not a GitHub account is linked. Registration follows the `account-registration` capability and refresh-token rotation follows the `session-tokens` capability.
 
 #### Scenario: Existing password user
 - **WHEN** a user with a password and no GitHub link signs in with the correct email and password
-- **THEN** they receive the same access and refresh tokens as before this change
+- **THEN** they receive an access token and a refresh token that starts a new token family, exactly as a user with a GitHub link would
 
 #### Scenario: Wrong password
 - **WHEN** a sign-in uses a wrong password
-- **THEN** the response is the existing generic invalid-credentials error
+- **THEN** the response is the generic 401 invalid-credentials error with code `INVALID_CREDENTIALS`
 
 ### Requirement: GitHub sign-in uses a single-use, expiring authorization flow
 Starting GitHub sign-in SHALL return a GitHub authorization URL that carries a fresh random `state` and PKCE challenge, and requests only the `read:user` and `user:email` scopes. A callback SHALL be accepted only once per `state`, within 10 minutes, only in the browser that started it, and only for its original purpose. Starting the flow is rate limited per client IP.
