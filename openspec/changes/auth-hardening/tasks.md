@@ -109,7 +109,7 @@
   - log in, refresh twice, replay the first refresh token after 31 s: 401, and the newest token is rejected too
   - duplicate a tab in the browser: both stay signed in past the access token's expiry
   - check that `/actuator/prometheus` on 8081 shows the new counters, and the public port does not
-- [ ] 5.4 Open the PR against develop (`gh pr create --base develop`). Use the [T-<id>] title once the Trello card exists. The description names the one-time re-login and the merge order after T-050. Do not merge without the owner's go-ahead.
+- [x] 5.4 Open [PR #113](https://github.com/N-Tien-L/DevFlow/pull/113) against develop (`gh pr create --base develop`). Use the [T-<id>] title once the Trello card exists. The description names the one-time re-login and the merge order after T-050. Do not merge without the owner's go-ahead.
 
 ## Verification record (2026-12-19)
 
