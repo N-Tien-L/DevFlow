@@ -193,7 +193,7 @@ register_and_verify() { # email password name id-prefix [turnstile-token]
   fi
   pass "$prefix-02" "verification email reaches Mailpit"
 
-  http POST /api/v1/auth/verify-email "$(jq -nc --arg t "$token" '{token:$t}')"
+  http POST /api/v1/auth/verify-email "$(jq -nc --arg t "$token" --arg p "$password" '{token:$t,newPassword:$p}')"
   expect_status "$prefix-03" "verify email" 200
 
   http POST /api/v1/auth/login "$(jq -nc --arg e "$email" --arg p "$password" '{email:$e,password:$p}')"

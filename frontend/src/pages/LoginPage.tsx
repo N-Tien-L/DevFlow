@@ -21,7 +21,7 @@ type LoginField = 'email' | 'password';
 export default function LoginPage() {
   const { signIn, sessionEnd } = useAuth();
   const location = useLocation();
-  // Handed over through router state (register 409, "check your inbox", forgot password); never storage or the URL.
+  // Handed over through router state ("check your inbox", forgot password); never storage or the URL.
   const [email, setEmail] = useState(() => emailFromState(location.state));
   const [notice] = useState(() => loginNoticeFromState(location.state));
   const [password, setPassword] = useState('');

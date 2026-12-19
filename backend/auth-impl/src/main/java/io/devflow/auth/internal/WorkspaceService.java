@@ -83,7 +83,7 @@ public class WorkspaceService {
         }
 
         UserEntity owner = userRepository.findByIdForUpdate(actorId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found."));
         if (workspaceRepository.countByOwnerId(actorId) >= properties.getMaxOwnedPerUser()) {
             metrics.workspaceCreated("limit_reached");
             throw new ConflictException("WORKSPACE_LIMIT_REACHED",
@@ -203,7 +203,7 @@ public class WorkspaceService {
 
     private ResourceNotFoundException memberNotFound(String action) {
         metrics.workspaceMemberManaged(action, "invalid_target");
-        return new ResourceNotFoundException("Workspace member not found.");
+        return new ResourceNotFoundException("WORKSPACE_MEMBER_NOT_FOUND", "Workspace member not found.");
     }
 
     /** Same answer for "not the owner" and "no such workspace", so ids cannot be enumerated. */

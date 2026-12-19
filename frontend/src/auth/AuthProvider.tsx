@@ -37,9 +37,29 @@ interface AuthContextValue {
 }
 
 const STORAGE_KEY = 'devflow.session.v1';
+const TAB_CHANNEL_NAME = 'devflow-session';
+const DUPLICATE_PROBE_TIMEOUT_MS = 500;
 const REQUEST_TIMEOUT_MS = 10_000;
 const UNAUTHORIZED = Symbol('unauthorized');
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+type TabChannelMessage = { type: 'probe' | 'held' | 'forked'; jti: string };
+
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof claims === 'object' && claims !== null ? claims as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRefreshTokenJti(token: string): string | null {
+  const claims = decodeJwtPayload(token);
+  return claims && typeof claims.jti === 'string' && claims.jti.length > 0 ? claims.jti : null;
+}
 
 function readSession(): Session | null {
   try {
@@ -59,15 +79,8 @@ function readSession(): Session | null {
 }
 
 function accessTokenExpiresAt(token: string): number | null {
-  try {
-    const payload = token.split('.')[1];
-    if (!payload) return null;
-    const claims: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-    if (typeof claims !== 'object' || claims === null || !('exp' in claims) || typeof claims.exp !== 'number') return null;
-    return claims.exp * 1000;
-  } catch {
-    return null;
-  }
+  const claims = decodeJwtPayload(token);
+  return claims && typeof claims.exp === 'number' ? claims.exp * 1000 : null;
 }
 
 export function AuthProvider({ children }: PropsWithChildren) {
@@ -100,6 +113,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     else sessionStorage.removeItem(STORAGE_KEY);
   }, []);
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const refreshSession = useCallback((): Promise<Session | null> => {
     const current = sessionRef.current;
     if (!current) return Promise.resolve(null);
@@ -108,14 +127,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const refresh = (async () => {
       try {
         const payload = await refreshTokens(current.refreshToken);
-        if (generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) {
+        if (!mounted.current || generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) {
           return sessionRef.current;
         }
         const next = { accessToken: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user };
         applySession(next);
         return next;
       } catch (reason) {
-        if (generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) return sessionRef.current;
+        if (!mounted.current || generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) return sessionRef.current;
         if (reason instanceof ApiError && reason.status >= 400 && reason.status < 500 && reason.status !== 429) {
           applySession(null, false, 'expired');
           return null;
@@ -146,6 +165,83 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [refreshSession]);
 
   useEffect(() => {
+    if (typeof BroadcastChannel !== 'function') return undefined;
+    const initial = sessionRef.current;
+    const initialJti = initial ? readRefreshTokenJti(initial.refreshToken) : null;
+    // Keep listening even when sign-in happens after mount.
+
+    const channel = new BroadcastChannel(TAB_CHANNEL_NAME);
+    let disposed = false;
+    let waitingForProbe = initialJti !== null;
+    const probeTimer = setTimeout(() => {
+      waitingForProbe = false;
+    }, DUPLICATE_PROBE_TIMEOUT_MS);
+
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let splitting = false;
+    function split(jti: string, announce: boolean) {
+      if (splitting) return;
+      splitting = true;
+      const deadline = Date.now() + 30_000;
+      const attempt = async () => {
+        const current = sessionRef.current;
+        if (disposed || !current || readRefreshTokenJti(current.refreshToken) !== jti || Date.now() >= deadline) {
+          splitting = false;
+          return;
+        }
+        try {
+          const next = await refreshSession();
+          if (announce && !disposed && next && next.user.id === current.user.id && readRefreshTokenJti(next.refreshToken) !== jti) {
+            channel.postMessage({ type: 'forked', jti } satisfies TabChannelMessage);
+          }
+        } catch (error) {
+          if (!disposed && error instanceof ApiError && (!error.status || error.status === 429 || error.status >= 500)) {
+            const delay = Math.max(1, error.problem?.retryAfterSeconds ?? 1) * 1000;
+            if (Date.now() + delay < deadline) {
+              retryTimer = setTimeout(() => void attempt(), delay);
+              return;
+            }
+          }
+        }
+        splitting = false;
+      };
+      void attempt();
+    }
+
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      const data = event.data;
+      if (typeof data !== 'object' || data === null) return;
+      const { type, jti } = data as Partial<TabChannelMessage>;
+      if (typeof jti !== 'string' || jti.length === 0) return;
+
+      const current = sessionRef.current;
+      const currentJti = current ? readRefreshTokenJti(current.refreshToken) : null;
+      if (!currentJti || currentJti !== jti) return;
+
+      if (type === 'probe') {
+        channel.postMessage({ type: 'held', jti } satisfies TabChannelMessage);
+      } else if (type === 'held' && waitingForProbe) {
+        waitingForProbe = false;
+        clearTimeout(probeTimer);
+        split(jti, true);
+      } else if (type === 'forked') {
+        waitingForProbe = false;
+        clearTimeout(probeTimer);
+        split(jti, false);
+      }
+    };
+
+    if (initialJti) channel.postMessage({ type: 'probe', jti: initialJti } satisfies TabChannelMessage);
+
+    return () => {
+      disposed = true;
+      clearTimeout(probeTimer);
+      clearTimeout(retryTimer);
+      channel.close();
+    };
+  }, [refreshSession]);
+
+  useEffect(() => {
     let active = true;
     const verify = async () => {
       const current = sessionRef.current;
@@ -159,6 +255,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (!active || generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) return;
         if (response.ok) {
           const user = await response.json() as UserSummary;
+          if (!active || generation !== sessionGenerationRef.current || sessionRef.current?.refreshToken !== current.refreshToken) return;
           applySession({ ...current, user });
         } else if (response.status === 401) {
           await refreshSession();

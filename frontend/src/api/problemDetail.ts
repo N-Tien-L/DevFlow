@@ -27,6 +27,18 @@ export const AuthErrorCode = {
   GitHubNotLinked: 'GITHUB_NOT_LINKED',
   LastSignInMethod: 'LAST_SIGN_IN_METHOD',
   PasswordReauthRequired: 'PASSWORD_REAUTH_REQUIRED',
+  InvalidCredentials: 'INVALID_CREDENTIALS',
+  DatabaseBusy: 'DATABASE_BUSY',
+  InvalidToken: 'INVALID_TOKEN',
+  WorkspaceNotFound: 'WORKSPACE_NOT_FOUND',
+  WorkspaceMemberNotFound: 'WORKSPACE_MEMBER_NOT_FOUND',
+  AccessTokenNotFound: 'ACCESS_TOKEN_NOT_FOUND',
+  InvitationNotFound: 'INVITATION_NOT_FOUND',
+  UserNotFound: 'USER_NOT_FOUND',
+  InvalidParameter: 'INVALID_PARAMETER',
+  MalformedRequest: 'MALFORMED_REQUEST',
+  AccessDenied: 'ACCESS_DENIED',
+  InternalError: 'INTERNAL_ERROR',
 } as const;
 
 export type AuthErrorCode = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];

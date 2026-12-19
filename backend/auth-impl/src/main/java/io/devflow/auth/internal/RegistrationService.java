@@ -8,9 +8,9 @@ import io.devflow.auth.api.VerifyEmailRequest;
 import io.devflow.auth.internal.antiabuse.EmailDomainValidator;
 import io.devflow.auth.internal.antiabuse.TurnstileService;
 import io.devflow.auth.internal.entity.UserEntity;
+import io.devflow.auth.internal.entity.UserStatus;
 import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.VerificationTokenType;
-import io.devflow.auth.internal.exception.EmailAlreadyExistsException;
 import io.devflow.auth.internal.exception.InvalidFieldException;
 import io.devflow.auth.internal.exception.InvalidVerificationTokenException;
 import io.devflow.auth.internal.exception.VerificationTokenExpiredException;
@@ -21,6 +21,7 @@ import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.InputSanitizer;
 import io.devflow.auth.internal.support.LogMasking;
+import io.devflow.auth.internal.verification.ExistingAccountRegistrationEmailRequestedEvent;
 import io.devflow.auth.internal.verification.VerificationEmailRequestedEvent;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
@@ -111,7 +112,31 @@ public class RegistrationService {
         String fullName = resolveFullName(request.fullName(), email);
         emailDomainValidator.validate(email);
 
-        return transactionOperations.execute(status -> createPendingUser(email, fullName, request.password()));
+        // Always hash before opening the transaction so new and existing addresses pay the same BCrypt cost.
+        String passwordHash = passwordEncoder.encode(request.password());
+
+        try {
+            transactionOperations.executeWithoutResult(status -> handleRegistration(email, fullName, passwordHash));
+        } catch (DataIntegrityViolationException e) {
+            if (!isEmailConflict(e)) throw e;
+            // Concurrent registration of the same email won the unique constraint race; another request just
+            // created the account and scheduled its email.
+            metrics.registration("race");
+            log.debug("Concurrent registration race for {}", LogMasking.maskEmail(email));
+        }
+
+        return new RegisterResponse(email, UserStatus.PENDING_VERIFICATION.name(), REGISTERED_MESSAGE);
+    }
+
+    private static boolean isEmailConflict(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "23505".equals(violation.getSQLState())
+                    && "uq_users_email".equalsIgnoreCase(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String resolveFullName(String rawFullName, String normalizedEmail) {
@@ -132,27 +157,37 @@ public class RegistrationService {
         return sanitized.isEmpty() ? normalizedEmail : sanitized;
     }
 
-    private RegisterResponse createPendingUser(String email, String fullName, String password) {
-        if (userRepository.existsByEmail(email)) {
-            metrics.registration("duplicate_email");
-            throw new EmailAlreadyExistsException();
+    private void handleRegistration(String email, String fullName, String passwordHash) {
+        Optional<UserEntity> existingOpt = userRepository.findByEmailForUpdate(email);
+        if (existingOpt.isPresent()) {
+            UserEntity existing = existingOpt.get();
+            if (!rateLimiterService.tryConsume(RateLimitProperties.RESEND_VERIFICATION_PER_EMAIL, email)) {
+                metrics.registration("budget_skipped");
+                log.debug("Skipped duplicate registration email for {} (per-address budget spent)",
+                        LogMasking.maskEmail(email));
+                return;
+            }
+            if (!existing.isActive()) {
+                tokenRepository.invalidateActiveTokens(existing.getId(), VerificationTokenType.EMAIL_VERIFICATION,
+                        clock.instant());
+                issueToken(existing);
+                metrics.registration("existing_pending");
+                log.info("Re-issued verification email on duplicate registration for user {} ({})",
+                        existing.getId(), LogMasking.maskEmail(email));
+            } else {
+                eventPublisher.publishEvent(new ExistingAccountRegistrationEmailRequestedEvent(
+                        existing.getId(), existing.getEmail(), existing.getFullName()));
+                metrics.registration("existing_active");
+                log.info("Scheduled existing-account email for user {} ({})",
+                        existing.getId(), LogMasking.maskEmail(email));
+            }
+            return;
         }
 
-        UserEntity user;
-        try {
-            user = userRepository.saveAndFlush(
-                    new UserEntity(email, passwordEncoder.encode(password), fullName));
-        } catch (DataIntegrityViolationException e) {
-            // Concurrent registration of the same email won the unique constraint race.
-            metrics.registration("duplicate_email");
-            throw new EmailAlreadyExistsException();
-        }
-
+        UserEntity user = userRepository.saveAndFlush(new UserEntity(email, passwordHash, fullName));
         issueToken(user);
-        metrics.registration("success");
+        metrics.registration("created");
         log.info("Registered user {} ({}) pending email verification", user.getId(), LogMasking.maskEmail(email));
-
-        return new RegisterResponse(email, user.getStatus().name(), REGISTERED_MESSAGE);
     }
 
     /**
@@ -181,6 +216,8 @@ public class RegistrationService {
         }
 
         UUID userId = token.getUser().getId();
+        // Lock in the same order as resend and duplicate registration: owner, then token.
+        userRepository.findByIdForUpdate(userId).orElseThrow(InvalidVerificationTokenException::new);
         // Conditional update: only one of several concurrent requests can consume the token.
         if (tokenRepository.markUsed(token.getId(), now) == 0) {
             metrics.verification("invalid");
@@ -189,6 +226,8 @@ public class RegistrationService {
 
         UserEntity user = userRepository.findById(userId).orElseThrow(InvalidVerificationTokenException::new);
         if (!user.isActive()) {
+            // A pending password may have been supplied by someone other than the mailbox owner.
+            user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             user.activate(now);
         }
 
@@ -205,9 +244,12 @@ public class RegistrationService {
     public MessageResponse resendVerification(ResendVerificationRequest request) {
         String email = InputSanitizer.normalizeEmail(request.email());
         // Per-address limit on top of the per-IP interceptor: stops mail-bombing one inbox from many IPs.
-        rateLimiterService.checkRateLimit(RateLimitProperties.RESEND_VERIFICATION_PER_EMAIL, email);
+        if (!rateLimiterService.tryConsume(RateLimitProperties.RESEND_VERIFICATION_PER_EMAIL, email)) {
+            metrics.resendVerification("skipped");
+            return new MessageResponse(RESEND_MESSAGE);
+        }
 
-        Optional<UserEntity> pendingUser = userRepository.findByEmail(email).filter(u -> !u.isActive());
+        Optional<UserEntity> pendingUser = userRepository.findByEmailForUpdate(email).filter(u -> !u.isActive());
         if (pendingUser.isPresent()) {
             UserEntity user = pendingUser.get();
             tokenRepository.invalidateActiveTokens(user.getId(), VerificationTokenType.EMAIL_VERIFICATION,

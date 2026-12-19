@@ -13,6 +13,8 @@ import io.devflow.auth.internal.exception.AccountNotVerifiedException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
 import io.devflow.auth.internal.entity.IdentityProvider;
+import io.devflow.auth.internal.entity.RefreshTokenEntity;
+import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
@@ -30,8 +32,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +77,11 @@ class AuthServiceTest {
     @Mock
     private UserIdentityRepository identityRepository;
 
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
+
+    private static final Instant NOW = Instant.parse("2026-12-19T02:00:00Z");
+
     private AuthService authService;
 
     private final UUID userId = UUID.randomUUID();
@@ -81,6 +92,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$dummy");
         authService = new AuthService(
                 userRepository,
                 workspaceRepository,
@@ -89,7 +101,11 @@ class AuthServiceTest {
                 jwtTokenProvider,
                 jwtProperties,
                 metrics,
-                identityRepository);
+                identityRepository,
+                refreshTokenRepository,
+                mock(io.devflow.auth.internal.security.RateLimiterService.class),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                TransactionOperations.withoutTransaction());
     }
 
     /** New accounts start as PENDING_VERIFICATION. */
@@ -116,10 +132,13 @@ class AuthServiceTest {
             UserEntity user = createActiveTestUser();
 
             when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.getReferenceById(userId)).thenReturn(user);
             when(passwordEncoder.matches(rawPassword, hashedPassword)).thenReturn(true);
             when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
+            when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
             when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("access-token-123");
-            when(jwtTokenProvider.generateRefreshToken(userId, email, 0)).thenReturn("refresh-token-123");
+            when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
+                    .thenReturn("refresh-token-123");
 
             AuthResponse response = authService.login(request);
 
@@ -127,6 +146,7 @@ class AuthServiceTest {
             assertThat(response.accessToken()).isEqualTo("access-token-123");
             assertThat(response.refreshToken()).isEqualTo("refresh-token-123");
             assertThat(response.user().id()).isEqualTo(userId);
+            verify(refreshTokenRepository).save(any(RefreshTokenEntity.class));
         }
 
         @Test
@@ -177,7 +197,7 @@ class AuthServiceTest {
             user.activate(Instant.now());
 
             when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
-            when(passwordEncoder.encode(anyString())).thenReturn("$2a$10$dummy");
+
 
             assertThatThrownBy(() -> authService.login(request))
                     .isInstanceOf(BadCredentialsException.class)
@@ -209,6 +229,7 @@ class AuthServiceTest {
 
             assertThatThrownBy(() -> authService.login(request)).isInstanceOf(BadCredentialsException.class);
             verify(userRepository).findByEmail(email);
+            verify(passwordEncoder).matches(eq(rawPassword), anyString());
         }
     }
 
@@ -217,86 +238,161 @@ class AuthServiceTest {
     class RefreshTokenTests {
 
         @Test
-        @DisplayName("Should issue new tokens when refresh token is valid and type is refresh")
+        @DisplayName("Should rotate refresh token inside its family when token is unused and valid")
         void refreshToken_success() {
             String refreshToken = "valid-refresh-token";
+            UUID jti = UUID.randomUUID();
+            UUID familyId = UUID.randomUUID();
             RefreshTokenRequest request = new RefreshTokenRequest(refreshToken);
             UserEntity user = createActiveTestUser();
+            RefreshTokenEntity stored = new RefreshTokenEntity(jti, familyId, user, NOW.plus(Duration.ofDays(7)), NOW);
 
-            when(jwtTokenProvider.validateToken(refreshToken)).thenReturn(true);
-            when(jwtTokenProvider.getTokenTypeFromToken(refreshToken)).thenReturn("refresh");
-            when(jwtTokenProvider.getUserIdFromToken(refreshToken)).thenReturn(userId);
-            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(jwtTokenProvider.parseRefresh(refreshToken)).thenReturn(new JwtTokenProvider.RefreshClaims(userId, jti, 0));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+            when(userRepository.getReferenceById(userId)).thenReturn(user);
+            when(refreshTokenRepository.findByIdAndUser_Id(jti, userId)).thenReturn(Optional.of(stored));
+            when(refreshTokenRepository.markUsed(jti, userId, NOW)).thenReturn(1);
             when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
+            when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
             when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("new-access-token");
-            when(jwtTokenProvider.generateRefreshToken(userId, email, 0)).thenReturn("new-refresh-token");
+            when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
+                    .thenReturn("new-refresh-token");
 
             AuthResponse response = authService.refreshToken(request);
 
             assertThat(response).isNotNull();
             assertThat(response.accessToken()).isEqualTo("new-access-token");
             assertThat(response.refreshToken()).isEqualTo("new-refresh-token");
+            verify(refreshTokenRepository).save(argThat(entity -> entity.getFamilyId().equals(familyId)
+                    && !entity.getId().equals(jti)));
+            verify(metrics).refresh("rotated");
         }
 
         @Test
         @DisplayName("Should throw InvalidTokenException when token signature is invalid or expired")
         void refreshToken_invalidSignature_throwsException() {
             RefreshTokenRequest request = new RefreshTokenRequest("corrupted-token");
-            when(jwtTokenProvider.validateToken("corrupted-token")).thenReturn(false);
+            when(jwtTokenProvider.parseRefresh("corrupted-token")).thenReturn(null);
 
             assertThatThrownBy(() -> authService.refreshToken(request))
                     .isInstanceOf(InvalidTokenException.class)
-                    .hasMessageContaining("Invalid or expired refresh token");
+                    .hasMessage("Invalid or expired refresh token");
+            verify(metrics).refresh("rejected");
         }
 
         @Test
-        @DisplayName("Should throw InvalidTokenException when token type is access instead of refresh")
+        @DisplayName("Should throw coarse InvalidTokenException when token type is access instead of refresh")
         void refreshToken_wrongTokenType_throwsException() {
             String token = "access-token-used-as-refresh";
             RefreshTokenRequest request = new RefreshTokenRequest(token);
 
-            when(jwtTokenProvider.validateToken(token)).thenReturn(true);
-            when(jwtTokenProvider.getTokenTypeFromToken(token)).thenReturn("access");
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(null);
 
             assertThatThrownBy(() -> authService.refreshToken(request))
                     .isInstanceOf(InvalidTokenException.class)
-                    .hasMessageContaining("Supplied token is not a refresh token");
+                    .hasMessage("Invalid or expired refresh token");
+            verify(metrics).refresh("rejected");
+        }
+
+        @Test
+        @DisplayName("Should reject a pre-rotation refresh token that has no jti")
+        void refreshToken_missingJti_throwsException() {
+            String token = "legacy-refresh-token";
+            RefreshTokenRequest request = new RefreshTokenRequest(token);
+
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(null);
+
+            assertThatThrownBy(() -> authService.refreshToken(request))
+                    .isInstanceOf(InvalidTokenException.class)
+                    .hasMessage("Invalid or expired refresh token");
+            verify(metrics).refresh("rejected");
+            verifyNoInteractions(refreshTokenRepository);
         }
 
         @Test
         @DisplayName("Should refuse to refresh tokens for an account that is not active")
-        void refreshToken_unverifiedAccount_throwsAccountNotVerified() {
+        void refreshToken_unverifiedAccount_throwsInvalidToken() {
             String token = "valid-refresh-token";
+            UUID jti = UUID.randomUUID();
             RefreshTokenRequest request = new RefreshTokenRequest(token);
 
-            when(jwtTokenProvider.validateToken(token)).thenReturn(true);
-            when(jwtTokenProvider.getTokenTypeFromToken(token)).thenReturn("refresh");
-            when(jwtTokenProvider.getUserIdFromToken(token)).thenReturn(userId);
-            when(userRepository.findById(userId)).thenReturn(Optional.of(createTestUser()));
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(new JwtTokenProvider.RefreshClaims(userId, jti, 0));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(createTestUser()));
 
             assertThatThrownBy(() -> authService.refreshToken(request))
-                    .isInstanceOf(AccountNotVerifiedException.class);
+                    .isInstanceOf(InvalidTokenException.class).hasMessage("Invalid or expired refresh token");
         }
 
         @Test
         @DisplayName("Should reject a refresh token minted before a password change, even within the same second")
         void refreshToken_staleTokenVersion_throwsInvalidToken() {
             String token = "refresh-token-before-reset";
+            UUID jti = UUID.randomUUID();
             RefreshTokenRequest request = new RefreshTokenRequest(token);
             UserEntity user = createActiveTestUser();
             // Same instant as the token's issue time: only the version tells the two apart.
             user.changePassword("$2a$10$newhash", Instant.now());
 
-            when(jwtTokenProvider.validateToken(token)).thenReturn(true);
-            when(jwtTokenProvider.getTokenTypeFromToken(token)).thenReturn("refresh");
-            when(jwtTokenProvider.getUserIdFromToken(token)).thenReturn(userId);
-            when(jwtTokenProvider.getTokenVersionFromToken(token)).thenReturn(0);
-            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(new JwtTokenProvider.RefreshClaims(userId, jti, 0));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
 
             assertThatThrownBy(() -> authService.refreshToken(request))
                     .isInstanceOf(InvalidTokenException.class)
                     .hasMessageContaining("revoked");
-            verify(jwtTokenProvider, never()).generateRefreshToken(any(), any(), anyInt());
+            verify(jwtTokenProvider, never()).generateRefreshToken(any(), any(), anyInt(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Should revoke the family when a used token is replayed after the grace window")
+        void refreshToken_reuseAfterGrace_revokesFamily() {
+            String token = "replayed-refresh-token";
+            UUID jti = UUID.randomUUID();
+            UUID familyId = UUID.randomUUID();
+            UserEntity user = createActiveTestUser();
+            RefreshTokenEntity used = new RefreshTokenEntity(jti, familyId, user, NOW.plus(Duration.ofDays(7)), NOW);
+            ReflectionTestUtils.setField(used, "usedAt", NOW.minusSeconds(31));
+
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(new JwtTokenProvider.RefreshClaims(userId, jti, 0));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+            when(refreshTokenRepository.findByIdAndUser_Id(jti, userId)).thenReturn(Optional.of(used));
+            when(refreshTokenRepository.markUsed(jti, userId, NOW)).thenReturn(0);
+            when(jwtProperties.getRefreshReuseGrace()).thenReturn(Duration.ofSeconds(30));
+
+            assertThatThrownBy(() -> authService.refreshToken(new RefreshTokenRequest(token)))
+                    .isInstanceOf(InvalidTokenException.class)
+                    .hasMessage("Invalid or expired refresh token");
+            verify(refreshTokenRepository).revokeFamily(familyId, NOW);
+            verify(metrics).refresh("reuse_detected");
+        }
+
+        @Test
+        @DisplayName("Should issue a sibling pair exactly at the inclusive grace deadline")
+        void refreshToken_retryWithinGrace_returnsSiblingPair() {
+            String token = "retried-refresh-token";
+            UUID jti = UUID.randomUUID();
+            UUID familyId = UUID.randomUUID();
+            UserEntity user = createActiveTestUser();
+            RefreshTokenEntity used = new RefreshTokenEntity(jti, familyId, user, NOW.plus(Duration.ofDays(7)), NOW);
+            ReflectionTestUtils.setField(used, "usedAt", NOW.minusSeconds(30));
+
+            when(jwtTokenProvider.parseRefresh(token)).thenReturn(new JwtTokenProvider.RefreshClaims(userId, jti, 0));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+            when(userRepository.getReferenceById(userId)).thenReturn(user);
+            when(refreshTokenRepository.findByIdAndUser_Id(jti, userId)).thenReturn(Optional.of(used));
+            when(refreshTokenRepository.markUsed(jti, userId, NOW)).thenReturn(0);
+            when(jwtProperties.getRefreshReuseGrace()).thenReturn(Duration.ofSeconds(30));
+            when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
+            when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
+            when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("grace-access");
+            when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
+                    .thenReturn("grace-refresh");
+
+            AuthResponse response = authService.refreshToken(new RefreshTokenRequest(token));
+
+            assertThat(response.accessToken()).isEqualTo("grace-access");
+            assertThat(response.refreshToken()).isEqualTo("grace-refresh");
+            verify(refreshTokenRepository, never()).revokeFamily(any(), any());
+            verify(metrics).refresh("grace");
         }
     }
 

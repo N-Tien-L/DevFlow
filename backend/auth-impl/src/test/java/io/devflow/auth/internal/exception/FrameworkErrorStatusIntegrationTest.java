@@ -112,12 +112,14 @@ class FrameworkErrorStatusIntegrationTest {
     @Test
     void malformedJsonAndMissingParametersAre400() throws Exception {
         problem(mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\": ")), 400);
+                .content("{\"email\": ")), 400)
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
         problem(mockMvc.perform(get("/api/v1/test/error-probe").header(HttpHeaders.AUTHORIZATION, bearer)), 400)
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
                 .andExpect(jsonPath("$.detail").value(not(containsString("page"))));
         problem(mockMvc.perform(get("/api/v1/test/error-probe").param("page", "abc")
-                .header(HttpHeaders.AUTHORIZATION, bearer)), 400);
+                .header(HttpHeaders.AUTHORIZATION, bearer)), 400)
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
         problem(mockMvc.perform(get("/api/v1/test/header-probe").header(HttpHeaders.AUTHORIZATION, bearer)), 400);
     }
 

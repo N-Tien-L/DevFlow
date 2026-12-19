@@ -208,4 +208,187 @@ describe('AuthProvider', () => {
       expect(seen[1]).toBe('Bearer access-2');
     });
   });
+
+  describe('duplicated tab hand-off (BroadcastChannel)', () => {
+    const refreshJwt = (jti: string) => `${b64({ alg: 'HS256' })}.${b64({ sub: 'u1', type: 'refresh', jti })}.sig`;
+
+    function installFakeBroadcastChannel() {
+      const peers = new Set<FakeBroadcastChannel>();
+      const sent: Array<{ type: string; jti: string }> = [];
+      class FakeBroadcastChannel {
+        name: string;
+        onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
+        constructor(name: string) {
+          this.name = name;
+          peers.add(this);
+        }
+        postMessage(data: { type: string; jti: string }) {
+          sent.push(data);
+          for (const peer of peers) {
+            if (peer !== this && peer.name === this.name) {
+              peer.onmessage?.({ data } as MessageEvent<unknown>);
+            }
+          }
+        }
+        close() {
+          peers.delete(this);
+        }
+      }
+      vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+      return { FakeBroadcastChannel, sent };
+    }
+
+    it('listens after a fresh login and rotates the holder on fork', async () => {
+      sessionStorage.clear();
+      const { FakeBroadcastChannel, sent } = installFakeBroadcastChannel();
+      const payload = { accessToken: expiringToken(), refreshToken: refreshJwt('fresh'), user };
+      routeFetch({
+        '/api/v1/auth/login': () => json(200, payload),
+        '/api/v1/auth/refresh': () => json(200, { ...payload, refreshToken: refreshJwt('holder') }),
+      });
+      await mount();
+      await act(async () => auth.signIn(user.email, 'Password123'));
+      const duplicate = new FakeBroadcastChannel('devflow-session');
+      duplicate.postMessage({ type: 'probe', jti: 'fresh' });
+      expect(sent).toContainEqual({ type: 'held', jti: 'fresh' });
+      await act(async () => duplicate.postMessage({ type: 'forked', jti: 'fresh' }));
+      await settle();
+      expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY)!).refreshToken).toBe(refreshJwt('holder'));
+      duplicate.close();
+    });
+
+    it('splits a fresh session between two mounted providers', async () => {
+      sessionStorage.clear();
+      installFakeBroadcastChannel();
+      let rotations = 0;
+      const calls = routeFetch({
+        '/api/v1/auth/login': () => json(200, { user, accessToken: expiringToken(), refreshToken: refreshJwt('shared') }),
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => {
+          const id = String(++rotations);
+          return json(200, { user, accessToken: 'access-' + id, refreshToken: refreshJwt(id) });
+        },
+      });
+      await mount();
+      await act(async () => auth.signIn(user.email, 'Password123'));
+      const holder = auth;
+      let duplicateAuth: Auth | undefined;
+      function DuplicateProbe() {
+        duplicateAuth = useAuth();
+        return null;
+      }
+      const duplicate = createRoot(document.createElement('div'));
+      try {
+        await act(async () => duplicate.render(<AuthProvider><DuplicateProbe /></AuthProvider>));
+        await settle();
+        expect(calls('/api/v1/auth/refresh')).toBe(2);
+        expect(await holder.getValidAccessToken()).toBe('access-2');
+        expect(await duplicateAuth?.getValidAccessToken()).toBe('access-1');
+      } finally {
+        await act(async () => duplicate.unmount());
+      }
+    });
+
+    it('hands a duplicate tab its own refresh token without ever posting the raw token', async () => {
+      const { FakeBroadcastChannel, sent } = installFakeBroadcastChannel();
+      const rawShared = refreshJwt('jti-shared');
+      const rawFork = refreshJwt('jti-fork');
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: expiringToken(), refreshToken: rawShared, user }));
+
+      const calls = routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => json(200, { accessToken: 'access-2', refreshToken: rawFork, tokenType: 'Bearer', expiresIn: 900, user }),
+      });
+
+      const holder = new FakeBroadcastChannel('devflow-session');
+      const holderMessages: Array<{ type: string; jti: string }> = [];
+      holder.onmessage = (event) => {
+        const msg = event.data as { type: string; jti: string };
+        holderMessages.push(msg);
+        if (msg.type === 'probe' && msg.jti === 'jti-shared') {
+          holder.postMessage({ type: 'held', jti: 'jti-shared' });
+        }
+      };
+
+      await mount();
+      await settle();
+      holder.close();
+
+      expect(calls('/api/v1/auth/refresh')).toBe(1);
+      expect(holderMessages).toContainEqual({ type: 'probe', jti: 'jti-shared' });
+      expect(holderMessages).toContainEqual({ type: 'forked', jti: 'jti-shared' });
+      expect(JSON.stringify(sent)).not.toContain(rawShared);
+      expect(JSON.stringify(sent)).not.toContain(rawFork);
+      expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}').refreshToken).toBe(rawFork);
+    });
+
+    it('retries a busy holder after Retry-After and stops after success', async () => {
+      const { FakeBroadcastChannel } = installFakeBroadcastChannel();
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: expiringToken(), refreshToken: refreshJwt('shared'), user }));
+      let attempts = 0;
+      const calls = routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => ++attempts === 1
+          ? json(503, { code: 'DATABASE_BUSY', retryAfterSeconds: 2 })
+          : json(200, { user, accessToken: 'ok', refreshToken: refreshJwt('next') }),
+      });
+      await mount();
+      vi.useFakeTimers();
+      const duplicate = new FakeBroadcastChannel('devflow-session');
+      await act(async () => duplicate.postMessage({ type: 'forked', jti: 'shared' }));
+      await act(async () => vi.advanceTimersByTimeAsync(1999));
+      expect(calls('/api/v1/auth/refresh')).toBe(1);
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(calls('/api/v1/auth/refresh')).toBe(2);
+      expect(await auth.getValidAccessToken()).toBe('ok');
+      duplicate.close();
+    });
+
+    it('ignores a delayed profile body after a rotation', async () => {
+      const body = deferred<typeof user>();
+      routeFetch({
+        '/api/v1/auth/me': () => ({ ok: true, json: () => body.promise }) as Response,
+        '/api/v1/auth/refresh': () => json(200, { user, accessToken: 'rotated', refreshToken: 'new' }),
+      });
+      await mount();
+      await act(async () => { await auth.getValidAccessToken(); });
+      await act(async () => body.resolve(user));
+      expect(JSON.parse(sessionStorage.getItem(STORAGE_KEY)!).refreshToken).toBe('new');
+    });
+
+    it('does not refresh when no other tab answers within 500 ms', async () => {
+      installFakeBroadcastChannel();
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: expiringToken(), refreshToken: refreshJwt('jti-solo'), user }));
+      const calls = routeFetch({ '/api/v1/auth/me': () => json(200, user) });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+      root = createRoot(document.createElement('div'));
+      await act(async () => { root?.render(<AuthProvider><Probe /></AuthProvider>); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(calls('/api/v1/auth/refresh')).toBe(0);
+    });
+
+    it('keeps the session when refresh returns 503', async () => {
+      routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => json(503, { status: 503, code: 'DATABASE_BUSY', retryAfterSeconds: 2 }),
+      });
+      await mount();
+      const failure = await auth.getValidAccessToken().catch((error: unknown) => error);
+      expect(failure).toMatchObject({ status: 503 });
+      expect(auth.user).toEqual(user);
+      expect(sessionStorage.getItem(STORAGE_KEY)).not.toBeNull();
+    });
+
+    it('signs out with expired notice when refresh returns 401 INVALID_TOKEN', async () => {
+      routeFetch({
+        '/api/v1/auth/me': () => json(401, { status: 401, code: 'AUTHENTICATION_REQUIRED' }),
+        '/api/v1/auth/refresh': () => json(401, { status: 401, code: 'INVALID_TOKEN' }),
+      });
+      await mount();
+      expect(auth.user).toBeNull();
+      expect(auth.sessionEnd).toBe('expired');
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    });
+  });
 });

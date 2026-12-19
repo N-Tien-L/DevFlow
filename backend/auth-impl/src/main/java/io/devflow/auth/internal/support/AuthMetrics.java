@@ -33,9 +33,14 @@ public class AuthMetrics {
         registry.timer("devflow.auth.oauth.github.latency").record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
     }
 
-    /** {@code result}: success | duplicate_email */
-    public void registration(String result) {
-        registry.counter("devflow.auth.registration", "result", result).increment();
+    /** {@code outcome}: created | existing_pending | existing_active | budget_skipped | race */
+    public void registration(String outcome) {
+        registry.counter("devflow.auth.registration", "outcome", outcome).increment();
+    }
+
+    /** {@code outcome}: rotated | grace | reuse_detected | rejected */
+    public void refresh(String outcome) {
+        registry.counter("devflow.auth.refresh", "outcome", outcome).increment();
     }
 
     /** {@code result}: success | invalid | expired */
@@ -51,6 +56,11 @@ public class AuthMetrics {
     /** {@code result}: sent | failed | rejected */
     public void verificationEmail(String result) {
         registry.counter("devflow.auth.verification_email", "result", result).increment();
+    }
+
+    /** {@code result}: sent | failed | rejected */
+    public void existingAccountEmail(String result) {
+        registry.counter("devflow.auth.existing_account_email", "result", result).increment();
     }
 
     /** {@code reason}: unverified */
