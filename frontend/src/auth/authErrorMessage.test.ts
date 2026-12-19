@@ -18,8 +18,21 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage(new ApiError('x', 410, { status: 410, code: 'RESET_TOKEN_EXPIRED' }))).toMatch(/hết hạn/);
   });
 
-  it('covers 409, network and unknown failures', () => {
-    expect(authErrorMessage(new ApiError('exists', 409, { status: 409 }))).toMatch(/đã được đăng ký/);
+  it('reports the database retry delay', () => {
+    expect(authErrorMessage(new ApiError('busy', 503, { status: 503, code: 'DATABASE_BUSY', retryAfterSeconds: 7 }))).toContain('7 giây');
+  });
+
+  it('covers network, unknown failures and new auth error codes', () => {
+    expect(authErrorMessage(new ApiError('x', 401, { status: 401, code: 'INVALID_CREDENTIALS' }))).toMatch(/Email hoặc mật khẩu/);
+    expect(authErrorMessage(new ApiError('x', 401, { status: 401, code: 'INVALID_TOKEN' }))).toMatch(/hết hạn/);
+    expect(authErrorMessage(new ApiError('x', 403, { status: 403, code: 'ACCESS_DENIED' }))).toMatch(/không có quyền/);
+    expect(authErrorMessage(new ApiError('x', 400, { status: 400, code: 'INVALID_PARAMETER' }))).toMatch(/không hợp lệ/);
+    expect(authErrorMessage(new ApiError('x', 400, { status: 400, code: 'MALFORMED_REQUEST' }))).toMatch(/không hợp lệ/);
+    expect(authErrorMessage(new ApiError('x', 404, { status: 404, code: 'WORKSPACE_NOT_FOUND' }))).toMatch(/Không tìm thấy/);
+    expect(authErrorMessage(new ApiError('x', 404, { status: 404, code: 'ACCESS_TOKEN_NOT_FOUND' }))).toMatch(/Không tìm thấy/);
+    expect(authErrorMessage(new ApiError('x', 404, { status: 404, code: 'INVITATION_NOT_FOUND' }))).toMatch(/Không tìm thấy/);
+    expect(authErrorMessage(new ApiError('x', 404, { status: 404, code: 'USER_NOT_FOUND' }))).toMatch(/Không tìm thấy/);
+    expect(authErrorMessage(new ApiError('x', 500, { status: 500, code: 'INTERNAL_ERROR' }))).toMatch(/Máy chủ/);
     expect(authErrorMessage(new ApiError('Không kết nối được máy chủ.', 0))).toBe('Không kết nối được máy chủ.');
     expect(authErrorMessage(new Error('boom'), 'fallback')).toBe('fallback');
   });

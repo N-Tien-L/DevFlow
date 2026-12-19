@@ -42,7 +42,7 @@ class JwtTokenProviderTest {
     }
 
     @Test
-    @DisplayName("Should generate valid refresh token with refresh claim type")
+    @DisplayName("Should generate valid refresh token with refresh claim type and jti")
     void generateRefreshToken_shouldProduceValidRefreshToken() {
         String token = jwtTokenProvider.generateRefreshToken(testUserId, testEmail);
 
@@ -51,6 +51,15 @@ class JwtTokenProviderTest {
         assertThat(jwtTokenProvider.getUserIdFromToken(token)).isEqualTo(testUserId);
         assertThat(jwtTokenProvider.getEmailFromToken(token)).isEqualTo(testEmail);
         assertThat(jwtTokenProvider.getTokenTypeFromToken(token)).isEqualTo("refresh");
+        assertThat(jwtTokenProvider.getTokenIdFromToken(token)).isNotNull();
+
+        UUID explicitJti = UUID.randomUUID();
+        String explicitToken = jwtTokenProvider.generateRefreshToken(testUserId, testEmail, 2, explicitJti);
+        assertThat(jwtTokenProvider.getTokenIdFromToken(explicitToken)).isEqualTo(explicitJti);
+        assertThat(jwtTokenProvider.getTokenVersionFromToken(explicitToken)).isEqualTo(2);
+
+        String legacyToken = jwtTokenProvider.generateToken(testUserId, testEmail, 60_000L, "refresh", 0);
+        assertThat(jwtTokenProvider.getTokenIdFromToken(legacyToken)).isNull();
     }
 
     @Test

@@ -18,6 +18,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        register(registry, RateLimitProperties.REFRESH, "/api/v1/auth/refresh");
         register(registry, RateLimitProperties.LOGIN, "/api/v1/auth/login");
         register(registry, RateLimitProperties.REGISTER, "/api/v1/auth/register");
         register(registry, RateLimitProperties.VERIFY_EMAIL, "/api/v1/auth/verify-email");

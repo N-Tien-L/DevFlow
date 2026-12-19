@@ -23,6 +23,10 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
     Optional<UserEntity> findByEmail(String email);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM UserEntity u WHERE u.email = :email")
+    Optional<UserEntity> findByEmailForUpdate(@Param("email") String email);
+
     boolean existsByEmail(String email);
 
     List<UserEntity> findAllByEmailIn(Collection<String> emails);

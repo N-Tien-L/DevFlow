@@ -18,6 +18,9 @@ spring:
     # than connection-timeout for a connection gets 503 DATABASE_BUSY with Retry-After. Instances x pool size must
     # stay below PostgreSQL max_connections: small managed tiers (max_connections 25-50) need DB_POOL_SIZE 5-10.
     hikari:
+      # Keep duplicate key values (including email addresses) out of Hibernate error logs.
+      data-source-properties:
+        logServerErrorDetail: false
       maximum-pool-size: ${DB_POOL_SIZE:20}
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
@@ -270,6 +273,7 @@ devflow:
     secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
     access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000}
     refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    refresh-reuse-grace: ${JWT_REFRESH_REUSE_GRACE:PT30S}
     issuer: devflow
   verification:
     token-ttl: ${VERIFICATION_TOKEN_TTL:24h}
@@ -438,6 +442,8 @@ devflow:
   # Token-bucket policies per client key (capacity requests per period).
   rate-limit:
     policies:
+      refresh: { capacity: 120, period: 1m }
+      refresh-family: { capacity: 12, period: 1m }
       login: { capacity: 5, period: 1m }
       register: { capacity: 3, period: 10m }
       verify-email: { capacity: 10, period: 1m }

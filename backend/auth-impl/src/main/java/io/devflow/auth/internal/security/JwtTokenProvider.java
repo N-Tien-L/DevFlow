@@ -75,10 +75,17 @@ public class JwtTokenProvider {
     }
 
     /**
-     * Generates a refresh token bound to the user's current token version.
+     * Generates a refresh token bound to the user's current token version and a specific {@code jti}.
      */
     public String generateRefreshToken(UUID userId, String email, int tokenVersion) {
-        return generateToken(userId, email, jwtProperties.getRefreshTokenExpirationMs(), "refresh", tokenVersion);
+        return generateRefreshToken(userId, email, tokenVersion, UUID.randomUUID());
+    }
+
+    /**
+     * Generates a refresh token bound to the user's current token version with the given {@code jti}.
+     */
+    public String generateRefreshToken(UUID userId, String email, int tokenVersion, UUID jti) {
+        return generateToken(userId, email, jwtProperties.getRefreshTokenExpirationMs(), "refresh", tokenVersion, jti);
     }
 
     /**
@@ -92,19 +99,53 @@ public class JwtTokenProvider {
      * Generates a token with specified expiration, token type and token version claims.
      */
     public String generateToken(UUID userId, String email, long expirationMs, String tokenType, int tokenVersion) {
-        Instant now = Instant.now();
-        Instant expiry = now.plusMillis(expirationMs);
+        return generateToken(userId, email, expirationMs, tokenType, tokenVersion, null);
+    }
 
-        return Jwts.builder()
+    /**
+     * Generates a token with specified expiration, token type, token version and optional {@code jti} claim.
+     */
+    public String generateToken(UUID userId, String email, long expirationMs, String tokenType, int tokenVersion,
+                                UUID jti) {
+        Instant now = Instant.now();
+        return sign(userId, email, tokenType, tokenVersion, jti, now, now.plusMillis(expirationMs));
+    }
+
+    public String generateRefreshToken(UUID userId, String email, int tokenVersion, UUID jti,
+                                       Instant issuedAt, Instant expiresAt) {
+        return sign(userId, email, "refresh", tokenVersion, jti, issuedAt, expiresAt);
+    }
+
+    private String sign(UUID userId, String email, String tokenType, int tokenVersion, UUID jti,
+                        Instant now, Instant expiry) {
+
+        var builder = Jwts.builder()
                 .subject(userId.toString())
                 .claim("email", email)
                 .claim("type", tokenType)
                 .claim(TOKEN_VERSION_CLAIM, tokenVersion)
                 .issuer(jwtProperties.getIssuer())
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(expiry))
-                .signWith(getSigningKey())
-                .compact();
+                .expiration(Date.from(expiry));
+        if (jti != null) {
+            builder.id(jti.toString());
+        }
+        return builder.signWith(getSigningKey()).compact();
+    }
+
+    public record RefreshClaims(UUID userId, UUID jti, int version) {}
+
+    public RefreshClaims parseRefresh(String token) {
+        try {
+            Claims claims = getClaims(token);
+            if (!"refresh".equals(claims.get("type")) || claims.getExpiration() == null
+                    || claims.getSubject() == null || claims.getId() == null) return null;
+            UUID id = UUID.fromString(claims.getId());
+            if (!id.toString().equalsIgnoreCase(claims.getId())) return null;
+            return new RefreshClaims(UUID.fromString(claims.getSubject()), id, tokenVersion(claims));
+        } catch (JwtException | IllegalArgumentException invalid) {
+            return null;
+        }
     }
 
     /**
@@ -124,7 +165,7 @@ public class JwtTokenProvider {
                     .parseSignedClaims(token);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
-            log.debug("Invalid JWT token: {}", e.getMessage());
+            log.debug("Invalid JWT token: {}", e.getClass().getSimpleName());
             return false;
         }
     }
@@ -172,6 +213,21 @@ public class JwtTokenProvider {
      */
     public int getTokenVersionFromToken(String token) {
         return tokenVersion(getClaims(token));
+    }
+
+    /**
+     * Extracts the JWT ID ({@code jti}) as a UUID, or {@code null} when absent or malformed.
+     */
+    public UUID getTokenIdFromToken(String token) {
+        String jti = getClaims(token).getId();
+        if (jti == null || jti.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(jti);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

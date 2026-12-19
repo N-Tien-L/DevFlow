@@ -74,8 +74,8 @@ export function register(request: RegisterRequest, signal?: AbortSignal) {
   }, signal);
 }
 
-export function verifyEmail(token: string, signal?: AbortSignal) {
-  return postPublic<MessageResponse>('/api/v1/auth/verify-email', { token: token.trim() }, signal);
+export function verifyEmail(token: string, newPassword: string, signal?: AbortSignal) {
+  return postPublic<MessageResponse>('/api/v1/auth/verify-email', { token: token.trim(), newPassword }, signal);
 }
 
 export function resendVerification(email: string, signal?: AbortSignal) {

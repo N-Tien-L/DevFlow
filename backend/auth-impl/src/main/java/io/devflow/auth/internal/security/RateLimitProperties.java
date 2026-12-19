@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "devflow.rate-limit")
 public class RateLimitProperties {
 
+    public static final String REFRESH = "refresh";
+    public static final String REFRESH_FAMILY = "refresh-family";
     public static final String LOGIN = "login";
     public static final String REGISTER = "register";
     public static final String VERIFY_EMAIL = "verify-email";
@@ -49,6 +51,8 @@ public class RateLimitProperties {
     public static final String OAUTH_EXCHANGE = "oauth-exchange";
 
     private final Map<String, Policy> policies = new LinkedHashMap<>(Map.ofEntries(
+            Map.entry(REFRESH, new Policy(120, Duration.ofMinutes(1))),
+            Map.entry(REFRESH_FAMILY, new Policy(12, Duration.ofMinutes(1))),
             Map.entry(LOGIN, new Policy(5, Duration.ofMinutes(1))),
             Map.entry(REGISTER, new Policy(3, Duration.ofMinutes(10))),
             Map.entry(VERIFY_EMAIL, new Policy(10, Duration.ofMinutes(1))),

@@ -10,7 +10,7 @@ The T-050 end-to-end run found three gaps in the auth surface:
 
 DevFlow is heading towards separately deployed services. Auth is the one module every other service will trust, so these gaps are fixed now, while the surface is small.
 
-**Trello:** no card yet. Create one (T-<id>) for this change before the PR, and rename the change `t-<id>-auth-hardening` if the team wants the usual naming. Acceptance criteria, as agreed with the owner:
+**Trello:** skipped per owner instruction (no card yet). Acceptance criteria, as agreed with the owner:
 - Registering an existing address returns the same 201 as a new one. The owner of a verified account receives an email ("someone tried to register with this email, sign in or reset your password"), and an unverified account gets its verification email again, both under a per-address limit. The server hashes the password in every case so response time does not reveal the account, and the UI always says "check your email".
 - Refresh tokens rotate on every use. Reusing an already used token revokes the whole token family.
 - Every ProblemDetail error from the auth and notification APIs carries a stable `code`.
@@ -35,7 +35,7 @@ DevFlow is heading towards separately deployed services. Auth is the one module 
   - Every refresh-token failure, including reuse: `INVALID_TOKEN`, with no finer code.
   - Auth 404s get a resource-specific code (`WORKSPACE_NOT_FOUND`, `ACCESS_TOKEN_NOT_FOUND`, `INVITATION_NOT_FOUND`, `USER_NOT_FOUND`).
   - Malformed parameters and bodies: `INVALID_PARAMETER` and `MALFORMED_REQUEST`. Access denied: `ACCESS_DENIED`.
-  - Notification errors: `NOTIFICATION_NOT_FOUND`, `INVALID_NOTIFICATION_REQUEST`, `RATE_LIMIT_EXCEEDED`, `NOTIFICATION_UNAVAILABLE`.
+  - Notification errors (already implemented on `develop`, existing codes kept): `NOTIFICATION_NOT_FOUND`, `INVALID_NOTIFICATION_REQUEST`, `NOTIFICATION_RATE_LIMITED`, `NOTIFICATION_PREFERENCES_CONFLICT`, `NOTIFICATION_UNAVAILABLE`, `AUTHENTICATION_REQUIRED`.
 
 ## Capabilities
 
@@ -52,12 +52,12 @@ DevFlow is heading towards separately deployed services. Auth is the one module 
 | Area | Change | Owner (AGENTS.md 1.1) |
 |---|---|---|
 | `auth-impl` | `RegistrationService`, `AuthService.refreshToken` / `createAuthResponse`, `JwtTokenProvider` (`jti`), new `RefreshTokenEntity` / repository / cleanup job, new "account exists" email, `RateLimiterService.tryConsume`, `GlobalExceptionHandler` codes, `ResourceNotFoundException` code | Tien |
-| `notification-impl` | `NotificationException` / `NotificationExceptionHandler` codes | Tien |
-| `app` | Flyway migration (next free number) for `refresh_tokens`, integration tests, `application.yml` keys | Tien |
+| `notification-impl` | Already includes stable codes on `NotificationExceptionHandler` (keep `NOTIFICATION_RATE_LIMITED` and existing codes) | Tien |
+| `app` | Flyway migration `V45__refresh_tokens.sql` for `refresh_tokens`, integration tests, `application.yml` keys | Tien |
 | `frontend` | `RegisterPage`, `authErrorMessage`, `AuthProvider` duplicate-tab hand-off, error code constants | Tien (shared) |
 | Docs | ARCHITECTURE §7 session revocation, DATABASE_DESIGN §3.1 and §6 | Tien |
 
-- **Dependency on T-050:** merge after T-050. Until then, nginx proxies `/actuator/prometheus` publicly on develop, and the new registration outcome counter would leak which addresses exist through its counts.
+- **Dependency on T-050:** satisfied (T-050 merged on `develop`: internal actuator port, `StompSessionCloser`, and `503 DATABASE_BUSY`).
 - **Out of scope:**
   - a logout endpoint that revokes the family
   - sharing one session across tabs (`localStorage` with Web Locks)

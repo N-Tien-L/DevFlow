@@ -198,7 +198,7 @@ public class WorkspaceInvitationService {
         requireManager(actorId, workspaceId);
         if (invitationRepository.markRevoked(invitationId, workspaceId, clock.instant()) == 0) {
             metrics.workspaceInvitationRevoke("not_found");
-            throw new ResourceNotFoundException("Pending invitation not found.");
+            throw new ResourceNotFoundException("INVITATION_NOT_FOUND", "Pending invitation not found.");
         }
         auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_INVITATION_REVOKED,
                 "INVITATION", invitationId, actorId, null, List.of("status"));

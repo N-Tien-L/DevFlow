@@ -23,6 +23,13 @@ See proposal.md (Why). Current state that shapes the approach:
 
 ## Decisions
 
+### Security revisions
+
+Verification requires the mailbox owner to set a password with the single-use token. Registration alone cannot replace credentials. Resend silently skips exhausted address budgets with the same 202. Per-IP limits still return 429.
+Refresh transactions lock the owner row before checking family state to serialize child issuance with replay revocation. Every mounted tab listens for probes, including after interactive login.
+
+The refresh endpoint limits requests per IP (120 per minute by default) and successful child issuance per family (12 per minute). Family exhaustion returns 429 and rolls back rotation. Reuse outside grace still revokes the family. The client honors Retry-After for temporary hand-off failures within the default 30-second window.
+
 ### D1. One registration path, decided inside the transaction
 `register` keeps its pre-transaction steps: Turnstile, normalization and domain check. Then it **always** runs `passwordEncoder.encode(password)` before opening the transaction, so every path pays the same BCrypt cost. Inside `transactionOperations.execute` it decides one outcome:
 
@@ -47,7 +54,7 @@ See proposal.md (Why). Current state that shapes the approach:
 - *Alternative rejected:* a 429 from the per-address bucket. Only an existing address can ever exhaust it, so the 429 itself would reveal the account.
 
 ### D3. `refresh_tokens` table (auth module)
-A Flyway migration with the next free number (V24 at the time of writing; check origin/develop and open PRs before merging) creates the table:
+A Flyway migration `V45__refresh_tokens.sql` (next free number after `V44`) creates the table:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -118,7 +125,7 @@ A refresh token without a `jti` answers 401 `INVALID_TOKEN`, so every signed-in 
   - `AccessDeniedException`: `ACCESS_DENIED`
   - the remaining handlers, audited in the task
 - `ResourceNotFoundException` gains a code argument (default `RESOURCE_NOT_FOUND`), and each throw site passes its own: `WORKSPACE_NOT_FOUND`, `ACCESS_TOKEN_NOT_FOUND`, `INVITATION_NOT_FOUND`, `USER_NOT_FOUND`.
-- `NotificationException` gains a code. The handler maps parameter errors to `INVALID_NOTIFICATION_REQUEST` and the catch-all to `NOTIFICATION_UNAVAILABLE`.
+- `NotificationExceptionHandler` on `develop` already maps parameter errors to `INVALID_NOTIFICATION_REQUEST`, 404 to `NOTIFICATION_NOT_FOUND`, 409 to `NOTIFICATION_PREFERENCES_CONFLICT`, 429 to `NOTIFICATION_RATE_LIMITED`, and fallback/500 to `NOTIFICATION_UNAVAILABLE` (preserve existing codes).
 - Reuse and garbage tokens share the detail "Invalid or expired refresh token". The existing password-change detail stays, because it already follows a successful login on the user's side and helps the UX.
 - The SPA adds the new codes to its error-code constants. Messages that branch on status keep working.
 
@@ -151,7 +158,7 @@ A refresh token without a `jti` answers 401 `INVALID_TOKEN`, so every signed-in 
 
 ## Migration Plan
 
-1. Merge after T-050. Rebase onto develop and take the next free migration number.
+1. Rebased onto `develop` (`82259ee`, T-050 already merged); migration number is `V45`.
 2. Deploy. Flyway creates `refresh_tokens`. Existing refresh tokens fail with 401 `INVALID_TOKEN`, and the SPA shows the session-expired sign-in page.
 3. Watch `devflow.auth.refresh{outcome=reuse_detected}`. A steady non-zero rate with no attack means the grace window is too short or the tab hand-off is failing.
 4. Rollback: redeploy the previous release. It ignores the table and the `jti` claim, and accepts the tokens this release minted (same signature, `type` and `tv`), so nobody is signed out by the rollback. The table stays, because migrations are append-only.

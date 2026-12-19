@@ -43,7 +43,7 @@ A registration of an existing address SHALL NOT change that account's password, 
 
 #### Scenario: Attacker registers a victim's pending address
 - **WHEN** someone registers the address of an unverified account with a password of their choice, and the owner later confirms the address
-- **THEN** only the owner's original password signs in
+- **THEN** only the password established by the mailbox owner at verification signs in. Verification SHALL require a valid newPassword and SHALL never activate a pending password by token alone
 
 ### Requirement: Mail triggered by anonymous requests is limited per address
 Emails sent because of a registration of an existing address SHALL share one per-address budget with resend-verification. When the budget is spent, the email SHALL be skipped silently: the registration still answers the same 201 and never answers 429 because of this per-address budget.
