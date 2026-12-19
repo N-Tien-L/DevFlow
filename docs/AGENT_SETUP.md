@@ -65,13 +65,30 @@ These change GitHub for the whole team, so they are not part of the prompt. Run 
 # PRs default to the integration branch
 gh repo edit N-Tien-L/DevFlow --default-branch develop
 
-# Require green CI on develop before merging
-gh api -X PUT repos/N-Tien-L/DevFlow/branches/develop/protection \
-  -F required_status_checks[strict]=true \
-  -f required_status_checks[contexts][]='Backend (check + module boundaries)' \
-  -f required_status_checks[contexts][]='Frontend (lint + test + build)' \
-  -F enforce_admins=false -F required_pull_request_reviews=null -F restrictions=null
+# Protect develop: PR + green CI Gate before merging, no force push/delete, no admin bypass
+gh api -X PUT repos/N-Tien-L/DevFlow/branches/develop/protection --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": ["CI Gate"]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 0,
+    "dismiss_stale_reviews": false,
+    "require_code_owner_reviews": false,
+    "require_last_push_approval": false
+  },
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": false
+}
+JSON
 ```
+
+`CI Gate` is the aggregate check from `.github/workflows/ci.yml`; the per-area jobs (`Backend (...)`, `Frontend (...)`) are selected by `scripts/ci/scope.py` and skipped when untouched, so only `CI Gate` is required. `enforce_admins: true` and a 0-approval PR requirement mean every change to `develop` — including docs/chore/OpenSpec archive PRs — is self-mergeable once `CI Gate` is green, with no direct pushes.
 
 ## Daily workflow
 
