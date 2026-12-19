@@ -19,7 +19,8 @@ public class AuthMetrics {
     }
 
     /**
-     * GitHub sign-in (T-049). {@code intent}: login | link | reauth | unlink | mfa_enrollment; {@code outcome}: signed_in | created |
+     * GitHub sign-in. Mobile intents include mobile_authorize, mobile_login and mobile_exchange.
+     * {@code intent}: login | link | reauth | unlink | mfa_enrollment; {@code outcome}: signed_in | created |
      * linked | reauthenticated | link_required | email_unverified | email_domain_rejected | state_invalid |
      * cancelled | provider_unavailable | identity_in_use | already_linked | reauthentication_failed |
      * handoff_invalid | unlinked | last_sign_in_method
@@ -41,6 +42,11 @@ public class AuthMetrics {
     /** Redacted seed protection failures with a fixed reason set. */
     public void mfaSeedProtectionFailure(String reason) {
         registry.counter("devflow.auth.mfa.seed_protection.failure", "reason", reason).increment();
+    }
+
+    /** {@code result}: success | invalid_current | password_not_set */
+    public void passwordChanged(String result) {
+        registry.counter("devflow.auth.password_changed", "result", result).increment();
     }
 
     /** Duration of the GitHub calls of one OAuth callback (code exchange plus profile reads). */

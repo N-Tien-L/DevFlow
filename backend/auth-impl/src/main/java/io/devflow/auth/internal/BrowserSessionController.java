@@ -35,6 +35,13 @@ public class BrowserSessionController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(sessions.list(principal, limit, cursor));
     }
 
+    @DeleteMapping
+    ResponseEntity<Void> revokeOthers(@AuthenticationPrincipal UserPrincipal principal) {
+        rateLimits.checkRateLimit(RateLimitProperties.SESSION_REVOKE, principal.getId().toString());
+        sessions.revokeOthers(principal);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @DeleteMapping("/{sessionId}")
     ResponseEntity<Void> revoke(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String sessionId) {
         rateLimits.checkRateLimit(RateLimitProperties.SESSION_REVOKE, principal.getId().toString());

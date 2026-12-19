@@ -8,7 +8,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties({NotificationProperties.class, NotificationWebhookProperties.class})
+@EnableConfigurationProperties({NotificationProperties.class, NotificationWebhookProperties.class,
+        NotificationPushProperties.class})
 public class NotificationConfiguration {
     @Bean("notificationEmailExecutor")
     ThreadPoolTaskExecutor notificationEmailExecutor() {
@@ -20,6 +21,20 @@ public class NotificationConfiguration {
         executor.setAcceptTasksAfterContextClose(false);
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(35);
+        return executor;
+    }
+
+    /** Bounded platform-thread pool for post-commit Expo Push delivery (T-050 back-pressure). */
+    @Bean("notificationPushExecutor")
+    ThreadPoolTaskExecutor notificationPushExecutor() {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("notif-push-");
+        executor.setAcceptTasksAfterContextClose(false);
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
         return executor;
     }
 }

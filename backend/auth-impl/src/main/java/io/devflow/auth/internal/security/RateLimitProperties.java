@@ -59,6 +59,11 @@ public class RateLimitProperties {
     public static final String OAUTH_START = "oauth-start";
     public static final String OAUTH_CALLBACK = "oauth-callback";
     public static final String OAUTH_EXCHANGE = "oauth-exchange";
+    // M-003: Profile updates, password changes, logout, session management and invitation previews.
+    public static final String PROFILE_UPDATE = "profile-update";
+    public static final String CHANGE_PASSWORD = "change-password";
+    public static final String LOGOUT = "logout";
+    public static final String INVITATION_PREVIEW = "invitation-preview";
 
     private final Map<String, Policy> policies = new LinkedHashMap<>(Map.ofEntries(
             Map.entry(REFRESH, new Policy(120, Duration.ofMinutes(1))),
@@ -99,7 +104,11 @@ public class RateLimitProperties {
             Map.entry(WORKSPACE_TRANSFER, new Policy(10, Duration.ofHours(1))),
             Map.entry(OAUTH_START, new Policy(10, Duration.ofMinutes(1))),
             Map.entry(OAUTH_CALLBACK, new Policy(20, Duration.ofMinutes(1))),
-            Map.entry(OAUTH_EXCHANGE, new Policy(10, Duration.ofMinutes(1)))
+            Map.entry(OAUTH_EXCHANGE, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(PROFILE_UPDATE, new Policy(20, Duration.ofMinutes(1))),
+            Map.entry(CHANGE_PASSWORD, new Policy(5, Duration.ofMinutes(15))),
+            Map.entry(LOGOUT, new Policy(30, Duration.ofMinutes(1))),
+            Map.entry(INVITATION_PREVIEW, new Policy(20, Duration.ofMinutes(1)))
     ));
 
     public Map<String, Policy> getPolicies() {

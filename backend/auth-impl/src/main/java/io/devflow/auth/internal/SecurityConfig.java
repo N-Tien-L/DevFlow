@@ -79,8 +79,11 @@ public class SecurityConfig {
                         // Module health checks
                         .requestMatchers("/api/v1/*/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/gitci/webhook/github").permitAll()
-                        // Specific protected endpoints within auth module (for T-004)
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/workspaces/**", "/api/v1/auth/workspaces",
+                        // M-003: Read-only invitation preview stays public BEFORE /api/v1/auth/invitations/**.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/invitations/preview").permitAll()
+                        // Specific protected endpoints within auth module (for T-004, M-003)
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/auth/change-password",
+                                "/api/v1/auth/workspaces/**", "/api/v1/auth/workspaces",
                                 "/api/v1/auth/invitations/**", "/api/v1/auth/tokens", "/api/v1/auth/tokens/**")
                         .authenticated()
                         // T-064 workspace settings/audit: JWT only (personal access tokens are MCP-only).

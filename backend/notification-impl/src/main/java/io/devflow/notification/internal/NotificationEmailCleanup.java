@@ -2,6 +2,7 @@ package io.devflow.notification.internal;
 
 import static io.devflow.notification.internal.NotificationPreferenceStore.timestamp;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import java.time.Clock;
@@ -26,6 +27,7 @@ class NotificationEmailCleanup {
     private static final UUID FIRST_ID = new UUID(0, 0);
 
     private final JdbcTemplate jdbc;
+    private final AuthApi auth;
     private final BoardApi board;
     private final Clock clock;
     private final NotificationProperties properties;
@@ -33,8 +35,10 @@ class NotificationEmailCleanup {
     private UUID emailCursor = FIRST_ID;
     private MuteRow muteCursor;
 
-    NotificationEmailCleanup(JdbcTemplate jdbc, BoardApi board, Clock clock, NotificationProperties properties) {
+    NotificationEmailCleanup(JdbcTemplate jdbc, AuthApi auth, BoardApi board, Clock clock,
+            NotificationProperties properties) {
         this.jdbc = jdbc;
+        this.auth = auth;
         this.board = board;
         this.clock = clock;
         this.properties = properties;
@@ -129,9 +133,15 @@ class NotificationEmailCleanup {
                 row.getObject("target_id", UUID.class), row.getObject("created_at", OffsetDateTime.class)),
                 arguments);
         for (MuteRow mute : mutes) {
-            boolean exists = "TASK".equals(mute.scope()) ? taskInWorkspace(mute.target(), mute.workspace())
-                    : board.findBoard(mute.target()).filter(context -> mute.workspace().equals(context.workspaceId()))
-                            .isPresent();
+            boolean exists = switch (mute.scope()) {
+                case "TASK" -> taskInWorkspace(mute.target(), mute.workspace());
+                case "BOARD" -> board.findBoard(mute.target())
+                        .filter(context -> mute.workspace().equals(context.workspaceId()))
+                        .isPresent();
+                case "WORKSPACE" -> mute.workspace().equals(mute.target())
+                        && auth.isWorkspaceMember(mute.user(), mute.workspace());
+                default -> false;
+            };
             if (!exists) {
                 jdbc.update("""
                         DELETE FROM notification_mutes WHERE user_id = ? AND workspace_id = ? AND scope = ?

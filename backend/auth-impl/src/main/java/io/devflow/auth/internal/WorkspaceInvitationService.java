@@ -2,6 +2,7 @@ package io.devflow.auth.internal;
 
 import io.devflow.auth.api.AcceptInvitationRequest;
 import io.devflow.auth.api.CreateInvitationRequest;
+import io.devflow.auth.api.WorkspaceInvitationPreviewResponse;
 import io.devflow.auth.api.WorkspaceInvitationSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.internal.entity.InvitationStatus;
@@ -204,6 +205,37 @@ public class WorkspaceInvitationService {
                 "INVITATION", invitationId, actorId, null, List.of("status"));
         metrics.workspaceInvitationRevoke("success");
         log.info("User {} revoked invitation {} of workspace {}", actorId, invitationId, workspaceId);
+    }
+
+    /**
+     * Read-only non-PII preview of a pending invitation without consuming it (M-003).
+     * Mirrors {@link #accept} error codes exactly so it introduces no extra oracle.
+     *
+     * @throws InvalidInvitationException token missing, blank, unknown, revoked or already accepted (HTTP 400)
+     * @throws InvitationExpiredException token genuine but expired (HTTP 410)
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceInvitationPreviewResponse preview(String rawToken) {
+        if (rawToken == null || rawToken.isBlank() || rawToken.length() > 256) {
+            throw new InvalidInvitationException();
+        }
+        WorkspaceInvitationEntity invitation = invitationRepository
+                .findByTokenHash(tokenGenerator.hash(rawToken.trim()))
+                .filter(WorkspaceInvitationEntity::isPending)
+                .orElseThrow(InvalidInvitationException::new);
+        if (invitation.isExpired(clock.instant())) {
+            throw new InvitationExpiredException();
+        }
+        String inviterName = invitation.getInvitedBy() == null
+                ? "A DevFlow user"
+                : userRepository.findById(invitation.getInvitedBy())
+                        .map(UserEntity::getFullName)
+                        .orElse("A DevFlow user");
+        return new WorkspaceInvitationPreviewResponse(
+                invitation.getWorkspace().getName(),
+                invitation.getRole().name(),
+                inviterName,
+                invitation.getExpiresAt());
     }
 
     /**

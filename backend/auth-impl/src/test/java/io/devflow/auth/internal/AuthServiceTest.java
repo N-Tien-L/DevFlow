@@ -82,6 +82,9 @@ class AuthServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-19T02:00:00Z");
 
+    @Mock private io.devflow.auth.internal.mfa.MfaFactors factors;
+    @Mock private io.devflow.auth.internal.mfa.MfaChallenges challenges;
+    @Mock private io.devflow.auth.internal.oauth.OAuthGrantService grants;
     private AuthService authService;
 
     private final UUID userId = UUID.randomUUID();
@@ -106,9 +109,25 @@ class AuthServiceTest {
                 mock(io.devflow.auth.internal.security.RateLimiterService.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 TransactionOperations.withoutTransaction(),
-                mock(io.devflow.auth.internal.mfa.MfaFactors.class),
-                mock(io.devflow.auth.internal.mfa.MfaChallenges.class),
-                mock(io.devflow.auth.internal.oauth.OAuthGrantService.class));
+                factors,
+                challenges,
+                grants,
+                new io.devflow.auth.internal.support.AuthProfileProperties());
+    }
+
+    @Test
+    void mobileExchangeRequiresMfaBeforeIssuingAnyTokens() {
+        String verifier = "a".repeat(43);
+        String binding = io.devflow.auth.internal.oauth.OAuthFlowService.challenge(verifier);
+        var challenge = io.devflow.auth.api.MfaRequiredResponse.of("challenge", NOW.plusSeconds(60));
+        when(grants.findHandoffOwner("code", binding, true)).thenReturn(Optional.of(userId));
+        when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(createActiveTestUser()));
+        when(grants.consumeHandoff("code", binding, userId, true)).thenReturn(true);
+        when(factors.enabled(userId)).thenReturn(true);
+        when(challenges.issue(userId, 0, NOW)).thenReturn(challenge);
+
+        assertThat(authService.exchangeMobile("code", verifier, null)).isSameAs(challenge);
+        verifyNoInteractions(jwtTokenProvider, refreshTokenRepository);
     }
 
     private static UserRepository.LoginSnapshot snapshot(UserEntity user) {

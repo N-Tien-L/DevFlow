@@ -203,6 +203,19 @@ devflow:
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
+    # M-003: Expo Push API delivery for registered iOS/Android devices. Disabled by default so local runs
+    # and tests never make outbound requests. Dispatched strictly after commit on a bounded platform pool.
+    push:
+      enabled: ${NOTIFICATION_PUSH_ENABLED:false}
+      api-url: ${EXPO_PUSH_API_URL:https://exp.host/--/api/v2/push/send}
+      access-token: ${EXPO_PUSH_ACCESS_TOKEN:}
+      connect-timeout: ${NOTIFICATION_PUSH_CONNECT_TIMEOUT:2s}
+      read-timeout: ${NOTIFICATION_PUSH_READ_TIMEOUT:5s}
+      max-devices-per-user: ${NOTIFICATION_PUSH_MAX_DEVICES_PER_USER:10}
+      max-attempts: ${NOTIFICATION_PUSH_MAX_ATTEMPTS:3}
+      initial-backoff: ${NOTIFICATION_PUSH_INITIAL_BACKOFF:500ms}
+      revoked-retention-days: ${NOTIFICATION_PUSH_REVOKED_RETENTION_DAYS:30}
+      cleanup-cron: "${NOTIFICATION_PUSH_CLEANUP_CRON:0 50 3 * * *}"
     # T-063 workspace chat webhook destinations. The URL is the credential: it is encrypted with the
     # 256-bit key below (base64) and never returned in plaintext. Host patterns live here, never in Java,
     # so an operator can extend a provider's host families without a release (design D6a).
@@ -272,6 +285,9 @@ devflow:
     board:
       send-timeout-ms: ${WEBSOCKET_BOARD_SEND_TIMEOUT_MS:100}
   auth:
+    mobile-turnstile-hostname: ${DEVFLOW_MOBILE_TURNSTILE_HOSTNAME:}
+    # Optional comma-separated HTTPS host allowlist for PATCH /api/v1/auth/me avatarUrl. Empty allows any valid https:// host.
+    allowed-avatar-hosts: ${DEVFLOW_ALLOWED_AVATAR_HOSTS:}
     mfa:
       active-key: ${DEVFLOW_AUTH_MFA_ACTIVE_KEY:}
       keys: ${DEVFLOW_AUTH_MFA_KEYS:}
@@ -313,6 +329,9 @@ devflow:
       reauth-ttl: 5m
       # false only for plain-http local runs; production keeps both OAuth cookies (binding, handoff) Secure.
       secure-cookie: ${GITHUB_OAUTH_SECURE_COOKIE:true}
+    # M-003: Native mobile OAuth PKCE S256 redirect allowlist (strict exact match, no wildcards).
+    mobile:
+      allowed-redirect-uris: ${GITHUB_OAUTH_MOBILE_REDIRECT_URIS:devflow://oauth/github/callback}
   registration:
     email-domain:
       disposable-check-enabled: true
@@ -474,6 +493,11 @@ devflow:
       oauth-start: { capacity: 10, period: 1m }
       oauth-callback: { capacity: 20, period: 1m }
       oauth-exchange: { capacity: 10, period: 1m }
+      # M-003: Profile updates, password changes, logout, session management and invitation previews.
+      profile-update: { capacity: 20, period: 1m }
+      change-password: { capacity: 5, period: 15m }
+      logout: { capacity: 30, period: 1m }
+      invitation-preview: { capacity: 20, period: 1m }
   # Password reset (T-008). JWTs issued before a password change are rejected; each instance caches the
   # user's password_changed_at for session-check-cache-ttl, so other instances follow within that delay.
   password-reset:

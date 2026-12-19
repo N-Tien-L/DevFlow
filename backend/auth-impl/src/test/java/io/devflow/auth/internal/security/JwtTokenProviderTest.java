@@ -74,6 +74,18 @@ class JwtTokenProviderTest {
     }
 
     @Test
+    @DisplayName("Should carry optional sid claim in access tokens and return null for legacy tokens")
+    void sessionId_shouldRoundTripAndDefaultToNull() {
+        UUID sid = UUID.randomUUID();
+        String withSid = jwtTokenProvider.generateAccessToken(testUserId, testEmail, 2, sid);
+        String legacy = jwtTokenProvider.generateAccessToken(testUserId, testEmail, 2);
+
+        assertThat(jwtTokenProvider.getSessionIdFromToken(withSid)).isEqualTo(sid);
+        assertThat(jwtTokenProvider.getTokenVersionFromToken(withSid)).isEqualTo(2);
+        assertThat(jwtTokenProvider.getSessionIdFromToken(legacy)).isNull();
+    }
+
+    @Test
     @DisplayName("Should return false when validating expired token")
     void validateToken_shouldReturnFalseForExpiredToken() {
         // Generate a token that expired 5 seconds ago

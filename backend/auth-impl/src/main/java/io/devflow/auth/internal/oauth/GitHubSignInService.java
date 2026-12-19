@@ -56,13 +56,26 @@ public class GitHubSignInService {
     }
 
     /**
-     * LOGIN: sign in the linked user, or create an ACTIVE password-less account; never links an existing account.
+     * LOGIN (web): sign in the linked user, or create an ACTIVE password-less account; never links an existing account.
      *
      * @throws OAuthFailure {@code GITHUB_EMAIL_UNVERIFIED}, {@code EMAIL_DOMAIN_REJECTED},
      *                      {@code GITHUB_ACCOUNT_LINK_REQUIRED}
      */
     @Transactional(noRollbackFor = OAuthFailure.class)
     public SignInResult signIn(GitHubProfile profile, String handoffBinding) {
+        return signInInternal(profile, false, handoffBinding);
+    }
+
+    /**
+     * LOGIN (mobile PKCE): same account resolution as web, issuing an {@code OAUTH_MOBILE_HANDOFF} grant bound to
+     * {@code pkceCodeChallenge}.
+     */
+    @Transactional(noRollbackFor = OAuthFailure.class)
+    public SignInResult signInMobile(GitHubProfile profile, String pkceCodeChallenge) {
+        return signInInternal(profile, true, pkceCodeChallenge);
+    }
+
+    private SignInResult signInInternal(GitHubProfile profile, boolean mobile, String bindingOrChallenge) {
         Instant now = clock.instant();
 
         // 1. The link, not the email, identifies a returning user.
@@ -73,7 +86,10 @@ public class GitHubSignInService {
             identity.refresh(profile.login(), profile.verifiedEmails(), now);
             UserEntity user = identity.getUser();
             log.info("User {} signed in with GitHub", user.getId());
-            return new SignInResult(user.getId(), "signed_in", grantService.issueHandoff(user, handoffBinding));
+            String code = mobile
+                    ? grantService.issueMobileHandoff(user, bindingOrChallenge)
+                    : grantService.issueHandoff(user, bindingOrChallenge);
+            return new SignInResult(user.getId(), "signed_in", code);
         }
 
         // 2. A new account needs a verified email.
@@ -116,7 +132,10 @@ public class GitHubSignInService {
         identity.refresh(profile.login(), profile.verifiedEmails(), now);
         identityRepository.saveAndFlush(identity);
         log.info("Created user {} ({}) from GitHub sign-in", user.getId(), LogMasking.maskEmail(primary));
-        return new SignInResult(user.getId(), "created", grantService.issueHandoff(user, handoffBinding));
+        String code = mobile
+                ? grantService.issueMobileHandoff(user, bindingOrChallenge)
+                : grantService.issueHandoff(user, bindingOrChallenge);
+        return new SignInResult(user.getId(), "created", code);
     }
 
     /**
