@@ -44,16 +44,33 @@ public class RefreshTokenEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "session_token_version", updatable = false)
+    private Integer sessionTokenVersion;
+
+    @Column(name = "family_started_at", nullable = false, updatable = false)
+    private Instant familyStartedAt;
+
+    @Column(name = "device_label", length = 80, updatable = false)
+    private String deviceLabel;
+
     protected RefreshTokenEntity() {
         // Required by JPA
     }
 
     public RefreshTokenEntity(UUID id, UUID familyId, UserEntity user, Instant expiresAt, Instant createdAt) {
+        this(id, familyId, user, expiresAt, createdAt, null, createdAt, null);
+    }
+
+    public RefreshTokenEntity(UUID id, UUID familyId, UserEntity user, Instant expiresAt, Instant createdAt,
+                              Integer sessionTokenVersion, Instant familyStartedAt, String deviceLabel) {
         this.id = id;
         this.familyId = familyId;
         this.user = user;
         this.expiresAt = expiresAt;
         this.createdAt = createdAt;
+        this.sessionTokenVersion = sessionTokenVersion;
+        this.familyStartedAt = familyStartedAt;
+        this.deviceLabel = deviceLabel;
     }
 
     public UUID getId() {
@@ -78,6 +95,18 @@ public class RefreshTokenEntity {
 
     public Instant getRevokedAt() {
         return revokedAt;
+    }
+
+    public boolean wasIssuedAtVersion(int version) {
+        return sessionTokenVersion == null ? version == 0 : sessionTokenVersion == version;
+    }
+
+    public Instant getFamilyStartedAt() {
+        return familyStartedAt;
+    }
+
+    public String getDeviceLabel() {
+        return deviceLabel;
     }
 
     public Instant getCreatedAt() {

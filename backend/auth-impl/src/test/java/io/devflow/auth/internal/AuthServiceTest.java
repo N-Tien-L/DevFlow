@@ -105,7 +105,15 @@ class AuthServiceTest {
                 refreshTokenRepository,
                 mock(io.devflow.auth.internal.security.RateLimiterService.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(),
+                mock(io.devflow.auth.internal.mfa.MfaFactors.class),
+                mock(io.devflow.auth.internal.mfa.MfaChallenges.class),
+                mock(io.devflow.auth.internal.oauth.OAuthGrantService.class));
+    }
+
+    private static UserRepository.LoginSnapshot snapshot(UserEntity user) {
+        return new UserRepository.LoginSnapshot(user.getId(), user.getPasswordHash(), user.getStatus(),
+                user.getTokenVersion());
     }
 
     /** New accounts start as PENDING_VERIFICATION. */
@@ -131,16 +139,18 @@ class AuthServiceTest {
             LoginRequest request = new LoginRequest(email, rawPassword);
             UserEntity user = createActiveTestUser();
 
-            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.of(snapshot(user)));
+            when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
             when(userRepository.getReferenceById(userId)).thenReturn(user);
             when(passwordEncoder.matches(rawPassword, hashedPassword)).thenReturn(true);
             when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
             when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
-            when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("access-token-123");
+            when(jwtTokenProvider.generateAccessToken(eq(userId), eq(email), eq(0), any(UUID.class)))
+                    .thenReturn("access-token-123");
             when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
                     .thenReturn("refresh-token-123");
 
-            AuthResponse response = authService.login(request);
+            AuthResponse response = (AuthResponse) authService.login(request, null);
 
             assertThat(response).isNotNull();
             assertThat(response.accessToken()).isEqualTo("access-token-123");
@@ -153,9 +163,9 @@ class AuthServiceTest {
         @DisplayName("Should throw BadCredentialsException when email not found")
         void login_userNotFound_throwsException() {
             LoginRequest request = new LoginRequest(email, rawPassword);
-            when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, null))
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessage("Invalid email or password");
         }
@@ -166,10 +176,10 @@ class AuthServiceTest {
             LoginRequest request = new LoginRequest(email, "WrongPassword");
             UserEntity user = createTestUser();
 
-            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.of(snapshot(user)));
             when(passwordEncoder.matches("WrongPassword", hashedPassword)).thenReturn(false);
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, null))
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessage("Invalid email or password");
         }
@@ -180,10 +190,10 @@ class AuthServiceTest {
             LoginRequest request = new LoginRequest(email, rawPassword);
             UserEntity user = createTestUser();
 
-            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.of(snapshot(user)));
             when(passwordEncoder.matches(rawPassword, hashedPassword)).thenReturn(true);
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, null))
                     .isInstanceOf(AccountNotVerifiedException.class);
             verify(metrics).loginBlocked("unverified");
             verifyNoInteractions(jwtTokenProvider);
@@ -196,10 +206,10 @@ class AuthServiceTest {
             UserEntity user = new UserEntity(email, null, fullName);
             user.activate(Instant.now());
 
-            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.of(snapshot(user)));
 
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, null))
                     .isInstanceOf(BadCredentialsException.class)
                     .hasMessage("Invalid email or password");
             // Same BCrypt cost as a real check, so timing does not reveal that the account has no password.
@@ -214,10 +224,10 @@ class AuthServiceTest {
             LoginRequest request = new LoginRequest(email, "WrongPassword");
             UserEntity user = createTestUser();
 
-            when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.of(snapshot(user)));
             when(passwordEncoder.matches("WrongPassword", hashedPassword)).thenReturn(false);
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, null))
                     .isInstanceOf(BadCredentialsException.class);
         }
 
@@ -225,10 +235,10 @@ class AuthServiceTest {
         @DisplayName("Should normalise email case and whitespace before lookup")
         void login_normalisesEmail() {
             LoginRequest request = new LoginRequest("  Developer@DevFlow.IO ", rawPassword);
-            when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+            when(userRepository.findLoginSnapshotByEmail(email)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> authService.login(request)).isInstanceOf(BadCredentialsException.class);
-            verify(userRepository).findByEmail(email);
+            assertThatThrownBy(() -> authService.login(request, null)).isInstanceOf(BadCredentialsException.class);
+            verify(userRepository).findLoginSnapshotByEmail(email);
             verify(passwordEncoder).matches(eq(rawPassword), anyString());
         }
     }
@@ -254,7 +264,7 @@ class AuthServiceTest {
             when(refreshTokenRepository.markUsed(jti, userId, NOW)).thenReturn(1);
             when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
             when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
-            when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("new-access-token");
+            when(jwtTokenProvider.generateAccessToken(userId, email, 0, familyId)).thenReturn("new-access-token");
             when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
                     .thenReturn("new-refresh-token");
 
@@ -361,7 +371,7 @@ class AuthServiceTest {
             assertThatThrownBy(() -> authService.refreshToken(new RefreshTokenRequest(token)))
                     .isInstanceOf(InvalidTokenException.class)
                     .hasMessage("Invalid or expired refresh token");
-            verify(refreshTokenRepository).revokeFamily(familyId, NOW);
+            verify(refreshTokenRepository).revokeFamily(userId, familyId, NOW);
             verify(metrics).refresh("reuse_detected");
         }
 
@@ -383,7 +393,7 @@ class AuthServiceTest {
             when(jwtProperties.getRefreshReuseGrace()).thenReturn(Duration.ofSeconds(30));
             when(jwtProperties.getAccessTokenExpirationMs()).thenReturn(3600000L);
             when(jwtProperties.getRefreshTokenExpirationMs()).thenReturn(604800000L);
-            when(jwtTokenProvider.generateAccessToken(userId, email, 0)).thenReturn("grace-access");
+            when(jwtTokenProvider.generateAccessToken(userId, email, 0, familyId)).thenReturn("grace-access");
             when(jwtTokenProvider.generateRefreshToken(eq(userId), eq(email), eq(0), any(UUID.class), eq(NOW), eq(NOW.plus(Duration.ofDays(7)))))
                     .thenReturn("grace-refresh");
 
@@ -391,7 +401,7 @@ class AuthServiceTest {
 
             assertThat(response.accessToken()).isEqualTo("grace-access");
             assertThat(response.refreshToken()).isEqualTo("grace-refresh");
-            verify(refreshTokenRepository, never()).revokeFamily(any(), any());
+            verify(refreshTokenRepository, never()).revokeFamily(any(), any(), any());
             verify(metrics).refresh("grace");
         }
     }

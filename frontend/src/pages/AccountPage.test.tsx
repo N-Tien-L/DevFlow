@@ -38,6 +38,17 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 
 const PASSWORD_USER_METHODS = { hasPassword: true, github: null };
 const GITHUB_ONLY_METHODS = { hasPassword: false, github: { login: 'an-dev', linkedAt: '2026-01-01T00:00:00Z' } };
+const MFA_SETUP = 'POST /api/v1/auth/me/mfa/enrollment';
+const MFA_CONFIRM = `${MFA_SETUP}/confirm`;
+const MFA_REPLACE = 'POST /api/v1/auth/me/mfa/recovery-codes/replace';
+const MFA_SETTINGS = 'GET /api/v1/auth/me/mfa';
+
+function enrollment(expiresAt = new Date(Date.now() + 600_000).toISOString(), headers?: Record<string, string>) {
+  return json(200, {
+    enrollmentId: 'test-setup', expiresAt, manualKey: 'TESTKEY23456',
+    provisioningUri: 'otpauth://totp/DevFlow:test?secret=TESTKEY23456',
+  }, headers);
+}
 
 /**
  * Answers the session check with the signed-in user, every DELETE /me with `onDelete`, and the sign-in methods
@@ -57,6 +68,8 @@ function stubServer(
     if (String(input) === '/api/v1/auth/providers' && method === 'GET') return json(200, { github: { enabled: githubEnabled } });
     const route = routes[`${method} ${String(input)}`];
     if (route) return route(init);
+    if (String(input) === '/api/v1/auth/me/sessions' && method === 'GET') return json(200, { sessions: [], nextCursor: null });
+    if (String(input) === '/api/v1/auth/me/mfa' && method === 'GET') return json(200, { enabled: false, unusedRecoveryCodes: 0 });
     if (String(input) === '/api/v1/auth/tokens' && method === 'GET') return json(200, []);
     if (String(input) === '/api/v1/notifications/preferences' && method === 'GET') {
       const channel = { inApp: true, email: 'OFF' };
@@ -77,6 +90,14 @@ const deleteCalls = (fetchMock: ReturnType<typeof stubServer>) =>
   fetchMock.mock.calls.filter(([input, init]) => String(input) === '/api/v1/auth/me' && init?.method === 'DELETE');
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+async function goThroughHistory(direction: 'back' | 'forward') {
+  await act(async () => {
+    const changed = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
+    window.history[direction]();
+    await changed;
+  });
+}
 
 async function mountAccountPage(url = '/account') {
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ accessToken: 'access-token', refreshToken: 'refresh-token', user }));
@@ -120,6 +141,18 @@ async function submitPassword(password: string) {
   await settle();
 }
 
+async function submitMfa(autocomplete: string, value: string, button: string) {
+  const section = container.querySelector('[aria-labelledby="account-mfa-heading"]');
+  const input = section?.querySelector<HTMLInputElement>(`input[autocomplete="${autocomplete}"]`);
+  if (!input) throw new Error('No MFA field');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => buttonNamed(button).click());
+  await settle();
+}
+
 beforeAll(() => {
   // jsdom has no modal dialogs; opening one only has to set the `open` attribute here.
   if (!HTMLDialogElement.prototype.showModal) {
@@ -136,10 +169,469 @@ afterEach(async () => {
   container?.remove();
   sessionStorage.clear();
   redirect.mockReset();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('AccountPage', () => {
+  it.each(['back', 'forward', 'pagehide'] as const)('discards activation recovery codes on %s under StrictMode', async (exit) => {
+    window.history.replaceState(null, '', '/register');
+    window.history.pushState(null, '', '/account');
+    window.history.pushState(null, '', '/forgot-password');
+    await goThroughHistory('back');
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETUP]: () => enrollment(),
+      [MFA_CONFIRM]: () => json(200, { recoveryCodes: ['ONCE-ONLY-TEST'] }),
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).toContain('ONCE-ONLY-TEST');
+
+    if (exit === 'pagehide') {
+      await act(async () => {
+        window.dispatchEvent(new Event('pagehide'));
+        expect(container.textContent).not.toContain('ONCE-ONLY-TEST');
+      });
+    } else {
+      await goThroughHistory(exit);
+      expect(window.location.pathname).toBe(exit === 'back' ? '/register' : '/forgot-password');
+      await goThroughHistory(exit === 'back' ? 'forward' : 'back');
+    }
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).not.toContain('ONCE-ONLY-TEST');
+    expect(container.querySelector('input[autocomplete="username"]')).not.toBeNull();
+  });
+
+  it.each([
+    { action: 'confirm', path: MFA_CONFIRM, button: 'Bật xác minh hai bước' },
+    { action: 'replace', path: MFA_REPLACE, button: 'Tạo bộ mã khôi phục mới' },
+  ])('keeps the proof for manual $action after the access token is refreshed', async ({ action, path, button }) => {
+    let refreshed = false;
+    const mutation = vi.fn(() => refreshed
+      ? json(200, { recoveryCodes: ['MANUAL-RETRY-CODE'] })
+      : json(401, { code: 'AUTHENTICATION_REQUIRED' }));
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETTINGS]: () => json(200, { enabled: action === 'replace', unusedRecoveryCodes: 2 }),
+      [MFA_SETUP]: () => enrollment(),
+      [path]: mutation,
+      'POST /api/v1/auth/refresh': () => {
+        refreshed = true;
+        return json(200, { accessToken: 'updated', refreshToken: 'updated-refresh', user });
+      },
+    } });
+    await mountAccountPage();
+    if (action === 'confirm') await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', button);
+
+    expect(refreshed).toBe(true);
+    expect(mutation).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toMatch(/phiên đăng nhập đã được làm mới/i);
+    expect(container.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')?.value).toBe('012345');
+    await act(async () => buttonNamed(button).click());
+    expect(mutation).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain('MANUAL-RETRY-CODE');
+  });
+
+  it.each([429, 503])('keeps GitHub setup proof through a retryable %i', async (status) => {
+    const setup = vi.fn()
+      .mockReturnValueOnce(json(status, { code: status === 429 ? 'RATE_LIMIT_EXCEEDED' : 'DATABASE_BUSY' }, { 'Retry-After': '1' }))
+      .mockImplementation(() => enrollment());
+    stubServer(() => new Response(null, { status: 204 }), { methods: GITHUB_ONLY_METHODS, routes: { [MFA_SETUP]: setup } });
+    await mountAccountPage('/account?mfa=github');
+    const retry = 'Tiếp tục thiết lập sau khi xác nhận GitHub';
+    await act(async () => buttonNamed(retry).click());
+    expect(buttonNamed(retry).disabled).toBe(true);
+    expect(setup).toHaveBeenCalledTimes(1);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1_001);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 275)));
+    await act(async () => buttonNamed(retry).click());
+    expect(setup).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain('TESTKEY23456');
+  });
+
+  it('asks for fresh GitHub proof after an ambiguous enrollment setup', async () => {
+    const setup = vi.fn(() => json(503, { detail: 'private error detail' }));
+    stubServer(() => new Response(null, { status: 204 }), { methods: GITHUB_ONLY_METHODS, routes: { [MFA_SETUP]: setup } });
+    await mountAccountPage('/account?mfa=github');
+    await act(async () => buttonNamed('Tiếp tục thiết lập sau khi xác nhận GitHub').click());
+    expect(setup).toHaveBeenCalledTimes(1);
+    expect(buttonNamed('Xác nhận bằng GitHub')).toBeDefined();
+    expect(container.textContent).toMatch(/chưa xác định được kết quả thiết lập/i);
+    expect(container.textContent).not.toContain('private error detail');
+  });
+
+  it('removes the enrollment QR, manual key and typed code before the page is cached', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { routes: { [MFA_SETUP]: () => enrollment() } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    const input = container.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, '012345');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('012345');
+    expect(container.textContent).toContain('TESTKEY23456');
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      expect(container.textContent).not.toContain('TESTKEY23456');
+      expect(container.querySelector('svg[role="img"] title')).toBeNull();
+      expect(input.isConnected).toBe(false);
+    });
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    expect(container.querySelector<HTMLInputElement>('input[autocomplete="current-password"]')?.value).toBe('');
+  });
+
+  it.each(['setup', 'replace'] as const)('aborts a pending %s on pagehide and discards the late response', async (action) => {
+    const replacing = action === 'replace';
+    const path = replacing ? MFA_REPLACE : MFA_SETUP;
+    let resolveMutation!: (response: Response) => void;
+    const mutation = vi.fn<(init?: RequestInit) => Promise<Response>>(() => new Promise((resolve) => { resolveMutation = resolve; }));
+    const settings = vi.fn(() => json(200, { enabled: replacing, unusedRecoveryCodes: replacing ? 2 : 0 }));
+    stubServer(() => new Response(null, { status: 204 }), { routes: { [MFA_SETTINGS]: settings, [path]: mutation } });
+    await mountAccountPage();
+    settings.mockClear();
+    if (replacing) await submitMfa('one-time-code', '012345', 'Tạo bộ mã khôi phục mới');
+    else await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    expect(mutation.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await act(async () => resolveMutation(replacing ? json(200, { recoveryCodes: ['LATE-RECOVERY-CODE'] }) : enrollment()));
+    expect(container.textContent).not.toMatch(/LATE-RECOVERY-CODE|TESTKEY23456/);
+    expect(mutation).toHaveBeenCalledTimes(1);
+    expect(settings).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes a displayed replacement batch before pagehide returns', async () => {
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETTINGS]: () => json(200, { enabled: true, unusedRecoveryCodes: 2 }),
+      [MFA_REPLACE]: () => json(200, { recoveryCodes: ['DISPLAYED-RECOVERY-CODE'] }),
+    } });
+    await mountAccountPage();
+    await submitMfa('one-time-code', '012345', 'Tạo bộ mã khôi phục mới');
+    expect(container.textContent).toContain('DISPLAYED-RECOVERY-CODE');
+    await act(async () => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      expect(container.textContent).not.toContain('DISPLAYED-RECOVERY-CODE');
+    });
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    expect(container.textContent).not.toContain('DISPLAYED-RECOVERY-CODE');
+  });
+
+  it('reconciles a confirmation interrupted by pagehide without showing its delayed codes', async () => {
+    let resolveConfirm!: (response: Response) => void;
+    let enabled = false;
+    const confirm = vi.fn<(init?: RequestInit) => Promise<Response>>(() => new Promise((resolve) => { resolveConfirm = resolve; }));
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETTINGS]: () => json(200, { enabled, unusedRecoveryCodes: enabled ? 10 : 0 }),
+      [MFA_SETUP]: () => enrollment(),
+      [MFA_CONFIRM]: confirm,
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    expect(confirm.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+    expect(container.textContent).not.toContain('TESTKEY23456');
+    enabled = true;
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await act(async () => resolveConfirm(json(200, { recoveryCodes: ['DELAYED-CONFIRMATION-CODE'] })));
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).not.toContain('DELAYED-CONFIRMATION-CODE');
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([500, 503])('uses the HTTP contract to distinguish replacement failure on %i', async (status) => {
+    let count = 2;
+    const settings = vi.fn(() => json(200, { enabled: true, unusedRecoveryCodes: count }));
+    const replace = vi.fn(() => {
+      if (status === 500) count = 10;
+      return status === 500 ? json(500, { code: 'INTERNAL_ERROR' }) : json(503, { code: 'DATABASE_BUSY' }, { 'Retry-After': '30' });
+    });
+    stubServer(() => new Response(null, { status: 204 }), { routes: { [MFA_SETTINGS]: settings, [MFA_REPLACE]: replace } });
+    await mountAccountPage();
+    settings.mockClear();
+    await submitMfa('one-time-code', '012345', 'Tạo bộ mã khôi phục mới');
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(settings).toHaveBeenCalledTimes(status === 500 ? 1 : 0);
+    expect(container.textContent).toContain(`Còn ${status === 500 ? 10 : 2} mã khôi phục`);
+    expect(buttonNamed('Tạo bộ mã khôi phục mới').disabled).toBe(status === 503);
+  });
+
+  it('uses the server clock for setup and clears the QR and key if an in-flight confirmation fails after expiry', async () => {
+    const serverTime = 'Wed, 01 Jan 2025 10:00:00 GMT';
+    let resolveConfirm!: (response: Response) => void;
+    const confirm = vi.fn(() => new Promise<Response>((resolve) => { resolveConfirm = resolve; }));
+    let monotonic = 100;
+    vi.spyOn(performance, 'now').mockImplementation(() => monotonic);
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETUP]: () => enrollment('2025-01-01T10:00:03Z', { Date: serverTime }),
+      [MFA_CONFIRM]: confirm,
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    expect(container.textContent).toContain('TESTKEY23456');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    monotonic += 3_001;
+    await act(async () => resolveConfirm(json(401, { code: 'INVALID_MFA_CODE' })));
+    expect(container.textContent).toContain('Thiết lập đã hết hạn');
+    expect(container.textContent).not.toContain('TESTKEY23456');
+    expect(container.querySelector('svg[role="img"] title')).toBeNull();
+  });
+
+  it.each(['enrollment/confirm', 'recovery-codes/replace'])('keeps fresh input available after a rejected %s code', async (action) => {
+    const replacing = action.endsWith('/replace');
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETUP]: () => enrollment(),
+      [MFA_SETTINGS]: () => json(200, { enabled: replacing, unusedRecoveryCodes: 2 }),
+      [`POST /api/v1/auth/me/mfa/${action}`]: () => json(401, { code: 'INVALID_MFA_CODE' }),
+    } });
+    await mountAccountPage();
+    if (!replacing) await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', replacing ? 'Tạo bộ mã khôi phục mới' : 'Bật xác minh hai bước');
+    expect(container.textContent).toContain('Mã không đúng hoặc đã được sử dụng');
+    expect(container.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')?.value).toBe('');
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith(action))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(0);
+  });
+
+  it.each([401, 503])('handles a %i session revoke without replay or lost-response reconciliation', async (status) => {
+    const now = '2026-01-01T10:00:00Z';
+    const list = vi.fn(() => json(200, { sessions: [{ sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: true }], nextCursor: null }));
+    const revoke = vi.fn(() => json(status, { code: status === 401 ? 'AUTHENTICATION_REQUIRED' : 'DATABASE_BUSY' }));
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': list,
+      'DELETE /api/v1/auth/me/sessions/self': revoke,
+      'POST /api/v1/auth/refresh': () => json(200, { accessToken: 'updated', refreshToken: 'updated-refresh', user }),
+    } });
+    await mountAccountPage();
+    list.mockClear();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Chrome"]')?.click());
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/account');
+    expect(container.textContent).toMatch(status === 401 ? /phiên đăng nhập đã được làm mới/i : /máy chủ đang bận/i);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(status === 401 ? 1 : 0);
+  });
+
+  it('signs out an inactive account without refreshing or replaying the security mutation', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      [MFA_SETUP]: () => enrollment(),
+      [MFA_CONFIRM]: () => json(401, { code: 'SESSION_INACTIVE' }),
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).toContain('Phiên đăng nhập đã hết hạn');
+    expect(container.textContent).not.toContain('TESTKEY23456');
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/enrollment/confirm'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(0);
+  });
+  it('loads another session page and reconciles a remote revocation after confirmation', async () => {
+    const now = '2026-01-01T10:00:00Z';
+    const current = { sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: true };
+    const remote = { ...current, sessionId: 'remote', deviceLabel: 'Firefox', current: false };
+    let revoked = false;
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': () => json(200, { sessions: [current], nextCursor: revoked ? null : 'page+2' }),
+      'GET /api/v1/auth/me/sessions?cursor=page%2B2': () => json(200, { sessions: [current, remote], nextCursor: null }),
+      'DELETE /api/v1/auth/me/sessions/remote': () => { revoked = true; return new Response(null, { status: 204 }); },
+    } });
+    await mountAccountPage();
+    const remoteCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sessions/remote'));
+    expect(container.textContent).toContain('Chrome');
+    expect(container.textContent).not.toContain('Firefox');
+    await act(async () => buttonNamed('Xem thêm').click());
+    expect(container.textContent).toContain('Firefox');
+    expect(container.querySelectorAll('button[aria-label="Thu hồi phiên trên Chrome"]')).toHaveLength(1);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Firefox"]')?.click());
+    expect(remoteCalls()).toHaveLength(0);
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    expect(remoteCalls()).toHaveLength(1);
+    expect(container.textContent).not.toContain('Firefox');
+    expect(window.location.pathname).toBe('/account');
+  });
+
+  it.each([false, true])('only signs out after self revocation commits (busy=%s)', async (databaseBusy) => {
+    const now = '2026-01-01T10:00:00Z';
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': () => json(200, {
+        sessions: [{ sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: true }],
+        nextCursor: null,
+      }),
+      'DELETE /api/v1/auth/me/sessions/self': () => databaseBusy
+        ? json(503, { code: 'DATABASE_BUSY' }, { 'Retry-After': '3' })
+        : new Response(null, { status: 204 }),
+    } });
+    await mountAccountPage();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Chrome"]')?.click());
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/refresh')).toHaveLength(0);
+    if (databaseBusy) {
+      expect(window.location.pathname).toBe('/account');
+      expect(container.textContent).toContain('Máy chủ đang bận');
+      expect(container.textContent).toContain('Chrome');
+    } else {
+      expect(window.location.pathname).toBe('/login');
+      expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+    }
+  });
+
+  it('detects self revocation after upgrading a legacy caller that had no current-session marker', async () => {
+    const now = '2026-01-01T10:00:00Z';
+    const upgraded = `header.${btoa(JSON.stringify({ sid: 'self' }))}.sig`;
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': () => json(200, {
+        sessions: [{ sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: null }],
+        nextCursor: null,
+      }),
+      'POST /api/v1/auth/refresh': () => json(200, { accessToken: upgraded, refreshToken: 'upgraded', user }),
+      'DELETE /api/v1/auth/me/sessions/self': (init) =>
+        new Headers(init?.headers).get('Authorization') === `Bearer ${upgraded}`
+          ? new Response(null, { status: 204 })
+          : json(409, { code: 'SESSION_REFRESH_REQUIRED' }),
+    } });
+    await mountAccountPage();
+    expect(container.textContent).not.toContain('Phiên hiện tại');
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Chrome"]')?.click());
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sessions/self'))).toHaveLength(2);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(1);
+    expect(window.location.pathname).toBe('/login');
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each(['lost response', '500 INTERNAL_ERROR'] as const)('refetches after %s on self-revoke without resubmitting it', async (failure) => {
+    const now = '2026-01-01T10:00:00Z';
+    let active = true;
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': () => json(200, {
+        sessions: active ? [{ sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: true }] : [],
+        nextCursor: null,
+      }),
+      'DELETE /api/v1/auth/me/sessions/self': () => {
+        active = false;
+        if (failure === '500 INTERNAL_ERROR') return json(500, { code: 'INTERNAL_ERROR' });
+        throw new TypeError('response lost');
+      },
+    } });
+    await mountAccountPage();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Chrome"]')?.click());
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/sessions/self'))).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/refresh'))).toHaveLength(0);
+    expect(window.location.pathname).toBe('/login');
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('reconciles a self-revocation interrupted by pagehide without replaying it', async () => {
+    const now = '2026-01-01T10:00:00Z';
+    let active = true;
+    let resolveRevoke!: (response: Response) => void;
+    const revoke = vi.fn<(init?: RequestInit) => Promise<Response>>(() => new Promise((resolve) => { resolveRevoke = resolve; }));
+    const list = vi.fn(() => json(200, {
+      sessions: active ? [{ sessionId: 'self', startedAt: now, lastIssuedAt: now, deviceLabel: 'Chrome', current: true }] : [],
+      nextCursor: null,
+    }));
+    stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/sessions': list,
+      'DELETE /api/v1/auth/me/sessions/self': revoke,
+    } });
+    await mountAccountPage();
+    list.mockClear();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Thu hồi phiên trên Chrome"]')?.click());
+    await act(async () => buttonNamed('Xác nhận thu hồi').click());
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    expect(revoke.mock.calls[0]?.[0]?.signal?.aborted).toBe(true);
+    expect(list).not.toHaveBeenCalled();
+    active = false;
+    await act(async () => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await act(async () => resolveRevoke(new Response(null, { status: 204 })));
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/login');
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('starts GitHub enrollment using the callback cookie rather than a password', async () => {
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), {
+      methods: GITHUB_ONLY_METHODS,
+      routes: {
+        'POST /api/v1/auth/me/mfa/enrollment': () => json(200, {
+          enrollmentId: 'github-setup', expiresAt: new Date(Date.now() + 600_000).toISOString(),
+          manualKey: 'GITHUBTESTKEY', provisioningUri: 'otpauth://totp/DevFlow:test?secret=GITHUBTESTKEY',
+        }),
+      },
+    });
+    await mountAccountPage('/account?mfa=github');
+    expect(window.location.search).toBe('');
+    await act(async () => buttonNamed('Tiếp tục thiết lập sau khi xác nhận GitHub').click());
+    expect(container.textContent).toContain('GITHUBTESTKEY');
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/mfa/enrollment'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({});
+  });
+
+  it('renders local enrollment setup and shows a recovery batch only until acknowledgment', async () => {
+    const batch = ['TEST-RECOVERY-1', 'TEST-RECOVERY-2'];
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/mfa': () => json(200, { enabled: false, unusedRecoveryCodes: 0 }),
+      'POST /api/v1/auth/me/mfa/enrollment': () => json(200, {
+        enrollmentId: 'test-setup', expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        manualKey: 'TESTKEY23456', provisioningUri: 'otpauth://totp/DevFlow:test?secret=TESTKEY23456',
+      }),
+      'POST /api/v1/auth/me/mfa/enrollment/confirm': () => json(200, { recoveryCodes: batch }),
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    expect(container.textContent).toContain('TESTKEY23456');
+    expect(container.querySelector('svg[role="img"] title')?.textContent).toBe('Mã QR thiết lập ứng dụng xác thực');
+    expect(JSON.stringify(sessionStorage)).not.toContain('TESTKEY23456');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    expect(container.textContent).toContain(batch[0]);
+    expect(container.textContent).not.toContain('TESTKEY23456');
+    expect(JSON.stringify(sessionStorage)).not.toContain(batch[0]);
+    await act(async () => buttonNamed('Tôi đã lưu mã').click());
+    expect(container.textContent).not.toContain(batch[0]);
+    expect(window.location.pathname).toBe('/login');
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/v1/auth/refresh')).toHaveLength(0);
+  });
+
+  it.each(['lost response', '500 INTERNAL_ERROR'] as const)('reconciles %s on confirmation before replacing unseen codes after sign-in', async (failure) => {
+    let enabled = false;
+    const fetchMock = stubServer(() => new Response(null, { status: 204 }), { routes: {
+      'GET /api/v1/auth/me/mfa': () => json(200, { enabled, unusedRecoveryCodes: enabled ? 10 : 0 }),
+      'POST /api/v1/auth/me/mfa/enrollment': () => json(200, {
+        enrollmentId: 'test-setup', expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        manualKey: 'TESTKEY23456', provisioningUri: 'otpauth://totp/DevFlow:test?secret=TESTKEY23456',
+      }),
+      'POST /api/v1/auth/me/mfa/enrollment/confirm': () => {
+        enabled = true;
+        if (failure === '500 INTERNAL_ERROR') return json(500, { code: 'INTERNAL_ERROR' });
+        throw new TypeError('response lost');
+      },
+      'POST /api/v1/auth/me/mfa/recovery-codes/replace': () => json(200, { recoveryCodes: ['NEW-RECOVERY-CODE'] }),
+    } });
+    await mountAccountPage();
+    await submitMfa('current-password', PASSWORD, 'Thiết lập xác minh hai bước');
+    await submitMfa('one-time-code', '012345', 'Bật xác minh hai bước');
+    expect(window.location.pathname).toBe('/login');
+    expect(container.textContent).toContain('tạo bộ mã khôi phục mới');
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/enrollment/confirm'))).toHaveLength(1);
+    await act(async () => root?.unmount());
+    container.remove();
+    await mountAccountPage();
+    await submitMfa('one-time-code', '234567', 'Tạo bộ mã khôi phục mới');
+    expect(container.textContent).toContain('NEW-RECOVERY-CODE');
+    await act(async () => buttonNamed('Tôi đã lưu mã').click());
+    expect(container.textContent).not.toContain('NEW-RECOVERY-CODE');
+    expect(window.location.pathname).toBe('/account');
+  });
+
   it('shows the profile and asks for the password before sending anything', async () => {
     const fetchMock = stubServer(() => new Response(null, { status: 204 }));
     await mountAccountPage();

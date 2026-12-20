@@ -3,6 +3,9 @@ package io.devflow.auth.internal;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.AuthResponse;
 import io.devflow.auth.api.LoginRequest;
+import io.devflow.auth.api.MfaRequiredResponse;
+import io.devflow.auth.api.MfaVerifyRequest;
+import io.devflow.auth.api.SignInResponse;
 import io.devflow.auth.api.RefreshTokenRequest;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
@@ -14,8 +17,14 @@ import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.AccountNotVerifiedException;
+import io.devflow.auth.internal.exception.AuthProblemException;
+import io.devflow.auth.internal.exception.RateLimitExceededException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
+import io.devflow.auth.internal.mfa.MfaChallenges;
+import io.devflow.auth.internal.mfa.MfaFactors;
+import io.devflow.auth.internal.mfa.MfaSignInEnforcement;
+import io.devflow.auth.internal.oauth.OAuthGrantService;
 import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
@@ -26,9 +35,12 @@ import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.AuthMutationTransaction;
 import io.devflow.auth.internal.support.InputSanitizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -41,12 +53,14 @@ import org.springframework.util.StringUtils;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -58,7 +72,7 @@ import java.util.UUID;
  */
 @Service
 @Transactional(readOnly = true)
-public class AuthService implements AuthApi {
+public class AuthService implements AuthApi, MfaSignInEnforcement {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String INVALID_REFRESH_DETAIL = "Invalid or expired refresh token";
@@ -74,6 +88,9 @@ public class AuthService implements AuthApi {
     private final RefreshTokenRepository refreshTokenRepository;
     private final Clock clock;
     private final TransactionOperations transactionOperations;
+    private final MfaFactors factors;
+    private final MfaChallenges challenges;
+    private final OAuthGrantService grants;
     /**
      * A real BCrypt hash of a random value, matched against when an account has no password, so that the response
      * time does not reveal whether a password is set.
@@ -93,7 +110,10 @@ public class AuthService implements AuthApi {
             RefreshTokenRepository refreshTokenRepository,
             RateLimiterService rateLimiter,
             Clock clock,
-            TransactionOperations transactionOperations) {
+            TransactionOperations transactionOperations,
+            MfaFactors factors,
+            MfaChallenges challenges,
+            OAuthGrantService grants) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -107,6 +127,9 @@ public class AuthService implements AuthApi {
         this.rateLimiter = rateLimiter;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
         this.transactionOperations = transactionOperations;
+        this.factors = factors;
+        this.challenges = challenges;
+        this.grants = grants;
     }
 
     /**
@@ -115,10 +138,10 @@ public class AuthService implements AuthApi {
      * is only disclosed to someone who knows its password.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public AuthResponse login(LoginRequest request) {
+    public SignInResponse login(LoginRequest request, String userAgent) {
         String email = InputSanitizer.normalizeEmail(request.email());
-        UserEntity user = userRepository.findByEmail(email).orElse(null);
-        String passwordHash = user == null ? null : user.getPasswordHash();
+        UserRepository.LoginSnapshot user = userRepository.findLoginSnapshotByEmail(email).orElse(null);
+        String passwordHash = user == null ? null : user.passwordHash();
         if (passwordHash == null) {
             passwordEncoder.matches(request.password(), dummyPasswordHash);
             throw new BadCredentialsException("Invalid email or password");
@@ -132,7 +155,86 @@ public class AuthService implements AuthApi {
             throw new AccountNotVerifiedException();
         }
 
-        return createAuthResponse(user);
+        String deviceLabel = BrowserDeviceLabel.fromUserAgent(userAgent);
+        SignInResponse result = AuthMutationTransaction.execute(transactionOperations, status -> {
+            UserEntity locked = userRepository.findByIdForUpdate(user.id())
+                    .filter(UserEntity::isActive)
+                    .filter(found -> found.getTokenVersion() == user.tokenVersion())
+                    .filter(found -> Objects.equals(found.getPasswordHash(), passwordHash))
+                    .orElseThrow(() -> new InvalidTokenException("Sign-in expired. Please sign in again."));
+            return firstFactorComplete(locked, deviceLabel);
+        });
+        return recordPrimarySignIn(result);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public SignInResponse exchangeGitHub(String code, String binding, String userAgent) {
+        UUID owner = grants.findHandoffOwner(code, binding).orElseThrow(this::invalidHandoff);
+        String deviceLabel = BrowserDeviceLabel.fromUserAgent(userAgent);
+        SignInResponse result = AuthMutationTransaction.execute(transactionOperations, status -> {
+            UserEntity locked = userRepository.findByIdForUpdate(owner)
+                    .filter(UserEntity::isActive)
+                    .orElseThrow(this::invalidHandoff);
+            if (!grants.consumeHandoff(code, binding, owner)) {
+                throw invalidHandoff();
+            }
+            return firstFactorComplete(locked, deviceLabel);
+        });
+        return recordPrimarySignIn(result);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AuthResponse verifyMfa(MfaVerifyRequest request, String userAgent) {
+        String deviceLabel = BrowserDeviceLabel.fromUserAgent(userAgent);
+        AuthResponse result;
+        try {
+            result = AuthMutationTransaction.execute(transactionOperations, status -> {
+                UUID owner = challenges.owner(request.challenge()).orElseThrow(MfaChallenges::invalidChallenge);
+                UserEntity locked = userRepository.findByIdForUpdate(owner)
+                        .filter(UserEntity::isActive).orElseThrow(MfaChallenges::invalidChallenge);
+                Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+                if (!challenges.verify(owner, locked.getTokenVersion(), request, now)) {
+                    return null;
+                }
+                return newBrowserFamily(locked, deviceLabel, now);
+            });
+        } catch (RateLimitExceededException limited) {
+            recordMfaSignIn("rate_limited");
+            throw limited;
+        } catch (AuthProblemException rejected) {
+            recordMfaSignIn("MFA_CHALLENGE_INVALID".equals(rejected.getCode()) ? "challenge_invalid" : "unavailable");
+            throw rejected;
+        }
+
+        if (result == null) {
+            recordMfaSignIn("invalid_factor");
+            throw MfaChallenges.invalidCode();
+        }
+        recordMfaSignIn("verified");
+        return result;
+    }
+
+    @Override
+    public boolean isEnforced() {
+        return true;
+    }
+
+    private AuthProblemException invalidHandoff() {
+        metrics.oauth("login", "handoff_invalid");
+        return new AuthProblemException(HttpStatus.BAD_REQUEST, "OAUTH_HANDOFF_INVALID",
+                "This sign-in link has expired or was already used. Please sign in again.");
+    }
+
+    private SignInResponse recordPrimarySignIn(SignInResponse result) {
+        if (result instanceof MfaRequiredResponse) {
+            recordMfaSignIn("challenge_issued");
+        }
+        return result;
+    }
+
+    private void recordMfaSignIn(String outcome) {
+        metrics.mfaSignIn(outcome);
+        log.info("MFA sign-in outcome={} correlationId={}", outcome, MDC.get("correlationId"));
     }
 
     /**
@@ -148,11 +250,15 @@ public class AuthService implements AuthApi {
             metrics.refresh("rejected");
             throw new InvalidTokenException(INVALID_REFRESH_DETAIL);
         }
-        RefreshOutcome outcome = transactionOperations.execute(
+        RefreshOutcome outcome = AuthMutationTransaction.execute(transactionOperations,
                 status -> rotateRefreshToken(claims.userId(), claims.jti(), claims.version()));
-        if (outcome == null || outcome.response() == null) {
-            String detail = outcome != null && outcome.detail() != null ? outcome.detail() : INVALID_REFRESH_DETAIL;
-            throw new InvalidTokenException(detail);
+        metrics.refresh(outcome.result());
+        if (outcome.revokedFamily() != null) {
+            log.warn("Refresh token reuse detected for user {} family {}; family revoked",
+                    claims.userId(), outcome.revokedFamily());
+        }
+        if (outcome.response() == null) {
+            throw new InvalidTokenException(outcome.detail());
         }
         return outcome.response();
     }
@@ -161,66 +267,51 @@ public class AuthService implements AuthApi {
         // Every rotation and replay locks the same durable owner before reading token state.
         // Unlike a family root, this row cannot be purged while descendants are valid.
         UserEntity user = userRepository.findByIdForUpdate(userId).orElse(null);
-        if (user == null) {
-            metrics.refresh("rejected");
-            return RefreshOutcome.rejected(INVALID_REFRESH_DETAIL);
-        }
-        if (!user.isActive()) {
-            metrics.refresh("rejected");
+        if (user == null || !user.isActive()) {
             return RefreshOutcome.rejected(INVALID_REFRESH_DETAIL);
         }
         if (tokenVersion != user.getTokenVersion()) {
-            metrics.refresh("rejected");
             return RefreshOutcome.rejected("Refresh token was revoked by a password change. Please sign in again.");
         }
 
-        Instant now = clock.instant();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         RefreshTokenEntity existing = refreshTokenRepository.findByIdAndUser_Id(jti, userId).orElse(null);
-        if (existing == null || existing.getRevokedAt() != null) {
-            metrics.refresh("rejected");
+        if (existing == null || existing.getRevokedAt() != null || !existing.getExpiresAt().isAfter(now)
+                || !existing.wasIssuedAtVersion(tokenVersion)) {
             return RefreshOutcome.rejected(INVALID_REFRESH_DETAIL);
         }
 
-        UUID familyId = existing.getFamilyId();
-        UserSummary summary = toUserSummary(user);
-        int updated = refreshTokenRepository.markUsed(jti, userId, now);
-        if (updated == 1) {
-            AuthResponse response = issueTokenPair(user.getId(), user.getEmail(), user.getTokenVersion(),
-                    summary, familyId, UUID.randomUUID(), now);
-            metrics.refresh("rotated");
-            return RefreshOutcome.success(response);
+        if (refreshTokenRepository.markUsed(jti, userId, now) == 1) {
+            return RefreshOutcome.success(issueSuccessor(user, existing, now), "rotated");
         }
 
-        // Another request updated this row first; re-read committed state (markUsed clears the persistence context).
+        // The row may already have been used or removed by expiry cleanup.
         RefreshTokenEntity fresh = refreshTokenRepository.findByIdAndUser_Id(jti, userId).orElse(null);
         if (fresh == null || fresh.getRevokedAt() != null || fresh.getUsedAt() == null) {
-            metrics.refresh("rejected");
             return RefreshOutcome.rejected(INVALID_REFRESH_DETAIL);
         }
 
         Instant graceDeadline = fresh.getUsedAt().plus(jwtProperties.getRefreshReuseGrace());
         if (!now.isAfter(graceDeadline)) {
-            AuthResponse response = issueTokenPair(user.getId(), user.getEmail(), user.getTokenVersion(),
-                    summary, fresh.getFamilyId(), UUID.randomUUID(), now);
-            metrics.refresh("grace");
-            return RefreshOutcome.success(response);
+            return RefreshOutcome.success(issueSuccessor(user, fresh, now), "grace");
         }
 
-        refreshTokenRepository.revokeFamily(fresh.getFamilyId(), now);
-        metrics.refresh("reuse_detected");
-        log.warn("Refresh token reuse detected for user {} family {}; family revoked", userId, fresh.getFamilyId());
-        return RefreshOutcome.rejected(INVALID_REFRESH_DETAIL);
+        refreshTokenRepository.revokeFamily(userId, fresh.getFamilyId(), now);
+        return RefreshOutcome.reuse(fresh.getFamilyId());
     }
 
-    private record RefreshOutcome(AuthResponse response, String detail) {
-        static RefreshOutcome success(AuthResponse response) {
-            return new RefreshOutcome(response, null);
+    private record RefreshOutcome(AuthResponse response, String result, String detail, UUID revokedFamily) {
+        static RefreshOutcome success(AuthResponse response, String result) {
+            return new RefreshOutcome(response, result, null, null);
         }
 
         static RefreshOutcome rejected(String detail) {
-            return new RefreshOutcome(null, detail);
+            return new RefreshOutcome(null, "rejected", detail, null);
         }
 
+        static RefreshOutcome reuse(UUID familyId) {
+            return new RefreshOutcome(null, "reuse_detected", INVALID_REFRESH_DETAIL, familyId);
+        }
     }
 
     /**
@@ -336,33 +427,50 @@ public class AuthService implements AuthApi {
 
     // --- Helper Methods ---
 
-    /**
-     * Mints DevFlow access and refresh tokens for a user, starting a new refresh-token family.
-     * Also used after GitHub sign-in (handoff exchange), so both paths return the same response shape.
-     */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    AuthResponse createAuthResponse(UserEntity user) {
-        UUID familyId = UUID.randomUUID();
-        UserSummary summary = toUserSummary(user);
-        Instant now = clock.instant();
-        return transactionOperations.execute(status ->
-                issueTokenPair(user.getId(), user.getEmail(), user.getTokenVersion(), summary, familyId, familyId, now));
+    /** Called only with the owner locked and current primary proof established. */
+    private SignInResponse firstFactorComplete(UserEntity user, String deviceLabel) {
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (factors.enabled(user.getId())) {
+            try {
+                return challenges.issue(user.getId(), user.getTokenVersion(), now);
+            } catch (AuthProblemException unavailable) {
+                recordMfaSignIn("unavailable");
+                throw unavailable;
+            }
+        }
+        return newBrowserFamily(user, deviceLabel, now);
     }
 
-    private AuthResponse issueTokenPair(UUID userId, String email, int tokenVersion, UserSummary summary,
-                                        UUID familyId, UUID jti, Instant now) {
+    private AuthResponse newBrowserFamily(UserEntity user, String deviceLabel, Instant now) {
+        UUID family = UUID.randomUUID();
+        return issueTokenPair(user, family, family, now, now, deviceLabel);
+    }
+
+    private AuthResponse issueSuccessor(UserEntity user, RefreshTokenEntity previous, Instant now) {
+        return issueTokenPair(user, previous.getFamilyId(), UUID.randomUUID(), now,
+                previous.getFamilyStartedAt(), previous.getDeviceLabel());
+    }
+
+    private AuthResponse issueTokenPair(UserEntity user, UUID familyId, UUID jti, Instant now, Instant startedAt,
+                                        String deviceLabel) {
         // Limit issuance only. Replays beyond grace must still commit family revocation.
         if (!jti.equals(familyId)) {
             rateLimiter.checkRateLimit(RateLimitProperties.REFRESH_FAMILY, familyId.toString());
         }
         Instant refreshExpiresAt = now.plusMillis(jwtProperties.getRefreshTokenExpirationMs())
-                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+                .truncatedTo(ChronoUnit.SECONDS);
+        UUID userId = user.getId();
+        String email = user.getEmail();
+        int tokenVersion = user.getTokenVersion();
         UserEntity ownerRef = userRepository.getReferenceById(userId);
-        refreshTokenRepository.save(new RefreshTokenEntity(jti, familyId, ownerRef, refreshExpiresAt, now));
-        String accessToken = jwtTokenProvider.generateAccessToken(userId, email, tokenVersion);
+        // Keep row metadata ordered across replicas without changing the token lifetime or replay clock.
+        Instant createdAt = now.isBefore(startedAt) ? startedAt : now;
+        refreshTokenRepository.save(new RefreshTokenEntity(jti, familyId, ownerRef, refreshExpiresAt, createdAt,
+                tokenVersion, startedAt, deviceLabel));
+        String accessToken = jwtTokenProvider.generateAccessToken(userId, email, tokenVersion, familyId);
         String refreshToken = jwtTokenProvider.generateRefreshToken(userId, email, tokenVersion, jti, now, refreshExpiresAt);
         long expiresIn = jwtProperties.getAccessTokenExpirationMs() / 1000;
-        return AuthResponse.of(accessToken, refreshToken, expiresIn, summary);
+        return AuthResponse.of(accessToken, refreshToken, expiresIn, toUserSummary(user));
     }
 
     private UserSummary toUserSummary(UserEntity user) {

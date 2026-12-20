@@ -74,7 +74,8 @@ public class SecurityConfig {
                         // stream); re-checking them would drop a JWT, which lives only on the original thread.
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // Observability endpoints
-                        .requestMatchers("/actuator/health", "/actuator/info", "/actuator/prometheus").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/readiness", "/actuator/health/liveness",
+                                "/actuator/info", "/actuator/prometheus").permitAll()
                         // Module health checks
                         .requestMatchers("/api/v1/*/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/gitci/webhook/github").permitAll()

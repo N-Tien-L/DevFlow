@@ -1,10 +1,12 @@
 import { AuthErrorCode } from '../api/problemDetail';
 import { ApiError } from '../types/board';
+import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
 
 const FALLBACK = 'Đã có lỗi xảy ra. Vui lòng thử lại.';
 
 /** User-facing Vietnamese copy for auth failures; the server's English `detail` is never shown for known codes. */
 export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
+  if (reason instanceof AuthMutationRetryRequired) return reason.message;
   if (!(reason instanceof ApiError)) return fallback;
   const problem = reason.problem;
   switch (problem?.code) {
@@ -62,6 +64,10 @@ export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
       return 'Xác nhận danh tính không thành công hoặc đã hết hạn. Vui lòng thử lại.';
     case AuthErrorCode.PasswordReauthRequired:
       return 'Tài khoản của bạn đã có mật khẩu. Hãy tải lại trang và xác nhận bằng mật khẩu.';
+    case AuthErrorCode.MfaChallengeInvalid:
+      return 'Yêu cầu xác minh hai bước không còn hiệu lực. Vui lòng đăng nhập lại.';
+    case AuthErrorCode.MfaUnavailable:
+      return 'Dịch vụ xác minh hai bước đang tạm thời không khả dụng. Vui lòng thử lại sau.';
     case AuthErrorCode.InvalidCredentials:
       return 'Email hoặc mật khẩu không đúng.';
     case AuthErrorCode.InvalidToken:

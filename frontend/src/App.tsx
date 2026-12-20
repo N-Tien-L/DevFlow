@@ -1,7 +1,7 @@
 import { PageBoundary } from './components/common/PageBoundary';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { AuthProvider, useAccountSecurity, useAuth } from './auth/AuthProvider';
 import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from './auth/returnTo';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
@@ -83,7 +83,13 @@ function CenteredMessage({ message }: { message: string }) {
 
 function AuthenticatedApp() {
   const { user } = useAuth();
+  const { dismissMfaEnrollment } = useAccountSecurity();
   const { pathname, search } = useLocation();
+  const onLoginRoute = /^\/login\/*$/i.test(pathname);
+  useLayoutEffect(() => {
+    if (!onLoginRoute) dismissMfaEnrollment();
+  }, [onLoginRoute, dismissMfaEnrollment]);
+
   // A proposal from one board must never inherit another board's destination columns.
   const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
     ?? new URLSearchParams(search).get('workspace') ?? '';

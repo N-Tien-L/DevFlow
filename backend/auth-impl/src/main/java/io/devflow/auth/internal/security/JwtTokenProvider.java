@@ -63,6 +63,26 @@ public class JwtTokenProvider {
         return generateToken(userId, email, jwtProperties.getAccessTokenExpirationMs(), "access", tokenVersion);
     }
 
+    public String generateAccessToken(UUID userId, String email, int tokenVersion, UUID familyId) {
+        Instant now = Instant.now();
+        return sign(userId, email, "access", tokenVersion, null, familyId,
+                now, now.plusMillis(jwtProperties.getAccessTokenExpirationMs()));
+    }
+
+    static UUID sessionId(Claims claims) {
+        Object sid = claims.get("sid");
+        if (sid == null) {
+            return null;
+        }
+        if (sid instanceof String id) {
+            UUID parsed = UUID.fromString(id);
+            if (parsed.toString().equalsIgnoreCase(id)) {
+                return parsed;
+            }
+        }
+        throw new IllegalArgumentException("Invalid session claim");
+    }
+
     /**
      * Generates a long-lived refresh token for an authenticated user.
      *
@@ -108,15 +128,15 @@ public class JwtTokenProvider {
     public String generateToken(UUID userId, String email, long expirationMs, String tokenType, int tokenVersion,
                                 UUID jti) {
         Instant now = Instant.now();
-        return sign(userId, email, tokenType, tokenVersion, jti, now, now.plusMillis(expirationMs));
+        return sign(userId, email, tokenType, tokenVersion, jti, null, now, now.plusMillis(expirationMs));
     }
 
     public String generateRefreshToken(UUID userId, String email, int tokenVersion, UUID jti,
                                        Instant issuedAt, Instant expiresAt) {
-        return sign(userId, email, "refresh", tokenVersion, jti, issuedAt, expiresAt);
+        return sign(userId, email, "refresh", tokenVersion, jti, null, issuedAt, expiresAt);
     }
 
-    private String sign(UUID userId, String email, String tokenType, int tokenVersion, UUID jti,
+    private String sign(UUID userId, String email, String tokenType, int tokenVersion, UUID jti, UUID familyId,
                         Instant now, Instant expiry) {
 
         var builder = Jwts.builder()
@@ -129,6 +149,9 @@ public class JwtTokenProvider {
                 .expiration(Date.from(expiry));
         if (jti != null) {
             builder.id(jti.toString());
+        }
+        if (familyId != null) {
+            builder.claim("sid", familyId.toString());
         }
         return builder.signWith(getSigningKey()).compact();
     }

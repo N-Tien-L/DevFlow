@@ -97,6 +97,8 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
   metrics:
     distribution:
       slo:
@@ -269,6 +271,10 @@ devflow:
     allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     board:
       send-timeout-ms: ${WEBSOCKET_BOARD_SEND_TIMEOUT_MS:100}
+  auth:
+    mfa:
+      active-key: ${DEVFLOW_AUTH_MFA_ACTIVE_KEY:}
+      keys: ${DEVFLOW_AUTH_MFA_KEYS:}
   jwt:
     secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
     access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000}

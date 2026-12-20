@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Spring Data JPA repository for {@link UserEntity}.
@@ -22,6 +23,25 @@ import org.springframework.stereotype.Repository;
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
     Optional<UserEntity> findByEmail(String email);
+
+    // End the lookup before BCrypt. A scalar snapshot keeps the persistence context
+    // free of a stale user when the issuance transaction locks and reloads it.
+    @Transactional(readOnly = true)
+    Optional<LoginSnapshot> findLoginSnapshotByEmail(String email);
+
+    @Transactional(readOnly = true)
+    Optional<LoginSnapshot> findLoginSnapshotById(UUID id);
+
+    record LoginSnapshot(UUID id, String passwordHash, UserStatus status, int tokenVersion) {
+        public boolean isActive() {
+            return status == UserStatus.ACTIVE;
+        }
+
+        @Override
+        public String toString() {
+            return "LoginSnapshot[redacted]";
+        }
+    }
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM UserEntity u WHERE u.email = :email")

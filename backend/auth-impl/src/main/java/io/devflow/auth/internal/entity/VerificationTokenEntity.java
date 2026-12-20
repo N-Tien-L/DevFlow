@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -36,6 +37,12 @@ public class VerificationTokenEntity extends BaseEntity {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    @Column(name = "family_id")
+    private UUID familyId;
+
+    @Column(name = "session_token_version")
+    private Integer sessionTokenVersion;
+
     @Column(name = "used_at")
     private Instant usedAt;
 
@@ -44,6 +51,16 @@ public class VerificationTokenEntity extends BaseEntity {
     }
 
     public VerificationTokenEntity(UserEntity user, String tokenHash, VerificationTokenType type, Instant expiresAt) {
+        this(user, tokenHash, type, expiresAt, null);
+    }
+
+    public VerificationTokenEntity(UserEntity user, String tokenHash, VerificationTokenType type,
+                                   Instant expiresAt, UUID familyId) {
+        if ((type == VerificationTokenType.OAUTH_MFA_ENROLLMENT) != (familyId != null)) {
+            throw new IllegalArgumentException("Only MFA enrollment proofs must bind a family");
+        }
+        this.familyId = familyId;
+        this.sessionTokenVersion = familyId == null ? null : user.getTokenVersion();
         this.user = user;
         this.tokenHash = tokenHash;
         this.type = type;
@@ -76,5 +93,13 @@ public class VerificationTokenEntity extends BaseEntity {
 
     public boolean isExpired(Instant now) {
         return !now.isBefore(expiresAt);
+    }
+
+    public UUID getFamilyId() {
+        return familyId;
+    }
+
+    public Integer getSessionTokenVersion() {
+        return sessionTokenVersion;
     }
 }

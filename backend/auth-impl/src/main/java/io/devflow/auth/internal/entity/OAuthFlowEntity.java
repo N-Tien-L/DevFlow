@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -44,6 +45,12 @@ public class OAuthFlowEntity extends BaseEntity {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    @Column(name = "family_id")
+    private UUID familyId;
+
+    @Column(name = "session_token_version")
+    private Integer sessionTokenVersion;
+
     @Column(name = "consumed_at")
     private Instant consumedAt;
 
@@ -53,6 +60,16 @@ public class OAuthFlowEntity extends BaseEntity {
 
     public OAuthFlowEntity(String stateHash, String bindingHash, OAuthIntent intent, UserEntity user,
                            String codeVerifier, Instant expiresAt) {
+        this(stateHash, bindingHash, intent, user, codeVerifier, expiresAt, null);
+    }
+
+    public OAuthFlowEntity(String stateHash, String bindingHash, OAuthIntent intent, UserEntity user,
+                           String codeVerifier, Instant expiresAt, UUID familyId) {
+        if ((intent == OAuthIntent.MFA_ENROLLMENT) != (familyId != null)) {
+            throw new IllegalArgumentException("Only MFA enrollment flows must bind a family");
+        }
+        this.familyId = familyId;
+        this.sessionTokenVersion = familyId == null ? null : user.getTokenVersion();
         if ((intent == OAuthIntent.LOGIN) != (user == null)) {
             throw new IllegalArgumentException("LOGIN flows have no user; LINK and REAUTH flows need one");
         }
@@ -90,5 +107,13 @@ public class OAuthFlowEntity extends BaseEntity {
 
     public Instant getConsumedAt() {
         return consumedAt;
+    }
+
+    public UUID getFamilyId() {
+        return familyId;
+    }
+
+    public Integer getSessionTokenVersion() {
+        return sessionTokenVersion;
     }
 }
