@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
-import { login, refreshTokens } from '../api/authApi';
-import { readJsonResponse } from '../api/problemDetail';
+import { getMfaSettings, isMfaChallenge, login, refreshTokens, type MfaChallenge, type MfaSettings } from '../api/authApi';
+import { AuthErrorCode, problemCode, readJsonResponse } from '../api/problemDetail';
+import { usePageLifecycle } from '../hooks/usePageLifecycle';
 import { clearTaskPullRequests } from '../stores/taskPullRequestCache';
 import { ApiError, type AuthResponse, type UserSummary } from '../types/board';
-import type { ApiRequestInit } from '../api/boardApi';
+import type { ApiRequest, ApiRequestInit } from '../api/boardApi';
+import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
 
 interface Session {
   accessToken: string;
@@ -19,12 +21,22 @@ interface Session {
  */
 export type SessionEnd = 'expired' | 'signedOut' | 'accountDeleted' | 'githubUnlinked' | null;
 
+type MfaEnrollmentResult = { recoveryCodes: readonly string[] } | 'responseLost' | null;
+
+interface AccountSecurityContextValue {
+  mfaEnrollmentResult: MfaEnrollmentResult;
+  finishMfaEnrollment(recoveryCodes: string[] | 'responseLost'): void;
+  dismissMfaEnrollment(): void;
+  isCurrentBrowserSession(sessionId: string): boolean;
+  checkMfaEnrollment(signal: AbortSignal): Promise<MfaSettings>;
+}
+
 interface AuthContextValue {
   user: UserSummary | null;
   ready: boolean;
   sessionGeneration: number;
   sessionEnd: SessionEnd;
-  signIn(email: string, password: string): Promise<void>;
+  signIn(email: string, password: string, turnstileToken?: string | null, signal?: AbortSignal): Promise<MfaChallenge | null>;
   /** Stores the session a GitHub sign-in produced (the exchanged handoff), exactly like a password sign-in. */
   completeOAuthLogin(payload: AuthResponse): void;
   signOut(): void;
@@ -40,8 +52,15 @@ const STORAGE_KEY = 'devflow.session.v1';
 const TAB_CHANNEL_NAME = 'devflow-session';
 const DUPLICATE_PROBE_TIMEOUT_MS = 500;
 const REQUEST_TIMEOUT_MS = 10_000;
-const UNAUTHORIZED = Symbol('unauthorized');
+const AUTH_PROOF_ERRORS: ReadonlySet<string> = new Set([
+  AuthErrorCode.InvalidMfaCode,
+  AuthErrorCode.MfaChallengeInvalid,
+  AuthErrorCode.InvalidCredentials,
+  AuthErrorCode.ReauthenticationFailed,
+  AuthErrorCode.OAuthStateInvalid,
+]);
 const AuthContext = createContext<AuthContextValue | null>(null);
+const AccountSecurityContext = createContext<AccountSecurityContextValue | null>(null);
 
 type TabChannelMessage = { type: 'probe' | 'held' | 'forked'; jti: string };
 
@@ -91,6 +110,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const sessionGenerationRef = useRef(0);
   const [sessionGeneration, setSessionGeneration] = useState(0);
   const [sessionEnd, setSessionEnd] = useState<SessionEnd>(null);
+  const [mfaEnrollmentResult, setMfaEnrollmentResult] = useState<MfaEnrollmentResult>(null);
+
+  usePageLifecycle(() => {
+    setMfaEnrollmentResult((result) => result === 'responseLost' ? result : null);
+  });
 
   useEffect(() => {
     sessionRef.current = session;
@@ -101,7 +125,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const applySession = useCallback((next: Session | null, replaceSession = false, end: SessionEnd = null) => {
     const previous = sessionRef.current;
     if (previous && !next) setSessionEnd(end);
-    else if (next && replaceSession) setSessionEnd(null);
+    else if (next && replaceSession) {
+      setSessionEnd(null);
+      setMfaEnrollmentResult(null);
+    }
     if (replaceSession || Boolean(previous) !== Boolean(next) || previous?.user.id !== next?.user.id) {
       clearTaskPullRequests();
       sessionGenerationRef.current += 1;
@@ -273,31 +300,46 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => { active = false; };
   }, [applySession, refreshSession]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const payload = await login(email, password);
+  const signIn = useCallback(async (email: string, password: string, turnstileToken?: string | null, signal?: AbortSignal) => {
+    const generation = sessionGenerationRef.current;
+    const payload = await login(email, password, signal, turnstileToken);
+    if (signal?.aborted || generation !== sessionGenerationRef.current) throw new DOMException('Sign-in was cancelled.', 'AbortError');
+    if (isMfaChallenge(payload)) return payload;
     applySession({ accessToken: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user }, true);
+    return null;
   }, [applySession]);
 
   const completeOAuthLogin = useCallback((payload: AuthResponse) => {
     applySession({ accessToken: payload.accessToken, refreshToken: payload.refreshToken, user: payload.user }, true);
   }, [applySession]);
 
+  const finishMfaEnrollment = useCallback((recoveryCodes: string[] | 'responseLost') => {
+    if (!sessionRef.current) return;
+    setMfaEnrollmentResult(recoveryCodes === 'responseLost' ? recoveryCodes : { recoveryCodes });
+    applySession(null, true, 'signedOut');
+  }, [applySession]);
+  const dismissMfaEnrollment = useCallback(() => setMfaEnrollmentResult(null), []);
+  const isCurrentBrowserSession = useCallback((sessionId: string) => {
+    const accessToken = sessionRef.current?.accessToken;
+    return Boolean(accessToken && decodeJwtPayload(accessToken)?.sid === sessionId);
+  }, []);
+
   const signOut = useCallback(() => applySession(null, true, 'signedOut'), [applySession]);
   const endDeletedAccountSession = useCallback(() => applySession(null, true, 'accountDeleted'), [applySession]);
   const endUnlinkedSession = useCallback(() => applySession(null, true, 'githubUnlinked'), [applySession]);
 
-  const request = useCallback(async <T,>(path: string, init: ApiRequestInit = {}): Promise<T> => {
+  const sendRequest = useCallback(async <T,>(path: string, init: ApiRequestInit = {}, allowRefresh = true): Promise<T> => {
     let current = sessionRef.current;
     if (!current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
     const generation = sessionGenerationRef.current;
     // Per-call override for the two AI endpoints (T-060 D4). Every other caller keeps REQUEST_TIMEOUT_MS.
-    const { timeoutMs, ...fetchInit } = init;
+    const { timeoutMs, manualAuthRetry, onResponseHeaders, ...fetchInit } = init;
     const timeoutForCall = timeoutMs ?? REQUEST_TIMEOUT_MS;
     const method = (init.method ?? 'GET').toUpperCase();
     const mutation = method !== 'GET';
     // One attempt = fetch + body read under the same timeout and caller signal, so a server that sends
-    // headers and then stalls still times out. A 401 body is discarded and reported as UNAUTHORIZED.
-    const attempt = async (accessToken: string): Promise<{ value: T } | typeof UNAUTHORIZED> => {
+    // headers and then stalls still times out. Only access-token failures trigger ordinary renewal.
+    const attempt = async (accessToken: string): Promise<{ value: T } | { unauthorized: string | undefined }> => {
       const headers = new Headers(fetchInit.headers);
       headers.set('Authorization', `Bearer ${accessToken}`);
       if (fetchInit.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
@@ -317,16 +359,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
         } catch {
           throw new ApiError(timedOut ? 'Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.' : 'Không kết nối được máy chủ. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
         }
-        if (response.status === 401) {
-          void response.body?.cancel().catch(() => undefined);
-          return UNAUTHORIZED;
-        }
         try {
+          if (response.ok) onResponseHeaders?.(response.headers);
           return { value: await readJsonResponse<T>(response, mutation && (response.ok || response.status >= 500)) };
         } catch (reason) {
           // The server answered, so a mutation may already be applied; the body just never arrived in full.
           if (timedOut) throw new ApiError('Máy chủ phản hồi quá lâu. Trạng thái lưu có thể chưa xác định.', 0, undefined, mutation);
           if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
+          const code = problemCode(reason);
+          if (response.status === 401 && code === AuthErrorCode.SessionInactive) {
+            if (generation === sessionGenerationRef.current) applySession(null, false, 'expired');
+          } else if (response.status === 401 && !AUTH_PROOF_ERRORS.has(code ?? '')) {
+            if (mutation && manualAuthRetry && code !== AuthErrorCode.AuthenticationRequired && reason instanceof ApiError) {
+              throw new ApiError(reason.message, reason.status, reason.problem, true);
+            }
+            return { unauthorized: code };
+          }
           throw reason;
         }
       } finally {
@@ -335,28 +383,78 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     };
 
-    const first = await attempt(current.accessToken);
-    if (first !== UNAUTHORIZED) return first.value;
+    const resultForCurrentSession = (value: T) => {
+      if (generation !== sessionGenerationRef.current) {
+        throw new ApiError('Phiên đăng nhập đã thay đổi. Vui lòng tải lại dữ liệu.', 401, undefined, mutation);
+      }
+      return value;
+    };
+
+    let first;
+    try {
+      first = await attempt(current.accessToken);
+    } catch (reason) {
+      if (!allowRefresh || !(reason instanceof ApiError) || reason.status !== 409 || problemCode(reason) !== AuthErrorCode.SessionRefreshRequired
+        || generation !== sessionGenerationRef.current || decodeJwtPayload(current.accessToken)?.sid || fetchInit.signal?.aborted) throw reason;
+
+      const existing = sessionRef.current;
+      const upgraded = existing && decodeJwtPayload(existing.accessToken)?.sid ? existing : await refreshSession();
+      if (!upgraded || upgraded.user.id !== current.user.id || !decodeJwtPayload(upgraded.accessToken)?.sid
+        || generation !== sessionGenerationRef.current || fetchInit.signal?.aborted) throw reason;
+      const retried = await attempt(upgraded.accessToken);
+      if ('unauthorized' in retried) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+      return resultForCurrentSession(retried.value);
+    }
+    if ('value' in first) return resultForCurrentSession(first.value);
+    if (!allowRefresh) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
     if (generation !== sessionGenerationRef.current) {
       throw new ApiError('Phiên đăng nhập đã thay đổi. Hãy tải lại dữ liệu trước khi tiếp tục.', 401, undefined, mutation);
     }
+    if (fetchInit.signal?.aborted) throw new ApiError('Yêu cầu đã bị hủy.', 0, undefined, mutation);
     if (mutation) {
-      await refreshSession();
+      const latest = sessionRef.current;
+      const renewed = latest && latest.accessToken !== current.accessToken ? latest : await refreshSession();
+      if (manualAuthRetry && first.unauthorized === AuthErrorCode.AuthenticationRequired) {
+        if (renewed && generation === sessionGenerationRef.current && !fetchInit.signal?.aborted) {
+          throw new AuthMutationRetryRequired();
+        }
+        throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+      }
       throw new ApiError('Phiên đăng nhập hết hạn. Hãy kiểm tra board rồi thử lại thao tác.', 401, undefined, true);
     }
     current = await refreshSession();
     if (!current || generation !== sessionGenerationRef.current) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
     const retried = await attempt(current.accessToken);
-    if (retried === UNAUTHORIZED) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
-    return retried.value;
-  }, [refreshSession]);
+    if ('unauthorized' in retried) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+    return resultForCurrentSession(retried.value);
+  }, [applySession, refreshSession]);
 
-  const value = useMemo(() => ({ user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin, signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request }), [session, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin, signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request]);
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const request: ApiRequest = sendRequest;
+  // A successful enrollment can invalidate the caller before its response reaches the browser.
+  const checkMfaEnrollment = useCallback((signal: AbortSignal) =>
+    getMfaSettings((path, init) => sendRequest(path, init, false), signal), [sendRequest]);
+  const accountSecurity = useMemo(() => ({
+    mfaEnrollmentResult, finishMfaEnrollment, dismissMfaEnrollment, isCurrentBrowserSession, checkMfaEnrollment,
+  }), [mfaEnrollmentResult, finishMfaEnrollment, dismissMfaEnrollment, isCurrentBrowserSession, checkMfaEnrollment]);
+  const value = useMemo(() => ({
+    user: session?.user ?? null, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin,
+    signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request,
+  }), [session, ready, sessionGeneration, sessionEnd, signIn, completeOAuthLogin, signOut, endDeletedAccountSession, endUnlinkedSession, getValidAccessToken, request]);
+  return (
+    <AuthContext.Provider value={value}>
+      <AccountSecurityContext.Provider value={accountSecurity}>{children}</AccountSecurityContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used within AuthProvider');
+  return context;
+}
+
+export function useAccountSecurity() {
+  const context = useContext(AccountSecurityContext);
+  if (!context) throw new Error('useAccountSecurity must be used within AuthProvider');
   return context;
 }

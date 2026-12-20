@@ -59,7 +59,8 @@ public class OAuthFlowService {
     }
 
     /** A consumed flow: what the callback may do and the PKCE verifier GitHub needs for the code exchange. */
-    public record ConsumedFlow(OAuthIntent intent, UUID userId, String codeVerifier) {
+    public record ConsumedFlow(OAuthIntent intent, UUID userId, String codeVerifier, UUID familyId,
+                               Integer sessionTokenVersion) {
         @Override
         public String toString() {
             return "ConsumedFlow[intent=" + intent + ", userId=" + userId + ", codeVerifier=***]";
@@ -71,12 +72,17 @@ public class OAuthFlowService {
      */
     @Transactional
     public StartedFlow start(OAuthIntent intent, UserEntity user) {
+        return start(intent, user, null);
+    }
+
+    @Transactional
+    public StartedFlow start(OAuthIntent intent, UserEntity user, UUID family) {
         String state = generator.generateRawToken();
         String verifier = generator.generateRawToken();
         String binding = generator.generateRawToken();
         Instant expiresAt = clock.instant().plus(properties.getFlowTtl());
         flowRepository.save(new OAuthFlowEntity(generator.hash(state), generator.hash(binding), intent, user,
-                verifier, expiresAt));
+                verifier, expiresAt, family));
 
         UriComponentsBuilder url = UriComponentsBuilder.fromUriString(properties.getAuthorizeUrl())
                 .queryParam("client_id", properties.getClientId())
@@ -119,7 +125,7 @@ public class OAuthFlowService {
                 bindingHash.getBytes(StandardCharsets.US_ASCII))) {
             throw OAuthFailure.stateInvalid();
         }
-        return new ConsumedFlow(intent, userId, verifier);
+        return new ConsumedFlow(intent, userId, verifier, flow.getFamilyId(), flow.getSessionTokenVersion());
     }
 
     /**

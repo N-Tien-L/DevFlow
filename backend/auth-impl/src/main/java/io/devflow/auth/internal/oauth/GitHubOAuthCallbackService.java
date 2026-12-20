@@ -1,6 +1,7 @@
 package io.devflow.auth.internal.oauth;
 
 import io.devflow.auth.internal.entity.OAuthIntent;
+import io.devflow.auth.internal.mfa.MfaEnrollmentService;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
@@ -32,12 +33,17 @@ public class GitHubOAuthCallbackService {
     private final VerificationProperties verificationProperties;
     private final AuthMetrics metrics;
     private final VerificationTokenGenerator generator;
+    private final MfaEnrollmentService mfa;
 
     /**
      * Where to send the browser, and for a successful LOGIN the raw handoff-binding nonce the controller puts in an
      * HttpOnly cookie (null otherwise).
      */
-    public record CallbackResult(String location, String handoffBinding) {
+    public record CallbackResult(String location, String handoffBinding, String mfaEnrollmentProof) {
+        CallbackResult(String location, String handoffBinding) {
+            this(location, handoffBinding, null);
+        }
+
         @Override
         public String toString() {
             return "CallbackResult[location=***, handoffBinding=***]";
@@ -47,13 +53,14 @@ public class GitHubOAuthCallbackService {
     public GitHubOAuthCallbackService(OAuthFlowService flowService, GitHubOAuthClient client,
                                       GitHubSignInService signInService,
                                       VerificationProperties verificationProperties, AuthMetrics metrics,
-                                      VerificationTokenGenerator generator) {
+                                      VerificationTokenGenerator generator, MfaEnrollmentService mfa) {
         this.flowService = flowService;
         this.client = client;
         this.signInService = signInService;
         this.verificationProperties = verificationProperties;
         this.metrics = metrics;
         this.generator = generator;
+        this.mfa = mfa;
     }
 
     /**
@@ -83,6 +90,7 @@ public class GitHubOAuthCallbackService {
                 case LOGIN -> login(profile);
                 case LINK -> new CallbackResult(link(flow, profile), null);
                 case REAUTH -> new CallbackResult(reauth(flow, profile), null);
+                case MFA_ENROLLMENT -> mfaEnrollment(flow, profile);
             };
         } catch (OAuthFailure failure) {
             return new CallbackResult(fail(intent, failure, flow.userId()), null);
@@ -122,6 +130,12 @@ public class GitHubOAuthCallbackService {
         String grant = signInService.reauthenticate(flow.userId(), profile);
         record(OAuthIntent.REAUTH, "reauthenticated", flow.userId());
         return spa("/account").fragment("reauth=" + grant).build().toUriString();
+    }
+
+    private CallbackResult mfaEnrollment(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
+        String proof = mfa.issueGitHubProof(flow, profile);
+        record(OAuthIntent.MFA_ENROLLMENT, "reauthenticated", flow.userId());
+        return new CallbackResult(spa("/account").queryParam("mfa", "github").build().toUriString(), null, proof);
     }
 
     private String fail(OAuthIntent intent, OAuthFailure failure, Object userId) {

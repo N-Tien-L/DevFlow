@@ -13,6 +13,7 @@ import io.devflow.auth.internal.passwordreset.PasswordChangedEmailRequestedEvent
 import io.devflow.auth.internal.passwordreset.PasswordResetEmailRequestedEvent;
 import io.devflow.auth.internal.passwordreset.PasswordResetProperties;
 import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
+import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
@@ -57,6 +58,7 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
     private final PersonalAccessTokenRepository accessTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final VerificationTokenGenerator tokenGenerator;
     private final PasswordEncoder passwordEncoder;
     private final PasswordResetProperties properties;
@@ -73,6 +75,7 @@ public class PasswordResetService {
             UserRepository userRepository,
             VerificationTokenRepository tokenRepository,
             PersonalAccessTokenRepository accessTokenRepository,
+            RefreshTokenRepository refreshTokenRepository,
             VerificationTokenGenerator tokenGenerator,
             PasswordEncoder passwordEncoder,
             PasswordResetProperties properties,
@@ -87,6 +90,7 @@ public class PasswordResetService {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.accessTokenRepository = accessTokenRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.tokenGenerator = tokenGenerator;
         this.passwordEncoder = passwordEncoder;
         this.properties = properties;
@@ -182,14 +186,12 @@ public class PasswordResetService {
         tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.PASSWORD_RESET, now);
         // A GitHub sign-in handoff issued before the reset must not mint sessions after it (T-049).
         tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_HANDOFF, now);
+        refreshTokenRepository.revokeAllForUser(userId, now);
         int revokedAccessTokens = accessTokenRepository.revokeAllForUser(userId, now);
-        signOutEverywhereAfterCommit(userId);
+        signOutEverywhereAfterCommit(userId, revokedAccessTokens);
         eventPublisher.publishEvent(new PasswordChangedEmailRequestedEvent(
                 userId, user.getEmail(), user.getFullName(), now));
 
-        metrics.passwordReset("success");
-        log.info("User {} reset their password; sessions signed out and {} access tokens revoked",
-                userId, revokedAccessTokens);
         return new MessageResponse(RESET_MESSAGE);
     }
 
@@ -202,10 +204,13 @@ public class PasswordResetService {
      * Once the new token version is committed: drop this instance's cached version and close the user's open
      * STOMP sockets here (other instances catch up through the cache TTL and the SUBSCRIBE / SEND check).
      */
-    private void signOutEverywhereAfterCommit(UUID userId) {
+    private void signOutEverywhereAfterCommit(UUID userId, int revokedAccessTokens) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                metrics.passwordReset("success");
+                log.info("User {} reset their password; sessions signed out and {} access tokens revoked",
+                        userId, revokedAccessTokens);
                 sessionRevocationService.evict(userId);
                 // Off this thread: the transaction releases its connection only after this callback returns.
                 stompSessionCloser.closeSessions(userId, "password reset");

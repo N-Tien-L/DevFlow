@@ -11,12 +11,14 @@ import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.exception.ConflictException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
+import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.support.AuthMetrics;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +48,7 @@ public class GitHubIdentityService {
     private final StompSessionCloser stompSessionCloser;
     private final AuthMetrics metrics;
     private final PersonalAccessTokenRepository accessTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final VerificationTokenRepository tokenRepository;
     private final Clock clock;
 
@@ -53,6 +56,7 @@ public class GitHubIdentityService {
                                  OAuthFlowService flowService, SessionRevocationService sessionRevocationService,
                                  StompSessionCloser stompSessionCloser, AuthMetrics metrics,
                                  PersonalAccessTokenRepository accessTokenRepository,
+                                 RefreshTokenRepository refreshTokenRepository,
                                  VerificationTokenRepository tokenRepository, Clock clock) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
@@ -61,6 +65,7 @@ public class GitHubIdentityService {
         this.stompSessionCloser = stompSessionCloser;
         this.metrics = metrics;
         this.accessTokenRepository = accessTokenRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
         this.tokenRepository = tokenRepository;
         this.clock = clock;
     }
@@ -122,12 +127,12 @@ public class GitHubIdentityService {
             userRepository.saveAndFlush(reloaded);
         });
         // A PAT minted through a GitHub session that is being cut off must not outlive it.
-        accessTokenRepository.revokeAllForUser(userId, clock.instant());
+        Instant now = clock.instant();
+        refreshTokenRepository.revokeAllForUser(userId, now);
+        accessTokenRepository.revokeAllForUser(userId, now);
         // A GitHub sign-in finished just before the unlink must not still be exchangeable for fresh JWTs.
-        tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_HANDOFF, clock.instant());
+        tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_HANDOFF, now);
         signOutAfterCommit(userId);
-        metrics.oauth("unlink", "unlinked");
-        log.info("User {} unlinked their GitHub account", userId);
     }
 
     @Transactional(readOnly = true)
@@ -154,6 +159,8 @@ public class GitHubIdentityService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                metrics.oauth("unlink", "unlinked");
+                log.info("User {} unlinked their GitHub account", userId);
                 sessionRevocationService.evict(userId);
                 // Off this thread: the transaction releases its connection only after this callback returns.
                 stompSessionCloser.closeSessions(userId, "GitHub unlink");

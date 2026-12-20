@@ -10,5 +10,7 @@ public enum OAuthIntent {
     /** Link a GitHub account to the signed-in user. */
     LINK,
     /** Prove control of the linked GitHub account again before a sensitive action. */
-    REAUTH
+    REAUTH,
+    /** Prove the linked GitHub identity for authenticator enrollment only. */
+    MFA_ENROLLMENT
 }

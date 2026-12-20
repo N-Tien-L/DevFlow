@@ -55,17 +55,52 @@ public class OAuthGrantService {
         return issue(user, VerificationTokenType.OAUTH_REAUTH, properties.getReauthTtl());
     }
 
-    /**
-     * Consumes a handoff code once, only with the binding cookie of the browser that finished the callback. Empty
-     * when the code or binding is missing, malformed, unknown, of another type, used or expired.
-     */
-    @Transactional
-    public Optional<UserEntity> consumeHandoff(String rawCode, String binding) {
-        if (rawCode == null || rawCode.isBlank() || rawCode.length() > MAX_RAW_LENGTH || binding == null
-                || binding.isBlank() || binding.length() > MAX_RAW_LENGTH) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String issueMfaEnrollmentProof(UserEntity owner, UUID family) {
+        String raw = generator.generateRawToken();
+        tokenRepository.save(new VerificationTokenEntity(owner, generator.hash(raw),
+                VerificationTokenType.OAUTH_MFA_ENROLLMENT, clock.instant().plus(properties.getReauthTtl()), family));
+        return raw;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean consumeMfaEnrollmentProof(String raw, UUID owner, UUID family, int version) {
+        if (raw == null || !raw.matches("[A-Za-z0-9_-]{43}")) {
+            return false;
+        }
+        Instant now = clock.instant();
+        return tokenRepository.findByTokenHash(generator.hash(raw))
+                .filter(token -> token.getType() == VerificationTokenType.OAUTH_MFA_ENROLLMENT)
+                .filter(token -> token.getUser().getId().equals(owner) && family.equals(token.getFamilyId())
+                        && Integer.valueOf(version).equals(token.getSessionTokenVersion()))
+                .filter(token -> !token.isUsed() && !token.isExpired(now))
+                .filter(token -> tokenRepository.markUsed(token.getId(), now) == 1)
+                .isPresent();
+    }
+
+    /** Resolves the browser-bound candidate without holding a credential row lock. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> findHandoffOwner(String rawCode, String binding) {
+        if (!isUsableHandoffInput(rawCode, binding)) {
             return Optional.empty();
         }
-        return consume(bound(rawCode, binding), VerificationTokenType.OAUTH_HANDOFF, null);
+        Instant now = clock.instant();
+        return tokenRepository.findByTokenHash(generator.hash(bound(rawCode, binding)))
+                .filter(token -> token.getType() == VerificationTokenType.OAUTH_HANDOFF)
+                .filter(token -> !token.isUsed() && !token.isExpired(now))
+                .map(token -> token.getUser().getId());
+    }
+
+    /** Rechecks and consumes the handoff after the caller locks its owner. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean consumeHandoff(String rawCode, String binding, UUID owner) {
+        return isUsableHandoffInput(rawCode, binding)
+                && consume(bound(rawCode, binding), VerificationTokenType.OAUTH_HANDOFF, owner).isPresent();
+    }
+
+    private static boolean isUsableHandoffInput(String rawCode, String binding) {
+        return rawCode != null && !rawCode.isBlank() && rawCode.length() <= MAX_RAW_LENGTH
+                && binding != null && !binding.isBlank() && binding.length() <= MAX_RAW_LENGTH;
     }
 
     private static String bound(String raw, String binding) {

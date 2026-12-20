@@ -16,6 +16,16 @@ public class RateLimitProperties {
 
     public static final String REFRESH = "refresh";
     public static final String REFRESH_FAMILY = "refresh-family";
+    public static final String MFA_CHALLENGE_VERIFY = "mfa-challenge-verify";
+    public static final String MFA_SETTINGS = "mfa-settings";
+    public static final String MFA_GITHUB = "mfa-github";
+    public static final String MFA_ENROLLMENT = "mfa-enrollment";
+    public static final String MFA_CONFIRM = "mfa-confirm";
+    public static final String MFA_REPLACE = "mfa-replace";
+    public static final String SESSION_LIST = "session-list";
+    public static final String SESSION_REVOKE = "session-revoke";
+    public static final String SESSION_LIST_IP = "session-list-ip";
+    public static final String SESSION_REVOKE_IP = "session-revoke-ip";
     public static final String LOGIN = "login";
     public static final String REGISTER = "register";
     public static final String VERIFY_EMAIL = "verify-email";
@@ -53,6 +63,16 @@ public class RateLimitProperties {
     private final Map<String, Policy> policies = new LinkedHashMap<>(Map.ofEntries(
             Map.entry(REFRESH, new Policy(120, Duration.ofMinutes(1))),
             Map.entry(REFRESH_FAMILY, new Policy(12, Duration.ofMinutes(1))),
+            Map.entry(MFA_CHALLENGE_VERIFY, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(MFA_SETTINGS, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(MFA_GITHUB, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(MFA_ENROLLMENT, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(MFA_CONFIRM, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(MFA_REPLACE, new Policy(10, Duration.ofMinutes(1))),
+            Map.entry(SESSION_LIST, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(SESSION_REVOKE, new Policy(20, Duration.ofMinutes(1))),
+            Map.entry(SESSION_LIST_IP, new Policy(60, Duration.ofMinutes(1))),
+            Map.entry(SESSION_REVOKE_IP, new Policy(20, Duration.ofMinutes(1))),
             Map.entry(LOGIN, new Policy(5, Duration.ofMinutes(1))),
             Map.entry(REGISTER, new Policy(3, Duration.ofMinutes(10))),
             Map.entry(VERIFY_EMAIL, new Policy(10, Duration.ofMinutes(1))),

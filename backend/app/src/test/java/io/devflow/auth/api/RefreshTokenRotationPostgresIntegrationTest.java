@@ -1,6 +1,7 @@
 package io.devflow.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,6 +15,7 @@ import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -29,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,6 +46,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * PostgreSQL 17 integration tests for auth-hardening refresh-token rotation, grace window,
@@ -100,6 +105,12 @@ class RefreshTokenRotationPostgresIntegrationTest extends SharedPostgresDatabase
 
     @Autowired
     private io.devflow.auth.internal.security.RefreshTokenCleanupJob cleanup;
+
+    @Autowired
+    private TransactionOperations transactions;
+
+    @Autowired
+    private io.devflow.auth.internal.verification.VerificationTokenGenerator verificationTokens;
 
     @BeforeEach
     void resetRateLimits() {
@@ -378,6 +389,268 @@ class RefreshTokenRotationPostgresIntegrationTest extends SharedPostgresDatabase
             }
         }
         assertThat(output).doesNotContain(email);
+    }
+
+    @Test
+    void refreshUpgradesDatedLegacyFamilyButRejectsAnAmbiguousIssuingVersion() throws Exception {
+        UUID owner = createActiveUser("session-legacy");
+        String email = emailOf(owner);
+        UUID family = UUID.randomUUID();
+        UUID legacy = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO refresh_tokens(id, family_id, user_id, created_at, expires_at)
+                VALUES (?, ?, ?, now() - interval '2 days', now() - interval '1 hour'),
+                       (?, ?, ?, now() - interval '1 day', now() + interval '1 day')
+                """, family, family, owner, legacy, family, owner);
+        Instant startedAt = jdbc.queryForObject("SELECT family_started_at FROM refresh_tokens WHERE id = ?",
+                Timestamp.class, family).toInstant();
+        String oldAccess = jwtTokenProvider.generateAccessToken(owner, email, 0);
+        String rt = jwtTokenProvider.generateRefreshToken(owner, email, 0, legacy);
+
+        assertThat(responseBody(revokeSession(oldAccess, family)).path("code").asText())
+                .isEqualTo("SESSION_REFRESH_REQUIRED");
+        MvcResult upgraded = refresh(rt);
+        assertThat(upgraded.getResponse().getStatus()).isEqualTo(200);
+        String access = responseBody(upgraded).path("accessToken").asText();
+        cleanup.purge();
+        mockMvc.perform(get("/api/v1/auth/me/sessions").param("limit", "1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessions.length()").value(1))
+                .andExpect(jsonPath("$.sessions[0].current").value(true))
+                .andExpect(jsonPath("$.sessions[0].sessionId").value(family.toString()))
+                .andExpect(jsonPath("$.sessions[0].startedAt").value(startedAt.toString()))
+                .andExpect(jsonPath("$.sessions[0].deviceLabel").doesNotExist());
+        String unknown = jwtTokenProvider.generateAccessToken(owner, email, 0, UUID.randomUUID());
+        assertThat(responseBody(revokeSession(unknown, family)).path("code").asText()).isEqualTo("SESSION_INACTIVE");
+        assertThat(responseBody(revokeSession(access, UUID.randomUUID())).path("code").asText())
+                .isEqualTo("SESSION_NOT_FOUND");
+
+        // Simulate an old writer that omitted metadata after the owner had already advanced versions.
+        UUID ambiguous = UUID.randomUUID();
+        jdbc.update("UPDATE users SET token_version = 1 WHERE id = ?", owner);
+        jdbc.update("""
+                INSERT INTO refresh_tokens(id, family_id, user_id, created_at, expires_at)
+                VALUES (?, ?, ?, now(), now() + interval '1 hour')
+                """, ambiguous, ambiguous, owner);
+        String ambiguousRefresh = jwtTokenProvider.generateRefreshToken(owner, email, 1, ambiguous);
+        MvcResult denied = refresh(ambiguousRefresh);
+        assertThat(denied.getResponse().getStatus()).isEqualTo(401);
+        assertThat(responseBody(denied).path("code").asText()).isEqualTo("INVALID_TOKEN");
+    }
+
+    enum SessionRace {
+        ROTATION_FIRST, REVOKE_BEFORE_ROTATION, GRACE_FIRST, REVOKE_BEFORE_GRACE,
+        REPLAY_FIRST, REVOKE_BEFORE_REPLAY, RESET_FIRST, REVOKE_BEFORE_RESET, UNLINK_FIRST, REVOKE_BEFORE_UNLINK
+    }
+
+    @ParameterizedTest
+    @EnumSource(SessionRace.class)
+    void sessionRevocationSerializesWithRotationReplayAndAccountLifecycle(SessionRace race) throws Exception {
+        UUID owner = createActiveUser("session-race");
+        String email = emailOf(owner);
+        JsonNode caller = login(email);
+        String access = caller.path("accessToken").asText();
+        String callerRefresh = caller.path("refreshToken").asText();
+        JsonNode target = login(email);
+        String targetRefresh = target.path("refreshToken").asText();
+        UUID family = jwtTokenProvider.getTokenIdFromToken(targetRefresh);
+        boolean grace = race == SessionRace.GRACE_FIRST || race == SessionRace.REVOKE_BEFORE_GRACE;
+        boolean replay = race == SessionRace.REPLAY_FIRST || race == SessionRace.REVOKE_BEFORE_REPLAY;
+        boolean reset = race == SessionRace.RESET_FIRST || race == SessionRace.REVOKE_BEFORE_RESET;
+        boolean unlink = race == SessionRace.UNLINK_FIRST || race == SessionRace.REVOKE_BEFORE_UNLINK;
+        boolean revokeFirst = race.name().startsWith("REVOKE_BEFORE");
+        String child = null;
+        if (grace || replay) {
+            MvcResult rotated = refresh(targetRefresh);
+            assertThat(rotated.getResponse().getStatus()).isEqualTo(200);
+            child = responseBody(rotated).path("refreshToken").asText();
+        }
+        if (replay) {
+            jdbc.update("UPDATE refresh_tokens SET used_at = now() - interval '31 seconds' WHERE id = ?", family);
+        }
+        String resetToken = verificationTokens.generateRawToken();
+        if (reset) {
+            jdbc.update("""
+                    INSERT INTO verification_tokens(user_id, token_hash, type, expires_at)
+                    VALUES (?, ?, 'PASSWORD_RESET', now() + interval '10 minutes')
+                    """, owner, verificationTokens.hash(resetToken));
+        }
+        if (unlink) {
+            jdbc.update("""
+                    INSERT INTO user_identities(user_id, provider, provider_user_id, linked_at)
+                    VALUES (?, 'GITHUB', ?, now())
+                    """, owner, owner.toString());
+        }
+
+        Callable<MvcResult> revoke = () -> revokeSession(access, family);
+        Callable<MvcResult> competitor = () -> {
+            if (reset) {
+                return mockMvc.perform(post("/api/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", resetToken,
+                                "newPassword", "NewStrongP4ssword!")))).andReturn();
+            }
+            if (unlink) {
+                return mockMvc.perform(delete("/api/v1/auth/identities/github")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + access)).andReturn();
+            }
+            return refresh(targetRefresh);
+        };
+
+        MvcResult[] results = raceUnderOwnerLock(owner, revokeFirst ? revoke : competitor,
+                revokeFirst ? competitor : revoke);
+        MvcResult revoked = results[revokeFirst ? 0 : 1];
+        MvcResult competing = results[revokeFirst ? 1 : 0];
+        int revokeStatus = revokeFirst || (!reset && !unlink && !replay) ? 204
+                : replay ? 404 : 401;
+        assertThat(revoked.getResponse().getStatus()).isEqualTo(revokeStatus);
+        if (!revokeFirst && (reset || unlink)) {
+            assertThat(responseBody(revoked).path("code").asText()).isEqualTo("SESSION_INACTIVE");
+        }
+        assertThat(competing.getResponse().getStatus()).isEqualTo(unlink ? 204 : reset ? 200
+                : revokeFirst || replay ? 401 : 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE family_id = ? AND revoked_at IS NULL",
+                Integer.class, family)).isZero();
+        assertThat(refresh(targetRefresh).getResponse().getStatus()).isEqualTo(401);
+        if (child != null) {
+            assertThat(refresh(child).getResponse().getStatus()).isEqualTo(401);
+        }
+        if (!reset && !unlink && !replay && !revokeFirst) {
+            String successor = responseBody(competing).path("refreshToken").asText();
+            assertThat(refresh(successor).getResponse().getStatus()).isEqualTo(401);
+        }
+        assertThat(refresh(callerRefresh).getResponse().getStatus()).isEqualTo(reset || unlink ? 401 : 200);
+        if (!reset && !unlink) {
+            assertThat(responseBody(revokeSession(target.path("accessToken").asText(), UUID.randomUUID()))
+                    .path("code").asText()).isEqualTo("SESSION_INACTIVE");
+        }
+    }
+
+    @Test
+    void cleanupOverlapsRevocationAndPreservesSurvivingFamilyMetadata() throws Exception {
+        UUID owner = createActiveUser("session-cleanup");
+        JsonNode caller = login(emailOf(owner));
+        JsonNode target = login(emailOf(owner));
+        String targetRefresh = target.path("refreshToken").asText();
+        UUID family = jwtTokenProvider.getTokenIdFromToken(targetRefresh);
+        String successor = responseBody(refresh(targetRefresh)).path("refreshToken").asText();
+        UUID successorId = jwtTokenProvider.getTokenIdFromToken(successor);
+        Instant familyStart = jdbc.queryForObject("SELECT family_started_at FROM refresh_tokens WHERE id = ?",
+                Timestamp.class, family).toInstant();
+        jdbc.update("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE id = ?", family);
+        String access = caller.path("accessToken").asText();
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            Future<MvcResult> revocation = transactions.execute(ignored -> {
+                int blocker = lockOwner(owner);
+                Future<MvcResult> pending = pool.submit(() -> revokeSession(access, family));
+                awaitBlockedBy(blocker);
+                cleanup.purge();
+                return pending;
+            });
+            assertThat(revocation.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(204);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE id = ?", Integer.class, family))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT family_started_at FROM refresh_tokens WHERE id = ?",
+                Timestamp.class, successorId).toInstant()).isEqualTo(familyStart);
+        assertThat(refresh(successor).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void remoteAndSelfAuditAreEmittedOnlyAfterCommit(CapturedOutput output) throws Exception {
+        UUID owner = createActiveUser("session-audit");
+        JsonNode caller = login(emailOf(owner));
+        String access = caller.path("accessToken").asText();
+        UUID callerId = jwtTokenProvider.getTokenIdFromToken(caller.path("refreshToken").asText());
+        JsonNode target = login(emailOf(owner));
+        String targetRefresh = target.path("refreshToken").asText();
+        UUID targetId = jwtTokenProvider.getTokenIdFromToken(targetRefresh);
+        double remoteBefore = revokeCount("remote");
+        double selfBefore = revokeCount("self");
+
+        jdbc.execute("""
+                CREATE FUNCTION test_reject_session_revocation() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    RAISE EXCEPTION 'forced test rollback' USING ERRCODE = '40001';
+                END;
+                $$
+                """);
+        jdbc.execute("""
+                CREATE CONSTRAINT TRIGGER test_reject_session_revocation
+                AFTER UPDATE ON refresh_tokens DEFERRABLE INITIALLY DEFERRED
+                FOR EACH ROW WHEN (OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL)
+                EXECUTE FUNCTION test_reject_session_revocation()
+                """);
+        try {
+            MvcResult failed = revokeSession(access, targetId);
+            assertThat(failed.getResponse().getStatus()).isEqualTo(503);
+            assertThat(failed.getResponse().getHeader("Retry-After")).isEqualTo("2");
+            assertThat(responseBody(failed).path("code").asText()).isEqualTo("DATABASE_BUSY");
+            assertThat(failed.getResponse().getContentAsString()).doesNotContain("forced test rollback");
+            assertThat(revokeCount("remote")).isEqualTo(remoteBefore);
+            assertThat(output).doesNotContain("Browser session revoked");
+            assertThat(jdbc.queryForObject("SELECT revoked_at FROM refresh_tokens WHERE id = ?",
+                    Timestamp.class, targetId)).isNull();
+        } finally {
+            jdbc.execute("DROP TRIGGER test_reject_session_revocation ON refresh_tokens");
+            jdbc.execute("DROP FUNCTION test_reject_session_revocation()");
+        }
+
+        MvcResult remote = revokeSession(access, targetId);
+        MvcResult self = revokeSession(access, callerId);
+        assertThat(remote.getResponse().getStatus()).isEqualTo(204);
+        assertThat(self.getResponse().getStatus()).isEqualTo(204);
+        assertThat(revokeCount("remote") - remoteBefore).isEqualTo(1);
+        assertThat(revokeCount("self") - selfBefore).isEqualTo(1);
+        assertThat(output).contains("Browser session revoked", "mode=remote", "mode=self", owner.toString(),
+                callerId.toString(), targetId.toString(),
+                "correlationId=" + remote.getResponse().getHeader("X-Correlation-ID"),
+                "correlationId=" + self.getResponse().getHeader("X-Correlation-ID"))
+                .doesNotContain(emailOf(owner), targetRefresh, access, "private-device-marker");
+    }
+
+    private MvcResult[] raceUnderOwnerLock(UUID owner, Callable<MvcResult> first, Callable<MvcResult> second)
+            throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            List<Future<MvcResult>> pending = transactions.execute(ignored -> {
+                int blocker = lockOwner(owner);
+                Future<MvcResult> one = pool.submit(first);
+                awaitBlockedBy(blocker);
+                Future<MvcResult> two = pool.submit(second);
+                await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%for%update%'
+                        """, Integer.class) == 2);
+                return List.of(one, two);
+            });
+            return new MvcResult[] {pending.get(0).get(15, TimeUnit.SECONDS), pending.get(1).get(15, TimeUnit.SECONDS)};
+        }
+    }
+
+    private int lockOwner(UUID owner) {
+        jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", UUID.class, owner);
+        return jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+    }
+
+    private void awaitBlockedBy(int blocker) {
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))
+                """, Boolean.class, blocker));
+    }
+
+    private MvcResult revokeSession(String access, UUID family) throws Exception {
+        return mockMvc.perform(delete("/api/v1/auth/me/sessions/{sessionId}", family)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
+                .header(HttpHeaders.USER_AGENT, "private-device-marker")).andReturn();
+    }
+
+    private JsonNode responseBody(MvcResult result) throws Exception {
+        return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private double revokeCount(String mode) {
+        var counter = meterRegistry.find("devflow.auth.session_revoked").tag("mode", mode).counter();
+        return counter == null ? 0.0 : counter.count();
     }
 
     private double count(String outcome) {

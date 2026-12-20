@@ -73,6 +73,68 @@ afterEach(async () => {
 });
 
 describe('AuthProvider', () => {
+  it('returns the password challenge without installing an authenticated session', async () => {
+    sessionStorage.removeItem(STORAGE_KEY);
+    const challenge = { code: 'MFA_REQUIRED', challenge: 'transient-password-proof', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+    const calls = routeFetch({
+      '/api/v1/auth/login': (init) => {
+        expect(JSON.parse(String(init?.body))).toEqual({ email: user.email, password: 'Password123', turnstileToken: 'bot-proof' });
+        return json(202, challenge);
+      },
+    });
+    await mount();
+    await act(async () => expect(await auth.signIn(user.email, 'Password123', 'bot-proof')).toMatchObject(challenge));
+    expect(calls('/api/v1/auth/login')).toBe(1);
+    expect(auth.user).toBeNull();
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each(['enrollment/confirm', 'recovery-codes/replace'])('preserves a typed 401 without refreshing or replaying %s', async (action) => {
+    const path = '/api/v1/auth/me/mfa/' + action;
+    const calls = routeFetch({ [path]: () => json(401, { code: 'INVALID_MFA_CODE' }) });
+    await mount();
+    await act(async () => auth.completeOAuthLogin({ accessToken: 'access', refreshToken: 'refresh', tokenType: 'Bearer', expiresIn: 900, user }));
+    await expect(auth.request(path, { method: 'POST', body: '{}' })).rejects.toMatchObject({ problem: { code: 'INVALID_MFA_CODE' } });
+    expect(calls('/api/v1/auth/refresh')).toBe(0);
+    expect(calls(path)).toBe(1);
+    expect(auth.user).toEqual(user);
+  });
+  it('clears an inactive caller without refreshing', async () => {
+    const path = '/api/v1/auth/me/sessions/target';
+    const calls = routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      [path]: () => json(401, { code: 'SESSION_INACTIVE' }),
+    });
+    await mount();
+    await act(async () => {
+      await expect(auth.request(path, { method: 'DELETE' })).rejects.toMatchObject({ problem: { code: 'SESSION_INACTIVE' } });
+    });
+    expect(calls('/api/v1/auth/refresh')).toBe(0);
+    expect(calls(path)).toBe(1);
+    expect(auth.user).toBeNull();
+    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it.each([true, false])('retries a legacy mutation only with a session-bound token (sid=%s)', async (hasSid) => {
+    const path = '/api/v1/auth/me/mfa/enrollment';
+    const upgraded = `header.${b64(hasSid ? { sid: 'family' } : {})}.sig`;
+    const calls = routeFetch({
+      '/api/v1/auth/me': () => json(200, user),
+      '/api/v1/auth/refresh': () => json(200, { accessToken: upgraded, refreshToken: 'next', user }),
+      [path]: (init) => new Headers(init?.headers).get('Authorization') === `Bearer ${upgraded}`
+        ? json(200, { ok: true })
+        : json(409, { code: 'SESSION_REFRESH_REQUIRED' }),
+    });
+    await mount();
+    await act(async () => {
+      const pending = auth.request(path, { method: 'POST', body: '{}' });
+      if (hasSid) await expect(pending).resolves.toEqual({ ok: true });
+      else await expect(pending).rejects.toMatchObject({ problem: { code: 'SESSION_REFRESH_REQUIRED' } });
+    });
+    expect(calls('/api/v1/auth/refresh')).toBe(1);
+    expect(calls(path)).toBe(hasSid ? 2 : 1);
+  });
+
   it('shares one refresh request between concurrent callers', async () => {
     const refresh = deferred<Response>();
     const calls = routeFetch({
@@ -135,6 +197,46 @@ describe('AuthProvider', () => {
   });
 
   describe('request', () => {
+    it('refreshes after an explicit pre-controller rejection and asks for a manual retry', async () => {
+      const path = '/api/v1/auth/me/mfa/enrollment/confirm';
+      const calls = routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => json(200, { accessToken: 'updated', refreshToken: 'updated-refresh', user }),
+        [path]: () => json(401, { code: 'AUTHENTICATION_REQUIRED' }),
+      });
+      await mount();
+      await act(async () => {
+        await expect(auth.request(path, { method: 'POST', body: '{}', manualAuthRetry: true })).rejects.toMatchObject({
+          status: 401, uncertain: false,
+        });
+      });
+      expect(calls(path)).toBe(1);
+      expect(calls('/api/v1/auth/refresh')).toBe(1);
+      expect(sessionStorage.getItem(STORAGE_KEY)).toContain('updated-refresh');
+    });
+
+    it.each([
+      ['unknown code', () => json(401, { code: 'UNRECOGNIZED' })],
+      ['missing code', () => json(401, {})],
+      ['truncated JSON', () => new Response('{"code":"AUTHENTICATION_REQUIRED"', {
+        status: 401, headers: { 'Content-Type': 'application/problem+json' },
+      })],
+      ['non-JSON', () => new Response('Unauthorized', { status: 401 })],
+    ] as const)('preserves an uncertain sensitive 401 with %s without refreshing or replaying', async (_, response) => {
+      const path = '/api/v1/auth/me/mfa/enrollment/confirm';
+      const calls = routeFetch({
+        '/api/v1/auth/me': () => json(200, user),
+        '/api/v1/auth/refresh': () => json(200, { accessToken: 'updated', refreshToken: 'updated-refresh', user }),
+        [path]: response,
+      });
+      await mount();
+      await expect(auth.request(path, { method: 'POST', body: '{}', manualAuthRetry: true })).rejects.toMatchObject({
+        status: 401, uncertain: true,
+      });
+      expect(calls('/api/v1/auth/refresh')).toBe(0);
+      expect(calls(path)).toBe(1);
+    });
+
     it('times out when the body stalls after the headers', async () => {
       routeFetch({ '/api/v1/auth/me': () => json(200, user), '/api/v1/boards/b1': stalledBody });
       await mount();

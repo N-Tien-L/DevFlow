@@ -47,9 +47,13 @@ public class StompSessionCloser implements DisposableBean {
      */
     public void closeSessions(UUID userId, String reason) {
         executor.execute(() -> {
-            int closed = registry.closeSessions(userId);
-            if (closed > 0) {
-                log.info("Closed {} open STOMP sessions of user {} after {}", closed, userId, reason);
+            try {
+                int closed = registry.closeSessions(userId);
+                if (closed > 0) {
+                    log.info("Closed {} open STOMP sessions of user {} after {}", closed, userId, reason);
+                }
+            } catch (RuntimeException failure) {
+                log.warn("STOMP session cleanup failed after {}", reason);
             }
         });
     }

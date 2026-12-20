@@ -97,9 +97,7 @@ public class TurnstileService {
 
         if (result == null || !result.path("success").asBoolean(false)) {
             metrics.antiAbuse("turnstile", "rejected");
-            // Error codes are Cloudflare enums (e.g. timeout-or-duplicate), never the token itself.
-            log.info("Turnstile rejected a registration challenge: {}",
-                    result == null ? "empty response" : result.path("error-codes"));
+            log.info("Turnstile rejected the challenge");
             throw new BotChallengeFailedException();
         }
         metrics.antiAbuse("turnstile", "passed");
@@ -111,7 +109,7 @@ public class TurnstileService {
             throw rejected;
         }
         metrics.antiAbuse("turnstile", "unavailable");
-        log.error("Turnstile Siteverify unavailable: {}", cause.getClass().getSimpleName() + ": " + cause.getMessage());
+        log.error("Turnstile Siteverify unavailable: {}", cause.getClass().getSimpleName());
         throw new BotProtectionUnavailableException();
     }
 }

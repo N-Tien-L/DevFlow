@@ -28,6 +28,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
         register(registry, RateLimitProperties.OAUTH_START, "/api/v1/auth/oauth/github/authorize",
                 "/api/v1/auth/oauth/github/link", "/api/v1/auth/oauth/github/reauth");
         register(registry, RateLimitProperties.OAUTH_CALLBACK, "/api/v1/auth/oauth/github/callback");
+        register(registry, RateLimitProperties.MFA_CHALLENGE_VERIFY, "/api/v1/auth/mfa/challenge/verify");
+        register(registry, RateLimitProperties.MFA_SETTINGS, "/api/v1/auth/me/mfa");
+        register(registry, RateLimitProperties.MFA_GITHUB, "/api/v1/auth/me/mfa/enrollment/github/authorize");
+        register(registry, RateLimitProperties.MFA_ENROLLMENT, "/api/v1/auth/me/mfa/enrollment");
+        register(registry, RateLimitProperties.MFA_CONFIRM, "/api/v1/auth/me/mfa/enrollment/confirm");
+        register(registry, RateLimitProperties.MFA_REPLACE, "/api/v1/auth/me/mfa/recovery-codes/replace");
+        register(registry, RateLimitProperties.SESSION_LIST_IP, "/api/v1/auth/me/sessions");
+        register(registry, RateLimitProperties.SESSION_REVOKE_IP, "/api/v1/auth/me/sessions/{sessionId}");
         register(registry, RateLimitProperties.OAUTH_EXCHANGE, "/api/v1/auth/oauth/exchange");
     }
 

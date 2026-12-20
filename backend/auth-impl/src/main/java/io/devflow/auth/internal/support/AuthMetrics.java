@@ -19,13 +19,28 @@ public class AuthMetrics {
     }
 
     /**
-     * GitHub sign-in (T-049). {@code intent}: login | link | reauth | unlink; {@code outcome}: signed_in | created |
+     * GitHub sign-in (T-049). {@code intent}: login | link | reauth | unlink | mfa_enrollment; {@code outcome}: signed_in | created |
      * linked | reauthenticated | link_required | email_unverified | email_domain_rejected | state_invalid |
      * cancelled | provider_unavailable | identity_in_use | already_linked | reauthentication_failed |
      * handoff_invalid | unlinked | last_sign_in_method
      */
     public void oauth(String intent, String outcome) {
         registry.counter("devflow.auth.oauth", "intent", intent, "outcome", outcome).increment();
+    }
+
+    /** Bounded outcomes for sign-in challenge issuance and verification. */
+    public void mfaSignIn(String outcome) {
+        registry.counter("devflow.auth.mfa.sign_in", "outcome", outcome).increment();
+    }
+
+    /** Committed settings operations: enrollment_started, activated or codes_replaced. */
+    public void mfaSettings(String operation) {
+        registry.counter("devflow.auth.mfa.settings", "operation", operation).increment();
+    }
+
+    /** Redacted seed protection failures with a fixed reason set. */
+    public void mfaSeedProtectionFailure(String reason) {
+        registry.counter("devflow.auth.mfa.seed_protection.failure", "reason", reason).increment();
     }
 
     /** Duration of the GitHub calls of one OAuth callback (code exchange plus profile reads). */
@@ -141,7 +156,15 @@ public class AuthMetrics {
         registry.counter("devflow.auth.workspace_member_managed", "action", action, "result", result).increment();
     }
 
+    public void sessionRevoked(String mode) {
+        registry.counter("devflow.auth.session_revoked", "mode", mode).increment();
+    }
+
     public void purged(String kind, int count) {
         registry.counter("devflow.auth.purged", "kind", kind).increment(count);
+    }
+
+    public void cleanupFailed(String kind) {
+        registry.counter("devflow.auth.cleanup_failures", "kind", kind).increment();
     }
 }
