@@ -86,9 +86,23 @@ class NotificationApiTest {
             mvc.perform(patch("/api/v1/notifications/{id}/read", id).principal(principal))
                     .andExpect(status().isNotFound()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                     .andExpect(jsonPath("$.detail").value("Notification not found."));
+            mvc.perform(delete("/api/v1/notifications/{id}", id).principal(principal))
+                    .andExpect(status().isNotFound()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
         }
         assertThat(repository.find(user, foreign)).isEmpty();
         assertThat(repository.find(other, foreign).orElseThrow().isRead()).isFalse();
+    }
+
+    @Test void ownerCanHardDeleteNotificationAndUpdatesUnreadCount() throws Exception {
+        UUID owned = insert(user, Instant.now());
+        assertThat(repository.unreadCount(user)).isEqualTo(1);
+        mvc.perform(delete("/api/v1/notifications/{id}", owned).principal(principal))
+                .andExpect(status().isNoContent());
+        assertThat(repository.unreadCount(user)).isZero();
+        assertThat(repository.find(user, owned)).isEmpty();
+        mvc.perform(delete("/api/v1/notifications/{id}", owned).principal(principal))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTIFICATION_NOT_FOUND"));
     }
 
     @Test void rejectsAnonymousOversizedInvalidAndMalformedRequests() throws Exception {

@@ -82,6 +82,15 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     int revokeAllForUser(@Param("owner") UUID owner, @Param("now") Instant now);
 
     /**
+     * Revokes every unrevoked refresh token owned by a user except the given session family.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE RefreshTokenEntity t SET t.revokedAt = :now "
+            + "WHERE t.user.id = :userId AND t.familyId <> :keepFamilyId AND t.revokedAt IS NULL")
+    int revokeOthersForUser(@Param("userId") UUID userId, @Param("keepFamilyId") UUID keepFamilyId,
+                            @Param("now") Instant now);
+
+    /**
      * Deletes only expired rows; used but unexpired rows stay so reuse can still be detected.
      */
     @Modifying

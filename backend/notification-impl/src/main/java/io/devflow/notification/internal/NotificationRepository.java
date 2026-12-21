@@ -49,6 +49,9 @@ public class NotificationRepository {
         return jdbc.update("UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL",
                 Timestamp.from(now), recipientId);
     }
+    public int deleteOwned(UUID recipientId, UUID id) {
+        return jdbc.update("DELETE FROM notifications WHERE recipient_id = ? AND id = ?", recipientId, id);
+    }
     public int deleteBatch(Instant cutoff, int limit) {
         return jdbc.update("""
                 DELETE FROM notifications WHERE id IN

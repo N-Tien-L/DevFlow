@@ -79,6 +79,14 @@ public class BrowserSessionService {
         });
     }
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void revokeOthers(UserPrincipal principal) {
+        AuthMutationTransaction.execute(transactions, status -> {
+            requireLiveSession(principal.getId(), principal.getTokenVersion(), principal.getSessionId());
+            return refreshTokens.revokeOthersForUser(principal.getId(), principal.getSessionId(), clock.instant());
+        });
+    }
+
     private void revokeFamily(UserPrincipal principal, UUID target) {
         UUID owner = principal.getId();
         UUID caller = principal.getSessionId();

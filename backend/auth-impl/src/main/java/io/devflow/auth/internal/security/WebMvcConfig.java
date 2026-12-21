@@ -26,7 +26,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
         register(registry, RateLimitProperties.FORGOT_PASSWORD, "/api/v1/auth/forgot-password");
         register(registry, RateLimitProperties.RESET_PASSWORD, "/api/v1/auth/reset-password");
         register(registry, RateLimitProperties.OAUTH_START, "/api/v1/auth/oauth/github/authorize",
-                "/api/v1/auth/oauth/github/link", "/api/v1/auth/oauth/github/reauth");
+                "/api/v1/auth/oauth/github/link", "/api/v1/auth/oauth/github/reauth",
+                "/api/v1/auth/oauth/mobile/authorize");
         register(registry, RateLimitProperties.OAUTH_CALLBACK, "/api/v1/auth/oauth/github/callback");
         register(registry, RateLimitProperties.MFA_CHALLENGE_VERIFY, "/api/v1/auth/mfa/challenge/verify");
         register(registry, RateLimitProperties.MFA_SETTINGS, "/api/v1/auth/me/mfa");
@@ -36,7 +37,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
         register(registry, RateLimitProperties.MFA_REPLACE, "/api/v1/auth/me/mfa/recovery-codes/replace");
         register(registry, RateLimitProperties.SESSION_LIST_IP, "/api/v1/auth/me/sessions");
         register(registry, RateLimitProperties.SESSION_REVOKE_IP, "/api/v1/auth/me/sessions/{sessionId}");
-        register(registry, RateLimitProperties.OAUTH_EXCHANGE, "/api/v1/auth/oauth/exchange");
+        register(registry, RateLimitProperties.OAUTH_EXCHANGE, "/api/v1/auth/oauth/exchange",
+                "/api/v1/auth/oauth/mobile/exchange");
+        register(registry, RateLimitProperties.LOGOUT, "/api/v1/auth/logout");
+        register(registry, RateLimitProperties.INVITATION_PREVIEW, "/api/v1/auth/invitations/preview");
     }
 
     private void register(InterceptorRegistry registry, String policyName, String... paths) {

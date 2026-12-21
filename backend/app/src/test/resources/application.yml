@@ -58,6 +58,10 @@ devflow:
     email:
       retention-cron: "-"
       orphan-cleanup-cron: "-"
+    # M-003: keep Expo Push delivery and cleanup off during tests.
+    push:
+      enabled: false
+      cleanup-cron: "-"
     # T-063: the test application.yml shadows the main one, so the webhook allow-list must be mirrored
     # here. The worker and the retention sweep stay off in tests.
     webhooks:
@@ -97,4 +101,7 @@ devflow:
     access-token-expiration-ms: 3600000
     refresh-token-expiration-ms: 604800000
     issuer: devflow
+  oauth:
+    mobile:
+      allowed-redirect-uris: devflow://oauth/github/callback
 

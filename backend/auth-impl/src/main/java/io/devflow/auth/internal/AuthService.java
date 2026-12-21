@@ -3,14 +3,16 @@ package io.devflow.auth.internal;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.AuthResponse;
 import io.devflow.auth.api.LoginRequest;
+import io.devflow.auth.api.LogoutRequest;
 import io.devflow.auth.api.MfaRequiredResponse;
 import io.devflow.auth.api.MfaVerifyRequest;
-import io.devflow.auth.api.SignInResponse;
 import io.devflow.auth.api.RefreshTokenRequest;
+import io.devflow.auth.api.SignInResponse;
+import io.devflow.auth.api.UpdateProfileRequest;
 import io.devflow.auth.api.UserSummary;
-import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.api.WorkspaceMemberPageResponse;
 import io.devflow.auth.api.WorkspaceMemberSummary;
+import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.internal.entity.IdentityProvider;
 import io.devflow.auth.internal.entity.RefreshTokenEntity;
 import io.devflow.auth.internal.entity.UserEntity;
@@ -18,12 +20,14 @@ import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.AccountNotVerifiedException;
 import io.devflow.auth.internal.exception.AuthProblemException;
-import io.devflow.auth.internal.exception.RateLimitExceededException;
+import io.devflow.auth.internal.exception.InvalidFieldException;
 import io.devflow.auth.internal.exception.InvalidTokenException;
+import io.devflow.auth.internal.exception.RateLimitExceededException;
 import io.devflow.auth.internal.exception.ResourceNotFoundException;
 import io.devflow.auth.internal.mfa.MfaChallenges;
 import io.devflow.auth.internal.mfa.MfaFactors;
 import io.devflow.auth.internal.mfa.MfaSignInEnforcement;
+import io.devflow.auth.internal.oauth.OAuthFlowService;
 import io.devflow.auth.internal.oauth.OAuthGrantService;
 import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
@@ -31,26 +35,15 @@ import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.JwtProperties;
+import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
-import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.AuthMutationTransaction;
+import io.devflow.auth.internal.support.AuthProfileProperties;
 import io.devflow.auth.internal.support.InputSanitizer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.util.StringUtils;
-
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -64,6 +57,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.util.StringUtils;
 
 /**
  * Auth module core service.
@@ -90,6 +96,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
     private final TransactionOperations transactionOperations;
     private final MfaFactors factors;
     private final MfaChallenges challenges;
+    private final AuthProfileProperties profileProperties;
     private final OAuthGrantService grants;
     /**
      * A real BCrypt hash of a random value, matched against when an account has no password, so that the response
@@ -113,7 +120,8 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
             TransactionOperations transactionOperations,
             MfaFactors factors,
             MfaChallenges challenges,
-            OAuthGrantService grants) {
+            OAuthGrantService grants, AuthProfileProperties profileProperties) {
+        this.profileProperties = profileProperties;
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -169,13 +177,22 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SignInResponse exchangeGitHub(String code, String binding, String userAgent) {
-        UUID owner = grants.findHandoffOwner(code, binding).orElseThrow(this::invalidHandoff);
+        return exchange(code, binding, userAgent, false);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public SignInResponse exchangeMobile(String code, String verifier, String userAgent) {
+        return exchange(code, OAuthFlowService.challenge(verifier), userAgent, true);
+    }
+
+    private SignInResponse exchange(String code, String binding, String userAgent, boolean mobile) {
+        UUID owner = grants.findHandoffOwner(code, binding, mobile).orElseThrow(this::invalidHandoff);
         String deviceLabel = BrowserDeviceLabel.fromUserAgent(userAgent);
         SignInResponse result = AuthMutationTransaction.execute(transactionOperations, status -> {
             UserEntity locked = userRepository.findByIdForUpdate(owner)
                     .filter(UserEntity::isActive)
                     .orElseThrow(this::invalidHandoff);
-            if (!grants.consumeHandoff(code, binding, owner)) {
+            if (!grants.consumeHandoff(code, binding, owner, mobile)) {
                 throw invalidHandoff();
             }
             return firstFactorComplete(locked, deviceLabel);
@@ -441,7 +458,7 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
         return newBrowserFamily(user, deviceLabel, now);
     }
 
-    private AuthResponse newBrowserFamily(UserEntity user, String deviceLabel, Instant now) {
+    AuthResponse newBrowserFamily(UserEntity user, String deviceLabel, Instant now) {
         UUID family = UUID.randomUUID();
         return issueTokenPair(user, family, family, now, now, deviceLabel);
     }
@@ -475,5 +492,78 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
 
     private UserSummary toUserSummary(UserEntity user) {
         return new UserSummary(user.getId(), user.getEmail(), user.getFullName(), user.getAvatarUrl());
+    }
+
+    public void logout(LogoutRequest request) {
+        if (request == null || !StringUtils.hasText(request.refreshToken())) {
+            return;
+        }
+        var claims = jwtTokenProvider.parseRefresh(request.refreshToken());
+        if (claims == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        transactionOperations.executeWithoutResult(status ->
+                userRepository.findByIdForUpdate(claims.userId()).flatMap(user ->
+                        refreshTokenRepository.findByIdAndUser_Id(claims.jti(), claims.userId())).ifPresent(existing -> {
+                    UUID familyId = existing.getFamilyId();
+                    refreshTokenRepository.revokeFamily(claims.userId(), familyId, now);
+                }));
+    }
+
+    @Transactional
+    public UserSummary updateProfile(UUID userId, UpdateProfileRequest request) {
+        rateLimiter.checkRateLimit(RateLimitProperties.PROFILE_UPDATE, userId.toString());
+        if (request == null || (request.fullName() == null && request.avatarUrl() == null)) {
+            throw new AuthProblemException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                    "At least one profile field must be provided.");
+        }
+        UserEntity user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found with id: " + userId));
+
+        if (request.fullName() != null) {
+            String sanitized = InputSanitizer.sanitizeDisplayName(request.fullName());
+            if (sanitized.isEmpty() || sanitized.length() > 255) {
+                throw new InvalidFieldException("fullName", "Full name must contain between 1 and 255 visible characters");
+            }
+            user.setFullName(sanitized);
+        }
+        if (request.avatarUrl() != null) {
+            user.setAvatarUrl(validateAvatarUrl(request.avatarUrl()));
+        }
+        UserEntity saved = userRepository.saveAndFlush(user);
+        return toUserSummary(saved);
+    }
+
+    private String validateAvatarUrl(String raw) {
+        if (raw.isEmpty()) {
+            return null;
+        }
+        if (raw.isBlank() || raw.length() > 512) {
+            throw new InvalidFieldException("avatarUrl", "Avatar URL must be a valid HTTPS URL up to 512 characters");
+        }
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isWhitespace(c) || c <= 0x1F || c == 0x7F) {
+                throw new InvalidFieldException("avatarUrl", "Avatar URL must not contain whitespace or control characters");
+            }
+        }
+        URI uri;
+        try {
+            uri = new URI(raw);
+        } catch (URISyntaxException e) {
+            throw new InvalidFieldException("avatarUrl", "Avatar URL must be a valid HTTPS URL");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || uri.getHost() == null || uri.getHost().isBlank()
+                || uri.getRawUserInfo() != null
+                || uri.getRawFragment() != null
+                || (uri.getRawAuthority() != null && uri.getRawAuthority().indexOf('@') >= 0)) {
+            throw new InvalidFieldException("avatarUrl", "Avatar URL must be a valid HTTPS URL without userinfo or fragment");
+        }
+        if (!profileProperties.isAvatarHostAllowed(uri.getHost())) {
+            throw new InvalidFieldException("avatarUrl", "Avatar URL host is not allowed");
+        }
+        return raw;
     }
 }

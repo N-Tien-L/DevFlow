@@ -132,6 +132,7 @@ public class GitHubIdentityService {
         accessTokenRepository.revokeAllForUser(userId, now);
         // A GitHub sign-in finished just before the unlink must not still be exchangeable for fresh JWTs.
         tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_HANDOFF, now);
+        tokenRepository.invalidateActiveTokens(userId, VerificationTokenType.OAUTH_MOBILE_HANDOFF, now);
         signOutAfterCommit(userId);
     }
 

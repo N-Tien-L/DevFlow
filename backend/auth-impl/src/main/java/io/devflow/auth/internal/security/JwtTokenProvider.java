@@ -24,6 +24,10 @@ import java.util.UUID;
  */
 @Component
 public class JwtTokenProvider {
+    public UUID getSessionIdFromToken(String token) {
+        return sessionId(getClaims(token));
+    }
+
 
     /** Claim carrying the user's token version; see {@code UserEntity#getTokenVersion()}. */
     public static final String TOKEN_VERSION_CLAIM = "tv";

@@ -5,6 +5,8 @@ import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.VerificationTokenType;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +51,18 @@ public class OAuthGrantService {
         return raw;
     }
 
+    /**
+     * Issues a mobile PKCE handoff code using {@link VerificationTokenType#OAUTH_MOBILE_HANDOFF} so it can never be
+     * exchanged at the cookie-bound web {@code /oauth/exchange} endpoint.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String issueMobileHandoff(UserEntity user, String pkceCodeChallenge) {
+        String raw = generator.generateRawToken();
+        tokenRepository.save(new VerificationTokenEntity(user, generator.hash(bound(raw, pkceCodeChallenge)),
+                VerificationTokenType.OAUTH_MOBILE_HANDOFF, clock.instant().plus(properties.getHandoffTtl())));
+        return raw;
+    }
+
     /** Issues a re-authentication grant; joins the caller's transaction. Returns the raw grant (never stored). */
     @Transactional(propagation = Propagation.MANDATORY)
     public String issueReauth(UserEntity user) {
@@ -78,29 +92,33 @@ public class OAuthGrantService {
                 .isPresent();
     }
 
-    /** Resolves the browser-bound candidate without holding a credential row lock. */
+    /** Resolves the browser- or PKCE-bound candidate without holding a credential row lock. */
     @Transactional(readOnly = true)
-    public Optional<UUID> findHandoffOwner(String rawCode, String binding) {
+    public Optional<UUID> findHandoffOwner(String rawCode, String binding, boolean mobile) {
         if (!isUsableHandoffInput(rawCode, binding)) {
             return Optional.empty();
         }
         Instant now = clock.instant();
         return tokenRepository.findByTokenHash(generator.hash(bound(rawCode, binding)))
-                .filter(token -> token.getType() == VerificationTokenType.OAUTH_HANDOFF)
+                .filter(token -> token.getType() == handoffType(mobile))
                 .filter(token -> !token.isUsed() && !token.isExpired(now))
                 .map(token -> token.getUser().getId());
     }
 
     /** Rechecks and consumes the handoff after the caller locks its owner. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean consumeHandoff(String rawCode, String binding, UUID owner) {
+    public boolean consumeHandoff(String rawCode, String binding, UUID owner, boolean mobile) {
         return isUsableHandoffInput(rawCode, binding)
-                && consume(bound(rawCode, binding), VerificationTokenType.OAUTH_HANDOFF, owner).isPresent();
+                && consume(bound(rawCode, binding), handoffType(mobile), owner).isPresent();
     }
 
     private static boolean isUsableHandoffInput(String rawCode, String binding) {
         return rawCode != null && !rawCode.isBlank() && rawCode.length() <= MAX_RAW_LENGTH
                 && binding != null && !binding.isBlank() && binding.length() <= MAX_RAW_LENGTH;
+    }
+
+    private static VerificationTokenType handoffType(boolean mobile) {
+        return mobile ? VerificationTokenType.OAUTH_MOBILE_HANDOFF : VerificationTokenType.OAUTH_HANDOFF;
     }
 
     private static String bound(String raw, String binding) {
@@ -127,12 +145,15 @@ public class OAuthGrantService {
             return Optional.empty();
         }
         Instant now = clock.instant();
-        Optional<VerificationTokenEntity> found = tokenRepository.findByTokenHash(generator.hash(raw));
+        String expectedHash = generator.hash(raw);
+        Optional<VerificationTokenEntity> found = tokenRepository.findByTokenHash(expectedHash);
         if (found.isEmpty()) {
             return Optional.empty();
         }
         VerificationTokenEntity token = found.get();
-        if (token.getType() != type || token.isUsed() || token.isExpired(now)
+        if (!MessageDigest.isEqual(token.getTokenHash().getBytes(StandardCharsets.US_ASCII),
+                expectedHash.getBytes(StandardCharsets.US_ASCII))
+                || token.getType() != type || token.isUsed() || token.isExpired(now)
                 || (expectedUserId != null && !expectedUserId.equals(token.getUser().getId()))) {
             return Optional.empty();
         }

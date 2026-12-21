@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -54,6 +55,20 @@ public class OAuthFlowEntity extends BaseEntity {
     @Column(name = "consumed_at")
     private Instant consumedAt;
 
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'WEB'")
+    @Column(name = "client_type", nullable = false, length = 16)
+    private OAuthClientType clientType = OAuthClientType.WEB;
+
+    @Column(name = "pkce_code_challenge", length = 128)
+    private String pkceCodeChallenge;
+
+    @Column(name = "mobile_redirect_uri", length = 255)
+    private String mobileRedirectUri;
+
+    @Column(name = "client_state", length = 128)
+    private String clientState;
+
     protected OAuthFlowEntity() {
         // Required by JPA
     }
@@ -79,6 +94,24 @@ public class OAuthFlowEntity extends BaseEntity {
         this.user = user;
         this.codeVerifier = codeVerifier;
         this.expiresAt = expiresAt;
+        this.clientType = OAuthClientType.WEB;
+    }
+
+    /** Creates a native mobile LOGIN flow bound to a client PKCE S256 challenge and allowlisted redirect URI. */
+    public static OAuthFlowEntity mobile(String stateHash, String bindingHash, String codeVerifier, Instant expiresAt,
+                                         String pkceCodeChallenge, String mobileRedirectUri, String clientState) {
+        if (pkceCodeChallenge == null || pkceCodeChallenge.isBlank()
+                || mobileRedirectUri == null || mobileRedirectUri.isBlank()
+                || clientState == null || clientState.isBlank()) {
+            throw new IllegalArgumentException("MOBILE flows require PKCE challenge, redirect URI and client state");
+        }
+        OAuthFlowEntity flow = new OAuthFlowEntity(stateHash, bindingHash, OAuthIntent.LOGIN, null,
+                codeVerifier, expiresAt);
+        flow.clientType = OAuthClientType.MOBILE;
+        flow.pkceCodeChallenge = pkceCodeChallenge;
+        flow.mobileRedirectUri = mobileRedirectUri;
+        flow.clientState = clientState;
+        return flow;
     }
 
     public String getStateHash() {
@@ -115,5 +148,21 @@ public class OAuthFlowEntity extends BaseEntity {
 
     public Integer getSessionTokenVersion() {
         return sessionTokenVersion;
+    }
+
+    public OAuthClientType getClientType() {
+        return clientType;
+    }
+
+    public String getPkceCodeChallenge() {
+        return pkceCodeChallenge;
+    }
+
+    public String getMobileRedirectUri() {
+        return mobileRedirectUri;
+    }
+
+    public String getClientState() {
+        return clientState;
     }
 }

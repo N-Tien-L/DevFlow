@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import io.devflow.common.event.WorkspaceErasureRequestedEvent;
@@ -69,8 +70,9 @@ class NotificationWorkspaceErasureTest {
         createSchema();
         transactions = new DataSourceTransactionManager(source);
         repository = new NotificationRepository(jdbc);
+        var auth = mock(AuthApi.class);
         var board = mock(BoardApi.class);
-        emailCleanup = new NotificationEmailCleanup(jdbc, board, Clock.fixed(NOW, ZoneOffset.UTC),
+        emailCleanup = new NotificationEmailCleanup(jdbc, auth, board, Clock.fixed(NOW, ZoneOffset.UTC),
                 new NotificationProperties());
         breakers = new ChatWebhookCircuitBreakerRegistry(new SimpleMeterRegistry());
         webhookCleanup = new ChatWebhookCleanup(new ChatWebhookDeliveryStore(jdbc), breakers,
@@ -112,7 +114,7 @@ class NotificationWorkspaceErasureTest {
                 CREATE TABLE notification_mutes (
                     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     workspace_id UUID NOT NULL,
-                    scope TEXT NOT NULL,
+                    scope TEXT NOT NULL CHECK (scope IN ('WORKSPACE', 'BOARD', 'TASK')),
                     target_id UUID NOT NULL,
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY (user_id, workspace_id, scope, target_id)
@@ -227,11 +229,13 @@ class NotificationWorkspaceErasureTest {
         insertNotification(UUID.randomUUID(), UUID.randomUUID(), userA, workspaceB);
         insertNotification(UUID.randomUUID(), UUID.randomUUID(), userA, null);
 
-        // Workspace mutes.
+        // Workspace mutes (WORKSPACE, BOARD, and TASK scopes).
         jdbc.update("""
                 INSERT INTO notification_mutes (user_id, workspace_id, scope, target_id, created_at)
-                VALUES (?, ?, 'BOARD', ?, CURRENT_TIMESTAMP), (?, ?, 'TASK', ?, CURRENT_TIMESTAMP)
-                """, userA, workspaceA, boardA, userB, workspaceB, taskB);
+                VALUES (?, ?, 'WORKSPACE', ?, CURRENT_TIMESTAMP),
+                       (?, ?, 'BOARD', ?, CURRENT_TIMESTAMP),
+                       (?, ?, 'TASK', ?, CURRENT_TIMESTAMP)
+                """, userA, workspaceA, workspaceA, userA, workspaceA, boardA, userB, workspaceB, taskB);
 
         // Email outbox rows plus their receipts.
         jdbc.update("""
