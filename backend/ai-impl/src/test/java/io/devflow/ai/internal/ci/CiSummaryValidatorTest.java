@@ -88,4 +88,77 @@ class CiSummaryValidatorTest {
                 .isInstanceOf(AiMalformedOutputException.class)
                 .hasMessageContaining("exceeds word limit");
     }
+
+    @Test
+    void acceptsExactly100ContentWordsExcludingBulletMarkers() {
+        String b1 = "- " + repeatWords("alpha", 34);
+        String b2 = "* " + repeatWords("beta", 33);
+        String b3 = "- " + repeatWords("gamma", 33);
+        String answer = b1 + "\n" + b2 + "\n" + b3;
+
+        // 103 whitespace-delimited tokens including markers, 100 content words
+        assertThat(CiSummaryValidator.countWords(answer)).isEqualTo(100);
+        String validated = validator.validate(answer);
+        assertThat(validated.lines().toList()).hasSize(3).allMatch(line -> line.startsWith("- "));
+    }
+
+    @Test
+    void rejects101ContentWordsExcludingBulletMarkers() {
+        String answer = "- " + repeatWords("alpha", 34) + "\n"
+                + "- " + repeatWords("beta", 34) + "\n"
+                + "- " + repeatWords("gamma", 33);
+
+        assertThat(CiSummaryValidator.countWords(answer)).isEqualTo(101);
+        assertThatThrownBy(() -> validator.validate(answer))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("word_limit_exceeded")
+                .hasMessageContaining("101")
+                .hasMessageNotContaining("alpha");
+    }
+
+    @Test
+    void rejectsEmptyBulletBodies() {
+        assertThatThrownBy(() -> validator.validate("- First line.\n-   \n- Third line."))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("empty_bullet");
+
+        assertThatThrownBy(() -> validator.validate("- First line.\n* \n- Third line."))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("empty_bullet");
+
+        assertThatThrownBy(() -> validator.validate("- First.\n-   \n- Second.\n- Third."))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("empty_bullet");
+
+        assertThatThrownBy(() -> validator.validate("- A\n-\n- B\n- C"))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("empty_bullet");
+
+        assertThatThrownBy(() -> validator.validate("- A\n*\n- C"))
+                .isInstanceOf(AiMalformedOutputException.class)
+                .hasMessageContaining("empty_bullet");
+    }
+
+    @Test
+    void validateWithDetailsReturnsActionableCodesWithoutLeakingContent() {
+        var blank = validator.validateWithDetails(null);
+        assertThat(blank.valid()).isFalse();
+        assertThat(blank.errors()).anyMatch(err -> err.startsWith("empty_output:"));
+
+        var mismatch = validator.validateWithDetails("- SecretCanaryTokenOnlyOne");
+        assertThat(mismatch.valid()).isFalse();
+        assertThat(mismatch.errors()).anyMatch(err -> err.startsWith("bullet_count_mismatch:"));
+        assertThat(mismatch.errors()).noneMatch(err -> err.contains("SecretCanaryTokenOnlyOne"));
+    }
+
+    private static String repeatWords(String prefix, int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(prefix).append(i);
+        }
+        return sb.toString();
+    }
 }

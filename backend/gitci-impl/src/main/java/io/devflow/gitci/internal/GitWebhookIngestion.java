@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -47,10 +48,18 @@ final class GitWebhookIngestion {
     private final GitReferenceSourcePolicy policy;
     private final MeterRegistry metrics;
     private final GitDomainEventOutbox outbox;
+    private final WorkspaceWriteFence writeFence;
 
     GitWebhookIngestion(JdbcTemplate jdbc, ApplicationEventPublisher events, GitReferenceSourcePolicy policy, MeterRegistry metrics, GitDomainEventOutbox outbox) {
+        this(jdbc, events, policy, metrics, outbox, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    GitWebhookIngestion(JdbcTemplate jdbc, ApplicationEventPublisher events, GitReferenceSourcePolicy policy,
+                        MeterRegistry metrics, GitDomainEventOutbox outbox, WorkspaceWriteFence writeFence) {
         this.outbox = outbox;
         this.jdbc = jdbc; this.events = events; this.policy = policy; this.metrics = metrics;
+        this.writeFence = writeFence;
     }
 
     Plan prepare(String event, JsonNode root, String remoteId) {
@@ -137,6 +146,7 @@ final class GitWebhookIngestion {
     }
 
     void persist(UUID repository, UUID workspace, String repositoryUrl, Plan plan) {
+        writeFence.require(workspace);
         long start = System.nanoTime();
         try {
             var fresh = new ArrayList<Commit>();

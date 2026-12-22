@@ -55,5 +55,13 @@ class GitHubOAuthDisabledIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/oauth/exchange").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"abc\"}"))
                 .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/auth/oauth/mobile/authorize").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"codeChallenge\":\"" + "A".repeat(43) + "\",\"codeChallengeMethod\":\"S256\","
+                                + "\"redirectUri\":\"devflow://oauth/github/callback\","
+                                + "\"state\":\"state-1234567890123456\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/auth/oauth/mobile/exchange").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"abc\",\"codeVerifier\":\"" + "a".repeat(43) + "\"}"))
+                .andExpect(status().isNotFound());
     }
 }

@@ -1,0 +1,69 @@
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+
+class GateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(".github/workflows/ci.yml").read_text()
+        cls.query = workflow.split("jq -e '")[1].split("' <<<")[0]
+
+    def setUp(self):
+        self.scopes = ["backend", "frontend", "spec", "tools"]
+        self.shards = ["backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b"]
+        self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
+        self.needs.update({job: {"result": "success"} for job in self.scopes[1:]})
+        self.needs.update({job: {"result": "success", "outputs": {"proof": "ok"}} for job in self.shards})
+
+    def assertGate(self, passes):
+        run = subprocess.run(["jq", "-e", self.query], text=True,
+                             input=json.dumps(self.needs), capture_output=True)
+        self.assertEqual(run.returncode, 0 if passes else 1, run.stderr)
+
+    def test_selected_and_unselected_jobs(self):
+        self.assertGate(True)
+        self.needs["changes"]["outputs"].update(backend="false", spec="false")
+        self.needs["spec"]["result"] = "skipped"
+        for job in self.shards:
+            self.needs[job] = {"result": "skipped"}
+        self.assertGate(True)
+        self.needs[self.shards[0]]["result"] = "success"
+        self.assertGate(False)
+
+    def test_every_shard_requires_success_and_proof(self):
+        for job in self.shards:
+            original = self.needs[job]
+            for result in ("failure", "cancelled", "skipped", "success", None):
+                with self.subTest(job=job, result=result):
+                    if result is None:
+                        del self.needs[job]
+                    elif result == "success":
+                        self.needs[job] = {"result": result}
+                    else:
+                        self.needs[job] = {**original, "result": result}
+                    self.assertGate(False)
+            self.needs[job] = original
+
+    def test_scope_failure_and_missing_or_invalid_outputs(self):
+        for result in ("failure", "cancelled", "skipped"):
+            with self.subTest(result=result):
+                self.needs["changes"]["result"] = result
+                self.assertGate(False)
+        self.needs["changes"]["result"] = "success"
+        for scope in self.scopes:
+            with self.subTest(scope=scope):
+                del self.needs["changes"]["outputs"][scope]
+                self.assertGate(False)
+                self.needs["changes"]["outputs"][scope] = "unexpected"
+                self.assertGate(False)
+                self.needs["changes"]["outputs"][scope] = "true"
+
+    def test_selected_non_backend_jobs_must_succeed(self):
+        for job in self.scopes[1:]:
+            for result in ("failure", "cancelled", "skipped", None):
+                with self.subTest(job=job, result=result):
+                    self.needs[job] = {"result": result}
+                    self.assertGate(False)
+            self.needs[job] = {"result": "success"}

@@ -3,6 +3,7 @@ package io.devflow.board.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -26,9 +27,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Exercises the production Flyway migrations and Kanban schema against PostgreSQL 17. */
 @SpringBootTest(properties = {
@@ -41,18 +39,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.ai.model.audio.speech=none",
         "spring.ai.model.audio.transcription=none"
 })
-@Testcontainers
-class KanbanSchemaIntegrationTest {
+class KanbanSchemaIntegrationTest extends SharedPostgresDatabase {
 
     private static final UUID WORKSPACE_ID = UUID.fromString("10000000-0000-0000-0000-000000000001");
     private static final UUID ASSIGNEE_ID = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final UUID AUTHOR_ID = UUID.fromString("30000000-0000-0000-0000-000000000001");
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {

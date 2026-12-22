@@ -1,6 +1,7 @@
 package io.devflow.ai.internal.fix;
 
 import java.util.List;
+import org.springframework.lang.Nullable;
 
 /**
  * The raw JSON answer the model is asked for when suggesting a remediation (T-060 D3).
@@ -14,5 +15,6 @@ import java.util.List;
  * @param confidence {@code LOW}, {@code MEDIUM} or {@code HIGH}
  * @param caveats    optional caveats
  */
-record SuggestedFixDraft(String summary, List<String> steps, String diff, String confidence, List<String> caveats) {
+record SuggestedFixDraft(String summary, List<String> steps, @Nullable String diff, String confidence,
+        @Nullable List<String> caveats) {
 }

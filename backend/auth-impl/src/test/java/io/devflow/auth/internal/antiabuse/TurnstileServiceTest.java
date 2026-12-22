@@ -12,6 +12,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import io.devflow.auth.internal.exception.BotChallengeFailedException;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.AuthProfileProperties;
+import io.devflow.auth.internal.verification.VerificationProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,7 @@ class TurnstileServiceTest {
     }
 
     private TurnstileService service() {
-        return new TurnstileService(properties, metrics, RestClient.builder());
+        return new TurnstileService(properties, metrics, RestClient.builder().build());
     }
 
     private TurnstileService serviceWithMockServer() {
@@ -114,6 +116,44 @@ class TurnstileServiceTest {
         assertThatThrownBy(() -> service.verifyFallback("t", null, new BotChallengeFailedException()))
                 .isInstanceOf(BotChallengeFailedException.class);
         verify(metrics).antiAbuse("turnstile", "unavailable");
+    }
+
+    private TurnstileService serviceWithMockServer(AuthProfileProperties authProfileProperties,
+                                                   VerificationProperties verificationProperties) {
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        return new TurnstileService(properties, authProfileProperties, verificationProperties, metrics, builder.build());
+    }
+
+    @Test
+    @DisplayName("Mobile Turnstile hostname matches configured mobile host or FRONTEND_BASE_URL host")
+    void mobileHostnameAllowlist_acceptsMatchingHostsAndRejectsOthers() {
+        AuthProfileProperties authProps = new AuthProfileProperties();
+        authProps.setMobileTurnstileHostname("mobile.devflow.io");
+        VerificationProperties verificationProps = new VerificationProperties();
+        verificationProps.setFrontendBaseUrl("https://app.devflow.io");
+
+        TurnstileService service = serviceWithMockServer(authProps, verificationProps);
+        server.expect(requestTo(SITEVERIFY))
+                .andRespond(withSuccess("{\"success\":true,\"hostname\":\"MOBILE.DEVFLOW.IO\"}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SITEVERIFY))
+                .andRespond(withSuccess("{\"success\":true,\"hostname\":\"app.devflow.io\"}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SITEVERIFY))
+                .andRespond(withSuccess("{\"success\":true,\"hostname\":\"evil.devflow.io\"}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SITEVERIFY))
+                .andRespond(withSuccess("{\"success\":true}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatCode(() -> service.verify("token-mobile", "203.0.113.10")).doesNotThrowAnyException();
+        assertThatCode(() -> service.verify("token-web", "203.0.113.10")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.verify("token-evil", "203.0.113.10"))
+                .isInstanceOf(BotChallengeFailedException.class);
+        assertThatThrownBy(() -> service.verify("token-missing-host", "203.0.113.10"))
+                .isInstanceOf(BotChallengeFailedException.class);
+        server.verify();
     }
 
     @Test

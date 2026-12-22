@@ -14,6 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,6 +39,7 @@ final class CiLogFetchWorker {
     private final ApplicationEventPublisher events;
     private final CiFailureClusterStore clustering;
     private final boolean clusteringEnabled;
+    private final WorkspaceWriteFence writeFence;
     private final java.util.concurrent.ExecutorService workers;
     private final Semaphore slots;
 
@@ -46,6 +48,17 @@ final class CiLogFetchWorker {
                      CiLogSanitizer sanitizer, MeterRegistry metrics, ApplicationEventPublisher events,
                      CiFailureClusterStore clustering,
                      @Value("${devflow.gitci.clustering.enabled:true}") boolean clusteringEnabled) {
+        this(jdbc, manager, properties, github, webhookProperties, sanitizer, metrics, events, clustering,
+                clusteringEnabled, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    CiLogFetchWorker(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubActionsProperties properties,
+                     GitHubActionsReadClient github, GitHubWebhookProperties webhookProperties,
+                     CiLogSanitizer sanitizer, MeterRegistry metrics, ApplicationEventPublisher events,
+                     CiFailureClusterStore clustering,
+                     @Value("${devflow.gitci.clustering.enabled:true}") boolean clusteringEnabled,
+                     WorkspaceWriteFence writeFence) {
         this.jdbc = jdbc;
         this.transactions = ciTransactions(manager);
         this.properties = properties;
@@ -56,6 +69,7 @@ final class CiLogFetchWorker {
         this.events = events;
         this.clustering = clustering;
         this.clusteringEnabled = clusteringEnabled;
+        this.writeFence = writeFence;
         slots = new Semaphore(properties.getSlots());
         workers = Executors.newFixedThreadPool(properties.getSlots(), task -> {
             Thread thread = new Thread(task, "ci-log-fetch");
@@ -118,6 +132,17 @@ final class CiLogFetchWorker {
         // let a READ COMMITTED snapshot pick a job a peer had just claimed: LIMIT 1 stopped on it, the UPDATE
         // matched 0 rows and this worker returned empty while other jobs were due. With j locked, PostgreSQL
         // skips a held job or re-checks its latest version before LIMIT, so the claim moves on to the next job.
+        var workspaces = jdbc.queryForList("""
+                SELECT DISTINCT r.workspace_id FROM ci_log_fetch_jobs j
+                JOIN ci_pipelines p ON p.id=j.pipeline_id
+                JOIN repositories r ON r.id=p.repository_id
+                WHERE (j.attempts=8 AND j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP)
+                   OR (j.attempts<8 AND ((j.status='PENDING' AND j.next_attempt_at<=CURRENT_TIMESTAMP)
+                        OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP)))
+                ORDER BY r.workspace_id
+                """, UUID.class);
+        if (workspaces.isEmpty()) return null;
+        writeFence.requireAll(workspaces);
         timeouts(jdbc);
         jdbc.update("""
                 WITH spent AS (
@@ -163,6 +188,7 @@ final class CiLogFetchWorker {
     }
 
     private boolean complete(Claim claim, CiLogSanitizer.Excerpt excerpt) {
+        writeFence.require(claim.workspace());
         if (!lockAttempt(claim)) return false;
         var target = claim.target();
         if (!stillBound(claim)) {
@@ -211,6 +237,7 @@ final class CiLogFetchWorker {
     }
 
     private String fail(Claim claim, GitHubActionsReadClient.FetchFailure error) {
+        writeFence.require(claim.workspace());
         if (!lockAttempt(claim)) return "stale";
         int misses = claim.notFound() + (error.kind == GitHubActionsReadClient.Kind.NOT_FOUND ? 1 : 0);
         boolean circuit = error.kind == GitHubActionsReadClient.Kind.CIRCUIT_OPEN;

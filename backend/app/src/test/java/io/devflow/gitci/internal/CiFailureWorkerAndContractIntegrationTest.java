@@ -15,6 +15,7 @@ import io.devflow.common.event.CiFailureLogReadRequestedEvent.Status;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import io.devflow.gitci.internal.GitHubActionsReadClient.FetchFailure;
 import io.devflow.gitci.internal.GitHubActionsReadClient.Kind;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayOutputStream;
@@ -53,13 +54,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CiFailureWorkerAndContractIntegrationTest {
+class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     // Generous upper bound for latches and worker futures: slow shared CI runners need well over 8s,
     // and it stays below the 60s fetch lease so a waiting worker never loses its claim.
     private static final long CONCURRENCY_WAIT_SECONDS = 30;
@@ -69,8 +66,7 @@ class CiFailureWorkerAndContractIntegrationTest {
     private static final String SECRET_CANARY = "github_pat_worker_canary_never_logged_1234";
     private static final String SIGNED_URL_CANARY = "https://results-receiver.actions.githubusercontent.com/log?sig=secret_sig_999";
 
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
@@ -162,8 +158,15 @@ class CiFailureWorkerAndContractIntegrationTest {
     @BeforeEach
     void setup() {
         jdbc.update("DELETE FROM repositories");
+        jdbc.update("DELETE FROM workspaces");
+        jdbc.update("DELETE FROM users");
+        UUID owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at) VALUES (?,?,'hash','CI Worker Owner','ACTIVE',CURRENT_TIMESTAMP)",
+                owner, "ciw-" + owner + "@devflow.test");
         workspace = UUID.randomUUID();
         workspaceB = UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'CIW WS A',?,?), (?,'CIW WS B',?,?)",
+                workspace, "ciw-a-" + workspace, owner, workspaceB, "ciw-b-" + workspaceB, owner);
         jdbc.update("""
                 INSERT INTO repositories(id,workspace_id,provider,remote_repo_id,name,repository_url,webhook_secret_ref)
                 VALUES (?,?,'GITHUB','501','repo-a','https://github.com/example/repo-a','ref:a'),

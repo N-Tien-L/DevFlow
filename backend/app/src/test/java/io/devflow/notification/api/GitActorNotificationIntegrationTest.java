@@ -1,6 +1,7 @@
 package io.devflow.notification.api;
 
 import static org.assertj.core.api.Assertions.*;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,19 +9,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-049: a linked member's own merge no longer notifies them, while other assignees still are notified.
  * Real outbox, real AuthApi identity lookup, real Notification consumer and Board task lookup.
  */
-@Testcontainers
 @SpringBootTest(properties = {"devflow.gitci.outbox.worker-enabled=false", "devflow.board.git.auto-transition-enabled=false"})
-class GitActorNotificationIntegrationTest {
+class GitActorNotificationIntegrationTest extends SharedPostgresDatabase {
     static final long MERGER_GH = 5_000_005L, STRANGER_GH = 6_000_006L;
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @Autowired JdbcTemplate jdbc;
     @Autowired io.devflow.gitci.internal.GitDomainEventOutbox outbox;
     UUID workspace, repo, column, merger, teammate;

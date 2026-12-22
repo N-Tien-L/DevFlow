@@ -1,10 +1,12 @@
 import { AuthErrorCode } from '../api/problemDetail';
 import { ApiError } from '../types/board';
+import { AuthMutationRetryRequired } from './AuthMutationRetryRequired';
 
 const FALLBACK = 'Đã có lỗi xảy ra. Vui lòng thử lại.';
 
 /** User-facing Vietnamese copy for auth failures; the server's English `detail` is never shown for known codes. */
 export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
+  if (reason instanceof AuthMutationRetryRequired) return reason.message;
   if (!(reason instanceof ApiError)) return fallback;
   const problem = reason.problem;
   switch (problem?.code) {
@@ -26,6 +28,10 @@ export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
       return 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã được sử dụng. Hãy yêu cầu liên kết mới.';
     case AuthErrorCode.ResetTokenExpired:
       return 'Liên kết đặt lại mật khẩu đã hết hạn. Hãy yêu cầu liên kết mới.';
+    case AuthErrorCode.DatabaseBusy:
+      return problem.retryAfterSeconds
+        ? `Máy chủ đang bận. Vui lòng thử lại sau ${problem.retryAfterSeconds} giây.`
+        : 'Máy chủ đang bận. Vui lòng thử lại sau.';
     case AuthErrorCode.RateLimitExceeded: {
       const seconds = problem.retryAfterSeconds;
       return seconds ? `Bạn thử quá nhiều lần. Vui lòng đợi ${seconds} giây rồi thử lại.` : 'Bạn thử quá nhiều lần. Vui lòng đợi một lát rồi thử lại.';
@@ -58,9 +64,29 @@ export function authErrorMessage(reason: unknown, fallback = FALLBACK): string {
       return 'Xác nhận danh tính không thành công hoặc đã hết hạn. Vui lòng thử lại.';
     case AuthErrorCode.PasswordReauthRequired:
       return 'Tài khoản của bạn đã có mật khẩu. Hãy tải lại trang và xác nhận bằng mật khẩu.';
+    case AuthErrorCode.MfaChallengeInvalid:
+      return 'Yêu cầu xác minh hai bước không còn hiệu lực. Vui lòng đăng nhập lại.';
+    case AuthErrorCode.MfaUnavailable:
+      return 'Dịch vụ xác minh hai bước đang tạm thời không khả dụng. Vui lòng thử lại sau.';
+    case AuthErrorCode.InvalidCredentials:
+      return 'Email hoặc mật khẩu không đúng.';
+    case AuthErrorCode.InvalidToken:
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    case AuthErrorCode.AccessDenied:
+      return 'Bạn không có quyền thực hiện thao tác này.';
+    case AuthErrorCode.InvalidParameter:
+    case AuthErrorCode.MalformedRequest:
+      return 'Dữ liệu gửi lên không hợp lệ. Vui lòng thử lại.';
+    case AuthErrorCode.WorkspaceNotFound:
+    case AuthErrorCode.WorkspaceMemberNotFound:
+    case AuthErrorCode.AccessTokenNotFound:
+    case AuthErrorCode.InvitationNotFound:
+    case AuthErrorCode.UserNotFound:
+      return 'Không tìm thấy dữ liệu được yêu cầu.';
+    case AuthErrorCode.InternalError:
+      return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
   }
   if (reason.status === 0) return reason.message;
-  if (reason.status === 409) return 'Email này đã được đăng ký. Hãy đăng nhập thay vì tạo tài khoản mới.';
   if (reason.status === 400 && problem?.errors) return 'Vui lòng kiểm tra lại các trường được đánh dấu.';
   if (reason.status >= 500) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
   return fallback;

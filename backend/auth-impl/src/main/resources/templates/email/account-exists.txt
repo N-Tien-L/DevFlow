@@ -1,0 +1,13 @@
+Hi {{fullName}},
+
+Someone tried to register a DevFlow account using your email address, which already has an account. Your existing account has not been changed.
+
+Sign in here:
+{{loginUrl}}
+
+Forgot your password? Reset it here:
+{{forgotPasswordUrl}}
+
+If this was not you, you can safely ignore this email.
+
+-- DevFlow

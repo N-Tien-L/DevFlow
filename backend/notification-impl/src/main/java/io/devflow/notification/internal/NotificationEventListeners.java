@@ -108,7 +108,8 @@ public class NotificationEventListeners {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(RiskDeadlineFlaggedEvent event) {
         routeTask(event, event.taskId(), null, null, null, currentActor(), null, List.of(), Category.DEADLINE_RISK,
-                "Deadline at risk", "Your task has a deadline risk. Open the task to review it.", CONFIGURED_CHANNELS);
+                "Deadline at risk", "Your task has a deadline risk. Open the task to review it.", CONFIGURED_CHANNELS,
+                event.severity());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -149,6 +150,13 @@ public class NotificationEventListeners {
     private void routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
             UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
             String title, String content, DeliveryRoute route) {
+        routeTask(event, task, workspace, eventId, correlation, actor, expectedAssignee, mentions, category,
+                title, content, route, null);
+    }
+
+    private void routeTask(DevFlowEvent event, UUID task, UUID workspace, UUID eventId, UUID correlation,
+            UUID actor, UUID expectedAssignee, List<UUID> mentions, Category category,
+            String title, String content, DeliveryRoute route, RiskDeadlineFlaggedEvent.Severity severity) {
         String outcome = "skipped";
         try {
             if (task == null) {
@@ -189,7 +197,7 @@ public class NotificationEventListeners {
                             mention ? "Comment mention" : title,
                             mention && event instanceof TaskCommentedEvent comment
                                     ? "You were mentioned in a comment on " + comment.taskKey() + ": " + comment.excerpt()
-                                    : content), route);
+                                    : content, severity), route);
                     outcome = "success";
                 } catch (RuntimeException exception) {
                     failed = true;

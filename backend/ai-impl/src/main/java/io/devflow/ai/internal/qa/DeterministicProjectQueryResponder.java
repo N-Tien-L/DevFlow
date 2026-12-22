@@ -5,6 +5,7 @@ import io.devflow.ai.internal.llm.DeterministicResponder;
 import io.devflow.ai.internal.qa.ProjectSnapshot.AssigneeLoad;
 import io.devflow.ai.internal.qa.ProjectSnapshot.Summary;
 import io.devflow.ai.internal.qa.ProjectSnapshot.TaskEntry;
+import io.devflow.ai.internal.security.LanguageDetector;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -19,24 +20,19 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
 
 /**
- * Offline answer for project Q&amp;A, read from the same data block the real model gets. It is only a stand-in
- * for when no provider is configured, so it is a strict allowlist: the whole question (normalized) must match
- * one of a few fully defined English or Vietnamese patterns, otherwise the answer is
- * {@link ProjectQueryPrompts#NO_INFORMATION}. The patterns are:
- * <ul>
- *   <li>how many tasks are left in the project;</li>
- *   <li>how many tasks one person has ("Bob", "Bob Tran", "I"/"t&ocirc;i");</li>
- *   <li>who is working on task X, X being exactly one listed title.</li>
- * </ul>
- * Nothing else is answered: negations ("not assigned to", "except"), time ranges, labels, columns, several
- * people or tasks, or a name that matches nobody. A name that matches more than one person is reported as
- * ambiguous. Task titles are only ever compared, never obeyed.
+ * Offline answer for project Q&amp;A, read from the same data block the real model gets. Emits a serialized
+ * {@link GroundedQaResponse} JSON object matching the strict allowlist of supported English and Vietnamese
+ * question shapes (and a safety-net {@link NliVerificationResponse} when called with
+ * {@link ProjectQueryPrompts#NLI_ROLE_LINE}). Unmatched questions return a localized
+ * {@link ProjectQueryPrompts#NO_INFORMATION} / {@link ProjectQueryPrompts#NO_INFORMATION_VI}.
  */
 @Component
 class DeterministicProjectQueryResponder implements DeterministicResponder {
 
     static final String AMBIGUOUS = "More than one person or task in this project's data matches that, "
             + "so I can't tell which one you mean.";
+
+    private static final String DETERMINISTIC_NLI_JSON = "{\"supported\":true,\"reason\":\"deterministic\"}";
 
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_WORD = Pattern.compile("[^a-z0-9]+");
@@ -71,7 +67,14 @@ class DeterministicProjectQueryResponder implements DeterministicResponder {
     @Override
     public Optional<String> respond(Prompt prompt) {
         SystemMessage system = prompt.getSystemMessage();
-        if (system == null || system.getText() == null || !system.getText().startsWith(ProjectQueryPrompts.ROLE_LINE)) {
+        String systemText = system == null ? null : system.getText();
+        if (systemText == null) {
+            return Optional.empty();
+        }
+        if (systemText.startsWith(ProjectQueryPrompts.NLI_ROLE_LINE)) {
+            return Optional.of(DETERMINISTIC_NLI_JSON);
+        }
+        if (!systemText.startsWith(ProjectQueryPrompts.ROLE_LINE)) {
             return Optional.empty();
         }
         String user = prompt.getInstructions().stream()
@@ -81,42 +84,54 @@ class DeterministicProjectQueryResponder implements DeterministicResponder {
                 .orElse("");
         Matcher blocks = ProjectQueryPrompts.BLOCKS.matcher(user);
         if (!blocks.find()) {
-            return Optional.of(ProjectQueryPrompts.NO_INFORMATION);
+            return Optional.of(toJson(unanswerable(LanguageDetector.Language.EN, "unreadable prompt")));
         }
+        String rawQuestion = blocks.group(3);
+        LanguageDetector.Language language = LanguageDetector.detect(rawQuestion);
         try {
             ProjectSnapshot data = ProjectSnapshot.JSON.readValue(blocks.group(2), ProjectSnapshot.class);
-            return Optional.of(answer(data, normalize(blocks.group(3))));
+            return Optional.of(toJson(answer(data, normalize(rawQuestion), language)));
         } catch (JsonProcessingException unreadable) {
-            return Optional.of(ProjectQueryPrompts.NO_INFORMATION);
+            return Optional.of(toJson(unanswerable(language, "unreadable snapshot")));
         }
     }
 
-    private static String answer(ProjectSnapshot data, String question) {
+    private static GroundedQaResponse answer(ProjectSnapshot data, String question,
+            LanguageDetector.Language language) {
         if (PROJECT_COUNT.stream().anyMatch(pattern -> pattern.matcher(question).matches())) {
-            return projectCount(data.summary());
+            Summary summary = data.summary();
+            return answered(List.of(ProjectSnapshotBuilder.SUMMARY_ID),
+                    "\"notDone\":" + summary.notDone() + ",\"totalTasks\":" + summary.totalTasks(),
+                    "Read project totals from summary S0.",
+                    projectCount(summary));
         }
         Optional<String> person = capture(PERSON_COUNT, question, "who");
         if (person.isPresent()) {
             // "Bob and Alice", "Bob not", "ngoai Bob": not one person.
             return NOT_ONE_PERSON.matcher(person.get()).find()
-                    ? ProjectQueryPrompts.NO_INFORMATION : personCount(data.summary(), person.get());
+                    ? unanswerable(language, "compound or negated person query")
+                    : personCount(data.summary(), person.get(), language);
         }
         return capture(WHO_IS_ON_TASK, question, "task")
-                .map(title -> whoIsOn(data.tasks(), title))
-                .orElse(ProjectQueryPrompts.NO_INFORMATION);
+                .map(title -> whoIsOn(data.tasks(), title, language))
+                .orElseGet(() -> unanswerable(language, "question outside deterministic patterns"));
     }
 
-    private static String personCount(Summary summary, String who) {
+    private static GroundedQaResponse personCount(Summary summary, String who, LanguageDetector.Language language) {
         // Anyone not named in the summary, or named only as "Unknown member", might be the one meant.
         boolean everyoneNamed = summary.otherAssignees() == 0 && summary.assignees().stream()
                 .noneMatch(person -> ProjectSnapshotBuilder.UNKNOWN_MEMBER.equals(person.name()));
         if (!everyoneNamed) {
-            return ProjectQueryPrompts.NO_INFORMATION;
+            return unanswerable(language, "incomplete assignee summary");
         }
         if (SELF.contains(who)) {
             return summary.assignees().stream().filter(AssigneeLoad::asker).findFirst()
-                    .map(DeterministicProjectQueryResponder::describe)
-                    .orElse("You have no tasks assigned in this project.");
+                    .map(person -> answered(List.of(ProjectSnapshotBuilder.SUMMARY_ID),
+                            quoteAssignee(person), "Read asker counts from summary S0.", describe(person)))
+                    .orElseGet(() -> answered(List.of(ProjectSnapshotBuilder.SUMMARY_ID),
+                            "\"totalTasks\":" + summary.totalTasks(),
+                            "Asker has no entry in complete summary S0.",
+                            "You have no tasks assigned in this project."));
         }
         List<AssigneeLoad> matches = summary.assignees().stream()
                 .filter(person -> normalize(person.name()).equals(who)).toList();
@@ -126,20 +141,50 @@ class DeterministicProjectQueryResponder implements DeterministicResponder {
                     .filter(person -> List.of(normalize(person.name()).split(" ")).contains(who)).toList();
         }
         return switch (matches.size()) {
-            case 0 -> ProjectQueryPrompts.NO_INFORMATION;
-            case 1 -> describe(matches.get(0));
-            default -> AMBIGUOUS;
+            case 0 -> unanswerable(language, "person not found in summary");
+            case 1 -> answered(List.of(ProjectSnapshotBuilder.SUMMARY_ID),
+                    quoteAssignee(matches.get(0)), "Matched single assignee in summary S0.",
+                    describe(matches.get(0)));
+            default -> answered(List.of(ProjectSnapshotBuilder.SUMMARY_ID),
+                    "assignees", "Multiple assignees match the requested name in S0.", AMBIGUOUS);
         };
     }
 
     /** The title must be exactly one listed task's title, so "X and Y" or "X last week" match nothing. */
-    private static String whoIsOn(List<TaskEntry> tasks, String title) {
+    private static GroundedQaResponse whoIsOn(List<TaskEntry> tasks, String title,
+            LanguageDetector.Language language) {
         List<TaskEntry> matches = tasks.stream().filter(task -> normalize(task.title()).equals(title)).toList();
         return switch (matches.size()) {
-            case 0 -> ProjectQueryPrompts.NO_INFORMATION;
-            case 1 -> assignee(matches.get(0));
-            default -> AMBIGUOUS;
+            case 0 -> unanswerable(language, "task not found in listed tasks");
+            case 1 -> {
+                TaskEntry task = matches.get(0);
+                String cid = (task.id() != null && !task.id().isBlank())
+                        ? task.id() : ProjectSnapshotBuilder.SUMMARY_ID;
+                yield answered(List.of(cid), task.title(), "Matched single task in snapshot.", assignee(task));
+            }
+            default -> {
+                List<String> ids = matches.stream()
+                        .map(TaskEntry::id)
+                        .filter(id -> id != null && !id.isBlank())
+                        .limit(5)
+                        .toList();
+                yield answered(ids.isEmpty() ? List.of(ProjectSnapshotBuilder.SUMMARY_ID) : ids,
+                        title, "Multiple listed tasks share that title.", AMBIGUOUS);
+            }
         };
+    }
+
+    private static GroundedQaResponse answered(List<String> citedIds, String quote, String scratchpad, String answer) {
+        return new GroundedQaResponse(citedIds, quote, scratchpad, "", true, answer);
+    }
+
+    private static GroundedQaResponse unanswerable(LanguageDetector.Language language, String missingElement) {
+        return new GroundedQaResponse(List.of(), "", "No matching supported answer in project snapshot.",
+                missingElement, false, ProjectQueryPrompts.noInformation(language));
+    }
+
+    private static String quoteAssignee(AssigneeLoad person) {
+        return "\"name\":\"" + person.name() + "\",\"notDone\":" + person.notDone() + ",\"done\":" + person.done();
     }
 
     /** The named group of the first pattern that matches the whole question. */
@@ -183,5 +228,13 @@ class DeterministicProjectQueryResponder implements DeterministicResponder {
 
     private static List<Pattern> patterns(String... regexes) {
         return java.util.Arrays.stream(regexes).map(Pattern::compile).toList();
+    }
+
+    private static String toJson(GroundedQaResponse response) {
+        try {
+            return ProjectSnapshot.JSON.writeValueAsString(response);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Deterministic Q&A response is not serializable", e);
+        }
     }
 }

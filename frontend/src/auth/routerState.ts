@@ -7,7 +7,7 @@ function field(state: unknown, key: string): unknown {
   return typeof state === 'object' && state !== null && key in state ? (state as Record<string, unknown>)[key] : undefined;
 }
 
-/** Email to prefill (register 409, "check your inbox", login → forgot password). */
+/** Email to prefill ("check your inbox", login → forgot password). */
 export function emailFromState(state: unknown): string {
   const email = field(state, 'email');
   return typeof email === 'string' ? email : '';

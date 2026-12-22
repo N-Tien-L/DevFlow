@@ -34,6 +34,7 @@ import io.devflow.board.internal.repository.TaskWatcherRepository;
 import io.devflow.common.event.DeletedUser;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.ResultSet;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -45,10 +46,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -101,6 +106,8 @@ public class AccountCleanupProcessor {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
+    private volatile Boolean taskKeyCounterTablePresent;
     private final AtomicLong pending = new AtomicLong();
     private volatile boolean gaugeRegistered;
 
@@ -133,7 +140,8 @@ public class AccountCleanupProcessor {
             PlatformTransactionManager transactionManager,
             ObjectMapper objectMapper,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
-            ObjectProvider<Clock> clockProvider) {
+            ObjectProvider<Clock> clockProvider,
+            ObjectProvider<JdbcTemplate> jdbcProvider) {
         this.jobRepository = jobRepository;
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
@@ -164,6 +172,7 @@ public class AccountCleanupProcessor {
         this.objectMapper = objectMapper;
         this.meterRegistryProvider = meterRegistryProvider;
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
+        this.jdbc = jdbcProvider == null ? null : jdbcProvider.getIfAvailable();
     }
 
     /**
@@ -269,32 +278,86 @@ public class AccountCleanupProcessor {
                         + draftReceipts + " draft receipts deleted, "
                         + archives + " archive actors and " + audits + " audit rows anonymised";
             }
-            case WORKSPACE -> {
-                // Global lock order: userWriteLock (already held exclusively) -> workspaceAttachmentLock
-                // -> board row locks (ordered by id asc) -> attachment/audit/board deletes.
-                workspaceAttachmentLock.lock(subject);
-                List<UUID> boardIds = boardRepository.findAllByWorkspaceIdOrderByIdAscForUpdate(subject)
-                        .stream().map(BoardEntity::getId).toList();
-                int attachments = attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(subject);
-                int audits = auditRepository.deleteByWorkspaceId(subject);
-                if (!boardIds.isEmpty()) {
-                    commentReactionRepository.deleteByBoardIdIn(boardIds);
-                    recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
-                    recurringTaskRepository.deleteByBoardIdIn(boardIds);
-                    automationExecutionRepository.deleteByBoardIdIn(boardIds);
-                    automationRuleRepository.deleteByBoardIdIn(boardIds);
-                    taskTemplateRepository.deleteByBoardIdIn(boardIds);
-                    customFieldValueRepository.deleteByBoardIdIn(boardIds);
-                    customFieldRepository.deleteByBoardIdIn(boardIds);
-                    transitionRepository.deleteByBoardIdIn(boardIds);
-                    sprintRepository.deleteByBoardIdIn(boardIds);
-                }
-                draftSaveReceiptRepository.deleteByWorkspaceId(subject);
-                int boards = boardRepository.deleteByWorkspaceId(subject);
-                yield "workspace " + subject + ": " + boards + " boards, " + attachments
-                        + " attachments queued for deletion and " + audits + " audit rows deleted";
-            }
+            case WORKSPACE -> eraseWorkspaceInCurrentTransaction(subject, false);
         };
+    }
+
+    /**
+     * Synchronous Board cleanup joining Auth's explicit workspace deletion transaction (T-064).
+     * Lock order: exclusive {@code 0x7064} (already held by Auth) -> {@link WorkspaceAttachmentLock} (Level 5)
+     * -> {@code boards} ordered {@code id ASC} (Level 6) -> {@code board_audit_events} ordered {@code id ASC} (Level 7).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseWorkspaceSynchronously(UUID workspaceId) {
+        String summary = eraseWorkspaceInCurrentTransaction(workspaceId, true);
+        log.info("Synchronous Board workspace erasure done for {}", summary);
+    }
+
+    /**
+     * Synchronous Board audit actor anonymization joining Auth's account-deletion transaction (T-064).
+     * Lock order: {@link UserWriteLock} exclusive (Level 4) -> {@code board_audit_events} ordered {@code id ASC} (Level 7).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int anonymiseUserAuditSynchronously(UUID userId) {
+        userWriteLock.lockExclusive(userId);
+        return auditRepository.anonymiseActorOrdered(userId, DeletedUser.ID);
+    }
+
+    private String eraseWorkspaceInCurrentTransaction(UUID workspaceId, boolean deletePendingWorkspaceJobs) {
+        workspaceAttachmentLock.lock(workspaceId);
+        List<UUID> boardIds = boardRepository.findAllByWorkspaceIdOrderByIdAscForUpdate(workspaceId)
+                .stream().map(BoardEntity::getId).toList();
+        auditRepository.lockIdsByWorkspaceIdOrderByIdAsc(workspaceId);
+        int attachments = attachmentDeletionWorker.enqueueForWorkspaceAndDeleteMetadata(workspaceId);
+        int audits = auditRepository.deleteByWorkspaceId(workspaceId);
+        if (deletePendingWorkspaceJobs) {
+            jobRepository.deleteByKindAndSubjectId(AccountCleanupKind.WORKSPACE, workspaceId);
+        }
+        if (!boardIds.isEmpty()) {
+            filterPresetRepository.deleteByBoardIdIn(boardIds);
+            taskLinkRepository.deleteByBoardIdIn(boardIds);
+            commentReactionRepository.deleteByBoardIdIn(boardIds);
+            recurringTaskRunRepository.deleteByBoardIdIn(boardIds);
+            recurringTaskRepository.deleteByBoardIdIn(boardIds);
+            automationExecutionRepository.deleteByBoardIdIn(boardIds);
+            automationRuleRepository.deleteByBoardIdIn(boardIds);
+            taskTemplateRepository.deleteByBoardIdIn(boardIds);
+            customFieldValueRepository.deleteByBoardIdIn(boardIds);
+            customFieldRepository.deleteByBoardIdIn(boardIds);
+            transitionRepository.deleteByBoardIdIn(boardIds);
+            sprintRepository.deleteByBoardIdIn(boardIds);
+        }
+        draftSaveReceiptRepository.deleteByWorkspaceId(workspaceId);
+        deleteTaskKeyCounter(workspaceId);
+        int boards = boardRepository.deleteByWorkspaceId(workspaceId);
+        return "workspace " + workspaceId + ": " + boards + " boards, " + attachments
+                + " attachment outbox entries queued and " + audits + " audit rows deleted";
+    }
+
+    private void deleteTaskKeyCounter(UUID workspaceId) {
+        if (jdbc == null || !hasTaskKeyCounterTable()) {
+            return;
+        }
+        jdbc.update("DELETE FROM board_task_key_counters WHERE workspace_id = ?", workspaceId);
+    }
+
+    private boolean hasTaskKeyCounterTable() {
+        Boolean present = taskKeyCounterTablePresent;
+        if (present == null) {
+            present = Boolean.TRUE.equals(jdbc.execute((ConnectionCallback<Boolean>) connection -> {
+                var meta = connection.getMetaData();
+                try (ResultSet lower = meta.getTables(null, null, "board_task_key_counters", null)) {
+                    if (lower.next()) {
+                        return true;
+                    }
+                }
+                try (ResultSet upper = meta.getTables(null, null, "BOARD_TASK_KEY_COUNTERS", null)) {
+                    return upper.next();
+                }
+            }));
+            taskKeyCounterTablePresent = present;
+        }
+        return present;
     }
 
     private int scrubAutomationRuleAssigneeReferences(UUID deletedUserId) {

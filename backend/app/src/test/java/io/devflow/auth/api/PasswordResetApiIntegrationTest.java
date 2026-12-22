@@ -21,6 +21,7 @@ import io.devflow.auth.internal.passwordreset.PasswordResetEmailRequestedEvent;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionRegistry;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import java.util.ArrayList;
@@ -57,9 +58,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-008: forgot password and password reset through the public REST API, on PostgreSQL 17 with the Flyway schema.
@@ -77,8 +75,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @AutoConfigureMockMvc
 @RecordApplicationEvents
 @ExtendWith(OutputCaptureExtension.class)
-@Testcontainers
-class PasswordResetApiIntegrationTest {
+class PasswordResetApiIntegrationTest extends SharedPostgresDatabase {
 
     private static final String OLD_PASSWORD = "OldPassw0rd!";
     private static final String NEW_PASSWORD = "NewPassw0rd!";
@@ -86,11 +83,7 @@ class PasswordResetApiIntegrationTest {
             "If an account exists for this email, a password reset link has been sent.";
     private static final AtomicInteger IP_SUFFIX = new AtomicInteger(1);
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {

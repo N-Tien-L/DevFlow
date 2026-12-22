@@ -78,8 +78,14 @@ class GitCommitLinkHttpIntegrationTest {
         jdbc.update("DELETE FROM repositories");
         jdbc.update("DELETE FROM boards");
         jdbc.update("DELETE FROM board_task_key_counters");
+        jdbc.update("DELETE FROM workspaces");
+        jdbc.update("DELETE FROM users");
         probe.reject=false; probe.lookups.set(0); probe.business.set(0);
-        workspace=UUID.randomUUID(); board=board(workspace, false); column=column(board,"DONE");
+        UUID owner=UUID.randomUUID();
+        jdbc.update("INSERT INTO users(id,email,password_hash,full_name,status,email_verified_at) VALUES (?,?,'hash','Git Owner','ACTIVE',CURRENT_TIMESTAMP)",owner,"git-"+owner+"@devflow.test");
+        workspace=UUID.randomUUID();
+        jdbc.update("INSERT INTO workspaces(id,name,slug,owner_id) VALUES (?,'Git WS',?,?)",workspace,"git-"+workspace,owner);
+        board=board(workspace, false); column=column(board,"DONE");
         first=task(column); second=task(column);
         UUID foreign = board(UUID.randomUUID(),false); task(column(foreign,"TODO"));
         jdbc.update("INSERT INTO repositories(id,workspace_id,provider,remote_repo_id,name,repository_url,webhook_secret_ref) "

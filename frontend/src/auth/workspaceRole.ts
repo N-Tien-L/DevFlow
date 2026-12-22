@@ -1,10 +1,12 @@
-const roleLabels: Record<string, string> = {
-  OWNER: 'Chủ sở hữu',
-  ADMIN: 'Quản trị',
-  MEMBER: 'Thành viên',
-};
+import type { MessageKey } from '../i18n/I18nProvider';
 
-/** Vietnamese label for a workspace role; unknown roles fall back to the raw value. */
-export function workspaceRoleLabel(role: string) {
-  return roleLabels[role] ?? role;
+const roleLabels = new Map<string, MessageKey>([
+  ['OWNER', 'shell.owner'],
+  ['ADMIN', 'shell.admin'],
+  ['MEMBER', 'shell.member'],
+]);
+
+export function workspaceRoleLabel(role: string, t: (key: MessageKey) => string) {
+  const key = roleLabels.get(role);
+  return key ? t(key) : role;
 }

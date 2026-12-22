@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.EventTypes;
 import io.devflow.gitci.internal.GitDomainEventOutbox;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,19 +24,15 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Verifies the shipped default (BOARD_GIT_AUTO_TRANSITION_ENABLED=false) never poisons outbox or notifications. */
-@Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "devflow.gitci.outbox.worker-enabled=false"})
-class GitTaskTransitionDefaultFlagIntegrationTest {
+class GitTaskTransitionDefaultFlagIntegrationTest extends SharedPostgresDatabase {
     static final UUID REPO = UUID.fromString("c199e15a-7a6a-4e56-bc4b-625f47642425");
     static final String KEY = "test-only-t024-default-flag-secret-0123456789";
     static final Instant TIME = Instant.parse("2026-11-18T01:00:00Z");
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired GitDomainEventOutbox outbox;

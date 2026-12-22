@@ -18,6 +18,9 @@ spring:
     # than connection-timeout for a connection gets 503 DATABASE_BUSY with Retry-After. Instances x pool size must
     # stay below PostgreSQL max_connections: small managed tiers (max_connections 25-50) need DB_POOL_SIZE 5-10.
     hikari:
+      # Keep duplicate key values (including email addresses) out of Hibernate error logs.
+      data-source-properties:
+        logServerErrorDetail: false
       maximum-pool-size: ${DB_POOL_SIZE:20}
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
   jpa:
@@ -94,6 +97,8 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
   metrics:
     distribution:
       slo:
@@ -198,6 +203,19 @@ devflow:
     email:
       enabled: ${NOTIFICATION_EMAIL_ENABLED:false}
       allow-insecure-local: ${NOTIFICATION_ALLOW_INSECURE_LOCAL:false}
+    # M-003: Expo Push API delivery for registered iOS/Android devices. Disabled by default so local runs
+    # and tests never make outbound requests. Dispatched strictly after commit on a bounded platform pool.
+    push:
+      enabled: ${NOTIFICATION_PUSH_ENABLED:false}
+      api-url: ${EXPO_PUSH_API_URL:https://exp.host/--/api/v2/push/send}
+      access-token: ${EXPO_PUSH_ACCESS_TOKEN:}
+      connect-timeout: ${NOTIFICATION_PUSH_CONNECT_TIMEOUT:2s}
+      read-timeout: ${NOTIFICATION_PUSH_READ_TIMEOUT:5s}
+      max-devices-per-user: ${NOTIFICATION_PUSH_MAX_DEVICES_PER_USER:10}
+      max-attempts: ${NOTIFICATION_PUSH_MAX_ATTEMPTS:3}
+      initial-backoff: ${NOTIFICATION_PUSH_INITIAL_BACKOFF:500ms}
+      revoked-retention-days: ${NOTIFICATION_PUSH_REVOKED_RETENTION_DAYS:30}
+      cleanup-cron: "${NOTIFICATION_PUSH_CLEANUP_CRON:0 50 3 * * *}"
     # T-063 workspace chat webhook destinations. The URL is the credential: it is encrypted with the
     # 256-bit key below (base64) and never returned in plaintext. Host patterns live here, never in Java,
     # so an operator can extend a provider's host families without a release (design D6a).
@@ -224,7 +242,7 @@ devflow:
     clustering:
       enabled: ${CI_CLUSTERING_ENABLED:true}
       retention-enabled: ${CI_CLUSTERING_RETENTION_ENABLED:true}
-      threshold: ${CI_CLUSTERING_THRESHOLD:0.85}
+      threshold: ${CI_CLUSTERING_THRESHOLD:${AI_EMBEDDING_THRESHOLD:0.85}}
     read:
       rate-limit:
         capacity: ${GITCI_READ_RATE_LIMIT_CAPACITY:120}
@@ -266,10 +284,18 @@ devflow:
     allowed-origins: ${WEBSOCKET_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
     board:
       send-timeout-ms: ${WEBSOCKET_BOARD_SEND_TIMEOUT_MS:100}
+  auth:
+    mobile-turnstile-hostname: ${DEVFLOW_MOBILE_TURNSTILE_HOSTNAME:}
+    # Optional comma-separated HTTPS host allowlist for PATCH /api/v1/auth/me avatarUrl. Empty allows any valid https:// host.
+    allowed-avatar-hosts: ${DEVFLOW_ALLOWED_AVATAR_HOSTS:}
+    mfa:
+      active-key: ${DEVFLOW_AUTH_MFA_ACTIVE_KEY:}
+      keys: ${DEVFLOW_AUTH_MFA_KEYS:}
   jwt:
     secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
     access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:3600000}
     refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    refresh-reuse-grace: ${JWT_REFRESH_REUSE_GRACE:PT30S}
     issuer: devflow
   verification:
     token-ttl: ${VERIFICATION_TOKEN_TTL:24h}
@@ -303,6 +329,9 @@ devflow:
       reauth-ttl: 5m
       # false only for plain-http local runs; production keeps both OAuth cookies (binding, handoff) Secure.
       secure-cookie: ${GITHUB_OAUTH_SECURE_COOKIE:true}
+    # M-003: Native mobile OAuth PKCE S256 redirect allowlist (strict exact match, no wildcards).
+    mobile:
+      allowed-redirect-uris: ${GITHUB_OAUTH_MOBILE_REDIRECT_URIS:devflow://oauth/github/callback}
   registration:
     email-domain:
       disposable-check-enabled: true
@@ -320,8 +349,10 @@ devflow:
     provider: ${AI_PROVIDER:deterministic}
     require-provider: ${AI_REQUIRE_PROVIDER:false}
     chat:
+      model: ${AI_CHAT_MODEL:}
       max-tokens: ${AI_MAX_TOKENS:1024}
       temperature: 0.2
+      structured-output-enabled: ${AI_STRUCTURED_OUTPUT_ENABLED:true}
       max-prompt-chars: 16000
       # STOMP chat (T-034): pacing between streamed chunks, and how many answers may run at once.
       stream-delay-ms: 20
@@ -357,23 +388,49 @@ devflow:
       capacity: ${AI_RATE_LIMIT_CAPACITY:10}
       period: ${AI_RATE_LIMIT_PERIOD:10m}
     breakdown:
-      max-output-tokens: 2048
+      model: ${AI_BREAKDOWN_MODEL:}
+      temperature: ${AI_BREAKDOWN_TEMPERATURE:0.1}
+      repair-temperature: ${AI_BREAKDOWN_REPAIR_TEMPERATURE:0.0}
+      max-output-tokens: ${AI_BREAKDOWN_MAX_TOKENS:2048}
       # One extra model call when the structured answer is malformed or fails validation.
       max-output-attempts: 2
-    # Grounded project Q&A (T-033): summary counts cover every task; these bound the per-task list.
+      few-shot-enabled: ${AI_BREAKDOWN_FEW_SHOT_ENABLED:false}
+      backlog-context-enabled: ${AI_BREAKDOWN_BACKLOG_CONTEXT_ENABLED:false}
+      backlog-context-max-tasks: ${AI_BREAKDOWN_BACKLOG_CONTEXT_MAX_TASKS:10}
+    # Grounded project Q&A (T-033, T-082): summary counts cover every task; these bound the per-task list.
     qa:
+      model: ${AI_QA_MODEL:}
+      temperature: ${AI_QA_TEMPERATURE:0.0}
       max-tasks: 150
       max-title-chars: 120
       max-context-chars: 10000
       max-assignees: 30
-      max-output-tokens: 512
-      # One extra model call when the answer is empty or too long.
+      max-output-tokens: ${AI_QA_MAX_TOKENS:1024}
+      # One extra model call when the answer is empty or invalid.
       max-output-attempts: 2
-    # CI failure summarization (T-031): summarizes failure log into 3 bullet points <= 100 words.
+      # strict (default): strict gap audit + conditional Pass-2 NLI; balanced: relaxed gap audit without Pass-2 NLI.
+      abstention-mode: ${AI_QA_ABSTENTION_MODE:strict}
+      nli-max-tokens: ${AI_QA_NLI_MAX_TOKENS:80}
+    # CI failure summarization (T-031, T-080): summarizes failure log into 3 bullet points <= 100 content words.
     ci-summary:
+      model: ${AI_CI_SUMMARY_MODEL:}
+      temperature: ${AI_CI_SUMMARY_TEMPERATURE:0.0}
       max-log-size-kb: ${AI_CI_MAX_LOG_SIZE_KB:32}
+      log-budget-chars: ${AI_CI_LOG_BUDGET_CHARS:9600}
       max-summary-words: 100
-      max-output-tokens: 512
+      max-output-tokens: ${AI_CI_SUMMARY_MAX_TOKENS:512}
+      max-output-attempts: ${AI_CI_MAX_OUTPUT_ATTEMPTS:2}
+      max-signals-chars: ${AI_CI_MAX_SIGNALS_CHARS:960}
+    # Independent embedding provider for CI failure clustering (T-080), decoupled from devflow.ai.provider.
+    embedding:
+      provider: ${AI_EMBEDDING_PROVIDER:none}
+      base-url: ${AI_EMBEDDING_BASE_URL:https://api.openai.com}
+      api-key: ${AI_EMBEDDING_API_KEY:}
+      model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+      dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+      threshold: ${AI_EMBEDDING_THRESHOLD:0.85}
+      send-dimensions: ${AI_EMBEDDING_SEND_DIMENSIONS:true}
+      timeout: ${AI_EMBEDDING_TIMEOUT:5s}
     # Suggested-fix remediations (T-060 D3): one structured answer per failed CI attempt.
     suggested-fix:
       max-output-tokens: ${AI_SUGGESTED_FIX_MAX_OUTPUT_TOKENS:2048}
@@ -410,6 +467,8 @@ devflow:
   # Token-bucket policies per client key (capacity requests per period).
   rate-limit:
     policies:
+      refresh: { capacity: 120, period: 1m }
+      refresh-family: { capacity: 12, period: 1m }
       login: { capacity: 5, period: 1m }
       register: { capacity: 3, period: 10m }
       verify-email: { capacity: 10, period: 1m }
@@ -434,6 +493,11 @@ devflow:
       oauth-start: { capacity: 10, period: 1m }
       oauth-callback: { capacity: 20, period: 1m }
       oauth-exchange: { capacity: 10, period: 1m }
+      # M-003: Profile updates, password changes, logout, session management and invitation previews.
+      profile-update: { capacity: 20, period: 1m }
+      change-password: { capacity: 5, period: 15m }
+      logout: { capacity: 30, period: 1m }
+      invitation-preview: { capacity: 20, period: 1m }
   # Password reset (T-008). JWTs issued before a password change are rejected; each instance caches the
   # user's password_changed_at for session-check-cache-ttl, so other instances follow within that delay.
   password-reset:

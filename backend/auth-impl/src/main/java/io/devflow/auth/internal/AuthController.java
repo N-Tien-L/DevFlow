@@ -1,36 +1,45 @@
 package io.devflow.auth.internal;
 
 import io.devflow.auth.api.AuthResponse;
+import io.devflow.auth.api.ChangePasswordRequest;
 import io.devflow.auth.api.DeleteAccountRequest;
 import io.devflow.auth.api.ForgotPasswordRequest;
 import io.devflow.auth.api.LoginRequest;
+import io.devflow.auth.api.LogoutRequest;
 import io.devflow.auth.api.MessageResponse;
+import io.devflow.auth.api.MfaRequiredResponse;
 import io.devflow.auth.api.RefreshTokenRequest;
 import io.devflow.auth.api.RegisterRequest;
 import io.devflow.auth.api.RegisterResponse;
 import io.devflow.auth.api.ResendVerificationRequest;
 import io.devflow.auth.api.ResetPasswordRequest;
+import io.devflow.auth.api.SignInResponse;
+import io.devflow.auth.api.UpdateProfileRequest;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.VerifyEmailRequest;
-import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.api.WorkspaceMemberPageResponse;
+import io.devflow.auth.api.WorkspaceSummary;
+import io.devflow.auth.internal.antiabuse.TurnstileService;
 import io.devflow.auth.internal.security.UserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
-
-import java.util.List;
-import java.util.UUID;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST API controller for user registration, authentication, token refresh,
@@ -45,13 +54,18 @@ public class AuthController {
     private final RegistrationService registrationService;
     private final PasswordResetService passwordResetService;
     private final AccountDeletionService accountDeletionService;
+    private final PasswordChangeService passwordChangeService;
+    private final TurnstileService turnstile;
 
     public AuthController(AuthService authService, RegistrationService registrationService,
-                          PasswordResetService passwordResetService, AccountDeletionService accountDeletionService) {
+                          PasswordResetService passwordResetService, AccountDeletionService accountDeletionService,
+                          TurnstileService turnstile, PasswordChangeService passwordChangeService) {
+        this.passwordChangeService = passwordChangeService;
         this.authService = authService;
         this.registrationService = registrationService;
         this.passwordResetService = passwordResetService;
         this.accountDeletionService = accountDeletionService;
+        this.turnstile = turnstile;
     }
 
     /**
@@ -106,9 +120,17 @@ public class AuthController {
      * Rate limited by {@link io.devflow.auth.internal.security.RateLimitingInterceptor}.
      */
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authService.login(request);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<SignInResponse> login(@Valid @RequestBody LoginRequest request,
+            @RequestHeader(name = HttpHeaders.USER_AGENT, required = false) String userAgent,
+            HttpServletRequest servletRequest) {
+        turnstile.verify(request.turnstileToken(), servletRequest.getRemoteAddr());
+        SignInResponse result = authService.login(request, userAgent);
+        return signInResponse(result).body(result);
+    }
+
+    static ResponseEntity.BodyBuilder signInResponse(SignInResponse response) {
+        HttpStatus status = response instanceof MfaRequiredResponse ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore());
     }
 
     /**
@@ -159,5 +181,39 @@ public class AuthController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return ResponseEntity.ok(authService.getWorkspaceMembers(principal.getId(), workspaceId, q, page, size));
+    }
+
+    /**
+     * Idempotent sign-out: revokes the supplied refresh-token family and session metadata when validly signed and found.
+     * Public so clients with an expired access token can still log out.
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody(required = false) LogoutRequest request) {
+        authService.logout(request);
+        return ResponseEntity.noContent().build();
+    }
+    /**
+     * Updates the authenticated user's display name and/or HTTPS avatar URL.
+     */
+    @PatchMapping("/me")
+    public ResponseEntity<UserSummary> updateProfile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody UpdateProfileRequest request) {
+        return ResponseEntity.ok(authService.updateProfile(principal.getId(), request));
+    }
+
+    /**
+     * Changes the authenticated user's password, revokes all prior sessions/PATs/handoffs, and returns fresh tokens.
+     */
+    @PostMapping("/change-password")
+    public ResponseEntity<AuthResponse> changePassword(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest servletRequest) {
+        AuthResponse response = passwordChangeService.changePassword(
+                principal, request, servletRequest.getHeader(HttpHeaders.USER_AGENT));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(response);
     }
 }

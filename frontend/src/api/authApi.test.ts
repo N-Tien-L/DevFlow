@@ -68,8 +68,8 @@ describe('public auth API', () => {
 
   it('sends verify-email, resend-verification and login bodies', async () => {
     let fetchMock = mockFetch(jsonResponse(200, { message: 'verified' }));
-    await expect(verifyEmail(' tok ')).resolves.toEqual({ message: 'verified' });
-    expect(sentRequest(fetchMock)).toMatchObject({ path: '/api/v1/auth/verify-email', body: { token: 'tok' } });
+    await expect(verifyEmail(' tok ', 'OwnerPass123')).resolves.toEqual({ message: 'verified' });
+    expect(sentRequest(fetchMock)).toMatchObject({ path: '/api/v1/auth/verify-email', body: { token: 'tok', newPassword: 'OwnerPass123' } });
 
     fetchMock = mockFetch(jsonResponse(202, { message: 'sent' }));
     await resendVerification('X@Y.dev');
@@ -145,7 +145,7 @@ describe('public auth API', () => {
   it('honours a caller abort that arrives after the headers', async () => {
     vi.stubGlobal('fetch', stalledBodyFetch());
     const controller = new AbortController();
-    const outcome = verifyEmail('tok', controller.signal).catch((error: unknown) => error);
+    const outcome = verifyEmail('tok', 'OwnerPass123', controller.signal).catch((error: unknown) => error);
     await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
     expect(await outcome).toMatchObject({ name: 'AbortError' });
@@ -163,7 +163,7 @@ describe('public auth API', () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new DOMException('aborted', 'AbortError')));
     const controller = new AbortController();
     controller.abort();
-    await expect(verifyEmail('tok', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(verifyEmail('tok', 'OwnerPass123', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
 

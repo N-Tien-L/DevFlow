@@ -50,7 +50,10 @@ class ChatWebhookCleanup {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void removeWorkspace(WorkspaceDeletedEvent event) {
-        UUID workspaceId = event.workspaceId();
+        removeWorkspaceRows(event.workspaceId());
+    }
+
+    void removeWorkspaceRows(UUID workspaceId) {
         List<UUID> destinations = deliveries.destinationIds(workspaceId);
         deliveries.removeWorkspace(workspaceId);
         // Eviction is in-memory only and safe inside the transaction: a rolled-back deletion re-creates

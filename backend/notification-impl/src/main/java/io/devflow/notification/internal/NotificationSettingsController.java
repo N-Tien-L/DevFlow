@@ -2,6 +2,7 @@ package io.devflow.notification.internal;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import io.devflow.notification.api.NotificationDigestPreview;
+import io.devflow.notification.api.NotificationMuteEntry;
 import io.devflow.notification.api.NotificationPreferences;
 import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.api.NotificationPreferences.Channel;
@@ -15,7 +16,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -62,8 +65,18 @@ public class NotificationSettingsController {
             channels.put(category, new Channel(channel.inApp(), EmailMode.valueOf(channel.email())));
         }
         var preferences = new NotificationPreferences(request.version(), request.zoneId(), request.digestTime(),
-                Map.copyOf(channels));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.replace(user, preferences));
+                Map.copyOf(channels), request.pushEnabled(), request.quietHoursEnabled(),
+                request.quietHoursStart(), request.quietHoursEnd(), request.criticalBypassEnabled(),
+                request.snoozeUntil());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(settings.replace(user, preferences, Boolean.TRUE.equals(request.clearSnooze())));
+    }
+
+    @GetMapping("/mutes")
+    public ResponseEntity<List<NotificationMuteEntry>> mutes(Authentication authentication,
+            @RequestParam(required = false) UUID workspaceId) {
+        UUID user = userId(authentication, Quota.GENERAL);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.listMutes(user, workspaceId));
     }
 
     @GetMapping("/mute")
@@ -96,7 +109,14 @@ public class NotificationSettingsController {
 
     public record PreferencesRequest(@NotNull @PositiveOrZero Long version, @NotBlank @Size(max = 100) String zoneId,
             @NotNull @Pattern(regexp = "(?:[01][0-9]|2[0-3]):[0-5][0-9]") String digestTime,
-            @NotNull @Size(min = 5, max = 5) Map<String, @NotNull @Valid ChannelRequest> channels) {
+            @NotNull @Size(min = 5, max = 5) Map<String, @NotNull @Valid ChannelRequest> channels,
+            Boolean pushEnabled,
+            Boolean quietHoursEnabled,
+            @Pattern(regexp = "(?:[01][0-9]|2[0-3]):[0-5][0-9]") String quietHoursStart,
+            @Pattern(regexp = "(?:[01][0-9]|2[0-3]):[0-5][0-9]") String quietHoursEnd,
+            Boolean criticalBypassEnabled,
+            Instant snoozeUntil,
+            Boolean clearSnooze) {
         @JsonAnySetter
         public void rejectUnknownField(String key, Object value) {
             throw new IllegalArgumentException("Unexpected notification preference field");
@@ -110,7 +130,7 @@ public class NotificationSettingsController {
         }
     }
 
-    public record MuteRequest(@NotNull UUID workspaceId, @NotNull @Pattern(regexp = "BOARD|TASK") String scope,
+    public record MuteRequest(@NotNull UUID workspaceId, @NotNull @Pattern(regexp = "WORKSPACE|BOARD|TASK") String scope,
             @NotNull UUID targetId, @NotNull Boolean muted) {
         @JsonAnySetter
         public void rejectUnknownField(String key, Object value) {

@@ -129,16 +129,17 @@ public class AttachmentDeletionWorker {
             return 0;
         }
         Instant now = clock.instant();
-        List<AttachmentDeletionOutboxEntity> entries = new ArrayList<>(refs.size());
+        List<AttachmentDeletionOutboxEntity> entries = new ArrayList<>(refs.size() * 2);
         List<UUID> ids = new ArrayList<>(refs.size());
         boolean hasImmediate = false;
         for (BoardAttachmentRef ref : refs) {
-            AttachmentDeletionOutboxEntity outbox = toOutboxEntry(
-                    ref.objectKey(), ref.workspaceId(), ref.status(), ref.expiresAt(), now);
-            entries.add(outbox);
             ids.add(ref.id());
-            if (!outbox.getNextAttemptAt().isAfter(now)) {
-                hasImmediate = true;
+            for (AttachmentDeletionOutboxEntity outbox : toOutboxEntries(
+                    ref.objectKey(), ref.workspaceId(), ref.status(), ref.expiresAt(), now)) {
+                entries.add(outbox);
+                if (!outbox.getNextAttemptAt().isAfter(now)) {
+                    hasImmediate = true;
+                }
             }
         }
         outboxRepository.saveAll(entries);
@@ -274,18 +275,20 @@ public class AttachmentDeletionWorker {
 
     private int enqueueAttachmentEntities(List<TaskAttachmentEntity> attachments) {
         Instant now = clock.instant();
-        List<AttachmentDeletionOutboxEntity> entries = new ArrayList<>(attachments.size());
+        List<AttachmentDeletionOutboxEntity> entries = new ArrayList<>(attachments.size() * 2);
         boolean hasImmediate = false;
         for (TaskAttachmentEntity attachment : attachments) {
-            AttachmentDeletionOutboxEntity outbox = toOutboxEntry(
+            List<AttachmentDeletionOutboxEntity> outboxItems = toOutboxEntries(
                     attachment.getObjectKey(),
                     attachment.getWorkspaceId(),
                     attachment.getStatus(),
                     attachment.getExpiresAt(),
                     now);
-            entries.add(outbox);
-            if (!outbox.getNextAttemptAt().isAfter(now)) {
-                hasImmediate = true;
+            for (AttachmentDeletionOutboxEntity outbox : outboxItems) {
+                entries.add(outbox);
+                if (!outbox.getNextAttemptAt().isAfter(now)) {
+                    hasImmediate = true;
+                }
             }
         }
         outboxRepository.saveAll(entries);
@@ -296,7 +299,11 @@ public class AttachmentDeletionWorker {
         return entries.size();
     }
 
-    private static AttachmentDeletionOutboxEntity toOutboxEntry(
+    /**
+     * Enqueues both {@code staging/<key>} and permanent {@code <key>} for {@code PENDING} attachments so an
+     * out-of-TX confirm copy racing with workspace/board deletion cannot orphan the permanent object (T-064).
+     */
+    private static List<AttachmentDeletionOutboxEntity> toOutboxEntries(
             String permanentKey,
             UUID workspaceId,
             TaskAttachmentStatus status,
@@ -307,9 +314,11 @@ public class AttachmentDeletionWorker {
             Instant dueAt = expiresAt != null && expiresAt.isAfter(now)
                     ? expiresAt.plus(STAGING_CLEANUP_GRACE)
                     : now;
-            return new AttachmentDeletionOutboxEntity(stagingKey, workspaceId, now, dueAt);
+            return List.of(
+                    new AttachmentDeletionOutboxEntity(stagingKey, workspaceId, now, dueAt),
+                    new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now, dueAt));
         }
-        return new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now, now);
+        return List.of(new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now, now));
     }
 
     private boolean processOne(UUID outboxId) {

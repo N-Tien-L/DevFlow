@@ -1,20 +1,25 @@
 package io.devflow.auth.internal;
 
 import io.devflow.auth.api.AuthProvidersResponse;
-import io.devflow.auth.api.AuthResponse;
+import io.devflow.auth.api.MobileOAuthAuthorizeRequest;
+import io.devflow.auth.api.MobileOAuthExchangeRequest;
 import io.devflow.auth.api.OAuthExchangeRequest;
 import io.devflow.auth.api.OAuthStartResponse;
 import io.devflow.auth.api.SignInMethodsResponse;
+import io.devflow.auth.api.SignInResponse;
 import io.devflow.auth.internal.entity.OAuthIntent;
-import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.exception.AuthProblemException;
+import io.devflow.auth.internal.mfa.MfaEnrollmentCookie;
+import io.devflow.auth.internal.mfa.MfaEnrollmentService;
 import io.devflow.auth.internal.oauth.GitHubIdentityService;
 import io.devflow.auth.internal.oauth.GitHubOAuthCallbackService;
 import io.devflow.auth.internal.oauth.GitHubOAuthProperties;
 import io.devflow.auth.internal.oauth.OAuthFlowService;
-import io.devflow.auth.internal.oauth.OAuthGrantService;
+import io.devflow.auth.internal.security.RateLimitProperties;
+import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.http.CacheControl;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -56,23 +62,28 @@ public class GitHubOAuthController {
     static final String HANDOFF_COOKIE_PATH = "/api/v1/auth/oauth/exchange";
 
     private final GitHubOAuthProperties properties;
+    private final MfaEnrollmentService mfa;
+    private final MfaEnrollmentCookie mfaCookie;
+    private final AuthMetrics metrics;
+    private final RateLimiterService rateLimits;
     private final OAuthFlowService flowService;
     private final GitHubOAuthCallbackService callbackService;
     private final GitHubIdentityService identityService;
-    private final OAuthGrantService grantService;
     private final AuthService authService;
-    private final AuthMetrics metrics;
 
     public GitHubOAuthController(GitHubOAuthProperties properties, OAuthFlowService flowService,
                                  GitHubOAuthCallbackService callbackService, GitHubIdentityService identityService,
-                                 OAuthGrantService grantService, AuthService authService, AuthMetrics metrics) {
+                                 AuthService authService, AuthMetrics metrics,
+                                 MfaEnrollmentService mfa, MfaEnrollmentCookie mfaCookie, RateLimiterService rateLimits) {
+        this.metrics = metrics;
+        this.mfa = mfa;
+        this.mfaCookie = mfaCookie;
+        this.rateLimits = rateLimits;
         this.properties = properties;
         this.flowService = flowService;
         this.callbackService = callbackService;
         this.identityService = identityService;
-        this.grantService = grantService;
         this.authService = authService;
-        this.metrics = metrics;
     }
 
     @GetMapping("/providers")
@@ -84,6 +95,24 @@ public class GitHubOAuthController {
     public ResponseEntity<OAuthStartResponse> authorize() {
         requireEnabled();
         return started(flowService.start(OAuthIntent.LOGIN, null));
+    }
+
+    @PostMapping("/oauth/mobile/authorize")
+    public ResponseEntity<OAuthStartResponse> mobileAuthorize(
+            @Valid @RequestBody MobileOAuthAuthorizeRequest request) {
+        requireEnabled();
+        try {
+            OAuthFlowService.StartedFlow flow = flowService.startMobile(request);
+            metrics.oauth("mobile_authorize", "started");
+            return ResponseEntity.ok()
+                    .cacheControl(CacheControl.noStore())
+                    .body(new OAuthStartResponse(flow.authorizationUrl()));
+        } catch (AuthProblemException ex) {
+            if ("OAUTH_PKCE_INVALID".equals(ex.getCode())) {
+                metrics.oauth("mobile_authorize", "pkce_invalid");
+            }
+            throw ex;
+        }
     }
 
     @PostMapping("/oauth/github/link")
@@ -98,6 +127,13 @@ public class GitHubOAuthController {
         return started(identityService.startReauth(principal.getId()));
     }
 
+    @PostMapping("/me/mfa/enrollment/github/authorize")
+    public ResponseEntity<OAuthStartResponse> mfaAuthorize(@AuthenticationPrincipal UserPrincipal principal) {
+        requireEnabled();
+        rateLimits.checkRateLimit(RateLimitProperties.MFA_GITHUB, "user:" + principal.getId());
+        return started(mfa.authorizeGitHub(principal));
+    }
+
     @GetMapping("/oauth/github/callback")
     public ResponseEntity<Void> callback(
             @RequestParam(name = "code", required = false) String code,
@@ -107,11 +143,16 @@ public class GitHubOAuthController {
         requireEnabled();
         GitHubOAuthCallbackService.CallbackResult result = callbackService.handle(code, state, error, binding);
         ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(result.location()))
-                .header(HttpHeaders.SET_COOKIE, bindingCookie("", 0).toString());
-        if (result.handoffBinding() != null) {
-            response.header(HttpHeaders.SET_COOKIE,
-                    handoffCookie(result.handoffBinding(), properties.getHandoffTtl().toSeconds()).toString());
+                .location(URI.create(result.location()));
+        if (!result.mobileFlow()) {
+            response.header(HttpHeaders.SET_COOKIE, bindingCookie("", 0).toString());
+            if (result.handoffBinding() != null) {
+                response.header(HttpHeaders.SET_COOKIE,
+                        handoffCookie(result.handoffBinding(), properties.getHandoffTtl().toSeconds()).toString());
+            }
+        }
+        if (result.mfaEnrollmentProof() != null) {
+            response.header(HttpHeaders.SET_COOKIE, mfaCookie.issue(result.mfaEnrollmentProof()).toString());
         }
         return response
                 .header("Referrer-Policy", "no-referrer")
@@ -120,21 +161,31 @@ public class GitHubOAuthController {
     }
 
     @PostMapping("/oauth/exchange")
-    public ResponseEntity<AuthResponse> exchange(
+    public ResponseEntity<SignInResponse> exchange(
             @Valid @RequestBody OAuthExchangeRequest request,
-            @CookieValue(name = HANDOFF_COOKIE, required = false) String handoffBinding) {
+            @CookieValue(name = HANDOFF_COOKIE, required = false) String handoffBinding,
+            @RequestHeader(name = HttpHeaders.USER_AGENT, required = false) String userAgent) {
         requireEnabled();
-        UserEntity user = grantService.consumeHandoff(request.code(), handoffBinding)
-                .filter(UserEntity::isActive)
-                .orElseThrow(() -> {
-                    metrics.oauth("login", "handoff_invalid");
-                    return new AuthProblemException(HttpStatus.BAD_REQUEST, "OAUTH_HANDOFF_INVALID",
-                            "This sign-in link has expired or was already used. Please sign in again.");
-                });
-        return ResponseEntity.ok()
+        SignInResponse result = authService.exchangeGitHub(request.code(), handoffBinding, userAgent);
+        return AuthController.signInResponse(result)
                 .header(HttpHeaders.SET_COOKIE, handoffCookie("", 0).toString())
-                .cacheControl(CacheControl.noStore())
-                .body(authService.createAuthResponse(user));
+                .body(result);
+    }
+
+    @PostMapping("/oauth/mobile/exchange")
+    public ResponseEntity<SignInResponse> mobileExchange(
+            @Valid @RequestBody MobileOAuthExchangeRequest request,
+            HttpServletRequest servletRequest) {
+        requireEnabled();
+        if (!OAuthFlowService.isValidPkceVerifier(request.codeVerifier())) {
+            metrics.oauth("mobile_exchange", "pkce_invalid");
+            throw new AuthProblemException(HttpStatus.BAD_REQUEST, "OAUTH_PKCE_INVALID",
+                    "Invalid PKCE code verifier.");
+        }
+        SignInResponse result = authService.exchangeMobile(request.code(), request.codeVerifier(),
+                servletRequest.getHeader(HttpHeaders.USER_AGENT));
+        metrics.oauth("mobile_exchange", "exchanged");
+        return AuthController.signInResponse(result).body(result);
     }
 
     @GetMapping("/me/sign-in-methods")

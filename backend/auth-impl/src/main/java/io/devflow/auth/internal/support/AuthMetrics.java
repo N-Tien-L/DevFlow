@@ -19,7 +19,8 @@ public class AuthMetrics {
     }
 
     /**
-     * GitHub sign-in (T-049). {@code intent}: login | link | reauth | unlink; {@code outcome}: signed_in | created |
+     * GitHub sign-in. Mobile intents include mobile_authorize, mobile_login and mobile_exchange.
+     * {@code intent}: login | link | reauth | unlink | mfa_enrollment; {@code outcome}: signed_in | created |
      * linked | reauthenticated | link_required | email_unverified | email_domain_rejected | state_invalid |
      * cancelled | provider_unavailable | identity_in_use | already_linked | reauthentication_failed |
      * handoff_invalid | unlinked | last_sign_in_method
@@ -28,14 +29,39 @@ public class AuthMetrics {
         registry.counter("devflow.auth.oauth", "intent", intent, "outcome", outcome).increment();
     }
 
+    /** Bounded outcomes for sign-in challenge issuance and verification. */
+    public void mfaSignIn(String outcome) {
+        registry.counter("devflow.auth.mfa.sign_in", "outcome", outcome).increment();
+    }
+
+    /** Committed settings operations: enrollment_started, activated or codes_replaced. */
+    public void mfaSettings(String operation) {
+        registry.counter("devflow.auth.mfa.settings", "operation", operation).increment();
+    }
+
+    /** Redacted seed protection failures with a fixed reason set. */
+    public void mfaSeedProtectionFailure(String reason) {
+        registry.counter("devflow.auth.mfa.seed_protection.failure", "reason", reason).increment();
+    }
+
+    /** {@code result}: success | invalid_current | password_not_set */
+    public void passwordChanged(String result) {
+        registry.counter("devflow.auth.password_changed", "result", result).increment();
+    }
+
     /** Duration of the GitHub calls of one OAuth callback (code exchange plus profile reads). */
     public void githubOAuthLatency(long nanos) {
         registry.timer("devflow.auth.oauth.github.latency").record(nanos, java.util.concurrent.TimeUnit.NANOSECONDS);
     }
 
-    /** {@code result}: success | duplicate_email */
-    public void registration(String result) {
-        registry.counter("devflow.auth.registration", "result", result).increment();
+    /** {@code outcome}: created | existing_pending | existing_active | budget_skipped | race */
+    public void registration(String outcome) {
+        registry.counter("devflow.auth.registration", "outcome", outcome).increment();
+    }
+
+    /** {@code outcome}: rotated | grace | reuse_detected | rejected */
+    public void refresh(String outcome) {
+        registry.counter("devflow.auth.refresh", "outcome", outcome).increment();
     }
 
     /** {@code result}: success | invalid | expired */
@@ -51,6 +77,11 @@ public class AuthMetrics {
     /** {@code result}: sent | failed | rejected */
     public void verificationEmail(String result) {
         registry.counter("devflow.auth.verification_email", "result", result).increment();
+    }
+
+    /** {@code result}: sent | failed | rejected */
+    public void existingAccountEmail(String result) {
+        registry.counter("devflow.auth.existing_account_email", "result", result).increment();
     }
 
     /** {@code reason}: unverified */
@@ -131,7 +162,15 @@ public class AuthMetrics {
         registry.counter("devflow.auth.workspace_member_managed", "action", action, "result", result).increment();
     }
 
+    public void sessionRevoked(String mode) {
+        registry.counter("devflow.auth.session_revoked", "mode", mode).increment();
+    }
+
     public void purged(String kind, int count) {
         registry.counter("devflow.auth.purged", "kind", kind).increment(count);
+    }
+
+    public void cleanupFailed(String kind) {
+        registry.counter("devflow.auth.cleanup_failures", "kind", kind).increment();
     }
 }

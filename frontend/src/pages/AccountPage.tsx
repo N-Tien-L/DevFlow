@@ -3,8 +3,10 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { errorCodeMessage } from '../auth/authErrorMessage';
 import { errorCodeFromSearch, removeQueryParams, takeFragmentParam } from '../auth/oauthUrl';
+import { BrowserSessionsSection } from '../components/account/BrowserSessionsSection';
 import { ConnectedAccounts } from '../components/account/ConnectedAccounts';
 import { DeleteAccountDialog } from '../components/account/DeleteAccountDialog';
+import { MfaSettingsSection } from '../components/account/MfaSettingsSection';
 import { NotificationSettingsSection } from '../components/account/NotificationSettingsSection';
 import { SettingsPage } from '../components/account/SettingsPage';
 import { FormAlert, SecondaryButton } from '../components/auth/FormControls';
@@ -15,9 +17,10 @@ import { PersonalAccessTokenSection } from '../components/account/PersonalAccess
 
 /** The signed-in user's account: who is signed in, and the way out of DevFlow (account erasure, T-009). */
 export default function AccountPage() {
-  const { user, signOut, endUnlinkedSession } = useAuth();
+  const { user, signOut, endUnlinkedSession, sessionGeneration } = useAuth();
   const location = useLocation();
   const { state: signInMethods, reload: reloadSignInMethods } = useSignInMethods();
+  const [mfaGitHubReturn] = useState(() => new URLSearchParams(location.search).get('mfa') === 'github');
   const [deleteOpen, setDeleteOpen] = useState(false);
   // Single-use proof from a GitHub re-auth (`/account#reauth=`); held in memory only, never in the URL.
   const [reauthToken, setReauthToken] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export default function AccountPage() {
     const code = errorCodeFromSearch(location.search);
     if (code) setOutcome({ tone: 'error', message: errorCodeMessage(code) });
     else if (params.get('linked') === 'github') setOutcome({ tone: 'success', message: 'Đã liên kết tài khoản GitHub.' });
-    removeQueryParams('error', 'linked');
+    removeQueryParams('error', 'linked', 'mfa');
   }, [location.search]);
 
   const closeDeleteDialog = useCallback(() => {
@@ -81,6 +84,8 @@ export default function AccountPage() {
         </section>
 
         <ConnectedAccounts methods={signInMethods} onReload={reloadSignInMethods} onUnlinked={endUnlinkedSession} />
+        <MfaSettingsSection key={`mfa-${sessionGeneration}`} methods={signInMethods} githubReturn={mfaGitHubReturn} />
+        <BrowserSessionsSection key={`sessions-${sessionGeneration}`} />
         <PersonalAccessTokenSection />
         <NotificationSettingsSection />
 

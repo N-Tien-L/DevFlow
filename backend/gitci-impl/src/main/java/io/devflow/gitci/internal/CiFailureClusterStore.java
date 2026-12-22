@@ -8,9 +8,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,9 +35,17 @@ final class CiFailureClusterStore {
     private final TransactionTemplate transactions;
     private final CiClusterDatabase database;
     private final double threshold;
+    private final WorkspaceWriteFence writeFence;
 
     CiFailureClusterStore(JdbcTemplate jdbc, PlatformTransactionManager manager, CiClusterDatabase database,
                           @Value("${devflow.gitci.clustering.threshold:0.85}") double threshold) {
+        this(jdbc, manager, database, threshold, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    CiFailureClusterStore(JdbcTemplate jdbc, PlatformTransactionManager manager, CiClusterDatabase database,
+                          @Value("${devflow.gitci.clustering.threshold:0.85}") double threshold,
+                          WorkspaceWriteFence writeFence) {
         if (!Double.isFinite(threshold) || threshold < -1 || threshold > 1) {
             throw new IllegalArgumentException("CI clustering threshold must be between -1 and 1");
         }
@@ -45,6 +53,7 @@ final class CiFailureClusterStore {
         this.transactions = CiLogFetchWorker.ciTransactions(manager);
         this.database = database;
         this.threshold = threshold;
+        this.writeFence = writeFence;
     }
 
     record Claim(UUID workspaceId, UUID repositoryId, UUID pipelineId, UUID failureId, UUID token,
@@ -58,13 +67,19 @@ final class CiFailureClusterStore {
         @Override public String toString() { return "Evidence[readable=" + readable + "]"; }
     }
 
-    record Vector(String modelKey, String value) {
+    record Vector(String modelKey, int dimensions, double[] unitValues, String value) {
+        Vector {
+            unitValues = unitValues == null ? new double[0] : unitValues.clone();
+        }
+        @Override public double[] unitValues() { return unitValues.clone(); }
         @Override public String toString() { return "Vector[redacted]"; }
     }
 
     record Assignment(boolean created, CiFailureMatchMethod method) { }
 
     private record Match(UUID clusterId, Double similarity) { }
+
+    private record CentroidState(Integer dimensions, String modelKey, String sumLiteral) { }
 
     private record SubmissionState(UUID clusterId, CiFailureMatchMethod method, Double similarity,
                                    String jobStatus, Evidence evidence) { }
@@ -79,12 +94,14 @@ final class CiFailureClusterStore {
 
     // Joined to the READY transaction. The caller publishes the event only after that commit.
     void recorded(CiFailureRecordedEvent event, CiClusterSignature signature) {
+        writeFence.require(event.workspaceId());
         if (signature != null) persistSignature(event.failureId(), signature);
         enqueue(event.failureId(), event.eventId(), event.correlationId());
     }
 
     CiFailureClusterSubmission submit(CiFailureClusterRequest request, UUID correlationId, boolean enabled) {
         return transactions.execute(status -> {
+            writeFence.require(request.workspaceId());
             CiLogFetchWorker.timeouts(jdbc);
             lockRepository(request.workspaceId(), request.repositoryId());
             var rows = jdbc.query("""
@@ -139,6 +156,16 @@ final class CiFailureClusterStore {
 
     int exhaustExpiredClaims() {
         Integer count = transactions.execute(status -> {
+            var workspaces = jdbc.queryForList("""
+                    SELECT DISTINCT r.workspace_id FROM ci_failure_cluster_jobs j
+                    JOIN ci_failures f ON f.id=j.failure_id
+                    JOIN ci_pipelines p ON p.id=f.pipeline_id
+                    JOIN repositories r ON r.id=p.repository_id
+                    WHERE j.attempts>=? AND j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP
+                    ORDER BY r.workspace_id
+                    """, UUID.class, MAX_CLAIMS);
+            if (workspaces.isEmpty()) return 0;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             return jdbc.update("""
                     UPDATE ci_failure_cluster_jobs SET status='FAILED',claim_token=NULL,lease_until=NULL
@@ -154,6 +181,17 @@ final class CiFailureClusterStore {
 
     Claim claim() {
         return transactions.execute(status -> {
+            var workspaces = jdbc.queryForList("""
+                    SELECT DISTINCT r.workspace_id FROM ci_failure_cluster_jobs j
+                    JOIN ci_failures f ON f.id=j.failure_id
+                    JOIN ci_pipelines p ON p.id=f.pipeline_id
+                    JOIN repositories r ON r.id=p.repository_id
+                    WHERE j.attempts<? AND ((j.status='PENDING' AND j.next_attempt_at<=CURRENT_TIMESTAMP)
+                        OR (j.status='PROCESSING' AND j.lease_until<=CURRENT_TIMESTAMP))
+                    ORDER BY r.workspace_id
+                    """, UUID.class, MAX_CLAIMS);
+            if (workspaces.isEmpty()) return null;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             var rows = jdbc.query("""
                     WITH owned AS (
@@ -202,10 +240,11 @@ final class CiFailureClusterStore {
     }
 
     private Assignment assignInTransaction(Claim claim, Vector vector) {
+        writeFence.require(claim.workspaceId());
         CiLogFetchWorker.timeouts(jdbc);
-        if (!lockRepository(claim.workspaceId(), claim.repositoryId())) return null;
         // The namespace differs from the ingestion advisory lock. Hash collisions only serialize work.
         jdbc.query("SELECT pg_advisory_xact_lock(13724376,hashtext(CAST(? AS text)))", (rs, n) -> 1, claim.repositoryId());
+        if (!lockRepository(claim.workspaceId(), claim.repositoryId())) return null;
         var rows = jdbc.query("""
                 SELECT f.normalized_hash,f.normalization_version,f.cluster_id,
                 """ + READABLE + " AS readable, NULL AS excerpt" + SCOPE + OWNED + " FOR UPDATE OF f, j",
@@ -220,13 +259,13 @@ final class CiFailureClusterStore {
 
         UUID exact = hashMatch(claim, evidence);
         if (vector != null && !evidence.readable()) throw new VectorUnavailable();
-        Match match = vector == null ? null : vectorMatch(claim, evidence.version(), vector, exact);
+        Match match = vector == null ? null : vectorMatch(claim, vector, exact);
         UUID group = match != null ? match.clusterId() : exact;
         boolean created = group == null;
         if (created) {
-            group = jdbc.queryForObject("""
-                    INSERT INTO ci_failure_clusters(repository_id) VALUES (?) RETURNING id
-                    """, UUID.class, claim.repositoryId());
+            group = createCluster(claim.repositoryId(), vector);
+        } else {
+            updateClusterOnJoin(group, claim.repositoryId(), vector);
         }
         var method = created ? CiFailureMatchMethod.SEED
                 : match == null ? CiFailureMatchMethod.STACK_HASH : CiFailureMatchMethod.VECTOR;
@@ -248,34 +287,146 @@ final class CiFailureClusterStore {
         return ids.isEmpty() ? null : ids.getFirst();
     }
 
-    private Match vectorMatch(Claim claim, int version, Vector vector, UUID exact) {
-        String restrict = exact == null ? "" : " AND c.id=?";
-        var args = new ArrayList<Object>(List.of(claim.workspaceId(), claim.repositoryId(), version, vector.modelKey()));
+    private Match vectorMatch(Claim claim, Vector vector, UUID exact) {
+        String restrict = exact == null ? "" : " AND c.id = ?\n";
+        var args = new ArrayList<Object>(exact == null ? 5 : 6);
+        args.add(vector.value());
+        args.add(claim.repositoryId());
+        args.add(vector.modelKey());
+        args.add(vector.dimensions());
         if (exact != null) args.add(exact);
         args.add(vector.value());
-        args.add(threshold);
         try {
-            var matches = jdbc.query("""
-                    WITH representatives AS (
-                        SELECT DISTINCT ON (c.id) c.id,f.embedding
-                    """ + SCOPE + """
-                        JOIN ci_failure_clusters c ON c.id=f.cluster_id AND c.repository_id=r.id
-                        WHERE r.workspace_id=? AND r.id=? AND f.normalization_version=? AND f.model_key=?
-                              AND f.embedding IS NOT NULL AND
-                    """ + READABLE + restrict + """
-                        ORDER BY c.id,f.assigned_at,f.id
-                    ), scores AS (
-                        SELECT id,1.0-(embedding <=> CAST(? AS vector)) AS similarity
-                        FROM representatives
-                    )
-                    SELECT id,similarity FROM scores WHERE similarity BETWEEN ? AND 1.0
-                    ORDER BY similarity DESC,id LIMIT 1
+            var candidates = jdbc.query("""
+                    SELECT c.id, 1.0 - (c.centroid <=> CAST(? AS vector)) AS similarity
+                      FROM ci_failure_clusters c
+                     WHERE c.repository_id = ?
+                       AND c.centroid IS NOT NULL
+                       AND c.centroid_model_key = ?
+                       AND c.centroid_dimensions = ?
+                    """ + restrict + """
+                     ORDER BY c.centroid <=> CAST(? AS vector) ASC, c.id ASC
+                     LIMIT 50
                     """, (rs, n) -> new Match(rs.getObject("id", UUID.class), score(rs)), args.toArray());
-            return matches.isEmpty() ? null : matches.getFirst();
+            Match best = null;
+            for (Match candidate : candidates) {
+                if (candidate.similarity() == null || !Double.isFinite(candidate.similarity())) continue;
+                double sim = Math.max(-1.0, Math.min(1.0, candidate.similarity()));
+                if (sim < threshold) continue;
+                if (best == null || sim > best.similarity()
+                        || (sim == best.similarity() && compareUuidUnsigned(candidate.clusterId(), best.clusterId()) < 0)) {
+                    best = new Match(candidate.clusterId(), sim);
+                }
+            }
+            return best;
         } catch (DataAccessException ignored) {
             // PostgreSQL aborts the transaction on an operator or timeout error.
             throw new VectorUnavailable();
         }
+    }
+
+    private UUID createCluster(UUID repositoryId, Vector vector) {
+        if (vector == null || !database.vector()) {
+            return jdbc.queryForObject("""
+                    INSERT INTO ci_failure_clusters(repository_id, member_count, updated_at)
+                    VALUES (?, 1, clock_timestamp()) RETURNING id
+                    """, UUID.class, repositoryId);
+        }
+        try {
+            return jdbc.queryForObject("""
+                    INSERT INTO ci_failure_clusters(
+                        repository_id, member_count, centroid_dimensions, centroid_model_key,
+                        centroid, centroid_sum, updated_at
+                    ) VALUES (?, 1, ?, ?, CAST(? AS vector), CAST(? AS vector), clock_timestamp())
+                    RETURNING id
+                    """, UUID.class, repositoryId, vector.dimensions(), vector.modelKey(), vector.value(), vector.value());
+        } catch (DataAccessException ignored) {
+            throw new VectorUnavailable();
+        }
+    }
+
+    private void updateClusterOnJoin(UUID clusterId, UUID repositoryId, Vector vector) {
+        if (vector == null || !database.vector()) {
+            incrementMemberCountOnly(clusterId, repositoryId);
+            return;
+        }
+        try {
+            var stateRows = jdbc.query("""
+                    SELECT centroid_dimensions, centroid_model_key, CAST(centroid_sum AS text) AS centroid_sum
+                      FROM ci_failure_clusters
+                     WHERE id = ? AND repository_id = ?
+                     FOR UPDATE
+                    """, (rs, n) -> new CentroidState(
+                    rs.getObject("centroid_dimensions", Integer.class),
+                    rs.getString("centroid_model_key"),
+                    rs.getString("centroid_sum")), clusterId, repositoryId);
+            if (stateRows.isEmpty()) throw new LostClaim();
+            var state = stateRows.getFirst();
+            if (state.sumLiteral() == null) {
+                int updated = jdbc.update("""
+                        UPDATE ci_failure_clusters
+                           SET member_count = member_count + 1,
+                               centroid_dimensions = ?,
+                               centroid_model_key = ?,
+                               centroid = CAST(? AS vector),
+                               centroid_sum = CAST(? AS vector),
+                               updated_at = clock_timestamp()
+                         WHERE id = ? AND repository_id = ?
+                        """, vector.dimensions(), vector.modelKey(), vector.value(), vector.value(),
+                        clusterId, repositoryId);
+                if (updated != 1) throw new LostClaim();
+                return;
+            }
+            if (Integer.valueOf(vector.dimensions()).equals(state.dimensions())
+                    && vector.modelKey().equals(state.modelKey())) {
+                double[] existingSum = CiFailureClusterWorker.parseVectorPrefix(state.sumLiteral(), vector.dimensions());
+                if (existingSum != null) {
+                    double[] unit = vector.unitValues();
+                    double[] newSum = new double[vector.dimensions()];
+                    boolean finite = true;
+                    for (int i = 0; i < newSum.length; i++) {
+                        double component = existingSum[i] + unit[i];
+                        if (!Double.isFinite(component) || !Float.isFinite((float) component)) {
+                            finite = false;
+                            break;
+                        }
+                        newSum[i] = component;
+                    }
+                    double[] newCentroid = finite ? CiFailureClusterWorker.l2Normalize(newSum) : null;
+                    if (newCentroid != null) {
+                        int updated = jdbc.update("""
+                                UPDATE ci_failure_clusters
+                                   SET member_count = member_count + 1,
+                                       centroid = CAST(? AS vector),
+                                       centroid_sum = CAST(? AS vector),
+                                       updated_at = clock_timestamp()
+                                 WHERE id = ? AND repository_id = ?
+                                """, CiFailureClusterWorker.formatPaddedVector(newCentroid),
+                                CiFailureClusterWorker.formatPaddedVector(newSum), clusterId, repositoryId);
+                        if (updated != 1) throw new LostClaim();
+                        return;
+                    }
+                }
+            }
+            // Incompatible model/dimension or degenerate zero-norm sum: keep existing centroid unchanged.
+            incrementMemberCountOnly(clusterId, repositoryId);
+        } catch (DataAccessException ignored) {
+            throw new VectorUnavailable();
+        }
+    }
+
+    private void incrementMemberCountOnly(UUID clusterId, UUID repositoryId) {
+        int updated = jdbc.update("""
+                UPDATE ci_failure_clusters
+                   SET member_count = member_count + 1, updated_at = clock_timestamp()
+                 WHERE id = ? AND repository_id = ?
+                """, clusterId, repositoryId);
+        if (updated != 1) throw new LostClaim();
+    }
+
+    private static int compareUuidUnsigned(UUID left, UUID right) {
+        int msb = Long.compareUnsigned(left.getMostSignificantBits(), right.getMostSignificantBits());
+        return msb != 0 ? msb : Long.compareUnsigned(left.getLeastSignificantBits(), right.getLeastSignificantBits());
     }
 
     private void writeAssignment(Claim claim, UUID group, CiFailureMatchMethod method, Double score, Vector vector) {
@@ -301,6 +452,7 @@ final class CiFailureClusterStore {
     boolean retry(Claim claim) {
         String state = claim.attempts() >= MAX_CLAIMS ? "FAILED" : "PENDING";
         Integer changed = transactions.execute(status -> {
+            writeFence.require(claim.workspaceId());
             CiLogFetchWorker.timeouts(jdbc);
             return finish(claim, state, CiLogFetchWorker.backoff(claim.attempts()));
         });
@@ -326,6 +478,28 @@ final class CiFailureClusterStore {
 
     void purge() {
         transactions.executeWithoutResult(status -> {
+            String workspaceQuery = database.vector()
+                    ? """
+                            SELECT DISTINCT r.workspace_id FROM ci_failures f
+                            JOIN ci_pipelines p ON p.id=f.pipeline_id
+                            JOIN repositories r ON r.id=p.repository_id
+                            WHERE f.embedding IS NOT NULL
+                              AND (f.log_status<>'READY' OR f.log_expires_at<=CURRENT_TIMESTAMP)
+                            UNION
+                            SELECT DISTINCT r.workspace_id FROM ci_failure_clusters c
+                            JOIN repositories r ON r.id=c.repository_id
+                            WHERE NOT EXISTS (SELECT 1 FROM ci_failures f WHERE f.cluster_id=c.id)
+                            ORDER BY workspace_id
+                            """
+                    : """
+                            SELECT DISTINCT r.workspace_id FROM ci_failure_clusters c
+                            JOIN repositories r ON r.id=c.repository_id
+                            WHERE NOT EXISTS (SELECT 1 FROM ci_failures f WHERE f.cluster_id=c.id)
+                            ORDER BY workspace_id
+                            """;
+            var workspaces = jdbc.queryForList(workspaceQuery, UUID.class);
+            if (workspaces.isEmpty()) return;
+            writeFence.requireAll(workspaces);
             CiLogFetchWorker.timeouts(jdbc);
             if (database.vector()) {
                 jdbc.update("""

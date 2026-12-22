@@ -3,6 +3,7 @@ package io.devflow.notification.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -11,15 +12,10 @@ import java.sql.Statement;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
-class ChatWebhookSchemaIntegrationTest {
+class ChatWebhookSchemaIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database POSTGRES = newPostgresDatabase();
 
     @Test
     void migratesAndEnforcesChatWebhookConstraintsIndexesAndCascades() throws Exception {

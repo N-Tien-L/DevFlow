@@ -1,0 +1,617 @@
+// @vitest-environment jsdom
+import { StrictMode, act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as authModule from '../auth/AuthProvider';
+import { ApiError } from '../types/board';
+import WorkspaceAuditLogPage from './WorkspaceAuditLogPage';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const WS_1 = '11111111-1111-4111-8111-111111111111';
+const WS_2 = '11111111-1111-4111-8111-222222222222';
+const CUTOFF = '2026-12-16T10:11:12.123456Z';
+
+const ITEMS = [
+  {
+    id: 'AUTH:1',
+    source: 'AUTH',
+    action: 'WORKSPACE_SETTINGS_UPDATED',
+    resourceType: 'WORKSPACE',
+    resourceId: WS_1,
+    actorKind: 'USER',
+    actorId: 'u-1',
+    changedFields: ['defaultBoardId', 'name'],
+    occurredAt: '2026-12-16T09:00:00Z',
+  },
+  {
+    id: 'BOARD:2',
+    source: 'BOARD',
+    action: 'TASK_MOVED',
+    resourceType: 'TASK',
+    resourceId: 'task-1',
+    actorKind: 'SYSTEM_GIT',
+    actorId: null,
+    changedFields: [],
+    occurredAt: '2026-12-16T08:00:00Z',
+  },
+];
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+let currentUrl = '';
+
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+function LocationProbe({ onChange }: { onChange(url: string): void }) {
+  const location = useLocation();
+  onChange(`${location.pathname}${location.search}`);
+  return null;
+}
+
+function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ...headers },
+  });
+}
+
+function mockAuth(options: { request: (path: string, init?: RequestInit) => Promise<unknown>; getValidAccessToken?: ReturnType<typeof vi.fn> }) {
+  vi.spyOn(authModule, 'useAuth').mockReturnValue({
+    user: { id: 'u-1', email: 'owner@devflow.test', fullName: 'Owner', avatarUrl: null },
+    ready: true,
+    sessionGeneration: 1,
+    sessionEnd: null,
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    endDeletedAccountSession: vi.fn(),
+    completeOAuthLogin: vi.fn(),
+    endUnlinkedSession: vi.fn(),
+    getValidAccessToken: (options.getValidAccessToken ?? vi.fn().mockResolvedValue('token')) as unknown as ReturnType<typeof authModule.useAuth>['getValidAccessToken'],
+    request: vi.fn(options.request) as unknown as ReturnType<typeof authModule.useAuth>['request'],
+  });
+}
+
+async function renderAt(initialEntry: string) {
+  await act(async () => {
+    root?.render(
+      <StrictMode>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <LocationProbe onChange={(url) => { currentUrl = url; }} />
+          <Routes>
+            <Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+  });
+  await settle();
+  await settle();
+}
+
+function buttonWithText(label: string, scope: ParentNode = container as HTMLElement) {
+  return Array.from(scope.querySelectorAll('button')).find((button) =>
+    button.textContent?.replace(/\s+/g, ' ').trim().includes(label)) as HTMLButtonElement | undefined;
+}
+
+function setInputValue(input: HTMLInputElement | HTMLSelectElement, value: string) {
+  const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(input, value);
+  input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+}
+
+function parseUrl(path: string) {
+  return new URLSearchParams(path.split('?')[1] ?? '');
+}
+
+function pageResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    items: ITEMS,
+    page: 0,
+    size: 50,
+    hasNext: false,
+    pageLimitReached: false,
+    cutoff: CUTOFF,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+afterEach(() => {
+  if (root) {
+    act(() => root?.unmount());
+    root = null;
+  }
+  container?.remove();
+  container = null;
+  currentUrl = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+function mountContainer() {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+}
+
+describe('WorkspaceAuditLogPage', () => {
+  it('renders inert audit rows, the data-until cutoff with UTC tooltip, and the page-limit banner', async () => {
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) {
+        return pageResponse({
+          hasNext: false,
+          pageLimitReached: true,
+          items: [
+            ...ITEMS,
+            {
+              ...ITEMS[0],
+              id: 'AUTH:3',
+              action: '<img src=x onerror="alert(1)">',
+              changedFields: ['<script>alert(1)</script>'],
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+    expect(currentUrl).toContain(`/workspaces/${WS_1}/audit-logs?`);
+    const params = parseUrl(currentUrl);
+    expect(params.get('cutoff')).toBe(CUTOFF);
+
+    const first = requestMock.mock.calls[0][0] as string;
+    expect(parseUrl(first).get('workspaceId')).toBe(WS_1);
+    expect(parseUrl(first).has('page')).toBe(false);
+    expect(parseUrl(first).get('cutoff')).toBeNull();
+
+    expect(container?.textContent).toContain('WORKSPACE_SETTINGS_UPDATED');
+    expect(container?.textContent).toContain('TASK_MOVED');
+    expect(container?.textContent).toContain('SYSTEM_GIT');
+    expect(container?.textContent).toContain('defaultBoardId, name');
+    expect(container?.textContent).toContain('Dữ liệu đến');
+    expect(container?.querySelector('[data-testid="audit-cutoff"]')?.getAttribute('title')).toBe('2026-12-16 10:11:12.123 UTC');
+    expect(container?.querySelector('[data-testid="audit-page-limit-banner"]')?.textContent).toContain('Đã đạt giới hạn 200 trang');
+    // No raw HTML element was injected; markup-like values stay text.
+    expect(container?.querySelector('img')).toBeNull();
+    expect(container?.querySelector('script')).toBeNull();
+    expect(container?.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
+
+  it('preserves the cutoff and hidden workspaceId on page flip, reload, and source/action filters reset page and cutoff', async () => {
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) {
+        const params = parseUrl(path);
+        const page = Number(params.get('page') ?? '0');
+        return pageResponse({ page, hasNext: true, cutoff: params.get('cutoff') ?? CUTOFF });
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    await settle();
+
+    expect(parseUrl(currentUrl).get('cutoff')).toBe(CUTOFF);
+
+    const nextButton = buttonWithText('Trang sau')!;
+    expect(nextButton.disabled).toBe(false);
+    await act(async () => {
+      nextButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+
+    const afterFlip = parseUrl(currentUrl);
+    expect(afterFlip.get('page')).toBe('1');
+    expect(afterFlip.get('cutoff')).toBe(CUTOFF);
+    const pageCalls = requestMock.mock.calls.map(([path]) => String(path)).filter((path) => parseUrl(path).get('page') === '1');
+    expect(pageCalls).toHaveLength(1);
+    expect(parseUrl(pageCalls[0]).get('cutoff')).toBe(CUTOFF);
+
+    // Choosing the "Quản trị workspace" source filter resets page and cutoff.
+    const authFilter = buttonWithText('Quản trị workspace')!;
+    await act(async () => {
+      authFilter.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    const afterSource = parseUrl(currentUrl);
+    expect(afterSource.get('source')).toBe('AUTH');
+    expect(afterSource.get('page')).toBeNull();
+    const sourceCall = String(requestMock.mock.calls[requestMock.mock.calls.length - 1][0]);
+    expect(parseUrl(sourceCall).get('source')).toBe('AUTH');
+    expect(parseUrl(sourceCall).get('page')).toBeNull();
+    expect(parseUrl(sourceCall).get('cutoff')).toBeNull();
+    // The server-minted cutoff for the new filter scope is persisted again.
+    expect(parseUrl(currentUrl).get('cutoff')).toBe(CUTOFF);
+
+    // Changing back to all + selecting an action resets again.
+    await act(async () => {
+      buttonWithText('Tất cả')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    const actionSelect = container!.querySelector<HTMLSelectElement>('select[aria-label="Hành động"]')!;
+    const actionBefore = requestMock.mock.calls.length;
+    await act(async () => {
+      setInputValue(actionSelect, 'TASK_MOVED');
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(parseUrl(currentUrl).get('action')).toBe('TASK_MOVED');
+    expect(parseUrl(currentUrl).get('cutoff')).toBe(CUTOFF);
+    const actionCall = String(requestMock.mock.calls[actionBefore][0]);
+    expect(parseUrl(actionCall).get('action')).toBe('TASK_MOVED');
+    expect(parseUrl(actionCall).get('cutoff')).toBeNull();
+
+    // "Tải log mới nhất" clears cutoff and page and mints a fresh cutoff.
+    await act(async () => {
+      buttonWithText('Trang sau')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(parseUrl(currentUrl).get('page')).toBe('1');
+    await act(async () => {
+      buttonWithText('Tải log mới nhất')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    const refreshCall = String(requestMock.mock.calls[requestMock.mock.calls.length - 1][0]);
+    expect(parseUrl(refreshCall).get('page')).toBeNull();
+    expect(parseUrl(refreshCall).get('cutoff')).toBeNull();
+    expect(parseUrl(currentUrl).get('page')).toBeNull();
+    expect(parseUrl(currentUrl).get('cutoff')).toBe(CUTOFF);
+  });
+
+  it('restores filters, page, and cutoff from a shared URL deep link', async () => {
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) {
+        return pageResponse({ page: 2, hasNext: false, cutoff: '2026-12-15T00:00:00Z' });
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(
+      `/workspaces/${WS_1}/audit-logs?source=BOARD&action=TASK_MOVED&actor=u-9&from=2026-12-01T00:00:00Z&to=2026-12-10T00:00:00Z&cutoff=2026-12-15T00%3A00%3A00Z&page=2`,
+    );
+
+    expect(requestMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+    for (const [rawPath] of requestMock.mock.calls) {
+      const params = parseUrl(String(rawPath));
+      expect(params.get('workspaceId')).toBe(WS_1);
+      expect(params.get('source')).toBe('BOARD');
+      expect(params.get('action')).toBe('TASK_MOVED');
+      expect(params.get('actor')).toBe('u-9');
+      expect(params.get('from')).toBe('2026-12-01T00:00:00Z');
+      expect(params.get('to')).toBe('2026-12-10T00:00:00Z');
+      expect(params.get('cutoff')).toBe('2026-12-15T00:00:00Z');
+      expect(params.get('page')).toBe('2');
+    }
+    expect(container?.querySelector<HTMLSelectElement>('select[aria-label="Nhóm sự kiện"], [role="group"] button[aria-pressed="true"]')?.textContent).toContain('Hoạt động board');
+    expect(container?.querySelector<HTMLSelectElement>('select[aria-label="Hành động"]')?.value).toBe('TASK_MOVED');
+    expect(container?.textContent).toContain('Trang 3 / 200');
+  });
+
+  it('shows a validation error for malformed URL filter values instead of fetching an unfiltered feed', async () => {
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs?source=UNKNOWN&action=NOT_ALLOWED&page=999`);
+
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(container?.textContent).toContain('Bộ lọc nhật ký không hợp lệ');
+    expect(container?.querySelector('table')).toBeNull();
+  });
+
+  it('maps 400/403/429 list errors to ProblemDetail messages and permission state', async () => {
+    let mode: 'invalid' | 'forbidden' | 'rate' = 'invalid';
+    const requestMock = vi.fn(async (path: string) => {
+      if (!path.startsWith('/api/v1/audit-logs?')) throw new Error(`Unexpected request ${path}`);
+      if (mode === 'invalid') {
+        throw new ApiError('Bad filter', 400, { status: 400, code: 'INVALID_AUDIT_FILTER', detail: 'from must be before to' });
+      }
+      if (mode === 'forbidden') {
+        throw new ApiError('Forbidden', 403, { status: 403, code: 'WORKSPACE_PERMISSION_DENIED' });
+      }
+      throw new ApiError('Too many', 429, { status: 429, code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 15 });
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(container?.textContent).toContain('Bộ lọc nhật ký không hợp lệ');
+    expect(container?.textContent).not.toContain('from must be before to');
+
+    mode = 'forbidden';
+    act(() => root?.unmount());
+    root = null;
+    container?.remove();
+    container = null;
+    mountContainer();
+    mockAuth({ request: requestMock });
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(container?.textContent).toContain('Không có quyền truy cập');
+    expect(container?.querySelector('table')).toBeNull();
+
+    mode = 'rate';
+    act(() => root?.unmount());
+    root = null;
+    container?.remove();
+    container = null;
+    mountContainer();
+    mockAuth({ request: requestMock });
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(container?.textContent).toContain('thử lại sau 15 giây');
+  });
+
+  it('downloads CSV and JSON exports without page, preserving active filters and cutoff, and guards duplicate clicks', async () => {
+    let resolveBlob: ((response: Response) => void) | null = null;
+    let fetchSignal: AbortSignal | undefined;
+    const createObjectURL = vi.fn(() => 'blob:audit-1');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const fetchMock = vi.fn((input: string, init?: RequestInit) => {
+      if (input.startsWith('/api/v1/audit-logs/export?')) {
+        fetchSignal = init?.signal;
+        return new Promise<Response>((resolve) => { resolveBlob = resolve; });
+      }
+      return Promise.resolve(jsonResponse(200, pageResponse({ cutoff: '2026-12-15T00:00:00Z' })));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) return pageResponse({ cutoff: '2026-12-15T00:00:00Z' });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const getToken = vi.fn(async () => 'jwt-token');
+    mockAuth({ request: requestMock, getValidAccessToken: getToken });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs?source=AUTH&action=WORKSPACE_SETTINGS_UPDATED&actor=u-7&cutoff=2026-12-15T00%3A00%3A00Z&page=3`);
+
+    const csvButton = buttonWithText('Xuất CSV')!;
+    await act(async () => {
+      csvButton.click();
+      csvButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    const exports = fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/v1/audit-logs/export?'));
+    expect(exports).toHaveLength(1);
+    const exportUrl = String(exports[0][0]);
+    const params = parseUrl(exportUrl);
+    expect(params.get('workspaceId')).toBe(WS_1);
+    expect(params.get('format')).toBe('csv');
+    expect(params.get('source')).toBe('AUTH');
+    expect(params.get('action')).toBe('WORKSPACE_SETTINGS_UPDATED');
+    expect(params.get('actor')).toBe('u-7');
+    expect(params.get('cutoff')).toBe('2026-12-15T00:00:00Z');
+    expect(params.has('page')).toBe(false);
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(csvButton.disabled).toBe(true);
+    expect(buttonWithText('Xuất JSON')?.disabled).toBe(true);
+
+    await act(async () => {
+      resolveBlob?.(new Response(new Blob(['id,action\r\n'], { type: 'text/csv; charset=UTF-8' }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=UTF-8',
+          'Content-Disposition': 'attachment; filename="workspace-audit.csv"',
+        },
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(clickSpy).toHaveBeenCalledOnce();
+    expect(csvButton.disabled).toBe(false);
+    // Revocation is deferred so the browser can read the blob.
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    // JSON export uses format=json and still omits page.
+    resolveBlob = null;
+    await act(async () => {
+      buttonWithText('Xuất JSON')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    const jsonExport = fetchMock.mock.calls.filter(([input]) => String(input).includes('format=json'));
+    expect(jsonExport).toHaveLength(1);
+    expect(parseUrl(String(jsonExport[0][0])).has('page')).toBe(false);
+    await act(async () => {
+      resolveBlob?.(new Response(new Blob(['[]'], { type: 'application/json; charset=UTF-8' }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Content-Disposition': 'attachment; filename="workspace-audit.json"',
+        },
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(fetchSignal).toBeInstanceOf(AbortSignal);
+  });
+
+  it.each([
+    {
+      status: 400,
+      code: 'INVALID_EXPORT_PARAMETER',
+      expected: 'Bộ lọc xuất không hợp lệ',
+    },
+    {
+      status: 403,
+      code: 'WORKSPACE_PERMISSION_DENIED',
+      expected: 'Bạn không có quyền xuất nhật ký kiểm toán',
+    },
+    {
+      status: 422,
+      code: 'AUDIT_EXPORT_LIMIT_EXCEEDED',
+      expected: 'vượt quá giới hạn xuất',
+    },
+    {
+      status: 429,
+      code: 'AUDIT_EXPORT_BUSY',
+      retryAfterSeconds: 12,
+      expected: 'thử lại sau 12 giây',
+    },
+    {
+      status: 503,
+      code: 'AUDIT_EXPORT_BUSY',
+      retryAfterSeconds: 5,
+      expected: 'Không thể xuất nhật ký lúc này',
+    },
+  ])('displays a ProblemDetail error for a $status export failure', async ({ status, code, retryAfterSeconds, expected }) => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input.startsWith('/api/v1/audit-logs/export?')) {
+        return jsonResponse(status, {
+          code,
+          title: 'Export failed',
+          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+        }, retryAfterSeconds === undefined ? {} : { 'Retry-After': String(retryAfterSeconds) });
+      }
+      return jsonResponse(200, pageResponse());
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mockAuth({
+      request: async (path) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+    await act(async () => {
+      buttonWithText('Xuất CSV')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.textContent).toContain(expected);
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(false);
+  });
+
+  it('aborts an in-flight export and revokes its blob URL when the workspace changes', async () => {
+    let exportSignal: AbortSignal | undefined;
+    let resolveBlob: ((response: Response) => void) | null = null;
+    const createObjectURL = vi.fn(() => 'blob:audit-2');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const fetchMock = vi.fn((input: string, init?: RequestInit) => {
+      if (input.startsWith('/api/v1/audit-logs/export?')) {
+        exportSignal = init?.signal;
+        return new Promise<Response>((resolve) => { resolveBlob = resolve; });
+      }
+      return Promise.resolve(jsonResponse(200, pageResponse()));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mockAuth({
+      request: async (path) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+    await act(async () => {
+      buttonWithText('Xuất CSV')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(exportSignal?.aborted).toBe(false);
+
+    // A scope switch (e.g. session/workspace changed by the shell) aborts the in-flight export.
+    vi.mocked(authModule.useAuth).mockReturnValue({
+      user: { id: 'u-1', email: 'owner@devflow.test', fullName: 'Owner', avatarUrl: null },
+      ready: true,
+      sessionGeneration: 2,
+      sessionEnd: null,
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      completeOAuthLogin: vi.fn(),
+      endUnlinkedSession: vi.fn(),
+      getValidAccessToken: vi.fn().mockResolvedValue('token'),
+      request: vi.fn(async (path: string) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+        throw new Error(`Unexpected request ${path}`);
+      }) as unknown as ReturnType<typeof authModule.useAuth>['request'],
+    });
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/workspaces/${WS_1}/audit-logs`]}>
+          <Routes>
+            <Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(exportSignal?.aborted).toBe(true);
+
+    // A late blob response after abort must not trigger a download or create any object URL.
+    await act(async () => {
+      resolveBlob?.(new Response(new Blob(['id'], { type: 'text/csv' }), {
+        status: 200,
+        headers: { 'Content-Type': 'text/csv; charset=UTF-8' },
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('switching workspace updates requests with the new workspaceId', async () => {
+    const urls: string[] = [];
+    vi.spyOn(authModule, 'useAuth').mockReturnValue({
+      user: { id: 'u-1', email: 'owner@devflow.test', fullName: 'Owner', avatarUrl: null },
+      ready: true,
+      sessionGeneration: 1,
+      sessionEnd: null,
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      completeOAuthLogin: vi.fn(),
+      endUnlinkedSession: vi.fn(),
+      getValidAccessToken: vi.fn().mockResolvedValue('token'),
+      request: vi.fn(async (path: string) => {
+        if (path.startsWith('/api/v1/audit-logs?')) {
+          urls.push(path);
+          return pageResponse();
+        }
+        throw new Error(`Unexpected request ${path}`);
+      }) as unknown as ReturnType<typeof authModule.useAuth>['request'],
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(parseUrl(urls[0]).get('workspaceId')).toBe(WS_1);
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/workspaces/${WS_2}/audit-logs`]}>
+          <Routes>
+            <Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+    await settle();
+    expect(urls.some((url) => parseUrl(url).get('workspaceId') === WS_2)).toBe(true);
+  });
+});

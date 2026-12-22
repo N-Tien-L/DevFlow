@@ -23,6 +23,7 @@ import {
 } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { writeWorkspacePreference } from '../board/workspacePreference';
+import { pickEntryBoard } from '../board/workspaceDefaultBoard';
 import { useBoardGitSummaries } from '../hooks/useBoardGitSummaries';
 import { useBoardShortcuts } from '../hooks/useBoardShortcuts';
 import { useBoardSync, type BoardConnectionStatus } from '../hooks/useBoardSync';
@@ -562,12 +563,15 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
     void listBoards(request, workspaceId).then((response: BoardPageResponse) => {
       if (!active) return;
       setBoards(response.items);
-      if (!boardId && response.items[0]) navigate(`/boards/${response.items[0].id}`, { replace: true });
+      if (!boardId) {
+        const entry = pickEntryBoard(response.items, activeWorkspace);
+        if (entry) navigate(`/boards/${entry.id}`, { replace: true });
+      }
     }).catch((reason: unknown) => {
       if (active) setError(errorMessage(reason));
     }).finally(() => { if (active) setLoadingBoards(false); });
     return () => { active = false; };
-  }, [boardId, navigate, request, workspaceId]);
+  }, [activeWorkspace, boardId, navigate, request, workspaceId]);
 
   const reconcileBoardSnapshot = useCallback(async (scopes: BoardSyncScopes): Promise<'current' | 'partial' | 'superseded'> => {
     const id = boardId;

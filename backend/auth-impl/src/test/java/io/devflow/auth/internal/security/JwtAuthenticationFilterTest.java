@@ -114,7 +114,27 @@ class JwtAuthenticationFilterTest {
         UserPrincipal principal = (UserPrincipal) auth.getPrincipal();
         assertThat(principal.getId()).isEqualTo(testUserId);
         assertThat(principal.getEmail()).isEqualTo(testEmail);
+        assertThat(principal.getSessionId()).isNull();
 
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("Should populate UserPrincipal.sessionId when access token includes sid claim")
+    void doFilterInternal_withSidClaim_shouldPopulateSessionId() throws ServletException, IOException {
+        UUID sid = UUID.randomUUID();
+        String token = tokenProvider.generateAccessToken(testUserId, testEmail, 0, sid);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(auth).isNotNull();
+        UserPrincipal principal = (UserPrincipal) auth.getPrincipal();
+        assertThat(principal.getSessionId()).isEqualTo(sid);
         verify(filterChain).doFilter(request, response);
     }
 

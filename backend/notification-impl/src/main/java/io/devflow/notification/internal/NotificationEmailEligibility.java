@@ -42,6 +42,7 @@ class NotificationEmailEligibility {
         var tasks = board.findTaskContexts(items.stream().map(Intent::task).collect(Collectors.toSet()));
         var targets = new HashSet<>(tasks.keySet());
         tasks.values().forEach(context -> targets.add(context.boardId()));
+        items.forEach(item -> targets.add(item.workspace()));
         var mutes = preferences.matchingMutes(user, targets);
         var membership = new HashMap<UUID, Boolean>();
         var eligible = new HashMap<UUID, UUID>();
@@ -49,6 +50,7 @@ class NotificationEmailEligibility {
             TaskContext context = tasks.get(item.task());
             if (context == null || !context.active() || !item.workspace().equals(context.workspaceId())
                     || channels.get(item.category()).email() != item.mode()
+                    || mutes.contains(new MuteTarget(item.workspace(), Scope.WORKSPACE, item.workspace()))
                     || mutes.contains(new MuteTarget(item.workspace(), Scope.BOARD, context.boardId()))
                     || mutes.contains(new MuteTarget(item.workspace(), Scope.TASK, item.task()))
                     || !membership.computeIfAbsent(item.workspace(), workspace -> auth.isWorkspaceMember(user, workspace))) {

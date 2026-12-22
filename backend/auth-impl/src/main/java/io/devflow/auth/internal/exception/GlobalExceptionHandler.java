@@ -97,6 +97,10 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST, "Request body is missing or malformed");
         problem.setTitle("Bad Request");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code",
+                ex.getCause() instanceof com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException
+                        ? "VALIDATION_FAILED"
+                        : "MALFORMED_REQUEST");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
@@ -110,6 +114,7 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST, "Request parameter '" + ex.getName() + "' has an invalid value");
         problem.setTitle("Bad Request");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_PARAMETER");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
@@ -163,6 +168,90 @@ public class GlobalExceptionHandler {
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(ex.getStatus()).body(problem);
+    }
+
+    @ExceptionHandler(WorkspaceNameMismatchException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceNameMismatch(
+            WorkspaceNameMismatchException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Workspace confirmation name does not match.");
+        problem.setTitle("Conflict");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "WORKSPACE_NAME_MISMATCH");
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    @ExceptionHandler(WorkspaceErasureUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceErasureUnavailable(
+            WorkspaceErasureUnavailableException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setTitle("Service Unavailable");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "WORKSPACE_ERASURE_UNAVAILABLE");
+        problem.setProperty("retryAfterSeconds", 5L);
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(problem);
+    }
+
+    @ExceptionHandler(InvalidAuditFilterException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidAuditFilter(
+            InvalidAuditFilterException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Bad Request");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_AUDIT_FILTER");
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @ExceptionHandler(InvalidExportParameterException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidExportParameter(
+            InvalidExportParameterException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Bad Request");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_EXPORT_PARAMETER");
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @ExceptionHandler(InvalidExportFormatException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidExportFormat(
+            InvalidExportFormatException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Bad Request");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_EXPORT_FORMAT");
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problem);
+    }
+
+    @ExceptionHandler(AuditExportLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleAuditExportLimitExceeded(
+            AuditExportLimitExceededException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle("Unprocessable Entity");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "AUDIT_EXPORT_LIMIT_EXCEEDED");
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(problem);
+    }
+
+    @ExceptionHandler(AuditExportBusyException.class)
+    public ResponseEntity<ProblemDetail> handleAuditExportBusy(
+            AuditExportBusyException ex, HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setTitle(ex.getStatus().getReasonPhrase());
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "AUDIT_EXPORT_BUSY");
+        problem.setProperty("retryAfterSeconds", ex.getRetryAfterSeconds());
+        problem.setProperty("timestamp", Instant.now().toString());
+        return ResponseEntity.status(ex.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
     }
 
     @ExceptionHandler(ConflictException.class)
@@ -311,19 +400,6 @@ public class GlobalExceptionHandler {
                 .body(problem);
     }
 
-    @ExceptionHandler(EmailAlreadyExistsException.class)
-    public ResponseEntity<ProblemDetail> handleEmailAlreadyExists(
-            EmailAlreadyExistsException ex, HttpServletRequest request) {
-
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
-        problem.setTitle("Conflict");
-        problem.setInstance(URI.create(request.getRequestURI()));
-        problem.setProperty("code", "EMAIL_ALREADY_EXISTS");
-        problem.setProperty("timestamp", Instant.now().toString());
-
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
-    }
-
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ProblemDetail> handleBadCredentials(
             BadCredentialsException ex, HttpServletRequest request) {
@@ -331,6 +407,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
         problem.setTitle("Unauthorized");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_CREDENTIALS");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
@@ -343,6 +420,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
         problem.setTitle("Unauthorized");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INVALID_TOKEN");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
@@ -355,6 +433,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setTitle("Not Found");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", ex.getCode());
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
@@ -367,6 +446,7 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Access is denied");
         problem.setTitle("Forbidden");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "ACCESS_DENIED");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
@@ -445,6 +525,7 @@ public class GlobalExceptionHandler {
                 "An unexpected internal error occurred. Please try again later.");
         problem.setTitle("Internal Server Error");
         problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "INTERNAL_ERROR");
         problem.setProperty("timestamp", Instant.now().toString());
 
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problem);

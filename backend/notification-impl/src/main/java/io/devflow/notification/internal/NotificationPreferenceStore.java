@@ -1,5 +1,6 @@
 package io.devflow.notification.internal;
 
+import io.devflow.notification.api.NotificationMuteEntry;
 import io.devflow.notification.api.NotificationPreferences;
 import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.api.NotificationPreferences.Channel;
@@ -11,6 +12,7 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +27,12 @@ import org.springframework.stereotype.Repository;
 class NotificationPreferenceStore {
     static final ZoneId DEFAULT_ZONE = ZoneId.of("UTC");
     static final LocalTime DEFAULT_TIME = LocalTime.of(8, 0);
+    static final boolean DEFAULT_PUSH_ENABLED = true;
+    static final boolean DEFAULT_QUIET_HOURS_ENABLED = false;
+    static final LocalTime DEFAULT_QUIET_HOURS_START = LocalTime.of(22, 0);
+    static final LocalTime DEFAULT_QUIET_HOURS_END = LocalTime.of(7, 0);
+    static final boolean DEFAULT_CRITICAL_BYPASS_ENABLED = true;
+    static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     static final Channel DEFAULT_CHANNEL = new Channel(true, EmailMode.OFF);
 
     private final JdbcTemplate jdbc;
@@ -33,11 +41,28 @@ class NotificationPreferenceStore {
         this.jdbc = jdbc;
     }
 
-    enum Scope { BOARD, TASK }
+    enum Scope { WORKSPACE, BOARD, TASK }
 
     record MuteTarget(UUID workspaceId, Scope scope, UUID targetId) {}
 
-    record Schedule(UUID userId, long version, ZoneId zone, LocalTime time, Instant cutoff, Instant nextDue) {}
+    record PushSettings(ZoneId zone, boolean pushEnabled, boolean quietHoursEnabled,
+            LocalTime quietHoursStart, LocalTime quietHoursEnd, boolean criticalBypassEnabled,
+            Instant snoozeUntil) {
+        static PushSettings defaults() {
+            return new PushSettings(DEFAULT_ZONE, DEFAULT_PUSH_ENABLED, DEFAULT_QUIET_HOURS_ENABLED,
+                    DEFAULT_QUIET_HOURS_START, DEFAULT_QUIET_HOURS_END, DEFAULT_CRITICAL_BYPASS_ENABLED, null);
+        }
+    }
+
+    record Schedule(UUID userId, long version, ZoneId zone, LocalTime time, Instant cutoff, Instant nextDue,
+            boolean pushEnabled, boolean quietHoursEnabled, LocalTime quietHoursStart, LocalTime quietHoursEnd,
+            boolean criticalBypassEnabled, Instant snoozeUntil) {
+        Schedule(UUID userId, long version, ZoneId zone, LocalTime time, Instant cutoff, Instant nextDue) {
+            this(userId, version, zone, time, cutoff, nextDue, DEFAULT_PUSH_ENABLED,
+                    DEFAULT_QUIET_HOURS_ENABLED, DEFAULT_QUIET_HOURS_START, DEFAULT_QUIET_HOURS_END,
+                    DEFAULT_CRITICAL_BYPASS_ENABLED, null);
+        }
+    }
 
     static OffsetDateTime timestamp(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
@@ -71,10 +96,36 @@ class NotificationPreferenceStore {
                 """, NotificationPreferenceStore::schedule, timestamp(now), timestamp(now)).stream().findFirst();
     }
 
+    PushSettings findPushSettings(UUID userId) {
+        return jdbc.query("""
+                SELECT zone_id, push_enabled, quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
+                    critical_bypass_enabled, snooze_until
+                FROM notification_preferences WHERE user_id = ?
+                """, (row, index) -> {
+            LocalTime quietStart = row.getObject("quiet_hours_start", LocalTime.class);
+            LocalTime quietEnd = row.getObject("quiet_hours_end", LocalTime.class);
+            return new PushSettings(
+                    ZoneId.of(row.getString("zone_id")),
+                    row.getBoolean("push_enabled"),
+                    row.getBoolean("quiet_hours_enabled"),
+                    quietStart != null ? quietStart : DEFAULT_QUIET_HOURS_START,
+                    quietEnd != null ? quietEnd : DEFAULT_QUIET_HOURS_END,
+                    row.getBoolean("critical_bypass_enabled"),
+                    instant(row, "snooze_until"));
+        }, userId).stream().findFirst().orElseGet(PushSettings::defaults);
+    }
+
     private static Schedule schedule(ResultSet row, int index) throws SQLException {
+        LocalTime quietStart = row.getObject("quiet_hours_start", LocalTime.class);
+        LocalTime quietEnd = row.getObject("quiet_hours_end", LocalTime.class);
         return new Schedule(row.getObject("user_id", UUID.class), row.getLong("version"),
                 ZoneId.of(row.getString("zone_id")), row.getObject("digest_time", LocalTime.class),
-                instant(row, "digest_cutoff_at"), instant(row, "next_due_at"));
+                instant(row, "digest_cutoff_at"), instant(row, "next_due_at"),
+                row.getBoolean("push_enabled"), row.getBoolean("quiet_hours_enabled"),
+                quietStart != null ? quietStart : DEFAULT_QUIET_HOURS_START,
+                quietEnd != null ? quietEnd : DEFAULT_QUIET_HOURS_END,
+                row.getBoolean("critical_bypass_enabled"),
+                instant(row, "snooze_until"));
     }
 
     Map<Category, Channel> channels(UUID userId) {
@@ -105,9 +156,16 @@ class NotificationPreferenceStore {
         UUID user = schedule.userId();
         jdbc.update("""
                 UPDATE notification_preferences SET version = ?, zone_id = ?, digest_time = ?,
-                    digest_cutoff_at = ?, next_due_at = ?, digest_retry_after = NULL WHERE user_id = ?
+                    digest_cutoff_at = ?, next_due_at = ?, digest_retry_after = NULL,
+                    push_enabled = ?, quiet_hours_enabled = ?, quiet_hours_start = ?, quiet_hours_end = ?,
+                    critical_bypass_enabled = ?, snooze_until = ?
+                WHERE user_id = ?
                 """, preferences.version(), preferences.zoneId(), LocalTime.parse(preferences.digestTime()),
-                timestamp(cutoff), timestamp(nextDue), user);
+                timestamp(cutoff), timestamp(nextDue),
+                preferences.pushEnabled(), preferences.quietHoursEnabled(),
+                LocalTime.parse(preferences.quietHoursStart()), LocalTime.parse(preferences.quietHoursEnd()),
+                preferences.criticalBypassEnabled(), timestamp(preferences.snoozeUntil()),
+                user);
         jdbc.update("DELETE FROM notification_channels WHERE user_id = ?", user);
         List<Object[]> rows = preferences.channels().entrySet().stream()
                 .map(entry -> new Object[]{user, entry.getKey().name(), entry.getValue().inApp(),
@@ -145,8 +203,28 @@ class NotificationPreferenceStore {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM notification_mutes
                     WHERE user_id = ? AND workspace_id = ? AND
-                        ((scope = 'BOARD' AND target_id = ?) OR (scope = 'TASK' AND target_id = ?)))
-                """, Boolean.class, user, workspace, board, task));
+                        ((scope = 'WORKSPACE' AND target_id = ?)
+                         OR (scope = 'BOARD' AND target_id = ?)
+                         OR (scope = 'TASK' AND target_id = ?)))
+                """, Boolean.class, user, workspace, workspace, board, task));
+    }
+
+    List<NotificationMuteEntry> listMutes(UUID user, UUID workspaceId) {
+        if (workspaceId == null) {
+            return jdbc.query("""
+                    SELECT workspace_id, scope, target_id, created_at FROM notification_mutes
+                    WHERE user_id = ? ORDER BY created_at DESC, workspace_id, scope, target_id
+                    """, NotificationPreferenceStore::muteEntry, user);
+        }
+        return jdbc.query("""
+                SELECT workspace_id, scope, target_id, created_at FROM notification_mutes
+                WHERE user_id = ? AND workspace_id = ? ORDER BY created_at DESC, workspace_id, scope, target_id
+                """, NotificationPreferenceStore::muteEntry, user, workspaceId);
+    }
+
+    private static NotificationMuteEntry muteEntry(ResultSet row, int index) throws SQLException {
+        return new NotificationMuteEntry(row.getObject("workspace_id", UUID.class), row.getString("scope"),
+                row.getObject("target_id", UUID.class), instant(row, "created_at"));
     }
 
     Set<MuteTarget> matchingMutes(UUID user, Set<UUID> targets) {

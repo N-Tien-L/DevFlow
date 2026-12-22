@@ -2,19 +2,23 @@ package io.devflow.notification.internal;
 
 import static io.devflow.notification.internal.NotificationPreferenceStore.DEFAULT_TIME;
 import static io.devflow.notification.internal.NotificationPreferenceStore.DEFAULT_ZONE;
+import static io.devflow.notification.internal.NotificationPreferenceStore.HH_MM;
 
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.TaskContext;
+import io.devflow.notification.api.NotificationMuteEntry;
 import io.devflow.notification.api.NotificationPreferences;
 import io.devflow.notification.api.NotificationPreferences.EmailMode;
 import io.devflow.notification.internal.NotificationPreferenceStore.MuteTarget;
 import io.devflow.notification.internal.NotificationPreferenceStore.Schedule;
 import io.devflow.notification.internal.NotificationPreferenceStore.Scope;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -27,24 +31,37 @@ class NotificationSettingsService {
     private final NotificationEmailStore outbox;
     private final AuthApi auth;
     private final BoardApi board;
+    private final NotificationWorkspaceWriteFence writeFence;
     private final Clock clock;
 
     NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             AuthApi auth, BoardApi board, Clock clock) {
+        this(preferences, outbox, auth, board, clock,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            AuthApi auth, BoardApi board, Clock clock, NotificationWorkspaceWriteFence writeFence) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.auth = auth;
         this.board = board;
+        this.writeFence = writeFence;
         this.clock = clock;
     }
+
+    private static final Duration MAX_SNOOZE_DURATION = Duration.ofDays(30);
 
     record MuteStatus(boolean muted, boolean effectiveMuted) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public NotificationPreferences get(UUID user) {
         Schedule schedule = schedule(user);
-        return new NotificationPreferences(schedule.version(), schedule.zone().getId(), schedule.time().toString(),
-                preferences.channels(user));
+        return new NotificationPreferences(schedule.version(), schedule.zone().getId(), HH_MM.format(schedule.time()),
+                preferences.channels(user), schedule.pushEnabled(), schedule.quietHoursEnabled(),
+                HH_MM.format(schedule.quietHoursStart()), HH_MM.format(schedule.quietHoursEnd()),
+                schedule.criticalBypassEnabled(), schedule.snoozeUntil());
     }
 
     Schedule schedule(UUID user) {
@@ -54,6 +71,11 @@ class NotificationSettingsService {
 
     @Transactional
     public NotificationPreferences replace(UUID user, NotificationPreferences request) {
+        return replace(user, request, false);
+    }
+
+    @Transactional
+    public NotificationPreferences replace(UUID user, NotificationPreferences request, boolean clearSnooze) {
         if (!ZoneId.getAvailableZoneIds().contains(request.zoneId())) {
             throw new NotificationException.InvalidZone();
         }
@@ -65,6 +87,30 @@ class NotificationSettingsService {
         }
 
         Instant now = clock.instant();
+        boolean pushEnabled = request.pushEnabled() != null ? request.pushEnabled() : schedule.pushEnabled();
+        boolean quietHoursEnabled = request.quietHoursEnabled() != null
+                ? request.quietHoursEnabled() : schedule.quietHoursEnabled();
+        LocalTime quietStart = request.quietHoursStart() != null
+                ? LocalTime.parse(request.quietHoursStart()) : schedule.quietHoursStart();
+        LocalTime quietEnd = request.quietHoursEnd() != null
+                ? LocalTime.parse(request.quietHoursEnd()) : schedule.quietHoursEnd();
+        boolean criticalBypassEnabled = request.criticalBypassEnabled() != null
+                ? request.criticalBypassEnabled() : schedule.criticalBypassEnabled();
+        if (quietHoursEnabled && quietStart.equals(quietEnd)) {
+            throw new NotificationException(400, "Quiet hours start and end times must differ.");
+        }
+        Instant snoozeUntil;
+        if (clearSnooze) {
+            snoozeUntil = null;
+        } else if (request.snoozeUntil() != null) {
+            if (request.snoozeUntil().isAfter(now.plus(MAX_SNOOZE_DURATION))) {
+                throw new NotificationException(400, "Snooze duration cannot exceed 30 days.");
+            }
+            snoozeUntil = request.snoozeUntil().isAfter(now) ? request.snoozeUntil() : null;
+        } else {
+            snoozeUntil = schedule.snoozeUntil();
+        }
+
         boolean daily = request.channels().values().stream().anyMatch(channel -> channel.email() == EmailMode.DAILY);
         Instant cutoff = schedule.cutoff();
         Instant nextDue = schedule.nextDue();
@@ -78,23 +124,33 @@ class NotificationSettingsService {
             nextDue = DigestSchedule.nextAfter(now, time, zone);
         }
 
-        var updated = new NotificationPreferences(schedule.version() + 1, zone.getId(), time.toString(), request.channels());
+        var updated = new NotificationPreferences(schedule.version() + 1, zone.getId(), HH_MM.format(time),
+                request.channels(), pushEnabled, quietHoursEnabled, HH_MM.format(quietStart), HH_MM.format(quietEnd),
+                criticalBypassEnabled, snoozeUntil);
         preferences.save(schedule, updated, cutoff, nextDue);
         updated.channels().forEach((category, channel) -> outbox.cancelMode(user, category, channel.email(), now));
         return updated;
+    }
+
+    @Transactional(readOnly = true)
+    public List<NotificationMuteEntry> listMutes(UUID user, UUID workspaceId) {
+        return preferences.listMutes(user, workspaceId);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MuteStatus muteStatus(UUID user, MuteTarget target) {
         UUID boardId = authorize(user, target);
         boolean muted = preferences.muted(user, target);
-        boolean inherited = target.scope() == Scope.TASK
+        boolean workspaceMuted = target.scope() != Scope.WORKSPACE
+                && preferences.muted(user, new MuteTarget(target.workspaceId(), Scope.WORKSPACE, target.workspaceId()));
+        boolean boardMuted = target.scope() == Scope.TASK
                 && preferences.muted(user, new MuteTarget(target.workspaceId(), Scope.BOARD, boardId));
-        return new MuteStatus(muted, muted || inherited);
+        return new MuteStatus(muted, muted || workspaceMuted || boardMuted);
     }
 
     @Transactional(timeout = 5)
     public void mute(UUID user, MuteTarget target, boolean muted) {
+        writeFence.require(target.workspaceId());
         // Check before creating the lock row, then validate the scope again under the settings lock.
         authorize(user, target);
         preferences.lock(user);
@@ -112,20 +168,30 @@ class NotificationSettingsService {
         while (true) {
             var page = outbox.pendingTasks(user, target.workspaceId(), cursor);
             if (page.isEmpty()) return;
-            var contexts = dependency(() -> board.findTaskContexts(Set.copyOf(page)));
-            var affected = page.stream().filter(task -> {
-                var context = contexts.get(task);
-                return context == null || !target.workspaceId().equals(context.workspaceId())
-                        || target.targetId().equals(context.boardId());
-            }).toList();
-            outbox.cancelTasks(user, target.workspaceId(), affected, now);
+            if (target.scope() == Scope.WORKSPACE) {
+                outbox.cancelTasks(user, target.workspaceId(), page, now);
+            } else {
+                var contexts = dependency(() -> board.findTaskContexts(Set.copyOf(page)));
+                var affected = page.stream().filter(task -> {
+                    var context = contexts.get(task);
+                    return context == null || !target.workspaceId().equals(context.workspaceId())
+                            || target.targetId().equals(context.boardId());
+                }).toList();
+                outbox.cancelTasks(user, target.workspaceId(), affected, now);
+            }
             cursor = page.getLast();
         }
     }
 
     private UUID authorize(UUID user, MuteTarget target) {
+        if (target.scope() == Scope.WORKSPACE && !target.workspaceId().equals(target.targetId())) {
+            throw new NotificationException(400, "For WORKSPACE scope, targetId must equal workspaceId.");
+        }
         if (!dependency(() -> auth.isWorkspaceMember(user, target.workspaceId()))) {
             throw notFound();
+        }
+        if (target.scope() == Scope.WORKSPACE) {
+            return null;
         }
         if (target.scope() == Scope.BOARD) {
             return dependency(() -> board.findBoard(target.targetId()))

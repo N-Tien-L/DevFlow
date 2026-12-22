@@ -29,7 +29,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * {@code INVALID_WEBHOOK_REQUEST}.
  */
 @RestControllerAdvice(assignableTypes = {NotificationController.class, NotificationSettingsController.class,
-        ChatWebhookController.class})
+        NotificationDeviceController.class, ChatWebhookController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class NotificationExceptionHandler {
     private static final String INVALID_WEBHOOK_REQUEST = ChatWebhookException.INVALID_REQUEST;
@@ -46,6 +46,13 @@ public class NotificationExceptionHandler {
             body.setProperty("errors", webhook.errors());
         }
         return response.body(body);
+    }
+
+    @ExceptionHandler(NotificationWorkspaceWriteDeniedException.class)
+    public ResponseEntity<ProblemDetail> workspaceWriteDenied(
+            NotificationWorkspaceWriteDeniedException exception, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(problem(404, null, "Notification target not found.", request));
     }
 
     @ExceptionHandler({HandlerMethodValidationException.class, MethodArgumentTypeMismatchException.class,
@@ -66,6 +73,17 @@ public class NotificationExceptionHandler {
             } else {
                 if (result.hasFieldErrors("zoneId")) errors.put("zoneId", "Choose a valid IANA time zone.");
                 if (result.hasFieldErrors("digestTime")) errors.put("digestTime", "Use 24-hour time in HH:mm format.");
+                if (result.hasFieldErrors("quietHoursStart")) {
+                    errors.put("quietHoursStart", "Use 24-hour time in HH:mm format.");
+                }
+                if (result.hasFieldErrors("quietHoursEnd")) {
+                    errors.put("quietHoursEnd", "Use 24-hour time in HH:mm format.");
+                }
+                if (result.hasFieldErrors("token")) errors.put("token", "Provide a valid Expo push token.");
+                if (result.hasFieldErrors("platform")) errors.put("platform", "Choose IOS or ANDROID.");
+                if (result.hasFieldErrors("deviceName")) {
+                    errors.put("deviceName", "Use a device name of at most 120 characters.");
+                }
             }
         } else if (webhook) {
             errors.put("body", "The request body is invalid.");

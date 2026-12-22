@@ -3,6 +3,7 @@ package io.devflow.board.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.sql.SQLException;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -12,22 +13,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-053: V26 upgrades an existing label catalog in place and enforces the board label invariants.
  * A malformed legacy row aborts the migration before any DDL is applied.
  */
-@Testcontainers
-class BoardLabelMigrationIntegrationTest {
+class BoardLabelMigrationIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @Test
     void upgradesExistingRowsAndEnforcesCaseInsensitiveBoardUniqueness() {

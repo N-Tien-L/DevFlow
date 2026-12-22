@@ -149,16 +149,28 @@ class DatabasePoolExhaustionIntegrationTest {
     void tokenRefreshAnswers503InsteadOfRejectingTheSession() throws Exception {
         // The SPA ends the session on a 4xx from /auth/refresh and keeps it on a 5xx (AuthProvider.refreshSession).
         String refreshToken = tokenProvider.generateRefreshToken(memberId, email(memberId));
+        UUID id = tokenProvider.getTokenIdFromToken(refreshToken);
+        jdbc.update("INSERT INTO refresh_tokens(id, family_id, user_id, expires_at) VALUES (?, ?, ?, now() + interval '1 day')",
+                id, id, memberId);
         held = dataSource.getConnection();
 
-        HttpResponse<String> response = http.send(HttpRequest.newBuilder(
+        HttpRequest refresh = HttpRequest.newBuilder(
                         URI.create("http://localhost:" + port + "/api/v1/auth/refresh"))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"refreshToken\":\"" + refreshToken + "\"}"))
-                .build(), HttpResponse.BodyHandlers.ofString());
-
-        assertDatabaseBusy(response);
+                .build();
+        assertDatabaseBusy(http.send(refresh, HttpResponse.BodyHandlers.ofString()));
+        HttpRequest login = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(java.util.Map.of(
+                        "email", email(memberId), "password", "PoolPassword1!")))).build();
+        assertDatabaseBusy(http.send(login, HttpResponse.BodyHandlers.ofString()));
+        held.close();
+        assertThat(jdbc.queryForObject("SELECT used_at IS NULL FROM refresh_tokens WHERE id = ?", Boolean.class, id))
+                .isTrue();
+        assertThat(http.send(refresh, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
     }
 
     @Test

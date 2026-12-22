@@ -1,0 +1,655 @@
+# Design
+
+## Context
+
+See `proposal.md` for motivation and the approved decision log for scope. Baseline is
+`origin/develop` `065ccdf` (M-003 merged): 48 migrations V1–V48, 76 tables (Auth 19, Board 28,
+GitCI 15, AI 3, Notification 11), 84 FKs (78 local + 6 Notification-to-Auth user cascades),
+280 indexes, 4 user triggers, 194 HTTP mappings, 23 event types, 10 directed module API dependency
+edges with two cycles (Auth ↔ Board, GitCI ↔ AI), and 355 backend test files (140 under `app`).
+Current runtime is one Spring Boot process (`app` imports all five `*-impl` modules), one
+PostgreSQL database, in-process Spring events, in-memory STOMP simple broker, and
+`frontend/nginx.conf` listening on port 80 and proxying to `backend:8080`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Five independently buildable/restartable business services with five owned
+  databases and separate runtime/migration credentials, plus a gateway without business storage.
+- Real end-to-end flow across all five services with durable RabbitMQ events, recovery evidence
+  and web + mobile demo compatibility.
+- Explicit, testable restricted release profile and seed/bootstrap for synthetic demo data.
+- Single-host Docker Compose deployment with TLS edge and rehearsed backup/restore/rollback.
+
+**Non-Goals:**
+- Full parity of all 194 routes and all 23 event types' monolith guarantees.
+- Atomic cross-database workspace erasure, account-deletion reconciliation, lifecycle-generation
+  fencing and cross-database audit snapshot protocol (deferred OpenSpec changes).
+- Kubernetes/service mesh, multi-region, autoscaling, general public production opening.
+- New business features or mobile UI scope beyond M-003 integration.
+
+## Decisions
+
+### 1. Build and process topology
+- Keep Gradle multi-project monorepo. Create five thin Boot entry points (for example
+  `service-auth`, `service-board`, `service-gitci`, `service-ai`, `service-notification`) that
+  depend on `common`, their own `*-api`/`*-impl`, and approved foreign `*-api` modules, plus a
+  `gateway` module that depends only on transport/security infrastructure (no domain API, implementation, driver or DB credentials).
+- Keep `app` buildable as the isolated comparison harness. Give it separate networks, a separate database and credentials. Refuse split DSNs at startup and deny its role CONNECT on every split database.
+- Extend `verifyModuleBoundaries` to inspect runtime classpaths of each service and the gateway.
+- Produce five distinct service images plus gateway image (shared multi-stage Dockerfile with
+  per-service target or separate Dockerfiles), each with its own health/readiness and management
+  port kept internal. JVM memory caps set explicitly (for example `-XX:MaxRAMPercentage` inside
+  container limits).
+- Alternative rejected: deploying five copies of the monolith with routing rules — leaves domain
+  and database coupling and fails the isolation requirement.
+
+### 2. Synchronous cross-service contracts
+
+Keep typed read interfaces in `*-api` (depends only on `common`) and typed events in
+`common`. Add owner-local adapters behind these ports. No foreign implementation access.
+The split runtime replaces in-process decisions with private HTTP and distributed events
+with RabbitMQ. Update the boundary rules and checks together before enabling this mode.
+The monolith keeps local adapters. Appendix A distinguishes existing calls from grants.
+
+- Private mutual TLS binds a distinct identity to each caller. Check issuer, audience,
+  expiry and destination on short-lived actor assertions bound to caller, request and
+  workspace. Strip incoming identity/forwarding headers and derive actor from Auth.
+  Bind jobs to a trusted producer, event and workspace. Never accept arbitrary user IDs
+  as delegation. Reject replayed assertions. Rotate service keys independently.
+- Permit only the listed caller, operation and purpose. Derive resource ownership locally,
+  restrict fields, cap batches at 100 IDs and excerpts at 16 KiB after sanitization. Fail
+  incomplete batches as a unit. Distinguish 400 malformed, 401 invalid identity, 403
+  forbidden, 404 absent or masked, 409 stale, 429 throttled and 503 unavailable. Propagate
+  correlation ID and a shared deadline (2 s internal budget, 300 ms connect maximum).
+  Retry a safe read at most once within budget. No retry of ambiguous mutations.
+- Preflight Auth, membership and bounded reads before a write. Reject expired decisions,
+  lock/check local versions in the transaction and restart preflight on conflict. Never
+  wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
+  before effects. No claim of global serialization against concurrent revocation.
+  Freeze membership changes and destructive lifecycle operations until fenced contracts exist.
+- Auth never calls Board for login, membership or settings in the demo. Return an unset
+  optional default board without dereferencing it. Audit aggregation stays closed.
+  Persist authenticated webhook receipt and work before acknowledging. Resolve task links
+  off the request path. GitCI owns V38/V44 failure clustering. Optional embeddings run
+  only in its worker with deterministic fallback. AI fetches only a bounded verified log
+  by failure ID, never via a nested GitCI → AI → GitCI call.
+
+### 3. Database ownership and migration baselines
+- One PostgreSQL 17 instance with five databases: `devflow_auth`, `devflow_board`,
+  `devflow_gitci`, `devflow_ai`, `devflow_notification`. One migration role and one runtime role
+  per database. Runtime role gets CONNECT on own DB, schema usage and DML/sequence grants only.
+  Revoke public CONNECT and cross-database/foreign-table access. Separate admin provisioning runs
+  offline.
+- Preserve V1–V48 byte-for-byte on `origin/develop`. Create five isolated Flyway locations and
+  histories, each with a reviewed owned baseline representing its final owned schema at `065ccdf`
+  (partition V12, V18, V39 and V43 by owner, review V11 Notification, V15 Board,
+  V46/V47 Auth and V48 Notification individually, retain V15 and V46 trigger functions). Disable `baseline-on-migrate` for fresh databases. Do not mark empty schemas migrated.
+  Allocate the **next free number** globally across the legacy and five new locations for
+  each baseline and subsequent script. Recheck the merge base and current `origin/develop`
+  before merge. CI compares existing paths and bytes, rejects duplicate versions across all
+  locations and runs each history in isolation. The legacy local hook alone cannot guard this.
+- Extensions: install `pgcrypto` in all, `pg_trgm` in Board, `vector` in GitCI when available
+  (deterministic normalized-hash fallback otherwise). Install with admin role before runtime start.
+- Cross-service references: remove all six Notification `users(id)` cascades (tables
+  `notifications`, `notification_preferences`, `notification_mutes`, `notification_receipts`,
+  `notification_digest_runs`, `notification_device_tokens`) and retain their UUID columns as soft
+  references. Validate recipients before use. Deletion entry points stay denied. The
+  acceptance report records the deferred protocol. No cross-database FK/join/dblink.
+- Provision offline. Deny runtime DDL, schema creation, role escalation, history writes and
+  extension installation. Migration secrets exist only in migration jobs. Prove 20/20
+  foreign connection denials for runtime and separately 20/20 for migration roles, plus
+  own-DB positives, trigger behavior, extension fallback and two clean starts and restart.
+- Appendix B gives the final domain catalog. Track extra tables separately. Board, GitCI
+  and AI own outgoing rows, per-destination dispatch state and sequence counters. Extend
+  GitCI's existing outboxes in place. Board, AI and Notification own incoming receipts,
+  cursors, parked messages and replay audit. Notification owns the scoped CI summary
+  projection and task-link correlation records. AI owns pending provider jobs. Each fixture
+  participant owns its local idempotency records where domain keys are insufficient.
+  Broker retry/dead-letter queues belong to the corresponding consumer.
+
+### 4. Asynchronous event transport
+
+Appendix C covers all 23 existing names. No new domain event type is required.
+The envelope includes stable event ID, type, schema version, UTC occurrence time,
+correlation and causation IDs, workspace, aggregate ID, producer and minimal typed
+payload. Exclude secrets, raw logs, full prompts and unrelated user data.
+
+1. Commit domain state, event and required recipient records together. Allocate a
+   monotonic sequence per (producer, workspace, aggregate, destination) transactionally
+   for durable deliveries. Schema version is independent. Filtered destinations and
+   lossy hints do not consume another stream's sequence.
+2. Move all five Board `TaskEventPublisher` after-commit publications into this transaction.
+   Retain leases on `git_domain_event_outbox` and `ci_failure_event_outbox`, replacing
+   local publication. In `CiWorkflowIngestion`, persist one `ci.task_failed` intent per
+   failed pipeline/task alongside the link, including late links. Remove the parallel
+   after-commit send. Store AI summary/risk and their outgoing records together.
+3. Use persistent RabbitMQ messages and durable queues with private publisher/consumer
+   ACLs. Publish separately to each required queue using a unique mandatory route.
+   Mark a destination complete only after positive confirm and no return for that
+   attempt. A fanout confirm cannot prove every binding exists. An unroutable message,
+   nack, timeout or expired lease leaves that destination pending. Retry with the same
+   identity. Mark parent complete only after every required destination succeeds.
+4. Validate producer, tenant, type and payload version. In one local transaction record
+   unique (consumer, event ID), effect or durable job, outgoing events and cursor. ACK
+   after commit. Suppress duplicates and stale positions. Park gaps durably, recover
+   missing positions from retained outbox or controlled replay, then drain in sequence.
+   Never silently skip a gap. Guard business transitions separately against stale PRs,
+   backwards changes to manual state and events from different streams.
+5. Retry transient failures with exponential backoff (five attempts), then quarantine
+   with reason and alert. Invalid envelopes go directly to quarantine. Persist failed
+   publish state at source or confirm DLQ routing before ACK. Replay only through
+   authenticated operator tooling with audit, preserving original IDs, scope and sequence.
+   Retain receipts and source records through the full replay/restore window. Reject
+   older replay until reconciled. Monitor expired leases, lag, gaps, duplicate and DLQ counts.
+6. AI durably queues work before ACK, checks excerpt expiry, uses stable attempt keys
+   and reconciles uncertain paid requests before retry. For `ci.task_failed` and
+   `ci.failure_summarized`, preserve `CiTaskFailedEvent.idFor(pipelineUUID, task)`
+   as the logical cause. Uniqueness by recipient, notification kind and cause applies
+   in either arrival order. Enrich the existing notification if needed. Recheck membership,
+   channels and mutes. Keep push/email receipts independent and never resend on enrichment.
+   Preserve the authoritative failure's independent email eligibility when a summary
+   arrives first. If a task link is missing, store the summary and reconcile by pipeline
+   before notifying. A missing recipient lookup or failed fanout cannot count as success.
+   Replace catch-and-log-only listener paths with durable retry or per-recipient jobs.
+   External delivery is best effort after commit. No exactly-once provider claim.
+7. Carry the internal pipeline UUID for the specific run attempt and workspace in
+   both CI envelopes. GitCI supplies authoritative task links via `ci.task_failed`.
+   AI can emit a summary with a null `relatedTaskId`. Notification retains a sanitized
+   summary projection keyed by workspace and pipeline and joins it to each eligible
+   task link in either order. Serialize updates per key, including concurrent first
+   arrivals. Recheck access before display. Never infer recipients from the summary.
+   Enrich the existing inbox item in place, preserving its ID and read state. Refetch
+   on update or reconnect. Never expose raw logs or require the optional task-summary API.
+
+### 5. Gateway, identity, realtime and edge
+
+- Appendix D pins 194 controller mappings including M-003. Match method and exact segments,
+  literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
+  overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
+  boards/search (Board) and webhooks (Notification, closed). No wildcard workspace proxy.
+  Narrow CORS preflight grants no business access.
+- Nginx serves trusted HTTPS/WSS on 443 with HSTS and security headers. Redirect HTTP
+  upstream only. Keep VPS port 80 closed. Match OAuth callback and signed
+  `POST /api/v1/gitci/webhook/github` before generic API proxying to `gateway:8080`.
+  Preserve query, body bytes and delivery/signature headers. Verify HMAC, event,
+  repository and delivery ID before work. Never transform or log raw payloads.
+- For the split issuer use an Auth-only signing key and verification-only public keys.
+  Pin algorithm, issuer, audience and token type. Test rotation and reject unknown keys.
+  Keep the monolith's symmetric secret isolated. Select authentication by route and
+  transport before inspecting credentials. For session-protected REST and STOMP,
+  the gateway verifies access JWT signature and time claims, then calls Auth. Each
+  service enforces the live Auth decision and resource permissions independently.
+  Auth checks account state, `token_version` and owned `sid` on every JWT action. Reuse
+  `BrowserSessionService` semantics and live `refresh_tokens` family checks including
+  rotation grace. `auth_session_families` metadata alone cannot establish liveness.
+  No duplicate session store or 30-second positive cache. Redis (192 MiB) is ephemeral. A required Auth or Redis check failure
+  returns 503 without granting access. Require reauthentication for legacy sid-less
+  tokens on JWT routes in the split demo only. PATs cannot authenticate REST or STOMP.
+  Login, OAuth, refresh, logout, signed webhooks and private calls retain their own
+  credential contracts. Never retry a failed check under another credential type.
+- Logout with a valid refresh token invalidates its family. Invalid/missing tokens still
+  return 204. DELETE by session ID revokes that owned family. Collection DELETE keeps
+  the caller and revokes others. Password change invalidates prior families, PATs and
+  handoffs. Enforce both account and family revocation on the next protected request,
+  socket action or delivery including existing sessions.
+- Preserve [M-003 contracts](../m-003-mobile-backend-prereqs/specs/) except explicit
+  demo restrictions. GET `/api/v1/auth/oauth/github/callback` serves both channels.
+  Require browser binding for web, PKCE S256 and exact `devflow://oauth/github/callback`
+  for mobile. Bind state, redirect and channel, use single-use 60-second mobile handoffs
+  without cookies. Guard both paths in `GitHubSignInService` before provisioning.
+  Never auto-link by email, activate, replace or create users. Allow only prebound demo
+  identities on OAuth and approved users on login, exchange, refresh and reauth.
+  Preserve MFA challenges and password safeguards.
+- Gateway terminates STOMP `/ws` with Upgrade. Accept absent Origin at handshake only,
+  deny null, empty and unapproved browser origins with 403. Authenticate CONNECT and
+  authorize each SUBSCRIBE, SEND and delivery via Auth and the destination owner.
+  Board's `BoardRealtimeBroadcaster` and `BoardPresenceService`, Notification's
+  `NotificationService` and optional AI `ChatStreamService` use a bounded authenticated
+  private relay with per-stream order. Evict on access loss. Board presence is ephemeral,
+  single replica with disconnect/expiry cleanup. Refetch board and inbox on reconnect
+  or gaps. Cancel optional chat on disconnect and isolate sessions.
+- MCP defaults closed. If tested, proxy GET `/sse` and POST `/mcp/message?sessionId=…`
+  to AI with buffering disabled at both hops for SSE and MCP. GET streams incremental
+  events, POST carries JSON-RPC. Only `/sse`, `/sse/**`, `/mcp/**` permit PATs and
+  only explicit routes open. MCP requires the PAT alone without JWT or browser `sid`.
+  Auth checks the active approved account, `dfp_` SHA-256 lookup, expiry, revocation
+  and `mcp` scope. Bind the AI session to owner and token, authorize tools
+  individually, throttle per token and terminate on revocation or verification failure.
+  If enabled, issue the PAT through a private operator flow using Auth and deliver it
+  once through a secret store. Keep token management off the public demo.
+
+### 6. Restricted release profile and seed
+
+- Default-deny at gateway (route absent, 404) and each service (403/404, RFC 7807).
+  Missing or inconsistent policy blocks readiness. Cover direct calls, alternate
+  handlers, bulk operations, consumers and scheduled jobs. No resource disclosure,
+  domain writes, grants or outgoing effects on denial. Keep task/board hard deletes
+  off because they invoke reference cleanup. Forbid equivalent actions in allowed edits.
+  Defer erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and cross-store
+  audit snapshot/export (P0-5) to separate changes. Require P0-4 authorization,
+  P1-1 gateway smoke and process tests, P1-2 signed scope and denial evidence.
+- Offline, short-lived, audited operator job for isolated staging or restricted demo.
+  Check environment and target allowlist before writes. Refuse unknown and general
+  production targets. No public endpoint, SQL password inserts or imported data.
+  Use owner-local commands with normal hashing and validation, vault inputs, least
+  privilege and a protected ID-only manifest. Key each step by environment, fixture
+  version and logical identity. Resolve partial commits against local unique keys
+  on restart. Fail on drift or ownership conflict without overwriting.
+- Bootstrap owner and member in workspace A, outsider in B and approved disposable
+  GitHub IDs via verified mapping. Never seed MFA, refresh tokens or sessions.
+  Create TODO/IN_PROGRESS/IN_REVIEW/DONE columns and an assigned TODO task. Capture
+  Board's generated key (e.g. `T-001`, parser `T-\d{3,4}`) and UUID. Use the actual key
+  in branch, commit, PR and signed fixture. Bind via GitCI onboarding, verify board and
+  remote IDs, encrypt the matching webhook secret. Enable only the in-app CI failure
+  channel in the baseline fixture. Exercise other channels in separate tests.
+  Keep the disposable repository webhook inactive during fixture preparation. Issue
+  signed deliveries only after bootstrap and binding verification. AI starts empty.
+  No synthetic device tokens, preloaded inbox, receipts or queue records.
+- Use dedicated owner-local fixture commands available only to the offline job.
+  Preserve validation, database constraints, key allocation and operator audit.
+  The commands create initial state without invoking normal mutation publishers,
+  automation, outbound mail, AI work or realtime delivery. Never accept a suppression
+  flag from requests or broker messages. Keep normal outboxes and routing enabled
+  for all business actions, including the signed demo immediately after bootstrap.
+  Compare fixture-scoped counts before and after each run, including retries with
+  Notification stopped and restarted. Only fixture IDs and operator audit may
+  accompany the intended domain rows. Reject unexpected effects before opening ingress.
+- Expo registers devices live. Keep `NOTIFICATION_PUSH_ENABLED=false` by default.
+  Exercise delivery against a stub after commit, with bounded retries, DND checks and
+  DeviceNotRegistered cleanup. Record real delivery only with credentials and a device.
+  Mobile login, inbox, preferences, session controls and WSS remain mandatory.
+
+### 7. Security, observability and resilience
+
+- Each owner validates input and resource scope before processing. Require Turnstile
+  on login, per-actor and per-source limits on sensitive actions, and RFC 7807 errors
+  without stack traces. Preserve browser binding and CSRF protections wherever cookies
+  carry authority. Store secrets outside images and repositories. Redact PII, tokens,
+  signatures, callback queries, raw prompts, excerpts and payloads in logs and traces.
+- Propagate correlation IDs through HTTP, jobs and broker records. Provide structured
+  logs and bounded-cardinality Micrometer metrics for latency, auth denials, outbox age,
+  gaps, DLQs, duplicates, provider failures and push suppression. Keep health checks,
+  Prometheus and Grafana private with bounded retention.
+- Bound pools and queues. Drain dispatchers on shutdown. Require explicit connect/read
+  timeouts and circuit breakers for GitHub, LLM, SMTP and Expo. Use backoff only for
+  safe retries. Treat log text as untrusted data. Reject arbitrary log URLs and
+  unscoped references. Test broker, Redis, database and provider failure independently.
+
+### 8. Operations and verification
+- Docker Compose on a single VPS (4 vCPU, 8 GiB RAM, 100 GB NVMe):
+  Nginx, gateway, 5 services, PostgreSQL 17, RabbitMQ, Redis, metrics, optional object storage.
+  Publish only 443 (and restricted admin access). No 5432/8080/8081/9090/3000/9000/9001/5672/6379
+  public. Connection pools 4/6/4/3/3 = 20 total. Override per-service `DB_POOL_SIZE` (current
+  default 20 per service would total 100). Memory caps per approved budget (total 8192 MiB) and
+  cold-boot/2-5-10-user measurements.
+- Memory in MiB follows Auth 512, Board 640, GitCI 512, AI 640, Notification 448,
+  gateway 448, Nginx 64, PostgreSQL 1280, RabbitMQ 512, Redis 192, metrics 512,
+  OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
+  queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
+  stopped Notification. Rebudget optional storage before enabling it.
+- Pin image digests and config. Quiesce ingress, writers and dispatchers. Inventory
+  in-flight work, broker positions and retained outbox records. Encrypt the consistent
+  five-DB, config and object recovery set off-host. Restore with outbound disabled.
+  Reconcile jobs, queues and receipts before resuming. Preserve writes.
+- Stop on auth leak, failed login or enabled auth flow, migration failure, lost event,
+  duplicate irreversible effect, unreadable backup, realtime outage, health failure over
+  2 min, 5xx above 1% over 5 min or p95 above 1 s for 10 min. Close ingress. Restore
+  compatible images/config, or recover the first candidate offline if there is no
+  previous release. Never downgrade destructively or connect the monolith.
+- Run JDK 21 checks via `docker-compose.test.yml` backend-check or CI. Include path
+  filters, migration guard, multi-process and process-kill jobs. Adapt writable
+  `scripts/smoke/smoke-test.sh` for isolated staging only. Current
+  `scripts/smoke/postdeploy-check.sh` POSTs login and creates session state. Replace
+  this mode with a preissued short-lived credential and audited GET allowlist.
+  Prove no login, refresh or business/session mutation. Observe at least 30 minutes.
+
+### Migration sequence
+
+Use the existing worktree. Gate A requires isolated boot, early deny rules, bootstrap
+and Auth/Board through the device-trusted edge described below. Gate B requires a
+signed flow, successful Expo build and one CI item per eligible recipient showing
+the stored AI summary on web and Expo. Compare the visible text against the approved
+sanitized excerpt for the same run attempt. A generic failure alert alone fails.
+Gate C requires isolation, outage recovery, restore and the staged mobile checks.
+See [tasks](tasks.md) for dated stops. General production is separately gated.
+
+## Risks / Trade-offs
+
+- Six JVMs can exceed the 8 GiB host. Measure cold and loaded memory. Move metrics,
+  reduce concurrency or resize the host before reducing security or durability.
+- Run one full environment per small host. Separate staging and hosted DNS, credentials,
+  volumes and webhook destinations. A self-signed fixture cannot prove device trust.
+- The proposed private mTLS, split signing keys, request limits and retry budgets are
+  implementation choices for review. Benchmark Auth checks on socket fanout before
+  promotion. Never relax live authorization to meet latency targets.
+- Verify the Expo build with Xuan. Test the SPA and app with closed routes unavailable.
+  Hide unavailable controls, avoid mandatory startup calls to closed routes and keep
+  supported screens usable. Track any required client compatibility fixes explicitly.
+
+## Release dependencies
+
+- D1–D2 prepare a temporary hostname under the owner's domain, a publicly trusted
+  certificate via DNS validation and a private DNS record resolving to the isolated
+  test host for the phone and browsers. Limit access to the test network and expose
+  only Nginx 443. This path supports D3–D6 without early VPS access.
+- D3 require DNS, certificate chain and hostname checks on the demo device, the
+  registered GitHub callback and a real HTTPS request plus WSS upgrade and authenticated
+  STOMP CONNECT. Record endpoint and results. Missing inputs, self-signed
+  substitutes or disabled certificate verification fail Gate A.
+- D7 require VPS access, staging DNS, TLS and vault inputs. Repoint Expo and register
+  the staging OAuth callback. Repeat the device checks and real OAuth before retiring
+  the temporary endpoint and callback. Real push credentials are needed only for a
+  live push claim.
+- D10 freeze the Expo revision, SDK, redacted environment configuration, build ID,
+  artifact digest and device/OS alongside service image digests. Install that build
+  and repeat cold start, login, inbox, AI summary and authenticated WSS against the
+  candidate with excluded routes closed. A build failure, retry loop, missing proof
+  or failed smoke blocks promotion. Repeat after any relevant change.
+- Start optional features closed. The 78 h ceiling is high risk. Measure the host
+  before promotion and use the last verified isolated flow or a labeled recording
+  if mandatory evidence is missing.
+
+## Appendix A. Existing reads at `065ccdf`
+
+Static scan of 34 production files, 61 sites, 19 operations, 29 caller-operation
+rows and 10 directed pairs. This is a migration inventory. Default deny closed, deferred
+and unverified optional uses. Grant only the listed purpose for active uses. Apply §2 to
+each row. Auth verification and destination checks are additional private decisions.
+Confirm runtime coverage against traces and the assembled classpath.
+
+| Caller | Owner | Operation | Sites | Split disposition |
+|---|---|---|---:|---|
+| ai | auth | `findUser` | 1 | Optional project query |
+| ai | auth | `findWorkspacesForUser` | 1 | Optional MCP |
+| ai | board | `findOpenAssignedTasksDueBetween` | 1 | Deferred risk scan |
+| ai | board | `findTask` | 3 | Completion tracking only |
+| ai | board | `findTaskCommentThread` | 1 | Optional summary |
+| ai | board | `findTaskContext` | 3 | Optional summary |
+| ai | board | `findTasksByProject` | 3 | Optional query |
+| ai | gitci | `findLatestFailedAttemptForTask` | 1 | Optional task summary |
+| ai | gitci | `findLinkedFailedAttemptForTask` | 1 | Optional task summary |
+| ai | gitci | `findTaskGitSummaries` | 1 | Optional task summary |
+| auth | board | `findBoard` | 2 | Closed default board decoration |
+| auth | board | `findWorkspaceAuditSlice` | 1 | Closed audit |
+| board | auth | `findUsers` | 3 | Scoped actor labels |
+| board | auth | `findWorkspacesForUser` | 7 | Discovery and task permissions |
+| board | auth | `isWorkspaceMember` | 1 | Member checks |
+| gitci | ai | `embed` | 1 | Optional worker only |
+| gitci | auth | `findUserIdByGitHubId` | 1 | Bound actor lookup |
+| gitci | auth | `findWorkspacesForUser` | 2 | Onboarding |
+| gitci | auth | `isWorkspaceMember` | 2 | Actor membership |
+| gitci | board | `findBoard` | 1 | Validate board binding |
+| gitci | board | `findTasksByProject` | 1 | Closed cleanup |
+| notification | auth | `findVerifiedEmail` | 1 | Optional email |
+| notification | auth | `findWorkspacesForUser` | 2 | Closed chat webhooks |
+| notification | auth | `isWorkspaceMember` | 7 | Eligibility and preferences |
+| notification | board | `findBoard` | 2 | Mute scope |
+| notification | board | `findTask` | 2 | Scoped recipient lookup |
+| notification | board | `findTaskContext` | 5 | Scoped eligibility |
+| notification | board | `findTaskContexts` | 2 | Batch mute resolution |
+| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients |
+
+## Appendix B. Owned catalog
+
+PostgreSQL 17 rehearsal from V1–V48, counting constraint-backed indexes too.
+Six cross-owner FKs excluded from local counts. Extra transport and Flyway metadata
+are outside this baseline. The rehearsal used test owner roles and catalog comparisons.
+Runtime grants, Flyway starts, trigger effects, vector fallback and restore need new tests.
+
+| Owner | Tables | Local FKs | Indexes | User triggers |
+|---|---:|---:|---:|---:|
+| auth | 19 | 23 | 65 | 1 |
+| board | 28 | 34 | 104 | 3 |
+| gitci | 15 | 16 | 62 | 0 |
+| ai | 3 | 0 | 7 | 0 |
+| notification | 11 | 5 | 42 | 0 |
+| Total | 76 | 78 | 280 | 4 |
+
+- **auth** — `account_deletion_audit`, `auth_mfa_challenges`, `auth_mfa_enrollments`, `auth_mfa_factors`, `auth_mfa_recovery_codes`, `auth_mfa_verification_attempts`, `auth_session_families`, `oauth_flows`, `personal_access_tokens`, `refresh_tokens`, `user_identities`, `user_identity_emails`, `users`, `verification_tokens`, `workspace_erasure_receipts`, `workspace_invitations`, `workspace_members`, `workspace_security_audit_events`, `workspaces`
+- **board** — `attachment_deletion_outbox`, `board_account_cleanup_jobs`, `board_audit_events`, `board_automation_executions`, `board_automation_rules`, `board_custom_fields`, `board_draft_save_receipts`, `board_filter_presets`, `board_git_event_receipts`, `board_recurring_task_runs`, `board_recurring_tasks`, `board_task_key_counters`, `board_task_templates`, `boards`, `columns`, `sprints`, `task_attachments`, `task_checklist_items`, `task_comment_mentions`, `task_comment_reactions`, `task_comments`, `task_custom_field_values`, `task_links`, `task_status_transitions`, `task_tag_mappings`, `task_tags`, `task_watchers`, `tasks`
+- **gitci** — `ci_failed_task_links`, `ci_failure_cluster_jobs`, `ci_failure_clusters`, `ci_failure_event_outbox`, `ci_failures`, `ci_log_fetch_jobs`, `ci_pipelines`, `git_commit_task_links`, `git_commits`, `git_domain_event_outbox`, `git_pull_request_task_links`, `github_webhook_delivery_attempts`, `github_webhook_receipts`, `pull_requests`, `repositories`
+- **ai** — `ai_ci_summaries`, `ai_deadline_risk_flags`, `ai_task_completions`
+- **notification** — `chat_webhook_deliveries`, `chat_webhook_destination_events`, `chat_webhook_destinations`, `notification_channels`, `notification_device_tokens`, `notification_digest_runs`, `notification_email_outbox`, `notification_mutes`, `notification_preferences`, `notification_receipts`, `notifications`
+
+## Appendix C. Event contracts
+
+Five private decisions, four deferred lifecycle events, one local event and thirteen
+distributed types. Source and target describe contract participants, including future
+cleanup responsibilities. Deferred operations cannot emit, consume or replay on demo.
+For optional features require all corresponding consumers before opening the producer.
+
+| Name | Producer | Consumer or responder | Pattern and guard |
+|---|---|---|---|
+| `workspace.membership_check_requested` | Board + GitCI + AI | Auth | Synchronous request/decision — One scoped decision or deny on timeout |
+| `workspace.write_access_requested` | Board + GitCI + AI + Notification | Auth | Synchronous request/decision — Admission only while lifecycle operations stay frozen |
+| `task.references_resolve_requested` | GitCI | Board | Synchronous request/decision — One complete workspace and board scoped result before linking |
+| `task.workspace_check_requested` | GitCI | Board | Synchronous request/decision — Validate workspace and archive policy |
+| `ci.failure_log_read_requested` | AI | GitCI | Synchronous request/decision — Verify user access or event provenance and expiry before returning sanitized text |
+| `task.references_removed` | Board | GitCI + AI | Deferred — Prevent stale task links and prohibit resurrection on replay |
+| `workspace.erasure_requested` | Auth | Board + GitCI + AI + Notification | Deferred — Requires fencing and coordinated rollback |
+| `workspace.deleted` | Auth | Board + GitCI + AI + Notification | Deferred — Requires verified cleanup and replay fences |
+| `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
+| `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
+| `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking |
+| `task.commented` | Board | Notification | Distributed outbox — Scope mentions without exposing comment content |
+| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Do not expose other watchers |
+| `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
+| `git.pr_opened` | GitCI | Board + Notification | Distributed outbox — Preserve actor and deduplicate per consumer |
+| `git.pr_merged` | GitCI | Board + Notification | Distributed outbox — Ignore stale open after merge |
+| `git.task_activity_changed` | GitCI | Board | Distributed after-commit hint — Authoritative refetch on reconnect |
+| `ci.failure_recorded` | GitCI | GitCI | Local after-commit hint with durable job recovery — Keep clustering jobs and fallback in GitCI |
+| `ci.task_failed` | GitCI | Notification | Distributed outbox — Route only to eligible recipients |
+| `ci.failure_detected` | GitCI | AI | Distributed outbox — Persist job once before acknowledgement and check excerpt expiry |
+| `ci.failure_summarized` | AI | Notification | Distributed outbox — Publish after summary storage and correlate with original failure |
+| `risk.deadline_flagged` | AI | Notification | Distributed outbox — Retain existing deduplication by assignee severity and due date |
+
+## Appendix D. Restricted HTTP matrix v1
+
+The 194 controller mappings at `065ccdf` include the 12 M-003 additions. **Required**
+means open only after verification, with existing authentication, roles, limits and
+scope checks. **Closed** means absent at the gateway and denied by the owner.
+**Optional** stays closed until separately verified and included in the signed release
+matrix. Health probes outside the public matrix stay private. STOMP and conditional
+MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
+Unlisted verbs, paths and newly discovered handlers default closed. The proposed
+profile has 68 required, 12 optional and 114 closed entries. CI summary processing
+is an internal event path. The optional task-summary API is a separate feature.
+
+| Owner | Method | Path | Demo |
+|---|---|---|---|
+| ai | GET | `/api/v1/ai/health` | Required |
+| ai | POST | `/api/v1/ai/board-drafts` | Optional |
+| ai | POST | `/api/v1/ai/project-query` | Optional |
+| ai | POST | `/api/v1/ai/task-breakdown` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
+| auth | DELETE | `/api/v1/auth/identities/github` | Closed |
+| auth | DELETE | `/api/v1/auth/me` | Closed |
+| auth | DELETE | `/api/v1/auth/me/sessions` | Required |
+| auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
+| auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Closed |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Closed |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
+| auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
+| auth | GET | `/api/v1/audit-logs` | Closed |
+| auth | GET | `/api/v1/audit-logs/export` | Closed |
+| auth | GET | `/api/v1/auth/health` | Closed |
+| auth | GET | `/api/v1/auth/invitations/preview` | Closed |
+| auth | GET | `/api/v1/auth/me` | Required |
+| auth | GET | `/api/v1/auth/me/mfa` | Required |
+| auth | GET | `/api/v1/auth/me/sessions` | Required |
+| auth | GET | `/api/v1/auth/me/sign-in-methods` | Required |
+| auth | GET | `/api/v1/auth/oauth/github/callback` | Required |
+| auth | GET | `/api/v1/auth/providers` | Required |
+| auth | GET | `/api/v1/auth/tokens` | Closed |
+| auth | GET | `/api/v1/auth/workspaces` | Required |
+| auth | GET | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
+| auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
+| auth | GET | `/api/v1/workspaces/{workspaceId}/settings` | Required |
+| auth | PATCH | `/api/v1/auth/me` | Required |
+| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
+| auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Closed |
+| auth | POST | `/api/v1/auth/change-password` | Required |
+| auth | POST | `/api/v1/auth/forgot-password` | Closed |
+| auth | POST | `/api/v1/auth/invitations/accept` | Closed |
+| auth | POST | `/api/v1/auth/login` | Required |
+| auth | POST | `/api/v1/auth/logout` | Required |
+| auth | POST | `/api/v1/auth/me/mfa/enrollment` | Required |
+| auth | POST | `/api/v1/auth/me/mfa/enrollment/confirm` | Required |
+| auth | POST | `/api/v1/auth/me/mfa/enrollment/github/authorize` | Required |
+| auth | POST | `/api/v1/auth/me/mfa/recovery-codes/replace` | Required |
+| auth | POST | `/api/v1/auth/mfa/challenge/verify` | Required |
+| auth | POST | `/api/v1/auth/oauth/exchange` | Required |
+| auth | POST | `/api/v1/auth/oauth/github/authorize` | Required |
+| auth | POST | `/api/v1/auth/oauth/github/link` | Closed |
+| auth | POST | `/api/v1/auth/oauth/github/reauth` | Required |
+| auth | POST | `/api/v1/auth/oauth/mobile/authorize` | Required |
+| auth | POST | `/api/v1/auth/oauth/mobile/exchange` | Required |
+| auth | POST | `/api/v1/auth/refresh` | Required |
+| auth | POST | `/api/v1/auth/register` | Closed |
+| auth | POST | `/api/v1/auth/resend-verification` | Closed |
+| auth | POST | `/api/v1/auth/reset-password` | Closed |
+| auth | POST | `/api/v1/auth/tokens` | Closed |
+| auth | POST | `/api/v1/auth/verify-email` | Closed |
+| auth | POST | `/api/v1/auth/workspaces` | Closed |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
+| board | DELETE | `/api/v1/attachments/{id}` | Optional |
+| board | DELETE | `/api/v1/boards/{boardId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Closed |
+| board | DELETE | `/api/v1/columns/{columnId}` | Closed |
+| board | DELETE | `/api/v1/sprints/{sprintId}/tasks` | Closed |
+| board | DELETE | `/api/v1/sprints/{sprintId}/tasks/{taskId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/archive` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | GET | `/api/v1/attachments/{id}/download` | Optional |
+| board | GET | `/api/v1/boards/health` | Closed |
+| board | GET | `/api/v1/boards/{boardId}` | Required |
+| board | GET | `/api/v1/boards/{boardId}/activity` | Required |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/backlog` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/columns` | Required |
+| board | GET | `/api/v1/boards/{boardId}/custom-fields` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/export/csv` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/export/pdf` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/filter-presets` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/filters` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/labels` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/presence` | Required |
+| board | GET | `/api/v1/boards/{boardId}/progress` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/burndown` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/cfd` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/cycle-time` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/lead-time` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/workload` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/schedule` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/sprints` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/task-templates` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/tasks/archived` | Closed |
+| board | GET | `/api/v1/columns/{columnId}` | Required |
+| board | GET | `/api/v1/columns/{columnId}/tasks` | Required |
+| board | GET | `/api/v1/tasks/me` | Required |
+| board | GET | `/api/v1/tasks/{taskId}` | Required |
+| board | GET | `/api/v1/tasks/{taskId}/activity` | Required |
+| board | GET | `/api/v1/tasks/{taskId}/attachments` | Optional |
+| board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
+| board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/links` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
+| board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
+| board | PATCH | `/api/v1/boards/{boardId}` | Required |
+| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Closed |
+| board | PATCH | `/api/v1/columns/{columnId}` | Required |
+| board | PATCH | `/api/v1/columns/{columnId}/reorder` | Required |
+| board | PATCH | `/api/v1/sprints/{sprintId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}` | Required |
+| board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
+| board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Closed |
+| board | POST | `/api/v1/boards` | Required |
+| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/columns` | Required |
+| board | POST | `/api/v1/boards/{boardId}/custom-fields` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/filter-presets` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/labels` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/sprints` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/task-templates` | Closed |
+| board | POST | `/api/v1/columns/{columnId}/tasks` | Required |
+| board | POST | `/api/v1/columns/{columnId}/tasks/from-template` | Closed |
+| board | POST | `/api/v1/sprints/{sprintId}/complete` | Closed |
+| board | POST | `/api/v1/sprints/{sprintId}/start` | Closed |
+| board | POST | `/api/v1/sprints/{sprintId}/tasks` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
+| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
+| board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/comments` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/links` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Optional |
+| board | PUT | `/api/v1/tasks/{taskId}` | Required |
+| board | PUT | `/api/v1/tasks/{taskId}/archive` | Closed |
+| board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Closed |
+| board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Closed |
+| gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
+| gitci | GET | `/api/v1/gitci/health` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request` | Required |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks` | Required |
+| gitci | POST | `/api/v1/gitci/failures/cluster` | Closed |
+| gitci | POST | `/api/v1/gitci/webhook/github` | Required |
+| gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
+| gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Closed |
+| notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
+| notification | DELETE | `/api/v1/notifications/{id}` | Required |
+| notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
+| notification | GET | `/api/v1/notifications` | Required |
+| notification | GET | `/api/v1/notifications/devices` | Required |
+| notification | GET | `/api/v1/notifications/digest/preview` | Closed |
+| notification | GET | `/api/v1/notifications/health` | Closed |
+| notification | GET | `/api/v1/notifications/mute` | Required |
+| notification | GET | `/api/v1/notifications/mutes` | Required |
+| notification | GET | `/api/v1/notifications/preferences` | Required |
+| notification | GET | `/api/v1/notifications/unread-count` | Required |
+| notification | GET | `/api/v1/workspaces/{workspaceId}/webhooks` | Closed |
+| notification | PATCH | `/api/v1/notifications/{id}/read` | Required |
+| notification | POST | `/api/v1/notifications/devices` | Required |
+| notification | POST | `/api/v1/notifications/mute` | Required |
+| notification | POST | `/api/v1/notifications/read-all` | Required |
+| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks` | Closed |
+| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test` | Closed |
+| notification | PUT | `/api/v1/notifications/preferences` | Required |
+| notification | PUT | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |

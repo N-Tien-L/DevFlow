@@ -93,3 +93,10 @@ subprojects {
         dependsOn(verifyModuleBoundaries)
     }
 }
+
+tasks.register("ciModulesCheck") {
+    description = "Runs root and non-app checks for the CI modules shard."
+    group = "verification"
+    dependsOn(tasks.named("check"), verifyModuleBoundaries)
+    dependsOn(subprojects.filter { it.name != "app" }.map { "${it.path}:check" })
+}

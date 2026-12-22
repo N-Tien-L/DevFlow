@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.internal.security.JwtTokenProvider;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -30,12 +31,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** PostgreSQL 17 end-to-end tests for T-058 onboarding, rotation, signed ping binding and health. */
-@Testcontainers
 @AutoConfigureMockMvc
 @SpringBootTest(properties = {
         "devflow.gitci.outbox.worker-enabled=false",
@@ -44,14 +41,13 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "devflow.board.git.auto-transition-enabled=false",
         "devflow.gitci.read.rate-limit.capacity=500"
 })
-class GitHubRepositoryOnboardingIntegrationTest {
+class GitHubRepositoryOnboardingIntegrationTest extends SharedPostgresDatabase {
     private static final String ENCRYPTION_KEY = Base64.getEncoder().encodeToString(
             "c058-test-key-0123456789abcdef01".getBytes(StandardCharsets.UTF_8));
     private static final String PUBLIC_BASE_URL = "https://devflow.example.com";
     private static final UUID LEGACY_BINDING = UUID.fromString("c0580000-0000-4000-8000-000000000099");
 
-    @Container
-    static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {

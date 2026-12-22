@@ -7,7 +7,9 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +49,14 @@ public class NotificationController {
     @PostMapping("/read-all")
     public Map<String, Integer> markAllRead(Authentication authentication) {
         return Map.of("updated", service.markAllRead(userId(authentication)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID id) {
+        UUID user = authenticatedUser(authentication);
+        limiter.check(user, NotificationRateLimiter.Quota.MUTATION);
+        service.delete(user, id);
+        return ResponseEntity.noContent().build();
     }
 
     private UUID userId(Authentication authentication) {

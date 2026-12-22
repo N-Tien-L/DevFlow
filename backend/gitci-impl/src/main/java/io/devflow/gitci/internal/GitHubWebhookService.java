@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -42,10 +43,19 @@ class GitHubWebhookService {
     private final GitWebhookIngestion ingestion;
     private final CiWorkflowIngestion workflows;
     private final MeterRegistry metrics;
+    private final WorkspaceWriteFence writeFence;
 
     GitHubWebhookService(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubWebhookProperties properties,
                          RepositorySecretCipher cipher, GitWebhookIngestion ingestion, CiWorkflowIngestion workflows,
                          MeterRegistry metrics) {
+        this(jdbc, manager, properties, cipher, ingestion, workflows, metrics,
+                WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    GitHubWebhookService(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubWebhookProperties properties,
+                         RepositorySecretCipher cipher, GitWebhookIngestion ingestion, CiWorkflowIngestion workflows,
+                         MeterRegistry metrics, WorkspaceWriteFence writeFence) {
         this.ingestion = ingestion;
         this.workflows = workflows;
         this.jdbc = jdbc;
@@ -58,6 +68,7 @@ class GitHubWebhookService {
         this.cipher = cipher;
         this.verifier = new GitHubWebhookSignatureVerifier(clock);
         this.metrics = metrics;
+        this.writeFence = writeFence;
         JsonFactory factory = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(32)
                         .maxStringLength(properties.getMaxBodyBytes()).maxNumberLength(64).build()).build();
@@ -66,8 +77,10 @@ class GitHubWebhookService {
 
     int receive(UUID id, String signature, String delivery, String event, byte[] body) {
         boolean verified = false;
+        UUID attemptWorkspace = null;
         try {
             Binding binding = loadBinding(id);
+            attemptWorkspace = binding.workspaceId();
             KeyMaterial keys = resolveKeys(id, binding);
             if (!verifier.verify(body, signature, keys.current(), keys.previous(), keys.previousValidUntil()))
                 throw new WebhookFailure(401, "WEBHOOK_UNAUTHORIZED");
@@ -104,7 +117,7 @@ class GitHubWebhookService {
                         throw new WebhookFailure(400, "WEBHOOK_INVALID_PAYLOAD");
                 }
                 default -> {
-                    recordAttemptSafely(id, delivery, event, "PROCESSED");
+                    recordAttemptSafely(attemptWorkspace, id, delivery, event, "PROCESSED");
                     return 204;
                 }
             }
@@ -116,13 +129,15 @@ class GitHubWebhookService {
                     storeWebhook(id, binding, remoteId, delivery, digest, event, plan, attempt));
             // Health is written after the ingestion transaction commits: a health failure can never roll
             // back a delivery that was already accepted and persisted.
-            recordAttemptSafely(id, delivery, event, "PROCESSED");
+            recordAttemptSafely(attemptWorkspace, id, delivery, event, "PROCESSED");
             return result;
         } catch (WebhookFailure ex) {
-            if (verified && ex.status != 429) recordAttemptSafely(id, delivery, event, "FAILED");
+            if (verified && ex.status != 429) recordAttemptSafely(attemptWorkspace, id, delivery, event, "FAILED");
             throw ex;
+        } catch (WorkspaceWriteDeniedException ex) {
+            throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
         } catch (org.springframework.transaction.TransactionException | DataAccessException ex) {
-            if (verified) recordAttemptSafely(id, delivery, event, "FAILED");
+            if (verified) recordAttemptSafely(attemptWorkspace, id, delivery, event, "FAILED");
             throw new WebhookFailure(503, "WEBHOOK_UNAVAILABLE");
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
@@ -177,6 +192,7 @@ class GitHubWebhookService {
     private int storeWebhook(UUID id, Binding expected, String providerRepositoryId, String delivery,
                              String digest, String event, GitWebhookIngestion.Plan plan,
                              CiWorkflowIngestion.Attempt attempt) {
+        writeFence.require(expected.workspaceId());
         jdbc.execute("SET LOCAL lock_timeout = '2s'");
         jdbc.execute("SET LOCAL statement_timeout = '4s'");
         List<Binding> rows = jdbc.query("SELECT workspace_id, provider, remote_repo_id, webhook_secret_ref, "
@@ -226,9 +242,12 @@ class GitHubWebhookService {
         return event.equals("ping") ? 200 : 204;
     }
 
-    private void recordAttemptSafely(UUID id, String delivery, String event, String outcome) {
+    private void recordAttemptSafely(UUID workspaceId, UUID id, String delivery, String event, String outcome) {
         try {
-            attempts.executeWithoutResult(status -> recordAttempt(id, delivery, event, outcome));
+            attempts.executeWithoutResult(status -> {
+                writeFence.require(workspaceId);
+                recordAttempt(id, delivery, event, outcome);
+            });
             metrics.counter("devflow.gitci.webhook.attempts", "outcome", outcome.toLowerCase(java.util.Locale.ROOT))
                     .increment();
         } catch (RuntimeException ex) {

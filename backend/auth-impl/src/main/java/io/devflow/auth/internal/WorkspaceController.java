@@ -5,12 +5,14 @@ import io.devflow.auth.api.CreateInvitationRequest;
 import io.devflow.auth.api.CreateWorkspaceRequest;
 import io.devflow.auth.api.TransferWorkspaceOwnershipRequest;
 import io.devflow.auth.api.UpdateWorkspaceMemberRoleRequest;
+import io.devflow.auth.api.WorkspaceInvitationPreviewResponse;
 import io.devflow.auth.api.WorkspaceInvitationSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.auth.internal.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,11 +23,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST API for workspace creation, member invitations (T-007) and ownership transfer (T-009). All endpoints
- * require a JWT; each is rate limited per user inside the service layer.
+ * except public {@code GET /invitations/preview} (rate-limited per IP) require a JWT and are rate-limited per user.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -112,6 +115,19 @@ public class WorkspaceController {
             @PathVariable("invitationId") UUID invitationId) {
         invitationService.revoke(principal.getId(), workspaceId, invitationId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Public non-PII preview of a pending workspace invitation without consuming it (M-003).
+     * Rate-limited per IP by {@link io.devflow.auth.internal.security.RateLimitingInterceptor}.
+     */
+    @GetMapping("/invitations/preview")
+    public ResponseEntity<WorkspaceInvitationPreviewResponse> previewInvitation(
+            @RequestParam(name = "token") String token) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .body(invitationService.preview(token));
     }
 
     /**

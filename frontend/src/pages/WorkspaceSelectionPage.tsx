@@ -164,12 +164,24 @@ export default function WorkspaceSelectionPage() {
                       <ArrowRightIcon className="size-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 motion-reduce:group-hover:translate-x-0 dark:text-slate-500 dark:group-hover:text-indigo-400" />
                     </Link>
                     <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--df-border)] px-4 py-2">
-                      <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                        Thành viên và lời mời
-                      </Link>
-                      <Link to={`/workspaces/${workspace.id}/repositories`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
-                        Kho mã nguồn
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-x-3">
+                        <Link to={`/workspaces/${workspace.id}/members`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                          Thành viên và lời mời
+                        </Link>
+                        <Link to={`/workspaces/${workspace.id}/repositories`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                          Kho mã nguồn
+                        </Link>
+                        {(workspace.role === 'OWNER' || workspace.role === 'ADMIN') && (
+                          <>
+                            <Link to={`/workspaces/${workspace.id}/settings`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                              Cài đặt workspace
+                            </Link>
+                            <Link to={`/workspaces/${workspace.id}/audit-logs`} className={`${linkClass} inline-flex min-h-8 items-center text-xs`}>
+                              Nhật ký kiểm toán
+                            </Link>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </li>

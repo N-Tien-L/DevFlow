@@ -400,9 +400,11 @@ class AccountDeletionApiIntegrationTest {
         // Re-delivery of both events records the jobs again and re-runs them: nothing changes, nothing fails.
         UserAccountDeletedEvent userEvent = new UserAccountDeletedEvent(user.id(), Instant.now());
         WorkspaceDeletedEvent workspaceEvent = new WorkspaceDeletedEvent(soleWorkspace, user.id(), Instant.now());
-        boardListener.record(userEvent);
-        boardListener.record(workspaceEvent);
-        boardListener.record(userEvent);
+        transactionTemplate.executeWithoutResult(status -> {
+            boardListener.record(userEvent);
+            boardListener.record(workspaceEvent);
+            boardListener.record(userEvent);
+        });
         assertThat(cleanupJobs(user.id(), soleWorkspace)).isEqualTo(2);
         boardListener.on(userEvent);
         boardListener.on(workspaceEvent);

@@ -494,7 +494,8 @@ class TaskAttachmentApiH2IntegrationTest {
         UUID inflightId = UUID.fromString(inflightPending.get("attachmentId").asText());
         String inflightStagingKey = "staging/workspaces/" + workspace + "/tasks/" + task + "/" + inflightId;
         new TransactionTemplate(transactionManager).executeWithoutResult(
-                status -> assertThat(deletionWorker.enqueueForTaskAndDeleteMetadata(task)).isEqualTo(2));
+                // 1 READY key + 2 dual keys (staging/<key> and <key>) for PENDING attachment (T-064).
+                status -> assertThat(deletionWorker.enqueueForTaskAndDeleteMetadata(task)).isEqualTo(3));
         awaitDeletedFromStorage(taskKey);
         Timestamp scheduledNextAttempt = jdbc.queryForObject(
                 "SELECT next_attempt_at FROM attachment_deletion_outbox WHERE object_key = ?",

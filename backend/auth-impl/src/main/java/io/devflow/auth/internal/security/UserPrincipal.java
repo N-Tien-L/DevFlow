@@ -20,17 +20,38 @@ public class UserPrincipal implements UserDetails, AuthenticatedActor {
     private final UUID id;
     private final String email;
     private final String password;
+    private final int tokenVersion;
+    private final UUID sessionId;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(UUID id, String email, String password, Collection<? extends GrantedAuthority> authorities) {
+        this(id, email, password, authorities, 0, null);
+    }
+
+    private UserPrincipal(UUID id, String email, String password, Collection<? extends GrantedAuthority> authorities,
+                          int tokenVersion, UUID sessionId) {
         this.id = Objects.requireNonNull(id, "User ID cannot be null");
         this.email = Objects.requireNonNull(email, "Email cannot be null");
         this.password = password != null ? password : "";
+        this.tokenVersion = tokenVersion;
+        this.sessionId = sessionId;
         this.authorities = authorities != null ? authorities : Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER"));
     }
 
     public static UserPrincipal create(UUID id, String email) {
         return new UserPrincipal(id, email, "", Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER")));
+    }
+
+    static UserPrincipal fromAccessJwt(UUID id, String email, int tokenVersion, UUID sessionId) {
+        return new UserPrincipal(id, email, "", null, tokenVersion, sessionId);
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public UUID getSessionId() {
+        return sessionId;
     }
 
     public static UserPrincipal create(UserEntity user) {

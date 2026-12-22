@@ -10,6 +10,7 @@ import io.devflow.ai.internal.security.AiActorProvider;
 import io.devflow.ai.support.McpSseClient;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpResponse;
 import java.time.Duration;
@@ -39,9 +40,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * T-035: the MCP server through the real SSE transport ({@code GET /sse}, {@code POST /mcp/message}) on a real
@@ -58,15 +56,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "spring.ai.model.audio.speech=none",
         "spring.ai.model.audio.transcription=none"
 })
-@Testcontainers
 @DisplayName("MCP server: identity, session binding and tools over the real SSE transport")
-class McpServerIntegrationTest {
+class McpServerIntegrationTest extends SharedPostgresDatabase {
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow");
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry registry) {

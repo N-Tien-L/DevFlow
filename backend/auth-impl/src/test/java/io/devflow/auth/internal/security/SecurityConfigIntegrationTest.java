@@ -23,7 +23,8 @@ import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes = {TestAuthApplication.class, SecurityConfigIntegrationTest.TestEndpointConfig.class})
+@SpringBootTest(classes = {TestAuthApplication.class, SecurityConfigIntegrationTest.TestEndpointConfig.class},
+        properties = {"devflow.auth.mfa.active-key=", "devflow.auth.mfa.keys="})
 @AutoConfigureMockMvc
 @DisplayName("SecurityConfig Integration Tests")
 class SecurityConfigIntegrationTest {
@@ -60,11 +61,11 @@ class SecurityConfigIntegrationTest {
     }
 
     @Test
-    @DisplayName("Public endpoint /api/v1/auth/health should be accessible anonymously")
+    @DisplayName("Public Auth health reports a missing MFA keyring anonymously")
     void publicHealthEndpoint_shouldBeAccessibleWithoutToken() throws Exception {
         mockMvc.perform(get("/api/v1/auth/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status", is("UP")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status", is("DOWN")))
                 .andExpect(jsonPath("$.module", is("auth")));
     }
 

@@ -42,7 +42,13 @@ against production.** Production only runs L3 (read-only) with a pre-verified sm
 
 ### 3.1 Environment
 
-**Local (exactly what was verified):**
+**Local setup**
+
+For a new database, generate a dedicated 32-byte key once with `openssl rand -base64 32`.
+In the private Compose `.env`, set `DEVFLOW_AUTH_MFA_ACTIVE_KEY=local1` and
+`DEVFLOW_AUTH_MFA_KEYS=local1=<generated value>`. For an existing database, load its
+original keyring. Keep the keys outside the database and restore them with the backup.
+
 
 ```bash
 docker compose up -d --build          # db, mailpit, backend, frontend, prometheus, grafana
@@ -68,6 +74,7 @@ person's `.env`.
 
 | Variable | Production value | If wrong |
 |---|---|---|
+| `DEVFLOW_AUTH_MFA_ACTIVE_KEY` / `DEVFLOW_AUTH_MFA_KEYS` | Active ID and comma-separated `id=base64` entries from the secret manager on every replica | Missing or malformed keys block Auth readiness. Removing a retained key can lock out existing users. |
 | `JWT_SECRET` | Random ≥ 32 bytes (`openssl rand -hex 32`) | Tokens can be forged; the repo default is local-only |
 | `TURNSTILE_ENABLED` | `true` + `TURNSTILE_SECRET_KEY` | Enabled without a key → **startup fails** |
 | `VITE_TURNSTILE_SITE_KEY` / `VITE_TURNSTILE_REQUIRED` | Frontend build args | No widget; public forms unprotected |

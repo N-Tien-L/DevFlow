@@ -202,7 +202,21 @@ export default function WorkspaceManagementPage() {
           {role && <RoleBadge role={role} />}
         </div>
       )}
-      action={<Link className={linkClass} to="/workspaces">Quay lại workspace</Link>}
+      action={(
+        <div className="flex flex-wrap items-center gap-3">
+          {canManage && (
+            <Link className={linkClass} to={`/workspaces/${workspaceId}/settings`}>
+              Cài đặt workspace
+            </Link>
+          )}
+          {canManage && (
+            <Link className={linkClass} to={`/workspaces/${workspaceId}/audit-logs`}>
+              Nhật ký kiểm toán
+            </Link>
+          )}
+          <Link className={linkClass} to="/workspaces">Quay lại workspace</Link>
+        </div>
+      )}
     >
       <div className="space-y-5">
         {error && <FormAlert tone="error">{error}</FormAlert>}

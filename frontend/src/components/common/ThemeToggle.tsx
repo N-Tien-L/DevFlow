@@ -1,15 +1,17 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { useState } from 'react';
 import { setAppearance } from './appearance';
 
 export function ThemeToggle() {
+  const { t } = useI18n();
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   return (
     <button
       type="button"
       className="inline-grid size-10 shrink-0 place-items-center rounded-lg text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]"
-      aria-label="Giao diện tối"
+      aria-label={t('shell.dark')}
       aria-pressed={dark}
-      title={dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+      title={dark ? t('shell.lightSwitch') : t('shell.darkSwitch')}
       onClick={() => {
         setAppearance(!dark);
         setDark(!dark);

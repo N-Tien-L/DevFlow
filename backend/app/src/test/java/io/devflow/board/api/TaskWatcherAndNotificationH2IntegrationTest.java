@@ -119,7 +119,10 @@ class TaskWatcherAndNotificationH2IntegrationTest {
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS notification_preferences (
                     user_id UUID PRIMARY KEY, version BIGINT, zone_id VARCHAR(100), digest_time TIME, digest_retry_after TIMESTAMP WITH TIME ZONE,
-                    digest_cutoff_at TIMESTAMP WITH TIME ZONE, next_due_at TIMESTAMP WITH TIME ZONE)
+                    digest_cutoff_at TIMESTAMP WITH TIME ZONE, next_due_at TIMESTAMP WITH TIME ZONE,
+                    push_enabled BOOLEAN NOT NULL DEFAULT TRUE, quiet_hours_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    quiet_hours_start TIME NOT NULL DEFAULT '22:00', quiet_hours_end TIME NOT NULL DEFAULT '07:00',
+                    critical_bypass_enabled BOOLEAN NOT NULL DEFAULT TRUE, snooze_until TIMESTAMP WITH TIME ZONE)
                 """);
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS notification_channels (

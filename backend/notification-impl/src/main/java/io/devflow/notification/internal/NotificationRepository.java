@@ -49,11 +49,17 @@ public class NotificationRepository {
         return jdbc.update("UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL",
                 Timestamp.from(now), recipientId);
     }
+    public int deleteOwned(UUID recipientId, UUID id) {
+        return jdbc.update("DELETE FROM notifications WHERE recipient_id = ? AND id = ?", recipientId, id);
+    }
     public int deleteBatch(Instant cutoff, int limit) {
         return jdbc.update("""
                 DELETE FROM notifications WHERE id IN
                     (SELECT id FROM notifications WHERE created_at < ? ORDER BY created_at, id LIMIT ?)
                 """, Timestamp.from(cutoff), limit);
+    }
+    public int deleteByWorkspaceId(UUID workspaceId) {
+        return jdbc.update("DELETE FROM notifications WHERE workspace_id = ?", workspaceId);
     }
     private static NotificationResponse map(ResultSet rs, int row) throws SQLException {
         Timestamp readAt = rs.getTimestamp("read_at");

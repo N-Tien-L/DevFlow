@@ -78,7 +78,7 @@ public class PersonalAccessTokenService {
 
         Instant now = clock.instant();
         UserEntity owner = userRepository.findByIdForUpdate(actorId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("USER_NOT_FOUND", "User not found."));
         if (tokenRepository.countLiveTokens(actorId, now) >= properties.getMaxActivePerUser()) {
             metrics.personalAccessTokenCreated("limit_reached");
             throw new ConflictException("TOKEN_LIMIT_REACHED",
@@ -122,7 +122,7 @@ public class PersonalAccessTokenService {
         rateLimiterService.checkRateLimit(RateLimitProperties.PAT_MANAGE, actorId.toString());
         if (tokenRepository.revoke(tokenId, actorId, clock.instant()) == 0) {
             metrics.personalAccessTokenRevoked("not_found");
-            throw new ResourceNotFoundException("Access token not found.");
+            throw new ResourceNotFoundException("ACCESS_TOKEN_NOT_FOUND", "Access token not found.");
         }
         metrics.personalAccessTokenRevoked("success");
         log.info("User {} revoked access token {}", actorId, tokenId);

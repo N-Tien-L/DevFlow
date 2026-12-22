@@ -2,8 +2,11 @@ package io.devflow.ai.internal.risk;
 
 import io.devflow.common.event.TaskReferencesRemovedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.common.event.WorkspaceErasureRequestedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps deadline-risk data in step with deletions (T-037, design D6, spec "Risk data follows task and workspace
@@ -40,5 +43,18 @@ public class RiskDataCleanupListeners {
     @EventListener
     public void on(WorkspaceDeletedEvent event) {
         eraser.eraseWorkspace(event.workspaceId());
+    }
+
+    /**
+     * Auth publishes this inside its deleting transaction for explicit workspace deletion (T-064). The AI module
+     * joins the transaction, deletes its deadline-risk flags, completion-pace rows and CI summaries for the target
+     * workspace, and acknowledges {@code AI} exactly once only after every delete succeeds. Any failure propagates
+     * and rolls back the whole erasure, leaving {@code AI} unacknowledged.
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void on(WorkspaceErasureRequestedEvent event) {
+        eraser.eraseWorkspace(event.workspaceId());
+        event.acknowledge(WorkspaceErasureRequestedEvent.Participant.AI);
     }
 }

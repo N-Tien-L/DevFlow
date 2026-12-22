@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,6 +58,7 @@ class GitHubRepositoryOnboardingService {
     private final RepositorySecretCipher cipher;
     private final RepositoryOnboardingProperties properties;
     private final MeterRegistry metrics;
+    private final WorkspaceWriteFence writeFence;
 
     GitHubRepositoryOnboardingService(
             JdbcTemplate jdbc,
@@ -67,6 +69,21 @@ class GitHubRepositoryOnboardingService {
             RepositorySecretCipher cipher,
             RepositoryOnboardingProperties properties,
             MeterRegistry metrics) {
+        this(jdbc, txManager, authApi, boardApi, rateLimiter, cipher, properties, metrics,
+                WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    GitHubRepositoryOnboardingService(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager txManager,
+            AuthApi authApi,
+            BoardApi boardApi,
+            GitCiReadRateLimiter rateLimiter,
+            RepositorySecretCipher cipher,
+            RepositoryOnboardingProperties properties,
+            MeterRegistry metrics,
+            WorkspaceWriteFence writeFence) {
         this.jdbc = jdbc;
         this.writeTx = new TransactionTemplate(txManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
@@ -77,6 +94,7 @@ class GitHubRepositoryOnboardingService {
         this.cipher = cipher;
         this.properties = properties;
         this.metrics = metrics;
+        this.writeFence = writeFence;
     }
 
     GitHubRepositoryConnectionListResponse list(UUID workspaceId) {
@@ -136,6 +154,7 @@ class GitHubRepositoryOnboardingService {
             String callbackUrl = callbackUrl(base, id);
             try {
                 writeTx.executeWithoutResult(status -> {
+                    writeFence.require(workspaceId);
                     Integer existing = jdbc.queryForObject("SELECT count(*) FROM repositories "
                             + "WHERE provider = 'GITHUB' AND lower(name) = lower(?)", Integer.class, repository);
                     if (existing != null && existing > 0) {
@@ -180,6 +199,7 @@ class GitHubRepositoryOnboardingService {
             String base = properties.validatedBaseUrl();
 
             Rotated result = writeTx.execute(status -> {
+                writeFence.require(workspaceId);
                 List<ManagedRow> rows = jdbc.query("""
                                 SELECT id, board_id, name, repository_url, remote_repo_id,
                                        webhook_secret_ciphertext, previous_secret_valid_until

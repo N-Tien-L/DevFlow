@@ -18,7 +18,6 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -113,8 +112,8 @@ public class AiChatClientConfig {
                 .failureRateThreshold(settings.getFailureRateThreshold())
                 .waitDurationInOpenState(settings.getWaitDurationInOpenState())
                 .permittedNumberOfCallsInHalfOpenState(settings.getPermittedNumberOfCallsInHalfOpenState())
-                // A rejected request (bad prompt, auth) is not a provider outage.
-                .ignoreExceptions(NonTransientAiException.class)
+                // A rejected request (bad prompt, auth, unsupported response_format) is not a provider outage.
+                .ignoreException(AiChatGateway::isNonTransientAiFailure)
                 .build();
         // Registered in the shared registries so resilience4j_* metrics are exported.
         Retry retry = retryRegistry.getIfAvailable(RetryRegistry::ofDefaults).retry(RESILIENCE_NAME, retryConfig);

@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import io.devflow.auth.api.LoginRequest;
 import io.devflow.auth.api.RegisterRequest;
 import io.devflow.auth.internal.TestAuthApplication;
 import io.devflow.auth.internal.repository.UserRepository;
@@ -192,6 +193,43 @@ class TurnstileRegistrationIntegrationTest {
                 .andExpect(jsonPath("$.code", is("BOT_PROTECTION_UNAVAILABLE")));
 
         assertThat(userRepository.findByEmail("slow@devflow.io")).isEmpty();
+    }
+
+    @Test
+    void passwordLoginVerifiesSiteverifyBeforeAuthenticating() throws Exception {
+        String email = "turnstile-login@devflow.io";
+        register(email, "registration-fixture").andExpect(status().isCreated());
+        var active = userRepository.findByEmail(email).orElseThrow();
+        active.activate(java.time.Instant.now());
+        userRepository.saveAndFlush(active);
+        int afterRegistration = STUB_CALLS.get();
+
+        login(email, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code", is("BOT_CHALLENGE_FAILED")));
+        assertThat(STUB_CALLS).hasValue(afterRegistration);
+        STUB_BODY.set("{\"success\":false}");
+        login(email, "rejected-fixture").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code", is("BOT_CHALLENGE_FAILED")))
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        assertThat(STUB_CALLS).hasValue(afterRegistration + 1);
+
+        STUB_BODY.set("{\"success\":true}");
+        login(email, "accepted-fixture").andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isString());
+        assertThat(STUB_CALLS).hasValue(afterRegistration + 2);
+        STUB_STATUS.set(502);
+        login(email, "unavailable-fixture").andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code", is("BOT_PROTECTION_UNAVAILABLE")))
+                .andExpect(jsonPath("$.accessToken").doesNotExist());
+        assertThat(STUB_CALLS).hasValue(afterRegistration + 3);
+    }
+
+    private ResultActions login(String email, String token) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/login")
+                .with(request -> {
+                    request.setRemoteAddr("198.51.100." + IP_SUFFIX.getAndIncrement());
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(new LoginRequest(email, STRONG_PASSWORD, token))));
     }
 
     private CircuitBreaker.State circuitState() {

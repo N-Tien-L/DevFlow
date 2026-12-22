@@ -93,7 +93,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         return;
                     }
                     if (Boolean.FALSE.equals(revoked)) {
-                        UserPrincipal principal = UserPrincipal.create(userId, email);
+                        UserPrincipal principal = UserPrincipal.fromAccessJwt(userId, email, tokenVersion,
+                                JwtTokenProvider.sessionId(claims));
                         UsernamePasswordAuthenticationToken authentication =
                                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

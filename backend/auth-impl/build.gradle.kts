@@ -2,6 +2,7 @@ dependencies {
     api(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
     api(project(":common"))
     api(project(":auth-api"))
+    implementation(project(":board-api"))
     // Other modules' -api projects may be added here when a synchronous call is truly
     // needed. NEVER depend on another module's -impl (verified by :verifyModuleBoundaries).
 
@@ -18,6 +19,8 @@ dependencies {
     implementation("com.bucket4j:bucket4j-core:8.10.1")
     implementation("org.springframework:spring-messaging")
     implementation("org.springframework:spring-websocket")
+    implementation("com.github.bastiaanjansen:otp-java:2.2.0")
+    implementation("commons-codec:commons-codec")
     implementation("io.jsonwebtoken:jjwt-api:0.12.6")
     runtimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
     runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.12.6")

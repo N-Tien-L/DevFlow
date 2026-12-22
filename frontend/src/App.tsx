@@ -1,7 +1,7 @@
 import { PageBoundary } from './components/common/PageBoundary';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { AuthProvider, useAccountSecurity, useAuth } from './auth/AuthProvider';
 import { DEFAULT_AFTER_LOGIN, loginPathWithReturnTo, returnToFromSearch } from './auth/returnTo';
 import { BrandMark } from './components/common/Icons';
 import { LoadingSpinner } from './components/common/UiPrimitives';
@@ -21,6 +21,8 @@ import WorkspaceCreatePage from './pages/WorkspaceCreatePage';
 import WorkspaceSelectionPage from './pages/WorkspaceSelectionPage';
 import WorkspaceManagementPage from './pages/WorkspaceManagementPage';
 import WorkspaceWebhookSettingsPage from './pages/WorkspaceWebhookSettingsPage';
+import WorkspaceSettingsPage from './pages/WorkspaceSettingsPage';
+import WorkspaceAuditLogPage from './pages/WorkspaceAuditLogPage';
 
 const ChatPanel = lazy(() => import('./components/ChatPanel'));
 const BacklogSprintPage = lazy(() => import('./pages/BacklogSprintPage'));
@@ -81,7 +83,13 @@ function CenteredMessage({ message }: { message: string }) {
 
 function AuthenticatedApp() {
   const { user } = useAuth();
+  const { dismissMfaEnrollment } = useAccountSecurity();
   const { pathname, search } = useLocation();
+  const onLoginRoute = /^\/login\/*$/i.test(pathname);
+  useLayoutEffect(() => {
+    if (!onLoginRoute) dismissMfaEnrollment();
+  }, [onLoginRoute, dismissMfaEnrollment]);
+
   // A proposal from one board must never inherit another board's destination columns.
   const chatScope = pathname.match(/^\/(boards|workspaces)\/[^/]+/i)?.[0]
     ?? new URLSearchParams(search).get('workspace') ?? '';
@@ -105,6 +113,8 @@ function AuthenticatedApp() {
         <Route path="/workspaces" element={<RequireAuth><WorkspaceSelectionPage /></RequireAuth>} />
         <Route path="/workspaces/new" element={<RequireAuth><WorkspaceCreatePage /></RequireAuth>} />
         <Route path="/workspaces/:workspaceId/members" element={<RequireAuth><WorkspaceManagementPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/settings" element={<RequireAuth><WorkspaceSettingsPage /></RequireAuth>} />
+        <Route path="/workspaces/:workspaceId/audit-logs" element={<RequireAuth><WorkspaceAuditLogPage /></RequireAuth>} />
         <Route path="/account" element={<RequireAuth><AccountPage /></RequireAuth>} />
         <Route path="/boards" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />
         <Route path="/boards/:boardId" element={<RequireAuth><BoardPage initialView="list" /></RequireAuth>} />

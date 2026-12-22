@@ -1,8 +1,10 @@
 package io.devflow.board.internal;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.board.api.BoardApi;
+import io.devflow.board.api.BoardAuditProjectionItem;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.board.api.ColumnStatusCategory;
 import io.devflow.board.api.TaskCommentExcerpt;
@@ -10,6 +12,9 @@ import io.devflow.board.api.TaskCommentThread;
 import io.devflow.board.api.TaskContext;
 import io.devflow.board.api.TaskDeadlineCandidate;
 import io.devflow.board.api.TaskSummary;
+import io.devflow.board.api.WorkspaceAuditSlice;
+import io.devflow.board.api.WorkspaceAuditSliceQuery;
+import io.devflow.board.internal.entity.BoardAuditEntity;
 import io.devflow.board.internal.entity.BoardEntity;
 import io.devflow.board.internal.entity.CommentEntity;
 import io.devflow.board.internal.entity.TaskEntity;
@@ -18,11 +23,18 @@ import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.TaskRepository;
 import io.devflow.board.internal.repository.TaskWatcherRepository;
 import io.devflow.common.event.DeletedUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +74,8 @@ public class BoardService implements BoardApi {
     private final CommentRepository commentRepository;
     private final AuthApi authApi;
     private final TransactionTemplate readTx;
+    private final EntityManager entityManager;
+    private final ObjectMapper objectMapper;
 
     @Autowired
     public BoardService(
@@ -70,14 +84,18 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             ObjectProvider<AuthApi> authApiProvider,
-            ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+            ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+            ObjectProvider<EntityManager> entityManagerProvider,
+            ObjectProvider<ObjectMapper> objectMapperProvider) {
         this(
                 taskRepository,
                 boardRepository,
                 watcherRepository,
                 commentRepository,
                 authApiProvider == null ? null : authApiProvider.getIfAvailable(),
-                transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable());
+                transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
+                entityManagerProvider == null ? null : entityManagerProvider.getIfAvailable(),
+                objectMapperProvider == null ? null : objectMapperProvider.getIfAvailable());
     }
 
     BoardService(
@@ -86,7 +104,7 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             AuthApi authApi) {
-        this(taskRepository, boardRepository, watcherRepository, commentRepository, authApi, null);
+        this(taskRepository, boardRepository, watcherRepository, commentRepository, authApi, null, null, null);
     }
 
     private BoardService(
@@ -95,12 +113,16 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             AuthApi authApi,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            EntityManager entityManager,
+            ObjectMapper objectMapper) {
         this.taskRepository = taskRepository;
         this.boardRepository = boardRepository;
         this.watcherRepository = watcherRepository;
         this.commentRepository = commentRepository;
         this.authApi = authApi;
+        this.entityManager = entityManager;
+        this.objectMapper = objectMapper;
         if (transactionManager != null) {
             TransactionTemplate template = new TransactionTemplate(transactionManager);
             template.setReadOnly(true);
@@ -311,6 +333,70 @@ public class BoardService implements BoardApi {
 
     private static boolean looksLikeEmail(String value) {
         return value.indexOf('@') >= 0;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public WorkspaceAuditSlice findWorkspaceAuditSlice(WorkspaceAuditSliceQuery query) {
+        Objects.requireNonNull(query, "query must not be null");
+        if (entityManager == null) {
+            throw new IllegalStateException("EntityManager is required for findWorkspaceAuditSlice");
+        }
+        BoardWorkspaceAuditProjector.RawActionKey rawAction = null;
+        if (query.action() != null) {
+            rawAction = BoardWorkspaceAuditProjector.toRawKey(query.action()).orElse(null);
+            if (rawAction == null) {
+                return WorkspaceAuditSlice.empty();
+            }
+        }
+
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<BoardAuditEntity> cq = cb.createQuery(BoardAuditEntity.class);
+        Root<BoardAuditEntity> root = cq.from(BoardAuditEntity.class);
+
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(cb.equal(root.get("workspaceId"), query.workspaceId()));
+        predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), query.cutoff()));
+        if (query.from() != null) {
+            predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), query.from()));
+        }
+        if (query.to() != null) {
+            predicates.add(cb.lessThanOrEqualTo(root.get("createdAt"), query.to()));
+        }
+        if (query.actorId() != null) {
+            predicates.add(cb.equal(root.get("actorId"), query.actorId()));
+        }
+        if (rawAction != null) {
+            predicates.add(cb.equal(root.get("resourceType"), rawAction.resourceType()));
+            predicates.add(cb.equal(root.get("action"), rawAction.action()));
+            if (rawAction.commentOperation() == null) {
+                predicates.add(cb.isNull(root.get("commentOperation")));
+            } else {
+                predicates.add(cb.equal(root.get("commentOperation"), rawAction.commentOperation()));
+            }
+        }
+        if (query.beforeOccurredAt() != null && query.beforeLocalId() != null) {
+            predicates.add(cb.or(
+                    cb.lessThan(root.get("createdAt"), query.beforeOccurredAt()),
+                    cb.and(
+                            cb.equal(root.get("createdAt"), query.beforeOccurredAt()),
+                            cb.lessThan(root.get("id"), query.beforeLocalId()))));
+        }
+
+        cq.where(predicates.toArray(Predicate[]::new));
+        cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+
+        List<BoardAuditEntity> rows = entityManager.createQuery(cq)
+                .setMaxResults(query.limit() + 1)
+                .getResultList();
+
+        boolean hasMore = rows.size() > query.limit();
+        List<BoardAuditEntity> bounded = hasMore ? rows.subList(0, query.limit()) : rows;
+        List<BoardAuditProjectionItem> items = new ArrayList<>(bounded.size());
+        for (BoardAuditEntity row : bounded) {
+            BoardWorkspaceAuditProjector.project(row, objectMapper).ifPresent(items::add);
+        }
+        return new WorkspaceAuditSlice(items, hasMore);
     }
 
     private TaskSummary toSummary(TaskEntity task) {

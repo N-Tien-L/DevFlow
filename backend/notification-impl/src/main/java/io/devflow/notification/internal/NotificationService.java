@@ -1,5 +1,6 @@
 package io.devflow.notification.internal;
 
+import io.devflow.common.event.RiskDeadlineFlaggedEvent;
 import io.devflow.notification.api.NotificationApi;
 import io.devflow.notification.api.NotificationPage;
 import io.devflow.notification.api.NotificationResponse;
@@ -30,10 +31,18 @@ public class NotificationService implements NotificationApi {
     private final NotificationPreferenceStore preferences;
     private final NotificationEmailStore email;
     private final NotificationEmailEligibility eligibility;
+    private final NotificationWorkspaceWriteFence writeFence;
+    private final ExpoPushDispatcher pushDispatcher;
     private final Clock clock;
 
     record TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
-            UUID correlation, Instant occurredAt, String type, String title, String content) {}
+            UUID correlation, Instant occurredAt, String type, String title, String content,
+            RiskDeadlineFlaggedEvent.Severity severity) {
+        TaskAlert(UUID recipient, UUID event, UUID workspace, UUID task, Category category,
+                UUID correlation, Instant occurredAt, String type, String title, String content) {
+            this(recipient, event, workspace, task, category, correlation, occurredAt, type, title, content, null);
+        }
+    }
 
     enum DeliveryRoute { CONFIGURED_CHANNELS, LEGACY_INBOX, LINKED_CI_SUMMARY }
 
@@ -41,12 +50,31 @@ public class NotificationService implements NotificationApi {
             MeterRegistry metrics, PlatformTransactionManager transactionManager,
             NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
             Clock clock) {
+        this(repository, messaging, metrics, transactionManager, preferences, email, eligibility, clock,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible(), ExpoPushDispatcher.noop());
+    }
+
+    public NotificationService(NotificationRepository repository, SimpMessagingTemplate messaging,
+            MeterRegistry metrics, PlatformTransactionManager transactionManager,
+            NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
+            Clock clock, NotificationWorkspaceWriteFence writeFence) {
+        this(repository, messaging, metrics, transactionManager, preferences, email, eligibility, clock,
+                writeFence, ExpoPushDispatcher.noop());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public NotificationService(NotificationRepository repository, SimpMessagingTemplate messaging,
+            MeterRegistry metrics, PlatformTransactionManager transactionManager,
+            NotificationPreferenceStore preferences, NotificationEmailStore email, NotificationEmailEligibility eligibility,
+            Clock clock, NotificationWorkspaceWriteFence writeFence, ExpoPushDispatcher pushDispatcher) {
         this.repository = repository;
         this.messaging = messaging;
         this.metrics = metrics;
         this.preferences = preferences;
         this.email = email;
         this.eligibility = eligibility;
+        this.writeFence = writeFence;
+        this.pushDispatcher = pushDispatcher;
         this.clock = clock;
         deliveryTransaction = new TransactionTemplate(transactionManager);
         deliveryTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -55,6 +83,9 @@ public class NotificationService implements NotificationApi {
     /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
     void deliver(TaskAlert alert, DeliveryRoute route) {
         NotificationResponse inserted = deliveryTransaction.execute(status -> {
+            if (alert.workspace() != null) {
+                writeFence.require(alert.workspace());
+            }
             preferences.lock(alert.recipient());
             Instant now = clock.instant();
             var context = eligibility.currentTask(alert.recipient(), alert.workspace(), alert.task());
@@ -93,6 +124,8 @@ public class NotificationService implements NotificationApi {
         });
         if (inserted != null) {
             push(alert.recipient(), inserted);
+            pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
+                    alert.recipient(), inserted, alert.category(), alert.severity()));
         }
     }
 
@@ -103,11 +136,17 @@ public class NotificationService implements NotificationApi {
         Objects.requireNonNull(eventId);
         NotificationResponse notification = new NotificationResponse(UUID.randomUUID(), eventId, workspaceId,
                 type, plainText(title, 255), plainText(content, 4000), taskId, false, clock.instant(), null);
-        boolean inserted = Boolean.TRUE.equals(deliveryTransaction.execute(status -> repository.insert(recipientId, notification)));
+        boolean inserted = Boolean.TRUE.equals(deliveryTransaction.execute(status -> {
+            if (workspaceId != null) {
+                writeFence.require(workspaceId);
+            }
+            return repository.insert(recipientId, notification);
+        }));
         if (!inserted) {
             return;
         }
         push(recipientId, notification);
+        pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(recipientId, notification, null, null));
     }
 
     private void push(UUID recipientId, NotificationResponse notification) {
@@ -147,6 +186,13 @@ public class NotificationService implements NotificationApi {
 
     @Transactional
     public int markAllRead(UUID userId) { return repository.markAllRead(userId, Instant.now()); }
+
+    @Transactional
+    public void delete(UUID userId, UUID id) {
+        if (repository.deleteOwned(userId, id) == 0) {
+            throw new NotificationException(404, "NOTIFICATION_NOT_FOUND", "Notification not found.");
+        }
+    }
 
     private static String plainText(String value, int maxLength) {
         String cleaned = Objects.requireNonNull(value).replaceAll("<[^>]*>", "").trim();

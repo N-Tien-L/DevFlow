@@ -66,4 +66,12 @@ public interface BoardApi {
     default Optional<TaskCommentThread> findTaskCommentThread(UUID workspaceId, UUID taskId, int maxComments) {
         return Optional.empty();
     }
+
+    /**
+     * Read-only privacy-safe Board audit projection slice for one workspace, ordered newest-first by
+     * {@code (occurredAt DESC, localId DESC)} using unsigned 128-bit UUID ordering (T-064).
+     */
+    default WorkspaceAuditSlice findWorkspaceAuditSlice(WorkspaceAuditSliceQuery query) {
+        throw new UnsupportedOperationException("findWorkspaceAuditSlice is not implemented");
+    }
 }

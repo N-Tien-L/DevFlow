@@ -929,4 +929,76 @@ describe('BoardPage CRUD integration', () => {
       expect(currentUrl).toBe(deepLink);
     }
   });
+  it('opens the active default board hinted by WorkspaceSummary for a member entry', async () => {
+    const BOARD_ARCHIVED = '22222222-2222-4222-8222-aaaaaaaaaaaa';
+    const activeFirst: BoardResponse = {
+      id: BOARD_1, workspaceId: WS_1, name: 'Active First', description: null, archived: false,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+    const activeDefault: BoardResponse = {
+      id: BOARD_NEW, workspaceId: WS_1, name: 'Active Default', description: null, archived: false,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+    const archived: BoardResponse = {
+      id: BOARD_ARCHIVED, workspaceId: WS_1, name: 'Archived First', description: null, archived: true,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+
+    const request = mockAuthRequest(async (path, init) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'MEMBER', createdAt: '2026-12-01T00:00:00Z', defaultBoardId: BOARD_NEW }];
+      }
+      if (path.includes('/members')) return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards`)) {
+        return { items: [archived, activeFirst, activeDefault], page: 0, size: 100, totalElements: 3, totalPages: 1 };
+      }
+      if (path === `/api/v1/boards/${BOARD_NEW}` && method === 'GET') return activeDefault;
+      if (path === `/api/v1/boards/${BOARD_NEW}/presence`) return { boardId: BOARD_NEW, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
+      return {};
+    });
+
+    await renderAt(`/boards?workspace=${WS_1}`);
+    await waitFor(() => (currentUrl === `/boards/${BOARD_NEW}` ? currentUrl : null));
+
+    expect(currentUrl).toBe(`/boards/${BOARD_NEW}`);
+    expect(container?.textContent).toContain('Active Default');
+    expect(request.mock.calls.some(([path]) => String(path).includes('/settings'))).toBe(false);
+  });
+
+  it('falls back to the first active board when the default board is archived', async () => {
+    const BOARD_ARCHIVED = '22222222-2222-4222-8222-bbbbbbbbbbbb';
+    const archivedDefault: BoardResponse = {
+      id: BOARD_ARCHIVED, workspaceId: WS_1, name: 'Archived Default', description: null, archived: true,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+    const activeFirst: BoardResponse = {
+      id: BOARD_1, workspaceId: WS_1, name: 'Active Fallback', description: null, archived: false,
+      createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z', columns: [],
+    };
+
+    const request = mockAuthRequest(async (path, init) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'MEMBER', createdAt: '2026-12-01T00:00:00Z', defaultBoardId: BOARD_ARCHIVED }];
+      }
+      if (path.includes('/members')) return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards`)) {
+        return { items: [archivedDefault, activeFirst], page: 0, size: 100, totalElements: 2, totalPages: 1 };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}` && method === 'GET') return activeFirst;
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
+      return {};
+    });
+
+    await renderAt(`/boards?workspace=${WS_1}`);
+    await waitFor(() => (currentUrl === `/boards/${BOARD_1}` ? currentUrl : null));
+
+    expect(currentUrl).toBe(`/boards/${BOARD_1}`);
+    expect(container?.textContent).toContain('Active Fallback');
+    expect(request.mock.calls.some(([path]) => String(path).includes('/settings'))).toBe(false);
+  });
+
 });

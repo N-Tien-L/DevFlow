@@ -44,9 +44,7 @@ public class RateLimiterService {
      * @throws RateLimitExceededException if rate limit is exhausted
      */
     public void checkRateLimit(String policyName, String key) {
-        RateLimitProperties.Policy policy = properties.policy(policyName);
-        Bucket bucket = buckets.get(policyName + ":" + key, k -> createNewBucket(policy));
-        ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
+        ConsumptionProbe probe = consumeProbe(policyName, key);
         if (!probe.isConsumed()) {
             long waitSeconds = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
             throw new RateLimitExceededException(
@@ -54,6 +52,21 @@ public class RateLimiterService {
                     waitSeconds
             );
         }
+    }
+
+    /**
+     * Attempts to consume 1 token without throwing when the bucket is spent.
+     *
+     * @return {@code true} if a token was consumed, {@code false} if the budget is exhausted
+     */
+    public boolean tryConsume(String policyName, String key) {
+        return consumeProbe(policyName, key).isConsumed();
+    }
+
+    private ConsumptionProbe consumeProbe(String policyName, String key) {
+        RateLimitProperties.Policy policy = properties.policy(policyName);
+        Bucket bucket = buckets.get(policyName + ":" + key, k -> createNewBucket(policy));
+        return bucket.tryConsumeAndReturnRemaining(1);
     }
 
     /**

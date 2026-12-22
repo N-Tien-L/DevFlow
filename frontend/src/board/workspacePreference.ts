@@ -17,3 +17,12 @@ export function writeWorkspacePreference(workspaceId: string): void {
     // Storage can be unavailable in private browsing; the picker still works for this session.
   }
 }
+
+/** Removes the stored workspace after it was deleted so no stale scope can be restored. */
+export function clearWorkspacePreference(): void {
+  try {
+    window.localStorage.removeItem(WORKSPACE_PREFERENCE_KEY);
+  } catch {
+    // Storage can be unavailable in private browsing; nothing to clear.
+  }
+}

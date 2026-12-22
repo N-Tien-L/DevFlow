@@ -22,7 +22,6 @@ import { useCountdown } from '../hooks/useCountdown';
 import { useTurnstile } from '../hooks/useTurnstile';
 import { useUrlErrorMessage } from '../hooks/useUrlErrorCode';
 import type { RegisterResponse } from '../types/auth';
-import { ApiError } from '../types/board';
 
 type Values = Record<RegisterField, string>;
 
@@ -31,8 +30,6 @@ const EMPTY: Values = { email: '', password: '' };
 
 interface FormFailure {
   message: string;
-  /** 409: the address already has an account. */
-  existingAccount?: boolean;
 }
 
 function serverFieldErrors(reason: unknown, values: Values): FieldErrors<RegisterField> {
@@ -98,18 +95,14 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       onRegistered(response);
     } catch (reason) {
       const code = problemCode(reason);
-      const status = reason instanceof ApiError ? reason.status : 0;
       const fieldMessages = serverFieldErrors(reason, values);
       if (Object.keys(fieldMessages).length > 0) {
         setServerErrors(fieldMessages);
         focusFirst(fieldMessages);
       } else if (code === AuthErrorCode.BotChallengeFailed) {
         setBotMessage({ text: authErrorMessage(reason) });
-      } else if (status === 409) {
-        setFailure({ message: 'Email này đã có tài khoản.', existingAccount: true });
-        inputs.current.email?.focus();
       } else {
-        if (code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.BotProtectionUnavailable) {
+        if (code === AuthErrorCode.DatabaseBusy || code === AuthErrorCode.RateLimitExceeded || code === AuthErrorCode.BotProtectionUnavailable) {
           wait.start(retryAfterSeconds(reason) ?? 30);
         }
         setFailure({ message: authErrorMessage(reason, 'Không tạo được tài khoản. Vui lòng thử lại.') });
@@ -160,12 +153,7 @@ function RegisterForm({ onRegistered }: { onRegistered(response: RegisterRespons
       {botMessage && !(botMessage.missing && turnstile.satisfied) && <FormAlert tone="error">{botMessage.text}</FormAlert>}
 
       {failure && (
-        <FormAlert tone="error">
-          {failure.message}
-          {failure.existingAccount && (
-            <> <Link className={linkClass} to="/login" state={{ email: values.email.trim().toLowerCase() }}>Đăng nhập</Link> hoặc dùng email khác.</>
-          )}
-        </FormAlert>
+        <FormAlert tone="error">{failure.message}</FormAlert>
       )}
 
       <SubmitButton busy={busy} busyLabel="Đang tạo tài khoản…" disabled={wait.active || turnstile.status === 'misconfigured'}>
@@ -191,7 +179,7 @@ export default function RegisterPage() {
       <AuthLayout
         headingRef={headingRef}
         title="Kiểm tra hộp thư"
-        description={<>Chúng tôi đã gửi liên kết xác minh tới <strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>. Mở liên kết để kích hoạt tài khoản, sau đó đăng nhập.</>}
+        description={<>Chúng tôi đã gửi hướng dẫn tới <strong className="break-all font-semibold text-slate-900 dark:text-slate-100">{registered.email}</strong>. Nếu đây là email mới, hãy mở liên kết xác minh để kích hoạt tài khoản. Nếu email này đã có tài khoản, chúng tôi đã gửi hướng dẫn đăng nhập thay thế.</>}
         footer={(
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>Đã xác minh email?</span>

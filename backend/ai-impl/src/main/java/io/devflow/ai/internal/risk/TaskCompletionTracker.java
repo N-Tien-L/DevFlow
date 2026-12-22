@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.risk;
 
+import io.devflow.ai.internal.AiWorkspaceWriteFence;
 import io.devflow.ai.internal.repository.TaskCompletionRepository;
 import io.devflow.board.api.BoardApi;
 import io.devflow.common.event.TaskStatusChangedEvent;
@@ -49,13 +50,15 @@ public class TaskCompletionTracker {
     private final TaskCompletionRepository completions;
     private final BoardApi boardApi;
     private final JdbcTemplate jdbc;
+    private final AiWorkspaceWriteFence writeFence;
     private final TransactionTemplate ownTransaction;
 
     public TaskCompletionTracker(TaskCompletionRepository completions, BoardApi boardApi, JdbcTemplate jdbc,
-            PlatformTransactionManager transactionManager) {
+            AiWorkspaceWriteFence writeFence, PlatformTransactionManager transactionManager) {
         this.completions = completions;
         this.boardApi = boardApi;
         this.jdbc = jdbc;
+        this.writeFence = writeFence;
         this.ownTransaction = new TransactionTemplate(transactionManager);
         this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.ownTransaction.setTimeout(WRITE_TIMEOUT_SECONDS);
@@ -86,6 +89,8 @@ public class TaskCompletionTracker {
                     .map(task -> DONE.equals(task.status()))
                     .orElse(false);
             if (isDone && boardShowsDone) {
+                // Take the shared workspace lifecycle lease inside the write transaction before inserting the row.
+                writeFence.require(event.workspaceId());
                 recordCompletion(event.taskId(), event.workspaceId(), event.occurredAt());
             } else if (!isDone && !boardShowsDone) {
                 completions.deleteByTask(event.taskId());

@@ -312,6 +312,31 @@ class GitHubOAuthApiIntegrationTest {
     // --- Handoff exchange ------------------------------------------------------------------------------
 
     @Test
+    void githubExchangeIssuesSessionMetadataAtCurrentAccountVersion() throws Exception {
+        UserEntity user = linkedPasswordUser("github-sid@example.test", 10031);
+        jdbc.update("UPDATE users SET token_version = 3 WHERE id = ?", user.getId());
+        stubGitHub(profile(10031, user.getEmail()));
+        String code = fragmentValue(completeLogin(), "code");
+        JsonNode signedIn = json(withIp(post("/api/v1/auth/oauth/exchange")
+                        .cookie(new Cookie("devflow_oauth_handoff", handoffCookie))
+                        .header(HttpHeaders.USER_AGENT, "Mozilla/5.0 (Android 14) Firefox/123.0")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", code))))
+                .andExpect(status().isOk()).andReturn());
+        String access = signedIn.path("accessToken").asText();
+        UUID family = jdbc.queryForObject("""
+                SELECT family_id FROM refresh_tokens WHERE user_id = ? AND session_token_version = 3
+                """, UUID.class, user.getId());
+        assertThat(family).isNotNull();
+        withIp(get("/api/v1/auth/me/sessions").header(HttpHeaders.AUTHORIZATION, "Bearer " + access))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessions.length()").value(1))
+                .andExpect(jsonPath("$.sessions[0].sessionId").value(family.toString()))
+                .andExpect(jsonPath("$.sessions[0].current").value(true))
+                .andExpect(jsonPath("$.sessions[0].deviceLabel").value("Firefox on Android"));
+    }
+
+    @Test
     void handoffFragmentHasNoJwtAndExchangesOnce() throws Exception {
         stubGitHub(profile(1003, "handoff@example.test"));
         String location = completeLogin();

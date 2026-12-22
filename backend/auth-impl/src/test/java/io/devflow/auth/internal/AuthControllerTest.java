@@ -6,6 +6,7 @@ import io.devflow.auth.api.RefreshTokenRequest;
 import io.devflow.auth.api.RegisterRequest;
 import io.devflow.auth.api.ResendVerificationRequest;
 import io.devflow.auth.api.VerifyEmailRequest;
+import io.devflow.auth.internal.entity.RefreshTokenEntity;
 import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.UserStatus;
 import io.devflow.auth.internal.entity.VerificationTokenEntity;
@@ -13,6 +14,7 @@ import io.devflow.auth.internal.entity.VerificationTokenType;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.entity.WorkspaceRole;
+import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
@@ -41,8 +43,10 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -69,6 +73,9 @@ class AuthControllerTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
     private VerificationTokenRepository tokenRepository;
@@ -99,6 +106,7 @@ class AuthControllerTest {
 
     @BeforeEach
     void cleanUp() {
+        refreshTokenRepository.deleteAll();
         tokenRepository.deleteAll();
         workspaceMemberRepository.deleteAll();
         workspaceRepository.deleteAll();
@@ -142,6 +150,19 @@ class AuthControllerTest {
     class RegisterEndpointTests {
 
         @Test
+        void pendingOwnerMustEstablishCredentials() throws Exception {
+            String email = "claim@devflow.io";
+            postJson("/api/v1/auth/register", new RegisterRequest(email, STRONG_PASSWORD)).andExpect(status().isCreated());
+            postJson("/api/v1/auth/register", new RegisterRequest(email, "OwnerPassword123")).andExpect(status().isCreated());
+            String token = lastIssuedRawToken();
+            postJson("/api/v1/auth/verify-email", java.util.Map.of("token", token)).andExpect(status().isBadRequest());
+            postJson("/api/v1/auth/verify-email", java.util.Map.of("token", token, "newPassword", "OwnerPassword123"))
+                    .andExpect(status().isOk());
+            postJson("/api/v1/auth/login", new LoginRequest(email, STRONG_PASSWORD)).andExpect(status().isUnauthorized());
+            postJson("/api/v1/auth/login", new LoginRequest(email, "OwnerPassword123")).andExpect(status().isOk());
+        }
+
+        @Test
         @DisplayName("TC-01: Valid registration returns 201 with PENDING_VERIFICATION and no tokens, then emails a link")
         void register_validRequest_returns201() throws Exception {
             RegisterRequest request = new RegisterRequest("New.User@DevFlow.io", STRONG_PASSWORD, "Alex Mercer");
@@ -169,17 +190,25 @@ class AuthControllerTest {
         }
 
         @Test
-        @DisplayName("TC-02: Duplicate email returns 409 Conflict ProblemDetail")
-        void register_duplicateEmail_returns409() throws Exception {
+        @DisplayName("TC-02: Duplicate email returns identical 201 and notifies owner without creating a second account")
+        void register_duplicateEmail_returns201WithoutEnumeration() throws Exception {
             saveActiveUser("existing@devflow.io", "Password123!", "Existing");
 
             RegisterRequest request = new RegisterRequest("EXISTING@devflow.io", STRONG_PASSWORD, "Duplicate Person");
 
             postJson("/api/v1/auth/register", request)
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.title", is("Conflict")))
-                    .andExpect(jsonPath("$.status", is(409)))
-                    .andExpect(jsonPath("$.detail", containsString("already exists")));
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.email", is("existing@devflow.io")))
+                    .andExpect(jsonPath("$.status", is("PENDING_VERIFICATION")))
+                    .andExpect(jsonPath("$.message", containsString("verify")))
+                    .andExpect(jsonPath("$.accessToken").doesNotExist())
+                    .andExpect(jsonPath("$.refreshToken").doesNotExist());
+
+            assertThat(userRepository.findAll()).hasSize(1);
+            ArgumentCaptor<MimeMessage> mail = ArgumentCaptor.forClass(MimeMessage.class);
+            verify(mailSender, timeout(5000)).send(mail.capture());
+            assertThat(mail.getValue().getAllRecipients()[0].toString()).isEqualTo("existing@devflow.io");
+            assertThat(mail.getValue().getSubject()).contains("register");
         }
 
         @Test
@@ -247,6 +276,7 @@ class AuthControllerTest {
                             .content("{\"email\": "))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status", is(400)))
+                    .andExpect(jsonPath("$.code", is("MALFORMED_REQUEST")))
                     .andExpect(jsonPath("$.detail", is("Request body is missing or malformed")));
         }
 
@@ -302,7 +332,7 @@ class AuthControllerTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code", is("EMAIL_NOT_VERIFIED")));
 
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(lastIssuedRawToken()))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(lastIssuedRawToken(), STRONG_PASSWORD))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message", containsString("verified")));
 
@@ -322,8 +352,8 @@ class AuthControllerTest {
                     .andExpect(status().isCreated());
             String rawToken = lastIssuedRawToken();
 
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken)).andExpect(status().isOk());
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken, STRONG_PASSWORD)).andExpect(status().isOk());
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken, STRONG_PASSWORD))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code", is("VERIFICATION_TOKEN_INVALID")));
         }
@@ -337,7 +367,7 @@ class AuthControllerTest {
             tokenRepository.save(new VerificationTokenEntity(user, tokenGenerator.hash(rawToken),
                     VerificationTokenType.EMAIL_VERIFICATION, Instant.now().minusSeconds(60)));
 
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(rawToken, STRONG_PASSWORD))
                     .andExpect(status().isGone())
                     .andExpect(jsonPath("$.status", is(410)))
                     .andExpect(jsonPath("$.code", is("VERIFICATION_TOKEN_EXPIRED")));
@@ -348,11 +378,11 @@ class AuthControllerTest {
         @Test
         @DisplayName("Unknown token returns 400; blank token returns validation error")
         void verify_unknownOrBlankToken_returns400() throws Exception {
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest("not-a-real-token"))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest("not-a-real-token", STRONG_PASSWORD))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code", is("VERIFICATION_TOKEN_INVALID")));
 
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(""))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest("", STRONG_PASSWORD))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors.token", notNullValue()));
         }
@@ -374,9 +404,9 @@ class AuthControllerTest {
             String secondToken = lastIssuedRawToken();
             assertThat(secondToken).isNotEqualTo(firstToken);
 
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(firstToken))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(firstToken, STRONG_PASSWORD))
                     .andExpect(status().isBadRequest());
-            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(secondToken))
+            postJson("/api/v1/auth/verify-email", new VerifyEmailRequest(secondToken, STRONG_PASSWORD))
                     .andExpect(status().isOk());
         }
 
@@ -398,15 +428,20 @@ class AuthControllerTest {
 
         @Test
         @DisplayName("Resend is limited to 3 per hour per email address, even across IPs")
-        void resend_rateLimitPerEmail_returns429() throws Exception {
+        void resend_rateLimitPerEmail_returns202() throws Exception {
             ResendVerificationRequest request = new ResendVerificationRequest("victim@devflow.io");
+            RegisterRequest registration = new RegisterRequest(request.email(), STRONG_PASSWORD);
+            postJson("/api/v1/auth/register", registration).andExpect(status().isCreated());
+            postJson("/api/v1/auth/register", registration).andExpect(status().isCreated());
+            // The duplicate consumed one of three slots. Only the next two resends may send.
             for (int i = 0; i < 3; i++) {
                 postJsonFrom("/api/v1/auth/resend-verification", request, "10.1.0." + i)
                         .andExpect(status().isAccepted());
             }
 
             postJsonFrom("/api/v1/auth/resend-verification", request, "10.1.0.99")
-                    .andExpect(status().isTooManyRequests());
+                    .andExpect(status().isAccepted());
+            assertThat(applicationEvents.stream(VerificationEmailRequestedEvent.class)).hasSize(4);
         }
     }
 
@@ -437,6 +472,7 @@ class AuthControllerTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.title", is("Unauthorized")))
                     .andExpect(jsonPath("$.status", is(401)))
+                    .andExpect(jsonPath("$.code", is("INVALID_CREDENTIALS")))
                     .andExpect(jsonPath("$.detail", is("Invalid email or password")))
                     .andExpect(jsonPath("$.stackTrace").doesNotExist());
         }
@@ -489,22 +525,27 @@ class AuthControllerTest {
     class RefreshEndpointTests {
 
         @Test
-        @DisplayName("TC-11: Valid refresh token issues new tokens with 200 OK")
+        @DisplayName("TC-11: Valid recorded refresh token rotates and issues new tokens with 200 OK")
         void refresh_validToken_returns200() throws Exception {
             UserEntity user = saveActiveUser("refresh.user@devflow.io", "Pass12345!", "Refresh User");
+            UUID jti = UUID.randomUUID();
+            Instant now = Instant.now();
+            refreshTokenRepository.save(new RefreshTokenEntity(jti, jti, user, now.plus(Duration.ofDays(7)), now));
 
-            String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId(), user.getEmail());
+            String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId(), user.getEmail(),
+                    user.getTokenVersion(), jti);
             RefreshTokenRequest request = new RefreshTokenRequest(refreshToken);
 
             postJson("/api/v1/auth/refresh", request)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.accessToken", notNullValue()))
                     .andExpect(jsonPath("$.refreshToken", notNullValue()))
+                    .andExpect(jsonPath("$.refreshToken", not(refreshToken)))
                     .andExpect(jsonPath("$.user.email", is("refresh.user@devflow.io")));
         }
 
         @Test
-        @DisplayName("TC-12: Malformed or expired refresh token returns 401 Unauthorized ProblemDetail")
+        @DisplayName("TC-12: Malformed or expired refresh token returns 401 INVALID_TOKEN ProblemDetail")
         void refresh_invalidToken_returns401() throws Exception {
             RefreshTokenRequest request = new RefreshTokenRequest("invalid.jwt.token");
 
@@ -512,11 +553,12 @@ class AuthControllerTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.title", is("Unauthorized")))
                     .andExpect(jsonPath("$.status", is(401)))
-                    .andExpect(jsonPath("$.detail", containsString("Invalid or expired refresh token")));
+                    .andExpect(jsonPath("$.code", is("INVALID_TOKEN")))
+                    .andExpect(jsonPath("$.detail", is("Invalid or expired refresh token")));
         }
 
         @Test
-        @DisplayName("TC-13: Access token passed to refresh endpoint returns 401 Unauthorized")
+        @DisplayName("TC-13: Access token passed to refresh endpoint returns 401 INVALID_TOKEN with coarse detail")
         void refresh_accessTokenUsedAsRefresh_returns401() throws Exception {
             UserEntity user = saveActiveUser("access.type@devflow.io", "Pass12345!", "Access Type");
 
@@ -526,7 +568,8 @@ class AuthControllerTest {
             postJson("/api/v1/auth/refresh", request)
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.status", is(401)))
-                    .andExpect(jsonPath("$.detail", containsString("not a refresh token")));
+                    .andExpect(jsonPath("$.code", is("INVALID_TOKEN")))
+                    .andExpect(jsonPath("$.detail", is("Invalid or expired refresh token")));
         }
     }
 

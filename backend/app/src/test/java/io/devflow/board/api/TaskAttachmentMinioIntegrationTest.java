@@ -14,6 +14,7 @@ import io.devflow.board.internal.AttachmentDeletionWorker;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.UserAccountDeletedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -43,9 +44,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -81,29 +79,16 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 })
 @AutoConfigureMockMvc
 @Testcontainers
-class TaskAttachmentMinioIntegrationTest {
+class TaskAttachmentMinioIntegrationTest extends SharedPostgresDatabase {
 
     private static final String BUCKET = "devflow-attachments-test";
     private static final String ACCESS_KEY = "devflowminio";
     private static final String SECRET_KEY = "devflowminiosecret";
 
-    @Container
-    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("devflow")
-            .withUsername("devflow")
-            .withPassword("devflow")
-            .withStartupTimeout(Duration.ofMinutes(2));
+    private static final Database POSTGRES = newDevflowDatabase();
 
     @Container
-    private static final GenericContainer<?> MINIO =
-            new GenericContainer<>(new ImageFromDockerfile()
-                    .withFileFromClasspath("Dockerfile", "minio/Dockerfile"))
-                    .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
-                    .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
-                    .withCommand("server /data")
-                    .withExposedPorts(9000)
-                    .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000)
-                            .withStartupTimeout(Duration.ofMinutes(2)));
+    private static final GenericContainer<?> MINIO = MinioTestContainer.create(ACCESS_KEY, SECRET_KEY);
 
     private static S3Client verificationClient;
 

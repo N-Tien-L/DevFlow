@@ -42,7 +42,7 @@ class JwtTokenProviderTest {
     }
 
     @Test
-    @DisplayName("Should generate valid refresh token with refresh claim type")
+    @DisplayName("Should generate valid refresh token with refresh claim type and jti")
     void generateRefreshToken_shouldProduceValidRefreshToken() {
         String token = jwtTokenProvider.generateRefreshToken(testUserId, testEmail);
 
@@ -51,6 +51,15 @@ class JwtTokenProviderTest {
         assertThat(jwtTokenProvider.getUserIdFromToken(token)).isEqualTo(testUserId);
         assertThat(jwtTokenProvider.getEmailFromToken(token)).isEqualTo(testEmail);
         assertThat(jwtTokenProvider.getTokenTypeFromToken(token)).isEqualTo("refresh");
+        assertThat(jwtTokenProvider.getTokenIdFromToken(token)).isNotNull();
+
+        UUID explicitJti = UUID.randomUUID();
+        String explicitToken = jwtTokenProvider.generateRefreshToken(testUserId, testEmail, 2, explicitJti);
+        assertThat(jwtTokenProvider.getTokenIdFromToken(explicitToken)).isEqualTo(explicitJti);
+        assertThat(jwtTokenProvider.getTokenVersionFromToken(explicitToken)).isEqualTo(2);
+
+        String legacyToken = jwtTokenProvider.generateToken(testUserId, testEmail, 60_000L, "refresh", 0);
+        assertThat(jwtTokenProvider.getTokenIdFromToken(legacyToken)).isNull();
     }
 
     @Test
@@ -62,6 +71,18 @@ class JwtTokenProviderTest {
                 jwtTokenProvider.generateRefreshToken(testUserId, testEmail, 4))).isEqualTo(4);
         assertThat(jwtTokenProvider.getTokenVersionFromToken(
                 jwtTokenProvider.generateAccessToken(testUserId, testEmail))).isZero();
+    }
+
+    @Test
+    @DisplayName("Should carry optional sid claim in access tokens and return null for legacy tokens")
+    void sessionId_shouldRoundTripAndDefaultToNull() {
+        UUID sid = UUID.randomUUID();
+        String withSid = jwtTokenProvider.generateAccessToken(testUserId, testEmail, 2, sid);
+        String legacy = jwtTokenProvider.generateAccessToken(testUserId, testEmail, 2);
+
+        assertThat(jwtTokenProvider.getSessionIdFromToken(withSid)).isEqualTo(sid);
+        assertThat(jwtTokenProvider.getTokenVersionFromToken(withSid)).isEqualTo(2);
+        assertThat(jwtTokenProvider.getSessionIdFromToken(legacy)).isNull();
     }
 
     @Test

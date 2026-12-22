@@ -342,8 +342,14 @@ class NotificationEventIntegrationTest {
         when(board.findTaskWatcherIds(TASK)).thenReturn(List.of(watcher, RECIPIENT));
         when(auth.isWorkspaceMember(watcher, WORKSPACE)).thenReturn(true);
         publisher.publishEvent(new RiskDeadlineFlaggedEvent(TASK, null, "private", RiskDeadlineFlaggedEvent.Severity.HIGH));
-        verify(service).deliver(alert(RECIPIENT, null, Category.DEADLINE_RISK), eq(CONFIGURED_CHANNELS));
-        verify(service).deliver(alert(watcher, null, Category.DEADLINE_RISK), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(argThat(a -> RECIPIENT.equals(a.recipient())
+                && WORKSPACE.equals(a.workspace()) && TASK.equals(a.task())
+                && a.category() == Category.DEADLINE_RISK
+                && a.severity() == RiskDeadlineFlaggedEvent.Severity.HIGH), eq(CONFIGURED_CHANNELS));
+        verify(service).deliver(argThat(a -> watcher.equals(a.recipient())
+                && WORKSPACE.equals(a.workspace()) && TASK.equals(a.task())
+                && a.category() == Category.DEADLINE_RISK
+                && a.severity() == RiskDeadlineFlaggedEvent.Severity.HIGH), eq(CONFIGURED_CHANNELS));
     }
 
     @Test void watcherOnUnassignedTaskStillReceivesStatusAlertAndPerRecipientFailuresAreIsolated() {

@@ -1,0 +1,100 @@
+# T-085 implementation and acceptance
+
+Planning-only PR against `develop`. Keep all implementation boxes open after that PR.
+No archive until implementation and acceptance. Each group starts with a failing check
+or a documented rehearsal criterion. Use H2 for fast API tests, Testcontainers for
+PostgreSQL and RabbitMQ behavior, Vitest for SPA changes and real processes for gates.
+Record failures, reruns and evidence daily. Tien implements and verifies every numbered migration task.
+Xuan supplies the Expo revision and advises on Board, GitCI and local Docker contracts.
+No parallel backend capacity or worker assignments. Reassess remaining hours every evening.
+
+21 December 2026 through 3 January 2027. D1 2 h, D2–D13 6 h each, D14 4 h buffer.
+78 h is a ceiling. Defense on 4 January. Start with optional features closed.
+A missed gate blocks promotion until the missing evidence passes. Preserve mobile,
+authorization, durability, restore and five service/database boundaries throughout.
+
+## 1. D1 — Baseline and inputs
+
+- [ ] 1.1 Check the existing worktree and compare the proposed implementation base to `065ccdfb07e9cd056605a7fa74067b3e11215d5f`. Reconcile any drift in design Appendices A–D against source before coding. Confirm no coordinator or T-070 changes.
+- [ ] 1.2 Capture the comparison test baseline, separate 355 backend test files (140 in app) from executed test counts and record T-085 scope and P0 deferrals. Confirm temporary DNS control, test network and certificate availability by D2, GitHub callback and device by D3, Expo revision before D6 and VPS, staging DNS and vault by D7.
+- [ ] 1.3 Start the acceptance matrix and daily T-045 trace log. Map P0-4, P1-1 and P1-2 to named checks. Record an explicit no-go for missing mandatory inputs.
+
+## 2. D2 — Build and minimal private stack
+
+- [ ] 2.1 Fail boundary, artifact and CI path-filter tests on foreign implementations, gateway business dependencies, comparison DB access or skipped checks.
+- [ ] 2.2 Split Gradle settings, build and Docker targets. Update the split boundary rules and extend `:verifyModuleBoundaries` through runtime classpaths. Keep `app` isolated. Verify six distinct images build with capped heaps.
+- [ ] 2.3 Prepare private Compose services, readiness probes, separate secrets, broker and Redis. Deny ingress and disable unported handlers and workers. Verify configuration and no host data ports before boot.
+- [ ] 2.4 Prepare the temporary hostname, private DNS and DNS-validated certificate for the test host. Preflight the DNS record and certificate chain locally before routing traffic. Keep ingress blocked until §4 passes.
+
+## 3. D2 — Database isolation before application startup
+
+- [ ] 3.1 Fail Testcontainers checks for duplicate versions, protected SQL changes, role leakage, wrong history, extension loss and trigger regressions. Include `MobileOAuthAndSessionsMigrationIntegrationTest` and `NotificationPushSchemaIntegrationTest`.
+- [ ] 3.2 Provision five PostgreSQL 17 databases with offline grants, extensions and separate runtime and migration roles. Prove own access, runtime DDL denial, 20 runtime and 20 migration cross-connect denials.
+- [ ] 3.3 Derive owned histories from immutable V1–V48 per design §3. Guard global next free number in CI. Disable baseline-on-migrate. Verify two fresh runs and restart, 76 tables, 78 local FKs after removing six cascades, 280 indexes, V15/V46 effects and optional vector fallback.
+- [ ] 3.4 Boot only after migration succeeds. Verify six probes, distinct PIDs, correct DB identities and pools 4/6/4/3/3. Measure startup. If behind, reuse one build template and drop all optional paths.
+
+## 4. D3 — Restricted profile and bootstrap before exposure
+
+- [ ] 4.1 Generate positive and negative tests for all 194 rows in Appendix D including literal precedence, method aliases, overlapping workspace paths, direct owner calls and internal bypass. Add interrupted seed, conflicting owner and production-refusal cases.
+- [ ] 4.2 Enforce default deny in gateway and services. Test closed operations as authorized users and check no grants, leaked data, mutations or outgoing effects. Keep unsupported jobs disabled. Fail CI on unclassified routes.
+- [ ] 4.3 Build the protected fixture runner and Auth bootstrap from design §6. Verify two verified members, outsider, two workspaces, prebound provider IDs and safe repeat with signup closed.
+
+## 5. D3 — Gate A, Auth and Board through TLS
+
+- [ ] 5.1 Fail contract tests for unauthorized pairs, payloads, timeout, stale decision, forged identity, IDOR and dependency outages. Fail closed on an untrusted TLS chain, missing prerequisites or a credential on the wrong transport. Fail H2 and Vitest tests for OAuth provisioning, PKCE/channel replay, MFA bypass, stale sid, PAT confusion, refresh and revoke-others. Port `MobileOAuthPkceApiIntegrationTest` and `ProfileSessionsAndInvitePreviewApiIntegrationTest` with restricted preview denial.
+- [ ] 5.2 Implement private caller verification, split signing and Auth decisions. Test key rotation and reject unknown keys. Verify account and family revocation without stale grants, failure of required Redis checks, rate limits and Turnstile. Enforce prebinding before web or mobile sign-in mutates identity.
+- [ ] 5.3 Wire Board reads and writes through scoped adapters. Test two-member create/list/move, optimistic conflict, outsider denial and no network waits inside write transactions. Keep Auth independent of Board.
+- [ ] 5.4 Configure Nginx TLS, exact OAuth/webhook forwarding, gateway and authenticated WSS handshake. Test native absent Origin, denied browser origins and missing STOMP credentials. Check PAT rejection on REST and STOMP, and JWT rejection on MCP in the isolated enabled-profile tests. Start process CI and staging smoke with gateway URL, private health and bootstrap instead of registration.
+- [ ] 5.5 Gate A requires six probes, live Auth/Board round trip, mobile-trusted HTTPS and WSS, forged/revoked/outsider rejection and independent Board restart. Capture hostname, chain, callback registration and physical device HTTPS and STOMP CONNECT results on the temporary edge. No certificate overrides. On slip stop expansion and resolve these checks first.
+
+## 6. D4 — First durable consumer and complete seed
+
+- [ ] 6.1 Fail broker tests for missing one required binding, nack, lost confirm, crash before ACK, lease expiry, gap, poison record and unauthorized replay. Simulate interrupted fixture runs after each local commit. Fail on duplicate data, suppression via a client flag or any seed-triggered business event.
+- [ ] 6.2 Add local transport tables separately from Appendix B. Implement design §4 envelope, ACLs, destination confirms, sequence, retry, quarantine and replay. Verify all 23 classifications, redaction and counters.
+- [ ] 6.3 Move five Board producers to atomic outbox. Implement Notification scoped reads, inbox and receipts. In a separate normal-write test, stop Notification, assign a task, restart and replay twice. Verify one visible item and retained pending deliveries for absent consumers.
+- [ ] 6.4 Use offline owner commands for Board, verified GitCI binding and Notification preferences. Keep repository webhooks off. Run twice on fresh stacks with Notification up and down. After restart and drain verify stable IDs and parsed key, no imported data, fake tokens, business outbox rows, broker messages, AI jobs, delivery receipts or notifications. Enable signed ingestion only after verification.
+
+## 7. D5 — Signed GitCI flow
+
+- [ ] 7.1 Port `GitBoardNotificationFlowIntegrationTest` and `CiWorkflowWebhookHttpIntegrationTest` to real HTTP and broker paths. Cover raw bytes, wrong repo, tampering, duplicate ID, stale PR, manual override and late task links.
+- [ ] 7.2 Implement GitCI scoped reference reads, receipt, both existing outbox relays and durable per-task failure intents. Verify a signed push with the captured key moves the task once and provider outage cannot block webhook acknowledgement.
+- [ ] 7.3 Verify GitCI-local cluster recovery without AI embeddings. Validate consumer permissions, no cross-workspace links and no synchronous dependency cycle.
+
+## 8. D6 — Gate B, summary and mobile inbox
+
+- [ ] 8.1 Port `CiAiNotificationEventFlowIntegrationTest` and `NotificationPushAndDndPostgresIntegrationTest`. Test both CI arrival orders and races, null task ID, wrong workspace or attempt, expired excerpt, provider timeout, uncertain billing, duplicate enrichment, token transfer, mute inheritance and DND. Require a successful Expo build and reject startup loops.
+- [ ] 8.2 Implement AI durable jobs and atomic summary output, gate any risk producer on equivalent tests. Verify bounded reads, one stored summary, redaction and no blind paid retry after interruption.
+- [ ] 8.3 Port Notification preferences, inbox actions, devices, mutes and post-commit push. Correlate summaries by workspace and internal pipeline UUID. Prove in-place enrichment, partial fanout retry, recipient dedup, foreign 404, quiet/snooze bypass and DeviceNotRegistered cleanup against a stub.
+- [ ] 8.4 Gate B requires a successful Expo build and cold start with optional routes closed. Run a signed workflow through all five services with real writes. Log in on web and Expo and verify one matching CI inbox item per eligible recipient showing the stored sanitized AI summary. Fail a generic alert, duplicate or wrong run. Replay and refetch on both clients. Record fallback video. Freeze UI on slip and label deterministic summaries and fixtures explicitly.
+
+## 9. D7–D8 — Staging and realtime
+
+- [ ] 9.1 Fail deployment checks on exposed ports, leaked secrets, wrong caps or permissive policies. Port `BoardPresenceStompIntegrationTest` and `WebSocketNativeOriginIntegrationTest` with revoke, destination spoofing, restart and lost-hint cases.
+- [ ] 9.2 D7 deploy isolated staging with pinned images, private metrics, TLS, persistent volumes and separate DNS/secrets. Repeat device TLS, authenticated WSS and real OAuth on the staging domain with Expo. Retire the temporary endpoint and callback after successful cutover. Test web and mobile startup without closed APIs. Measure cold start and exercise the mobile inbox.
+- [ ] 9.3 D8 complete the four producer paths per design §5, keeping chat disabled unless verified. Prove recipient isolation, session eviction and reconnect refetch with two browsers and Expo. Record a controlled GitHub Actions failure separately from fixtures.
+- [ ] 9.4 Verify all optional paths stay denied. Only open MCP or chat after `McpServerIntegrationTest` or `ChatStompIntegrationTest` respectively plus PAT/session, unbuffered stream and cancellation checks as applicable. Record live push, LLM, email and attachments only when verified.
+
+## 10. D9 — Gate C, failure and recovery
+
+- [ ] 10.1 Define failure thresholds from design §8 and run process-kill, broker interruption, missing binding, stale delivery, outage, revocation and cross-tenant tests. Include cold boot and 2/5/10 users with signed traffic, active sockets and slow AI.
+- [ ] 10.2 Implement and exercise coordinated backup and restore with five stores, objects, positions, encrypted off-host copy and outbound disabled. Reconcile queues before resumption. Measure recovery time and compare receipts, totals and delivery lag.
+- [ ] 10.3 Gate C requires Gate B repeated on staging with Expo and authenticated WSS, no unauthorized access, no committed event loss, no duplicate irreversible effects and demonstrated restore within resource limits. Otherwise close hosted ingress and use isolated replay or labeled recording.
+
+## 11. D10–D11 — Candidate and conditional promotion
+
+- [ ] 11.1 Fail postdeploy tests on login, refresh, mutation or unlisted requests. Convert `scripts/smoke/postdeploy-check.sh` to preissued credentials and GET-only probes. Verify no session changes. Keep writable smoke on isolated staging only.
+- [ ] 11.2 D10 run §13.1–13.3 before promotion. Freeze candidate digests, configuration, tested route matrix, known defects, deferrals and rollback target. Block unresolved critical defects and require owner release approval.
+- [ ] 11.3 D11 rehearse rollback including first release without a previous image. Promote restricted access only after all gates pass. Verify read-only probes and a 30-minute watch, applying stop thresholds. Preserve evidence or record no-go.
+
+## 12. D12–D14 — Defense evidence
+
+- [ ] 12.1 Check every claim against traces, baseline SHA, actual demo scope and benchmark provenance. Flag missing mobile, GitCI clustering, Auth authority, TLS or recovery evidence.
+- [ ] 12.2 D12 align architecture, charter, T-043/T-044/T-045, smoke plan, diagrams, slides and report sources including `docs/complete-report` and `docs/pttk-report`. Prepare an 8–10 minute recording and verify offline playback.
+- [ ] 12.3 D13 perform two timed rehearsals including isolation, restart and mobile. Reserve D14 for credential, device, domain, backup and video checks only. Pin last verified evidence.
+
+## 13. Verification and PR
+
+- [ ] 13.1 Run at candidate freeze and repeat after changes. Use JDK 21 for `./gradlew check :verifyModuleBoundaries` in backend or `docker compose -f docker-compose.test.yml run --rm backend-check`. Run frontend `npm run lint && npm test && npm run build`, multi-process CI, `openspec validate --all --strict` and `git diff --check`. Record exact results.
+- [ ] 13.2 Build and install the pinned Expo candidate. Record source revision, SDK, redacted config, build ID, artifact digest, device/OS and service image digests. With excluded routes closed, verify cold start without retry loops, login, inbox, matching web and mobile AI summary, authenticated WSS and reconnect. Block promotion on failure or missing evidence. Repeat after relevant changes.
+- [ ] 13.3 Review security, migrations, all caller dispositions, route coverage, broker crashes and acceptance evidence. Fix findings and rerun affected gates. Separate any later independent review from this work and obtain dispatch approval first.
+- [ ] 13.4 Prepare implementation PRs against `develop` with T-085, tested scope, exclusions, rollback and evidence. Require review before merging. Archive only after completed implementation and acceptance.

@@ -24,6 +24,7 @@ import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.WorkspaceDeletedEvent;
 import io.devflow.notification.internal.NotificationEmailStore.Queue;
 import io.devflow.notification.internal.NotificationEmailStore.Status;
+import io.devflow.testsupport.SharedPostgresDatabase;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.mail.internet.MimeMessage;
 import java.time.Clock;
@@ -59,18 +60,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers
 @SpringBootTest(properties = "devflow.notification.email.enabled=false")
 @AutoConfigureMockMvc
-class NotificationDeliveryPostgresIntegrationTest {
+class NotificationDeliveryPostgresIntegrationTest extends SharedPostgresDatabase {
     private static final String API = "/api/v1/notifications";
     private static final Instant START = Instant.parse("2026-11-01T10:00:00Z");
     private static final AtomicReference<Instant> NOW = new AtomicReference<>(START);
-    @Container static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
+    static final Database DB = newPostgresDatabase();
 
     @Autowired JdbcTemplate jdbc;
     @Autowired io.devflow.auth.api.AuthApi auth;

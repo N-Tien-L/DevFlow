@@ -50,15 +50,25 @@ class ChatWebhookEventListeners {
     private final TransactionOperations transactions;
     /** The application mapper (Java time registered): fallback ids must match the email listener's. */
     private final ObjectMapper canonical;
+    private final NotificationWorkspaceWriteFence writeFence;
 
     ChatWebhookEventListeners(BoardApi board, ChatWebhookDeliveryStore store, ChatWebhookRenderer renderer,
             ChatWebhookMetrics metrics, TransactionOperations transactions, ObjectMapper canonical) {
+        this(board, store, renderer, metrics, transactions, canonical,
+                NotificationWorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    ChatWebhookEventListeners(BoardApi board, ChatWebhookDeliveryStore store, ChatWebhookRenderer renderer,
+            ChatWebhookMetrics metrics, TransactionOperations transactions, ObjectMapper canonical,
+            NotificationWorkspaceWriteFence writeFence) {
         this.board = board;
         this.store = store;
         this.renderer = renderer;
         this.metrics = metrics;
         this.transactions = transactions;
         this.canonical = canonical;
+        this.writeFence = writeFence;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -127,8 +137,11 @@ class ChatWebhookEventListeners {
                 String payload = renderer.render(target.platform(), message);
                 // A duplicate replay is a normal outcome: the unique index keeps exactly one row, and the
                 // delivery counter is not incremented here because nothing has been delivered yet.
-                Boolean.TRUE.equals(transactions.execute(status -> store.enqueue(target.id(),
-                        workspace, stableId, event.eventType(), taskId, correlation, payload, event.occurredAt())));
+                Boolean.TRUE.equals(transactions.execute(status -> {
+                    writeFence.require(workspace);
+                    return store.enqueue(target.id(), workspace, stableId, event.eventType(), taskId, correlation,
+                            payload, event.occurredAt());
+                }));
             }
         } catch (RuntimeException exception) {
             // Never log the payload, the task title or an exception message; only the event type.

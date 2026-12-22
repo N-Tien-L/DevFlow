@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.config;
 
+import io.devflow.ai.internal.llm.AiFeature;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
@@ -8,11 +9,15 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -31,6 +36,18 @@ public class AiProperties {
     /** Chat providers the AI module can build a {@code ChatModel} for. */
     public enum Provider {
         DETERMINISTIC, GEMINI, OPENAI
+    }
+
+    /** Maximum character length of an optional per-feature model override. */
+    public static final int MAX_MODEL_LENGTH = 128;
+
+    /** Disallows whitespace and control characters while permitting empty (unset) overrides. */
+    public static final String MODEL_PATTERN = "^[^\\s\\p{Cntrl}]*$";
+
+    static final String MODEL_PATTERN_MESSAGE = "must not contain whitespace or control characters";
+
+    /** Effective chat options resolved for a single {@link AiFeature} invocation (T-081). */
+    public record ResolvedFeatureOptions(String model, double temperature, int maxTokens) {
     }
 
     /** Selected chat provider; an unknown value fails binding at startup. */
@@ -66,6 +83,9 @@ public class AiProperties {
 
     @Valid
     private final CiSummary ciSummary = new CiSummary();
+
+    @Valid
+    private final Embedding embedding = new Embedding();
 
     @Valid
     private final SuggestedFix suggestedFix = new SuggestedFix();
@@ -146,6 +166,10 @@ public class AiProperties {
         return ciSummary;
     }
 
+    public Embedding getEmbedding() {
+        return embedding;
+    }
+
     public SuggestedFix getSuggestedFix() {
         return suggestedFix;
     }
@@ -164,6 +188,49 @@ public class AiProperties {
 
     public Risk getRisk() {
         return risk;
+    }
+
+    /**
+     * Resolves the effective model, temperature, and completion-token cap for {@code feature}.
+     *
+     * <p>Blank per-feature {@code model} overrides fall back to {@code providerDefaultModel}.
+     * {@code callerTemperature} takes precedence over the feature override, which in turn overrides
+     * {@code devflow.ai.chat.temperature}. When {@code callerMaxTokens} is {@code null},
+     * {@code devflow.ai.chat.max-tokens} is preserved (feature services pass their own
+     * {@code maxOutputTokens} explicitly).
+     */
+    public ResolvedFeatureOptions resolveFeatureOptions(AiFeature feature, String providerDefaultModel,
+            Integer callerMaxTokens, Double callerTemperature) {
+        Objects.requireNonNull(feature, "feature");
+        String featureModel = switch (feature) {
+            case CHAT -> chat.getModel();
+            case TASK_BREAKDOWN -> breakdown.getModel();
+            case CI_SUMMARY -> ciSummary.getModel();
+            case PROJECT_QA -> qa.getModel();
+            case SUGGESTED_FIX -> suggestedFix.getModel();
+            case AI_CHECKLIST -> aiChecklist.getModel();
+            case TASK_SUMMARY -> taskSummary.getModel();
+            case BOARD_DRAFT -> boardDraft.getModel();
+        };
+        String resolvedModel = StringUtils.hasText(featureModel)
+                ? featureModel.trim()
+                : (providerDefaultModel != null ? providerDefaultModel.trim() : null);
+
+        Double featureTemperature = switch (feature) {
+            case CHAT -> null;
+            case TASK_BREAKDOWN -> breakdown.getTemperature();
+            case CI_SUMMARY -> ciSummary.getTemperature();
+            case PROJECT_QA -> qa.getTemperature();
+            case SUGGESTED_FIX -> suggestedFix.getTemperature();
+            case AI_CHECKLIST -> aiChecklist.getTemperature();
+            case TASK_SUMMARY -> taskSummary.getTemperature();
+            case BOARD_DRAFT -> boardDraft.getTemperature();
+        };
+        double resolvedTemperature = callerTemperature != null
+                ? callerTemperature
+                : (featureTemperature != null ? featureTemperature : chat.getTemperature());
+        int resolvedMaxTokens = callerMaxTokens != null ? callerMaxTokens : chat.getMaxTokens();
+        return new ResolvedFeatureOptions(resolvedModel, resolvedTemperature, resolvedMaxTokens);
     }
 
     /**
@@ -348,8 +415,23 @@ public class AiProperties {
         }
     }
 
-    /** Task breakdown proposals (T-032). */
+    /** Task breakdown proposals (T-032, T-081). */
     public static class Breakdown {
+
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Sampling temperature for the initial breakdown attempt (null inherits {@code chat.temperature}). */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature = 0.1;
+
+        /** Sampling temperature for validator-feedback repair attempts (null inherits {@link #temperature}). */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double repairTemperature = 0.0;
 
         /** Completion-token cap; a 5-subtask answer with checklists needs more than the chat default. */
         @Min(256)
@@ -360,6 +442,41 @@ public class AiProperties {
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        /** Include 2 compact few-shot exemplars on the initial attempt (off by default per T-081 ablation). */
+        private boolean fewShotEnabled;
+
+        /** Include active workspace task titles as untrusted backlog context (off by default; unbenchmarked). */
+        private boolean backlogContextEnabled;
+
+        /** Maximum active workspace task titles included when {@link #backlogContextEnabled} is true. */
+        @Min(1)
+        @Max(50)
+        private int backlogContextMaxTasks = 10;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
+
+        public Double getRepairTemperature() {
+            return repairTemperature;
+        }
+
+        public void setRepairTemperature(Double repairTemperature) {
+            this.repairTemperature = repairTemperature;
+        }
 
         public int getMaxOutputTokens() {
             return maxOutputTokens;
@@ -376,6 +493,30 @@ public class AiProperties {
         public void setMaxOutputAttempts(int maxOutputAttempts) {
             this.maxOutputAttempts = maxOutputAttempts;
         }
+
+        public boolean isFewShotEnabled() {
+            return fewShotEnabled;
+        }
+
+        public void setFewShotEnabled(boolean fewShotEnabled) {
+            this.fewShotEnabled = fewShotEnabled;
+        }
+
+        public boolean isBacklogContextEnabled() {
+            return backlogContextEnabled;
+        }
+
+        public void setBacklogContextEnabled(boolean backlogContextEnabled) {
+            this.backlogContextEnabled = backlogContextEnabled;
+        }
+
+        public int getBacklogContextMaxTasks() {
+            return backlogContextMaxTasks;
+        }
+
+        public void setBacklogContextMaxTasks(int backlogContextMaxTasks) {
+            this.backlogContextMaxTasks = backlogContextMaxTasks;
+        }
     }
 
     /**
@@ -383,6 +524,16 @@ public class AiProperties {
      * {@link io.devflow.ai.api.SuggestedFix}.
      */
     public static class SuggestedFix {
+
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Optional sampling temperature override; {@code null} inherits {@code devflow.ai.chat.temperature}. */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature;
 
         /** Completion-token cap; a summary, up to 8 steps and a diff need more than the chat default. */
         @Min(256)
@@ -393,6 +544,22 @@ public class AiProperties {
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
 
         public int getMaxOutputTokens() {
             return maxOutputTokens;
@@ -417,6 +584,16 @@ public class AiProperties {
      */
     public static class AiChecklist {
 
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Optional sampling temperature override; {@code null} inherits {@code devflow.ai.chat.temperature}. */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature;
+
         /** Completion-token cap; ten checklist items fit well inside the chat default. */
         @Min(128)
         @Max(16384)
@@ -426,6 +603,22 @@ public class AiProperties {
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
 
         public int getMaxOutputTokens() {
             return maxOutputTokens;
@@ -449,6 +642,16 @@ public class AiProperties {
      */
     public static class TaskSummary {
 
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Optional sampling temperature override; {@code null} inherits {@code devflow.ai.chat.temperature}. */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature;
+
         /** Completion-token cap; a 4-section summary with bounded bullets fits comfortably in 1024 tokens. */
         @Min(128)
         @Max(16384)
@@ -458,6 +661,22 @@ public class AiProperties {
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
 
         public int getMaxOutputTokens() {
             return maxOutputTokens;
@@ -481,6 +700,16 @@ public class AiProperties {
      */
     public static class BoardDraft {
 
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Optional sampling temperature override; {@code null} inherits {@code devflow.ai.chat.temperature}. */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature;
+
         /** Completion-token cap; a max-size 6-column / 12-task board draft needs headroom beyond 1024 tokens. */
         @Min(256)
         @Max(16384)
@@ -490,6 +719,22 @@ public class AiProperties {
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
 
         public int getMaxOutputTokens() {
             return maxOutputTokens;
@@ -549,13 +794,28 @@ public class AiProperties {
         }
     }
 
-    /** CI failure log summarization (T-031). */
+    /** CI failure log summarization (T-031, T-080, T-081). */
     public static class CiSummary {
+
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Sampling temperature for CI failure summarization (null inherits {@code chat.temperature}). */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature = 0.0;
 
         /** Maximum raw CI log window in KB around errors sent to LLM. */
         @Min(1)
         @Max(1024)
         private int maxLogSizeKb = 32;
+
+        /** Target character budget for the reduced CI log (capped dynamically by {@code chat.max-prompt-chars}). */
+        @Min(256)
+        @Max(200_000)
+        private int logBudgetChars = 9600;
 
         /** Upper bound on word count for CI failure summary. */
         @Min(10)
@@ -567,6 +827,16 @@ public class AiProperties {
         @Max(4096)
         private int maxOutputTokens = 512;
 
+        /** Total model calls per summary when output fails validation (1 = no retry, 2 = one repair retry). */
+        @Min(1)
+        @Max(3)
+        private int maxOutputAttempts = 2;
+
+        /** Maximum character budget for the extracted {@code [VERIFIED LOG SIGNALS]} block (0 disables it). */
+        @Min(0)
+        @Max(4000)
+        private int maxSignalsChars = 960;
+
         /** Additional regex patterns to redact sensitive secrets from CI logs. */
         private List<String> secretPatterns = new ArrayList<>();
 
@@ -577,12 +847,36 @@ public class AiProperties {
                 "objects.githubusercontent.com"
         ));
 
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
+
         public int getMaxLogSizeKb() {
             return maxLogSizeKb;
         }
 
         public void setMaxLogSizeKb(int maxLogSizeKb) {
             this.maxLogSizeKb = maxLogSizeKb;
+        }
+
+        public int getLogBudgetChars() {
+            return logBudgetChars;
+        }
+
+        public void setLogBudgetChars(int logBudgetChars) {
+            this.logBudgetChars = logBudgetChars;
         }
 
         public int getMaxSummaryWords() {
@@ -599,6 +893,22 @@ public class AiProperties {
 
         public void setMaxOutputTokens(int maxOutputTokens) {
             this.maxOutputTokens = maxOutputTokens;
+        }
+
+        public int getMaxOutputAttempts() {
+            return maxOutputAttempts;
+        }
+
+        public void setMaxOutputAttempts(int maxOutputAttempts) {
+            this.maxOutputAttempts = maxOutputAttempts;
+        }
+
+        public int getMaxSignalsChars() {
+            return maxSignalsChars;
+        }
+
+        public void setMaxSignalsChars(int maxSignalsChars) {
+            this.maxSignalsChars = maxSignalsChars;
         }
 
         public List<String> getSecretPatterns() {
@@ -619,10 +929,137 @@ public class AiProperties {
     }
 
     /**
-     * Grounded project Q&amp;A (T-033). Summary counts always cover every task; these limits only bound
+     * Independent embedding provider settings for CI failure clustering (T-080), decoupled from the chat
+     * {@link #provider} so clustering works when chat uses Gemini or the deterministic fallback.
+     */
+    public static class Embedding {
+
+        /** Supported embedding provider modes. */
+        public enum EmbeddingProvider {
+            NONE, OPENAI, OPENAI_COMPATIBLE
+        }
+
+        /** Selected embedding provider; {@link EmbeddingProvider#NONE} disables outbound embedding calls. */
+        @NotNull
+        private EmbeddingProvider provider = EmbeddingProvider.NONE;
+
+        /** Scheme, host, and optional base path of the embedding endpoint. */
+        private String baseUrl = "https://api.openai.com";
+
+        /** Secret; never logged. */
+        private String apiKey = "";
+
+        /** Embedding model identifier sent to the provider. */
+        private String model = "text-embedding-3-small";
+
+        /** Expected embedding vector dimension (right-zero-padded into {@code vector(1536)} when &lt; 1536). */
+        @Min(1)
+        @Max(1536)
+        private int dimensions = 1536;
+
+        /** Default cosine similarity threshold shared as fallback by {@code devflow.gitci.clustering.threshold}. */
+        @DecimalMin("-1.0")
+        @DecimalMax("1.0")
+        private double threshold = 0.85;
+
+        /** Whether to include the {@code dimensions} field in the embedding request JSON body. */
+        private boolean sendDimensions = true;
+
+        /** Total per-request HTTP deadline including response body consumption. */
+        @NotNull
+        private Duration timeout = Duration.ofSeconds(5);
+
+        /** Deadline must be strictly positive (null is reported by {@code @NotNull}). */
+        @AssertTrue(message = "devflow.ai.embedding.timeout must be positive")
+        public boolean isTimeoutPositive() {
+            return timeout == null || (!timeout.isNegative() && !timeout.isZero());
+        }
+
+        public EmbeddingProvider getProvider() {
+            return provider;
+        }
+
+        public void setProvider(EmbeddingProvider provider) {
+            this.provider = provider;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public int getDimensions() {
+            return dimensions;
+        }
+
+        public void setDimensions(int dimensions) {
+            this.dimensions = dimensions;
+        }
+
+        public double getThreshold() {
+            return threshold;
+        }
+
+        public void setThreshold(double threshold) {
+            this.threshold = threshold;
+        }
+
+        public boolean isSendDimensions() {
+            return sendDimensions;
+        }
+
+        public void setSendDimensions(boolean sendDimensions) {
+            this.sendDimensions = sendDimensions;
+        }
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
+        }
+    }
+
+    /**
+     * Grounded project Q&amp;A (T-033, T-082). Summary counts always cover every task; these limits only bound
      * the per-task list given to the model, which also stays within {@code chat.max-prompt-chars}.
      */
     public static class Qa {
+
+        /** Grounding strictness for project Q&amp;A (T-082): {@code STRICT} enables Pass-2 NLI and full gap checks. */
+        public enum AbstentionMode {
+            STRICT, BALANCED
+        }
+
+        /** Optional model override within the active provider; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
+
+        /** Sampling temperature for grounded project Q&amp;A (null inherits {@code chat.temperature}). */
+        @DecimalMin("0.0")
+        @DecimalMax("2.0")
+        private Double temperature = 0.0;
 
         /** Most tasks listed one by one in the prompt; unfinished tasks are listed first. */
         @Min(1)
@@ -644,14 +1081,40 @@ public class AiProperties {
         @Max(200)
         private int maxAssignees = 30;
 
+        /** Completion-token cap; 6-field grounded JSON with scratchpad requires 1024 tokens (T-082). */
         @Min(64)
         @Max(4096)
-        private int maxOutputTokens = 512;
+        private int maxOutputTokens = 1024;
 
         /** Model calls per request when the answer is empty or invalid (1 = no second try). */
         @Min(1)
         @Max(3)
         private int maxOutputAttempts = 2;
+
+        /** Abstention policy ({@code strict} = strict gap audit + conditional Pass-2 NLI; {@code balanced} = relaxed gap audit). */
+        @NotNull
+        private AbstentionMode abstentionMode = AbstentionMode.STRICT;
+
+        /** Completion-token cap for conditional Pass-2 NLI verification calls (T-082). */
+        @Min(32)
+        @Max(512)
+        private int nliMaxTokens = 80;
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public Double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(Double temperature) {
+            this.temperature = temperature;
+        }
 
         public int getMaxTasks() {
             return maxTasks;
@@ -700,9 +1163,30 @@ public class AiProperties {
         public void setMaxOutputAttempts(int maxOutputAttempts) {
             this.maxOutputAttempts = maxOutputAttempts;
         }
+
+        public AbstentionMode getAbstentionMode() {
+            return abstentionMode;
+        }
+
+        public void setAbstentionMode(AbstentionMode abstentionMode) {
+            this.abstentionMode = abstentionMode;
+        }
+
+        public int getNliMaxTokens() {
+            return nliMaxTokens;
+        }
+
+        public void setNliMaxTokens(int nliMaxTokens) {
+            this.nliMaxTokens = nliMaxTokens;
+        }
     }
 
     public static class Chat {
+
+        /** Optional model override for {@link AiFeature#CHAT}; blank falls back to the provider default. */
+        @Size(max = MAX_MODEL_LENGTH)
+        @Pattern(regexp = MODEL_PATTERN, message = MODEL_PATTERN_MESSAGE)
+        private String model;
 
         /** Upper bound on completion tokens per call (cost and latency guard). */
         @Min(1)
@@ -712,6 +1196,9 @@ public class AiProperties {
         @DecimalMin("0.0")
         @DecimalMax("2.0")
         private double temperature = 0.2;
+
+        /** Use native {@code response_format: json_schema} on OpenAI/Gemini for {@code completeEntity} (T-081). */
+        private boolean structuredOutputEnabled = true;
 
         /** Maximum combined system + user prompt length in characters; longer prompts are rejected. */
         @Min(1)
@@ -733,6 +1220,14 @@ public class AiProperties {
         @Max(500)
         private int maxConcurrentStreams = 32;
 
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
         public int getMaxTokens() {
             return maxTokens;
         }
@@ -747,6 +1242,14 @@ public class AiProperties {
 
         public void setTemperature(double temperature) {
             this.temperature = temperature;
+        }
+
+        public boolean isStructuredOutputEnabled() {
+            return structuredOutputEnabled;
+        }
+
+        public void setStructuredOutputEnabled(boolean structuredOutputEnabled) {
+            this.structuredOutputEnabled = structuredOutputEnabled;
         }
 
         public int getMaxPromptChars() {

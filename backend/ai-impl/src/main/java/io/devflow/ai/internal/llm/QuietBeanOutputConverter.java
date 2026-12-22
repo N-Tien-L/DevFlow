@@ -1,5 +1,6 @@
 package io.devflow.ai.internal.llm;
 
+import java.util.Map;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.converter.StructuredOutputConverter;
 
@@ -21,6 +22,14 @@ final class QuietBeanOutputConverter<T> implements StructuredOutputConverter<T> 
     @Override
     public String getFormat() {
         return delegate.getFormat();
+    }
+
+    String getJsonSchema() {
+        return delegate.getJsonSchema();
+    }
+
+    Map<String, Object> getJsonSchemaMap() {
+        return delegate.getJsonSchemaMap();
     }
 
     @Override

@@ -102,4 +102,32 @@ public class CiSummaryEntity extends BaseEntity {
     public Integer getRunAttempt() {
         return runAttempt;
     }
+
+    /**
+     * Upgrades a persisted {@link CiSummarySource#FALLBACK} summary in place to {@link CiSummarySource#LLM}
+     * when a subsequent retry succeeds (T-080), refreshing provenance metadata so a stale or mismatched
+     * fallback row cannot mis-scope lookups. Existing {@code LLM} summaries are immutable.
+     */
+    public void upgradeToLlm(
+            UUID workspaceId,
+            String providerRunId,
+            Integer runAttempt,
+            String repo,
+            String commitSha,
+            String newSummaryMarkdown) {
+        if (this.source == CiSummarySource.LLM) {
+            throw new IllegalStateException("Cannot overwrite an existing LLM CI summary");
+        }
+        Objects.requireNonNull(newSummaryMarkdown, "newSummaryMarkdown");
+        if (newSummaryMarkdown.isBlank()) {
+            throw new IllegalArgumentException("newSummaryMarkdown must not be blank");
+        }
+        this.workspaceId = workspaceId;
+        this.providerRunId = providerRunId;
+        this.runAttempt = runAttempt;
+        this.repo = repo;
+        this.commitSha = commitSha;
+        this.summaryMarkdown = newSummaryMarkdown;
+        this.source = CiSummarySource.LLM;
+    }
 }

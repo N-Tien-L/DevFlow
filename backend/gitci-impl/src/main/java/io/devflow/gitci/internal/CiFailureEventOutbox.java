@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,14 +23,22 @@ final class CiFailureEventOutbox {
     private final GitHubActionsProperties properties;
     private final ApplicationEventPublisher events;
     private final MeterRegistry metrics;
+    private final WorkspaceWriteFence writeFence;
 
     CiFailureEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubActionsProperties properties,
                          ApplicationEventPublisher events, MeterRegistry metrics) {
+        this(jdbc, manager, properties, events, metrics, WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Autowired
+    CiFailureEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager, GitHubActionsProperties properties,
+                         ApplicationEventPublisher events, MeterRegistry metrics, WorkspaceWriteFence writeFence) {
         this.jdbc = jdbc;
         this.transactions = CiLogFetchWorker.ciTransactions(manager);
         this.properties = properties;
         this.events = events;
         this.metrics = metrics;
+        this.writeFence = writeFence;
         metrics.gauge("devflow.gitci.ci.outbox.depth", this, outbox -> outbox.depth());
         metrics.gauge("devflow.gitci.ci.outbox.oldest.seconds", this, outbox -> outbox.oldestAge());
     }
@@ -71,6 +80,15 @@ final class CiFailureEventOutbox {
     }
 
     private Claim claim() {
+        var workspaces = jdbc.queryForList("""
+                SELECT DISTINCT workspace_id FROM ci_failure_event_outbox
+                WHERE (attempts=8 AND status='PROCESSING' AND lease_until<=CURRENT_TIMESTAMP)
+                   OR (attempts<8 AND ((status='PROCESSING' AND lease_until<=CURRENT_TIMESTAMP)
+                        OR (status='PENDING' AND next_attempt_at<=CURRENT_TIMESTAMP)))
+                ORDER BY workspace_id
+                """, UUID.class);
+        if (workspaces.isEmpty()) return null;
+        writeFence.requireAll(workspaces);
         CiLogFetchWorker.timeouts(jdbc);
         int exhausted = jdbc.update("""
                 UPDATE ci_failure_event_outbox SET status='FAILED',claim_token=NULL,lease_until=NULL
@@ -98,6 +116,7 @@ final class CiFailureEventOutbox {
 
     private void update(Claim claim, String state, long delay) {
         Integer changed = transactions.execute(ignored -> {
+            writeFence.require(claim.event().workspaceId());
             CiLogFetchWorker.timeouts(jdbc);
             return jdbc.update("""
                     UPDATE ci_failure_event_outbox SET status=?,claim_token=NULL,lease_until=NULL,
@@ -120,6 +139,20 @@ final class CiFailureEventOutbox {
     void purge() {
         try {
             transactions.executeWithoutResult(ignored -> {
+                var workspaces = jdbc.queryForList("""
+                        SELECT DISTINCT r.workspace_id FROM ci_failures f
+                        JOIN ci_pipelines p ON p.id=f.pipeline_id
+                        JOIN repositories r ON r.id=p.repository_id
+                        WHERE f.log_status='READY' AND f.log_expires_at<=CURRENT_TIMESTAMP AND NOT EXISTS (
+                            SELECT 1 FROM ci_failure_event_outbox o WHERE o.id=f.log_event_id
+                                AND o.status IN ('PENDING','PROCESSING'))
+                        UNION
+                        SELECT DISTINCT workspace_id FROM ci_failure_event_outbox WHERE status='PUBLISHED'
+                            AND published_at<=CURRENT_TIMESTAMP - (? * INTERVAL '1 day')
+                        ORDER BY workspace_id
+                        """, UUID.class, properties.getRetentionDays());
+                if (workspaces.isEmpty()) return;
+                writeFence.requireAll(workspaces);
                 CiLogFetchWorker.timeouts(jdbc);
                 int expired = jdbc.update("""
                         UPDATE ci_failures SET log_status='EXPIRED',raw_log_snippet=NULL,error_summary=NULL,

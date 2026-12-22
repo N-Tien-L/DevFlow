@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.devflow.auth.internal.exception.BotChallengeFailedException;
 import io.devflow.auth.internal.exception.BotProtectionUnavailableException;
 import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.AuthProfileProperties;
+import io.devflow.auth.internal.verification.VerificationProperties;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import jakarta.annotation.PostConstruct;
+import java.net.URI;
 import java.net.http.HttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,16 +37,28 @@ public class TurnstileService {
     private static final Logger log = LoggerFactory.getLogger(TurnstileService.class);
 
     private final TurnstileProperties properties;
+    private final AuthProfileProperties authProfileProperties;
+    private final VerificationProperties verificationProperties;
     private final AuthMetrics metrics;
     private final RestClient restClient;
 
     @Autowired
-    public TurnstileService(TurnstileProperties properties, AuthMetrics metrics, RestClient.Builder builder) {
-        this(properties, metrics, builder.requestFactory(requestFactory(properties)).build());
+    public TurnstileService(TurnstileProperties properties, AuthProfileProperties authProfileProperties,
+                            VerificationProperties verificationProperties, AuthMetrics metrics,
+                            RestClient.Builder builder) {
+        this(properties, authProfileProperties, verificationProperties, metrics,
+                builder.requestFactory(requestFactory(properties)).build());
     }
 
     TurnstileService(TurnstileProperties properties, AuthMetrics metrics, RestClient restClient) {
+        this(properties, new AuthProfileProperties(), new VerificationProperties(), metrics, restClient);
+    }
+
+    TurnstileService(TurnstileProperties properties, AuthProfileProperties authProfileProperties,
+                     VerificationProperties verificationProperties, AuthMetrics metrics, RestClient restClient) {
         this.properties = properties;
+        this.authProfileProperties = authProfileProperties;
+        this.verificationProperties = verificationProperties;
         this.metrics = metrics;
         this.restClient = restClient;
     }
@@ -97,12 +112,36 @@ public class TurnstileService {
 
         if (result == null || !result.path("success").asBoolean(false)) {
             metrics.antiAbuse("turnstile", "rejected");
-            // Error codes are Cloudflare enums (e.g. timeout-or-duplicate), never the token itself.
-            log.info("Turnstile rejected a registration challenge: {}",
-                    result == null ? "empty response" : result.path("error-codes"));
+            log.info("Turnstile rejected the challenge");
+            throw new BotChallengeFailedException();
+        }
+        String mobileHostname = authProfileProperties.getMobileTurnstileHostname();
+        if (StringUtils.hasText(mobileHostname) && !isAllowedHostname(result.path("hostname").asText(""), mobileHostname)) {
+            metrics.antiAbuse("turnstile", "rejected");
+            log.info("Turnstile rejected a challenge due to hostname mismatch");
             throw new BotChallengeFailedException();
         }
         metrics.antiAbuse("turnstile", "passed");
+    }
+
+    private boolean isAllowedHostname(String actualHostname, String mobileHostname) {
+        if (!StringUtils.hasText(actualHostname)) {
+            return false;
+        }
+        String actual = actualHostname.trim();
+        if (actual.equalsIgnoreCase(mobileHostname.trim())) {
+            return true;
+        }
+        String frontendBaseUrl = verificationProperties.getFrontendBaseUrl();
+        if (!StringUtils.hasText(frontendBaseUrl)) {
+            return false;
+        }
+        try {
+            String frontendHost = URI.create(frontendBaseUrl.trim()).getHost();
+            return StringUtils.hasText(frontendHost) && actual.equalsIgnoreCase(frontendHost.trim());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @SuppressWarnings("unused") // invoked reflectively by Resilience4j
@@ -111,7 +150,7 @@ public class TurnstileService {
             throw rejected;
         }
         metrics.antiAbuse("turnstile", "unavailable");
-        log.error("Turnstile Siteverify unavailable: {}", cause.getClass().getSimpleName() + ": " + cause.getMessage());
+        log.error("Turnstile Siteverify unavailable: {}", cause.getClass().getSimpleName());
         throw new BotProtectionUnavailableException();
     }
 }
