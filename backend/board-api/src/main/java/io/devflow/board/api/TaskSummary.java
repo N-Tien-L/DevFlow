@@ -1,6 +1,7 @@
 package io.devflow.board.api;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -9,5 +10,22 @@ import java.util.UUID;
  * (ARCHITECTURE.md Section 10).
  */
 public record TaskSummary(
-        UUID taskId, UUID projectId, String title, String status, UUID assigneeId, LocalDate dueDate) {
+        UUID taskId,
+        UUID projectId,
+        String title,
+        String status,
+        UUID assigneeId,
+        LocalDate dueDate,
+        List<UUID> assigneeIds) {
+
+    public TaskSummary(UUID taskId, UUID projectId, String title, String status, UUID assigneeId, LocalDate dueDate) {
+        this(taskId, projectId, title, status, assigneeId, dueDate, null);
+    }
+
+    public TaskSummary {
+        assigneeIds = assigneeIds == null
+                ? (assigneeId == null ? List.of() : List.of(assigneeId))
+                : List.copyOf(assigneeIds);
+        assigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
+    }
 }

@@ -504,49 +504,70 @@ public class BoardReportsService {
             params.addValue("sprintId", sprintId);
         }
 
-        String sql = """
-                SELECT t.assignee_id,
-                       COUNT(*) AS task_count,
-                       COALESCE(SUM(t.story_points), 0) AS story_points,
-                       SUM(CASE WHEN t.due_date IS NOT NULL AND t.due_date < :now THEN 1 ELSE 0 END) AS overdue_count
+        String totalsSql = """
+                SELECT COUNT(*) AS total_tasks,
+                       COALESCE(SUM(t.story_points), 0) AS total_points,
+                       SUM(CASE WHEN t.assignee_id IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id)
+                                THEN 1 ELSE 0 END) AS unassigned_tasks,
+                       COALESCE(SUM(CASE WHEN t.assignee_id IS NULL
+                                          AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id)
+                                         THEN t.story_points ELSE 0 END), 0) AS unassigned_points,
+                       SUM(CASE WHEN t.assignee_id IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id)
+                                 AND t.due_date IS NOT NULL AND t.due_date < :now
+                                THEN 1 ELSE 0 END) AS unassigned_overdue
                 FROM tasks t
                 JOIN columns c ON c.id = t.column_id
                 WHERE c.board_id = :boardId
                   AND NOT t.is_archived
                   AND c.status_category <> 'DONE'
+                """ + sprintClause;
+
+        WorkloadTotals totals = jdbc.queryForObject(totalsSql, params, (rs, rowNum) -> new WorkloadTotals(
+                rs.getInt("total_tasks"),
+                rs.getInt("total_points"),
+                rs.getInt("unassigned_tasks"),
+                rs.getInt("unassigned_points"),
+                rs.getInt("unassigned_overdue")));
+        if (totals == null) {
+            totals = new WorkloadTotals(0, 0, 0, 0, 0);
+        }
+
+        String memberSql = """
+                WITH effective_assignees AS (
+                    SELECT ta.task_id, ta.user_id
+                    FROM task_assignees ta
+                    UNION
+                    SELECT t2.id AS task_id, t2.assignee_id AS user_id
+                    FROM tasks t2
+                    WHERE t2.assignee_id IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM task_assignees ta2 WHERE ta2.task_id = t2.id)
+                )
+                SELECT ea.user_id AS assignee_id,
+                       COUNT(*) AS task_count,
+                       COALESCE(SUM(t.story_points), 0) AS story_points,
+                       SUM(CASE WHEN t.due_date IS NOT NULL AND t.due_date < :now THEN 1 ELSE 0 END) AS overdue_count
+                FROM effective_assignees ea
+                JOIN tasks t ON t.id = ea.task_id
+                JOIN columns c ON c.id = t.column_id
+                WHERE c.board_id = :boardId
+                  AND NOT t.is_archived
+                  AND c.status_category <> 'DONE'
                 """ + sprintClause + """
-                GROUP BY t.assignee_id
+                GROUP BY ea.user_id
                 """;
 
-        List<WorkloadRow> rows = jdbc.query(sql, params, (rs, rowNum) -> new WorkloadRow(
+        List<WorkloadRow> memberRows = jdbc.query(memberSql, params, (rs, rowNum) -> new WorkloadRow(
                 rs.getObject("assignee_id", UUID.class),
                 rs.getInt("task_count"),
                 rs.getInt("story_points"),
                 rs.getInt("overdue_count")));
 
-        int totalActiveTasks = 0;
-        int totalActivePoints = 0;
-        int unassignedTasks = 0;
-        int unassignedPoints = 0;
-        int unassignedOverdue = 0;
-        List<WorkloadRow> memberRows = new ArrayList<>();
-
-        for (WorkloadRow row : rows) {
-            totalActiveTasks += row.taskCount();
-            totalActivePoints += row.storyPoints();
-            if (row.assigneeId() == null) {
-                unassignedTasks += row.taskCount();
-                unassignedPoints += row.storyPoints();
-                unassignedOverdue += row.overdueCount();
-            } else {
-                memberRows.add(row);
-            }
-        }
-
         return new RawWorkloadResult(
                 boardId, sprintId, now, maxTasks, maxPoints,
-                totalActiveTasks, totalActivePoints,
-                unassignedTasks, unassignedPoints, unassignedOverdue,
+                totals.totalTasks(), totals.totalPoints(),
+                totals.unassignedTasks(), totals.unassignedPoints(), totals.unassignedOverdue(),
                 memberRows);
     }
 
@@ -789,6 +810,13 @@ public class BoardReportsService {
     private record SprintTaskRow(UUID taskId, int storyPoints, ColumnStatusCategory currentCategory) {}
 
     private record WorkloadRow(UUID assigneeId, int taskCount, int storyPoints, int overdueCount) {}
+
+    private record WorkloadTotals(
+            int totalTasks,
+            int totalPoints,
+            int unassignedTasks,
+            int unassignedPoints,
+            int unassignedOverdue) {}
 
     private record RawWorkloadResult(
             UUID boardId,

@@ -299,6 +299,7 @@ export function updateTaskDetail(request: ApiRequest, task: TaskDetail, input: {
   description: string | null;
   priority: TaskDetail['priority'];
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate?: string | null;
   dueDate: string | null;
   issueType?: TaskIssueType;
@@ -455,6 +456,7 @@ export function createTask(
     description?: string | null;
     priority?: TaskPriority;
     assigneeId?: string | null;
+    assigneeIds?: string[];
     startDate?: string | null;
     dueDate?: string | null;
     issueType?: TaskIssueType;

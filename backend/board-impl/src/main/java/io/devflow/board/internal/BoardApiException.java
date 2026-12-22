@@ -100,6 +100,10 @@ public final class BoardApiException extends RuntimeException {
         return badRequest("INVALID_ASSIGNEE", "assigneeId must identify a member of this workspace.");
     }
 
+    public static BoardApiException assigneeLimitExceeded() {
+        return badRequest("ASSIGNEE_LIMIT_EXCEEDED", "A task can have at most 10 assignees.");
+    }
+
     public static BoardApiException boardArchived() {
         return conflict("BOARD_ARCHIVED", "Restore the board before changing its tasks.");
     }

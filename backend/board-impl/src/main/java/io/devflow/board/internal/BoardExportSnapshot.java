@@ -50,6 +50,34 @@ record BoardExportSnapshot(
             Instant createdAt,
             Instant updatedAt,
             List<String> labelNames,
-            Map<UUID, String> customFieldDisplayValues) {
+            Map<UUID, String> customFieldDisplayValues,
+            List<UUID> assigneeIds) {
+
+        ExportTaskRow(
+                UUID taskId,
+                String taskKey,
+                String title,
+                String columnName,
+                ColumnStatusCategory statusCategory,
+                TaskPriority priority,
+                TaskIssueType issueType,
+                Integer storyPoints,
+                UUID assigneeId,
+                Instant dueDate,
+                boolean archived,
+                Instant createdAt,
+                Instant updatedAt,
+                List<String> labelNames,
+                Map<UUID, String> customFieldDisplayValues) {
+            this(taskId, taskKey, title, columnName, statusCategory, priority, issueType, storyPoints,
+                    assigneeId, dueDate, archived, createdAt, updatedAt, labelNames, customFieldDisplayValues, null);
+        }
+
+        ExportTaskRow {
+            assigneeIds = assigneeIds == null
+                    ? (assigneeId == null ? List.of() : List.of(assigneeId))
+                    : List.copyOf(assigneeIds);
+            assigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
+        }
     }
 }
