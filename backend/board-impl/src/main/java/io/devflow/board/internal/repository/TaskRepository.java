@@ -134,7 +134,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false
@@ -163,7 +165,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false
@@ -192,7 +196,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false
@@ -224,7 +230,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false
@@ -256,7 +264,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false
@@ -288,7 +298,9 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             from TaskEntity task
             join task.column column
             join column.board board
-            where task.assigneeId = :assigneeId
+            where (task.assigneeId = :assigneeId
+                   or exists (select 1 from TaskAssigneeEntity ta
+                              where ta.id.taskId = task.id and ta.id.userId = :assigneeId))
               and board.workspaceId in :workspaceIds
               and board.archived = false
               and task.archived = false

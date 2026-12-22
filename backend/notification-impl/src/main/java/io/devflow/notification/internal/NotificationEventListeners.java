@@ -165,13 +165,19 @@ public class NotificationEventListeners {
             TaskContext context = board.findTaskContext(task).orElse(null);
             if (context == null || !context.active() || context.boardId() == null
                     || workspace != null && !workspace.equals(context.workspaceId())
-                    || expectedAssignee != null && !expectedAssignee.equals(context.assigneeId())) {
+                    || expectedAssignee != null && !context.assigneeIds().contains(expectedAssignee)) {
                 return;
             }
             Map<UUID, Category> recipients = new LinkedHashMap<>();
             mentions.forEach(mentioned -> recipients.put(mentioned, Category.MENTION));
-            if (context.assigneeId() != null) {
-                recipients.putIfAbsent(context.assigneeId(), category);
+            if (expectedAssignee != null) {
+                recipients.putIfAbsent(expectedAssignee, category);
+            } else {
+                for (UUID assigneeId : context.assigneeIds()) {
+                    if (assigneeId != null) {
+                        recipients.putIfAbsent(assigneeId, category);
+                    }
+                }
             }
             boolean failed = false;
             if (category != Category.ASSIGNMENT) {
@@ -255,8 +261,10 @@ public class NotificationEventListeners {
             UUID actor = actorId == null && !gitEvent ? currentActor() : actorId;
 
             Set<UUID> recipients = new LinkedHashSet<>();
-            if (summary.assigneeId() != null) {
-                recipients.add(summary.assigneeId());
+            for (UUID assigneeId : summary.assigneeIds()) {
+                if (assigneeId != null) {
+                    recipients.add(assigneeId);
+                }
             }
             boolean failed = false;
             if (includeWatchers) {

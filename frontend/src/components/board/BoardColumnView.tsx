@@ -14,6 +14,7 @@ import {
   RefreshIcon,
 } from '../common/Icons';
 import { LoadingSpinner, STATUS_CATEGORY_META } from '../common/UiPrimitives';
+import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import { TaskCard } from './TaskCard';
 
 export interface BoardColumnViewProps {
@@ -229,21 +230,27 @@ export function BoardColumnView({
           />
         )}
 
-        {visibleTasks.map((task, taskIndex) => (
-          <TaskCard
-            key={task.id}
-            task={task}
-            column={column}
-            columns={availableColumns}
-            member={task.assigneeId ? membersById.get(task.assigneeId) : undefined}
-            gitSummary={gitSummariesByTaskId?.get(task.id)}
-            isAssignedToMe={Boolean(currentUserId && task.assigneeId === currentUserId)}
-            index={taskIndex}
-            disabled={!canMoveCards}
-            onMoveTask={onMoveTask}
-            onOpenTask={onOpenTask}
-          />
-        ))}
+        {visibleTasks.map((task, taskIndex) => {
+          const taskAssigneeIds = resolveTaskAssigneeIds(task);
+          const primaryId = taskAssigneeIds[0];
+          return (
+            <TaskCard
+              key={task.id}
+              task={task}
+              column={column}
+              columns={availableColumns}
+              member={primaryId ? membersById.get(primaryId) : undefined}
+              membersById={membersById}
+              currentUserId={currentUserId}
+              gitSummary={gitSummariesByTaskId?.get(task.id)}
+              isAssignedToMe={Boolean(currentUserId && taskAssigneeIds.includes(currentUserId))}
+              index={taskIndex}
+              disabled={!canMoveCards}
+              onMoveTask={onMoveTask}
+              onOpenTask={onOpenTask}
+            />
+          );
+        })}
 
         {!column.error && remaining > 0 && (
           <button

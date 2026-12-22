@@ -127,6 +127,7 @@ public class BoardTaskTemplateService {
     private final TaskEventPublisher taskEventPublisher;
     private final BoardRealtimePublisher realtimePublisher;
     private final TaskLabelReader labelReader;
+    private final TaskAssigneeReader assigneeReader;
     private final TaskChecklistReader checklistReader;
     private final BoardAutomationEngine automationEngine;
     private final BoardAutomationMetrics metrics;
@@ -150,6 +151,7 @@ public class BoardTaskTemplateService {
             TaskEventPublisher taskEventPublisher,
             BoardRealtimePublisher realtimePublisher,
             TaskLabelReader labelReader,
+            TaskAssigneeReader assigneeReader,
             TaskChecklistReader checklistReader,
             BoardAutomationEngine automationEngine,
             BoardAutomationMetrics metrics,
@@ -171,6 +173,7 @@ public class BoardTaskTemplateService {
         this.taskEventPublisher = taskEventPublisher;
         this.realtimePublisher = realtimePublisher;
         this.labelReader = labelReader;
+        this.assigneeReader = assigneeReader;
         this.checklistReader = checklistReader;
         this.automationEngine = automationEngine;
         this.metrics = metrics;
@@ -427,6 +430,9 @@ public class BoardTaskTemplateService {
         Instant initialOccurredAt = task.getCreatedAt() != null
                 ? task.getCreatedAt()
                 : clock.instant().truncatedTo(ChronoUnit.MICROS);
+        if (assigneeId != null) {
+            assigneeReader.writeInitialAssignees(task.getId(), List.of(assigneeId), initialOccurredAt);
+        }
         transitionRepository.save(new TaskStatusTransitionEntity(
                 board.getId(), task.getId(), null, column.getStatusCategory(), initialOccurredAt));
 

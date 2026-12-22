@@ -8,6 +8,42 @@ export const COLUMN_WIP_LIMIT_MIN = 1;
 export const COLUMN_WIP_LIMIT_MAX = 500;
 export const TASK_TITLE_MAX_LENGTH = 255;
 export const TASK_DESCRIPTION_MAX_LENGTH = 10_000;
+export const MAX_TASK_ASSIGNEES = 10;
+
+export function normalizeAssigneeIds(
+  assigneeIds?: readonly string[] | null,
+  fallbackAssigneeId?: string | null,
+): string[] {
+  const source = assigneeIds != null
+    ? assigneeIds
+    : fallbackAssigneeId
+      ? [fallbackAssigneeId]
+      : [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of source) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+
+export function resolveTaskAssigneeIds(task: {
+  assigneeId?: string | null;
+  assigneeIds?: readonly string[] | null;
+}): string[] {
+  return normalizeAssigneeIds(task.assigneeIds, task.assigneeId);
+}
+
+export function sameAssigneeIdList(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
 
 export const DEFAULT_KANBAN_COLUMNS: ReadonlyArray<{
   name: string;
@@ -167,6 +203,8 @@ export function boardCrudErrorMessage(
         return 'Một số trường thông tin chưa hợp lệ. Vui lòng kiểm tra lại.';
       case 'INVALID_ASSIGNEE':
         return 'Người phụ trách được chọn không còn thuộc workspace này.';
+      case 'ASSIGNEE_LIMIT_EXCEEDED':
+        return `Mỗi công việc chỉ có thể giao tối đa ${MAX_TASK_ASSIGNEES} người phụ trách.`;
       case 'INVALID_DUE_DATE':
         return 'Hạn chót không hợp lệ. Vui lòng chọn ngày giờ hợp lệ.';
       case 'INVALID_DATE_RANGE':

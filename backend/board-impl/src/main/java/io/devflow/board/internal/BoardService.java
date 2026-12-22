@@ -72,6 +72,7 @@ public class BoardService implements BoardApi {
     private final BoardRepository boardRepository;
     private final TaskWatcherRepository watcherRepository;
     private final CommentRepository commentRepository;
+    private final TaskAssigneeReader assigneeReader;
     private final AuthApi authApi;
     private final TransactionTemplate readTx;
     private final EntityManager entityManager;
@@ -83,6 +84,7 @@ public class BoardService implements BoardApi {
             BoardRepository boardRepository,
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
+            ObjectProvider<TaskAssigneeReader> assigneeReaderProvider,
             ObjectProvider<AuthApi> authApiProvider,
             ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
             ObjectProvider<EntityManager> entityManagerProvider,
@@ -92,6 +94,7 @@ public class BoardService implements BoardApi {
                 boardRepository,
                 watcherRepository,
                 commentRepository,
+                assigneeReaderProvider == null ? null : assigneeReaderProvider.getIfAvailable(),
                 authApiProvider == null ? null : authApiProvider.getIfAvailable(),
                 transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable(),
                 entityManagerProvider == null ? null : entityManagerProvider.getIfAvailable(),
@@ -104,7 +107,7 @@ public class BoardService implements BoardApi {
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
             AuthApi authApi) {
-        this(taskRepository, boardRepository, watcherRepository, commentRepository, authApi, null, null, null);
+        this(taskRepository, boardRepository, watcherRepository, commentRepository, null, authApi, null, null, null);
     }
 
     private BoardService(
@@ -112,6 +115,7 @@ public class BoardService implements BoardApi {
             BoardRepository boardRepository,
             TaskWatcherRepository watcherRepository,
             CommentRepository commentRepository,
+            TaskAssigneeReader assigneeReader,
             AuthApi authApi,
             PlatformTransactionManager transactionManager,
             EntityManager entityManager,
@@ -120,6 +124,7 @@ public class BoardService implements BoardApi {
         this.boardRepository = boardRepository;
         this.watcherRepository = watcherRepository;
         this.commentRepository = commentRepository;
+        this.assigneeReader = assigneeReader;
         this.authApi = authApi;
         this.entityManager = entityManager;
         this.objectMapper = objectMapper;
@@ -136,15 +141,23 @@ public class BoardService implements BoardApi {
     @Override
     @Transactional(readOnly = true)
     public List<TaskSummary> findTasksByProject(UUID projectId) {
-        return taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId).stream()
-                .map(this::toSummary)
+        List<TaskEntity> tasks = taskRepository.findActiveByWorkspaceIdInDisplayOrder(projectId);
+        if (tasks.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<UUID>> assigneesByTask = assigneeReader == null
+                ? Map.of()
+                : assigneeReader.assigneeIdsByTaskIds(tasks.stream().map(TaskEntity::getId).toList());
+        return tasks.stream()
+                .map(task -> toSummary(task, TaskAssigneeReader.resolveWithFallback(
+                        task.getId(), task.getAssigneeId(), assigneesByTask)))
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<TaskContext> findTaskContext(UUID taskId) {
-        return taskRepository.findTaskWithBoard(taskId).map(BoardService::taskContext);
+        return taskRepository.findTaskWithBoard(taskId).map(task -> taskContext(task, loadAssigneeIds(task)));
     }
 
     @Override
@@ -152,20 +165,34 @@ public class BoardService implements BoardApi {
     public Map<UUID, TaskContext> findTaskContexts(Set<UUID> taskIds) {
         if (taskIds.size() > 100) throw new IllegalArgumentException("At most 100 task IDs are supported");
         if (taskIds.isEmpty()) return Map.of();
-        return taskRepository.findByIdIn(taskIds).stream().collect(Collectors.toUnmodifiableMap(
-                TaskEntity::getId, BoardService::taskContext));
+        List<TaskEntity> tasks = taskRepository.findByIdIn(taskIds);
+        Map<UUID, List<UUID>> assigneesByTask = assigneeReader == null
+                ? Map.of()
+                : assigneeReader.assigneeIdsByTaskIds(tasks.stream().map(TaskEntity::getId).toList());
+        return tasks.stream().collect(Collectors.toUnmodifiableMap(
+                TaskEntity::getId,
+                task -> taskContext(task, TaskAssigneeReader.resolveWithFallback(
+                        task.getId(), task.getAssigneeId(), assigneesByTask))));
     }
 
-    private static TaskContext taskContext(TaskEntity task) {
+    private static TaskContext taskContext(TaskEntity task, List<UUID> assigneeIds) {
         var board = task.getColumn().getBoard();
-        return new TaskContext(board.getWorkspaceId(), board.getId(), task.getAssigneeId(),
-                !board.isArchived() && !task.isArchived());
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
+        return new TaskContext(board.getWorkspaceId(), board.getId(), primaryAssigneeId,
+                !board.isArchived() && !task.isArchived(), assigneeIds);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<TaskSummary> findTask(UUID taskId) {
-        return taskRepository.findTaskWithBoard(taskId).map(this::toSummary);
+        return taskRepository.findTaskWithBoard(taskId).map(task -> toSummary(task, loadAssigneeIds(task)));
+    }
+
+    private List<UUID> loadAssigneeIds(TaskEntity task) {
+        if (assigneeReader == null) {
+            return task.getAssigneeId() == null ? List.of() : List.of(task.getAssigneeId());
+        }
+        return assigneeReader.assigneeIdsForTask(task.getId(), task.getAssigneeId());
     }
 
     @Override
@@ -399,16 +426,18 @@ public class BoardService implements BoardApi {
         return new WorkspaceAuditSlice(items, hasMore);
     }
 
-    private TaskSummary toSummary(TaskEntity task) {
+    private TaskSummary toSummary(TaskEntity task, List<UUID> assigneeIds) {
         UUID workspaceId = task.getColumn().getBoard().getWorkspaceId();
         String status = task.getColumn().getStatusCategory().name();
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         return new TaskSummary(
                 task.getId(),
                 workspaceId,
                 task.getTitle(),
                 status,
-                task.getAssigneeId(),
-                task.getDueDate() == null ? null : task.getDueDate().atZone(ZoneOffset.UTC).toLocalDate());
+                primaryAssigneeId,
+                task.getDueDate() == null ? null : task.getDueDate().atZone(ZoneOffset.UTC).toLocalDate(),
+                assigneeIds);
     }
 
     private record CommentRow(UUID id, UUID authorId, String content, Instant createdAt) {}

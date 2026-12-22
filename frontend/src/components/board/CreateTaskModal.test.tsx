@@ -123,9 +123,10 @@ describe('CreateTaskModal', () => {
       setSelectValue(prioritySelect, 'HIGH');
     });
 
-    const assigneeSelect = container?.querySelectorAll('select')[2] as HTMLSelectElement;
+    const assigneeCheckboxes = container?.querySelectorAll('#create-task-assignees input[type="checkbox"]');
+    const member2Checkbox = assigneeCheckboxes?.[0] as HTMLInputElement;
     await act(async () => {
-      setSelectValue(assigneeSelect, 'user-2');
+      member2Checkbox.click();
     });
 
     const dueInput = container?.querySelector('#create-task-due-input') as HTMLInputElement;
@@ -151,6 +152,7 @@ describe('CreateTaskModal', () => {
         description: 'Ghi chú kỹ thuật chi tiết.',
         priority: 'HIGH',
         assigneeId: 'user-2',
+        assigneeIds: ['user-2'],
         dueDate: new Date('2026-12-11T10:00').toISOString(),
       }),
     );

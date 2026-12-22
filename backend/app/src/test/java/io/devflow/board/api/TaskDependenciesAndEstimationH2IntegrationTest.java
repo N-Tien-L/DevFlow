@@ -483,7 +483,7 @@ class TaskDependenciesAndEstimationH2IntegrationTest {
         }
         assertThat(smallPageStatements).isPositive();
         assertThat(largePageStatements).isEqualTo(smallPageStatements);
-        assertThat(largePageStatements).isLessThanOrEqualTo(10L);
+        assertThat(largePageStatements).isLessThanOrEqualTo(11L);
     }
 
     @Test

@@ -9,10 +9,11 @@ import {
   CheckSquareIcon,
   GripVerticalIcon,
   PaperclipIcon,
-  UserIcon,
   XIcon,
 } from '../common/Icons';
-import { Avatar, BlockedBadge, IssueTypeBadge, PriorityBadge, StoryPointsBadge } from '../common/UiPrimitives';
+import { BlockedBadge, IssueTypeBadge, PriorityBadge, StoryPointsBadge } from '../common/UiPrimitives';
+import { resolveTaskAssigneeIds } from '../../board/boardValidation';
+import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { TaskGitBadges } from './TaskGitBadges';
 
 export interface TaskCardProps {
@@ -20,6 +21,8 @@ export interface TaskCardProps {
   column: BoardColumn;
   columns: BoardColumn[];
   member?: WorkspaceMember;
+  membersById?: ReadonlyMap<string, WorkspaceMember>;
+  currentUserId?: string;
   gitSummary?: TaskGitSummary;
   isAssignedToMe: boolean;
   index: number;
@@ -33,6 +36,8 @@ export function TaskCard({
   column,
   columns,
   member,
+  membersById,
+  currentUserId,
   gitSummary,
   isAssignedToMe,
   index,
@@ -64,16 +69,7 @@ export function TaskCard({
 
   const movableTargets = columns.filter((item) => item.id !== column.id && item.complete);
   const canQuickMove = !disabled && movableTargets.length > 0;
-
-  const assigneeDisplay = member?.fullName
-    ? isAssignedToMe
-      ? `${member.fullName} (Tôi)`
-      : member.fullName
-    : isAssignedToMe
-      ? 'Tôi'
-      : task.assigneeId
-        ? `#${task.assigneeId.slice(0, 8)}`
-        : null;
+  const assigneeIds = resolveTaskAssigneeIds(task);
 
   const closeMoveMenu = (restoreFocus = false) => {
     setShowMoveMenu(false);
@@ -161,25 +157,13 @@ export function TaskCard({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
-        {task.assigneeId && assigneeDisplay ? (
-          <span
-            className="inline-flex max-w-36 items-center gap-1.5 text-[11px] font-semibold text-slate-700"
-            title={member?.fullName || task.assigneeId}
-          >
-            <Avatar
-              seed={task.assigneeId}
-              name={member?.fullName || task.assigneeId}
-              avatarUrl={member?.avatarUrl}
-              size="xs"
-            />
-            <span className="truncate">{assigneeDisplay}</span>
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-            <UserIcon className="size-3 text-slate-400" />
-            <span>Chưa giao</span>
-          </span>
-        )}
+        <AssigneeAvatarStack
+          assigneeIds={assigneeIds}
+          membersById={membersById}
+          fallbackMember={member}
+          currentUserId={currentUserId}
+          isAssignedToMe={isAssignedToMe}
+        />
 
         <div className="flex flex-wrap items-center gap-1.5">
           {checklistTotal > 0 && (

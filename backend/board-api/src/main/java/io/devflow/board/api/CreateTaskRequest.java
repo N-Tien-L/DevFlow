@@ -2,6 +2,7 @@ package io.devflow.board.api;
 
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** Request data for creating a task; IDs for actor, board, and position are server-owned. */
@@ -14,6 +15,7 @@ public final class CreateTaskRequest {
 
     private TaskPriority priority;
     private UUID assigneeId;
+    private List<UUID> assigneeIds;
     private Instant startDate;
     private Instant dueDate;
     private TaskIssueType issueType;
@@ -54,6 +56,14 @@ public final class CreateTaskRequest {
 
     public void setAssigneeId(UUID assigneeId) {
         this.assigneeId = assigneeId;
+    }
+
+    public List<UUID> getAssigneeIds() {
+        return assigneeIds;
+    }
+
+    public void setAssigneeIds(List<UUID> assigneeIds) {
+        this.assigneeIds = assigneeIds;
     }
 
     public Instant getStartDate() {

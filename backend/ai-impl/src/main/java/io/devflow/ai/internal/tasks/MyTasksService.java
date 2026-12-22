@@ -65,7 +65,7 @@ public class MyTasksService {
         List<MyTask> open = new ArrayList<>();
         for (WorkspaceSummary workspace : workspaces) {
             for (TaskSummary task : tasksOf(workspace.id())) {
-                if (userId.equals(task.assigneeId()) && !DONE.equals(task.status())) {
+                if (task.assigneeIds().contains(userId) && !DONE.equals(task.status())) {
                     open.add(new MyTask(task.taskId(), task.title(), task.status(), task.dueDate(), workspace.id(),
                             workspace.name()));
                 }

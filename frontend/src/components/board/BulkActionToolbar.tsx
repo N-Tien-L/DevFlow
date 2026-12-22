@@ -11,6 +11,7 @@ export interface BulkActionSubmission {
   action: BoardBulkActionType;
   destinationColumnId?: string;
   assigneeId?: string | null;
+  assigneeIds?: string[];
   priority?: TaskPriority;
   archived?: boolean;
 }
@@ -125,6 +126,7 @@ export function BulkActionToolbar({
                 onExecute({
                   action: 'ASSIGN',
                   assigneeId: effectiveAssignee === 'unassigned' ? null : effectiveAssignee,
+                  assigneeIds: effectiveAssignee === 'unassigned' ? [] : [effectiveAssignee],
                 });
               }}
               className="inline-flex min-h-8 items-center rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 transition hover:bg-indigo-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"

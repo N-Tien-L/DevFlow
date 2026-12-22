@@ -482,6 +482,18 @@ public class BoardAutomationEngine {
                 ps.setObject(3, task.getId());
                 ps.executeUpdate();
             }
+            try (PreparedStatement deletePs = connection.prepareStatement(
+                    "DELETE FROM task_assignees WHERE task_id = ?")) {
+                deletePs.setObject(1, task.getId());
+                deletePs.executeUpdate();
+            }
+            try (PreparedStatement insertPs = connection.prepareStatement(
+                    "INSERT INTO task_assignees(task_id, user_id, position, assigned_at) VALUES (?, ?, 0, ?)")) {
+                insertPs.setObject(1, task.getId());
+                insertPs.setObject(2, targetAssigneeId);
+                insertPs.setTimestamp(3, Timestamp.from(now));
+                insertPs.executeUpdate();
+            }
         });
         if (!applied) {
             recordExecution(board.getId(), rule, task.getId(), currentDepth,

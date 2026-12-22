@@ -484,8 +484,8 @@ class BoardScheduleAndWipH2IntegrationTest {
                 .andReturn();
 
         assertThat(result.getResponse().getContentAsString()).doesNotContain("Archived Scheduled");
-        // Batch JPA link/label queries stay strictly bounded (zero N+1 across 5 tasks; +1 for T-064 workspace fence).
-        assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(4L);
+        // Batch JPA link/label/assignee queries stay strictly bounded (zero N+1 across 5 tasks; +1 for T-064 workspace fence, +1 batched task_assignees).
+        assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(5L);
 
         // Default window (omitting from/to) resolves to current UTC month.
         YearMonth currentUtcMonth = YearMonth.from(LocalDate.now(ZoneOffset.UTC));

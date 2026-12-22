@@ -240,6 +240,15 @@ public class TaskEntity extends BaseEntity {
         return version;
     }
 
+    public void markModified(Instant timestamp) {
+        Instant current = getUpdatedAt();
+        Instant next = timestamp == null ? Instant.now() : timestamp;
+        if (current != null && !next.isAfter(current)) {
+            next = current.plusNanos(1_000);
+        }
+        touchUpdatedAt(next);
+    }
+
     public void setDueDate(Instant dueDate) {
         this.dueDate = dueDate;
     }

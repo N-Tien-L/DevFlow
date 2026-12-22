@@ -49,6 +49,7 @@ export interface BoardBulkActionRequest {
   taskIds: string[];
   destinationColumnId?: string | null;
   assigneeId?: string | null;
+  assigneeIds?: string[] | null;
   priority?: TaskPriority | null;
   archived?: boolean | null;
 }
@@ -141,6 +142,7 @@ export interface TaskListItem {
   archived?: boolean;
   priority: TaskPriority;
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate?: string | null;
   dueDate: string | null;
   position: number;

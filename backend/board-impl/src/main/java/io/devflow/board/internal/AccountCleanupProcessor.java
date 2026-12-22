@@ -23,6 +23,7 @@ import io.devflow.board.internal.repository.BoardTaskTemplateRepository;
 import io.devflow.board.internal.repository.CommentMentionRepository;
 import io.devflow.board.internal.repository.CommentRepository;
 import io.devflow.board.internal.repository.SprintRepository;
+import io.devflow.board.internal.repository.TaskAssigneeRepository;
 import io.devflow.board.internal.repository.TaskAttachmentRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskCommentReactionRepository;
@@ -79,6 +80,7 @@ public class AccountCleanupProcessor {
 
     private final AccountCleanupJobRepository jobRepository;
     private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
     private final CommentRepository commentRepository;
     private final CommentMentionRepository mentionRepository;
     private final TaskCommentReactionRepository commentReactionRepository;
@@ -114,6 +116,7 @@ public class AccountCleanupProcessor {
     public AccountCleanupProcessor(
             AccountCleanupJobRepository jobRepository,
             TaskRepository taskRepository,
+            TaskAssigneeRepository taskAssigneeRepository,
             CommentRepository commentRepository,
             CommentMentionRepository mentionRepository,
             TaskCommentReactionRepository commentReactionRepository,
@@ -144,6 +147,7 @@ public class AccountCleanupProcessor {
             ObjectProvider<JdbcTemplate> jdbcProvider) {
         this.jobRepository = jobRepository;
         this.taskRepository = taskRepository;
+        this.taskAssigneeRepository = taskAssigneeRepository;
         this.commentRepository = commentRepository;
         this.mentionRepository = mentionRepository;
         this.commentReactionRepository = commentReactionRepository;
@@ -245,7 +249,22 @@ public class AccountCleanupProcessor {
         UUID subject = job.getSubjectId();
         return switch (job.getKind()) {
             case USER -> {
+                List<UUID> affectedTaskIds = taskAssigneeRepository.findTaskIdsByUserId(subject);
+                taskAssigneeRepository.deleteByUserId(subject);
                 int tasks = taskRepository.unassignUser(subject, clock.instant());
+                if (!affectedTaskIds.isEmpty()) {
+                    for (UUID affectedTaskId : affectedTaskIds) {
+                        List<UUID> remaining = taskAssigneeRepository.findUserIdsByTaskId(affectedTaskId);
+                        if (!remaining.isEmpty()) {
+                            taskRepository.findById(affectedTaskId).ifPresent(t -> {
+                                if (t.getAssigneeId() == null) {
+                                    t.setAssigneeId(remaining.get(0));
+                                }
+                            });
+                        }
+                    }
+                    taskRepository.flush();
+                }
                 int archives = taskRepository.scrubArchiveActor(subject);
                 int comments = commentRepository.replaceAuthor(subject, DeletedUser.ID);
                 int mentions = mentionRepository.deleteByUserId(subject);

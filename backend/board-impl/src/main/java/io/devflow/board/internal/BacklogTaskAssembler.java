@@ -17,16 +17,19 @@ import org.springframework.stereotype.Component;
 class BacklogTaskAssembler {
 
     private final TaskLabelReader labelReader;
+    private final TaskAssigneeReader assigneeReader;
     private final TaskLinkReader linkReader;
     private final TaskChecklistReader checklistReader;
     private final TaskAttachmentReader attachmentReader;
 
     BacklogTaskAssembler(
             TaskLabelReader labelReader,
+            TaskAssigneeReader assigneeReader,
             TaskLinkReader linkReader,
             TaskChecklistReader checklistReader,
             TaskAttachmentReader attachmentReader) {
         this.labelReader = labelReader;
+        this.assigneeReader = assigneeReader;
         this.linkReader = linkReader;
         this.checklistReader = checklistReader;
         this.attachmentReader = attachmentReader;
@@ -38,6 +41,7 @@ class BacklogTaskAssembler {
         }
         List<UUID> taskIds = tasks.stream().map(TaskEntity::getId).toList();
         Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(taskIds);
+        Map<UUID, List<UUID>> assigneesByTask = assigneeReader.assigneeIdsByTaskIds(taskIds);
         Map<UUID, Integer> blockedByCount = linkReader.blockedByCountByTaskIds(taskIds);
         Map<UUID, TaskChecklistReader.Progress> checklistByTask = checklistReader.progressByTaskIds(taskIds);
         Map<UUID, Integer> attachmentCounts = attachmentReader.countsByTaskIds(taskIds);
@@ -48,7 +52,8 @@ class BacklogTaskAssembler {
                         labelsByTask.getOrDefault(task.getId(), List.of()),
                         blockedByCount.getOrDefault(task.getId(), 0),
                         checklistByTask.getOrDefault(task.getId(), TaskChecklistReader.Progress.ZERO),
-                        attachmentCounts.getOrDefault(task.getId(), 0)))
+                        attachmentCounts.getOrDefault(task.getId(), 0),
+                        TaskAssigneeReader.resolveWithFallback(task.getId(), task.getAssigneeId(), assigneesByTask)))
                 .toList();
     }
 
@@ -57,11 +62,13 @@ class BacklogTaskAssembler {
             List<TaskLabelResponse> labels,
             int blockedCount,
             TaskChecklistReader.Progress checklist,
-            int attachmentCount) {
+            int attachmentCount,
+            List<UUID> assigneeIds) {
         ColumnEntity column = task.getColumn();
         TaskIssueType issueType = task.getIssueType() == null
                 ? TaskIssueType.TASK
                 : TaskIssueType.valueOf(task.getIssueType().name());
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         return new BacklogTaskItem(
                 task.getId(),
                 task.getTaskKey(),
@@ -72,7 +79,7 @@ class BacklogTaskAssembler {
                 TaskPriority.valueOf(task.getPriority().name()),
                 issueType,
                 task.getStoryPoints(),
-                task.getAssigneeId(),
+                primaryAssigneeId,
                 task.getDueDate(),
                 task.getSprintId(),
                 task.getBacklogRank(),
@@ -83,6 +90,7 @@ class BacklogTaskAssembler {
                 checklist.total(),
                 attachmentCount,
                 task.getCreatedAt(),
-                task.getUpdatedAt());
+                task.getUpdatedAt(),
+                assigneeIds);
     }
 }

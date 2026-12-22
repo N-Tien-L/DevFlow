@@ -60,6 +60,7 @@ public class BoardBulkActionService {
     private final WorkspaceMembershipPermissionService permissionService;
     private final TaskMoveExecutor moveExecutor;
     private final TaskLinkReader linkReader;
+    private final TaskAssigneeReader assigneeReader;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
     private final BoardListAndBulkMetrics metrics;
@@ -78,6 +79,7 @@ public class BoardBulkActionService {
             WorkspaceMembershipPermissionService permissionService,
             TaskMoveExecutor moveExecutor,
             TaskLinkReader linkReader,
+            TaskAssigneeReader assigneeReader,
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
             BoardListAndBulkMetrics metrics,
@@ -97,6 +99,7 @@ public class BoardBulkActionService {
         this.permissionService = permissionService;
         this.moveExecutor = moveExecutor;
         this.linkReader = linkReader;
+        this.assigneeReader = assigneeReader;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
         this.metrics = metrics;
@@ -123,6 +126,7 @@ public class BoardBulkActionService {
             List<UUID> distinctTaskIds = validateTaskIds(request.taskIds());
 
             ColumnEntity destinationColumn = null;
+            List<UUID> targetAssigneeIds = List.of();
             TaskPriority targetPriority = null;
             boolean targetArchived = true;
             switch (request.action()) {
@@ -135,10 +139,10 @@ public class BoardBulkActionService {
                             .orElseThrow(BoardApiException::notFound);
                 }
                 case ASSIGN -> {
-                    if (request.assigneeId() != null
-                            && !permissionService.isMember(request.assigneeId(), board.getWorkspaceId())) {
-                        throw BoardApiException.invalidAssignee();
-                    }
+                    targetAssigneeIds = TaskAssigneeReader.normalizeRequestedAssignees(
+                            request.assigneeIds(), request.assigneeId());
+                    assigneeReader.validateWorkspaceMembers(
+                            targetAssigneeIds, board.getWorkspaceId(), permissionService);
                 }
                 case PRIORITY -> {
                     if (request.priority() == null) {
@@ -235,21 +239,21 @@ public class BoardBulkActionService {
                             failedCount++;
                             continue;
                         }
-                        if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
-                            UUID originalAssignee = task.getAssigneeId();
-                            task.setAssigneeId(request.assigneeId());
+                        TaskAssigneeReader.SyncResult sync = assigneeReader.syncAssignees(
+                                task, targetAssigneeIds, clock.instant().truncatedTo(ChronoUnit.MICROS));
+                        if (sync.changed()) {
+                            task.markModified(clock.instant().truncatedTo(ChronoUnit.MICROS));
                             taskRepository.flush();
                             auditService.record(actorId, "UPDATE", "TASK", taskId, board.getWorkspaceId(),
-                                    List.of("assigneeId"));
+                                    List.of("assigneeId", "assigneeIds"));
                             affectedColumnIds.add(task.getColumn().getId());
                             changedFields.add("assigneeId");
+                            changedFields.add("assigneeIds");
                             anyChanged = true;
-                            if (task.getAssigneeId() != null) {
-                                automationEngine.onTaskAssigned(board, task, task.getAssigneeId(), actorId);
-                            }
-                            if (!Objects.equals(originalAssignee, task.getAssigneeId())) {
+                            for (UUID addedAssigneeId : sync.newlyAddedAssigneeIds()) {
+                                automationEngine.onTaskAssigned(board, task, addedAssigneeId, actorId);
                                 taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(),
-                                        task.getAssigneeId(), actorId);
+                                        addedAssigneeId, actorId);
                             }
                         }
                         results.add(BulkTaskItemResult.succeeded(taskId));

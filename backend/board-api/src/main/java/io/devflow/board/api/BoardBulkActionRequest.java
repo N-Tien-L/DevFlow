@@ -13,9 +13,21 @@ public record BoardBulkActionRequest(
         UUID destinationColumnId,
         UUID assigneeId,
         TaskPriority priority,
-        Boolean archived) {
+        Boolean archived,
+        List<UUID> assigneeIds) {
+
+    public BoardBulkActionRequest(
+            BoardBulkActionType action,
+            List<UUID> taskIds,
+            UUID destinationColumnId,
+            UUID assigneeId,
+            TaskPriority priority,
+            Boolean archived) {
+        this(action, taskIds, destinationColumnId, assigneeId, priority, archived, null);
+    }
 
     public BoardBulkActionRequest {
         taskIds = taskIds == null ? null : Collections.unmodifiableList(new ArrayList<>(taskIds));
+        assigneeIds = assigneeIds == null ? null : Collections.unmodifiableList(new ArrayList<>(assigneeIds));
     }
 }

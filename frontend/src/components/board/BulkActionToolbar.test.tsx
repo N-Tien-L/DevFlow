@@ -99,6 +99,6 @@ describe('BulkActionToolbar', () => {
     act(() => setSelectValue(memberSelect, 'unassigned'));
     expect(assignBtn.disabled).toBe(false);
     act(() => assignBtn.click());
-    expect(onExecute).toHaveBeenCalledWith({ action: 'ASSIGN', assigneeId: null });
+    expect(onExecute).toHaveBeenCalledWith({ action: 'ASSIGN', assigneeId: null, assigneeIds: [] });
   });
 });

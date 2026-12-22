@@ -26,7 +26,8 @@ public record TaskListItem(
         int attachmentCount,
         UUID sprintId,
         String backlogRank,
-        Instant startDate) {
+        Instant startDate,
+        List<UUID> assigneeIds) {
 
     public TaskListItem(
             UUID id,
@@ -41,7 +42,7 @@ public record TaskListItem(
             Instant updatedAt,
             List<TaskLabelResponse> labels) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
-                updatedAt, labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0, null, null, null);
+                updatedAt, labels, TaskIssueType.TASK, null, 0, false, 0, 0, 0, null, null, null, null);
     }
 
     public TaskListItem(
@@ -64,7 +65,7 @@ public record TaskListItem(
             int checklistTotal) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
                 updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
-                checklistCompleted, checklistTotal, 0, null, null, null);
+                checklistCompleted, checklistTotal, 0, null, null, null, null);
     }
 
     public TaskListItem(
@@ -88,7 +89,7 @@ public record TaskListItem(
             int attachmentCount) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
                 updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
-                checklistCompleted, checklistTotal, attachmentCount, null, null, null);
+                checklistCompleted, checklistTotal, attachmentCount, null, null, null, null);
     }
 
     public TaskListItem(
@@ -114,11 +115,42 @@ public record TaskListItem(
             String backlogRank) {
         this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
                 updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
-                checklistCompleted, checklistTotal, attachmentCount, sprintId, backlogRank, null);
+                checklistCompleted, checklistTotal, attachmentCount, sprintId, backlogRank, null, null);
+    }
+
+    public TaskListItem(
+            UUID id,
+            String taskKey,
+            UUID columnId,
+            String title,
+            TaskPriority priority,
+            UUID assigneeId,
+            Instant dueDate,
+            int position,
+            ColumnStatusCategory statusCategory,
+            Instant updatedAt,
+            List<TaskLabelResponse> labels,
+            TaskIssueType issueType,
+            Integer storyPoints,
+            int blockedByCount,
+            boolean blocked,
+            int checklistCompleted,
+            int checklistTotal,
+            int attachmentCount,
+            UUID sprintId,
+            String backlogRank,
+            Instant startDate) {
+        this(id, taskKey, columnId, title, priority, assigneeId, dueDate, position, statusCategory,
+                updatedAt, labels, issueType, storyPoints, blockedByCount, blocked,
+                checklistCompleted, checklistTotal, attachmentCount, sprintId, backlogRank, startDate, null);
     }
 
     public TaskListItem {
         labels = labels == null ? List.of() : List.copyOf(labels);
+        assigneeIds = assigneeIds == null
+                ? (assigneeId == null ? List.of() : List.of(assigneeId))
+                : List.copyOf(assigneeIds);
+        assigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         issueType = issueType == null ? TaskIssueType.TASK : issueType;
         if (blockedByCount < 0) {
             throw new IllegalArgumentException("blockedByCount must not be negative");

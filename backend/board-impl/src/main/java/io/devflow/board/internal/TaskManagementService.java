@@ -27,6 +27,7 @@ import io.devflow.board.internal.repository.BoardRecurringTaskRunRepository;
 import io.devflow.board.internal.repository.BoardRepository;
 import io.devflow.board.internal.repository.ColumnRepository;
 import io.devflow.board.internal.repository.SprintRepository;
+import io.devflow.board.internal.repository.TaskAssigneeRepository;
 import io.devflow.board.internal.repository.TaskChecklistItemRepository;
 import io.devflow.board.internal.repository.TaskCommentReactionRepository;
 import io.devflow.board.internal.repository.TaskCustomFieldValueRepository;
@@ -80,6 +81,8 @@ public class TaskManagementService {
     private final TaskReferenceLifecycle taskReferences;
     private final TaskMoveExecutor moveExecutor;
     private final TaskLabelReader labelReader;
+    private final TaskAssigneeReader assigneeReader;
+    private final TaskAssigneeRepository assigneeRepository;
     private final TaskLinkReader linkReader;
     private final TaskLinkRepository linkRepository;
     private final TaskChecklistReader checklistReader;
@@ -111,6 +114,8 @@ public class TaskManagementService {
             TaskReferenceLifecycle taskReferences,
             TaskMoveExecutor moveExecutor,
             TaskLabelReader labelReader,
+            TaskAssigneeReader assigneeReader,
+            TaskAssigneeRepository assigneeRepository,
             TaskLinkReader linkReader,
             TaskLinkRepository linkRepository,
             TaskChecklistReader checklistReader,
@@ -134,6 +139,8 @@ public class TaskManagementService {
         this.taskReferences = taskReferences;
         this.moveExecutor = moveExecutor;
         this.labelReader = labelReader;
+        this.assigneeReader = assigneeReader;
+        this.assigneeRepository = assigneeRepository;
         this.linkReader = linkReader;
         this.linkRepository = linkRepository;
         this.checklistReader = checklistReader;
@@ -190,8 +197,10 @@ public class TaskManagementService {
                 ? io.devflow.board.internal.entity.TaskIssueType.TASK
                 : toEntityIssueType(request.getIssueType());
         Integer storyPoints = validateStoryPoints(request.getStoryPoints());
-        UUID assigneeId = request.getAssigneeId();
-        validateAssignee(assigneeId, board.getWorkspaceId());
+        List<UUID> assigneeIds = TaskAssigneeReader.normalizeRequestedAssignees(
+                request.getAssigneeIds(), request.getAssigneeId());
+        assigneeReader.validateWorkspaceMembers(assigneeIds, board.getWorkspaceId(), permissionService);
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         Instant startDate = normalizeScheduleInstant(request.getStartDate(), "startDate");
         Instant dueDate = normalizeScheduleInstant(request.getDueDate(), "dueDate");
         validateScheduleRange(startDate, dueDate);
@@ -206,7 +215,7 @@ public class TaskManagementService {
         task.setPriority(priority);
         task.setIssueType(issueType);
         task.setStoryPoints(storyPoints);
-        task.setAssigneeId(assigneeId);
+        task.setAssigneeId(primaryAssigneeId);
         task.setStartDate(startDate);
         task.setDueDate(dueDate);
         task.setBacklogRank(nextBacklogRank);
@@ -214,14 +223,16 @@ public class TaskManagementService {
         Instant initialOccurredAt = task.getCreatedAt() != null
                 ? task.getCreatedAt()
                 : clock.instant().truncatedTo(ChronoUnit.MICROS);
+        assigneeReader.writeInitialAssignees(task.getId(), assigneeIds, initialOccurredAt);
         transitionRepository.save(new TaskStatusTransitionEntity(
                 board.getId(), task.getId(), null, column.getStatusCategory(), initialOccurredAt));
         List<String> changedFields = new ArrayList<>(List.of("title", "priority", "position", "columnId"));
         if (description != null) {
             changedFields.add("description");
         }
-        if (assigneeId != null) {
+        if (!assigneeIds.isEmpty()) {
             changedFields.add("assigneeId");
+            changedFields.add("assigneeIds");
         }
         if (startDate != null) {
             changedFields.add("startDate");
@@ -243,7 +254,7 @@ public class TaskManagementService {
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)), actorId);
         automationEngine.onTaskCreated(board, task, actorId);
         return toResponse(task, board, labelReader.labelsForTask(task.getId()), 0,
-                checklistReader.progressForTask(task.getId()), 0);
+                checklistReader.progressForTask(task.getId()), 0, assigneeIds);
     }
 
     @Transactional(readOnly = true)
@@ -262,6 +273,7 @@ public class TaskManagementService {
         List<TaskEntity> tasks = results.getContent();
         List<UUID> taskIds = tasks.stream().map(TaskEntity::getId).toList();
         Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(taskIds);
+        Map<UUID, List<UUID>> assigneesByTask = assigneeReader.assigneeIdsByTaskIds(taskIds);
         Map<UUID, Integer> blockedByCountByTask = linkReader.blockedByCountByTaskIds(taskIds);
         Map<UUID, TaskChecklistReader.Progress> checklistByTask = checklistReader.progressByTaskIds(taskIds);
         Map<UUID, Integer> attachmentCountsByTask = attachmentReader.countsByTaskIds(taskIds);
@@ -270,7 +282,8 @@ public class TaskManagementService {
                         labelsByTask.getOrDefault(task.getId(), List.of()),
                         blockedByCountByTask.getOrDefault(task.getId(), 0),
                         checklistByTask.getOrDefault(task.getId(), TaskChecklistReader.Progress.ZERO),
-                        attachmentCountsByTask.getOrDefault(task.getId(), 0))).toList(),
+                        attachmentCountsByTask.getOrDefault(task.getId(), 0),
+                        TaskAssigneeReader.resolveWithFallback(task.getId(), task.getAssigneeId(), assigneesByTask))).toList(),
                 results.getNumber(), results.getSize(), results.getTotalElements(), results.getTotalPages());
     }
 
@@ -282,7 +295,7 @@ public class TaskManagementService {
         requireMember(actorId, board.getWorkspaceId());
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                attachmentReader.countForTask(taskId));
+                attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
     }
 
     @Transactional(readOnly = true, timeout = 4)
@@ -316,7 +329,7 @@ public class TaskManagementService {
             mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.NO_OP);
             return toResponse(task, board, labelReader.labelsForTask(taskId),
                     linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                    attachmentReader.countForTask(taskId));
+                    attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
         }
         if (task.getVersion() != expectedVersion) {
             throw BoardApiException.preconditionFailed();
@@ -373,7 +386,7 @@ public class TaskManagementService {
         mutationMetrics.afterCommit(operation, BoardTaskMutationMetrics.Outcome.CHANGED);
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                attachmentReader.countForTask(taskId));
+                attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
     }
 
     @Transactional
@@ -397,8 +410,11 @@ public class TaskManagementService {
         String title = cleanRequired(request.title(), MAX_TITLE_CODE_POINTS, "title");
         String description = cleanDescription(request.description());
         io.devflow.board.internal.entity.TaskPriority priority = toEntityPriority(request.priority());
-        if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
-            validateAssignee(request.assigneeId(), board.getWorkspaceId());
+        List<UUID> requestedAssigneeIds = TaskAssigneeReader.normalizeRequestedAssignees(
+                request.assigneeIds(), request.assigneeId());
+        List<UUID> currentAssigneeIds = assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId());
+        if (!currentAssigneeIds.equals(requestedAssigneeIds)) {
+            assigneeReader.validateWorkspaceMembers(requestedAssigneeIds, board.getWorkspaceId(), permissionService);
         }
         Instant startDate = request.hasStartDate()
                 ? normalizeScheduleInstant(request.startDate(), "startDate")
@@ -418,7 +434,15 @@ public class TaskManagementService {
         }
 
         List<String> changedFields = new ArrayList<>();
-        UUID originalAssigneeId = task.getAssigneeId();
+        // Sync task_assignees before mutating TaskEntity so delete/insert flushes do not double-bump @Version.
+        TaskAssigneeReader.SyncResult assigneeSync = assigneeReader.syncAssignees(
+                task, requestedAssigneeIds, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        if (assigneeSync.changed()) {
+            changedFields.add("assigneeId");
+            changedFields.add("assigneeIds");
+            // Ensure optimistic-lock version / ETag advances on flush even when primary assigneeId[0] is unchanged.
+            task.markModified(clock.instant().truncatedTo(ChronoUnit.MICROS));
+        }
         if (!Objects.equals(task.getTitle(), title)) {
             task.setTitle(title);
             changedFields.add("title");
@@ -430,10 +454,6 @@ public class TaskManagementService {
         if (task.getPriority() != priority) {
             task.setPriority(priority);
             changedFields.add("priority");
-        }
-        if (!Objects.equals(task.getAssigneeId(), request.assigneeId())) {
-            task.setAssigneeId(request.assigneeId());
-            changedFields.add("assigneeId");
         }
         if (!Objects.equals(task.getStartDate(), startDate)) {
             task.setStartDate(startDate);
@@ -459,23 +479,33 @@ public class TaskManagementService {
                     new BoardMutationData(taskId, columnId, null, null, null, task.getPosition(),
                             List.of(columnId), changedFields,
                             List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)), actorId);
-            UUID updatedAssigneeId = task.getAssigneeId();
+            UUID updatedPrimaryAssigneeId = task.getAssigneeId();
             BoardAutomationEngine.AutomationChainContext automationContext = automationEngine.newChainContext();
             if (changedFields.contains("priority")) {
                 automationEngine.onTaskPriorityChanged(board, task, task.getPriority(), actorId, automationContext);
             }
-            if (changedFields.contains("assigneeId")
-                    && updatedAssigneeId != null
-                    && Objects.equals(task.getAssigneeId(), updatedAssigneeId)) {
-                automationEngine.onTaskAssigned(board, task, updatedAssigneeId, actorId, automationContext);
+            if (assigneeSync.changed()
+                    && updatedPrimaryAssigneeId != null
+                    && Objects.equals(task.getAssigneeId(), updatedPrimaryAssigneeId)) {
+                for (UUID addedAssigneeId : assigneeSync.newlyAddedAssigneeIds()) {
+                    automationEngine.onTaskAssigned(board, task, addedAssigneeId, actorId, automationContext);
+                }
             }
-            if (!Objects.equals(originalAssigneeId, task.getAssigneeId())) {
-                taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(), task.getAssigneeId(), actorId);
+            for (UUID addedAssigneeId : assigneeSync.newlyAddedAssigneeIds()) {
+                taskEventPublisher.publishAssigned(taskId, boardId, board.getWorkspaceId(), addedAssigneeId, actorId);
+            }
+            // If automation assigned an additional user not in the requested set, notify them too.
+            UUID postAutomationPrimary = task.getAssigneeId();
+            if (postAutomationPrimary != null
+                    && !assigneeSync.previousAssigneeIds().contains(postAutomationPrimary)
+                    && !assigneeSync.newlyAddedAssigneeIds().contains(postAutomationPrimary)) {
+                taskEventPublisher.publishAssigned(
+                        taskId, boardId, board.getWorkspaceId(), postAutomationPrimary, actorId);
             }
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                attachmentReader.countForTask(taskId));
+                attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
     }
 
     @Transactional(timeout = 6)
@@ -537,7 +567,7 @@ public class TaskManagementService {
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                attachmentReader.countForTask(taskId));
+                attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
     }
 
     @Transactional(timeout = 6)
@@ -593,7 +623,7 @@ public class TaskManagementService {
         }
         return toResponse(task, board, labelReader.labelsForTask(taskId),
                 linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                attachmentReader.countForTask(taskId));
+                attachmentReader.countForTask(taskId), assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId()));
     }
 
     @Transactional
@@ -621,6 +651,7 @@ public class TaskManagementService {
         commentReactionRepository.deleteByTaskId(taskId);
         customFieldValueRepository.deleteByTaskId(taskId);
         watcherRepository.deleteByTaskId(taskId);
+        assigneeRepository.deleteByTaskId(taskId);
         transitionRepository.deleteByTaskId(taskId);
         automationExecutionRepository.clearTaskReference(taskId);
         recurringTaskRunRepository.clearTaskReference(taskId);
@@ -658,7 +689,8 @@ public class TaskManagementService {
         return new TaskMoveResponse(
                 toResponse(task, board, labelReader.labelsForTask(taskId),
                         linkReader.blockedByCountForTask(taskId), checklistReader.progressForTask(taskId),
-                        attachmentReader.countForTask(taskId)),
+                        attachmentReader.countForTask(taskId),
+                        assigneeReader.assigneeIdsForTask(taskId, task.getAssigneeId())),
                 sourceColumnId,
                 task.getColumn().getId());
     }
@@ -688,12 +720,6 @@ public class TaskManagementService {
     private static void requireActive(BoardEntity board) {
         if (board.isArchived()) {
             throw BoardApiException.boardArchived();
-        }
-    }
-
-    private void validateAssignee(UUID assigneeId, UUID workspaceId) {
-        if (assigneeId != null && !permissionService.isMember(assigneeId, workspaceId)) {
-            throw BoardApiException.invalidAssignee();
         }
     }
 
@@ -795,17 +821,19 @@ public class TaskManagementService {
             List<TaskLabelResponse> labels,
             int blockedByCount,
             TaskChecklistReader.Progress checklistProgress,
-            int attachmentCount) {
+            int attachmentCount,
+            List<UUID> assigneeIds) {
         ColumnEntity column = task.getColumn();
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         return new TaskResponse(
                 task.getId(), task.getTaskKey(), column.getId(), board.getId(), board.getWorkspaceId(), task.getTitle(),
-                task.getDescription(), toApiPriority(task.getPriority()), task.getAssigneeId(), task.getDueDate(),
+                task.getDescription(), toApiPriority(task.getPriority()), primaryAssigneeId, task.getDueDate(),
                 task.getPosition(), ColumnStatusCategory.valueOf(column.getStatusCategory().name()),
                 task.getCreatedAt(), task.getUpdatedAt(), task.getVersion(), task.isArchived(),
                 task.getArchivedAt(), task.getArchivedBy(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
                 checklistProgress.completed(), checklistProgress.total(), attachmentCount,
-                task.getSprintId(), task.getBacklogRank(), task.getStartDate());
+                task.getSprintId(), task.getBacklogRank(), task.getStartDate(), assigneeIds);
     }
 
     private static TaskListItem toListItem(
@@ -813,15 +841,17 @@ public class TaskManagementService {
             List<TaskLabelResponse> labels,
             int blockedByCount,
             TaskChecklistReader.Progress checklistProgress,
-            int attachmentCount) {
+            int attachmentCount,
+            List<UUID> assigneeIds) {
         ColumnEntity column = task.getColumn();
+        UUID primaryAssigneeId = assigneeIds.isEmpty() ? null : assigneeIds.get(0);
         return new TaskListItem(
                 task.getId(), task.getTaskKey(), column.getId(), task.getTitle(), toApiPriority(task.getPriority()),
-                task.getAssigneeId(), task.getDueDate(), task.getPosition(),
+                primaryAssigneeId, task.getDueDate(), task.getPosition(),
                 ColumnStatusCategory.valueOf(column.getStatusCategory().name()), task.getUpdatedAt(), labels,
                 toApiIssueType(task.getIssueType()), task.getStoryPoints(), blockedByCount, blockedByCount > 0,
                 checklistProgress.completed(), checklistProgress.total(), attachmentCount,
-                task.getSprintId(), task.getBacklogRank(), task.getStartDate());
+                task.getSprintId(), task.getBacklogRank(), task.getStartDate(), assigneeIds);
     }
 
     private String nextTailBacklogRank(UUID boardId) {

@@ -254,7 +254,7 @@ class BoardPdfExporter {
             Color rowBg = rowIndex % 2 == 1 ? ZEBRA_BG : Color.WHITE;
             String key = task.taskKey() == null ? "-" : task.taskKey();
             String taskTitle = task.archived() ? "[Archived] " + task.title() : task.title();
-            String assigneeName = BoardCsvExporter.resolveAssigneeLabel(task.assigneeId(), assignees);
+            String assigneeName = BoardCsvExporter.resolveAssigneeLabels(task.assigneeIds(), assignees);
             String due = task.dueDate() == null ? "-" : UTC_DATE.format(task.dueDate());
             String labels = task.labelNames().isEmpty() ? "-" : String.join(", ", task.labelNames());
 

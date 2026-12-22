@@ -3,6 +3,7 @@ package io.devflow.board.api;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -21,6 +22,7 @@ public final class UpdateTaskRequest {
     private TaskPriority priority;
 
     private UUID assigneeId;
+    private List<UUID> assigneeIds;
     private Instant startDate;
     private Instant dueDate;
     private TaskIssueType issueType;
@@ -91,6 +93,18 @@ public final class UpdateTaskRequest {
 
     public void setAssigneeId(UUID assigneeId) {
         this.assigneeId = assigneeId;
+    }
+
+    public List<UUID> getAssigneeIds() {
+        return assigneeIds;
+    }
+
+    public List<UUID> assigneeIds() {
+        return assigneeIds;
+    }
+
+    public void setAssigneeIds(List<UUID> assigneeIds) {
+        this.assigneeIds = assigneeIds;
     }
 
     public Instant getStartDate() {

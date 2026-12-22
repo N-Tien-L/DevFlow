@@ -207,13 +207,25 @@ public class BoardExportService {
             exportedTaskIds.add(rawTasks.get(index).id());
         }
 
-        // Batch-load labels and custom field values strictly for the bounded exported task IDs in chunks of 1,000.
+        // Batch-load assignees, labels, and custom field values strictly for the bounded exported task IDs in chunks of 1,000.
+        Map<UUID, List<UUID>> assigneesByTaskId = new HashMap<>();
         Map<UUID, List<String>> labelsByTaskId = new HashMap<>();
         Map<UUID, Map<UUID, String>> customValuesByTaskId = new HashMap<>();
         if (!exportedTaskIds.isEmpty()) {
             for (int start = 0; start < exportedTaskIds.size(); start += TASK_BATCH_CHUNK_SIZE) {
                 List<UUID> chunk = exportedTaskIds.subList(
                         start, Math.min(start + TASK_BATCH_CHUNK_SIZE, exportedTaskIds.size()));
+
+                jdbc.query("""
+                        SELECT ta.task_id, ta.user_id
+                        FROM task_assignees ta
+                        WHERE ta.task_id IN (:taskIds)
+                        ORDER BY ta.task_id ASC, ta.position ASC, ta.assigned_at ASC, ta.user_id ASC
+                        """, Map.of("taskIds", chunk), rs -> {
+                    UUID taskId = rs.getObject("task_id", UUID.class);
+                    assigneesByTaskId.computeIfAbsent(taskId, ignored -> new ArrayList<>())
+                            .add(rs.getObject("user_id", UUID.class));
+                });
 
                 jdbc.query("""
                         SELECT m.task_id, l.name
@@ -260,6 +272,8 @@ public class BoardExportService {
             String taskKey = row.taskNumber() == null
                     ? null
                     : String.format(Locale.ROOT, "T-%03d", row.taskNumber());
+            List<UUID> taskAssigneeIds = TaskAssigneeReader.resolveWithFallback(
+                    row.id(), row.assigneeId(), assigneesByTaskId);
             tasks.add(new ExportTaskRow(
                     row.id(),
                     taskKey,
@@ -269,13 +283,14 @@ public class BoardExportService {
                     row.priority(),
                     row.issueType(),
                     row.storyPoints(),
-                    row.assigneeId(),
+                    taskAssigneeIds.isEmpty() ? null : taskAssigneeIds.get(0),
                     row.dueDate(),
                     row.archived(),
                     row.createdAt(),
                     row.updatedAt(),
                     List.copyOf(labelsByTaskId.getOrDefault(row.id(), List.of())),
-                    Map.copyOf(customValuesByTaskId.getOrDefault(row.id(), Map.of()))));
+                    Map.copyOf(customValuesByTaskId.getOrDefault(row.id(), Map.of())),
+                    taskAssigneeIds));
         }
 
         return new BoardExportSnapshot(
@@ -296,9 +311,7 @@ public class BoardExportService {
     private Map<UUID, UserSummary> resolveAssigneesOutsideTx(List<ExportTaskRow> tasks) {
         Set<UUID> assigneeIds = new LinkedHashSet<>();
         for (ExportTaskRow task : tasks) {
-            if (task.assigneeId() != null) {
-                assigneeIds.add(task.assigneeId());
-            }
+            assigneeIds.addAll(task.assigneeIds());
         }
         if (assigneeIds.isEmpty()) {
             return Map.of();

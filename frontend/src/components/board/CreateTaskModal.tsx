@@ -25,6 +25,7 @@ import {
 } from '../../board/boardValidation';
 import { AlertCircleIcon, CalendarIcon, CheckSquareIcon, PlusIcon, SparklesIcon, XIcon } from '../common/Icons';
 import { ISSUE_TYPE_LABEL, LoadingSpinner, PRIORITY_LABEL } from '../common/UiPrimitives';
+import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
 
 export interface CreateTaskModalProps {
   columns: ColumnResponse[];
@@ -60,7 +61,7 @@ export function CreateTaskModal({
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [issueType, setIssueType] = useState<TaskIssueType>('TASK');
   const [storyPoints, setStoryPoints] = useState<string>('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [startLocal, setStartLocal] = useState('');
   const [dueLocal, setDueLocal] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -189,13 +190,14 @@ export function CreateTaskModal({
     submittingRef.current = true;
     setBusy(true);
     try {
+      const primaryAssigneeId = assigneeIds[0] ?? null;
       const created = selectedTemplate
         ? await createTaskFromTemplate(request, effectiveColumnId, {
           templateId: selectedTemplate.id,
           title: title.trim(),
           description: description.trim() ? description : null,
           priority,
-          assigneeId: assigneeId || null,
+          assigneeId: primaryAssigneeId,
           dueDate,
           issueType,
           storyPoints: storyPoints ? Number(storyPoints) : null,
@@ -204,7 +206,8 @@ export function CreateTaskModal({
           title: title.trim(),
           description: description.trim() ? description : null,
           priority,
-          assigneeId: assigneeId || null,
+          assigneeId: primaryAssigneeId,
+          assigneeIds,
           ...(startDate ? { startDate } : {}),
           dueDate,
           issueType,
@@ -418,24 +421,16 @@ export function CreateTaskModal({
             </label>
 
             {/* Người phụ trách */}
-            <label className="block mb-4">
-              <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                Người phụ trách
-              </span>
-              <select
-                value={assigneeId}
-                onChange={(event) => setAssigneeId(event.target.value)}
+            <div className="mb-4">
+              <TaskAssigneeMultiPicker
+                id="create-task-assignees"
+                label="Người phụ trách"
+                selectedIds={assigneeIds}
+                members={workspaceMembers}
                 disabled={busy}
-                className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
-              >
-                <option value="">Chưa giao</option>
-                {workspaceMembers.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.fullName}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setAssigneeIds}
+              />
+            </div>
 
             {/* Loại công việc & Story Points */}
             <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">

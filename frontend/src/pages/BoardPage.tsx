@@ -1802,6 +1802,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
           taskIds,
           ...(submission.destinationColumnId !== undefined ? { destinationColumnId: submission.destinationColumnId } : {}),
           ...(submission.assigneeId !== undefined ? { assigneeId: submission.assigneeId } : {}),
+          ...(submission.assigneeIds !== undefined ? { assigneeIds: submission.assigneeIds } : {}),
           ...(submission.priority !== undefined ? { priority: submission.priority } : {}),
           ...(submission.archived !== undefined ? { archived: submission.archived } : {}),
         },
