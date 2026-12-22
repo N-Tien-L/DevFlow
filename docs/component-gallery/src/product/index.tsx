@@ -12,6 +12,8 @@ import { pages, parseRoute, path, replaceRoute, showDetail, type Route } from ".
 import Shell from "./shell";
 import { Workflow, Detail } from "./workflows";
 import Demo from "./Demo";
+import { IdentityProvider } from "./identity/session";
+import { useIdentity } from "./identity/contract";
 
 const Calendar = lazy(() => import("@/sections/KiboCalendar").then(m => ({ default: m.CalendarDemo })));
 const Sprint = lazy(() => import("@/sections/SprintReview"));
@@ -53,10 +55,11 @@ function Content({ page, pr }: { page: Page; pr?: number }) {
   return <Workflow page={page} pr={pr}/>;
 }
 
-function Workspace({ route, reset, changeLang, trigger }: {
-  route: Route; reset: () => void; changeLang: () => void;
+function Workspace({ route, changeLang, trigger }: {
+  route: Route; changeLang: () => void;
   trigger: React.RefObject<HTMLElement | null>;
 }) {
+  const { reset } = useIdentity();
   const session = useGallery();
   const { tasks, t, openTask, setNotices, boardOrigin, select } = session;
   const { theme } = useGalleryTheme();
@@ -159,19 +162,20 @@ export default function Product({ hash, lang, changeLang }: {
     history.scrollRestoration = "manual";
     return () => { history.scrollRestoration = previous; };
   }, []);
-  function reset() {
+  function resetGallery() {
     toast.dismiss();
-    replaceRoute(path("dashboard"));
+    trigger.current = null;
     setRevision(n => n + 1);
   }
-  return <GalleryProvider key={revision} team lang={lang} navigation={{
-    taskId: route.taskId,
-    navigate: page => navigate(page, route.scope, page === "triage"),
-    open: id => {
-      trigger.current = document.activeElement as HTMLElement;
-      showDetail(route.page, id, route.pr);
-    },
-  }}>
-    <Workspace route={route} trigger={trigger} reset={reset} changeLang={changeLang}/>
-  </GalleryProvider>;
+  return <IdentityProvider hash={hash} resetGallery={resetGallery} changeLang={changeLang} frame={content =>
+    <GalleryProvider key={revision} team lang={lang} navigation={{
+      taskId: route.taskId,
+      navigate: page => navigate(page, route.scope, page === "triage"),
+      open: id => {
+        trigger.current = document.activeElement as HTMLElement;
+        showDetail(route.page, id, route.pr);
+      },
+    }}>{content}</GalleryProvider>}>
+    <Workspace route={route} trigger={trigger} changeLang={changeLang}/>
+  </IdentityProvider>;
 }

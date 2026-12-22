@@ -43,6 +43,7 @@ export function Board({
   ];
   function openForm() {
     create.current?.querySelector("form")?.reset();
+    create.current?.querySelector("input")?.setCustomValidity("");
     create.current?.showModal();
     create.current?.querySelector("input")?.focus();
   }
@@ -158,7 +159,12 @@ export function Board({
           onSubmit={(e) => {
             e.preventDefault();
             const title = String(new FormData(e.currentTarget).get("title")).trim();
-            if (!title) return;
+            const input = e.currentTarget.elements.namedItem("title") as HTMLInputElement;
+            if (!title || Array.from(title).length > 255) {
+              input.setCustomValidity(t("Nhập tiêu đề từ 1 đến 255 ký tự.", "Enter a title of 1 to 255 characters."));
+              input.reportValidity();
+              return;
+            }
             const id = "T-" + (1 + Math.max(...tasks.map((task) => Number(task.id.slice(2)))));
             setTasks([
               {
@@ -186,7 +192,7 @@ export function Board({
           </h2>
           <label>
             {t("Tiêu đề", "Title")}
-            <Input autoFocus name="title" required pattern={".*\\S.*"} maxLength={100} />
+            <Input autoFocus name="title" required pattern={".*\\S.*"} onInput={e => e.currentTarget.setCustomValidity("")} />
           </label>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => create.current?.close()}>

@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry gap record",
+  "type": "object",
+  "required": [
+    "id", "priority", "title", "module", "restrictedDemo", "relatedScreenIds",
+    "relatedCapabilityIds", "relatedInteractionIds", "originalFinding", "findingScope",
+    "currentStatus", "currentEvidence", "rootCause", "existingReusableImplementation",
+    "recommendedNextAction", "priorityNote", "dependencies", "acceptanceCriteria",
+    "verificationRequirement", "evidence"
+  ],
+  "properties": {
+    "id": { "type": "string", "pattern": "^GAP-[0-9]{3}$" },
+    "priority": { "type": "string", "enum": ["P0", "P1", "P2", "P3"] },
+    "title": { "type": "string" },
+    "module": { "type": "string" },
+    "restrictedDemo": { "type": "boolean" },
+    "relatedScreenIds": { "type": "array", "items": { "type": "string" } },
+    "relatedCapabilityIds": { "type": "array", "items": { "type": "string" } },
+    "relatedInteractionIds": { "type": "array", "items": { "type": "string" } },
+    "originalFinding": { "type": "string" },
+    "findingScope": { "type": "string" },
+    "currentStatus": { "type": "string", "enum": ["OPEN", "PARTIALLY_RESOLVED", "RESOLVED", "DUPLICATE", "INVALIDATED", "DEFERRED", "NEEDS_REVERIFICATION"] },
+    "currentEvidence": { "type": "array", "items": { "type": "object", "required": ["ref", "path"] } },
+    "rootCause": { "type": "string" },
+    "existingReusableImplementation": { "type": "object" },
+    "recommendedNextAction": { "type": "string", "enum": ["PRESERVE", "REUSE", "RESTORE", "CONNECT", "MERGE", "EXTEND", "ALIGN", "NEW", "DEFER", "INVESTIGATE"] },
+    "priorityNote": { "type": "string" },
+    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "acceptanceCriteria": { "type": "string" },
+    "verificationRequirement": { "type": "string" },
+    "evidence": { "type": "array", "items": { "type": "object", "required": ["ref", "path"] } }
+  }
+}

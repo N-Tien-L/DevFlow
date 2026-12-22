@@ -1,0 +1,5636 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/login"
+      ],
+      "prototypeRoutes": [
+        "#product/login"
+      ],
+      "galleryRoutes": [
+        "#product/login"
+      ],
+      "frontendDemoRoutes": [
+        "/login"
+      ],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/login.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-login.jpg"
+      ],
+      "designReferences": [
+        "docs/design-review/README.md#L14",
+        "docs/component-gallery/DESIGN_SYSTEM.md"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-001",
+        "CAP-AUTH-004",
+        "CAP-AUTH-005",
+        "CAP-AUTH-006",
+        "CAP-SHELL-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-001",
+        "INT-AUTH-002",
+        "INT-AUTH-003",
+        "INT-AUTH-006",
+        "INT-AUTH-007",
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001",
+        "DEC-002",
+        "DEC-017"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/identity-matrix.jsonl"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype login is a local mock and does not prove server auth or Turnstile. Production has AuthLayout illustrated for both login and register.",
+      "id": "SCR-AUTH-001",
+      "name": "Sign in",
+      "module": "auth",
+      "screenType": "page",
+      "description": "Email/password sign-in with Turnstile bot check, GitHub entry, resend verification and links to register/reset.",
+      "sourceFiles": [
+        "frontend/src/pages/LoginPage.tsx",
+        "frontend/src/components/auth/AuthLayout.tsx",
+        "frontend/src/components/auth/TurnstileField.tsx",
+        "docs/component-gallery/src/product/auth/index.tsx",
+        "docs/component-gallery/src/product/auth/EmailForm.tsx",
+        "docs/component-gallery/src/product/auth/controls.tsx"
+      ],
+      "components": [
+        "LoginPage",
+        "AuthLayout",
+        "GitHubSignIn",
+        "TurnstileField",
+        "MfaChallengeForm",
+        "AuthCard",
+        "EmailForm"
+      ],
+      "entryPoints": [
+        "Direct URL /login",
+        "Redirect from RequireAuth",
+        "Demo menu → Đăng nhập",
+        "Guest-only redirect guard"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java",
+              "note": "login/refresh/me endpoints"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/LoginPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/auth/AuthProvider.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/LoginPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/README.md",
+              "note": "Demo serves synthetic session; /login opens signed-out layout only"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/EmailForm.tsx"
+            }
+          ],
+          "note": "Mock login with simulated Turnstile, errors and MFA option"
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J02, auth journeys"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/register"
+      ],
+      "prototypeRoutes": [
+        "#product/register"
+      ],
+      "galleryRoutes": [
+        "#product/register"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/register.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-002",
+        "CAP-AUTH-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-004",
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-002",
+        "DEC-017"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json",
+          "note": "J01 register->verify->login uncommitted baseline"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/identity-matrix.jsonl"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Neutral registration response is enforced in prototype; production uses AuthController register semantics and tests.",
+      "id": "SCR-AUTH-002",
+      "name": "Register",
+      "module": "auth",
+      "screenType": "page",
+      "description": "Account registration with password checklist, security check, neutral check-your-email response and resend verification.",
+      "sourceFiles": [
+        "frontend/src/pages/RegisterPage.tsx",
+        "frontend/src/auth/validation.ts",
+        "docs/component-gallery/src/product/auth/index.tsx",
+        "docs/component-gallery/src/product/auth/EmailForm.tsx"
+      ],
+      "components": [
+        "RegisterPage",
+        "AuthLayout",
+        "PasswordChecklist",
+        "TurnstileField",
+        "ResendVerification",
+        "AuthCard",
+        "EmailForm"
+      ],
+      "entryPoints": [
+        "Direct URL /register",
+        "Link from /login",
+        "Demo menu → Người dùng mới"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/account-registration/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/RegisterPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/LoginPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/README.md"
+            }
+          ],
+          "note": "Demo does not implement live registration; in-memory API only"
+        },
+        "gallery": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J01"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/oauth/github/callback"
+      ],
+      "prototypeRoutes": [
+        "#product/oauth/github/callback"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/github-callback.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-004",
+        "CAP-AUTH-006",
+        "CAP-IDENT-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-002",
+        "INT-ACCT-001"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-002"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "OAuth handoff in prototype is simulated; production callback consumes the real handoff.",
+      "id": "SCR-AUTH-003",
+      "name": "GitHub OAuth callback",
+      "module": "auth",
+      "screenType": "callback",
+      "description": "Consumes GitHub OAuth handoff code/token and completes sign-in or link flow.",
+      "sourceFiles": [
+        "frontend/src/pages/GitHubCallbackPage.tsx",
+        "frontend/src/auth/oauthUrl.ts",
+        "docs/component-gallery/src/product/auth/index.tsx",
+        "docs/component-gallery/src/product/identity/views.tsx"
+      ],
+      "components": [
+        "GitHubCallbackPage",
+        "GitHubSignIn",
+        "AuthCard"
+      ],
+      "entryPoints": [
+        "GitHub authorize redirect",
+        "Direct public callback URL",
+        "Prototype Demo → GitHub"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/GitHubCallbackPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/GitHubCallbackPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/README.md"
+            }
+          ],
+          "note": "No GitHub authorization in local demo"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J03"
+            }
+          ],
+          "note": "Simulates allow/deny/expire and optional MFA"
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/verify-email"
+      ],
+      "prototypeRoutes": [
+        "#product/verify-email"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/verify-email-no-token.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-002",
+        "CAP-AUTH-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-004",
+        "INT-AUTH-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J01/J06"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype supports missing/valid/used/expired states; no real email is sent.",
+      "id": "SCR-AUTH-004",
+      "name": "Verify email",
+      "module": "auth",
+      "screenType": "page",
+      "description": "Email verification link handling, resend verification, expired/invalid link states.",
+      "sourceFiles": [
+        "frontend/src/pages/EmailVerificationPage.tsx",
+        "frontend/src/components/auth/ResendVerification.tsx",
+        "docs/component-gallery/src/product/auth/PasswordFlow.tsx",
+        "docs/component-gallery/src/product/identity/views.tsx"
+      ],
+      "components": [
+        "EmailVerificationPage",
+        "ResendVerification",
+        "AuthLayout",
+        "PasswordFlow"
+      ],
+      "entryPoints": [
+        "Email verification link",
+        "Register check-email state",
+        "Demo register flow"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java",
+              "note": "verify-email/resend-verification"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/EmailVerificationPage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/README.md"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/PasswordFlow.tsx"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/forgot-password"
+      ],
+      "prototypeRoutes": [
+        "#product/forgot-password"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/forgot-password.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J06"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-AUTH-005",
+      "name": "Forgot password",
+      "module": "auth",
+      "screenType": "page",
+      "description": "Password reset request with neutral response, rate limit and resend.",
+      "sourceFiles": [
+        "frontend/src/pages/ForgotPasswordPage.tsx",
+        "docs/component-gallery/src/product/auth/index.tsx",
+        "docs/component-gallery/src/product/auth/EmailForm.tsx"
+      ],
+      "components": [
+        "ForgotPasswordPage",
+        "AuthLayout",
+        "EmailForm",
+        "TurnstileField"
+      ],
+      "entryPoints": [
+        "Link from /login",
+        "Direct URL"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/ForgotPasswordPage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/PasswordFlow.tsx"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/reset-password"
+      ],
+      "prototypeRoutes": [
+        "#product/reset-password"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/reset-password-no-token.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-003",
+        "CAP-AUTH-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J06"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype resolves to login with success message; production revokes sessions server-side.",
+      "id": "SCR-AUTH-006",
+      "name": "Reset password",
+      "module": "auth",
+      "screenType": "page",
+      "description": "Set new password from emailed token, invalid/expired/reused link states.",
+      "sourceFiles": [
+        "frontend/src/pages/ResetPasswordPage.tsx",
+        "docs/component-gallery/src/product/auth/PasswordFlow.tsx"
+      ],
+      "components": [
+        "ResetPasswordPage",
+        "PasswordFlow",
+        "PasswordChecklist"
+      ],
+      "entryPoints": [
+        "Reset email link",
+        "Demo forgot password flow"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java",
+              "note": "reset-password revokes sessions"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/ResetPasswordPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/ResetPasswordPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/PasswordFlow.tsx"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/mfa"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-005",
+        "CAP-IDENT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-003"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J04/J05"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md",
+          "note": "P1/P2 fixes"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Not a production route; counted as a logical screen because it is a blocking step. Prototype MFA simulation keeps consumed recovery codes for session identity.",
+      "id": "SCR-AUTH-007",
+      "name": "MFA challenge",
+      "module": "auth",
+      "screenType": "step",
+      "description": "Second factor step after password or GitHub OAuth: TOTP or one-time recovery code with expiry, attempt limits and lockout.",
+      "sourceFiles": [
+        "frontend/src/components/auth/MfaChallengeForm.tsx",
+        "backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java",
+        "docs/component-gallery/src/product/auth/SecondFactor.tsx"
+      ],
+      "components": [
+        "MfaChallengeForm",
+        "SecondFactor",
+        "AuthCard"
+      ],
+      "entryPoints": [
+        "Returned as step from /login or OAuth callback; no dedicated production route"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/account-mfa/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/LoginPage.tsx",
+              "note": "challenge state"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/GitHubCallbackPage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/SecondFactor.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/auth/index.tsx"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/invitations/accept"
+      ],
+      "prototypeRoutes": [
+        "#product/invitations/accept"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/invitation-no-token.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-004",
+        "CAP-AUTH-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-008"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-010"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype verifies guest/account mismatch, single acceptance without duplicating members and scenarios.",
+      "id": "SCR-WORK-008",
+      "name": "Invitation accept",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Preview and accept a workspace invitation after sign-in; handles wrong account, expired, revoked, already-member, rate and service failure.",
+      "sourceFiles": [
+        "frontend/src/pages/InvitationAcceptPage.tsx",
+        "docs/component-gallery/src/product/onboarding/Invitation.tsx"
+      ],
+      "components": [
+        "InvitationAcceptPage",
+        "Invitation",
+        "AuthLayout"
+      ],
+      "entryPoints": [
+        "Invitation link",
+        "Demo → Nhận lời mời",
+        "Login redirect return"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java",
+              "note": "invitations/preview acceptInvitation"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/InvitationAcceptPage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Invitation.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J08-J09"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/account"
+      ],
+      "prototypeRoutes": [
+        "#product/account"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/account.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-001",
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006",
+        "CAP-NOTIF-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002",
+        "INT-ACCT-003",
+        "INT-ACCT-004",
+        "INT-ACCT-005",
+        "INT-ACCT-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype sections are sample data; production AccountPage owns real API calls. Profile edit and change-password API (M-003) have no web controls yet (GAP-056).",
+      "id": "SCR-ACCT-001",
+      "name": "Account",
+      "module": "identity",
+      "screenType": "page",
+      "description": "Account overview: profile, connected sign-in methods, MFA, browser sessions, PAT, notification settings and delete account.",
+      "sourceFiles": [
+        "frontend/src/pages/AccountPage.tsx",
+        "frontend/src/components/account/SettingsPage.tsx",
+        "docs/component-gallery/src/product/account/index.tsx"
+      ],
+      "components": [
+        "AccountPage",
+        "ConnectedAccounts",
+        "MfaSettingsSection",
+        "RecoveryCodes",
+        "BrowserSessionsSection",
+        "SessionList",
+        "PersonalAccessTokenSection",
+        "NotificationSettingsSection",
+        "DeleteAccountDialog",
+        "Account"
+      ],
+      "entryPoints": [
+        "Account menu",
+        "Sidebar profile",
+        "Demo profile menu → Tài khoản"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/AccountPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/AccountPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/README.md"
+            }
+          ],
+          "note": "Demo preview lacks real account administration"
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/account/index.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J11-J15"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002",
+        "INT-ACCT-003",
+        "INT-ACCT-004",
+        "INT-ACCT-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J11-J15"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Logical consolidated overlay in prototype; production has per-operation dialogs/sections. Focus restoration and reauth stage tested in prototype.",
+      "id": "SCR-ACCT-002",
+      "name": "Account confirmation and secret display dialog",
+      "module": "identity",
+      "screenType": "dialog",
+      "description": "Reauthentication/verification dialog for link/unlink GitHub, enable MFA, replace recovery codes, create PAT, revoke session/token and delete account; shows one-time recovery codes/PAT.",
+      "sourceFiles": [
+        "docs/component-gallery/src/product/account/AccountDialog.tsx",
+        "frontend/src/components/account/DeleteAccountDialog.tsx",
+        "frontend/src/components/account/MfaSettingsSection.tsx",
+        "frontend/src/components/account/PersonalAccessTokenSection.tsx",
+        "frontend/src/components/account/RecoveryCodes.tsx"
+      ],
+      "components": [
+        "AccountDialog",
+        "DeleteAccountDialog",
+        "RecoveryCodes",
+        "PersonalAccessTokenSection"
+      ],
+      "entryPoints": [
+        "Buttons inside Account page sections"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/account/DeleteAccountDialog.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/account/MfaSettingsSection.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/account/PersonalAccessTokenSection.tsx"
+            }
+          ],
+          "note": "Separate production dialogs/sections; no single shared AccountDialog component"
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/account/AccountDialog.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces"
+      ],
+      "prototypeRoutes": [
+        "#product/workspaces"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-001",
+        "CAP-WORK-009"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-001",
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-003"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/02-PRODUCTION_CAPABILITY_INVENTORY.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype uses testable fixtures (DevFlow/Studio) and new workspaces in memory; production fetches membership-scoped workspaces.",
+      "id": "SCR-WORK-001",
+      "name": "Workspace selection",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Choose/switch workspace and board, create workspace shortcut, search by workspace/board.",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceSelectionPage.tsx",
+        "docs/component-gallery/src/product/onboarding/Workspaces.tsx",
+        "docs/component-gallery/src/product/onboarding/Boards.tsx"
+      ],
+      "components": [
+        "WorkspaceSelectionPage",
+        "Workspaces",
+        "Boards",
+        "Sidebar scope picker"
+      ],
+      "entryPoints": [
+        "DEFAULT_AFTER_LOGIN",
+        "Sidebar workspace switcher",
+        "Account menu → Workspaces"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceSelectionPage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Workspaces.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J02"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/new"
+      ],
+      "prototypeRoutes": [
+        "#product/workspaces/new"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-new.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-009"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-WORK-002",
+      "name": "Create workspace",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Create a workspace from empty onboarding and continue to first board.",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceCreatePage.tsx",
+        "docs/component-gallery/src/product/onboarding/Workspaces.tsx"
+      ],
+      "components": [
+        "WorkspaceCreatePage",
+        "CreateWorkspace",
+        "NameField"
+      ],
+      "entryPoints": [
+        "Workspace selection → Create workspace",
+        "Demo new user flow"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java",
+              "note": "POST /workspaces"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceCreatePage.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Workspaces.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "J07"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/:workspaceId/members"
+      ],
+      "prototypeRoutes": [
+        "#product/settings"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-members.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-003",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-002"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Previously drawn as MISSING in wireframes although production page existed.",
+      "id": "SCR-WORK-003",
+      "name": "Workspace members",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Workspace roster, invitations, role changes and revocation (owners/admins); prototype contributes Members tab in settings.",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceManagementPage.tsx",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+      ],
+      "components": [
+        "WorkspaceManagementPage",
+        "Members"
+      ],
+      "entryPoints": [
+        "Workspace shell → Members",
+        "Prototype Settings → Members"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceManagementPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceManagementPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "members fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "note": "Members tab"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/navigation.tsx",
+              "note": "No direct members route; settings tab"
+            }
+          ],
+          "note": "Mock invite/role/revoke; prototype has no ADMIN fixture and no transfer/remove workflow"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/:workspaceId/settings"
+      ],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-003"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Route added on develop after prototype branch fork (see audit 11). Production page is the reusable implementation; prototype has no visual design for rename/delete yet.",
+      "id": "SCR-WORK-004",
+      "name": "Workspace settings",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Workspace rename, default board and controlled delete (OWNER/ADMIN, delete OWNER only).",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceSettingsPage.tsx",
+        "frontend/src/api/workspaceSettingsApi.ts"
+      ],
+      "components": [
+        "WorkspaceSettingsPage"
+      ],
+      "entryPoints": [
+        "Workspace shell / settings links; no prototype equivalent"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceSettingsController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceSettingsPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceSettingsPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "note": "only channels/members/repos/preferences tabs"
+            }
+          ],
+          "note": "No rename/default board/delete workspace UI in prototype"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/:workspaceId/audit-logs"
+      ],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-007"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Did not mistake dashboard activity feed for security audit log.",
+      "id": "SCR-WORK-005",
+      "name": "Workspace audit logs",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Filter, inspect and export workspace audit events (CSV/JSON) for admins/owners.",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceAuditLogPage.tsx",
+        "backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java"
+      ],
+      "components": [
+        "WorkspaceAuditLogPage"
+      ],
+      "entryPoints": [
+        "Direct URL; no prototype equivalent"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceAuditLogPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceAuditLogPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No audit log screen in prototype #product"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/:workspaceId/repositories"
+      ],
+      "prototypeRoutes": [
+        "#product/settings"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/repositories.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-WORK-005",
+        "CAP-GITCI-001",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production restricts list/connect to A/O; prototype Member read-only branch shown.",
+      "id": "SCR-WORK-006",
+      "name": "Repository connections",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Connect GitHub repositories to workspace/board, rotate webhook secret, view masked secret and CI error hints.",
+      "sourceFiles": [
+        "frontend/src/pages/RepositoryConnectionsPage.tsx",
+        "frontend/src/components/account/SettingsPage.tsx",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+      ],
+      "components": [
+        "RepositoryConnectionsPage",
+        "SecretPanel",
+        "Repositories"
+      ],
+      "entryPoints": [
+        "Workspace shell → Repositories",
+        "Prototype Settings → Repositories"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/RepositoryConnectionsPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/RepositoryConnectionsPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "repositories + masked webhook URL fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "note": "Repositories tab"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/Demo.tsx"
+            }
+          ],
+          "note": "Mock connect/rotate/error; no event configuration or secret recovery flow"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/workspaces/:workspaceId/webhooks"
+      ],
+      "prototypeRoutes": [
+        "#product/settings"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-004",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Audit 09 corrects earlier missing claim: Settings Channels tab and production page have interactions; history is fixture.",
+      "id": "SCR-WORK-007",
+      "name": "Workspace webhook settings",
+      "module": "workspace",
+      "screenType": "page",
+      "description": "Slack/Discord/Teams webhook destinations, event toggles, masked URL, test delivery, retry and circuit breaker state.",
+      "sourceFiles": [
+        "frontend/src/pages/WorkspaceWebhookSettingsPage.tsx",
+        "frontend/src/api/workspaceWebhookApi.ts",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+      ],
+      "components": [
+        "WorkspaceWebhookSettingsPage",
+        "Channels"
+      ],
+      "entryPoints": [
+        "Workspace shell → Channels",
+        "Prototype Settings → Channels"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceWebhookSettingsPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "note": "Channels tab"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/Demo.tsx",
+              "note": "deliveryError simulation"
+            }
+          ],
+          "note": "Channel picker, enable toggle, preview, test/retry, masked URL; create/edit/delete destination and non-CI events not represented"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/boards"
+      ],
+      "prototypeRoutes": [
+        "#product/boards"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [
+        "/boards/b-1 (redirect target from /)"
+      ],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001",
+        "CAP-WORK-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-001",
+        "INT-BOARD-001",
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-004",
+        "DEC-007"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "MERGE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J07"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Different responsibilities on the same URL: prototype #product/boards = workspace board chooser; production /boards = BoardPage list/empty state. Migration should merge deliberately, not assume equivalence.",
+      "id": "SCR-BOARD-001",
+      "name": "Boards index / chooser",
+      "module": "board",
+      "screenType": "page",
+      "description": "Board selection for a workspace; production /boards uses BoardPage list mode/empty state; prototype #product/boards lists boards with create entry.",
+      "sourceFiles": [
+        "frontend/src/pages/BoardPage.tsx",
+        "docs/component-gallery/src/product/onboarding/Boards.tsx"
+      ],
+      "components": [
+        "BoardPage",
+        "Boards",
+        "CreateBoardModal"
+      ],
+      "entryPoints": [
+        "Workspace shell → Boards",
+        "Workspace selection → board",
+        "Sidebar scope board selector"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardPage.tsx",
+              "note": "initialView=list"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/board-crud-ui/spec.md"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/server.mjs",
+              "note": "redirects / and /boards/b-1 to board id"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx"
+            }
+          ],
+          "note": "Workspace board list with create and open; sample boards route to shared Kanban"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/boards/:boardId"
+      ],
+      "prototypeRoutes": [
+        "#product/board",
+        "#product/mobile/board",
+        "#product/studio/board",
+        "#product/first-board"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [
+        "/boards/:boardId"
+      ],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-list-view.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-timeline.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-calendar.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots/board-empty-ws.png",
+        "docs/wireframes/devflow-wireframe-preview/shots/board-empty-cols.png"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003",
+        "CAP-BOARD-004",
+        "CAP-BOARD-005",
+        "CAP-BOARD-007",
+        "CAP-BOARD-010",
+        "CAP-BOARD-011",
+        "CAP-BOARD-012",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-RT-001",
+        "CAP-RT-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-002",
+        "INT-BOARD-003",
+        "INT-BOARD-004",
+        "INT-BOARD-005",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-009",
+        "INT-BOARD-010",
+        "INT-BOARD-011",
+        "INT-BOARD-012",
+        "INT-BOARD-014",
+        "INT-BOARD-015",
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-GITCI-001"
+      ],
+      "relatedDecisionIds": [
+        "DEC-003",
+        "DEC-005",
+        "DEC-007",
+        "DEC-008",
+        "DEC-022"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "MERGE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/board.jsonl"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json",
+          "note": "160/160 combinations"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Variant matrix: sample board vs new board differ substantially in available interactions; empty mobile/studio scopes show navigation-only empty panel. Production /boards and /boards/:boardId both use BoardPage with List initial view.",
+      "id": "SCR-BOARD-002",
+      "name": "Board workspace (Kanban, List, Timeline, Calendar)",
+      "module": "board",
+      "screenType": "page",
+      "description": "Main board workspace with Kanban/List/Timeline/Calendar views, board controls, task detail entry, empty/first-board variants and empty sample scopes.",
+      "sourceFiles": [
+        "frontend/src/pages/BoardPage.tsx",
+        "frontend/src/components/board/BoardColumnView.tsx",
+        "frontend/src/components/board/BoardListView.tsx",
+        "frontend/src/components/board/BoardTimelineView.tsx",
+        "frontend/src/components/board/BoardCalendarView.tsx",
+        "docs/component-gallery/src/Board.tsx",
+        "docs/component-gallery/src/product/identity/FirstBoard.tsx"
+      ],
+      "components": [
+        "BoardPage",
+        "BoardViewSwitcher",
+        "BoardColumnView",
+        "BoardListView",
+        "BoardTimelineView",
+        "BoardCalendarView",
+        "TaskCard",
+        "Board",
+        "FirstBoard",
+        "BoardDemo"
+      ],
+      "entryPoints": [
+        "Board chooser",
+        "Sidebar board selector",
+        "Demo new-user first-board",
+        "Board sample → Platform/Mobile",
+        "Studio workspace → Design (empty scope)"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/hooks/useBoardSync.ts"
+            }
+          ],
+          "note": "Full board lifecycle, filters, bulk, archive, labels, custom fields, export, AI draft and insights wired to APIs/STOMP"
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/demo/server.mjs"
+            }
+          ],
+          "note": "One synthetic board, task create/move/checklist/notification/chat fixtures; unimplemented API returns 501"
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx"
+            }
+          ],
+          "note": "Shared Kanban; sample board has 15 tasks, PR/CI/AI story and advanced interactions; new board supports columns, quick task create, title edit and move only"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/boards/:boardId/backlog"
+      ],
+      "prototypeRoutes": [
+        "#product/backlog",
+        "#product/sprint"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/backlog.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-006",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-013",
+        "INT-BOARD-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-007",
+        "DEC-008"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype TableSection and SprintReview are separate design surfaces; production BacklogSprintPage has sprint lifecycle. Not the same implementation.",
+      "id": "SCR-BOARD-003",
+      "name": "Backlog and Sprint",
+      "module": "board",
+      "screenType": "page",
+      "description": "Backlog ranking, sprint assignment, sprint start/complete and sprint progress timeline; prototype splits list (#product/backlog via TableSection) and sprint (#product/sprint via SprintReview B).",
+      "sourceFiles": [
+        "frontend/src/pages/BacklogSprintPage.tsx",
+        "docs/component-gallery/src/sections/TableSection.tsx",
+        "docs/component-gallery/src/sections/SprintReview.tsx"
+      ],
+      "components": [
+        "BacklogSprintPage",
+        "TableDemo",
+        "SprintReview"
+      ],
+      "entryPoints": [
+        "Board sub navigation → Backlog",
+        "Board view switcher List/Timeline",
+        "Prototype Board view switcher → Danh sách/Tiến độ"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BacklogSprintPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BacklogSprintPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "planning fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/TableSection.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/SprintReview.tsx"
+            }
+          ],
+          "note": "#product/backlog is TableSection list and #product/sprint is SprintReview B (fixed sprint 14 16-30/12); no rank/assign/start/complete"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/boards/:boardId/reports"
+      ],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/reports.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-016"
+      ],
+      "relatedDecisionIds": [
+        "DEC-004"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production implementation exists and is tested; prototype has no visual design for reports yet.",
+      "id": "SCR-BOARD-004",
+      "name": "Board reports",
+      "module": "board",
+      "screenType": "page",
+      "description": "Board analytics: cycle time, lead time, cumulative flow diagram, burndown and workload thresholds.",
+      "sourceFiles": [
+        "frontend/src/pages/BoardReportsPage.tsx",
+        "frontend/src/components/board/ReportCharts.tsx"
+      ],
+      "components": [
+        "BoardReportsPage",
+        "ReportCharts"
+      ],
+      "entryPoints": [
+        "Board sub navigation → Reports",
+        "No prototype equivalent; dashboard sample is not a replacement"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardReportsPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardReportsPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "report aggregation helpers"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/DashboardChart.tsx"
+            }
+          ],
+          "note": "Single sample chart"
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
+            }
+          ],
+          "note": "Only dashboard sample metrics; reports page absent"
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/boards/:boardId/automation"
+      ],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/automation.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-009"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-017"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Earlier PROTOTYPE_REGISTRY mentions Board.tsx automation, but current source has no automation screen in #product; production BoardAutomationPage is the existing implementation.",
+      "id": "SCR-BOARD-005",
+      "name": "Board automation",
+      "module": "board",
+      "screenType": "page",
+      "description": "Automation rules CRUD/toggle, execution history, task templates and recurring tasks.",
+      "sourceFiles": [
+        "frontend/src/pages/BoardAutomationPage.tsx"
+      ],
+      "components": [
+        "BoardAutomationPage"
+      ],
+      "entryPoints": [
+        "Board sub navigation → Automation",
+        "No prototype representation"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardTaskTemplateController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardRecurringTaskController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardAutomationPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardAutomationPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "automation rules/templates/recurring fixtures"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "Prototype routes.ts has no automation page; #product/backlog is TableSection only"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "/my-tasks"
+      ],
+      "prototypeRoutes": [
+        "#product/dashboard"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/my-tasks.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-DASH-002",
+        "CAP-SEARCH-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-002",
+        "INT-DASH-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-004"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "Dashboard source limits"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype widget is not a replacement for MyTasksPage.",
+      "id": "SCR-BOARD-006",
+      "name": "My tasks",
+      "module": "dashboard",
+      "screenType": "page",
+      "description": "Cross-board personal task list with filters, sorting and pagination.",
+      "sourceFiles": [
+        "frontend/src/pages/MyTasksPage.tsx",
+        "docs/component-gallery/src/sections/DashboardViews.tsx"
+      ],
+      "components": [
+        "MyTasksPage",
+        "WorkList",
+        "WorkRow"
+      ],
+      "entryPoints": [
+        "Workspace shell → My tasks",
+        "Prototype Dashboard → My work widget"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java",
+              "note": "GET /tasks/me"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/MyTasksPage.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/MyTasksPage.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "tasks/me filter"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/DashboardViews.tsx",
+              "note": "personal widget filtered by TL initials"
+            }
+          ],
+          "note": "Widget only: no cross-board pagination, done included or server filters"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/board/task/T-201",
+        "#product/dashboard/task/T-201",
+        "#product/backlog/task/T-201",
+        "#product/triage/task/T-201"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005",
+        "CAP-TASK-006",
+        "CAP-TASK-007",
+        "CAP-TASK-008",
+        "CAP-AI-003",
+        "CAP-AI-005",
+        "CAP-GITCI-001",
+        "CAP-GITCI-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-003",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009",
+        "INT-GITCI-002",
+        "INT-GITCI-004",
+        "INT-AI-003"
+      ],
+      "relatedDecisionIds": [
+        "DEC-006",
+        "DEC-020"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J10/J16/task journeys"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/board.jsonl"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype title input maxLength=160 and comment maxLength=1500 vs production TASK_TITLE_MAX_LENGTH=255 and comment maxLength=5000 (drift GAP-060). Production modal sections are far richer than prototype task detail.",
+      "id": "SCR-BOARD-007",
+      "name": "Task detail dialog",
+      "module": "task",
+      "screenType": "dialog",
+      "description": "Task detail overlay: title, deadline, comments/reactions, checklist, Git/PR/CI context, AI fix/checklist, summary and discussion; production adds full editable sections.",
+      "sourceFiles": [
+        "frontend/src/components/board/TaskDetailModal.tsx",
+        "docs/component-gallery/src/sections/TaskDetail.tsx",
+        "docs/component-gallery/src/product/workflows/index.tsx"
+      ],
+      "components": [
+        "TaskDetailModal",
+        "TaskDetail",
+        "Detail",
+        "Deadline",
+        "Comment",
+        "TaskDraftEditor"
+      ],
+      "entryPoints": [
+        "Click card body / list title / dashboard task / search / notification / deep link ?task= or #product/<page>/task/<id>"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskDetailModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskDetailModal.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "task detail/comments/checklist fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/TaskDetail.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md",
+              "note": "new board only title edit"
+            }
+          ],
+          "note": "Sample task supports deadline, title edit, comment/reply/reaction, checklist AI selection, PR/CI panel, AI analysis/summary; new-board detail only edits title; missing full fields/assignee/priority/attachments/deps/archive"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/create-task-modal.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-TASK-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-005",
+        "INT-TASK-003"
+      ],
+      "relatedDecisionIds": [
+        "DEC-006"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J01/J07"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production modal has full field set; prototype quick-create is intentionally narrow and fails GAP-029.",
+      "id": "SCR-BOARD-008",
+      "name": "Create task dialog",
+      "module": "task",
+      "screenType": "dialog",
+      "description": "Create a task in a column with title and optional fields (description, assignee, priority, dates, labels, etc.).",
+      "sourceFiles": [
+        "frontend/src/components/board/CreateTaskModal.tsx",
+        "docs/component-gallery/src/Board.tsx"
+      ],
+      "components": [
+        "CreateTaskModal",
+        "Board create task dialog",
+        "FirstBoard add task dialog"
+      ],
+      "entryPoints": [
+        "Board toolbar → New task / N shortcut",
+        "Column add task",
+        "First board column add task"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java",
+              "note": "POST /columns/{columnId}/tasks"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CreateTaskModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CreateTaskModal.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "column task create"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx",
+              "note": "quick create title only"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
+              "note": "title only"
+            }
+          ],
+          "note": "Prototype quick create only accepts title (255 code points validated in demo); no full task fields"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-001",
+        "INT-AUTH-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "J07"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-BOARD-009",
+      "name": "Create board dialog",
+      "module": "board",
+      "screenType": "dialog",
+      "description": "Create a board in a workspace with name, optional description and default columns.",
+      "sourceFiles": [
+        "frontend/src/components/board/CreateBoardModal.tsx",
+        "docs/component-gallery/src/product/onboarding/Boards.tsx"
+      ],
+      "components": [
+        "CreateBoardModal",
+        "CreateBoard"
+      ],
+      "entryPoints": [
+        "Boards index → Create board",
+        "Prototype board list → Create board"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java",
+              "note": "POST /boards"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CreateBoardModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CreateBoardModal.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/server.mjs",
+              "note": "boards fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
+              "note": "CreateBoard"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx"
+            }
+          ],
+          "note": "Template/empty/partial creation states with description limit 10,000"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AI-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-AI-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-013"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-044 REUSE"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production implemented; prototype has no equivalent. Don’t create a second wizard when integrating.",
+      "id": "SCR-BOARD-010",
+      "name": "AI board draft dialog",
+      "module": "ai",
+      "screenType": "dialog",
+      "description": "Generate a board draft from AI and confirm creating board/columns/tasks.",
+      "sourceFiles": [
+        "frontend/src/components/board/AiBoardDraftModal.tsx",
+        "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java"
+      ],
+      "components": [
+        "AiBoardDraftModal"
+      ],
+      "entryPoints": [
+        "Board toolbar → Create board with AI"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/ai-task-summary-and-board-generation/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/AiBoardDraftModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/AiBoardDraftModal.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No AI draft entry in prototype create-board flow"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-settings-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-002"
+      ],
+      "relatedDecisionIds": [
+        "DEC-005"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production modal exists; prototype design lacks board lifecycle/settings.",
+      "id": "SCR-BOARD-011",
+      "name": "Board settings dialog",
+      "module": "board",
+      "screenType": "dialog",
+      "description": "Board name/description edit, archive/delete lifecycle and settings.",
+      "sourceFiles": [
+        "frontend/src/components/board/BoardSettingsModal.tsx"
+      ],
+      "components": [
+        "BoardSettingsModal"
+      ],
+      "entryPoints": [
+        "Board toolbar → Board settings"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/BoardSettingsModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/BoardSettingsModal.test.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx"
+            }
+          ],
+          "note": "Prototype board toolbar has no settings modal"
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/column-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-003"
+      ],
+      "relatedDecisionIds": [
+        "DEC-005"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-019"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production ColumnModal has full CRUD; prototype partial.",
+      "id": "SCR-BOARD-012",
+      "name": "Column settings dialog",
+      "module": "board",
+      "screenType": "dialog",
+      "description": "Create/edit/reorder/delete status column with status category and soft WIP limit.",
+      "sourceFiles": [
+        "frontend/src/components/board/ColumnModal.tsx"
+      ],
+      "components": [
+        "ColumnModal"
+      ],
+      "entryPoints": [
+        "Board column controls → Add/Edit column"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/ColumnModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/ColumnModal.test.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
+              "note": "add preset column only"
+            }
+          ],
+          "note": "Add column preset in new board; no edit/reorder/delete/WIP in prototype"
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/archived-drawer.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-TASK-007"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-009"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-031 REUSE"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Reusable production implementation; prototype mock retained for review but does not provide restore/delete.",
+      "id": "SCR-BOARD-013",
+      "name": "Archived cards drawer",
+      "module": "task",
+      "screenType": "drawer",
+      "description": "Browse archived cards for a board, restore or permanently delete.",
+      "sourceFiles": [
+        "frontend/src/components/board/ArchivedCardsDrawer.tsx"
+      ],
+      "components": [
+        "ArchivedCardsDrawer"
+      ],
+      "entryPoints": [
+        "Board toolbar → Archive"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java",
+              "note": "archived/archive restore/delete"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/ArchivedCardsDrawer.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/ArchivedCardsDrawer.test.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "Prototype only shows archived-link warning in Inbox; no drawer or lifecycle actions"
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/labels-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-010"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-010"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-032 EXTEND"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-BOARD-014",
+      "name": "Board labels dialog",
+      "module": "board",
+      "screenType": "dialog",
+      "description": "Manage label catalog and assign/unassign labels to tasks.",
+      "sourceFiles": [
+        "frontend/src/components/board/BoardLabelsModal.tsx",
+        "frontend/src/components/board/TaskLabelPicker.tsx"
+      ],
+      "components": [
+        "BoardLabelsModal",
+        "TaskLabelPicker"
+      ],
+      "entryPoints": [
+        "Board toolbar / task detail label picker"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/BoardLabelsModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/BoardLabelsModal.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "single label fixture + task assign/unassign"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/fixtures.ts",
+              "note": "tag filter only"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx"
+            }
+          ],
+          "note": "Tag filter chips only; no label catalog management or assignment UI"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/custom-fields-modal.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-011"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-011"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-027 REUSE"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-BOARD-015",
+      "name": "Board custom fields dialog",
+      "module": "board",
+      "screenType": "dialog",
+      "description": "Define custom fields per board and edit task custom field values with typed inputs.",
+      "sourceFiles": [
+        "frontend/src/components/board/BoardCustomFieldsModal.tsx",
+        "frontend/src/components/board/TaskCustomFieldsSection.tsx"
+      ],
+      "components": [
+        "BoardCustomFieldsModal",
+        "TaskCustomFieldsSection"
+      ],
+      "entryPoints": [
+        "Board toolbar / task detail custom fields section"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/BoardCustomFieldsModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskCustomFieldsSection.test.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No custom fields schema or values in prototype"
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-SHELL-004",
+        "CAP-A11Y-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-SHELL-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "keyboard journeys"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/SCENARIOS.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-BOARD-016",
+      "name": "Keyboard shortcuts help dialog",
+      "module": "shell",
+      "screenType": "dialog",
+      "description": "Keyboard shortcut reference for board (N, /, 1-4, ?, Ctrl/Cmd K, Esc).",
+      "sourceFiles": [
+        "frontend/src/components/board/KeyboardShortcutsHelpModal.tsx",
+        "docs/component-gallery/src/Board.tsx"
+      ],
+      "components": [
+        "KeyboardShortcutsHelpModal",
+        "Board help dialog"
+      ],
+      "entryPoints": [
+        "Board → ? key or Shortcuts button"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/KeyboardShortcutsHelpModal.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/hooks/useBoardShortcuts.ts"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx",
+              "note": "native dialog shortcuts help"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/dashboard"
+      ],
+      "galleryRoutes": [
+        "#dashboard"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban-full.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-DASH-001",
+        "CAP-DASH-002",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-001",
+        "INT-DASH-002",
+        "INT-DASH-003",
+        "INT-DASH-004",
+        "INT-DASH-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-004"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "CONNECT",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "dashboard component APIs + open decisions"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Approved layout C exists only as gallery/prototype; production needs owner decision on scope/freshness/review queue first (GAP-051, GAP-052).",
+      "id": "SCR-DASH-001",
+      "name": "Workspace dashboard overview",
+      "module": "dashboard",
+      "screenType": "page",
+      "description": "Direction C hybrid dashboard: persona (developer/lead), work queue, due today, sprint/person breakdown, CI incident card, review queue, activity, pins and widget visibility.",
+      "sourceFiles": [
+        "docs/component-gallery/src/sections/DashboardViews.tsx",
+        "docs/component-gallery/src/sections/Dashboard.tsx",
+        "docs/component-gallery/src/sections/DashboardChart.tsx"
+      ],
+      "components": [
+        "DashboardViews",
+        "Dashboard",
+        "WorkList",
+        "WorkRow",
+        "Incident",
+        "DashboardChart",
+        "TaskPanel",
+        "TeamReview"
+      ],
+      "entryPoints": [
+        "Prototype default #product/dashboard",
+        "Gallery #dashboard",
+        "No production route; production separates /workspaces, /my-tasks, /boards/:boardId/reports"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java"
+            }
+          ],
+          "note": "Component APIs exist; no single workspace dashboard aggregation API"
+        },
+        "productionFrontend": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/App.tsx",
+              "note": "no dashboard route"
+            }
+          ],
+          "note": "No production dashboard UI; /workspaces is the landing route"
+        },
+        "frontendDemo": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "gallery": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Dashboard.tsx"
+            }
+          ],
+          "note": "Older gallery overview sample"
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/triage"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/insights-panel.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-002",
+        "CAP-GITCI-003",
+        "CAP-AI-005",
+        "CAP-FAIL-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-002",
+        "INT-GITCI-003",
+        "INT-GITCI-004",
+        "INT-GITCI-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-009",
+        "DEC-015",
+        "DEC-016"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "DEFER",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json",
+          "note": "morning journey"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "PROTOTYPE_ONLY ownership"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype triage has two distinct parts: existing provider read/evidence (production APIs exist) and failure ownership/handoff simulation (no spec/API, owner decision needed).",
+      "id": "SCR-GITCI-001",
+      "name": "AI triage / PR & CI runs list",
+      "module": "gitci",
+      "screenType": "page",
+      "description": "PR and CI run list with failed/passed/all filter; default failed PR #142, passed PR #138/#139, opens PR/pipeline detail.",
+      "sourceFiles": [
+        "docs/component-gallery/src/product/workflows/Runs.tsx",
+        "docs/component-gallery/src/sections/PipelineEvidence.tsx",
+        "docs/component-gallery/src/sections/dashboardReviews.ts"
+      ],
+      "components": [
+        "Runs",
+        "Triage",
+        "PipelineEvidence",
+        "FailureOwner"
+      ],
+      "entryPoints": [
+        "Sidebar Operations → AI triage",
+        "Dashboard incident Analyze with AI",
+        "Notification CI link"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java"
+            }
+          ],
+          "note": "Per-task summaries/PR checks/clusters exist; no failure ownership/handoff API"
+        },
+        "productionFrontend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/pages/BoardPage.tsx",
+              "note": "insights/Git summaries"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskPullRequestPanel.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskAiFixSection.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CiFailureClustersPanel.tsx"
+            }
+          ],
+          "note": "No dedicated triage route; Git/CI/AI live inside BoardPage/TaskDetailModal"
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "git summaries + task PR"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/Runs.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Triage.tsx"
+            }
+          ],
+          "note": "Full review simulation: claim/handoff, AI timeout/retry, diff/checklist, history, CI pass/fail via Demo"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/triage/142",
+        "#product/triage/138",
+        "#product/triage/139"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-002",
+        "CAP-GITCI-003",
+        "CAP-AI-005",
+        "CAP-FAIL-001",
+        "CAP-MCP-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-002",
+        "INT-GITCI-004",
+        "INT-GITCI-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-009",
+        "DEC-015"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/FAILURE_OWNERSHIP.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Failure ownership claim/help/transfer/handoff and CI pass/fail simulation are PROTOTYPE_ONLY pending owner decision/spec (GAP-041/042). Do not map to task assignee.",
+      "id": "SCR-GITCI-002",
+      "name": "Pull request pipeline detail",
+      "module": "gitci",
+      "screenType": "page",
+      "description": "PR #142 detail with pipeline steps, STOMP timing evidence, diagnosis/diff, checklist selection, claim/handoff, CI retry history and MCP/Markdown copy.",
+      "sourceFiles": [
+        "docs/component-gallery/src/product/workflows/Runs.tsx",
+        "docs/component-gallery/src/sections/Triage.tsx",
+        "docs/component-gallery/src/sections/FailureOwner.tsx",
+        "docs/component-gallery/src/sections/PipelineEvidence.tsx",
+        "docs/component-gallery/src/sections/AiSection.tsx"
+      ],
+      "components": [
+        "Runs",
+        "Triage",
+        "FailureOwner",
+        "PipelineEvidence",
+        "AiSection",
+        "Failure"
+      ],
+      "entryPoints": [
+        "AI triage list → PR row",
+        "Dashboard incident → Analyze with AI",
+        "Task detail PR/CI link"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/SuggestedFixController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/AiChecklistController.java"
+            }
+          ],
+          "note": "Provider checks + AI fix/checklist APIs exist; no ownership/claim/handoff endpoint, no raw log streaming endpoint for SPA"
+        },
+        "productionFrontend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskAiFixSection.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/TaskPullRequestPanel.tsx"
+            }
+          ],
+          "note": "Inside task detail modal; no standalone PR journey route"
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Triage.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/FailureOwner.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-009"
+      ],
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-040 REUSE"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-GITCI-003",
+      "name": "CI failure clusters panel",
+      "module": "gitci",
+      "screenType": "panel",
+      "description": "View and request grouping of repeated CI failures per repository.",
+      "sourceFiles": [
+        "frontend/src/components/board/CiFailureClustersPanel.tsx",
+        "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java"
+      ],
+      "components": [
+        "CiFailureClustersPanel"
+      ],
+      "entryPoints": [
+        "Task/board Git CI area (production); no prototype control"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/ci-failure-clustering/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/board/CiFailureClustersPanel.tsx"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/Runs.tsx"
+            }
+          ],
+          "note": "Prototype runs filter only; no cluster panel"
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [
+        "#ai"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-AI-001",
+        "CAP-AI-002",
+        "CAP-RT-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-AI-001",
+        "INT-AI-002"
+      ],
+      "relatedDecisionIds": [
+        "DEC-016"
+      ],
+      "verificationStatus": "TEST_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
+      "nextAction": "REUSE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "chat exists in production; prototype nav gap"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-046 REUSE"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Previously assessed as missing because only Triage had an AI button; production ChatPanel exists and prototype lacks integration. Not a new screen to build from scratch.",
+      "id": "SCR-AI-001",
+      "name": "Project chat assistant panel",
+      "module": "ai",
+      "screenType": "overlay",
+      "description": "Global/lazy chat panel opened from app shell: streaming Q&A, task breakdown proposals and confirmation to create tasks, cancel stream.",
+      "sourceFiles": [
+        "frontend/src/components/ChatPanel.tsx",
+        "frontend/src/components/chat/TaskProposalCard.tsx",
+        "frontend/src/hooks/useChatWebSocket.ts",
+        "docs/component-gallery/src/sections/AiSection.tsx"
+      ],
+      "components": [
+        "ChatPanel",
+        "ChatInput",
+        "MessageList",
+        "MarkdownRenderer",
+        "TaskProposalCard",
+        "AiSection"
+      ],
+      "entryPoints": [
+        "Production App mounts ChatPanel for user outside workspace/board scope keyed by user+scope",
+        "Gallery #ai isolated component",
+        "No entry point in prototype #product"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "REALTIME_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/ai-task-summary-and-board-generation/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "REALTIME_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/ChatPanel.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/chat/TaskProposalCard.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/hooks/useChatWebSocket.ts"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/server.mjs",
+              "note": "local STOMP fixture streams sample progress reply + task proposal"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/AiSection.tsx"
+            }
+          ],
+          "note": "Component demo only"
+        },
+        "prototype": {
+          "status": "NOT_IMPLEMENTED",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "no chat mount"
+            }
+          ],
+          "note": "No chat overlay in #product; Triage AI button is not chat"
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search-results.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-SEARCH-001",
+        "CAP-SHELL-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-SEARCH-001",
+        "INT-SHELL-001",
+        "INT-SHELL-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-003"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "CONNECT",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/runtime.md",
+          "note": "keyboard-search-settings"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype CommandSearch has single owner Ctrl/Cmd K; production GlobalSearch only floats outside workspace shell paths (App.tsx inWorkspace check).",
+      "id": "SCR-AI-002",
+      "name": "Command / global search palette",
+      "module": "search",
+      "screenType": "overlay",
+      "description": "Ctrl/Cmd K palette to search tasks and pages and jump/navigate; production GlobalSearch floating when outside workspace; prototype CommandSearch in shell.",
+      "sourceFiles": [
+        "frontend/src/components/search/GlobalSearch.tsx",
+        "docs/component-gallery/src/product/shell/quick-actions.tsx"
+      ],
+      "components": [
+        "GlobalSearch",
+        "CommandSearch"
+      ],
+      "entryPoints": [
+        "Ctrl/Cmd K",
+        "Header search trigger"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java",
+              "note": "GET /workspaces/{id}/tasks/search"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/search/GlobalSearch.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/search/GlobalSearch.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "tasks/search fixture"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/quick-actions.tsx",
+              "note": "CommandSearch"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+              "note": "keyboard-search-settings journey"
+            }
+          ],
+          "note": "Fixture tasks + page navigation; no workspace-scoped server search or permission changes"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-001",
+        "CAP-RT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-NOTIF-001",
+        "INT-SHELL-002"
+      ],
+      "relatedDecisionIds": [
+        "DEC-010"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json",
+          "note": "morning journey bell/badge"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-NOTIF-001",
+      "name": "Notification bell dropdown",
+      "module": "notification",
+      "screenType": "overlay",
+      "description": "Bell with unread badge, recent notifications popover, open item navigation, open inbox link.",
+      "sourceFiles": [
+        "frontend/src/components/notification/NotificationBell.tsx",
+        "frontend/src/components/notification/NotificationDropdown.tsx",
+        "frontend/src/components/notification/NotificationItem.tsx",
+        "docs/component-gallery/src/product/shell/quick-actions.tsx"
+      ],
+      "components": [
+        "NotificationBell",
+        "NotificationDropdown",
+        "NotificationItem",
+        "NotificationBell prototype"
+      ],
+      "entryPoints": [
+        "App header bell"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "REALTIME_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/notification/NotificationBell.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/hooks/useNotificationSync.ts"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/notification/NotificationBell.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "notices + unread-count/mute"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/quick-actions.tsx",
+              "note": "NotificationBell"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Inbox.tsx"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/notifications"
+      ],
+      "galleryRoutes": [
+        "#notifications"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-001",
+        "CAP-NOTIF-002",
+        "CAP-RT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-NOTIF-001",
+        "INT-NOTIF-002",
+        "INT-NOTIF-003",
+        "INT-NOTIF-004",
+        "INT-NOTIF-005",
+        "INT-NOTIF-007"
+      ],
+      "relatedDecisionIds": [
+        "DEC-010"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "Inbox contract mismatches"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md",
+          "note": "mark unread/pin/seen already represented in prototype"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype invented mark-unread/pin/seen and generated checklist notice that notification API does not support (GAP-048). Production has no inbox page.",
+      "id": "SCR-NOTIF-002",
+      "name": "Notifications inbox",
+      "module": "notification",
+      "screenType": "page",
+      "description": "Full inbox with filters (all/unread/mentions/CI-PR), search, split preview, mark read/unread, read all, mute task, archived link handling, reconnect/retry.",
+      "sourceFiles": [
+        "frontend/src/components/notification/NotificationDropdown.tsx",
+        "frontend/src/components/notification/NotificationItem.tsx",
+        "docs/component-gallery/src/sections/Inbox.tsx"
+      ],
+      "components": [
+        "NotificationDropdown",
+        "NotificationItem",
+        "NotificationMuteMenu",
+        "Inbox"
+      ],
+      "entryPoints": [
+        "Bell → Open inbox",
+        "Sidebar Operations → Notifications",
+        "Gallery #notifications"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "PARTIAL",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java"
+            }
+          ],
+          "note": "Read/read-all/delete/mute present; no mark-unread or server search/filter/board mute APIs"
+        },
+        "productionFrontend": {
+          "status": "PARTIAL",
+          "dataBinding": "REALTIME_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/notification/NotificationDropdown.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/notification/NotificationMuteMenu.tsx"
+            }
+          ],
+          "note": "Dropdown list, mark read, mute task, sync/reconnect; no dedicated inbox page/search/preview"
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "notifications page/read/mute"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Inbox.tsx"
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json",
+              "note": "inbox/recovery steps"
+            }
+          ],
+          "note": "Mock mark-unread, search, mute, reconnect/retry, archived link; mark-unread local only"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [
+        "#product/settings"
+      ],
+      "galleryRoutes": [
+        "#settings"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-002",
+        "CAP-NOTIF-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-NOTIF-006",
+        "INT-ACCT-005"
+      ],
+      "relatedDecisionIds": [
+        "DEC-011"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-049 EXTEND"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-NOTIF-003",
+      "name": "Notification preferences",
+      "module": "notification",
+      "screenType": "section",
+      "description": "Five notification categories × in-app/email channels, digest time/zone, preview, save, task mute.",
+      "sourceFiles": [
+        "frontend/src/components/account/NotificationSettingsSection.tsx",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+      ],
+      "components": [
+        "NotificationSettingsSection",
+        "NotificationMuteMenu",
+        "Preferences"
+      ],
+      "entryPoints": [
+        "Account page → Notification settings",
+        "Prototype Settings → My notifications"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java"
+            },
+            {
+              "ref": "develop",
+              "path": "openspec/specs/notification-email-delivery/spec.md"
+            }
+          ]
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/account/NotificationSettingsSection.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/account/NotificationSettingsSection.test.tsx"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "PARTIAL",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/fixtures.mjs",
+              "note": "preferences + digest preview"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+              "note": "Preferences"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/Demo.tsx",
+              "note": "mention respects pref"
+            }
+          ],
+          "note": "Mock save/session preview; no email scheduling"
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "* (RequireAuth wrapper)"
+      ],
+      "prototypeRoutes": [
+        "#product/*"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/account-menu.jpg",
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-SHELL-001",
+        "CAP-SHELL-002",
+        "CAP-SHELL-003",
+        "CAP-WORK-009"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-001",
+        "INT-SHELL-001",
+        "INT-SHELL-002",
+        "INT-SHELL-003",
+        "INT-SHELL-004",
+        "INT-SHELL-006"
+      ],
+      "relatedDecisionIds": [
+        "DEC-003",
+        "DEC-012"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "ALIGN",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Prototype login/logout gate and identity menu are in shell; production WorkspaceShell navigation does not include workspace settings/audit links from the sidebar (they are reached by links within pages/direct URLs) — verify during migration.",
+      "id": "SCR-SHELL-001",
+      "name": "Application shell",
+      "module": "shell",
+      "screenType": "layout",
+      "description": "Authenticated workspace shell: navigation sidebar, workspace/board switchers, breadcrumbs, global search, notification bell, language/theme toggles, profile menu, mobile drawer.",
+      "sourceFiles": [
+        "frontend/src/components/layout/WorkspaceShell.tsx",
+        "frontend/src/components/layout/BoardTopBar.tsx",
+        "docs/component-gallery/src/product/shell/index.tsx",
+        "docs/component-gallery/src/product/shell/navigation.tsx"
+      ],
+      "components": [
+        "WorkspaceShell",
+        "BoardTopBar",
+        "GlobalSearch",
+        "ThemeToggle",
+        "ProductShell",
+        "SidebarNavigation",
+        "Breadcrumbs",
+        "PersonalMenu",
+        "CommandSearch",
+        "NotificationBell"
+      ],
+      "entryPoints": [
+        "All authenticated routes"
+      ],
+      "implementationBySurface": {
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/layout/WorkspaceShell.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/layout/WorkspaceShell.tsx",
+              "note": "sidebar + mobile dialog"
+            }
+          ]
+        },
+        "frontendDemo": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/demo/server.mjs",
+              "note": "serves built SPA"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/index.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/navigation.tsx"
+            }
+          ]
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [
+        "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg"
+      ],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-SHELL-001",
+        "CAP-A11Y-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-SHELL-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-003"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1/checks.json",
+          "note": "touch journeys"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "",
+      "id": "SCR-SHELL-002",
+      "name": "Mobile navigation drawer",
+      "module": "shell",
+      "screenType": "drawer",
+      "description": "Narrow-screen Sheet/Dialog navigation containing workspace/board switchers and page links; closes on navigate and restores focus.",
+      "sourceFiles": [
+        "frontend/src/components/layout/WorkspaceShell.tsx",
+        "docs/component-gallery/src/product/shell/index.tsx"
+      ],
+      "components": [
+        "WorkspaceShell native dialog menu",
+        "Sheet in ProductShell"
+      ],
+      "entryPoints": [
+        "Header hamburger at small widths"
+      ],
+      "implementationBySurface": {
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/layout/WorkspaceShell.tsx",
+              "note": "df-menu dialog"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/shell/index.tsx",
+              "note": "Sheet"
+            }
+          ]
+        },
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [
+        "* (fallback)"
+      ],
+      "prototypeRoutes": [
+        "#product/<unknown>"
+      ],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [],
+      "relatedCapabilityIds": [
+        "CAP-SHELL-005",
+        "CAP-A11Y-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-SHELL-006",
+        "INT-A11Y-004"
+      ],
+      "relatedDecisionIds": [
+        "DEC-001"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "PROPOSED",
+      "nextAction": "EXTEND",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-054 EXTEND"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Production wildcard redirects to /workspaces; prototype unknown/invalid link redirects to Dashboard with toast (ALIGN per registry).",
+      "id": "SCR-SHELL-003",
+      "name": "Error boundary and route fallback",
+      "module": "shell",
+      "screenType": "error",
+      "description": "PageBoundary fallback for route errors, unknown route fallback/redirect, unauthorized/expired session redirect.",
+      "sourceFiles": [
+        "frontend/src/components/common/PageBoundary.tsx",
+        "frontend/src/App.tsx",
+        "docs/component-gallery/src/product/index.tsx",
+        "docs/component-gallery/src/product/routes.ts"
+      ],
+      "components": [
+        "PageBoundary",
+        "Navigate",
+        "parseRoute fallback"
+      ],
+      "entryPoints": [
+        "Render error in lazy page",
+        "Unknown route",
+        "Invalid deep-link id"
+      ],
+      "implementationBySurface": {
+        "productionFrontend": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "API_CONNECTED",
+          "evidence": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/common/PageBoundary.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/components/common/PageBoundary.test.tsx"
+            },
+            {
+              "ref": "develop",
+              "path": "frontend/src/App.tsx",
+              "note": "wildcard Navigate DEFAULT_AFTER_LOGIN"
+            }
+          ]
+        },
+        "prototype": {
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/routes.ts"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "invalid route toast and replaceRoute"
+            }
+          ],
+          "note": "Unknown route reverts to dashboard with toast; no React error boundary fallback for lazy/render failures"
+        },
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "gallery": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [
+        "docs/design-review/README.md#L14"
+      ],
+      "relatedCapabilityIds": [],
+      "relatedInteractionIds": [],
+      "relatedDecisionIds": [
+        "DEC-001",
+        "DEC-002",
+        "DEC-003",
+        "DEC-004",
+        "DEC-020"
+      ],
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "SUPERSEDED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/design-review/README.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
+          "note": "Direction C selected; A/B retained for history"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Only direction C is approved baseline; this artifact is historical evidence.",
+      "id": "SCR-ALT-001",
+      "name": "Design review direction prototype (A/B/C)",
+      "module": "design",
+      "screenType": "variant",
+      "description": "Historical standalone in-memory design direction mockups for A (teal/sidebar), B (paper/list+branch illustration) and C (selected hybrid).",
+      "sourceFiles": [
+        "docs/design-review/index.html",
+        "docs/design-review/app.js",
+        "docs/design-review/README.md"
+      ],
+      "components": [
+        "Direction A/B/C mock"
+      ],
+      "entryPoints": [
+        "python http.server docs/design-review → ?v=a|b|c"
+      ],
+      "implementationBySurface": {
+        "gallery": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "STATIC",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/design-review/index.html"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/design-review/app.js"
+            }
+          ],
+          "note": "Not product components; in-memory visual mock"
+        },
+        "productionFrontend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "prototype": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    },
+    {
+      "parentScreenId": null,
+      "productionRoutes": [],
+      "prototypeRoutes": [],
+      "galleryRoutes": [
+        "#board",
+        "#dashboard",
+        "#flow/board",
+        "#compare/board",
+        "#library/*",
+        "#screens/*"
+      ],
+      "frontendDemoRoutes": [],
+      "wireframeReferences": [],
+      "designReferences": [
+        "docs/component-gallery/COMPONENT_DECISIONS.md",
+        "docs/component-gallery/DESIGN_SYSTEM.md"
+      ],
+      "relatedCapabilityIds": [],
+      "relatedInteractionIds": [],
+      "relatedDecisionIds": [
+        "DEC-012",
+        "DEC-013",
+        "DEC-022",
+        "DEC-023"
+      ],
+      "verificationStatus": "RUNTIME_VERIFIED",
+      "designStatus": "APPROVED",
+      "nextAction": "PRESERVE",
+      "evidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+          "note": "42/45 gallery scripts pass; 3 legacy red"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/COMPONENT_DECISIONS.md"
+        }
+      ],
+      "lastVerifiedAt": "2026-12-22T06:42:51Z",
+      "sourceRevision": "origin/develop@91d6d5c",
+      "confidence": "medium",
+      "notes": "Gallery is a source of components and variants, not a product surface. Compare and library views are not counted as product screens.",
+      "id": "SCR-ALT-002",
+      "name": "Component gallery reference workspace",
+      "module": "design",
+      "screenType": "variant",
+      "description": "Standalone component gallery with library views (shadcn, Kibo, AI, table, feedback, Mantine, overview), workflow view, compare A/B and screen samples.",
+      "sourceFiles": [
+        "docs/component-gallery/src/App.tsx",
+        "docs/component-gallery/src/gallery.tsx",
+        "docs/component-gallery/src/Board.tsx",
+        "docs/component-gallery/README.md"
+      ],
+      "components": [
+        "App Shell",
+        "ShadcnSection",
+        "KiboSection",
+        "AiSection",
+        "TableSection",
+        "FeedbackSection",
+        "MantineSection",
+        "ThemeAdapter",
+        "ShadcnOverlays",
+        "Compare"
+      ],
+      "entryPoints": [
+        "#board default gallery",
+        "Header Mở prototype → #product/dashboard"
+      ],
+      "implementationBySurface": {
+        "gallery": {
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/App.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/README.md"
+            }
+          ],
+          "note": "Isolated components, comparisons and library samples; not production screens"
+        },
+        "prototype": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": []
+        },
+        "backend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "productionFrontend": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        },
+        "frontendDemo": {
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "No dedicated implementation on this surface."
+        }
+      }
+    }
+  ]
+}

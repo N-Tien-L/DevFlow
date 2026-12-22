@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Menu, Moon, Settings, Sun, X } from "lucide-react";
+import { Building2, CircleUserRound, LogOut, ChevronRight, Menu, Moon, Settings, Sun, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -9,6 +9,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTri
 import { useGallery } from "@/gallery";
 import { useGalleryTheme } from "@/theme";
 import { scopes, type ShellProps } from "../contract";
+import { useIdentity } from "../identity/contract";
 import { Brand, pages, SidebarNavigation } from "./navigation";
 import { CommandSearch, NotificationBell } from "./quick-actions";
 
@@ -16,24 +17,35 @@ const iconButton = "size-11 text-muted-foreground hover:bg-muted hover:text-fore
 
 function PersonalMenu({ navigate, scope }: Pick<ShellProps, "navigate" | "scope">) {
   const { t, settings } = useGallery();
+  const { go, signOut } = useIdentity();
   const role = settings.role === "member" ? t("Thành viên", "Member") : t("Chủ sở hữu", "Owner");
   const label = t("Menu cá nhân", "Account menu");
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={`TL · ${label} · Tien Lam`} title={label} data-profile>
-          <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-xs font-extrabold text-accent-foreground ring-1 ring-inset ring-primary/15">TL</span>
+        <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={`AM · ${label} · Alex Morgan`} title={label} data-profile>
+          <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-xs font-extrabold text-accent-foreground ring-1 ring-inset ring-primary/15">AM</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={6} className="min-w-52 rounded-xl motion-reduce:animate-none">
         <DropdownMenuLabel className="px-3 py-2.5">
-          <span className="block text-sm font-extrabold">Tien Lam</span>
+          <span className="block text-sm font-extrabold">Alex Morgan</span>
           {scope === "core" && <span className="font-medium text-muted-foreground">{role}</span>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem data-profile-account className="min-h-11 gap-2 px-3" onSelect={() => go("account")}>
+          <CircleUserRound/>{t("Tài khoản", "Account")}
+        </DropdownMenuItem>
+        <DropdownMenuItem data-profile-workspaces className="min-h-11 gap-2 px-3" onSelect={() => go("workspaces")}>
+          <Building2/>{t("Không gian làm việc", "Workspaces")}
+        </DropdownMenuItem>
         <DropdownMenuItem className="min-h-11 gap-2 px-3" onSelect={() => navigate("settings")}>
           <Settings aria-hidden="true" />{t("Cài đặt", "Settings")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator/>
+        <DropdownMenuItem data-logout className="min-h-11 gap-2 px-3" onSelect={() => signOut()}>
+          <LogOut/>{t("Đăng xuất", "Sign out")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,0 +1,3762 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "id": "GAP-001",
+      "priority": "P0",
+      "title": "Đăng nhập và đăng ký an toàn",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-001",
+        "SCR-AUTH-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-001",
+        "CAP-AUTH-002",
+        "CAP-AUTH-004",
+        "CAP-AUTH-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-001",
+        "INT-AUTH-002",
+        "INT-AUTH-004"
+      ],
+      "originalFinding": "Đăng nhập và đăng ký an toàn. — Đi thẳng vào dữ liệu mẫu, login rơi về dashboard. Hệ quả — Không thể duyệt cửa vào, dễ lộ trạng thái tài khoản.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-001"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Đi thẳng vào dữ liệu mẫu, login rơi về dashboard. Hệ quả — Không thể duyệt cửa vào, dễ lộ trạng thái tài khoản.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "RESTORE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Tách guest shell. Thử challenge hỏng, email trùng cho phản hồi trung tính, 429 đếm lùi, đăng nhập hợp lệ chuyển đúng đích.",
+      "verificationRequirement": "Cao · Playwright một phần (probe) + source.",
+      "productionReferences": "`LoginPage RegisterPage TurnstileField AuthController`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-001"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-002",
+      "priority": "P0",
+      "title": "Đăng nhập OAuth và quay về an toàn",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-004",
+        "CAP-AUTH-006",
+        "CAP-IDENT-002"
+      ],
+      "relatedInteractionIds": [],
+      "originalFinding": "Đăng nhập OAuth và quay về an toàn. — GitHub chỉ có ở kết nối repo, thiếu callback. Hệ quả — Nhầm kết nối kho với danh tính.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-002"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "GitHub chỉ có ở kết nối repo, thiếu callback. Hệ quả — Nhầm kết nối kho với danh tính.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng nút theo provider, callback hủy/hết hạn và exchange một lần. Provider tắt không có đường vào, từ chối vẫn về login.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`GitHubSignIn GitHubCallbackPage GitHubOAuthController`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-002"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-003",
+      "priority": "P0",
+      "title": "Chặn truy cập cho tới khi hoàn tất MFA",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-003"
+      ],
+      "originalFinding": "Chặn truy cập cho tới khi hoàn tất MFA. — Thiếu challenge ở cả hai phương thức. Hệ quả — Có thể thiết kế sai thời điểm tạo phiên.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-003"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Thiếu challenge ở cả hai phương thức. Hệ quả — Có thể thiết kế sai thời điểm tạo phiên.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "PRESERVE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Mô phỏng TOTP và mã dự phòng. Sai, hết hạn, dùng lại hoặc hết lượt đều không mở app. Thành công mới trở về đích.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`MfaChallengeForm MfaChallengeController MfaSignInApiIntegrationTest`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-003"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-004",
+      "priority": "P0",
+      "title": "Giữ phiên, kết thúc và quay lại đúng ngữ cảnh",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-001",
+        "SCR-SHELL-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-001",
+        "CAP-AUTH-004",
+        "CAP-AUTH-006",
+        "CAP-WORK-009",
+        "CAP-SHELL-001",
+        "CAP-SHELL-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-001",
+        "INT-AUTH-002",
+        "INT-AUTH-006",
+        "INT-AUTH-007",
+        "INT-SHELL-003",
+        "INT-A11Y-001",
+        "INT-A11Y-002",
+        "INT-A11Y-003"
+      ],
+      "originalFinding": "Giữ phiên, kết thúc và quay lại đúng ngữ cảnh. — Reset seed và hash cục bộ, không có logout hay expiry. Hệ quả — Mất deep link hoặc để lại dữ liệu của người trước.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-004"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Reset seed và hash cục bộ, không có logout hay expiry. Hệ quả — Mất deep link hoặc để lại dữ liệu của người trước.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng pending refresh, expiry, logout. Thử URL ngoài và fragment nhạy cảm bị loại, URL task nội bộ phục hồi, đổi user xóa cache và subscription.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`AuthProvider App RequireAuth returnTo RefreshTokenRotationPostgresIntegrationTest`. Prototype — `product/index.tsx routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-004"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-009",
+      "priority": "P0",
+      "title": "Vào workspace và board đầu tiên",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-001",
+        "SCR-WORK-002",
+        "SCR-BOARD-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-001",
+        "CAP-WORK-009",
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-009",
+        "INT-WORK-001"
+      ],
+      "originalFinding": "Vào workspace và board đầu tiên. — Ba scope cố định, bảng trống chỉ dẫn về Platform. Hệ quả — Người dùng mới không thể bắt đầu.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-009"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ba scope cố định, bảng trống chỉ dẫn về Platform. Hệ quả — Người dùng mới không thể bắt đầu.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "MERGE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng picker tìm workspace, tạo workspace rồi board và seed cột từ rỗng. Tên trùng giữ form, đổi scope không rò dữ liệu.",
+      "verificationRequirement": "Cao · Playwright một phần (probe, keyboard-search-settings) + source.",
+      "productionReferences": "`WorkspaceSelectionPage WorkspaceCreatePage BoardPage CreateBoardModal WorkspaceController BoardController`. Prototype — `product/index.tsx contract.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-009"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-010",
+      "priority": "P0",
+      "title": "Nhận và duyệt lời mời",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-008"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-008"
+      ],
+      "originalFinding": "Nhận và duyệt lời mời. — Chỉ mô phỏng bên gửi. Hệ quả — Thành viên không thể gia nhập.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-010"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ mô phỏng bên gửi. Hệ quả — Thành viên không thể gia nhập.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "PRESERVE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng accept sau login, sai tài khoản, expired/revoked, nhận đúng một lần vào workspace, bỏ dữ liệu nhạy cảm khỏi URL.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`InvitationAcceptPage WorkspaceController preview acceptInvitation`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-010"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-011",
+      "priority": "P0",
+      "title": "Áp đúng quyền đọc và ghi từng vai",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-003",
+        "SCR-WORK-006",
+        "SCR-WORK-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-003",
+        "CAP-WORK-005",
+        "CAP-WORK-006",
+        "CAP-WORK-008",
+        "CAP-GITCI-001",
+        "CAP-GITCI-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-002",
+        "INT-WORK-004",
+        "INT-WORK-005",
+        "INT-NOTIF-007"
+      ],
+      "originalFinding": "Áp đúng quyền đọc và ghi từng vai. — Chỉ Owner/Member. Member thấy tên repo và kênh read-only, không có nhánh Admin. Hệ quả — Thiết kế có thể làm lộ cấu hình quản trị.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-011"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ Owner/Member. Member thấy tên repo và kênh read-only, không có nhánh Admin. Hệ quả — Thiết kế có thể làm lộ cấu hình quản trị.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng ba fixture role. M chỉ đọc roster và cài đặt riêng, không tải repo/kênh. A quản lý tích hợp và mời MEMBER, không nâng quyền. O có quyền owner. Hạ quyền đóng panel cũ.",
+      "verificationRequirement": "Cao · Playwright một phần (probe, keyboard-search-settings) + source.",
+      "productionReferences": "`WorkspaceRole WorkspaceManagementPage ChatWebhookService.requireManager GitHubRepositoryOnboardingService`. Prototype — `WorkspaceSettings.tsx Demo.tsx · probe`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-011"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-019",
+      "priority": "P0",
+      "title": "Quản lý cấu trúc board",
+      "module": "board",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-012"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-003",
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014"
+      ],
+      "originalFinding": "Quản lý cấu trúc board. — Cột đóng sẵn, không có CRUD, reorder hoặc WIP. Hệ quả — Không thể tổ chức quy trình thực tế.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-019"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Cột đóng sẵn, không có CRUD, reorder hoặc WIP. Hệ quả — Không thể tổ chức quy trình thực tế.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng sửa board, thêm sửa xóa và kéo cột, category và WIP mềm. Vượt ngưỡng cảnh báo vẫn cho di chuyển, lỗi xóa không mất task.",
+      "verificationRequirement": "Cao · Playwright một phần (planning) + source.",
+      "productionReferences": "`BoardSettingsModal ColumnModal BoardController ColumnController`. Prototype — `Board.tsx gallery.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-019"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-023",
+      "priority": "P0",
+      "title": "Xếp hạng và điều hành sprint",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-003",
+        "CAP-BOARD-005",
+        "CAP-BOARD-006",
+        "CAP-BOARD-007"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-013",
+        "INT-BOARD-015"
+      ],
+      "originalFinding": "Xếp hạng và điều hành sprint. — Backlog là List, Sprint chỉ biểu diễn khoảng thời gian mẫu. Hệ quả — Mất planning và close sprint.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-023"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Backlog là List, Sprint chỉ biểu diễn khoảng thời gian mẫu. Hệ quả — Mất planning và close sprint.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Bổ sung route độc lập. Kéo rank, sửa planned, add/remove, start chặn hai active, complete chọn backlog hoặc sprint kế, lịch sử completed và refresh khi conflict.",
+      "verificationRequirement": "Cao · Playwright một phần (extra, planning) + source.",
+      "productionReferences": "`BacklogSprintPage BacklogController SprintController`. Prototype — `TableSection.tsx SprintReview.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-023"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-029",
+      "priority": "P0",
+      "title": "Tạo và chỉnh sửa đầy đủ task",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007",
+        "SCR-BOARD-008"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-005",
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-003",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007"
+      ],
+      "originalFinding": "Tạo và chỉnh sửa đầy đủ task. — Create chỉ title 100, gán sẵn người/cột/priority. Edit 160 trong khi production 255. Assignee/start chỉ đọc, mô tả mẫu. Hệ quả — Không giao được việc hoặc nhập tiêu đề hợp lệ.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-029"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Create chỉ title 100, gán sẵn người/cột/priority. Edit 160 trong khi production 255. Assignee/start chỉ đọc, mô tả mẫu. Hệ quả — Không giao được việc hoặc nhập tiêu đề hợp lệ.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Bổ sung chọn cột, gán/tắt gán, priority kể cả URGENT, mô tả Markdown và start/due. Thử tiêu đề 255/256, ngày đảo, giữ draft và confirm bỏ sửa.",
+      "verificationRequirement": "Cao · Playwright một phần (probe, planning) + source.",
+      "productionReferences": "`CreateTaskModal TaskDetailModal boardValidation.ts TaskResponse TaskController`. Prototype — `Board.tsx L158–189 TaskDetail.tsx L227–260 · probe`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-029"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-030",
+      "priority": "P0",
+      "title": "Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014",
+        "INT-TASK-001",
+        "INT-TASK-002"
+      ],
+      "originalFinding": "Giữ đúng thứ tự và dữ liệu khi có thay đổi đồng thời. — Lọc còn một thẻ vẫn kéo được từ review sang progress. Thiếu khóa khi lọc, tải chưa đủ cột, version, undo và reconcile. Hệ quả — Ghi đè người khác hoặc báo thành công sai.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-030"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Lọc còn một thẻ vẫn kéo được từ review sang progress. Thiếu khóa khi lọc, tải chưa đủ cột, version, undo và reconcile. Hệ quả — Ghi đè người khác hoặc báo thành công sai.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Khóa kéo khi có filter hoặc cột chưa tải đủ, mở sau clear/load. Mô phỏng If-Match/version cũ, conflict giữ draft, tải lại hoặc bỏ, remote delete khóa lưu. Reconnect nạp snapshot và loại event lặp. Kiểm tra undo move/archive đơn và bulk.",
+      "verificationRequirement": "Cao · Playwright một phần (planning, touch, keyboard-reduced-motion) + source.",
+      "productionReferences": "`BoardPage L2948 UndoToast useBoardSync boardMutation TaskController TaskDetailModal`. Prototype — `components/kibo-ui/kanban/index.tsx L71,240,337 TaskDetail.tsx · planning và filtered drag`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-030"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-041",
+      "priority": "P0",
+      "title": "Phân biệt attribution với trách nhiệm xử lý",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-GITCI-001",
+        "SCR-GITCI-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-001",
+        "CAP-GITCI-002",
+        "CAP-GITCI-003",
+        "CAP-FAIL-001",
+        "CAP-AI-005",
+        "CAP-MCP-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-002",
+        "INT-GITCI-003",
+        "INT-GITCI-004",
+        "INT-GITCI-005"
+      ],
+      "originalFinding": "Git actor và assignee không tạo quyền nhận ca. Không lưu handoff ngoài hợp đồng. — Claim, help, handoff, nhận/từ chối và lịch sử là state local tách assignee. Chưa có owner entity/API. Hệ quả — Hai người có thể tin mình đã nhận cùng lỗi.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-041"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Claim, help, handoff, nhận/từ chối và lịch sử là state local tách assignee. Chưa có owner entity/API. Hệ quả — Hai người có thể tin mình đã nhận cùng lỗi.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Tách nhãn mô phỏng và ẩn hành động trong bản tích hợp. Nếu duyệt ticket mới, thử hai người nhận đồng thời, giữ owner cũ đến accept, không đổi task assignee.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`TaskGitActivityResponse TaskGitCiSummary GitPrOpenedEvent CiFailureDetectedEvent`. Prototype — `FailureOwner.tsx failure.ts FAILURE_OWNERSHIP.md · morning`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-041"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-042",
+      "priority": "P0",
+      "title": "Phân biệt bằng chứng provider với mô phỏng run",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-GITCI-001",
+        "SCR-GITCI-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-001",
+        "CAP-GITCI-002",
+        "CAP-GITCI-003",
+        "CAP-FAIL-001",
+        "CAP-AI-005",
+        "CAP-MCP-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-002",
+        "INT-GITCI-003",
+        "INT-GITCI-004",
+        "INT-GITCI-005"
+      ],
+      "originalFinding": "Chỉ coi run và check do provider xác nhận là bằng chứng. — Log STOMP chi tiết, thời gian và gửi fix/chạy lại/CI đạt do fixture và Demo điều khiển. Hệ quả — Có thể hiểu đã gửi code hoặc đã có bằng chứng thật.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-042"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Log STOMP chi tiết, thời gian và gửi fix/chạy lại/CI đạt do fixture và Demo điều khiển. Hệ quả — Có thể hiểu đã gửi code hoặc đã có bằng chứng thật.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Gắn nguồn và attempt, giữ demo sandbox riêng. Production chỉ hiển thị check/status/link có thật, không tạo run hay chuyển đạt tại client. Thử pending, log thiếu và webhook muộn.",
+      "verificationRequirement": "Cao · Playwright một phần (morning) + source.",
+      "productionReferences": "`GitCiReadController TaskPullRequestController TaskGitCiSummary GitHubWebhookController`. Prototype — `PipelineEvidence.tsx Runs.tsx FailureOwner.tsx · morning`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-042"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-046",
+      "priority": "P0",
+      "title": "Hỏi đáp dự án và breakdown qua chat",
+      "module": "ai",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AI-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AI-001",
+        "CAP-AI-002",
+        "CAP-RT-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-AI-001",
+        "INT-AI-002",
+        "INT-AI-005"
+      ],
+      "originalFinding": "Hỏi đáp dự án và breakdown qua chat. — Không có overlay ngoài Triage. Hệ quả — Mất entry point AI xuyên ứng dụng.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-046"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có overlay ngoài Triage. Hệ quả — Mất entry point AI xuyên ứng dụng.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng chat theo scope, stream/cancel/retry, Q&A có grounding, proposal chỉnh được. Chỉ create khi đồng ý, từ chối không ghi. Đổi workspace ngắt stream cũ.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`App ChatPanel MessageList MarkdownRenderer ChatInput TaskProposalCard ChatGatewayController`. Prototype — `product/index.tsx shell`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-046"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-051",
+      "priority": "P0",
+      "title": "Đặt đúng phạm vi số liệu và hàng đợi",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-DASH-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-001",
+        "CAP-DASH-002",
+        "CAP-DASH-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-001",
+        "INT-DASH-002",
+        "INT-DASH-003",
+        "INT-DASH-005"
+      ],
+      "originalFinding": "Bộ đếm và drill-down cùng phạm vi, không suy ra lời mời review từ reviewer. — Hôm nay, team feed, PR chờ tôi, CI và tổng sprint dựa trên seed và danh sách gán cứng. Hệ quả — Quyết định sai khi thiếu trang hoặc provider lỗi.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-051"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Hôm nay, team feed, PR chờ tôi, CI và tổng sprint dựa trên seed và danh sách gán cứng. Hệ quả — Quyết định sai khi thiếu trang hoặc provider lỗi.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Chốt phạm vi board đã tải, công thức và độ mới. Khi thiếu nguồn hiển thị chưa đủ dữ liệu, drill-down khớp tập đếm, không xưng toàn workspace hoặc chờ tôi nếu thiếu căn cứ.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`MyTasksPage BoardAnalyticsController GitCiReadController TaskPullRequestController`. Prototype — `DashboardViews.tsx L65–79,161,208 Runs.tsx L13–21`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-051"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-005",
+      "priority": "P1",
+      "title": "Xác minh email và khôi phục mật khẩu",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-004",
+        "SCR-AUTH-005",
+        "SCR-AUTH-006"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-002",
+        "CAP-AUTH-003",
+        "CAP-AUTH-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-005"
+      ],
+      "originalFinding": "Xác minh email và khôi phục mật khẩu. — Không có trang xử lý liên kết. Hệ quả — Tài khoản mới hoặc quên mật khẩu bị kẹt.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-005"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có trang xử lý liên kết. Hệ quả — Tài khoản mới hoặc quên mật khẩu bị kẹt.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "PRESERVE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng link hợp lệ, dùng lại, hết hạn, resend/forgot có Turnstile và cooldown. Reset thành công về login, lỗi giữ form an toàn.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`EmailVerificationPage ResendVerification ForgotPasswordPage ResetPasswordPage AuthController`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-005"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-006",
+      "priority": "P1",
+      "title": "Quản lý hồ sơ và phương thức đăng nhập",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-001",
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002"
+      ],
+      "originalFinding": "Quản lý hồ sơ và phương thức đăng nhập. — Chỉ có tùy chọn thông báo cá nhân. Hệ quả — Người dùng mất kiểm soát tài khoản.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-006"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ có tùy chọn thông báo cá nhân. Hệ quả — Người dùng mất kiểm soát tài khoản.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm lối Account, xem profile, liên kết và ngắt GitHub có reauth, chặn mất phương thức cuối, xóa có xác nhận và xử lý ràng buộc owner.",
+      "verificationRequirement": "Cao · Playwright một phần (probe) + source.",
+      "productionReferences": "`AccountPage ConnectedAccounts DeleteAccountDialog GitHubOAuthController`. Prototype — `WorkspaceSettings.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-006"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-007",
+      "priority": "P1",
+      "title": "Thiết lập MFA và thu hồi phiên",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-001",
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002"
+      ],
+      "originalFinding": "Thiết lập MFA và thu hồi phiên. — Không có khu bảo mật. Hệ quả — Không thể ứng phó mất thiết bị.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-007"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có khu bảo mật. Hệ quả — Không thể ứng phó mất thiết bị.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng xác minh lại bằng mật khẩu/GitHub, confirm enrollment, thay bộ mã chỉ xem một lần, cursor phiên, revoke phiên hiện tại quay login, phiên khác biến khỏi danh sách.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`MfaSettingsSection RecoveryCodes BrowserSessionsSection SessionList MfaController BrowserSessionController`. Prototype — `WorkspaceSettings.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-007"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-008",
+      "priority": "P1",
+      "title": "Quản lý PAT cho MCP",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-001",
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002"
+      ],
+      "originalFinding": "Quản lý PAT cho MCP. — Chỉ có copy lệnh truy vấn mẫu. Hệ quả — Không thể thiết lập hoặc ngắt quyền MCP.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-008"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ có copy lệnh truy vấn mẫu. Hệ quả — Không thể thiết lập hoặc ngắt quyền MCP.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "PRESERVE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng create theo tên, copy token và snippet giả một lần, list không lộ bí mật, hủy và xác nhận revoke có lỗi thử lại.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`PersonalAccessTokenSection PersonalAccessTokenController`. Prototype — `Triage.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-008"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-012",
+      "priority": "P1",
+      "title": "Quản lý đầy đủ vòng đời thành viên",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-003",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-002"
+      ],
+      "originalFinding": "Quản lý đầy đủ vòng đời thành viên. — 4 người cố định, email chọn sẵn, đổi role và thu hồi cục bộ. Thiếu chuyển chủ và loại người. Hệ quả — Không thể bàn giao an toàn.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-012"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "4 người cố định, email chọn sẵn, đổi role và thu hồi cục bộ. Thiếu chuyển chủ và loại người. Hệ quả — Không thể bàn giao an toàn.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Bổ sung tìm/phân trang, email và role hợp lệ, duplicate/expired, xác nhận revoke/remove/transfer, bảo toàn một owner và nạp lại quyền.",
+      "verificationRequirement": "Cao · Playwright một phần (settings-actions và confirm) + source.",
+      "productionReferences": "`WorkspaceManagementPage WorkspaceController WorkspaceInvitationAndTransferAuditIntegrationTest`. Prototype — `WorkspaceSettings.tsx Members`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-012"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-013",
+      "priority": "P1",
+      "title": "Cấu hình và xóa workspace có kiểm soát",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-004"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-002",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-003"
+      ],
+      "originalFinding": "Cấu hình và xóa workspace có kiểm soát. — Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-013"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Bốn tab không có tên và board mặc định hoặc xóa. Hệ quả — Sai điểm vào mặc định, thiếu đường xóa.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm form tên/default board và trạng thái chưa lưu, O nhập đúng tên mới xóa, erasure unavailable ở lại và thử lại, thành công ra picker.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`WorkspaceSettingsPage WorkspaceSettingsController WorkspaceSettingsAndAuditApiH2IntegrationTest`. Prototype — `WorkspaceSettings.tsx scopes`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-013"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-014",
+      "priority": "P1",
+      "title": "Điều tra và xuất nhật ký",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-005"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-007",
+        "CAP-WORK-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-006"
+      ],
+      "originalFinding": "Điều tra và xuất nhật ký. — Không có trang audit. Feed không phải nhật ký bảo mật. Hệ quả — Quản trị mất khả năng truy dấu.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-014"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có trang audit. Feed không phải nhật ký bảo mật. Hệ quả — Quản trị mất khả năng truy dấu.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng phân trang lọc nguồn AUTH/BOARD, action, actor, thời gian. CSV và JSON theo filter, không export page, có busy/limit/403.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`WorkspaceAuditLogPage WorkspaceAuditController`. Prototype — `routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-014"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-015",
+      "priority": "P1",
+      "title": "Tìm task qua workspace và mở sâu từ mọi trang",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AI-002",
+        "SCR-SHELL-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-009",
+        "CAP-SHELL-001",
+        "CAP-SHELL-002",
+        "CAP-SHELL-003",
+        "CAP-SHELL-004",
+        "CAP-SEARCH-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-006",
+        "INT-AUTH-007",
+        "INT-SHELL-001",
+        "INT-SHELL-003",
+        "INT-SEARCH-001",
+        "INT-A11Y-001",
+        "INT-A11Y-002",
+        "INT-A11Y-003"
+      ],
+      "originalFinding": "Tìm task qua workspace và mở sâu từ mọi trang. — Ctrl K và hash chỉ cho fixture, không mang workspace, board ID và query task thật. Hệ quả — Link từ bên ngoài có thể mở nhầm board.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-015"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ctrl K và hash chỉ cho fixture, không mang workspace, board ID và query task thật. Hệ quả — Link từ bên ngoài có thể mở nhầm board.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Giữ /boards/:boardId?task=… và ?workspace=…, map UUID với taskKey, hủy query cũ khi đổi scope. Back giữ lọc và focus, archived/404 có lối về.",
+      "verificationRequirement": "Cao · Playwright một phần (deep-links, touch, morning) + source.",
+      "productionReferences": "`GlobalSearch WorkspaceShell BoardTopBar BoardPage TaskDiscoveryController`. Prototype — `product/routes.ts product/index.tsx shell · deep-links`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-015"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-016",
+      "priority": "P1",
+      "title": "Bảo toàn shortcut, theme và ngôn ngữ",
+      "module": "shell",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-SHELL-001",
+        "SCR-BOARD-016"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-009",
+        "CAP-SHELL-001",
+        "CAP-SHELL-003",
+        "CAP-SHELL-004",
+        "CAP-A11Y-001",
+        "CAP-I18N-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-006",
+        "INT-AUTH-007",
+        "INT-SHELL-003",
+        "INT-SHELL-005",
+        "INT-A11Y-001",
+        "INT-A11Y-002",
+        "INT-A11Y-003"
+      ],
+      "originalFinding": "Bảo toàn shortcut, theme và ngôn ngữ. — Từ Kanban phím 3 mở Sprint thay Timeline, sau phím 2 không chuyển tiếp bằng 3. Reload từ EN/dark trở lại VI/dark (App.tsx L414). Hệ quả — Phím quen thuộc dẫn sai chức năng.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-016"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Từ Kanban phím 3 mở Sprint thay Timeline, sau phím 2 không chuyển tiếp bằng 3. Reload từ EN/dark trở lại VI/dark (App.tsx L414). Hệ quả — Phím quen thuộc dẫn sai chức năng.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Đưa 3 về Timeline, 4 Calendar, tách điều hướng Sprint, thử N và / khi IME, kiểm tra giữ locale/theme sau tải lại và chuỗi lỗi dài.",
+      "verificationRequirement": "Cao · Playwright một phần (keyboard-reduced-motion, keyboard-search-settings, reload) + source.",
+      "productionReferences": "`I18nProvider ThemeToggle useBoardShortcuts KeyboardShortcutsHelpModal`. Prototype — `Board.tsx product/index.tsx · keyboard`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-016"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-017",
+      "priority": "P1",
+      "title": "Xem việc được giao trên nhiều board",
+      "module": "ai",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-006"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-002",
+        "CAP-SEARCH-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-004"
+      ],
+      "originalFinding": "Xem việc được giao trên nhiều board. — Lọc theo initials mẫu, bỏ done, hạn so với ngày cố định. Hệ quả — Bỏ sót việc và đánh giá sai tải.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-017"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Lọc theo initials mẫu, bỏ done, hạn so với ngày cố định. Hệ quả — Bỏ sót việc và đánh giá sai tải.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Giữ My Tasks có workspace, priority, status, due range, sort, page và link board. Hai board, overdue, done và không được giao cho đúng kết quả.",
+      "verificationRequirement": "Cao · Playwright một phần (probe) + source.",
+      "productionReferences": "`MyTasksPage listMyTasks TaskDiscoveryController`. Prototype — `DashboardViews.tsx · L65–79`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-017"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-018",
+      "priority": "P1",
+      "title": "Đọc tiến độ và lịch sử board",
+      "module": "dashboard",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-DASH-001",
+        "SCR-BOARD-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-001",
+        "CAP-DASH-002",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-001",
+        "INT-DASH-002",
+        "INT-DASH-003",
+        "INT-DASH-005",
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008"
+      ],
+      "originalFinding": "Đọc tiến độ và lịch sử board. — Đếm mảng hiện có, feed tĩnh, không có cửa sổ dữ liệu và tải thêm. Hệ quả — Số liệu cục bộ dễ bị hiểu là toàn board.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-018"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Đếm mảng hiện có, feed tĩnh, không có cửa sổ dữ liệu và tải thêm. Hệ quả — Số liệu cục bộ dễ bị hiểu là toàn board.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dùng progress theo cửa sổ, activity phân trang, hiện phạm vi và thời điểm, thiếu một nguồn không biến thành 0, drill-down đúng task.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`BoardProgress BoardInsightsPanel BoardAnalyticsController`. Prototype — `DashboardViews.tsx DashboardChart.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-018"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-020",
+      "priority": "P1",
+      "title": "Quản lý vòng đời board",
+      "module": "task",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-011"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-002"
+      ],
+      "originalFinding": "Quản lý vòng đời board. — Không có board archive, restore, delete. Hệ quả — Có thể cho sửa board đã khóa.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-020"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có board archive, restore, delete. Hệ quả — Có thể cho sửa board đã khóa.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng archived read-only, restore chỉ đổi cờ, delete yêu cầu tên chính xác, khi xóa chọn đích còn quyền.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`BoardSettingsModal BoardPage BoardController`. Prototype — `Board.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-020"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-021",
+      "priority": "P1",
+      "title": "Dùng cùng điều kiện lọc và preset",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014"
+      ],
+      "originalFinding": "Dùng cùng điều kiện lọc và preset. — Ô tìm riêng, có sort và ẩn cột nhưng thiếu predicate chung, type và point. Hệ quả — Kết quả khác khi đổi view.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-021"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ô tìm riêng, có sort và ẩn cột nhưng thiếu predicate chung, type và point. Hệ quả — Kết quả khác khi đổi view.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Đồng bộ text, assignee, priority, label, due, type, blocked và sort key/title/column/priority/assignee/type/points/due. M preset cá nhân, A thêm/xóa preset board. STOMP giữ sort.",
+      "verificationRequirement": "Cao · Playwright một phần (extra, planning) + source.",
+      "productionReferences": "`BoardPage FilterPresetsBar BoardListView BoardFilterPresetController`. Prototype — `Board.tsx TableSection.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-021"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-022",
+      "priority": "P1",
+      "title": "Preview và thực hiện thao tác hàng loạt",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-013",
+        "INT-BOARD-014",
+        "INT-BOARD-015"
+      ],
+      "originalFinding": "Preview và thực hiện thao tác hàng loạt. — Chọn dòng và bỏ chọn, không có toolbar thực thi hoặc preview tương đương. Hệ quả — Không thể xử lý danh sách lớn.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-022"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chọn dòng và bỏ chọn, không có toolbar thực thi hoặc preview tương đương. Hệ quả — Không thể xử lý danh sách lớn.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm preview, chọn theo trang, move/assign/priority/archive, xác nhận phạm vi, xử lý lỗi từng kết quả và giữ chọn hợp lệ.",
+      "verificationRequirement": "Cao · Playwright một phần (extra) + source.",
+      "productionReferences": "`BoardTaskPreview BulkActionToolbar BoardBulkActionController`. Prototype — `TableSection.tsx · extra`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-022"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-024",
+      "priority": "P1",
+      "title": "Điều chỉnh lịch theo khoảng ngày",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-013",
+        "INT-BOARD-014",
+        "INT-BOARD-015"
+      ],
+      "originalFinding": "Điều chỉnh lịch theo khoảng ngày. — Lịch hạn tháng và thanh khoảng sprint, thiếu zoom/editor và mode đầy đủ. Hệ quả — Khó cập nhật lịch ngoài sprint mẫu.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-024"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Lịch hạn tháng và thanh khoảng sprint, thiếu zoom/editor và mode đầy đủ. Hệ quả — Khó cập nhật lịch ngoài sprint mẫu.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Giữ tháng và danh sách mobile, thêm tuần và điều hướng theo production, zoom Timeline, chỉnh start/due hợp lệ, xử lý overflow ngày và task không hạn.",
+      "verificationRequirement": "Cao · Playwright một phần (planning, sprint-view) + source.",
+      "productionReferences": "`BoardTimelineView BoardCalendarView BoardScheduleController TaskController`. Prototype — `KiboCalendar.tsx SprintReview.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-024"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-025",
+      "priority": "P1",
+      "title": "Phân tích hiệu suất và tải",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-004"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-008"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-016"
+      ],
+      "originalFinding": "Phân tích hiệu suất và tải. — Chỉ có đếm sprint và phân công. Hệ quả — Không thể báo cáo theo bộ lọc và ngưỡng.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-025"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ có đếm sprint và phân công. Hệ quả — Không thể báo cáo theo bộ lọc và ngưỡng.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng từng chart theo range/sprint, chỉnh ngưỡng task/point, empty và lỗi tải lại giữ bộ lọc.",
+      "verificationRequirement": "Cao · Playwright một phần (probe) + source.",
+      "productionReferences": "`BoardReportsPage ReportCharts BoardReportsController`. Prototype — `DashboardViews.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-025"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-026",
+      "priority": "P1",
+      "title": "Quản trị quy tắc, mẫu và lịch lặp",
+      "module": "board",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-005"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-BOARD-009"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-017"
+      ],
+      "originalFinding": "Quản trị quy tắc, mẫu và lịch lặp. — Không có automation hoặc tạo từ mẫu. Hệ quả — Mất tác vụ lặp và khả năng kiểm tra rule.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-026"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có automation hoặc tạo từ mẫu. Hệ quả — Mất tác vụ lặp và khả năng kiểm tra rule.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng CRUD/toggle rule và execution log, mẫu built-in và custom, recurring cadence bật/tắt. M tạo task từ mẫu nhưng không sửa định nghĩa.",
+      "verificationRequirement": "Cao · Playwright một phần (probe) + source.",
+      "productionReferences": "`BoardAutomationPage BoardAutomationController BoardTaskTemplateController BoardRecurringTaskController`. Prototype — `routes.ts Board.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-026"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-027",
+      "priority": "P1",
+      "title": "Dùng custom fields đúng kiểu",
+      "module": "board",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-015",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-BOARD-011",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-011",
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008"
+      ],
+      "originalFinding": "Dùng custom fields đúng kiểu. — Không có định nghĩa hoặc giá trị. Hệ quả — Mất dữ liệu riêng của team.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-027"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có định nghĩa hoặc giá trị. Hệ quả — Mất dữ liệu riêng của team.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng TEXT NUMBER SELECT DATE, A thêm/sửa/xóa field, M cập nhật giá trị, reject sai kiểu và field vừa mất.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`BoardCustomFieldsModal TaskCustomFieldsSection BoardCustomFieldController`. Prototype — `TaskDetail.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-027"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-028",
+      "priority": "P1",
+      "title": "Xuất board theo phạm vi",
+      "module": "board",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014"
+      ],
+      "originalFinding": "Xuất board theo phạm vi. — Không có export. Hệ quả — Không thể lấy báo cáo ngoại tuyến.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-028"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có export. Hệ quả — Không thể lấy báo cáo ngoại tuyến.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm CSV/PDF, lựa chọn include archived, trạng thái busy, lỗi giới hạn và retry không tải trùng.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`BoardExportMenu BoardExportController`. Prototype — `TableSection.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-028"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-031",
+      "priority": "P1",
+      "title": "Lưu trữ, phục hồi và xóa task",
+      "module": "notification",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-013",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-009",
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008"
+      ],
+      "originalFinding": "Lưu trữ, phục hồi và xóa task. — Có thông báo task đã lưu trữ nhưng không thao tác lifecycle. Hệ quả — Không thể dọn hoặc tìm lại task.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-031"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có thông báo task đã lưu trữ nhưng không thao tác lifecycle. Hệ quả — Không thể dọn hoặc tìm lại task.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm archive, drawer paging, restore, delete có xác nhận, kiểm tra deep link đã xóa và archive không còn trong active.",
+      "verificationRequirement": "Cao · Playwright một phần (recovery) + source.",
+      "productionReferences": "`ArchivedCardsDrawer TaskDetailModal TaskController`. Prototype — `Inbox.tsx product/index.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-031"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-032",
+      "priority": "P1",
+      "title": "Quản lý và gán nhiều nhãn",
+      "module": "task",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-014",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-BOARD-010",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-010",
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008"
+      ],
+      "originalFinding": "Quản lý và gán nhiều nhãn. — Tag fixture lọc được, không quản lý catalog. Hệ quả — Không thể phân loại như hiện tại.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-032"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Tag fixture lọc được, không quản lý catalog. Hệ quả — Không thể phân loại như hiện tại.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm CRUD tên/màu, attach/detach idempotent, tên trùng hoặc 429 giữ dữ liệu, board archive chặn ghi.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`BoardLabelsModal TaskLabelPicker BoardLabelController`. Prototype — `TableSection.tsx fixtures.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-032"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-033",
+      "priority": "P1",
+      "title": "Quản lý loại việc, ước lượng và phụ thuộc",
+      "module": "task",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Quản lý loại việc, ước lượng và phụ thuộc. — Thiếu type, points và đồ thị chặn. Hệ quả — Lập kế hoạch không biết blocker.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-033"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Thiếu type, points và đồ thị chặn. Hệ quả — Lập kế hoạch không biết blocker.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Hiện issue type, point và blocked count. Thêm/gỡ hai chiều, mở task liên quan, từ chối self/cycle và cập nhật badge.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`TaskDependenciesSection TaskLinkController patchTaskEstimation TaskResponse`. Prototype — `TaskDetail.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-033"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-034",
+      "priority": "P1",
+      "title": "Bảo toàn vòng đời bình luận và reaction",
+      "module": "ai",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Bảo toàn vòng đời bình luận và reaction. — Có reply và reaction mẫu, giới hạn 1.500 thay vì 5.000 ký tự (L335 và TaskDetailModal L1678), thiếu paging, edit, moderation và mention picker. Hệ quả — Thiếu thông báo đúng đích và kiểm soát nội dung.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-034"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có reply và reaction mẫu, giới hạn 1.500 thay vì 5.000 ký tự (L335 và TaskDetailModal L1678), thiếu paging, edit, moderation và mention picker. Hệ quả — Thiếu thông báo đúng đích và kiểm soát nội dung.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thử 5.000 và 5.001 ký tự, dựng mention theo workspace, phân trang, gửi lỗi giữ draft, tác giả sửa/xóa, A xóa nhưng không sửa của người khác, phản ứng thêm bỏ đúng count, thử edit conflict.",
+      "verificationRequirement": "Cao · Playwright một phần (reply) + source.",
+      "productionReferences": "`TaskDetailModal TaskCommentService CommentReactionsBar TaskCommentReactionController`. Prototype — `TaskDetail.tsx CommentReactions.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-034"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-035",
+      "priority": "P1",
+      "title": "Checklist thủ công và theo dõi",
+      "module": "dashboard",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Checklist thủ công và theo dõi. — Tick tiêu chí demo hoặc mục AI, thiếu biên tập danh sách và watcher. Hệ quả — Không thể quản lý tiến độ độc lập AI.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-035"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Tick tiêu chí demo hoặc mục AI, thiếu biên tập danh sách và watcher. Hệ quả — Không thể quản lý tiến độ độc lập AI.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng add/edit/reorder/remove/toggle và badge, thử mục 51, subscribe/unsubscribe chính mình và hiển thị danh sách.",
+      "verificationRequirement": "Cao · Playwright một phần (morning) + source.",
+      "productionReferences": "`TaskChecklistSection TaskChecklistController TaskWatcherController`. Prototype — `TaskDetail.tsx suggestions.ts · morning`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-035"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-036",
+      "priority": "P1",
+      "title": "Quản lý tệp an toàn",
+      "module": "task",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Quản lý tệp an toàn. — Không có file panel. Hệ quả — Mất tài liệu gắn task.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-036"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có file panel. Hệ quả — Mất tài liệu gắn task.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng chọn/kéo tệp, quota/type, presign → upload → confirm, retry khi URL hết hạn, preview tải xuống và xác nhận xóa, không giữ URL tạm.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`TaskAttachmentsSection TaskAttachmentController uploadTaskAttachment`. Prototype — `TaskDetail.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-036"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-037",
+      "priority": "P1",
+      "title": "Lịch sử thay đổi và người đang xem",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014",
+        "INT-TASK-001",
+        "INT-TASK-002"
+      ],
+      "originalFinding": "Lịch sử thay đổi và người đang xem. — Online cố định, lịch sử CI không phải activity của task. Hệ quả — Dễ hiểu sai ai đang làm việc.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-037"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Online cố định, lịch sử CI không phải activity của task. Hệ quả — Dễ hiểu sai ai đang làm việc.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng lịch sử theo trang, presence snapshot và event vào/rời, mất kết nối đánh dấu cũ, đổi board bỏ người cũ.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`TaskActivityHistorySection BoardPresenceBar BoardPresenceController BoardAnalyticsController useBoardSync`. Prototype — `Board.tsx TaskDetail.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-037"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-038",
+      "priority": "P1",
+      "title": "Kết nối kho và bàn giao secret một lần",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-006"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-005",
+        "CAP-WORK-008",
+        "CAP-GITCI-001",
+        "CAP-GITCI-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-004"
+      ],
+      "originalFinding": "Kết nối kho và bàn giao secret một lần. — Kho/board chọn sẵn, sau connect hoặc rotate chỉ báo trạng thái. Hệ quả — Không hoàn tất cấu hình webhook ở GitHub.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-038"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Kho/board chọn sẵn, sau connect hoặc rotate chỉ báo trạng thái. Hệ quả — Không hoàn tất cấu hình webhook ở GitHub.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Chọn board cùng workspace, nhập repo hợp lệ, lỗi trùng, show/copy URL và secret giả một lần, xoay có xác nhận và hướng dẫn cập nhật, quay lại không lộ.",
+      "verificationRequirement": "Cao · Playwright một phần (settings-actions (gallery)) + source.",
+      "productionReferences": "`RepositoryConnectionsPage SecretPanel GitHubRepositoryOnboardingController`. Prototype — `WorkspaceSettings.tsx Repositories · settings-actions`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-038"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-039",
+      "priority": "P1",
+      "title": "Đọc đúng bằng chứng Git và CI theo task",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007",
+        "SCR-GITCI-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Đọc đúng bằng chứng Git và CI theo task. — Vài PR/branch/run cố định, thiếu lịch sử commit, reviewer/check chi tiết theo head và stale. Hệ quả — Chọn nhầm attempt hoặc nhầm trạng thái duyệt.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-039"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Vài PR/branch/run cố định, thiếu lịch sử commit, reviewer/check chi tiết theo head và stale. Hệ quả — Chọn nhầm attempt hoặc nhầm trạng thái duyệt.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Map task-summaries theo batch, activity và PR page, check theo prId. Thử nhiều PR, head mới, provider down, stale, không liên kết, URL không tin cậy.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`TaskGitBadges TaskGitActivitySection TaskPullRequestPanel GitCiReadController TaskPullRequestController`. Prototype — `TaskDetail.tsx Runs.tsx PipelineEvidence.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-039"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-040",
+      "priority": "P1",
+      "title": "Phân cụm lỗi theo repository",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-GITCI-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-006"
+      ],
+      "originalFinding": "Phân cụm lỗi theo repository. — Chỉ lọc failed/passed, không có cluster. Hệ quả — Không phát hiện các lỗi lặp.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-040"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ lọc failed/passed, không có cluster. Hệ quả — Không phát hiện các lỗi lặp.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm browse theo repository, phân trang, submit failure, hiển thị phương pháp và fallback, chặn sai scope.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`CiFailureClustersPanel CiFailureClusterController`. Prototype — `Runs.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-040"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-043",
+      "priority": "P1",
+      "title": "Tóm tắt task từ thread và Git",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Tóm tắt task từ thread và Git. — Chỉ có phân tích CI, không có summary riêng. Hệ quả — Không thể bắt kịp thảo luận dài.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-043"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Chỉ có phân tích CI, không có summary riêng. Hệ quả — Không thể bắt kịp thảo luận dài.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng generate/retry, no-input, Git thiếu, chỉnh overview và thêm/bỏ mục cục bộ, discard không ghi task.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`TaskSummarySection TaskSummaryController`. Prototype — `TaskDetail.tsx Triage.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-043"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-044",
+      "priority": "P1",
+      "title": "Đề xuất board và xác nhận lưu",
+      "module": "ai",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-010"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AI-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-AI-004"
+      ],
+      "originalFinding": "Đề xuất board và xác nhận lưu. — Không có AI draft. Hệ quả — Mất luồng khởi tạo có trợ giúp.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-044"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Không có AI draft. Hệ quả — Mất luồng khởi tạo có trợ giúp.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "REUSE",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng prompt, sửa và bỏ draft, lỗi schema/timeout, chỉ tạo từ draft sau xác nhận và mở board đúng scope.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`AiBoardDraftModal BoardDraftController createBoardFromDraft`. Prototype — `Board.tsx routes.ts`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-044"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-045",
+      "priority": "P1",
+      "title": "Suggested fix và checklist đúng attempt",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-GITCI-002",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-004",
+        "CAP-TASK-001",
+        "CAP-TASK-002",
+        "CAP-TASK-003",
+        "CAP-TASK-004",
+        "CAP-TASK-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-001",
+        "INT-TASK-002",
+        "INT-TASK-004",
+        "INT-TASK-005",
+        "INT-TASK-006",
+        "INT-TASK-007",
+        "INT-TASK-008",
+        "INT-TASK-009"
+      ],
+      "originalFinding": "Suggested fix và checklist đúng attempt. — Có timeout, diff và chọn item. Dữ liệu gắn incident mẫu, chưa phân biệt summary unavailable/expired, lỗi ghi từng mục. Hệ quả — Áp dụng nhầm hoặc thêm trùng checklist.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-045"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có timeout, diff và chọn item. Dữ liệu gắn incident mẫu, chưa phân biệt summary unavailable/expired, lỗi ghi từng mục. Hệ quả — Áp dụng nhầm hoặc thêm trùng checklist.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Chọn task/attempt, hiển thị missing/denied/expired và retry theo code, diff null không tạo diff, copy Markdown/MCP theo UUID, checklist đề xuất độc lập và xác nhận ghi từng item, retry chỉ mục lỗi.",
+      "verificationRequirement": "Cao · Playwright một phần (morning) + source.",
+      "productionReferences": "`TaskAiFixSection aiFixCommand.ts SuggestedFixController AiChecklistController`. Prototype — `Triage.tsx suggestions.ts · morning`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-045"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-047",
+      "priority": "P1",
+      "title": "Đồng bộ inbox của chính user",
+      "module": "dashboard",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-NOTIF-001",
+        "SCR-NOTIF-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-001",
+        "CAP-NOTIF-002",
+        "CAP-RT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-SHELL-002",
+        "INT-NOTIF-001",
+        "INT-NOTIF-002",
+        "INT-NOTIF-003",
+        "INT-NOTIF-004",
+        "INT-NOTIF-005"
+      ],
+      "originalFinding": "Đồng bộ inbox của chính user. — Badge đọc được, search local, không có tải thêm và reconcile hàng đợi thật. Hệ quả — Có thể mất hoặc đếm đôi thông báo.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-047"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Badge đọc được, search local, không có tải thêm và reconcile hàng đợi thật. Hệ quả — Có thể mất hoặc đếm đôi thông báo.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng load more, retry mark lỗi, unread authoritative, reconnect không trùng eventId. Link referenceId cũ/khác workspace có fallback an toàn.",
+      "verificationRequirement": "Cao · Playwright một phần (morning, recovery) + source.",
+      "productionReferences": "`NotificationBell NotificationDropdown NotificationItem NotificationController useNotificationSync`. Prototype — `Inbox.tsx notices.ts · morning, recovery`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-047"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-048",
+      "priority": "P1",
+      "title": "Chỉ cung cấp hành động lưu được",
+      "module": "ai",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-NOTIF-002",
+        "SCR-GITCI-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-GITCI-002",
+        "CAP-FAIL-001",
+        "CAP-AI-005",
+        "CAP-MCP-001",
+        "CAP-NOTIF-001",
+        "CAP-NOTIF-002"
+      ],
+      "relatedInteractionIds": [
+        "INT-GITCI-002",
+        "INT-GITCI-004",
+        "INT-GITCI-005",
+        "INT-NOTIF-002",
+        "INT-NOTIF-003",
+        "INT-NOTIF-004",
+        "INT-NOTIF-005"
+      ],
+      "originalFinding": "Server hỗ trợ chuyển sang đã đọc, chưa có chiều ngược hoặc thông báo checklist tương ứng. — Đánh dấu chưa đọc đảo cờ local, thêm checklist sinh notice mẫu. Không thấy write unread hoặc event chuyên biệt. Hệ quả — Reload làm mất trạng thái đã hứa.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-048"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Đánh dấu chưa đọc đảo cờ local, thêm checklist sinh notice mẫu. Không thấy write unread hoặc event chuyên biệt. Hệ quả — Reload làm mất trạng thái đã hứa.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Bỏ hoặc ghi rõ local, không tự tăng server count. Nếu cần persistence, chốt semantics và test đa thiết bị trước khi mở.",
+      "verificationRequirement": "Cao · Playwright một phần (inbox-actions (gallery), morning) + source.",
+      "productionReferences": "`NotificationController NotificationResponse NotificationSettingsController`. Prototype — `Inbox.tsx Triage.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-048"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-049",
+      "priority": "P1",
+      "title": "Điều khiển kênh và phạm vi mute",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-NOTIF-003",
+        "SCR-NOTIF-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-001",
+        "CAP-NOTIF-002",
+        "CAP-NOTIF-003",
+        "CAP-RT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-005",
+        "INT-NOTIF-002",
+        "INT-NOTIF-003",
+        "INT-NOTIF-004",
+        "INT-NOTIF-005",
+        "INT-NOTIF-006"
+      ],
+      "originalFinding": "Điều khiển kênh và phạm vi mute. — Có năm nhóm, giờ và preview mẫu, mute tại inbox. Thiếu board/task menu đúng chỗ, version và lỗi lịch. Hệ quả — Dễ ghi đè tùy chọn hoặc hiểu sai suppression.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-049"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có năm nhóm, giờ và preview mẫu, mute tại inbox. Thiếu board/task menu đúng chỗ, version và lỗi lịch. Hệ quả — Dễ ghi đè tùy chọn hoặc hiểu sai suppression.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dựng menu board và task, test mute/unmute, zone sai, preview rỗng, version cũ yêu cầu reload, lưu không làm mất trường push/DND từ M-003.",
+      "verificationRequirement": "Cao · Playwright một phần (keyboard-search-settings, inbox-actions) + source.",
+      "productionReferences": "`NotificationSettingsSection NotificationMuteMenu NotificationPreferences NotificationSettingsController`. Prototype — `WorkspaceSettings.tsx Preferences Inbox.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-049"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-050",
+      "priority": "P1",
+      "title": "Quản lý đích và loại sự kiện",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-WORK-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-006",
+        "CAP-WORK-008",
+        "CAP-NOTIF-004"
+      ],
+      "relatedInteractionIds": [
+        "INT-WORK-005",
+        "INT-NOTIF-007"
+      ],
+      "originalFinding": "Quản lý đích và loại sự kiện. — Ba kênh sẵn chỉ CI, bật/tắt và test giả. Thiếu CRUD, URL, event khác. Hệ quả — Không cấu hình được cảnh báo thật.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-050"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ba kênh sẵn chỉ CI, bật/tắt và test giả. Thiếu CRUD, URL, event khác. Hệ quả — Không cấu hình được cảnh báo thật.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Thêm label, provider, URL mask và thay URL, chọn CI_FAILURE/PR_OPENED/PR_MERGED/DEADLINE_RISK, disable và delete confirm. Test lỗi không lộ URL, thử lại đúng đích.",
+      "verificationRequirement": "Cao · Playwright một phần (settings-actions, recovery) + source.",
+      "productionReferences": "`WorkspaceWebhookSettingsPage ChatWebhookController ChatWebhookService`. Prototype — `WorkspaceSettings.tsx Channels · recovery`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-050"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-054",
+      "priority": "P1",
+      "title": "Khôi phục lỗi và trạng thái chờ nhất quán",
+      "module": "shell",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-SHELL-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-006",
+        "CAP-SHELL-002",
+        "CAP-SHELL-005"
+      ],
+      "relatedInteractionIds": [
+        "INT-SHELL-006",
+        "INT-A11Y-004"
+      ],
+      "originalFinding": "Khôi phục lỗi và trạng thái chờ nhất quán. — Có fallback lazy, timeout và offline cục bộ. Thiếu model lỗi permission, 429 và stale xuyên màn. Hệ quả — Lặp request hoặc mất draft khi dịch vụ lỗi.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-054"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có fallback lazy, timeout và offline cục bộ. Thiếu model lỗi permission, 429 và stale xuyên màn. Hệ quả — Lặp request hoặc mất draft khi dịch vụ lỗi.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Dùng token đã duyệt cho busy, empty, fieldErrors, 403/404/409/429/503. Thử Retry-After, retry không ghi hai lần, focus về lỗi và giữ dữ liệu cũ có nhãn.",
+      "verificationRequirement": "Cao về source · runtime NOT_VERIFIED.",
+      "productionReferences": "`PageBoundary problemDetail.ts retryDelay.ts UiPrimitives`. Prototype — `product/index.tsx Demo.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-054"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-052",
+      "priority": "P2",
+      "title": "Chốt phạm vi lưu tuỳ biến",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-DASH-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-DASH-001",
+        "CAP-DASH-002",
+        "CAP-DASH-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-DASH-001",
+        "INT-DASH-002",
+        "INT-DASH-003",
+        "INT-DASH-005"
+      ],
+      "originalFinding": "Phân tách lựa chọn trình bày khỏi vai và quyết định review. — Ghim, PR đã xem, persona và widget lưu cục bộ. Hệ quả — Có thể bị hiểu là approval GitHub hoặc quyền quản trị.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-052"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ghim, PR đã xem, persona và widget lưu cục bộ. Hệ quả — Có thể bị hiểu là approval GitHub hoặc quyền quản trị.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Ghi rõ trạng thái cục bộ, tách seen khỏi decision provider. Đổi persona không đổi quyền, đổi account reset tùy chọn.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`MyTasksPage BoardAnalyticsController NotificationPreferences`. Prototype — `DashboardViews.tsx usePreference · extra`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-052"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-053",
+      "priority": "P2",
+      "title": "Đóng kiểm tra accessibility còn mở",
+      "module": "shell",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-002",
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-WORK-008",
+        "CAP-DASH-003",
+        "CAP-DASH-004",
+        "CAP-BOARD-001",
+        "CAP-BOARD-002",
+        "CAP-BOARD-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-BOARD-004",
+        "INT-BOARD-006",
+        "INT-BOARD-007",
+        "INT-BOARD-008",
+        "INT-BOARD-012",
+        "INT-BOARD-014",
+        "INT-TASK-001",
+        "INT-TASK-002"
+      ],
+      "originalFinding": "Đóng kiểm tra accessibility còn mở. — 6 checkbox 16×16 ở List, 52 lượt axe cần kiểm tra tay. Chưa kết luận vi phạm. Hệ quả — Nguy cơ khó chạm hoặc focus bị che.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "PARTIALLY_RESOLVED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-053"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "6 checkbox 16×16 ở List, 52 lượt axe cần kiểm tra tay. Chưa kết luận vi phạm. Hệ quả — Nguy cơ khó chạm hoặc focus bị che.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence"
+      },
+      "recommendedNextAction": "EXTEND",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Đo hit area và khoảng cách, kiểm tra contrast thực và aria-hidden-focus theo từng state. Test Tab ngược, zoom 200%, tooltip, screen reader và reduced motion trên dialog/menu.",
+      "verificationRequirement": "Cao · Playwright một phần (matrix, extra) + source.",
+      "productionReferences": "`BoardListView TaskDetailModal PageBoundary`. Prototype — `TableSection.tsx index.css · matrix/extra`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-053"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-055",
+      "priority": "P2",
+      "title": "Tách regression legacy khỏi product",
+      "module": "gitci",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-ALT-002"
+      ],
+      "relatedCapabilityIds": [],
+      "relatedInteractionIds": [],
+      "originalFinding": "Tách regression legacy khỏi product. — Ba script vẫn đỏ ở hai lượt. Một lần đổi role timeout rồi xanh. Hệ quả — Không có gate hồi quy ổn định.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-055"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Ba script vẫn đỏ ở hai lượt. Một lần đổi role timeout rồi xanh. Hệ quả — Không có gate hồi quy ổn định.",
+      "existingReusableImplementation": {},
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Đối chiếu route/heading, locale và hình học với quyết định đã duyệt trước khi sửa test hoặc UI. Chạy 3 lượt cô lập và lưu kết quả từng script.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`BoardPage TaskAiFixSection (bề mặt đối chiếu)`. Prototype — `tests/table.mjs review-axe.mjs triage-matrix.mjs · runtime`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-055"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-056",
+      "priority": "P3",
+      "title": "Quyết định đưa API M-003 lên web",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-ACCT-001"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-IDENT-001",
+        "CAP-IDENT-002",
+        "CAP-IDENT-003",
+        "CAP-IDENT-004",
+        "CAP-IDENT-005",
+        "CAP-IDENT-006"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-001",
+        "INT-ACCT-002"
+      ],
+      "originalFinding": "Quyết định đưa API M-003 lên web. — Có PATCH me, change-password, revokeOthers và preview phía API, thiếu điều khiển tương ứng trên SPA cho ba thao tác đầu. Hệ quả — Không phân biệt parity với mở rộng web.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-056"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Có PATCH me, change-password, revokeOthers và preview phía API, thiếu điều khiển tương ứng trên SPA cho ba thao tác đầu. Hệ quả — Không phân biệt parity với mở rộng web.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Chốt web hay mobile cho từng thao tác. Nếu chọn web, test reauth và không thay đổi phiên ngoài mục tiêu. Preview xem ở luồng mời.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`AuthController BrowserSessionController.revokeOthers WorkspaceController`. Prototype — `routes.ts WorkspaceSettings.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-056"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-057",
+      "priority": "P3",
+      "title": "Chọn phạm vi mobile và inbox mở rộng",
+      "module": "workspace",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-NOTIF-002",
+        "SCR-NOTIF-003"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-NOTIF-001",
+        "CAP-NOTIF-002",
+        "CAP-NOTIF-003",
+        "CAP-RT-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-ACCT-005",
+        "INT-NOTIF-002",
+        "INT-NOTIF-003",
+        "INT-NOTIF-004",
+        "INT-NOTIF-005",
+        "INT-NOTIF-006"
+      ],
+      "originalFinding": "Chọn phạm vi mobile và inbox mở rộng. — Thiếu quản lý device, quiet hours/snooze, workspace mute/list và xóa notice trên SPA hiện tại. Hệ quả — Nguy cơ nhầm API mobile thành yêu cầu cho web.",
+      "findingScope": "Full DevFlow product parity/migration gap (pre-batch-1 snapshot)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-057"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ],
+      "rootCause": "Thiếu quản lý device, quiet hours/snooze, workspace mute/list và xóa notice trên SPA hiện tại. Hệ quả — Nguy cơ nhầm API mobile thành yêu cầu cho web.",
+      "existingReusableImplementation": {
+        "production": "See related capabilities productionFrontend/backend evidence",
+        "prototype": "Prototype interaction exists (mock/local state)"
+      },
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Priority preserved from GAP register; not a new requirement.",
+      "dependencies": [],
+      "acceptanceCriteria": "Đối chiếu Expo và nhu cầu web. Nếu mở web, test mask device, qua nửa đêm, bypass, scope mute và delete của chính user.",
+      "verificationRequirement": "Owner decision/OpenSpec before implementation; verification required before closing.",
+      "productionReferences": "`NotificationDeviceController NotificationSettingsController NotificationController`. Prototype — `WorkspaceSettings.tsx Inbox.tsx`.",
+      "prototypeReferences": "",
+      "openSpecReferences": "",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-057"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-058",
+      "priority": "P0",
+      "title": "Khóa route theo release profile",
+      "module": "workspace",
+      "restrictedDemo": true,
+      "relatedScreenIds": [
+        "SCR-ALT-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-PLAT-001"
+      ],
+      "relatedInteractionIds": [],
+      "originalFinding": "Chỉ route cho phép được sử dụng, có bằng chứng ở hai biên và hai client. Không có profile gateway/service, demo còn mời, đổi role, rotate và gọi AI mẫu. **Hệ quả** — Có thể trình diễn sai quyền hoặc nhầm fixture thành chứng cứ.",
+      "findingScope": "Restricted T-085 demo release profile (separate from full-product parity)",
+      "currentStatus": "DEFERRED",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-058"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/changes/t-085-five-service-migration/proposal.md"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/changes/t-085-five-service-migration/design.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md",
+          "note": "demo T-085 NOT_VERIFIED"
+        }
+      ],
+      "rootCause": "Five-service split/restricted profile is planned only (0/47 tasks); prototype demo controls do not enforce gateway/service policy.",
+      "existingReusableImplementation": {},
+      "recommendedNextAction": "DEFER",
+      "priorityNote": "Separate gate; do not use demo limits to defer/remove production routes.",
+      "dependencies": [
+        "openspec/changes/t-085-five-service-migration",
+        "Expo app from Xuan Le"
+      ],
+      "acceptanceCriteria": "Restricted route matrix enforced at gateway/services, prebound synthetic identities, signed Git/CI -> AI summary -> one inbox notification verified on web and Expo, recovery/rollback evidence, owner sign-off.",
+      "verificationRequirement": "Live stack/profile verification; required before T-085 GO.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/04-GAP_REGISTER.md",
+          "note": "historical GAP-058"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "current disposition"
+        }
+      ]
+    },
+    {
+      "id": "GAP-059",
+      "priority": "P1",
+      "title": "Design drift: prototype auth illustration responsive behavior",
+      "module": "auth",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-AUTH-001",
+        "SCR-AUTH-002"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-AUTH-001"
+      ],
+      "relatedInteractionIds": [
+        "INT-AUTH-001",
+        "INT-AUTH-004"
+      ],
+      "originalFinding": "Production AuthLayout illustrated shows a shallow h-28 BranchIllustration strip on mobile and side panel from md; prototype AuthCard hides the illustration below 55rem. Audit 11 records the responsive adjustment as prototype-only and not pixel-confirmed against AuthLayout.",
+      "findingScope": "Registry-discovered design drift (see DEC-017)",
+      "currentStatus": "OPEN",
+      "currentEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/auth/AuthLayout.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/auth/controls.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        }
+      ],
+      "rootCause": "Prototype auth layout implemented as a centered card with illustration hidden below breakpoint instead of production full-page split with mobile strip.",
+      "existingReusableImplementation": {
+        "production": "AuthLayout.jsx with BranchIllustration responsive strip",
+        "prototype": "AuthCard branch illustration desktop"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Design drift to review before auth migration.",
+      "dependencies": [
+        "DEC-017"
+      ],
+      "acceptanceCriteria": "Owner confirms intended responsive auth illustration (mobile strip vs hidden); prototype or production layout aligned accordingly and verified at 360/390/768/1440 VI/EN light/dark.",
+      "verificationRequirement": "Owner review + visual runtime verification.",
+      "evidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/auth/AuthLayout.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/auth/controls.tsx"
+        }
+      ]
+    },
+    {
+      "id": "GAP-060",
+      "priority": "P1",
+      "title": "Design/behavior drift: prototype task title and comment length limits",
+      "module": "task",
+      "restrictedDemo": false,
+      "relatedScreenIds": [
+        "SCR-BOARD-007"
+      ],
+      "relatedCapabilityIds": [
+        "CAP-TASK-001",
+        "CAP-TASK-003"
+      ],
+      "relatedInteractionIds": [
+        "INT-TASK-002",
+        "INT-TASK-004"
+      ],
+      "originalFinding": "Prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500; production TASK_TITLE_MAX_LENGTH=255 code points and TaskDetailModal comment maxLength=5000 (backend TaskManagementService.MAX_TITLE_CODE_POINTS=255). New task quick-create in prototype already validates 255 code points.",
+      "findingScope": "Registry-discovered design/behavior drift (see DEC-023)",
+      "currentStatus": "OPEN",
+      "currentEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TaskDetail.tsx"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/board/boardValidation.ts"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/TaskDetailModal.tsx"
+        },
+        {
+          "ref": "develop",
+          "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java"
+        }
+      ],
+      "rootCause": "Prototype detail form limits were not updated to production validation constants.",
+      "existingReusableImplementation": {
+        "production": "boardValidation.ts constants and TaskDetailModal maxLength",
+        "prototype": "Board quick-create 255 code points validation"
+      },
+      "recommendedNextAction": "ALIGN",
+      "priorityNote": "Design/behavior drift; owner review before editing UI.",
+      "dependencies": [
+        "DEC-023"
+      ],
+      "acceptanceCriteria": "Owner confirms production limits 255 code points/5000 comment; prototype detail aligned (or documented deliberate difference) and tested with Unicode/emoji boundaries.",
+      "verificationRequirement": "Owner review + runtime verification of length validation.",
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/sections/TaskDetail.tsx"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/board/boardValidation.ts"
+        }
+      ]
+    }
+  ]
+}

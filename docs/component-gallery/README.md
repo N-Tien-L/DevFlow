@@ -1,10 +1,18 @@
-# Thư viện thành phần DevFlow
+# DevFlow · Prototype và thư viện thành phần
 
-## Full Product Prototype
+**[Mở bản review chính thức](http://127.0.0.1:4180/#product/dashboard)** · [Kịch bản và đường dẫn](PRODUCT_PROTOTYPE.md) · [Danh mục màn hình](PROTOTYPE_REGISTRY.md) · [Quyết định theo GAP](audit/12-DUPLICATION_REVIEW.md) · [Product Registry (Source of Truth)](../product-registry/README.md)
 
-[Mở DevFlow](http://127.0.0.1:4180/#product/dashboard) · [Ba hành trình duyệt, đường dẫn và reset](PRODUCT_PROTOTYPE.md) · [Đối chiếu nghiệp vụ](PRODUCT_GAPS.md) · [Ảnh và kết quả kiểm thử](evidence/product/README.md)
+Chạy `npm run dev -- --strictPort` trong `docs/component-gallery/`. URL gốc mở Dashboard. Chọn **Demo** để thử đăng nhập, người dùng mới, lời mời, thay đổi vai trò, lỗi và đặt lại phiên. Không dùng mật khẩu hoặc thông tin cá nhân thật.
 
-Trải nghiệm 8 màn hình đã duyệt trên một phiên dữ liệu mẫu. Chọn **Demo** để thử đổi vai, phát sự kiện, đặt lại phiên hoặc quay về gallery.
+| Mục tiêu | Nơi xem |
+|---|---|
+| Duyệt hành trình và tương tác | [Product Prototype](http://127.0.0.1:4180/#product/dashboard) |
+| Kiểm tra thành phần và biến thể | [Component Gallery](http://127.0.0.1:4180/#board) · [Design System](DESIGN_SYSTEM.md) |
+| Đối chiếu quyết định đã chọn | [Component Decisions](COMPONENT_DECISIONS.md) · [Hướng C](../design-review/README.md#L14) |
+| Tra cứu trạng thái chuẩn (screen/capability/interaction/decision/gap) | [Product Registry](../product-registry/README.md) — canonical JSON tại `docs/product-registry/data/` |
+| Tra cứu bản cũ | [Wireframes](../wireframes/README.md) và các phương án trong Design Review, chỉ dùng tham khảo |
+| Kiểm tra hành vi đã triển khai | `origin/develop:frontend/src/` và backend cùng SHA. [Frontend demo](../../frontend/demo/README.md) dùng API giả lập |
+| Chuẩn bị migration | [Kế hoạch frontend](FRONTEND_MIGRATION_PLAN.md) · [Kết quả hợp nhất](audit/11-BATCH_1_5_REVIEW.md) |
 
 ## Gallery gốc
 
@@ -12,7 +20,7 @@ Bản xem thử độc lập để thử thành phần giao diện, so sánh ph�
 
 ## Duyệt thiết kế · 16/12/2026
 
-[Mở gallery trên 4180](http://127.0.0.1:4180/) · [Review và bằng chứng](UX_REVIEW.md) · [Quyết định component](COMPONENT_DECISIONS.md) · [Design system](DESIGN_SYSTEM.md) · [Migration](FRONTEND_MIGRATION_PLAN.md)
+[Mở gallery trên 4180](http://127.0.0.1:4180/#board) · [Review và bằng chứng](UX_REVIEW.md) · [Quyết định component](COMPONENT_DECISIONS.md) · [Design system](DESIGN_SYSTEM.md) · [Migration](FRONTEND_MIGRATION_PLAN.md)
 
 Tại [Chi tiết](http://127.0.0.1:4180/#detail), chuyển **Bản gốc / Hai ngăn** để đối chiếu thứ tự Git và bình luận. Tại [Luồng](http://127.0.0.1:4180/#flow/board), tạo task, chuyển sang Đang làm, mở thẻ, đổi hạn rồi chọn **Liên kết PR mẫu**. Mở PR #142 hoặc CI #882, chạy phân tích, chọn đề xuất, thêm vào checklist, xem thông báo và mở lại task. Mỗi task giữ checklist riêng trong phiên. [Lịch A/B](http://127.0.0.1:4180/#compare/calendar) cho phép thử tháng và 5 ngày trên cùng fixture.
 

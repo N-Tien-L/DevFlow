@@ -1,6 +1,6 @@
 # Duyệt DevFlow trong một ngày làm việc
 
-[Mở Dashboard](http://127.0.0.1:4180/#product/dashboard) · [Kết quả kiểm thử và ảnh](evidence/product/README.md) · [Đối chiếu nghiệp vụ](PRODUCT_GAPS.md) · [Gallery gốc](http://127.0.0.1:4180/)
+[Mở Dashboard](http://127.0.0.1:4180/#product/dashboard) · [Kết quả kiểm thử và ảnh](evidence/product/README.md) · [Đối chiếu nghiệp vụ](PRODUCT_GAPS.md) · [Gallery gốc](http://127.0.0.1:4180/#board) · [Danh mục màn hình](PROTOTYPE_REGISTRY.md)
 
 Dữ liệu mẫu là 15 công việc của **DevFlow → Platform**, Sprint 14 từ 16 đến 30/12/2026. Ngày hiện tại trong lịch là 16/12/2026. Tien Lam là người xem. CI #882 thuộc PR #142 trên T-201. Xuan Le là tác giả PR và là người đầu tiên được đề nghị xử lý lỗi. Mọi dữ liệu và hành động đều cục bộ.
 
@@ -9,6 +9,22 @@ Khi cần khởi động lại, chạy trong `docs/component-gallery/` với dep
 ```sh
 npm run dev -- --strictPort
 ```
+
+## Bắt đầu từ một URL
+
+Chọn **Demo** trên Dashboard để đổi tình huống. Phần truy cập nằm trên cùng, sau đó là vai trò, sự kiện và phiên đăng nhập. Persona trên Dashboard, vai CI và quyền thành viên là ba điều khiển riêng. Nút **Về thư viện thành phần** kết thúc phiên mẫu. Từ gallery, chọn **Mở prototype** hoặc **Prototype** trên điện thoại.
+
+| Mục tiêu | Lối vào và kết quả cần quan sát |
+|---|---|
+| Đăng nhập | Demo → Đăng nhập → điền mẫu và xác nhận challenge. Dùng tùy chọn mô phỏng để thử MFA hoặc lỗi. |
+| Onboarding | Demo → Người dùng mới → đăng ký → xác minh → tạo workspace → tạo board. Kiểm tra mẫu cột, bảng trống và lỗi tạo một phần. Thêm thẻ, đổi tiêu đề, chuyển cột rồi thử Back và Forward với hai board. |
+| Lời mời | Demo → Nhận lời mời → xác thực → quay về lời mời. Kiểm tra thao tác lặp không nhân đôi thành viên. |
+| Tài khoản | Menu cá nhân → Tài khoản. Xem liên kết GitHub, MFA, phiên, PAT giả lập, hủy xóa và điều hướng tới cài đặt thông báo. |
+| Khôi phục phiên | Demo → Hết phiên sau 8 giây → mở task → đăng nhập lại. Kiểm tra đúng task. Thử thêm gia hạn sau 3 giây. |
+
+Board vừa tạo dùng chung Kanban với board mẫu. Dữ liệu và thao tác nằm trong phiên của từng workspace và board. Trên board mới, chọn tiêu đề để sửa hoặc dùng nút ⇄ để chuyển cột. Dùng [board mẫu](http://127.0.0.1:4180/#product/board) khi muốn duyệt chi tiết đầy đủ, PR và CI. Xem [kết quả đợt 1.5](audit/11-BATCH_1_5_REVIEW.md).
+
+Mỗi phiên mô phỏng một danh tính tại một thời điểm. Đăng xuất khóa truy cập. Đăng nhập lại tiếp tục với cùng dữ liệu và MFA của danh tính đó. Để bắt đầu lại, chọn **Đặt lại demo**. Reload xóa thay đổi trong bộ nhớ nhưng không xóa khóa đăng xuất của tab. Tên và mật khẩu nhập thử chỉ nên dùng dữ liệu giả.
 
 ## Ba vòng duyệt
 

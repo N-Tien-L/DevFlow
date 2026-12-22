@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DevFlow Product Registry metadata",
+  "type": "object",
+  "required": ["schemaVersion", "registry", "authorityHierarchy", "baseline", "surfaces", "taxonomy"],
+  "properties": {
+    "schemaVersion": { "type": "number" },
+    "registry": { "type": "string" },
+    "description": { "type": "string" },
+    "authorityHierarchy": { "type": "array", "items": { "type": "object", "required": ["surface", "role"] } },
+    "baseline": { "type": "object", "required": ["capturedAt", "branch", "head", "originDevelop", "mergeBase"] },
+    "surfaces": { "type": "object" },
+    "taxonomy": { "type": "object", "required": ["implementationStatus", "dataBinding", "verificationStatus", "designStatus", "nextAction", "gapLifecycle"] },
+    "excludedRuntimeChecks": { "type": "array" }
+  }
+}

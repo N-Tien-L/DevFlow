@@ -271,14 +271,20 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
     <>
       <header className="border-b bg-card">
         <div className="frame flex flex-wrap items-center justify-between gap-1 py-2 sm:py-3">
-          <a href="#board" className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
-            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Workflow size={20} />
-            </span>
-            DevFlow
-            <span className="hidden font-medium text-muted-foreground sm:block">/ Component Gallery</span>
-          </a>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <a href="#board" className="flex items-center gap-2 text-lg font-extrabold tracking-tight" aria-label="DevFlow · Component Gallery">
+              <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+                <Workflow size={20} />
+              </span>
+              <span className="hidden md:inline">DevFlow</span>
+              <span className="hidden font-medium text-muted-foreground lg:inline">/ Component Gallery</span>
+            </a>
+            <a href={productHome} data-open-product className="rounded-md px-1 py-2 text-sm font-semibold text-primary hover:underline">
+              <span className="max-sm:hidden">{t("Mở prototype", "Open prototype")}</span>
+              <span className="sm:hidden">Prototype</span>
+            </a>
+          </div>
+          <div className="flex items-center gap-1 max-sm:gap-0">
             <Button
               variant="ghost"
               size="sm"
@@ -410,13 +416,24 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
     </>
   );
 }
+const productHome = "#product/dashboard";
+function currentHash() {
+  return !location.hash || location.hash === "#product" ? productHome : location.hash;
+}
+
 export default function App() {
   const [lang, setLang] = useState<Language>("vi");
   const [revision, setRevision] = useState(0);
-  const [hash, setHash] = useState(location.hash);
+  const [hash, setHash] = useState(currentHash);
   const product = hash === "#product" || hash.startsWith("#product/");
   useEffect(() => {
-    const sync = () => setHash(location.hash);
+    const sync = () => {
+      // Canonicalize the review URL without adding a second Back entry.
+      const next = currentHash();
+      if (location.hash !== next) history.replaceState(null, "", next);
+      setHash(next);
+    };
+    sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);

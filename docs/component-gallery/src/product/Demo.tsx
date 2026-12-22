@@ -5,9 +5,11 @@ import { useGallery } from "@/gallery";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamMembers } from "@/sections/shared";
+import { useIdentity } from "./identity/contract";
 import { seed } from "@/notices";
 
 export default function Demo({ reset, empty }: { reset: () => void; empty: boolean }) {
+  const { signOut, startRegistration, scheduleRefresh, go: visit } = useIdentity();
   const [open, setOpen] = useState(false);
   const { failure, setFailure, settings, setSettings, t, go, notify, setNotices } = useGallery();
   const member = settings.role === "member";
@@ -48,9 +50,14 @@ export default function Demo({ reset, empty }: { reset: () => void; empty: boole
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" collisionPadding={8} aria-label="Demo"
-      className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-16px)] gap-1 overflow-y-auto">
+      className="data-[state=closed]:hidden max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-16px)] gap-1 overflow-y-auto">
       <p className="px-3 py-1 text-xs font-bold text-muted-foreground">{t("Dữ liệu mẫu · Chỉ trong phiên", "Sample data · This session only")}</p>
+      <p className="px-3 pt-1 text-xs font-bold text-muted-foreground">{t("Truy cập và tài khoản", "Access and account")}</p>
+      {action("login", t("Đăng nhập", "Sign in"), () => signOut())}
+      {action("new-user", t("Người dùng mới", "New user"), startRegistration)}
+      {action("invite", t("Nhận lời mời", "Accept invitation"), () => { signOut(); visit("invitations/accept", true); })}
       {!empty && <>
+        <p className="border-t px-3 pt-2 text-xs font-bold text-muted-foreground">{t("Vai trò và sự kiện", "Roles and events")}</p>
         <label className="flex items-center justify-between gap-2 px-3 py-1">{t("Thao tác CI với vai", "Act on CI as")}
           <select data-demo-actor className="h-9 rounded-md border bg-background px-2" value={failure.actor}
             onChange={e => { setFailure({...failure, actor: e.target.value}); setOpen(false); }}>
@@ -80,6 +87,14 @@ export default function Demo({ reset, empty }: { reset: () => void; empty: boole
           {action("pass", t("CI đạt","CI passed"), () => retest(true), !checking)}
         </div>
       </>}
+      <div className="my-1 border-t"/>
+      <p className="px-3 pt-1 text-xs font-bold text-muted-foreground">{t("Phiên đăng nhập", "Sign-in session")}</p>
+      {action("renew-soon", t("Làm mới phiên sau 3 giây", "Renew session in 3 seconds"), () => scheduleRefresh(true))}
+      {action("expire-soon", t("Hết phiên sau 8 giây", "Expire in 8 seconds"), () => {
+        scheduleRefresh(false);
+        toast(t("Mở một công việc để thử đăng nhập lại sau 8 giây.", "Open a task to test sign-in again in 8 seconds."));
+      })}
+      {action("expired", t("Hết phiên đăng nhập", "Session expired"), () => signOut(true))}
       <div className="my-1 border-t"/>
       {action("reset", t("Đặt lại phiên mẫu","Reset demo session"), reset)}
       {action("gallery", t("Về thư viện thành phần","Return to gallery"), () => {location.hash = "board";})}

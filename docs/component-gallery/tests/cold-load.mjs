@@ -1,7 +1,7 @@
 import { chromium } from "playwright-core";
 import { writeFile } from "node:fs/promises";
 const browser = await chromium.launch();
-const base = process.env.GALLERY_URL || "http://127.0.0.1:4183/";
+const base = process.env.GALLERY_URL || "http://127.0.0.1:4183/#board";
 const rows = [];
 try {
   for (const [width,height] of [[1280,720],[390,844]]) {

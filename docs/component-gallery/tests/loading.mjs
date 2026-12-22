@@ -18,7 +18,7 @@ try {
       for (const shift of list.getEntries()) if (!shift.hadRecentInput) window.shifts.push(shift.value);
     }).observe({ type: "layout-shift", buffered: true });
   });
-  await page.goto(url, { waitUntil: "networkidle" });
+  await page.goto(url + "#board", { waitUntil: "networkidle" });
   await page.locator("[data-task=T-201]").waitFor();
   await page.evaluate(() => document.fonts.ready.then(() => {}));
   const entries = await page.evaluate(() =>
