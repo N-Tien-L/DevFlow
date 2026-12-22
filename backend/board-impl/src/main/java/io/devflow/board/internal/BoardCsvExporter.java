@@ -104,7 +104,7 @@ class BoardCsvExporter {
             row.add(task.priority().name());
             row.add(task.issueType().name());
             row.add(task.storyPoints() == null ? "" : Integer.toString(task.storyPoints()));
-            row.add(resolveAssigneeLabel(task.assigneeId(), assignees));
+            row.add(resolveAssigneeLabels(task.assigneeIds(), assignees));
             row.add(formatInstant(task.dueDate()));
             row.add(String.join("; ", task.labelNames()));
             row.add(task.archived() ? "Yes" : "No");
@@ -140,6 +140,17 @@ class BoardCsvExporter {
             usedLower.add(candidate.toLowerCase(Locale.ROOT));
         }
         return headers;
+    }
+
+    static String resolveAssigneeLabels(List<UUID> assigneeIds, Map<UUID, UserSummary> assignees) {
+        if (assigneeIds == null || assigneeIds.isEmpty()) {
+            return "Unassigned";
+        }
+        List<String> labels = new ArrayList<>(assigneeIds.size());
+        for (UUID assigneeId : assigneeIds) {
+            labels.add(resolveAssigneeLabel(assigneeId, assignees));
+        }
+        return String.join(", ", labels);
     }
 
     static String resolveAssigneeLabel(UUID assigneeId, Map<UUID, UserSummary> assignees) {

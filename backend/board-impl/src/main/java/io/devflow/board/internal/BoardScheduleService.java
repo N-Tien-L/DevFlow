@@ -62,6 +62,7 @@ public class BoardScheduleService {
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAnalyticsRateLimiter rateLimiter;
     private final TaskLabelReader labelReader;
+    private final TaskAssigneeReader assigneeReader;
     private final TaskLinkRepository taskLinkRepository;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
     private final TransactionTemplate readTx;
@@ -74,11 +75,14 @@ public class BoardScheduleService {
             WorkspaceMembershipPermissionService permissionService,
             BoardAnalyticsRateLimiter rateLimiter,
             TaskLabelReader labelReader,
+            ObjectProvider<TaskAssigneeReader> assigneeReaderProvider,
             TaskLinkRepository taskLinkRepository,
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             PlatformTransactionManager transactionManager,
             ObjectProvider<Clock> clockProvider) {
-        this(jdbcTemplate, actorProvider, permissionService, rateLimiter, labelReader, taskLinkRepository,
+        this(jdbcTemplate, actorProvider, permissionService, rateLimiter, labelReader,
+                assigneeReaderProvider == null ? null : assigneeReaderProvider.getIfAvailable(),
+                taskLinkRepository,
                 meterRegistryProvider, transactionManager, clockProvider.getIfAvailable(Clock::systemUTC));
     }
 
@@ -92,11 +96,27 @@ public class BoardScheduleService {
             ObjectProvider<MeterRegistry> meterRegistryProvider,
             PlatformTransactionManager transactionManager,
             Clock clock) {
+        this(jdbcTemplate, actorProvider, permissionService, rateLimiter, labelReader, null,
+                taskLinkRepository, meterRegistryProvider, transactionManager, clock);
+    }
+
+    private BoardScheduleService(
+            JdbcTemplate jdbcTemplate,
+            AuthenticatedActorProvider actorProvider,
+            WorkspaceMembershipPermissionService permissionService,
+            BoardAnalyticsRateLimiter rateLimiter,
+            TaskLabelReader labelReader,
+            TaskAssigneeReader assigneeReader,
+            TaskLinkRepository taskLinkRepository,
+            ObjectProvider<MeterRegistry> meterRegistryProvider,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
         this.actorProvider = actorProvider;
         this.permissionService = permissionService;
         this.rateLimiter = rateLimiter;
         this.labelReader = labelReader;
+        this.assigneeReader = assigneeReader;
         this.taskLinkRepository = taskLinkRepository;
         this.meterRegistryProvider = meterRegistryProvider;
         this.clock = clock;
@@ -236,6 +256,9 @@ public class BoardScheduleService {
         } else {
             List<UUID> taskIds = rows.stream().map(ScheduledTaskRow::id).toList();
             Map<UUID, List<TaskLabelResponse>> labelsByTask = labelReader.labelsByTaskIds(taskIds);
+            Map<UUID, List<UUID>> assigneesByTask = assigneeReader == null
+                    ? Map.of()
+                    : assigneeReader.assigneeIdsByTaskIds(taskIds);
             Map<UUID, List<UUID>> blockersByTask = new LinkedHashMap<>();
             for (TaskLinkEdgeRow edge : taskLinkRepository.findActiveBlockerEdgesByBlockedTaskIds(taskIds)) {
                 blockersByTask.computeIfAbsent(edge.blockedTaskId(), ignored -> new ArrayList<>())
@@ -244,6 +267,8 @@ public class BoardScheduleService {
             items = new ArrayList<>(rows.size());
             for (ScheduledTaskRow row : rows) {
                 List<UUID> blockedByIds = blockersByTask.getOrDefault(row.id(), List.of());
+                List<UUID> taskAssigneeIds = TaskAssigneeReader.resolveWithFallback(
+                        row.id(), row.assigneeId(), assigneesByTask);
                 items.add(new BoardScheduleTaskItem(
                         row.id(),
                         row.taskKey(),
@@ -254,7 +279,7 @@ public class BoardScheduleService {
                         row.priority(),
                         row.issueType(),
                         row.storyPoints(),
-                        row.assigneeId(),
+                        taskAssigneeIds.isEmpty() ? null : taskAssigneeIds.get(0),
                         row.startDate(),
                         row.dueDate(),
                         row.position(),
@@ -263,7 +288,8 @@ public class BoardScheduleService {
                         labelsByTask.getOrDefault(row.id(), List.of()),
                         blockedByIds.size(),
                         !blockedByIds.isEmpty(),
-                        blockedByIds));
+                        blockedByIds,
+                        taskAssigneeIds));
             }
         }
 

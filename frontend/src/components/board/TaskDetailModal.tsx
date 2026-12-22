@@ -50,8 +50,18 @@ import { TaskAiFixSection } from './TaskAiFixSection';
 import { TaskSummarySection } from './TaskSummarySection';
 import { TaskLabelPicker } from './TaskLabelPicker';
 import { TaskPullRequestPanel } from './TaskPullRequestPanel';
+import { TaskAssigneeMultiPicker } from './TaskAssigneeMultiPicker';
+import { AssigneeAvatarStack } from './AssigneeAvatarStack';
+import { resolveTaskAssigneeIds, sameAssigneeIdList } from '../../board/boardValidation';
 
-type Draft = { title: string; description: string; priority: TaskPriority; assigneeId: string; startLocal: string; dueLocal: string };
+type Draft = {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  assigneeIds: string[];
+  startLocal: string;
+  dueLocal: string;
+};
 
 const PRIORITIES: TaskPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 const ISSUE_TYPES: TaskIssueType[] = ['TASK', 'BUG', 'FEATURE', 'CHORE'];
@@ -69,7 +79,7 @@ function draftFrom(task: TaskDetail): Draft {
     title: task.title,
     description: task.description ?? '',
     priority: task.priority,
-    assigneeId: task.assigneeId ?? '',
+    assigneeIds: resolveTaskAssigneeIds(task),
     startLocal: toLocalInput(task.startDate ?? null),
     dueLocal: toLocalInput(task.dueDate),
   };
@@ -79,7 +89,7 @@ function sameDraft(left: Draft, right: Draft) {
   return left.title === right.title
     && left.description === right.description
     && left.priority === right.priority
-    && left.assigneeId === right.assigneeId
+    && sameAssigneeIdList(left.assigneeIds, right.assigneeIds)
     && left.startLocal === right.startLocal
     && left.dueLocal === right.dueLocal;
 }
@@ -140,7 +150,7 @@ function sameSavedValues(task: TaskDetail, draft: Draft) {
   return task.title === draft.title.trim()
     && task.description === (draft.description || null)
     && task.priority === draft.priority
-    && task.assigneeId === (draft.assigneeId || null)
+    && sameAssigneeIdList(resolveTaskAssigneeIds(task), draft.assigneeIds)
     && (task.startDate ?? null) === startDate
     && task.dueDate === dueDate;
 }
@@ -778,7 +788,7 @@ export function TaskDetailModal({
     try {
       const result = await updateTaskDetail(request, task, {
         title, description: draft.description || null, priority: draft.priority,
-        assigneeId: draft.assigneeId || null, startDate, dueDate,
+        assigneeId: draft.assigneeIds[0] ?? null, assigneeIds: draft.assigneeIds, startDate, dueDate,
       });
       setTask(result); setDraft(draftFrom(result)); setNotice('Đã lưu thay đổi.'); onSaved(result);
     } catch (reason) {
@@ -844,7 +854,9 @@ export function TaskDetailModal({
       title: draft.title !== oldBase.title ? draft.title : nextBase.title,
       description: draft.description !== oldBase.description ? draft.description : nextBase.description,
       priority: draft.priority !== oldBase.priority ? draft.priority : nextBase.priority,
-      assigneeId: draft.assigneeId !== oldBase.assigneeId ? draft.assigneeId : nextBase.assigneeId,
+      assigneeIds: !sameAssigneeIdList(draft.assigneeIds, oldBase.assigneeIds)
+        ? draft.assigneeIds
+        : nextBase.assigneeIds,
       startLocal: draft.startLocal !== oldBase.startLocal ? draft.startLocal : nextBase.startLocal,
       dueLocal: draft.dueLocal !== oldBase.dueLocal ? draft.dueLocal : nextBase.dueLocal,
     };
@@ -1141,7 +1153,7 @@ export function TaskDetailModal({
     }
   };
 
-  const selectedAssignee = draft?.assigneeId ? membersById.get(draft.assigneeId) : undefined;
+  const selectedAssigneeIds = draft?.assigneeIds ?? [];
 
   return (
     <dialog
@@ -1836,9 +1848,14 @@ export function TaskDetailModal({
                     )}
 
                     <div className="space-y-2">
-                      <label className="block text-xs font-semibold text-slate-700" htmlFor="task-assignee-select">
-                        Người phụ trách
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-700">Người phụ trách</span>
+                        <AssigneeAvatarStack
+                          assigneeIds={selectedAssigneeIds}
+                          membersById={membersById}
+                          currentUserId={user?.id}
+                        />
+                      </div>
                       <div className="relative">
                         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                         <input
@@ -1851,29 +1868,14 @@ export function TaskDetailModal({
                           className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
                         />
                       </div>
-                      <select
+                      <TaskAssigneeMultiPicker
                         id="task-assignee-select"
+                        label="Chọn người phụ trách"
+                        selectedIds={draft.assigneeIds}
+                        members={members}
                         disabled={isArchived || saving || (membersLoading && members.length === 0)}
-                        value={draft.assigneeId}
-                        onChange={(event) => setDraft({ ...draft, assigneeId: event.target.value })}
-                        className="min-h-10 w-full rounded-xl border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 disabled:cursor-not-allowed disabled:bg-slate-100"
-                      >
-                        <option value="">Chưa giao</option>
-                        {draft.assigneeId && !members.some((member) => member.userId === draft.assigneeId) && (
-                          <option value={draft.assigneeId}>Thành viên {draft.assigneeId.slice(0, 8)} (đang được giao)</option>
-                        )}
-                        {members.map((member) => (
-                          <option key={member.userId} value={member.userId}>
-                            {member.fullName || `Thành viên ${member.userId.slice(0, 8)}`}
-                          </option>
-                        ))}
-                      </select>
-                      {selectedAssignee && (
-                        <div className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 text-xs text-slate-700 ring-1 ring-inset ring-slate-200/80">
-                          <Avatar seed={selectedAssignee.userId} name={selectedAssignee.fullName} avatarUrl={selectedAssignee.avatarUrl} size="xs" />
-                          <span className="truncate font-medium">{selectedAssignee.fullName}</span>
-                        </div>
-                      )}
+                        onChange={(nextIds) => setDraft({ ...draft, assigneeIds: nextIds })}
+                      />
                       {membersLoading && <span className="block text-xs text-slate-500" role="status">Đang tải thành viên…</span>}
                       {membersError && <span className="block text-xs text-rose-700" role="alert">{membersError}</span>}
                       {memberPage + 1 < memberTotalPages && (

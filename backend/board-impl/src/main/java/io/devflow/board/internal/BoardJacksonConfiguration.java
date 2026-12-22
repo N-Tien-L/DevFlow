@@ -398,6 +398,7 @@ class BoardJacksonConfiguration {
             List<UUID> taskIds = null;
             UUID destinationColumnId = null;
             UUID assigneeId = null;
+            List<UUID> assigneeIds = null;
             TaskPriority priority = null;
             Boolean archived = null;
 
@@ -415,6 +416,10 @@ class BoardJacksonConfiguration {
                             "INVALID_REQUEST", "destinationColumnId must be a valid UUID.");
                     case "assigneeId" -> assigneeId = readNullableUuid(parser, valueToken,
                             "INVALID_ASSIGNEE", "assigneeId must be a valid UUID or null.");
+                    case "assigneeIds" -> assigneeIds = valueToken == JsonToken.VALUE_NULL
+                            ? null
+                            : readUuidArrayStrict(parser, valueToken, "INVALID_ASSIGNEE",
+                                    "assigneeIds must be an array of valid UUIDs.");
                     case "priority" -> priority = readNullableStrictEnum(parser, valueToken, TaskPriority.class,
                             "INVALID_PRIORITY", "priority must be LOW, MEDIUM, HIGH, or URGENT.");
                     case "archived" -> archived = readNullableStrictBoolean(valueToken,
@@ -423,7 +428,8 @@ class BoardJacksonConfiguration {
                             "UNKNOWN_FIELDS", "The request contains unsupported fields.");
                 }
             }
-            return new BoardBulkActionRequest(action, taskIds, destinationColumnId, assigneeId, priority, archived);
+            return new BoardBulkActionRequest(
+                    action, taskIds, destinationColumnId, assigneeId, priority, archived, assigneeIds);
         }
     }
 

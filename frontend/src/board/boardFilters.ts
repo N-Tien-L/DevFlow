@@ -1,4 +1,5 @@
 import type { BoardFilterCriteria, TaskIssueType, TaskListItem, TaskPriority } from '../types/board';
+import { resolveTaskAssigneeIds } from './boardValidation';
 
 export type DueFilter = '' | 'OVERDUE' | 'TODAY' | 'THIS_WEEK';
 
@@ -81,9 +82,10 @@ export function matchesBoardFilters(task: TaskListItem, filters: BoardFilterStat
     && !task.taskKey.toLocaleLowerCase().includes(term)) {
     return false;
   }
+  const taskAssignees = resolveTaskAssigneeIds(task);
   if (filters.assigneeId === 'unassigned') {
-    if (task.assigneeId) return false;
-  } else if (filters.assigneeId && task.assigneeId !== filters.assigneeId) {
+    if (taskAssignees.length > 0) return false;
+  } else if (filters.assigneeId && !taskAssignees.includes(filters.assigneeId)) {
     return false;
   }
   if (filters.priority && task.priority !== filters.priority) return false;
