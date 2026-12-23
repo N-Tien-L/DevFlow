@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import type { ApiRequest } from '../../api/boardApi';
+import { resolveTaskAssigneeIds } from '../../board/boardValidation';
 import type { BoardColumn, TaskIssueType, TaskListItem, TaskPriority, WorkspaceMember } from '../../types/board';
 import type { TaskGitSummary } from '../../types/gitci';
 import {
@@ -15,13 +16,13 @@ import {
   UserIcon,
 } from '../common/Icons';
 import {
-  Avatar,
   BlockedBadge,
   IssueTypeBadge,
   PriorityBadge,
   STATUS_CATEGORY_META,
   StoryPointsBadge,
 } from '../common/UiPrimitives';
+import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import { MAX_BULK_SELECTION } from './BulkActionToolbar';
 import { BoardTaskPreview } from './BoardTaskPreview';
 
@@ -161,12 +162,16 @@ export function BoardListView({
     const list: FlattenedRow[] = [];
     for (const column of columns) {
       for (const task of column.visibleTasks) {
-        const member = task.assigneeId ? membersById.get(task.assigneeId) : undefined;
-        const assigneeName = !task.assigneeId
-          ? ''
-          : task.assigneeId === currentUserId
-            ? (member?.fullName ? `${member.fullName} (Tôi)` : 'Tôi')
-            : (member?.fullName ?? `Thành viên ${task.assigneeId.slice(0, 8)}`);
+        const assigneeIds = resolveTaskAssigneeIds(task);
+        const assigneeName = assigneeIds
+          .map((id) => {
+            const member = membersById.get(id);
+            if (id === currentUserId) {
+              return member?.fullName ? `${member.fullName} (Tôi)` : 'Tôi';
+            }
+            return member?.fullName ?? `Thành viên ${id.slice(0, 8)}`;
+          })
+          .join(', ');
         list.push({ task, column, assigneeName });
       }
     }
@@ -417,13 +422,13 @@ export function BoardListView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {sortedRows.map(({ task, column, assigneeName }, index) => {
+                  {sortedRows.map(({ task, column }, index) => {
                     const selected = selectedTaskIds.has(task.id);
                     const previewed = previewRow?.task.id === task.id;
                     const statusMeta = STATUS_CATEGORY_META[column.statusCategory] ?? STATUS_CATEGORY_META.TODO;
                     const overdue = isOverdue(task, column, nowMs);
                     const selectionCapReached = !selected && selectedTaskIds.size >= MAX_BULK_SELECTION;
-                    const member = task.assigneeId ? membersById.get(task.assigneeId) : undefined;
+                    const assigneeIds = resolveTaskAssigneeIds(task);
                     const gitSummary = gitSummariesByTaskId?.get(task.id);
                     const issueType = <IssueTypeBadge issueType={task.issueType ?? 'TASK'} />;
                     const storyPoints = task.storyPoints == null ? null : <StoryPointsBadge storyPoints={task.storyPoints} />;
@@ -544,12 +549,12 @@ export function BoardListView({
                             <PriorityBadge priority={task.priority} className="px-1 [&>span]:sr-only" />
                           </td>
                           <td className={clsx(ASSIGNEE_COLUMN, 'px-2 py-2')}>
-                            <span className="flex min-w-0 items-center gap-1.5 text-slate-700" title={assigneeName || 'Chưa giao'}>
-                              {task.assigneeId
-                                ? <Avatar seed={task.assigneeId} name={assigneeName} avatarUrl={member?.avatarUrl} size="xs" />
-                                : <UserIcon className="size-4 shrink-0 text-slate-500" />}
-                              <span className="sr-only">{assigneeName || 'Chưa giao'}</span>
-                            </span>
+                            <AssigneeAvatarStack
+                              assigneeIds={assigneeIds}
+                              membersById={membersById}
+                              currentUserId={currentUserId}
+                              compact
+                            />
                           </td>
                           <td className={clsx('px-2 py-2', METADATA_COLUMN)}>
                             {issueType}
@@ -573,7 +578,10 @@ export function BoardListView({
                 titleRef={previewTitleRef}
                 task={previewRow.task}
                 column={previewRow.column}
-                member={previewRow.task.assigneeId ? membersById.get(previewRow.task.assigneeId) : undefined}
+                member={(() => {
+                  const firstAssigneeId = resolveTaskAssigneeIds(previewRow.task)[0];
+                  return firstAssigneeId ? membersById.get(firstAssigneeId) : undefined;
+                })()}
                 assigneeName={previewRow.assigneeName}
                 dueDate={formatDueDate(previewRow.task.dueDate)}
                 overdue={isOverdue(previewRow.task, previewRow.column, nowMs)}

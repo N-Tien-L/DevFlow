@@ -487,4 +487,8 @@ export const messagesEn = {
   'audit.exportErrorUnavailable': 'The audit log cannot be exported right now. Please retry in {seconds} seconds.',
   'audit.exportErrorRateLimited': 'You are exporting too quickly. Please retry in {seconds} seconds.',
   'audit.exportErrorGeneric': 'Could not export the audit log. Please try again.',
+  'assignee.unassigned': 'Unassigned',
+  'assignee.me': 'Me',
+  'assignee.meSuffix': '{name} (Me)',
+  'assignee.ariaLabel': 'Assignees: {names}',
 } as const satisfies Record<MessageKey, string>;

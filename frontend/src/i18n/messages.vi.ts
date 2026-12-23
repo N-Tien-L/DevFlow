@@ -485,6 +485,10 @@ export const messagesVi = {
   'audit.exportErrorUnavailable': 'Không thể xuất nhật ký lúc này. Vui lòng thử lại sau {seconds} giây.',
   'audit.exportErrorRateLimited': 'Bạn xuất dữ liệu quá nhanh. Vui lòng thử lại sau {seconds} giây.',
   'audit.exportErrorGeneric': 'Không xuất được nhật ký kiểm toán. Vui lòng thử lại.',
+  'assignee.unassigned': 'Chưa giao',
+  'assignee.me': 'Tôi',
+  'assignee.meSuffix': '{name} (Tôi)',
+  'assignee.ariaLabel': 'Người phụ trách: {names}',
 } as const;
 
 export type MessageKey = keyof typeof messagesVi;

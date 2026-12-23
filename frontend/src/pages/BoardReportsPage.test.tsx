@@ -374,4 +374,32 @@ describe('BoardReportsPage', () => {
       '/api/v1/boards/b-1/reports/workload?maxTasks=3&maxPoints=13',
     ]);
   });
+
+  it('uses PR-0 semantic chart tokens (--chart-1..5, --destructive) and separates unassigned workload totals', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/boards/b-1') return BOARD;
+      if (path === '/api/v1/boards/b-1/sprints') return [];
+      if (path.startsWith('/api/v1/auth/workspaces/ws-1/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.includes('/reports/cycle-time')) return CYCLE_TIME;
+      if (path.includes('/reports/lead-time')) return LEAD_TIME;
+      if (path.includes('/reports/cfd')) return CFD;
+      if (path.includes('/reports/burndown')) return BURNDOWN;
+      if (path.includes('/reports/workload')) return WORKLOAD;
+      return {};
+    });
+
+    await renderPage();
+
+    const html = container?.innerHTML ?? '';
+    expect(html).toContain('var(--chart-1)');
+    expect(html).toContain('var(--chart-2)');
+    expect(html).toContain('var(--chart-3)');
+    expect(html).toContain('var(--chart-4)');
+    expect(html).toContain('var(--chart-5)');
+    expect(html).toContain('var(--destructive)');
+    expect(container?.textContent).toContain('Chưa giao người phụ trách');
+    expect(container?.textContent).toContain('1 thẻ · 5 pts');
+  });
 });
