@@ -20,7 +20,7 @@ The shipped workspace-settings-and-audit-log spec resolves the first criterion m
 
 - Use the existing responsive shell and a consistent current-section indicator, workspace context and recovery actions across settings, audit, repository and chat webhook screens.
 - Apply the proposed visual treatment to personal notification preferences in their current account location. Preserve digest preview and personal scope.
-- Retain production data access and permissions. Review desktop and mobile layouts with the owner before implementation. Prototype approval only covers fixtures.
+- Retain production data access and permissions. The owner approved this migration scope before implementation. Prototype approval only covers fixtures.
 
 ## Capabilities
 
@@ -30,7 +30,7 @@ The shipped workspace-settings-and-audit-log spec resolves the first criterion m
 
 ### Modified Capabilities
 
-None. Existing workspace-settings-and-audit-log, github-repository-onboarding and chat-webhook-alerts contracts remain binding.
+None. The UI scenarios exercise existing contracts, including the account subset of CAP-NOTIF-002. Existing workspace-settings-and-audit-log, github-repository-onboarding and chat-webhook-alerts contracts remain binding.
 
 ## Impact
 

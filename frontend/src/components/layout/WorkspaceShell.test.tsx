@@ -1,0 +1,535 @@
+// @vitest-environment jsdom
+import { StrictMode, act, useEffect, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as authModule from '../../auth/AuthProvider';
+import { I18nProvider } from '../../i18n/I18nProvider';
+import { ApiError, type WorkspaceSummary } from '../../types/board';
+import { WorkspaceShell } from './WorkspaceShell';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const WS_1 = '11111111-1111-4111-8111-111111111111';
+const WS_2 = '22222222-2222-4222-8222-222222222222';
+
+function makeWorkspace(id: string, name: string, role: string): WorkspaceSummary {
+  return {
+    id,
+    name,
+    slug: name.toLowerCase().replace(/\s+/g, '-'),
+    role,
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(reason?: unknown): void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function LocationProbe({ onChange }: { onChange(url: string): void }) {
+  const location = useLocation();
+  onChange(`${location.pathname}${location.search}`);
+  return null;
+}
+
+function NavigateProbe({ onReady }: { onReady(navigate: (to: string) => void): void }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    onReady((to) => {
+      void navigate(to);
+    });
+  }, [navigate, onReady]);
+  return null;
+}
+
+function DelayedHeadingPage({ title, delayMs }: { title: string; delayMs: number }) {
+  const [ready, setReady] = useState(delayMs === 0);
+  useEffect(() => {
+    if (delayMs === 0) return undefined;
+    const timer = window.setTimeout(() => setReady(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+  if (!ready) return <div role="status">Đang tải…</div>;
+  return (
+    <main>
+      <h1>{title}</h1>
+    </main>
+  );
+}
+
+describe('WorkspaceShell', () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  let currentUrl = '';
+  let originalShowModal: typeof HTMLDialogElement.prototype.showModal | undefined;
+  let originalClose: typeof HTMLDialogElement.prototype.close | undefined;
+  let requestMock: ReturnType<typeof vi.fn>;
+
+  function mockAuth(
+    handler: (path: string, init?: RequestInit) => Promise<unknown>,
+    options?: { userId?: string; sessionGeneration?: number },
+  ) {
+    requestMock = vi.fn(async (path: string, init?: RequestInit) => handler(path, init));
+    vi.spyOn(authModule, 'useAuth').mockReturnValue({
+      user: {
+        id: options?.userId ?? 'u-1',
+        email: 'user@devflow.test',
+        fullName: 'Dev User',
+        avatarUrl: null,
+      },
+      ready: true,
+      sessionGeneration: options?.sessionGeneration ?? 1,
+      sessionEnd: null,
+      signIn: vi.fn(),
+      signOut: vi.fn(),
+      endDeletedAccountSession: vi.fn(),
+      completeOAuthLogin: vi.fn(),
+      endUnlinkedSession: vi.fn(),
+      getValidAccessToken: vi.fn().mockResolvedValue('token'),
+      request: requestMock as unknown as ReturnType<typeof authModule.useAuth>['request'],
+    });
+    return requestMock;
+  }
+
+  async function flush() {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  function railNav(): HTMLElement {
+    const nav = container?.querySelector<HTMLElement>('aside.df-rail nav');
+    if (!nav) throw new Error('Rail navigation not found');
+    return nav;
+  }
+
+  function drawerDialog(): HTMLDialogElement {
+    const dialog = document.body.querySelector<HTMLDialogElement>('dialog.df-menu-dialog');
+    if (!dialog) throw new Error('Drawer dialog not found');
+    return dialog;
+  }
+
+  function drawerNav(): HTMLElement {
+    const nav = drawerDialog().querySelector<HTMLElement>('nav');
+    if (!nav) throw new Error('Drawer navigation not found');
+    return nav;
+  }
+
+  function menuTrigger(): HTMLButtonElement {
+    const button = container?.querySelector<HTMLButtonElement>('button.df-menu');
+    if (!button) throw new Error('Menu trigger button not found');
+    return button;
+  }
+
+  function linkByHref(scope: ParentNode, hrefPrefix: string): HTMLAnchorElement | null {
+    return Array.from(scope.querySelectorAll<HTMLAnchorElement>('a'))
+      .find((link) => link.getAttribute('href') === hrefPrefix || link.getAttribute('href')?.startsWith(`${hrefPrefix}?`)) ?? null;
+  }
+
+  async function renderShell(
+    initialEntry: string,
+    options?: {
+      locale?: 'vi' | 'en';
+      delayedAuditMs?: number;
+      onNavigateReady?: (navigate: (to: string) => void) => void;
+    },
+  ) {
+    const locale = options?.locale ?? 'vi';
+    const delayedAuditMs = options?.delayedAuditMs ?? 0;
+    const wrap = (node: React.ReactNode) => <WorkspaceShell>{node}</WorkspaceShell>;
+
+    const routes = (
+      <Routes>
+        <Route path="/workspaces" element={wrap(<main><h1>Chọn workspace</h1></main>)} />
+        <Route path="/boards" element={wrap(<main><h1>Bảng công việc</h1></main>)} />
+        <Route path="/my-tasks" element={wrap(<main><h1>Việc của tôi</h1></main>)} />
+        <Route path="/account" element={wrap(<main><h1>Tài khoản</h1></main>)} />
+        <Route
+          path="/workspaces/:workspaceId/members"
+          element={wrap(<main><h1>Thành viên workspace</h1></main>)}
+        />
+        <Route
+          path="/workspaces/:workspaceId/repositories"
+          element={wrap(<main><h1>Kho mã nguồn</h1></main>)}
+        />
+        <Route
+          path="/workspaces/:workspaceId/settings"
+          element={wrap(<main><h1>Cài đặt workspace</h1></main>)}
+        />
+        <Route
+          path="/workspaces/:workspaceId/audit-logs"
+          element={wrap(<DelayedHeadingPage title="Nhật ký kiểm toán" delayMs={delayedAuditMs} />)}
+        />
+        <Route
+          path="/workspaces/:workspaceId/webhooks"
+          element={wrap(<main><h1>Webhook thông báo</h1></main>)}
+        />
+      </Routes>
+    );
+
+    await act(async () => {
+      root?.render(
+        <StrictMode>
+          <I18nProvider initialLocale={locale}>
+            <MemoryRouter initialEntries={[initialEntry]}>
+              <LocationProbe onChange={(url) => { currentUrl = url; }} />
+              {options?.onNavigateReady && <NavigateProbe onReady={options.onNavigateReady} />}
+              {routes}
+            </MemoryRouter>
+          </I18nProvider>
+        </StrictMode>,
+      );
+    });
+    await flush();
+  }
+
+  beforeEach(() => {
+    currentUrl = '';
+    originalShowModal = HTMLDialogElement.prototype.showModal;
+    originalClose = HTMLDialogElement.prototype.close;
+    HTMLDialogElement.prototype.showModal = function showModal() {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function close() {
+      const wasOpen = this.hasAttribute('open');
+      this.removeAttribute('open');
+      if (wasOpen) {
+        this.dispatchEvent(new Event('close'));
+      }
+    };
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+    }
+    container?.remove();
+    container = null;
+    if (originalShowModal) HTMLDialogElement.prototype.showModal = originalShowModal;
+    if (originalClose) HTMLDialogElement.prototype.close = originalClose;
+    vi.restoreAllMocks();
+  });
+
+  it('shows workspace context, retained links, and manager-only links for OWNER and ADMIN with aria-current and distinct nav labels', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`, { locale: 'en' });
+
+    const rail = railNav();
+    const drawer = drawerNav();
+    expect(rail.getAttribute('aria-label')).toBeTruthy();
+    expect(drawer.getAttribute('aria-label')).toBeTruthy();
+    expect(rail.getAttribute('aria-label')).not.toBe(drawer.getAttribute('aria-label'));
+
+    for (const nav of [rail, drawer]) {
+      expect(nav.textContent).toContain('Alpha Team');
+      expect(nav.textContent).toContain('Owner');
+      expect(linkByHref(nav, '/boards')).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/members`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/repositories`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/settings`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/webhooks`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/settings`)?.getAttribute('aria-current')).toBe('page');
+      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)?.getAttribute('aria-current')).toBeNull();
+    }
+
+    // Account link remains intact in the footer.
+    expect(linkByHref(container as HTMLElement, '/account')).not.toBeNull();
+  });
+
+  it('hides manager-only links for MEMBER while retaining boards, members, and repositories', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Member Space', 'MEMBER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    for (const nav of [railNav(), drawerNav()]) {
+      expect(nav.textContent).toContain('Member Space');
+      expect(nav.textContent).toContain('Thành viên');
+      expect(linkByHref(nav, '/boards')).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/members`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/repositories`)).not.toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/settings`)).toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/audit-logs`)).toBeNull();
+      expect(linkByHref(nav, `/workspaces/${WS_1}/webhooks`)).toBeNull();
+    }
+  });
+
+  it('resolves workspace context and manager links from ?workspace= query parameter on /boards', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Query Space', 'ADMIN')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/boards?workspace=${WS_1}`, { locale: 'en' });
+
+    const rail = railNav();
+    expect(rail.textContent).toContain('Query Space');
+    expect(rail.textContent).toContain('Admin');
+    const boardsLink = linkByHref(rail, '/boards');
+    expect(boardsLink?.getAttribute('href')).toBe(`/boards?workspace=${WS_1}`);
+    expect(boardsLink?.getAttribute('aria-current')).toBe('page');
+    expect(linkByHref(rail, `/workspaces/${WS_1}/members`)).not.toBeNull();
+    expect(linkByHref(rail, `/workspaces/${WS_1}/settings`)).not.toBeNull();
+    expect(linkByHref(rail, `/workspaces/${WS_1}/audit-logs`)).not.toBeNull();
+    expect(linkByHref(rail, `/workspaces/${WS_1}/webhooks`)).not.toBeNull();
+  });
+
+  it('updates visible manager links when live listWorkspaces reports a role demotion across navigation', async () => {
+    let currentRole = 'ADMIN';
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Role Space', currentRole)];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    let navigate!: (to: string) => void;
+    await renderShell(`/workspaces/${WS_1}/settings`, {
+      onNavigateReady: (fn) => { navigate = fn; },
+    });
+
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/audit-logs`)).not.toBeNull();
+
+    currentRole = 'MEMBER';
+    await act(async () => { navigate(`/workspaces/${WS_1}/audit-logs`); });
+    await flush();
+
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/settings`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/audit-logs`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/webhooks`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/members`)).not.toBeNull();
+  });
+
+  it('aborts and ignores late listWorkspaces responses from the previous workspace after switching', async () => {
+    const ws1Requests: Array<{ deferred: Deferred<WorkspaceSummary[]>; signal?: AbortSignal }> = [];
+    const second = createDeferred<WorkspaceSummary[]>();
+    let switchedToWs2 = false;
+
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/auth/workspaces') {
+        if (!switchedToWs2) {
+          const deferred = createDeferred<WorkspaceSummary[]>();
+          ws1Requests.push({ deferred, signal: init?.signal ?? undefined });
+          return deferred.promise;
+        }
+        return second.promise;
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    let navigate!: (to: string) => void;
+    await renderShell(`/workspaces/${WS_1}/settings`, {
+      onNavigateReady: (fn) => { navigate = fn; },
+    });
+
+    expect(ws1Requests.length).toBeGreaterThan(0);
+
+    switchedToWs2 = true;
+    await act(async () => { navigate(`/workspaces/${WS_2}/settings`); });
+    await flush();
+
+    for (const req of ws1Requests) {
+      expect(req.signal?.aborted).toBe(true);
+    }
+
+    await act(async () => {
+      second.resolve([makeWorkspace(WS_2, 'Second Member WS', 'MEMBER')]);
+    });
+    await flush();
+
+    expect(railNav().textContent).toContain('Second Member WS');
+    expect(linkByHref(railNav(), `/workspaces/${WS_2}/settings`)).toBeNull();
+
+    await act(async () => {
+      for (const req of ws1Requests) {
+        req.deferred.resolve([
+          makeWorkspace(WS_1, 'First Owner WS', 'OWNER'),
+          makeWorkspace(WS_2, 'Second Owner Stale', 'OWNER'),
+        ]);
+      }
+    });
+    await flush();
+
+    expect(railNav().textContent).toContain('Second Member WS');
+    expect(railNav().textContent).not.toContain('First Owner WS');
+    expect(linkByHref(railNav(), `/workspaces/${WS_2}/settings`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_2}/audit-logs`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_2}/webhooks`)).toBeNull();
+  });
+
+  it('fails closed when listWorkspaces errors or omits the current workspace while keeping retained links', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') throw new ApiError('forbidden', 403);
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    expect(linkByHref(railNav(), '/boards')).not.toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/members`)).not.toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/repositories`)).not.toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/settings`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/audit-logs`)).toBeNull();
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/webhooks`)).toBeNull();
+  });
+
+  it('closes the mobile drawer on Escape, returns focus to the trigger, and preserves URL', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    const trigger = menuTrigger();
+    trigger.focus();
+    await act(async () => { trigger.click(); });
+    expect(drawerDialog().open).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+    await act(async () => {
+      drawerDialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await flush();
+
+    expect(drawerDialog().open).toBe(false);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/settings`);
+  });
+
+  it('closes the mobile drawer and focuses the destination h1 when selecting Audit log across shell remount', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    const trigger = menuTrigger();
+    trigger.focus();
+    await act(async () => { trigger.click(); });
+    expect(drawerDialog().open).toBe(true);
+
+    const auditLink = linkByHref(drawerNav(), `/workspaces/${WS_1}/audit-logs`);
+    expect(auditLink).not.toBeNull();
+
+    await act(async () => { auditLink?.click(); });
+    await flush();
+
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/audit-logs`);
+    expect(drawerDialog().open).toBe(false);
+    const heading = container?.querySelector('h1');
+    expect(heading?.textContent).toBe('Nhật ký kiểm toán');
+    expect(document.activeElement).toBe(heading);
+    expect(linkByHref(railNav(), `/workspaces/${WS_1}/audit-logs`)?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('focuses an asynchronously rendered h1 after section navigation across shell remount', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`, { delayedAuditMs: 30 });
+
+    const auditLink = linkByHref(railNav(), `/workspaces/${WS_1}/audit-logs`);
+    expect(auditLink).not.toBeNull();
+
+    await act(async () => { auditLink?.click(); });
+    await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 60)); });
+    await flush();
+
+    const heading = container?.querySelector('h1');
+    expect(heading?.textContent).toBe('Nhật ký kiểm toán');
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('keeps the drawer open and skips focus handoff on modifier-key link clicks', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    const trigger = menuTrigger();
+    await act(async () => { trigger.click(); });
+    const auditLink = linkByHref(drawerNav(), `/workspaces/${WS_1}/audit-logs`);
+    expect(auditLink).not.toBeNull();
+
+    await act(async () => {
+      // Prevent jsdom from trying to open a real tab after React handles Ctrl+click.
+      document.addEventListener('click', (event) => event.preventDefault(), { once: true });
+      auditLink?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    });
+    await flush();
+
+    expect(drawerDialog().open).toBe(true);
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/settings`);
+  });
+
+  it('closes the mobile drawer before focusing h1 when clicking the active route link', async () => {
+    mockAuth(async (path) => {
+      if (path === '/api/v1/auth/workspaces') return [makeWorkspace(WS_1, 'Alpha Team', 'OWNER')];
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    await renderShell(`/workspaces/${WS_1}/settings`);
+
+    const heading = container?.querySelector('h1') as HTMLHeadingElement | null;
+    expect(heading).not.toBeNull();
+
+    await act(async () => { menuTrigger().click(); });
+    const dialog = drawerDialog();
+    expect(dialog.open).toBe(true);
+
+    let dialogOpenDuringFocus: boolean | null = null;
+    const origFocus = heading!.focus.bind(heading);
+    heading!.focus = () => {
+      dialogOpenDuringFocus = dialog.open;
+      origFocus();
+    };
+
+    const settingsLink = linkByHref(drawerNav(), `/workspaces/${WS_1}/settings`);
+    expect(settingsLink).not.toBeNull();
+
+    await act(async () => { settingsLink?.click(); });
+    await flush();
+
+    expect(dialogOpenDuringFocus).toBe(false);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('does not call listWorkspaces outside a workspace route and keeps account aria-current', async () => {
+    const req = mockAuth(async () => []);
+    await renderShell('/account');
+    expect(req).not.toHaveBeenCalled();
+    expect(linkByHref(container as HTMLElement, '/account')?.getAttribute('aria-current')).toBe('page');
+  });
+});

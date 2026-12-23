@@ -44,6 +44,11 @@ The settings view SHALL show permitted actions for the live workspace, distingui
 - **WHEN** the confirmation mismatches or the user is an admin
 - **THEN** deletion cannot be submitted and the admin has no delete control
 
+#### Scenario: Keep a draft
+
+- **WHEN** a manager cancels navigation after changing the workspace name
+- **THEN** the original route and unsaved edits remain visible
+
 ### Requirement: Consistent audit results and downloads
 
 The audit view SHALL retain URL filters, server pagination, a visible cutoff and explicit refresh. CSV and JSON downloads SHALL use the same filter scope and cutoff across all pages.
@@ -57,6 +62,11 @@ The audit view SHALL retain URL filters, server pagination, a visible cutoff and
 
 - **WHEN** an export receives 503 or 429
 - **THEN** results and filters remain available, no file is created and retry respects the server wait time
+
+#### Scenario: Refresh the audit snapshot
+
+- **WHEN** a manager explicitly refreshes a result set at the server page limit
+- **THEN** the viewer requests a fresh snapshot from the first page, displays its returned cutoff and respects the new page limit
 
 ### Requirement: Confidential integration controls
 
@@ -77,6 +87,11 @@ Integration pages SHALL separate chat destinations from repository registration 
 - **WHEN** a test fails or the destination circuit is open
 - **THEN** a safe failure state identifies the affected destination without exposing provider payloads, echoing credentials or retrying automatically
 
+#### Scenario: Rotation overlap
+
+- **WHEN** GitHub rotation returns previousValidUntil
+- **THEN** the one-time panel shows the previous secret expiry without revealing the old value
+
 ### Requirement: Personal notification context
 
 The account preferences panel SHALL identify settings as personal, preserve channel and digest controls, and distinguish preview from persisted state.
@@ -90,3 +105,13 @@ The account preferences panel SHALL identify settings as personal, preserve chan
 
 - **WHEN** saving returns 409
 - **THEN** the panel requests a reload and blocks further saves until current preferences are loaded
+
+#### Scenario: Invalid schedule
+
+- **WHEN** a personal schedule fails field validation
+- **THEN** the invalid fields are identified and edits remain available
+
+#### Scenario: Save throttled or uncertain
+
+- **WHEN** preference saving is throttled or its outcome cannot be confirmed
+- **THEN** the panel respects Retry-After for throttling and requires a reload before resubmitting an uncertain write

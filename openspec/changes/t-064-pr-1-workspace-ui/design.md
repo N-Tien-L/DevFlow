@@ -12,9 +12,9 @@ Make context, actions and recovery predictable at 360 and 1440 px in both themes
 
 1. Reuse App.tsx, RequireAuth, WorkspaceShell, its mobile dialog and PR-0 UiPrimitives. Use a shared section header and local navigation with aria-current. Keep a single navigation landmark per visible menu with distinct labels. A second router would lose deep links and duplicate workspace selection. Preserve keyboard shortcuts, skip links and existing unsaved-change guards.
 2. Keep /workspaces/:workspaceId/{settings,audit-logs,repositories,webhooks} and /account. Resolve roles through boardApi in the active workspace. Key protected view state by workspace and session, abort requests and discard stale completions including blobs. Clear sensitive state on permission loss. Server checks remain authoritative even for direct URLs.
-3. WorkspaceSettingsPage and WorkspaceAuditLogPage retain workspaceSettingsApi and types/audit.ts. Preserve omitted versus nullable patch fields, NFC name confirmation, field errors and owner-only delete. Keep AUTH/BOARD filters and cutoff stable across paging and export. Explicit refresh renews the snapshot. Preserve formula-safe server files and blob cleanup.
+3. WorkspaceSettingsPage and WorkspaceAuditLogPage retain workspaceSettingsApi and types/audit.ts. Preserve omitted versus nullable patch fields, NFC comparison for confirmation with the original unmodified input sent to DELETE, field errors and owner-only delete. Keep AUTH/BOARD filters and cutoff stable across paging and export. Explicit refresh renews the snapshot. Preserve formula-safe server files and blob cleanup.
 4. WorkspaceWebhookSettingsPage uses workspaceWebhookApi and types/webhook.ts for Slack, Discord and Teams. Keep create, metadata edit, replace URL, enable, test and confirmed delete. RepositoryConnectionsPage uses gitciApi for GitHub list, registration and rotation. Preserve previousValidUntil. Never persist secrets or include them in URLs, logs, screenshots or toasts.
-5. NotificationSettingsSection stays under account. Use notificationApi and types/notification.ts for version, channels, zoneId, digestTime and preview. Preserve invalid-field feedback and reload after conflicts or uncertain saves.
+5. NotificationSettingsSection stays under account. Use notificationApi and types/notification.ts for version, channels, zoneId, digestTime and preview. Map transport and parser errors to localized UI copy. Preserve invalid-field feedback and reload after conflicts or uncertain saves.
 
 ## Risks / Trade-offs
 
@@ -26,4 +26,4 @@ Review responsive states against the scoped Registry evidence before coding. Ver
 
 ## Open Questions
 
-Owner review covers the proposed shell, integrations and personal preferences alongside the settings and audit layout. No production approval inferred from fixture evidence.
+Owner sign-off on PR-1 before implementation covers the proposed shell, integrations and personal preferences alongside the settings and audit layout. No production approval inferred from fixture evidence.

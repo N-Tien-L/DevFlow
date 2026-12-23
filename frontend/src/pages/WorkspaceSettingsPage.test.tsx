@@ -465,17 +465,12 @@ describe('WorkspaceSettingsPage', () => {
     expect(currentUrl).toBe('/workspaces');
   });
 
-  it('shows delete errors from 409/403/503/429 without closing the dialog', async () => {
+  it('allows retry after recoverable delete failures and clears the workspace on 403', async () => {
     const errors = [
       {
         status: 409,
         body: { code: 'WORKSPACE_NAME_MISMATCH', title: 'Mismatch' },
         expected: 'Tên xác nhận không khớp với tên workspace hiện tại.',
-      },
-      {
-        status: 403,
-        body: { code: 'WORKSPACE_PERMISSION_DENIED', title: 'Forbidden' },
-        expected: 'Bạn không còn quyền xoá workspace này.',
       },
       {
         status: 503,
@@ -486,6 +481,11 @@ describe('WorkspaceSettingsPage', () => {
         status: 429,
         body: { code: 'RATE_LIMIT_EXCEEDED', title: 'Slow down', retryAfterSeconds: 9 },
         expected: 'thử lại sau 9 giây',
+      },
+      {
+        status: 403,
+        body: { code: 'WORKSPACE_PERMISSION_DENIED', title: 'Forbidden' },
+        expected: 'Bạn không còn quyền xoá workspace này.',
       },
     ];
     let index = 0;
@@ -524,6 +524,13 @@ describe('WorkspaceSettingsPage', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       });
       await settle();
+      if (testCase.status === 403) {
+        expect(container?.querySelector('dialog, form')).toBeNull();
+        expect(container?.textContent).toContain(testCase.expected);
+        expect(container?.textContent).not.toContain(SETTINGS.name);
+        expect(container?.querySelector('a[href="/workspaces"]')).not.toBeNull();
+        continue;
+      }
       expect(dialog.hasAttribute('open')).toBe(true);
       expect(dialog.textContent).toContain(testCase.expected);
       expect(confirmButton.disabled).toBe(false);
@@ -618,5 +625,324 @@ describe('WorkspaceSettingsPage', () => {
       root = null;
     });
     expect(deleteSignal?.aborted).toBe(true);
+  });
+
+  it('clears stale settings, draft, and danger zone when PATCH returns 403 and offers a link back to workspaces', async () => {
+    mockAuthRequest(async (path, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: SETTINGS.name, slug: SETTINGS.slug, role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      if (path === `/api/v1/workspaces/${WS_1}` && method === 'PATCH') {
+        throw new ApiError('Forbidden', 403, { status: 403, code: 'WORKSPACE_PERMISSION_DENIED' });
+      }
+      throw new Error(`Unexpected request ${method} ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    await act(async () => {
+      setInputValue(nameInput, 'Renamed before revoke');
+    });
+    await act(async () => {
+      buttonWithText('Lưu thay đổi')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Không có quyền truy cập');
+    expect(container?.querySelector('form')).toBeNull();
+    expect(container?.textContent).not.toContain('Vùng nguy hiểm');
+    expect(container?.textContent).not.toContain('Renamed before revoke');
+    expect(container?.querySelector('a[href="/workspaces"]')).not.toBeNull();
+  });
+
+  it('shows a retry button when initial load fails and recovers on retry', async () => {
+    let unavailable = true;
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: SETTINGS.name, slug: SETTINGS.slug, role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) {
+
+        if (unavailable) {
+          throw new ApiError('Service unavailable', 503, { status: 503, title: 'Temporarily unavailable' });
+        }
+        return SETTINGS;
+      }
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    expect(container?.querySelector('[role="alert"]')?.textContent).toContain('Temporarily unavailable');
+    unavailable = false;
+    const retryButton = buttonWithText('Thử lại')!;
+    expect(retryButton).toBeDefined();
+    await act(async () => {
+      retryButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')?.value).toBe(SETTINGS.name);
+  });
+
+  it('protects unsaved edits on navigation and beforeunload, and disables delete while dirty', async () => {
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: SETTINGS.name, slug: SETTINGS.slug, role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    // Clean state allows beforeunload without preventing default.
+    const cleanUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(cleanUnload);
+    expect(cleanUnload.defaultPrevented).toBe(false);
+
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    await act(async () => {
+      setInputValue(nameInput, 'Bản nháp chưa lưu');
+    });
+
+    // Delete trigger is disabled while there are unsaved changes.
+    expect(buttonWithText('Xoá workspace vĩnh viễn')?.disabled).toBe(true);
+
+    const dirtyUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirtyUnload);
+    expect(dirtyUnload.defaultPrevented).toBe(true);
+
+    // Intercepting in-page navigation link opens the unsaved-changes confirmation group.
+    const auditLink = container!.querySelector<HTMLAnchorElement>(`a[href="/workspaces/${WS_1}/audit-logs"]`)!;
+    await act(async () => {
+      auditLink.click();
+    });
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/settings`);
+    const group = container!.querySelector<HTMLElement>('[role="group"][aria-label*="chưa lưu"]');
+    expect(group).not.toBeNull();
+
+    // Staying keeps the draft and current URL intact.
+    await act(async () => {
+      buttonWithText('Ở lại', group!)?.click();
+    });
+    expect(container!.querySelector<HTMLElement>('[role="group"][aria-label*="chưa lưu"]')).toBeNull();
+    expect(nameInput.value).toBe('Bản nháp chưa lưu');
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/settings`);
+
+    // Confirming leave navigates away to the target link.
+    await act(async () => {
+      auditLink.click();
+    });
+    await act(async () => {
+      buttonWithText('Rời trang', container!.querySelector<HTMLElement>('[role="group"][aria-label*="chưa lưu"]')!)?.click();
+    });
+    expect(currentUrl).toBe(`/workspaces/${WS_1}/audit-logs`);
+  });
+
+  it('rejects blank or overly long names client-side and preserves draft on PATCH 429', async () => {
+    const request = mockAuthRequest(async (path, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: SETTINGS.name, slug: SETTINGS.slug, role: 'ADMIN', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      if (path === `/api/v1/workspaces/${WS_1}` && method === 'PATCH') {
+        throw new ApiError('Rate limited', 429, { status: 429, code: 'RATE_LIMIT_EXCEEDED', retryAfterSeconds: 7 });
+      }
+      throw new Error(`Unexpected request ${method} ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    const saveButton = buttonWithText('Lưu thay đổi')!;
+
+    await act(async () => {
+      setInputValue(nameInput, '   ');
+    });
+    await act(async () => {
+      saveButton.click();
+    });
+    expect(callsTo(request, 'PATCH', `/api/v1/workspaces/${WS_1}`)).toHaveLength(0);
+    expect(nameInput.getAttribute('aria-invalid')).toBe('true');
+
+    await act(async () => {
+      setInputValue(nameInput, 'a'.repeat(101));
+    });
+    await act(async () => {
+      saveButton.click();
+    });
+    expect(callsTo(request, 'PATCH', `/api/v1/workspaces/${WS_1}`)).toHaveLength(0);
+
+    await act(async () => {
+      setInputValue(nameInput, 'Tên hợp lệ');
+    });
+    await act(async () => {
+      saveButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(callsTo(request, 'PATCH', `/api/v1/workspaces/${WS_1}`)).toHaveLength(1);
+    expect(container?.textContent).toContain('7 giây');
+    expect(nameInput.value).toBe('Tên hợp lệ');
+    expect(container?.textContent).not.toContain('Vùng nguy hiểm');
+  });
+
+  it('discards a late settings response that ignores AbortSignal after switching workspaces', async () => {
+    let navigateHandle: NavigateHandle | null = null;
+    let resolveFirst: ((value: unknown) => void) | null = null;
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [
+          { id: WS_1, name: 'One', slug: 'one', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' },
+          { id: WS_2, name: 'Two', slug: 'two', role: 'ADMIN', createdAt: '2026-12-01T00:00:00Z' },
+        ];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) {
+        return await new Promise((resolve) => { resolveFirst = resolve; });
+      }
+      if (path === `/api/v1/workspaces/${WS_2}/settings`) {
+        return { id: WS_2, name: 'Two', slug: 'two', defaultBoardId: null };
+      }
+      if (path.startsWith('/api/v1/workspaces/') && path.includes('/boards?')) {
+        return { items: [], page: 0, size: 100, totalElements: 0, totalPages: 0 };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mountContainer();
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/workspaces/${WS_1}/settings`]}>
+          <NavigateProbe onReady={(handle) => { navigateHandle = handle; }} />
+          <Routes>
+            <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+    await act(async () => {
+      navigateHandle?.navigate(`/workspaces/${WS_2}/settings`);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')?.value).toBe('Two');
+
+    // Late WS_1 response ignoring abort must NOT overwrite WS_2 content or role.
+    await act(async () => {
+      resolveFirst?.({ id: WS_1, name: 'LEAKED_ONE', slug: 'one', defaultBoardId: null });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')?.value).toBe('Two');
+    expect(container?.textContent).not.toContain('LEAKED_ONE');
+  });
+
+  it('prevents duplicate saves and resets saving state when switching workspaces mid-save', async () => {
+    let navigateHandle: NavigateHandle | null = null;
+    let resolvePatch: ((value: unknown) => void) | null = null;
+    const request = mockAuthRequest(async (path, init) => {
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (path === '/api/v1/auth/workspaces') {
+        return [
+          { id: WS_1, name: 'One', slug: 'one', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' },
+          { id: WS_2, name: 'Two', slug: 'two', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' },
+        ];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) {
+        return { id: WS_1, name: 'One', slug: 'one', defaultBoardId: null };
+      }
+      if (path === `/api/v1/workspaces/${WS_2}/settings`) {
+        return { id: WS_2, name: 'Two', slug: 'two', defaultBoardId: null };
+      }
+      if (path.startsWith('/api/v1/workspaces/') && path.includes('/boards?')) {
+        return { items: BOARDS, page: 0, size: 100, totalElements: BOARDS.length, totalPages: 1 };
+      }
+      if (path === `/api/v1/workspaces/${WS_1}` && method === 'PATCH') {
+        return await new Promise((resolve) => { resolvePatch = resolve; });
+      }
+      throw new Error(`Unexpected request ${method} ${path}`);
+    });
+    mountContainer();
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/workspaces/${WS_1}/settings`]}>
+          <NavigateProbe onReady={(handle) => { navigateHandle = handle; }} />
+          <Routes>
+            <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+    await settle();
+
+    const nameInput = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    await act(async () => {
+      setInputValue(nameInput, 'One Updated');
+    });
+    const saveButton = buttonWithText('Lưu thay đổi')!;
+    await act(async () => {
+      saveButton.click();
+      saveButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    expect(callsTo(request, 'PATCH', `/api/v1/workspaces/${WS_1}`)).toHaveLength(1);
+    expect(nameInput.disabled).toBe(true);
+
+    await act(async () => {
+      navigateHandle?.navigate(`/workspaces/${WS_2}/settings`);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    await settle();
+
+    const ws2Input = container!.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')!;
+    expect(ws2Input.value).toBe('Two');
+    expect(ws2Input.disabled).toBe(false);
+
+    // Resolving the old WS_1 save must not overwrite WS_2.
+    await act(async () => {
+      resolvePatch?.({ id: WS_1, name: 'One Updated', slug: 'one', defaultBoardId: null });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(ws2Input.value).toBe('Two');
+  });
+
+  it('does not falsely report no active boards when the boards list fails to load', async () => {
+    mockAuthRequest(async (path) => {
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: SETTINGS.name, slug: SETTINGS.slug, role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path === `/api/v1/workspaces/${WS_1}/settings`) return SETTINGS;
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards?`)) {
+        throw new ApiError('Boards unavailable', 503);
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/settings`);
+
+    expect(container?.querySelector<HTMLInputElement>('input[aria-label="Tên workspace"]')?.value).toBe(SETTINGS.name);
+    expect(container?.textContent).not.toContain('Workspace chưa có board nào đang hoạt động.');
+    expect(container?.textContent).toContain('Không tải được');
   });
 });

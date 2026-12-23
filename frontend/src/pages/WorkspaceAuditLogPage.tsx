@@ -1,3 +1,4 @@
+import { useWorkspaceDenied } from '../components/layout/workspaceList';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -158,47 +159,116 @@ export default function WorkspaceAuditLogPage() {
 
   const [state, setState] = useState<
     | { kind: 'loading' }
-    | { kind: 'forbidden' }
+    | { kind: 'forbidden'; message?: string }
     | { kind: 'error'; message: string }
-    | { kind: 'ready'; data: AuditLogPageResponse }
+    | { kind: 'ready'; data: AuditLogPageResponse; filterKey: string }
   >({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   const [exporting, setExporting] = useState<'csv' | 'json' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportCooldownSeconds, setExportCooldownSeconds] = useState(0);
 
   // Local draft values for text inputs; applied to the URL on submit so shared links carry them.
   const [actorDraft, setActorDraft] = useState(actor);
   const [fromDraft, setFromDraft] = useState(from);
   const [toDraft, setToDraft] = useState(to);
 
+  const listControllerRef = useRef<AbortController | null>(null);
+  const listRequestSeqRef = useRef(0);
   const exportController = useRef<AbortController | null>(null);
   const exportBusyRef = useRef(false);
+  const exportCooldownUntilRef = useRef(0);
+  const exportCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const lastAppliedRef = useRef<string | null>(null);
 
+  const clearExportCooldown = useCallback(() => {
+    if (exportCooldownTimerRef.current !== null) {
+      clearTimeout(exportCooldownTimerRef.current);
+      exportCooldownTimerRef.current = null;
+    }
+    exportCooldownUntilRef.current = 0;
+    setExportCooldownSeconds(0);
+  }, []);
+
+  useWorkspaceDenied(state.kind === 'forbidden');
+  const revokeAccess = useCallback((message?: string) => {
+    exportController.current?.abort();
+    exportController.current = null;
+    exportBusyRef.current = false;
+    setExporting(null);
+    listRequestSeqRef.current += 1;
+    listControllerRef.current?.abort();
+    listControllerRef.current = null;
+    lastAppliedRef.current = null;
+    clearExportCooldown();
+    setRefreshing(false);
+    setExportError(null);
+    setActorDraft('');
+    setFromDraft('');
+    setToDraft('');
+    setState({ kind: 'forbidden', message });
+  }, [clearExportCooldown]);
+
+  const startExportCooldown = useCallback((seconds: number) => {
+    if (exportCooldownTimerRef.current !== null) {
+      clearTimeout(exportCooldownTimerRef.current);
+      exportCooldownTimerRef.current = null;
+    }
+    const durationMs = Math.max(1, seconds) * 1000;
+    exportCooldownUntilRef.current = Date.now() + durationMs;
+    setExportCooldownSeconds(Math.ceil(durationMs / 1000));
+    const tick = () => {
+      const remainingMs = exportCooldownUntilRef.current - Date.now();
+      if (remainingMs <= 0) {
+        exportCooldownTimerRef.current = null;
+        exportCooldownUntilRef.current = 0;
+        if (mountedRef.current) setExportCooldownSeconds(0);
+        return;
+      }
+      if (mountedRef.current) {
+        setExportCooldownSeconds(Math.ceil(remainingMs / 1000));
+      }
+      exportCooldownTimerRef.current = setTimeout(tick, Math.min(1000, remainingMs));
+    };
+    exportCooldownTimerRef.current = setTimeout(tick, Math.min(1000, durationMs));
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      listRequestSeqRef.current += 1;
+      listControllerRef.current?.abort();
+      listControllerRef.current = null;
       exportController.current?.abort();
       exportController.current = null;
       exportBusyRef.current = false;
+      if (exportCooldownTimerRef.current !== null) {
+        clearTimeout(exportCooldownTimerRef.current);
+        exportCooldownTimerRef.current = null;
+      }
+      exportCooldownUntilRef.current = 0;
     };
   }, []);
 
-  // Switching workspace or session aborts any running export and discards its result.
+  // Switching workspace or session aborts any running list or export request and discards its result.
   useEffect(() => {
+    listRequestSeqRef.current += 1;
+    listControllerRef.current?.abort();
+    listControllerRef.current = null;
     setExportError(null);
     setExporting(null);
+    clearExportCooldown();
     exportController.current?.abort();
     exportController.current = null;
     exportBusyRef.current = false;
     setState({ kind: 'loading' });
     lastAppliedRef.current = null;
-  }, [scope]);
+  }, [scope, clearExportCooldown]);
 
   useEffect(() => {
     setActorDraft(actor);
@@ -214,6 +284,7 @@ export default function WorkspaceAuditLogPage() {
     }, { replace });
   }, [setSearchParams]);
 
+  const keyWithoutCutoff = JSON.stringify({ scope, source, actor, action, from, to, page, refreshEpoch });
   const requestKey = useMemo(() => JSON.stringify({
     workspaceId, source, actor, action, from, to, cutoff, page, invalidFilterParams, refreshEpoch,
   }), [workspaceId, source, actor, action, from, to, cutoff, page, invalidFilterParams, refreshEpoch]);
@@ -221,15 +292,22 @@ export default function WorkspaceAuditLogPage() {
   useEffect(() => {
     if (!workspaceId) return undefined;
     if (invalidFilterParams) {
+      listRequestSeqRef.current += 1;
+      listControllerRef.current?.abort();
+      listControllerRef.current = null;
       lastAppliedRef.current = null;
       setRefreshing(false);
       setState({ kind: 'error', message: t('audit.invalidFilter') });
       return undefined;
     }
-    const keyWithoutCutoff = JSON.stringify({ workspaceId, source, actor, action, from, to, page, refreshEpoch });
     if (lastAppliedRef.current === `${keyWithoutCutoff}|${cutoff}`) return undefined;
 
+    let active = true;
+    const requestScope = scope;
+    const seq = ++listRequestSeqRef.current;
     const controller = new AbortController();
+    listControllerRef.current?.abort();
+    listControllerRef.current = controller;
     if (!cutoff) setRefreshing(true);
     setState((current) => (current.kind === 'ready' && cutoff ? current : { kind: 'loading' }));
     listAuditLogs(request, {
@@ -242,9 +320,10 @@ export default function WorkspaceAuditLogPage() {
       cutoff: cutoff || undefined,
       page: page > 0 ? page : undefined,
     }, controller.signal).then((data) => {
-      if (controller.signal.aborted) return;
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope || listRequestSeqRef.current !== seq) return;
       lastAppliedRef.current = `${keyWithoutCutoff}|${data.cutoff}`;
-      setState({ kind: 'ready', data });
+      setRefreshing(false);
+      setState({ kind: 'ready', data, filterKey: keyWithoutCutoff });
       if (!cutoff && data.cutoff) {
         // Persisting the server-minted cutoff updates the current history entry without adding a duplicate.
         updateParams((next) => {
@@ -252,20 +331,27 @@ export default function WorkspaceAuditLogPage() {
         }, true);
       }
     }).catch((reason: unknown) => {
-      if (controller.signal.aborted) return;
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope || listRequestSeqRef.current !== seq) return;
       lastAppliedRef.current = null;
       if (reason instanceof ApiError && reason.status === 403) {
-        setState({ kind: 'forbidden' });
+        revokeAccess();
         return;
       }
       setState({ kind: 'error', message: listErrorMessage(reason, t) });
     }).finally(() => {
-      if (!controller.signal.aborted) setRefreshing(false);
+      if (listControllerRef.current === controller) listControllerRef.current = null;
+      if (active && !controller.signal.aborted && currentScope.current === requestScope && listRequestSeqRef.current === seq) {
+        setRefreshing(false);
+      }
     });
 
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+      if (listControllerRef.current === controller) listControllerRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey, request, scope]);
+  }, [requestKey, request, scope, revokeAccess]);
 
   function changeFilter(mutate: (next: URLSearchParams) => void) {
     updateParams((next) => {
@@ -308,6 +394,11 @@ export default function WorkspaceAuditLogPage() {
     }
   }
 
+  function retryListLoad() {
+    lastAppliedRef.current = null;
+    setRefreshEpoch((value) => value + 1);
+  }
+
   function gotoPage(nextPage: number) {
     if (nextPage < 0 || nextPage > MAX_PAGE) return;
     updateParams((next) => {
@@ -318,9 +409,12 @@ export default function WorkspaceAuditLogPage() {
 
   const data = state.kind === 'ready' ? state.data : null;
   const activeCutoff = data?.cutoff ?? cutoff;
+  const matchingSnapshot = state.kind === 'ready' && state.filterKey === keyWithoutCutoff
+    && !invalidFilterParams && !!cutoff && cutoff === state.data.cutoff;
+  const exportDisabled = !matchingSnapshot || refreshing || exporting !== null || exportCooldownSeconds > 0;
 
   async function exportLogs(format: 'csv' | 'json') {
-    if (exportBusyRef.current) return;
+    if (exportDisabled || exportBusyRef.current || exportCooldownUntilRef.current > Date.now()) return;
     exportBusyRef.current = true;
     setExporting(format);
     setExportError(null);
@@ -344,6 +438,13 @@ export default function WorkspaceAuditLogPage() {
       triggerAuditExportDownload(downloaded.blob, downloaded.filename);
     } catch (reason) {
       if (controller.signal.aborted || !mountedRef.current || currentScope.current !== exportScope) return;
+      if (reason instanceof ApiError && reason.status === 403) {
+        revokeAccess(exportErrorMessage(reason, t));
+        return;
+      }
+      if (reason instanceof ApiError && (reason.status === 429 || reason.status === 503)) {
+        startExportCooldown(Math.max(1, retryAfterSeconds(reason) ?? 5));
+      }
       setExportError(exportErrorMessage(reason, t));
     } finally {
       if (exportController.current === controller) {
@@ -356,9 +457,10 @@ export default function WorkspaceAuditLogPage() {
 
   return (
     <SettingsPage
+      section="audit"
       title={t('audit.title')}
       description={t('audit.description')}
-      action={(
+      action={state.kind !== 'forbidden' && (
         <div className="flex flex-wrap items-center gap-3">
           <Link className={linkClass} to={`/workspaces/${workspaceId}/settings`}>
             {t('workspaceSettings.navSettings')}
@@ -372,13 +474,18 @@ export default function WorkspaceAuditLogPage() {
           <h2 id="audit-forbidden-heading" className="text-base font-bold text-rose-700 dark:text-rose-300">
             {t('audit.forbiddenTitle')}
           </h2>
-          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">{t('audit.forbiddenDescription')}</p>
+          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">
+            {state.message ?? t('audit.forbiddenDescription')}
+          </p>
+          <div className="mt-4">
+            <Link className={linkClass} to="/workspaces">{t('audit.back')}</Link>
+          </div>
         </section>
       )}
 
       {state.kind !== 'forbidden' && (
-      <div className="space-y-4">
-        <section aria-labelledby="audit-filters-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+      <div className="min-w-0 space-y-4">
+        <section aria-labelledby="audit-filters-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="audit-filters-heading" className="text-base font-bold">{t('audit.filtersTitle')}</h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -500,25 +607,30 @@ export default function WorkspaceAuditLogPage() {
         </section>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={exporting !== null}
+              disabled={exportDisabled}
               aria-busy={exporting === 'csv' || undefined}
               onClick={() => void exportLogs('csv')}
-              className="min-h-10 rounded-lg border border-[var(--df-border)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:opacity-60"
+              className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {exporting === 'csv' ? t('audit.exporting') : t('audit.exportCsv')}
             </button>
             <button
               type="button"
-              disabled={exporting !== null}
+              disabled={exportDisabled}
               aria-busy={exporting === 'json' || undefined}
               onClick={() => void exportLogs('json')}
-              className="min-h-10 rounded-lg border border-[var(--df-border)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:opacity-60"
+              className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3.5 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {exporting === 'json' ? t('audit.exporting') : t('audit.exportJson')}
             </button>
+            {exportCooldownSeconds > 0 && (
+              <span aria-hidden="true" className="text-xs font-medium text-[var(--df-ink-muted)]">
+                {`(${exportCooldownSeconds}s)`}
+              </span>
+            )}
           </div>
           {data && (
             <span className="text-xs font-medium text-[var(--df-ink-muted)]" data-testid="audit-page-info">
@@ -536,7 +648,20 @@ export default function WorkspaceAuditLogPage() {
           </div>
         )}
 
-        {state.kind === 'error' && <FormAlert tone="error">{state.message}</FormAlert>}
+        {state.kind === 'error' && (
+          <div className="space-y-3">
+            <FormAlert tone="error">{state.message}</FormAlert>
+            {!invalidFilterParams && (
+              <button
+                type="button"
+                onClick={retryListLoad}
+                className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+              >
+                {t('common.retry')}
+              </button>
+            )}
+          </div>
+        )}
 
         {data?.pageLimitReached && (
           <div
@@ -550,7 +675,7 @@ export default function WorkspaceAuditLogPage() {
         )}
 
         {state.kind === 'ready' && data && (
-          <section className="overflow-x-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
+          <section tabIndex={data.items.length ? 0 : undefined} aria-label={t('audit.tableCaption')} className="overflow-x-auto rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
             {data.items.length === 0 ? (
               <p className="p-4 text-sm text-[var(--df-ink-muted)]">{t('audit.empty')}</p>
             ) : (

@@ -49,7 +49,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to={loginPathWithReturnTo(returnTo)} replace />;
   }
   return (
-    <WorkspaceShell>
+    <WorkspaceShell key={user.id}>
       <PageBoundary key={location.pathname}>
         <Suspense fallback={<CenteredMessage message={t('common.openingPage')} />}>{children}</Suspense>
       </PageBoundary>
