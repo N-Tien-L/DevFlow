@@ -1709,6 +1709,11 @@
             "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
             "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
           }
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [
@@ -2207,7 +2212,7 @@
         "note": "Mock connect/rotate/error; secret one-time panel simplified"
       },
       "apiContracts": [
-        "GET /api/v1/gitci/workspaces/{workspaceId}/repositories",
+        "GET/POST /api/v1/gitci/workspaces/{workspaceId}/repositories",
         "POST /api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret"
       ],
       "eventContracts": [],
@@ -2222,6 +2227,11 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
           "note": "repair settings permissions and secret panel"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [
@@ -2344,6 +2354,11 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [
@@ -2508,6 +2523,11 @@
             "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
             "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
           }
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [
@@ -2956,6 +2976,11 @@
         {
           "ref": "runtime",
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [
@@ -8385,6 +8410,11 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-049 EXTEND"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
+          "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
         }
       ],
       "knownLimitations": [

@@ -24,7 +24,7 @@
 | DEC-015 | CI failure ownership model | Proposal: separate CI failure ownership from task assignee (claim/help/handoff) | PROPOSED | — | SCR-GITCI-001, SCR-GITCI-002 | YES |
 | DEC-016 | AI chat entry and placement | Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat | NEEDS_REVIEW | — | SCR-AI-001, SCR-GITCI-001 | YES |
 | DEC-017 | Auth responsive illustration behavior | Responsive auth illustration behavior differs between approved production layout and prototype | NEEDS_REVIEW | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
-| DEC-018 | Design system token/status color parity | Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity | APPROVED | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
+| DEC-018 | Design system token/status color parity | Semantic status and chart tokens across both themes | APPROVED | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
 | DEC-019 | Wireframes and design-review alternatives authority | Wireframes/design-review alternatives are historical references unless explicit approval | NEEDS_REVIEW | — | SCR-ALT-001 | YES |
 | DEC-020 | Direction A/B alternatives | Keep Direction A and B design-review prototypes as historical comparison | SUPERSEDED | DEC-001 | SCR-ALT-001, SCR-ALT-002, SCR-BOARD-007 | no |
 | DEC-021 | T-085 five-service restricted release | Owner approved restricted hosted demo first with general production behind a separate gate | PROPOSED | — | — | YES |
@@ -248,15 +248,15 @@
 - **Status:** APPROVED
 - **Selected design:** Keep app stack React/Router/Tailwind/Zustand/STOMP/i18n/@dnd-kit/react; adopt gallery markup/tokens per slice; shadcn/Radix overlay wrappers when needed; Kibo as reference; TanStack/Mantine/date picker only via separate PRs with measured budget.
 - **Alternatives:** Adopt Mantine provider globally; Adopt Kibo/Gantt wholesale; Keep prototype gallery deps
-- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-013 only. Production parity pending.)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-013 only. Scoped source verification recorded separately after #121.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/common/UiPrimitives.tsx
   - gallery: worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/src/components/ui
 - **Affected screens:** SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002, SCR-BOARD-010
 - **Affected components:** UiPrimitives, shadcn/Radix gallery primitives, Kibo components, MantineSection
-- **Drift assessment:** NEEDS_REVIEW
+- **Drift assessment:** SOURCE_CONFIRMED
 - **Known deviations:** Gallery depends on @dnd-kit/core, TanStack Table, Mantine, Radix, Sonner, Shiki; production uses @dnd-kit/react and custom UiPrimitives. Package decisions marked Pilot/Pending in Component decisions.
-- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md
+- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/merge.json
 - **Notes:** Not an approved blanket dependency adoption; per-slice owner decisions still required.
 
 ### DEC-014 · Unified Gallery → Prototype → Production workflow
@@ -326,22 +326,22 @@
 - **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
 - **Notes:** Owner review required before migration; do not change UI in this registry task.
 
-### DEC-018 · Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity
+### DEC-018 · Semantic status and chart tokens across both themes
 
 - **Scope:** Design system token/status color parity
 - **Status:** APPROVED
 - **Selected design:** DESIGN_SYSTEM documents success #116452/#7BDFB7, warning #884400/#FFC46F, destructive #B42318/#FF968C and chart tokens.
 - **Alternatives:** Use utility colors directly (production uses Tailwind classes/var fallbacks in places)
-- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-018 only. Production parity pending.)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-018 only. Scoped source verification recorded separately after #121.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/index.css
   - gallery: worktree:docs/component-gallery/src/index.css
 - **Affected screens:** SCR-SHELL-001, SCR-BOARD-002
 - **Affected components:** index.css
-- **Drift assessment:** NEEDS_REVIEW
-- **Known deviations:** Production matches all 20 --df-* declarations after normalizing white. Semantic status and chart variables are absent at e9cb0b39. Badge still uses utility colors.
-- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/DESIGN_SYSTEM.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md
-- **Notes:** Potential design token drift; verify before migration.
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** ReportCharts still uses its own series fills. Chart consumer migration remains in the Reports slice.
+- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/DESIGN_SYSTEM.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/merge.json
+- **Notes:** Semantic badge foregrounds and five theme-aware chart variables merged in #121.
 
 ### DEC-019 · Wireframes/design-review alternatives are historical references unless explicit approval
 

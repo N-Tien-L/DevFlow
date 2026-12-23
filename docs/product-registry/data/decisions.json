@@ -881,7 +881,7 @@
         {
           "ref": "worktree",
           "path": "docs/product-registry/OWNER_APPROVALS.md",
-          "note": "2026-12-23 PR-0 owner approval of DEC-013 only. Production parity pending."
+          "note": "2026-12-23 PR-0 owner approval of DEC-013 only. Scoped source verification recorded separately after #121."
         }
       ],
       "currentImplementation": {
@@ -947,11 +947,16 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/REVIEW.md",
           "note": "2026-12-23 PR-0 local frontend verification on feature/T-048-pr-0-ui-foundations. File hashes, browser results and screenshots recorded separately from origin/develop."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/merge.json",
+          "note": "All seven tested files match develop 56f6f647. Source verification only."
         }
       ],
       "notes": "Not an approved blanket dependency adoption; per-slice owner decisions still required.",
       "approvalScope": "DESIGN_DIRECTION",
-      "driftStatus": "NEEDS_REVIEW"
+      "driftStatus": "SOURCE_CONFIRMED"
     },
     {
       "id": "DEC-014",
@@ -1204,7 +1209,7 @@
     {
       "id": "DEC-018",
       "scope": "Design system token/status color parity",
-      "title": "Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity",
+      "title": "Semantic status and chart tokens across both themes",
       "selectedDesign": "DESIGN_SYSTEM documents success #116452/#7BDFB7, warning #884400/#FFC46F, destructive #B42318/#FF968C and chart tokens.",
       "alternatives": [
         "Use utility colors directly (production uses Tailwind classes/var fallbacks in places)"
@@ -1213,7 +1218,7 @@
         {
           "ref": "worktree",
           "path": "docs/product-registry/OWNER_APPROVALS.md",
-          "note": "2026-12-23 PR-0 owner approval of DEC-018 only. Production parity pending."
+          "note": "2026-12-23 PR-0 owner approval of DEC-018 only. Scoped source verification recorded separately after #121."
         }
       ],
       "currentImplementation": {
@@ -1238,7 +1243,7 @@
         "index.css"
       ],
       "knownDeviations": [
-        "Production matches all 20 --df-* declarations after normalizing white. Semantic status and chart variables are absent at e9cb0b39. Badge still uses utility colors."
+        "ReportCharts still uses its own series fills. Chart consumer migration remains in the Reports slice."
       ],
       "status": "APPROVED",
       "supersededBy": null,
@@ -1265,11 +1270,16 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/REVIEW.md",
           "note": "2026-12-23 PR-0 local frontend verification on feature/T-048-pr-0-ui-foundations. File hashes, browser results and screenshots recorded separately from origin/develop."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/merge.json",
+          "note": "All seven tested files match develop 56f6f647. Source verification only."
         }
       ],
-      "notes": "Potential design token drift; verify before migration.",
+      "notes": "Semantic badge foregrounds and five theme-aware chart variables merged in #121.",
       "approvalScope": "DESIGN_DIRECTION",
-      "driftStatus": "NEEDS_REVIEW"
+      "driftStatus": "SOURCE_CONFIRMED"
     },
     {
       "id": "DEC-019",

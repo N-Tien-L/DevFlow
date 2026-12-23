@@ -6,12 +6,12 @@
     {
       "surface": "backend-develop",
       "role": "Functional baseline for business capability, permissions and contracts.",
-      "ref": "origin/develop@91d6d5c"
+      "ref": "origin/develop@56f6f647"
     },
     {
       "surface": "productionFrontend",
       "role": "Baseline for implemented product UI and interactions.",
-      "ref": "origin/develop@91d6d5c"
+      "ref": "origin/develop@56f6f647"
     },
     {
       "surface": "approvedDesign",
@@ -21,17 +21,17 @@
     {
       "surface": "prototype",
       "role": "Official integrated experience review surface at #product; currently mostly in-memory fixtures.",
-      "ref": "HEAD@a20a597+uncommitted-worktree@2026-12-22"
+      "ref": "HEAD@bad8a644"
     },
     {
       "surface": "gallery",
       "role": "Isolated components, variants and design-system reference.",
-      "ref": "HEAD@a20a597+uncommitted-worktree@2026-12-22"
+      "ref": "HEAD@bad8a644"
     },
     {
       "surface": "frontendDemo",
       "role": "Local preview SPA with in-memory fixture API (develop).",
-      "ref": "origin/develop@91d6d5c"
+      "ref": "origin/develop@56f6f647"
     },
     {
       "surface": "wireframes",
@@ -41,21 +41,21 @@
     {
       "surface": "openspec",
       "role": "Specification source; a specification is not implementation.",
-      "ref": "origin/develop@91d6d5c"
+      "ref": "origin/develop@56f6f647"
     }
   ],
   "baseline": {
-    "capturedAt": "2026-12-22T14:53:19.845Z",
+    "capturedAt": "2026-12-23T02:38:32.200691Z",
     "branch": "feature/devflow-ui-prototype",
-    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
-    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
-    "mergeBase": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
-    "ahead": 3,
-    "behind": 0,
+    "head": "bad8a6444de7fd2a3fbe3c18237ab529ee33834a",
+    "originDevelop": "56f6f647af4b797940ebe50ef98e39c74c4b5787",
+    "mergeBase": "e9cb0b396ec20572ac8d09a737fdb4fc4e831821",
+    "ahead": 9,
+    "behind": 1,
     "workingTreeDirty": true,
     "statusCounts": {
-      "M": 19,
-      "??": 8
+      "M": 2,
+      "??": 2
     },
     "snapshotPaths": [
       "docs/component-gallery/COMPONENT_DECISIONS.md",
@@ -343,384 +343,7 @@
       "docs/wireframes/devflow-wireframe-preview/shots/board-empty-cols.png",
       "docs/wireframes/devflow-wireframe-preview/shots/board-empty-ws.png"
     ],
-    "relevantWorkingTreeChanges": [
-      {
-        "path": "docs/component-gallery/src/App.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/main.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/Demo.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/contract.ts",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/identity/contract.ts",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/identity/session.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/index.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/routes.ts",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/shell/index.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/shell/navigation.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/shell/quick-actions.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workflows/index.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/theme.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/tests/product-harness.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/tests/review-axe.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/tests/table.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/tests/triage-matrix.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workspace/Members.tsx",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workspace/model.ts",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workspace/search.ts",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-2-browser.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-2-gallery.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-2-model.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-2-workspace-prototype.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/board.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/board-review/Review.tsx",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/board-review/model.ts",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/workspace/history.ts",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-gallery.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-history.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-model.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-board.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/Board.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/fixtures.ts",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/gallery.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/sections/TableSection.tsx",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/tests/product-journeys.mjs",
-        "state": "M"
-      },
-      {
-        "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/src/product/board-review/session.ts",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-product-board.mjs",
-        "state": "??"
-      },
-      {
-        "path": "docs/component-gallery/tests/batch-3-product.mjs",
-        "state": "??"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/src/product/workflows/Runs.tsx"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/src/sections/Inbox.tsx"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/src/sections/KiboCalendar.tsx"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/src/sections/SprintReview.tsx"
-      },
-      {
-        "state": "M",
-        "path": "docs/component-gallery/tests/settings-actions.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/CiProvenanceBar.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/TaskAiFixPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/ai-review/model.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/AutomationPage.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/ExportMenu.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/ReportsPage.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/SprintsPage.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/automation.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/customFields.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/discussion.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/export.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/labelsDeps.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/planning.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/reports.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/board-review/taskOps.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/notifications-settings/NotificationMuteMenu.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/notifications-settings/PreferencesPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/notifications-settings/model.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/repository-review/TaskGitEvidencePanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/repository-review/model.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/task-collaboration/BoardPresenceStrip.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/task-collaboration/model.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/src/product/task-collaboration/sessionStore.ts"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-4-e2e.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-4-model.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-4-product.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-5-model.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-5-product.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-6-model.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-6-product.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-7-model.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-7-product.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-8-model.mjs"
-      },
-      {
-        "state": "??",
-        "path": "docs/component-gallery/tests/batch-8-product.mjs"
-      }
-    ],
+    "relevantWorkingTreeChanges": [],
     "workingTreeFingerprints": {
       "docs/component-gallery/COMPONENT_DECISIONS.md": "6a419ed0f705d77f099bd19e9409687f33e81dabdc5157aab05d7b753708bcd4",
       "docs/component-gallery/DESIGN_SYSTEM.md": "f8584a32833233691721f6780e9234e797b58d4034baeca4438b662e95d160fa",
@@ -1061,7 +684,7 @@
       "docs/component-gallery/tests/batch-4-product.mjs": "6dc31175f2e291a11fb78d6378d7971f1c439ca79d963a5876872032e15f9eb2",
       "docs/component-gallery/tests/batch-5-product.mjs": "06a50d3d084859f85a0ac48026c6c608c6d085ce3807895e01a9e90f2a38ca8e"
     },
-    "notes": "Batch 2 Prototype workspace approval integration. Historical fingerprints are preserved. Batch 3 refreshes the source snapshot for eleven Gallery and test paths, without changing historical evidence fingerprints. See evidence/batch-3/registry-drift.json and REVIEW.md. Batch 3 Product integration refreshes verified preview source files. Historical fingerprints remain unchanged. See evidence/batch-3/PROTOTYPE.md. Batch 3 dialog and filter polish records the verified preview snapshot separately from historical evidence fingerprints. PR-0 recheck at 9d88aca0 updates product/index.tsx after mobile pagination passed. Historical evidence and production comparison base retained. PR-0 final snapshot a6f0a18a verifies manager-only settings and related regression tests. See evidence/pr-0/REVIEW.md.",
+    "notes": "Batch 2 Prototype workspace approval integration. Historical fingerprints are preserved. Batch 3 refreshes the source snapshot for eleven Gallery and test paths, without changing historical evidence fingerprints. See evidence/batch-3/registry-drift.json and REVIEW.md. Batch 3 Product integration refreshes verified preview source files. Historical fingerprints remain unchanged. See evidence/batch-3/PROTOTYPE.md. Batch 3 dialog and filter polish records the verified preview snapshot separately from historical evidence fingerprints. PR-0 recheck at 9d88aca0 updates product/index.tsx after mobile pagination passed. Historical evidence and production comparison base retained. PR-0 final snapshot a6f0a18a verifies manager-only settings and related regression tests. See evidence/pr-0/REVIEW.md. PR #121 source snapshot. See evidence/pr-0/frontend/merge.json for prior drift and scoped hash checks. Historical evidence revisions remain unchanged.",
     "evidenceRevision": {
       "production": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
       "prototype": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
@@ -1099,29 +722,29 @@
       "label": "Backend (origin/develop)",
       "dataBinding": "API_CONNECTED",
       "sourceRoot": "backend/",
-      "baseline": "origin/develop@91d6d5c"
+      "baseline": "origin/develop@56f6f647"
     },
     "productionFrontend": {
       "label": "Production frontend (origin/develop)",
       "sourceRoot": "frontend/src/",
-      "baseline": "origin/develop@91d6d5c"
+      "baseline": "origin/develop@56f6f647"
     },
     "frontendDemo": {
       "label": "Frontend local demo (origin/develop)",
       "sourceRoot": "frontend/demo/",
-      "baseline": "origin/develop@91d6d5c",
+      "baseline": "origin/develop@56f6f647",
       "dataBinding": "FIXTURE"
     },
     "gallery": {
       "label": "Component Gallery (worktree)",
       "sourceRoot": "docs/component-gallery/src/",
-      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
+      "baseline": "HEAD@bad8a644",
       "dataBinding": "LOCAL_STATE"
     },
     "prototype": {
       "label": "Product Prototype #product (worktree)",
       "sourceRoot": "docs/component-gallery/src/product/",
-      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
+      "baseline": "HEAD@bad8a644",
       "dataBinding": "LOCAL_STATE"
     },
     "wireframes": {
@@ -1132,7 +755,7 @@
     "openspec": {
       "label": "OpenSpec specifications (origin/develop)",
       "sourceRoot": "openspec/",
-      "baseline": "origin/develop@91d6d5c"
+      "baseline": "origin/develop@56f6f647"
     }
   },
   "taxonomy": {

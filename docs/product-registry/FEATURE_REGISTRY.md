@@ -445,7 +445,7 @@
 | gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-WORK-003 · Membership and invitations management
 
@@ -508,7 +508,7 @@
 - **Business rules:** —
 - **Screens:** SCR-WORK-006
 - **Interactions:** INT-WORK-004
-- **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/repositories`, `POST /api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret`
+- **API contracts:** `GET/POST /api/v1/gitci/workspaces/{workspaceId}/repositories`, `POST /api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret`
 - **Event contracts:** —
 - **Specs:** openspec/specs/github-repository-onboarding/spec.md
 - **Tests:** frontend/src/pages/RepositoryConnectionsPage.test.tsx
@@ -523,7 +523,7 @@
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
-**Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
+**Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-WORK-006 · Workspace chat webhook destinations
 
@@ -549,7 +549,7 @@
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-WORK-007 · Workspace audit log and export
 
@@ -575,7 +575,7 @@
 | gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-WORK-008 · Role-based access control
 
@@ -653,7 +653,7 @@
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/index.tsx; worktree:docs/component-gallery/src/product/shell/navigation.tsx |
 
-**Evidence:** worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl
+**Evidence:** worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-SHELL-002 · Global search and command palette
 
@@ -1719,7 +1719,7 @@
 | gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/MERGE.md
 
 ### CAP-NOTIF-003 · Email notification delivery
 

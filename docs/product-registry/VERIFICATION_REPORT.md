@@ -1,5 +1,9 @@
 # Verification Report
 
+## PR-0 merged, 2026-12-23
+
+[Source verification and PR-1 mapping](evidence/pr-0/frontend/MERGE.md) · 7/7 frontend hashes matched develop 56f6f647. The 64 prior changed paths remain recorded and 72 historical evidence entries still need verification. Earlier sections describe their original snapshots.
+
 ## Batch 2 accepted, 2026-12-22
 
 The owner closed Batch 2 for the Product Prototype. GAP-011 through GAP-016 are resolved within the local fixture scope. The integrated settings and audit checks, Gallery build, product regressions and Registry validation passed. [Owner sign-off](OWNER_APPROVALS.md#2026-12-22--chốt-đợt-2) · [Integrated verification](evidence/batch-2/prototype-approval/README.md).
