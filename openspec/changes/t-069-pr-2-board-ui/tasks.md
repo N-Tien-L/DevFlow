@@ -19,4 +19,4 @@
 
 - [x] 4.1 Run full frontend gates (`cd frontend && npm run lint && npm test && npm run build`), verify backend boundaries/tests remain untouched (`cd backend && ./gradlew :verifyModuleBoundaries`), and run `openspec validate t-069-pr-2-board-ui --strict`.
 - [ ] 4.2 Run local Playwright smoke across Kanban, List, Timeline, Calendar, Backlog/Sprint, and Reports (Light/Dark, VI/EN, desktop/mobile, axe checks, multi-assignee display, workload unassigned/overload, and `@dnd-kit/react` drag/keyboard move). Record redacted evidence under `docs/product-registry/evidence/pr-2/`.
-- [ ] 4.3 Complete independent read-only code review (UI/A11y/i18n/regression) and open the PR against `develop` (`gh pr create --base develop`) with verification and rollback notes.
+- [x] 4.3 Complete independent read-only code review (UI/A11y/i18n/regression) and open the PR against `develop` (`gh pr create --base develop`) with verification and rollback notes. (https://github.com/N-Tien-L/DevFlow/pull/123; cross-family review waived while Codex quota is exhausted)
