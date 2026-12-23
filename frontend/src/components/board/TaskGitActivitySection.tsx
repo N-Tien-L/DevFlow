@@ -93,13 +93,13 @@ function ScopedTaskGitActivity({
 
   return (
     <section
-      className="space-y-3 min-w-0 border-t border-slate-200 pt-4"
+      className="space-y-3 min-w-0 border-t border-[var(--df-border)] pt-4"
       aria-label="Hoạt động Git và CI"
       data-testid="task-git-activity-section"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <GitBranchIcon className="size-3.5 text-slate-400" />
+        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--df-ink-muted)]">
+          <GitBranchIcon className="size-3.5 text-[var(--df-ink-muted)]" />
           <span>Hoạt động Git &amp; CI</span>
         </h3>
         <button
@@ -107,7 +107,7 @@ function ScopedTaskGitActivity({
           disabled={loading}
           onClick={() => void load()}
           aria-label="Tải lại hoạt động Git và CI"
-          className="inline-flex size-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-45"
+          className="inline-flex size-7 items-center justify-center rounded-lg text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-45"
         >
           <RefreshIcon className={clsx('size-3.5', loading && 'animate-spin motion-reduce:animate-none')} />
         </button>
