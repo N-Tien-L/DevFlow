@@ -263,6 +263,8 @@ export function TaskDetailModal({
   const [detailTab, setDetailTab] = useState<'details' | 'pull-request'>('details');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const focusRestoredRef = useRef(false);
   const confirmCloseReturnFocusRef = useRef<HTMLElement | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentsListRef = useRef<HTMLUListElement>(null);
@@ -418,12 +420,29 @@ export function TaskDetailModal({
     setWatcherBusy(false);
   }, [taskId]);
 
+  const restoreOpenerFocus = useCallback(() => {
+    if (focusRestoredRef.current) return;
+    const opener = returnFocusRef.current;
+    focusRestoredRef.current = true;
+    returnFocusRef.current = null;
+    if (opener?.isConnected) {
+      opener.focus();
+    }
+  }, []);
+
   useEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      returnFocusRef.current = active;
+    }
     const dialog = dialogRef.current;
     if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
-  }, []);
+    return () => {
+      restoreOpenerFocus();
+    };
+  }, [restoreOpenerFocus]);
 
   useEffect(() => {
     if (confirmClose) {
@@ -649,8 +668,9 @@ export function TaskDetailModal({
       return;
     }
     dialogRef.current?.close?.();
+    restoreOpenerFocus();
     onClose();
-  }, [archiving, commentActionBusy, confirmClose, confirmDelete, dismissConfirmClose, hasUnsaved, onClose, patchingEstimation, saving, sendingComment, deleting]);
+  }, [archiving, commentActionBusy, confirmClose, confirmDelete, dismissConfirmClose, hasUnsaved, onClose, patchingEstimation, restoreOpenerFocus, saving, sendingComment, deleting]);
 
   const requestSelectTask = useCallback((nextTaskId: string) => {
     if (!onSelectTask || nextTaskId === taskId) return;
@@ -1185,15 +1205,15 @@ export function TaskDetailModal({
       aria-labelledby="task-detail-title"
       onCancel={handleCancel}
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
-      className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
+      className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-0 text-[var(--df-ink)] shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
     >
       <div inert={confirmClose} className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
         {/* Sticky Modal Header */}
-        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
+        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {task?.taskKey && (
-                <span className="font-mono-code text-xs font-bold text-indigo-700">
+                <span className="font-mono-code text-xs font-bold text-[var(--df-brand)]">
                   {task.taskKey}
                 </span>
               )}
@@ -1218,9 +1238,26 @@ export function TaskDetailModal({
                 </Badge>
               )}
             </div>
-            <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-slate-950 sm:text-xl">
+            <h2 id="task-detail-title" className="mt-1.5 line-clamp-3 wrap-anywhere text-base font-bold leading-snug tracking-tight text-[var(--df-ink)] sm:text-xl">
               {task?.title ?? 'Chi tiết công việc'}
             </h2>
+            {task?.labels && task.labels.length > 0 && (
+              <div data-testid="task-detail-header-labels" className="mt-2 flex flex-wrap items-center gap-1.5">
+                {task.labels.map((label) => (
+                  <span
+                    key={label.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--df-ink-secondary)]"
+                  >
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: label.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="max-w-36 truncate">{label.name}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
@@ -2046,7 +2083,7 @@ export function TaskDetailModal({
             </div>
 
             {/* Sticky Modal Action Footer */}
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-3 py-2 sm:px-6 sm:py-3 [@media(max-height:560px)]:sticky [@media(max-height:560px)]:bottom-0 [@media(max-height:560px)]:z-20 [@media(max-height:560px)]:bg-white">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-3 py-2 sm:px-6 sm:py-3 [@media(max-height:560px)]:sticky [@media(max-height:560px)]:bottom-0 [@media(max-height:560px)]:z-20 [@media(max-height:560px)]:bg-[var(--df-surface)]">
               <div className="flex items-center gap-2 text-xs font-medium" role="status">
                 {saving ? (
                   <>
@@ -2178,6 +2215,7 @@ export function TaskDetailModal({
                     return;
                   }
                   dialogRef.current?.close?.();
+                  restoreOpenerFocus();
                   onClose();
                 }}
                 className="inline-flex min-h-10 items-center rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"

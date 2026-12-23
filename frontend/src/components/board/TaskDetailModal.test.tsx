@@ -1309,4 +1309,57 @@ describe('TaskDetailModal', () => {
     expect(titleInput.value).toBe('Bản nháp giữ focus');
     expect(document.activeElement).toBe(titleInput);
   });
+
+  it('restores focus to the opener button on Escape, shows header label chips, and preserves DEC-023 255/5000 limits (PR-3)', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Mở công việc';
+    document.body.appendChild(opener);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+
+    const onClose = vi.fn();
+    mockAuth(async (path) => {
+      if (path === '/api/v1/tasks/task-1') {
+        return {
+          ...baseTask,
+          labels: [
+            { id: 'lbl-1', name: 'Backend', color: '#0f766e' },
+            { id: 'lbl-2', name: 'Urgent', color: '#b42318' },
+          ],
+        };
+      }
+      if (path.includes('/checklist-items') || path.includes('/labels') || path.includes('/attachments')) return [];
+      if (path.includes('/links')) return { taskId: 'task-1', blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
+      if (path.includes('/watchers')) return { taskId: 'task-1', watcherCount: 0, watching: false, watcherIds: [] };
+      if (path.includes('/comments') || path.includes('/activity') || path.includes('/members')) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      return {};
+    });
+
+    try {
+      await act(async () => {
+        root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+      });
+      await settle();
+
+      const headerLabels = container?.querySelector('[data-testid="task-detail-header-labels"]');
+      expect(headerLabels?.textContent).toContain('Backend');
+      expect(headerLabels?.textContent).toContain('Urgent');
+
+      const titleInput = container?.querySelector<HTMLInputElement>('input[maxlength="255"]');
+      const commentBox = container?.querySelector<HTMLTextAreaElement>('textarea[maxlength="5000"]');
+      expect(titleInput).not.toBeNull();
+      expect(commentBox).not.toBeNull();
+
+      const dialog = container?.querySelector('dialog') as HTMLDialogElement;
+      await act(async () => {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
 });
