@@ -158,7 +158,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   addRealtimeNotification: (notification: NotificationResponse) => {
     const { notifications, unreadCount } = get();
-    const existingIndex = notifications.findIndex((n) => n.id === notification.id);
+    const existingIndex = notifications.findIndex(
+      (n) => n.id === notification.id || (Boolean(notification.eventId) && n.eventId === notification.eventId),
+    );
 
     if (existingIndex !== -1) {
       const oldItem = notifications[existingIndex];

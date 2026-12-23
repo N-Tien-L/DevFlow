@@ -118,8 +118,8 @@ export function NotificationItem({
       onKeyDown={handleKeyDown}
       className={`relative flex shrink-0 cursor-pointer items-start gap-2.5 px-3 py-3 text-left transition focus-visible:-outline-offset-2 ${
         notification.isRead
-          ? 'bg-white text-slate-600 hover:bg-slate-50'
-          : 'bg-[var(--df-tint)] text-[var(--df-ink)] hover:bg-indigo-100'
+          ? 'bg-[var(--df-surface)] text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)]'
+          : 'bg-[var(--df-tint)] text-[var(--df-ink)] hover:opacity-95'
       }`}
       aria-label={`${notification.isRead ? 'Đã đọc' : 'Chưa đọc'}: ${notification.title}`}
     >
@@ -132,7 +132,7 @@ export function NotificationItem({
           <p className="text-[13px] font-bold leading-5 text-[var(--df-ink)] [overflow-wrap:anywhere]">
             {notification.title}
           </p>
-          <span className="tabular-nums shrink-0 text-[11px] text-slate-700">
+          <span className="tabular-nums shrink-0 text-[11px] text-[var(--df-ink-muted)]">
             {relativeTime}
           </span>
         </div>
