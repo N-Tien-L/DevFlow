@@ -256,7 +256,7 @@
 - **Affected components:** UiPrimitives, shadcn/Radix gallery primitives, Kibo components, MantineSection
 - **Drift assessment:** NEEDS_REVIEW
 - **Known deviations:** Gallery depends on @dnd-kit/core, TanStack Table, Mantine, Radix, Sonner, Shiki; production uses @dnd-kit/react and custom UiPrimitives. Package decisions marked Pilot/Pending in Component decisions.
-- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md
+- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md
 - **Notes:** Not an approved blanket dependency adoption; per-slice owner decisions still required.
 
 ### DEC-014 · Unified Gallery → Prototype → Production workflow
@@ -340,7 +340,7 @@
 - **Affected components:** index.css
 - **Drift assessment:** NEEDS_REVIEW
 - **Known deviations:** Production matches all 20 --df-* declarations after normalizing white. Semantic status and chart variables are absent at e9cb0b39. Badge still uses utility colors.
-- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/DESIGN_SYSTEM.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md
+- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/DESIGN_SYSTEM.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md, worktree:docs/product-registry/evidence/pr-0/frontend/REVIEW.md
 - **Notes:** Potential design token drift; verify before migration.
 
 ### DEC-019 · Wireframes/design-review alternatives are historical references unless explicit approval

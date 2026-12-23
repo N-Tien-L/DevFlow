@@ -942,6 +942,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/REVIEW.md",
           "note": "Source comparison at e9cb0b39 and 9d88aca0."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/REVIEW.md",
+          "note": "2026-12-23 PR-0 local frontend verification on feature/T-048-pr-0-ui-foundations. File hashes, browser results and screenshots recorded separately from origin/develop."
         }
       ],
       "notes": "Not an approved blanket dependency adoption; per-slice owner decisions still required.",
@@ -1255,6 +1260,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/REVIEW.md",
           "note": "Source comparison at e9cb0b39 and 9d88aca0."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/frontend/REVIEW.md",
+          "note": "2026-12-23 PR-0 local frontend verification on feature/T-048-pr-0-ui-foundations. File hashes, browser results and screenshots recorded separately from origin/develop."
         }
       ],
       "notes": "Potential design token drift; verify before migration.",
