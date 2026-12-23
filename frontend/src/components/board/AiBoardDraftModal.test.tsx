@@ -542,4 +542,33 @@ describe('AiBoardDraftModal', () => {
       ],
     });
   });
+
+  it('restores keyboard focus to the opener button when closed via Escape (PR-5)', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Tạo board với AI';
+    document.body.appendChild(opener);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+
+    const onClose = vi.fn();
+    mockAuth(async () => ({}));
+
+    try {
+      await act(async () => {
+        root!.render(
+          <AiBoardDraftModal workspaceId="ws-1" workspaceName="DevFlow Core" onClose={onClose} onCreated={vi.fn()} />,
+        );
+      });
+
+      const dialog = container!.querySelector('dialog') as HTMLDialogElement;
+      await act(async () => {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      });
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
 });

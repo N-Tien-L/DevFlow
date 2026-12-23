@@ -234,6 +234,8 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
   const { request } = useAuth();
   const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const focusRestoredRef = useRef(false);
 
   const [description, setDescription] = useState('');
   const [promptError, setPromptError] = useState<string | null>(null);
@@ -271,12 +273,30 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     })),
   }), []);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || dialog.open) return;
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
+  const restoreOpenerFocus = useCallback(() => {
+    if (focusRestoredRef.current) return;
+    const opener = returnFocusRef.current;
+    focusRestoredRef.current = true;
+    returnFocusRef.current = null;
+    if (opener?.isConnected) {
+      opener.focus();
+    }
   }, []);
+
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      returnFocusRef.current = active;
+    }
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }
+    return () => {
+      restoreOpenerFocus();
+    };
+  }, [restoreOpenerFocus]);
 
   useEffect(() => {
     return () => {
@@ -300,8 +320,9 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
     generateControllerRef.current?.abort();
     generateControllerRef.current = null;
     dialogRef.current?.close?.();
+    restoreOpenerFocus();
     onClose();
-  }, [onClose, saving]);
+  }, [onClose, restoreOpenerFocus, saving]);
 
   const handleCancel = useCallback(
     (event: SyntheticEvent<HTMLDialogElement>) => {
@@ -548,11 +569,11 @@ function ScopedAiBoardDraftModal({ workspaceId, workspaceName, onClose, onCreate
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
       }}
-      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-0 text-slate-900 shadow-2xl sm:w-[min(860px,calc(100vw-32px))] sm:rounded-3xl"
+      className="devflow-dialog m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-2xl border border-[var(--df-border)] bg-[var(--df-surface)] p-0 text-[var(--df-ink)] shadow-2xl sm:w-[min(860px,calc(100vw-32px))] sm:rounded-3xl"
     >
       <div className="flex max-h-[min(94dvh,900px)] flex-col">
-        <header className="flex shrink-0 items-start gap-3 border-b border-slate-200/85 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-200/80">
+        <header className="flex shrink-0 items-start gap-3 border-b border-[var(--df-border)] bg-[var(--df-surface)] px-4 py-3.5 sm:px-6 sm:py-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--df-tint)] text-[var(--df-brand)] ring-1 ring-inset ring-[var(--df-border)]">
             <SparklesIcon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">

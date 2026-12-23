@@ -240,8 +240,8 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
       data-testid="task-summary-section"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <SparklesIcon className="size-3.5 text-indigo-500" />
+        <h3 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--df-ink-muted)]">
+          <SparklesIcon className="size-3.5 text-[var(--df-brand)]" />
           <span>{t('ai.summary.title')}</span>
         </h3>
 
@@ -251,7 +251,7 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
             disabled={loading}
             onClick={() => void runSummarize()}
             data-testid="task-summary-trigger"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--df-border)] bg-[var(--df-tint)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             {loading ? <LoadingSpinner className="size-3.5" /> : <SparklesIcon className="size-3.5" />}
             <span>{t('ai.summary.trigger')}</span>
@@ -263,7 +263,7 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
               disabled={loading}
               onClick={() => void runSummarize()}
               data-testid="task-summary-regenerate"
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-brand)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <RefreshIcon className={clsx('size-3.5', loading && 'animate-spin motion-reduce:animate-none')} />
               <span>{t('ai.summary.regenerate')}</span>
@@ -272,7 +272,7 @@ function ScopedTaskSummary({ workspaceId, taskId }: TaskSummarySectionProps) {
               type="button"
               onClick={discardSummary}
               data-testid="task-summary-discard"
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 text-xs font-semibold text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface-subtle)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)]"
             >
               <XIcon className="size-3.5" />
               <span>{t('ai.summary.discard')}</span>
