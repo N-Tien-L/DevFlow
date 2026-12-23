@@ -14,43 +14,77 @@ export const dataFiles = {
   capabilities: 'capabilities.json',
   interactions: 'interactions.json',
   decisions: 'decisions.json',
-  gaps: 'gaps.json'
+  gaps: 'gaps.json',
+  routes: 'routes.json',
+  uiAssets: 'ui-assets.json'
+};
+
+export const surfaces = ['backend', 'productionFrontend', 'frontendDemo', 'gallery', 'prototype'];
+export const routeFields = {
+  productionFrontend: 'productionRoutes',
+  prototype: 'prototypeRoutes',
+  gallery: 'galleryRoutes',
+  frontendDemo: 'frontendDemoRoutes'
 };
 
 export function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-export function loadRegistry() {
+export function loadCanonical() {
   const metadata = readJson(path.join(dataDir, dataFiles.metadata));
   const records = {};
-  for (const key of ['screens', 'capabilities', 'interactions', 'decisions', 'gaps']) {
+  for (const key of Object.keys(dataFiles).filter((key) => key !== 'metadata')) {
     const doc = readJson(path.join(dataDir, dataFiles[key]));
-    records[key] = Array.isArray(doc.records) ? doc.records : [];
+    if (doc.schemaVersion !== metadata.schemaVersion || !Array.isArray(doc.records)) {
+      throw new Error(`${key} must have matching schemaVersion and a records array`);
+    }
+    if (doc.records.some((record) => !record || typeof record !== 'object' || Array.isArray(record))) {
+      throw new Error(`${key} contains a non-object record`);
+    }
+    records[key] = doc.records;
   }
   return { ...records, metadata };
 }
 
+export function loadRegistry() {
+  const registry = loadCanonical();
+  const { routes, interactions, capabilities, decisions, screens } = registry;
+  for (const screen of screens) {
+    for (const [surface, field] of Object.entries(routeFields)) {
+      screen[field] = routes
+        .filter((route) => route.surface === surface && route.addressable &&
+          (route.screenId === screen.id || route.relatedScreenIds.includes(screen.id)))
+        .flatMap((route) => [route.pattern, ...route.variants.filter((variant) => variant.startsWith('#'))]);
+    }
+    screen.relatedCapabilityIds = capabilities.filter((cap) => cap.screenIds.includes(screen.id)).map((cap) => cap.id);
+    screen.relatedInteractionIds = interactions.filter((item) => item.screenId === screen.id).map((item) => item.id);
+    screen.relatedDecisionIds = decisions.filter((decision) => decision.affectedScreenIds.includes(screen.id)).map((decision) => decision.id);
+  }
+  for (const capability of capabilities) {
+    capability.interactionIds = interactions.filter((item) => item.capabilityId === capability.id).map((item) => item.id);
+  }
+  return registry;
+}
+
 export function git(args, options = {}) {
   try {
-    return execFileSync('git', args, {
+    const output = execFileSync('git', args, {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
       ...options
-    }).trimEnd();
+    });
+    return typeof output === 'string' ? output.trimEnd() : output;
   } catch {
     return null;
   }
 }
 
 export function existsAtRef(ref, p) {
-  if (!p || p.includes('#') || p.includes(' ')) {
-    const clean = p.split('#')[0];
-    if (!clean) return false;
-    return existsAtRef(ref, clean);
-  }
+  if (!p) return false;
+  p = p.split('#')[0];
   if (ref === 'worktree') return fs.existsSync(path.join(repoRoot, p));
   const out = git(['cat-file', '-e', `${ref}:${p}`]);
   return out !== null;
@@ -62,8 +96,8 @@ export function existsSource(ev) {
   if (!clean) return false;
   if (ev.ref === 'worktree') return fs.existsSync(path.join(repoRoot, clean));
   if (ev.ref === 'develop') return existsAtRef('origin/develop', clean);
-  // runtime evidence: file or directory in worktree
-  return fs.existsSync(path.join(repoRoot, clean));
+  if (ev.ref === 'runtime') return fs.existsSync(path.join(repoRoot, clean));
+  return existsAtRef(ev.ref, clean);
 }
 
 export function listSourceRefs(sourceFiles = []) {

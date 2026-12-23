@@ -1,0 +1,294 @@
+
+backend/app/src/test/java/io/devflow/board/api/BoardAnalyticsApiIntegrationTest.java
+
+backend/app/src/test/java/io/devflow/board/api/BoardBulkActionApiH2IntegrationTest.java
+42: * MOVE, ASSIGN, PRIORITY, ARCHIVE/RESTORE, partial per-item failure outcomes, 50-task batch cap,
+43: * invalid target rejection, archived/foreign boards, after-commit TaskStatusChangedEvent emission,
+129: INSERT INTO boards(id, workspace_id, name, is_archived, created_at, updated_at)
+133: INSERT INTO boards(id, workspace_id, name, is_archived, created_at, updated_at)
+148: UUID archivedTask = insertTask(todoColumnId, "Archived Task", 3, true);
+150: double metricBefore = bulkMetric("move", "partial");
+160: archivedTask.toString(),
+173: .andExpect(jsonPath("$.results[2].taskId").value(archivedTask.toString()))
+190: assertThat(statusEvents.events()).hasSize(2);
+
+backend/app/src/test/java/io/devflow/board/api/BoardFilterPresetApiH2IntegrationTest.java
+30: * T-068 H2 API integration tests covering saved board filter presets:
+32: * sanitization, strict criteria validation, duplicate & 25-item caps, archived/foreign boards,
+75: INSERT INTO boards(id, workspace_id, name, is_archived, created_at, updated_at)
+87: MvcResult userAResult = mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+118: MvcResult userBResult = mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+130: MvcResult boardPresetResult = mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
+143: for (String route : new String[]{"/api/v1/boards/{boardId}/filter-presets", "/api/v1/boards/{boardId}/filters"}) {
+156: mvc.perform(delete("/api/v1/boards/{boardId}/filter-presets/{presetId}", boardId, userBPresetId)
+162: mvc.perform(delete("/api/v1/boards/{boardId}/filter-presets/{presetId}", boardId, userAPresetId)
+
+backend/app/src/test/java/io/devflow/board/api/BoardScheduleAndWipH2IntegrationTest.java
+42: * T-074 H2 API integration tests covering per-column soft WIP limits, task start/due schedule
+97: INSERT INTO tasks(id, column_id, title, position, priority, is_archived, version, created_at, updated_at)
+116: // Soft WIP semantics: creating 3 tasks and moving a 4th into a column with wipLimit=2 MUST succeed.
+117: UUID t1 = createTask(memberId, inProgressColumnId, Map.of("title", "WIP 1"));
+118: UUID t2 = createTask(memberId, inProgressColumnId, Map.of("title", "WIP 2"));
+119: UUID t3 = createTask(memberId, inProgressColumnId, Map.of("title", "WIP 3 exceeds soft limit"));
+165: // Explicit wipLimit: null clears WIP limit and broadcasts COLUMN_UPDATED.
+178: // Rejects invalid bounds and non-integers (0, -1, 501, 2.5, "3") with 400 INVALID_WIP_LIMIT.
+190: .andExpect(jsonPath("$.code").value("INVALID_WIP_LIMIT"));
+
+backend/app/src/test/java/io/devflow/board/api/WorkspaceTaskDiscoveryH2IntegrationTest.java
+46: private UUID archivedBoard;
+52: private UUID todoArchivedBoard;
+69: archivedBoard = insertBoard(workspace, "Archived board", true);
+76: todoArchivedBoard = insertColumn(archivedBoard, "Archived todo", 0, "TODO");
+110: void searchMatchesAcrossBoardsRanksKeysFirstAndExcludesArchivedOrForeignCards() throws Exception {
+117: insertTask(todoA, 104, "Needle archived", null, "MEDIUM", null, null,
+119: insertTask(todoArchivedBoard, 105, "Needle on archived board", null, "MEDIUM", null, null,
+180: insertTask(todoA, 206, "Archived assignment", null, "URGENT", member,
+182: insertTask(todoArchivedBoard, 207, "Archived board assignment", null, "URGENT", member,
+
+backend/board-api/src/main/java/io/devflow/board/api/BoardActivityPageResponse.java
+
+backend/board-api/src/main/java/io/devflow/board/api/BoardBulkActionRequest.java
+16: Boolean archived) {
+
+backend/board-api/src/main/java/io/devflow/board/api/BoardFilterCriteria.java
+9: * Typed filter criteria persisted for a board filter preset.
+
+backend/board-api/src/main/java/io/devflow/board/api/BoardProgressResponse.java
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsService.java
+50: static final int MIN_WINDOW_DAYS = 7;
+51: static final int MAX_WINDOW_DAYS = 90;
+52: static final int MAX_PAGE_SIZE = 50;
+53: static final int MAX_PAGE_INDEX = 10_000;
+199: WHERE c.board_id = :boardId AND NOT t.is_archived
+284: // A card's archive state changes the current totals, while its creation and completion history remains.
+348: StringBuilder filter = new StringBuilder(
+355: filter.append(" OR (e.resource_type = 'COLUMN' AND e.resource_id IN (:columnIds))");
+356: filter.append(" OR (e.resource_type = 'TASK' AND (e.source_column_id IN (:columnIds) OR e.destination_column_id IN (:columnIds)))");
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionService.java
+45: * <p>Validates batch size (1..50) and target invariants up front, reports per-task partial outcomes,
+53: static final int MAX_BULK_TASKS = 50;
+118: requireActive(board);
+127: boolean targetArchived = true;
+135: .orElseThrow(BoardApiException::notFound);
+139: && !permissionService.isMember(request.assigneeId(), board.getWorkspaceId())) {
+150: case ARCHIVE -> targetArchived = request.archived() == null || request.archived();
+160: if (request.action() == BoardBulkActionType.ARCHIVE && !targetArchived) {
+163: if (task.isArchived()
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java
+66: @RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived) {
+67: return boardService.listBoards(workspaceId, page, size, includeArchived);
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetController.java
+18: /** Authenticated endpoints for personal ({@code USER}) and shared ({@code BOARD}) saved filter presets (T-068). */
+33: @GetMapping({"/boards/{boardId}/filter-presets", "/boards/{boardId}/filters"})
+38: @PostMapping("/boards/{boardId}/filter-presets")
+45: URI.create("/api/v1/boards/" + boardId + "/filter-presets/" + created.id())).body(created);
+48: @DeleteMapping("/boards/{boardId}/filter-presets/{presetId}")
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetService.java
+31: * Saved filter preset use cases for both personal ({@code USER}) and shared ({@code BOARD}) scopes (T-068).
+41: static final int MAX_PRESETS_PER_SCOPE = 25;
+42: static final int MAX_NAME_CODE_POINTS = 80;
+43: static final int MAX_TEXT_CODE_POINTS = 200;
+44: static final int MAX_LABEL_IDS = 20;
+77: @Transactional(readOnly = true, timeout = 4)
+102: requireActive(board);
+107: requireAdminOrOwner(actorId, board.getWorkspaceId());
+117: "A personal filter preset with this name already exists on the board.");
+
+backend/board-impl/src/main/java/io/devflow/board/internal/BoardManagementService.java
+58: private static final int MAX_PAGE_SIZE = 100;
+59: private static final int MAX_COLUMNS_PER_BOARD = 100;
+60: private static final int MAX_DESCRIPTION_CODE_POINTS = 10_000;
+61: private static final int MIN_WIP_LIMIT = 1;
+62: private static final int MAX_WIP_LIMIT = 500;
+69: private final BoardFilterPresetRepository filterPresetRepository;
+98: BoardFilterPresetRepository filterPresetRepository,
+125: this.filterPresetRepository = filterPresetRepository;
+155: if (!permissionService.isMember(actorId, request.workspaceId())) {
+
+backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java
+
+backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java
+43: @RequestParam(name = "sort", required = false, defaultValue = "dueDate") String sort,
+49: .body(discoveryService.myTasks(workspaceId, priority, status, dueFrom, dueTo, sort, direction,
+
+backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryService.java
+46: static final int MIN_QUERY_CODE_POINTS = 3;
+47: static final int MAX_QUERY_CODE_POINTS = 120;
+48: static final int MAX_PAGE_SIZE = 50;
+50: static final long MAX_OFFSET = 10_000;
+77: @Transactional(readOnly = true, timeout = 4, isolation = Isolation.REPEATABLE_READ)
+83: if (!permissionService.isMember(actorId, workspaceId)) {
+84: throw BoardApiException.notFound();
+113: @Transactional(readOnly = true, timeout = 4, isolation = Isolation.REPEATABLE_READ)
+129: SortKey sort = parseSort(rawSort);
+
+frontend/src/components/board/BoardInsightsPanel.test.tsx
+
+frontend/src/components/board/BoardInsightsPanel.tsx
+136: fontSize="9.5"
+
+frontend/src/components/board/BoardListView.test.tsx
+47: it('sorts across columns (dueDate, priority, storyPoints, taskKey) and handles multi-select checkboxes', () => {
+141: filtersActive={false}
+160: const dueSort = container?.querySelector('[data-testid="list-sort-dueDate"]') as HTMLButtonElement;
+169: const keySort = container?.querySelector('[data-testid="list-sort-taskKey"]') as HTMLButtonElement;
+174: const prioritySort = container?.querySelector('[data-testid="list-sort-priority"]') as HTMLButtonElement;
+179: const pointsSort = container?.querySelector('[data-testid="list-sort-storyPoints"]') as HTMLButtonElement;
+249: filtersActive
+301: filtersActive={false}
+
+frontend/src/components/board/BoardListView.tsx
+25: import { MAX_BULK_SELECTION } from './BulkActionToolbar';
+52: filtersActive: boolean;
+127: filtersActive,
+136: const [sortBy, setSortBy] = useState<BoardListSortColumn>('column');
+137: const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+156: () => columns.filter((column) => !column.complete || Boolean(column.error)),
+176: const sortedRows = useMemo(() => {
+177: const direction = sortDirection === 'asc' ? 1 : -1;
+179: copy.sort((left, right) => {
+
+frontend/src/components/board/BoardSettingsModal.test.tsx
+22: archived: false,
+28: const archivedBoard: BoardState = { ...activeBoard, archived: true };
+179: it('locks edits on an archived board and restores it with only the archived flag', async () => {
+184: return { ...archivedBoard, archived: false };
+189: <BoardSettingsModal board={archivedBoard} onClose={vi.fn()} onUpdated={onUpdated} onDeleted={vi.fn()} />,
+208: expect(calls[0].body).toEqual({ archived: false });
+209: expect(Object.keys(calls[0].body as Record<string, unknown>)).toEqual(['archived']);
+210: expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ id: 'board-1', archived: false }));
+213: it('archives an active board with only the archived flag', async () => {
+
+frontend/src/components/board/BoardSettingsModal.tsx
+8: BOARD_DESCRIPTION_MAX_LENGTH,
+9: BOARD_NAME_MAX_LENGTH,
+17: import { AlertCircleIcon, AlertTriangleIcon, ArchiveIcon, RotateCcwIcon, SettingsIcon, TrashIcon, XIcon } from '../common/Icons';
+20: type PendingAction = 'save' | 'archive' | 'delete' | null;
+30: * Renames, archives/restores and permanently deletes a board.
+32: * Save only sends the fields the user actually changed, and restore sends nothing but `{ archived: false }`
+33: * because the backend rejects a mixed archive/rename patch on an archived board.
+45: const [archiveError, setArchiveError] = useState<string | null>(null);
+59: const canSave = !board.archived && !busy && !wait.active && dirty;
+
+frontend/src/components/board/BulkActionToolbar.test.tsx
+
+frontend/src/components/board/BulkActionToolbar.tsx
+4: import { ArchiveIcon, CheckSquareIcon, XIcon } from '../common/Icons';
+8: export const MAX_BULK_SELECTION = 50;
+15: archived?: boolean;
+54: const controlsDisabled = busy || disabled || selectedCount === 0 || selectedCount > MAX_BULK_SELECTION;
+67: {selectedCount > MAX_BULK_SELECTION && (
+69: Tối đa {MAX_BULK_SELECTION}
+169: data-testid="bulk-archive-apply"
+170: onClick={() => onExecute({ action: 'ARCHIVE', archived: true })}
+173: {busy ? <LoadingSpinner className="size-3.5 text-white" /> : <ArchiveIcon className="size-3.5" />}
+
+frontend/src/components/board/ColumnModal.test.tsx
+7: import { COLUMN_NAME_MAX_LENGTH } from '../../board/boardValidation';
+166: expect(container?.textContent).toContain(`0/${COLUMN_NAME_MAX_LENGTH}`);
+167: expect(nameInput()?.getAttribute('maxLength')).toBe(String(COLUMN_NAME_MAX_LENGTH));
+187: expect(container?.textContent).toContain(`13/${COLUMN_NAME_MAX_LENGTH}`);
+306: it('surfaces a localized error when the server rejects deletion with 409 COLUMN_NOT_EMPTY', async () => {
+310: throw new ApiError('Conflict', 409, { status: 409, code: 'COLUMN_NOT_EMPTY' });
+447: it('validates, saves, and clears optional per-column WIP limits (1..500) cleanly (T-074)', async () => {
+469: // Invalid WIP limit (0, 501, 2.5) is caught inline without calling the API.
+478: expect(container?.textContent).toContain('Giới hạn WIP phải là số nguyên từ 1 đến 500');
+
+frontend/src/components/board/ColumnModal.tsx
+8: COLUMN_NAME_MAX_LENGTH,
+9: COLUMN_WIP_LIMIT_MAX,
+10: COLUMN_WIP_LIMIT_MIN,
+102: if (rawErrors.wipLimit || problemCode(reason) === 'INVALID_WIP_LIMIT') {
+251: {nameLength}/{COLUMN_NAME_MAX_LENGTH}
+258: maxLength={COLUMN_NAME_MAX_LENGTH}
+345: Giới hạn WIP ({COLUMN_WIP_LIMIT_MIN}–{COLUMN_WIP_LIMIT_MAX})
+
+frontend/src/components/board/FilterPresetsBar.test.tsx
+87: canManageBoardPresets={false}
+111: const scopeSelect = container?.querySelector('#filter-preset-scope-select') as HTMLSelectElement;
+114: const nameInput = container?.querySelector('#filter-preset-name-input') as HTMLInputElement;
+132: new ApiError('A board filter preset with this name already exists', 409, {
+146: canManageBoardPresets
+160: const scopeSelect = container?.querySelector('#filter-preset-scope-select') as HTMLSelectElement;
+167: const nameInput = container?.querySelector('#filter-preset-name-input') as HTMLInputElement;
+174: const err = container?.querySelector('[data-testid="filter-preset-error"]');
+198: canManageBoardPresets
+
+frontend/src/components/board/FilterPresetsBar.tsx
+3: import { areFilterStatesEqual, criteriaToFilterState, filterStateToCriteria, type BoardFilterState } from '../../board/boardFilters';
+4: import { filterPresetErrorMessage } from '../../board/boardBulkErrors';
+15: canManageBoardPresets: boolean;
+19: onSavePreset: (input: { name: string; scope: FilterPresetScope; criteria: ReturnType<typeof filterStateToCriteria> }, signal: AbortSignal) => Promise<void>;
+30: canManageBoardPresets,
+57: if (!canManageBoardPresets && scope === 'BOARD') {
+60: }, [canManageBoardPresets, scope]);
+83: scope: canManageBoardPresets ? scope : 'USER',
+84: criteria: filterStateToCriteria(currentFilters),
+
+frontend/src/pages/BoardPage.crud.test.tsx
+17: vi.mock('@dnd-kit/react/sortable', () => ({
+182: archived: false,
+261: archived: false,
+334: archived: false,
+385: archived: false,
+386: archivedAt: null,
+387: archivedBy: null,
+500: it('archives, restores, and deletes a board via BoardSettingsModal while staying in the same workspace', async () => {
+506: archived: false,
+
+frontend/src/pages/BoardPage.listBulkUndo.test.tsx
+23: vi.mock('@dnd-kit/react/sortable', () => ({
+266: const archiveCalls: Array<{ taskId: string; method: string; ifMatch: string | undefined }> = [];
+275: archived: false,
+295: archived: false,
+334: if ((path === `/api/v1/boards/${BOARD_ID}/filter-presets` || path === `/api/v1/boards/${BOARD_2_ID}/filter-presets`) && method === 'GET') {
+337: if (path === `/api/v1/boards/${BOARD_ID}/filter-presets` && method === 'POST') {
+352: if (path.startsWith(`/api/v1/boards/${BOARD_ID}/filter-presets/`) && method === 'DELETE') {
+354: presets = presets.filter((item) => item.id !== presetId);
+380: archived: false,
+
+frontend/src/pages/BoardPage.timelineCalendarWip.test.tsx
+17: vi.mock('@dnd-kit/react/sortable', () => ({
+53: describe('BoardPage View Switching (Kanban | List | Timeline | Calendar) & WIP Sync (T-074)', () => {
+104: it('switches seamlessly across kanban, list, timeline, and calendar with WIP warning and live STOMP refresh', async () => {
+130: title: 'Soft WIP Overload Item',
+166: return { items: [{ id: BOARD_ID, workspaceId: WS_ID, name: 'Release Board', description: null, archived: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }], page: 0, size: 100, totalElements: 1, totalPages: 1 };
+174: archived: false,
+190: if (path.startsWith(`/api/v1/boards/${BOARD_ID}/filter-presets`)) return { boardId: BOARD_ID, presets: [] };
+247: // 1. Kanban shows WIP overload warning (2/1) on Đang làm.
+271: // STOMP COLUMN_UPDATED clears WIP limit and refreshes Timeline live.
+
+frontend/src/pages/BoardPage.tsx
+5: import { isSortable } from '@dnd-kit/react/sortable';
+22: setTaskArchived,
+32: import { ArchivedCardsDrawer } from '../components/board/ArchivedCardsDrawer';
+46: import { BulkActionToolbar, MAX_BULK_SELECTION, type BulkActionSubmission } from '../components/board/BulkActionToolbar';
+58: ArchiveIcon,
+88: MAX_PAGES_PER_COLUMN,
+98: filterBoardTasks,
+168: function sortFilterPresets(presets: readonly BoardFilterPreset[]): BoardFilterPreset[] {
+169: return [...presets].sort((left, right) => {
+
+frontend/src/pages/MyTasksPage.test.tsx
+108: it('sends allowlisted filters and paging to the API', async () => {
+154: it('reports a revoked workspace filter safely without partial data', async () => {
+
+frontend/src/pages/MyTasksPage.tsx
+38: sort: 'dueDate' | 'priority' | 'status';
+48: sort: 'dueDate',
+74: const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+94: workspaceId: filters.workspaceId || undefined,
+95: priority: filters.priority || undefined,
+96: status: filters.status || undefined,
+97: dueFrom: filters.dueFrom || undefined,
+98: dueTo: filters.dueTo || undefined,
+99: sort: filters.sort,

@@ -1,0 +1,55 @@
+page: fe76eb0d-53f7-4b05-b9ee-6eb2c7414385
+DevFlow · Sprint 14 — http://127.0.0.1:4180/#product/backlog
+- generic
+  - generic [ref=e1] clickable [onclick]
+    - main
+      - region "Task table" [ref=e304]
+        - navigation "Task table pagination" [ref=e308]
+          - StaticText "Page 1/1"
+    - region "Notifications alt+T" [ref=e3]
+  - dialog "Progress and activity"
+    - heading "Progress and activity" [level=2, ref=e437]
+    - generic
+      - LabelText
+        - StaticText "Activity window"
+        - combobox "Activity window" [expanded=false, ref=e442]: 7 days
+          - MenuListPopup
+            - option "7 days" [selected, ref=e448]
+            - option "14 days" [ref=e449]
+            - option "30 days" [ref=e450]
+            - option "90 days" [ref=e451]
+      - paragraph
+        - StaticText "Current board · Fixture as of 2026-12-22"
+      - paragraph
+        - StaticText "Active tasks "
+        - strong
+          - StaticText "14"
+        - button "View tasks" [ref=e443]
+      - list
+        - listitem [level=1]
+          - button "TODO · 3" [ref=e444]
+            - StaticText "TODO · 3"
+        - listitem [level=1]
+          - button "IN_PROGRESS · 4" [ref=e445]
+            - StaticText "IN_PROGRESS · 4"
+        - listitem [level=1]
+          - button "IN_REVIEW · 4" [ref=e446]
+            - StaticText "IN_REVIEW · 4"
+        - listitem [level=1]
+          - button "DONE · 3" [ref=e447]
+            - StaticText "DONE · 3"
+      - heading "Activity since 2026-12-16" [level=3, ref=e439]
+        - StaticText "Activity since 2026-12-16"
+      - list
+        - listitem [level=1]
+          - StaticText "2026-12-22 · archive T-201"
+        - listitem [level=1]
+          - StaticText "2026-12-21 · created T-201"
+        - listitem [level=1]
+          - StaticText "2026-12-20 · created T-198"
+      - button "Previous page" [disabled, ref=e440]
+      - generic
+        - StaticText "1 / 2"
+      - button "Next page" [ref=e441]
+    - button "Close" [ref=e438]
+      - StaticText "Close"

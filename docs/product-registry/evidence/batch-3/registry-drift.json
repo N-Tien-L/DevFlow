@@ -1,0 +1,1961 @@
+{
+  "ok": true,
+  "status": "NEEDS_REVERIFICATION",
+  "baseline": {
+    "branch": "feature/devflow-ui-prototype",
+    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747"
+  },
+  "current": {
+    "branch": "feature/devflow-ui-prototype",
+    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747"
+  },
+  "revisionDrift": [],
+  "productionContractDrift": [],
+  "prototypeSourceDrift": [
+    "docs/component-gallery/src/App.tsx",
+    "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+    "docs/component-gallery/tests/board.mjs",
+    "docs/component-gallery/tests/table.mjs",
+    "docs/component-gallery/src/product/board-review/Review.tsx",
+    "docs/component-gallery/src/product/board-review/model.ts",
+    "docs/component-gallery/src/product/workspace/history.ts",
+    "docs/component-gallery/tests/batch-3-gallery.mjs",
+    "docs/component-gallery/tests/batch-3-history.mjs",
+    "docs/component-gallery/tests/batch-3-model.mjs"
+  ],
+  "changedDesignSources": [],
+  "recordedDesignDrift": [
+    "DEC-003",
+    "DEC-013",
+    "DEC-017",
+    "DEC-018",
+    "DEC-022",
+    "DEC-023",
+    "DEC-024"
+  ],
+  "evidenceFreshness": {
+    "status": "STALE_EVIDENCE",
+    "staleEvidence": [
+      {
+        "id": "SCR-AUTH-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-AUTH-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/ui-polish/results.json"
+      },
+      {
+        "id": "SCR-WORK-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/ui-polish/results.json"
+      },
+      {
+        "id": "SCR-WORK-005",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "SCR-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-009",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "SCR-BOARD-016",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-AUTH-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-002",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "CAP-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-004",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-WORK-007",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "CAP-WORK-007",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "CAP-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-BOARD-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-TASK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "CAP-SEARCH-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-AUTH-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-AUTH-008",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-AUTH-009",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-WORK-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-WORK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-003",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "INT-WORK-006",
+        "surface": "gallery",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/tests/batch-2-gallery.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-WORK-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "INT-BOARD-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-005",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-BOARD-006",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-TASK-002",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "INT-SEARCH-001",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "INT-A11Y-003",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/tests/product-harness.mjs"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/results.json"
+      },
+      {
+        "id": "GAP-011",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-012",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/identity/session.tsx",
+          "docs/component-gallery/src/sections/WorkspaceSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-013",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "GAP-014",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/prototype-approval/results.json"
+      },
+      {
+        "id": "GAP-015",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/routes.ts",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/identity/session.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-016",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/App.tsx",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-2/results.json"
+      },
+      {
+        "id": "GAP-053",
+        "surface": "prototype",
+        "changed": [
+          "docs/component-gallery/src/product/shell/index.tsx",
+          "docs/component-gallery/tests/table.mjs",
+          "docs/component-gallery/tests/product-harness.mjs",
+          "docs/component-gallery/src/product/index.tsx",
+          "docs/component-gallery/src/product/workflows/index.tsx"
+        ],
+        "reference": "docs/product-registry/evidence/batch-1-5/gap-053.json"
+      }
+    ]
+  },
+  "contentChanges": [
+    {
+      "path": "docs/component-gallery/src/App.tsx",
+      "before": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+      "after": "00138a0918b52b8db1b600089eb97aff020371ef02400bbb5be261546fe4b171"
+    },
+    {
+      "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+      "before": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+      "after": "d160851ec601a63f39d28c75f4118226bbe03274504a0b772591bc8095ec2aa6"
+    },
+    {
+      "path": "docs/component-gallery/tests/board.mjs",
+      "before": "d840ffa35612e3d6a0d76a5ebb15b97c569e713712cc13c2728179fb4ee6082c",
+      "after": "32d5807ad4f6905bfb59937c07deb51b1deb9de39151c09c7e15696ec31f576c"
+    },
+    {
+      "path": "docs/component-gallery/tests/table.mjs",
+      "before": "0471c30cb66f8ab27ff961a61717c6be1dbff538d48a214bbeb8b121e97ace46",
+      "after": "3441a33a5b90939fd7db55dc2c1db2e3149bff5ced7acb62614ebfb92d249544"
+    }
+  ],
+  "newRelatedFiles": [
+    "docs/component-gallery/src/product/board-review/Review.tsx",
+    "docs/component-gallery/src/product/board-review/model.ts",
+    "docs/component-gallery/src/product/workspace/history.ts",
+    "docs/component-gallery/tests/batch-3-gallery.mjs",
+    "docs/component-gallery/tests/batch-3-history.mjs",
+    "docs/component-gallery/tests/batch-3-model.mjs"
+  ],
+  "removedGalleryFiles": [],
+  "affectedCounts": {
+    "screens": 19,
+    "capabilities": 20,
+    "interactions": 25,
+    "decisions": 16,
+    "gaps": 11,
+    "routes": 46,
+    "uiAssets": 27
+  },
+  "affected": {
+    "screens": [
+      {
+        "id": "SCR-WORK-004",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-WORK-002",
+          "INT-WORK-003",
+          "DEC-024",
+          "GAP-013",
+          "RTE-100",
+          "RTE-107",
+          "RTE-128",
+          "UI-WORK-001",
+          "UI-WORK-002"
+        ]
+      },
+      {
+        "id": "SCR-WORK-005",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "CAP-WORK-007",
+          "INT-WORK-006",
+          "DEC-024",
+          "GAP-014",
+          "RTE-129",
+          "UI-WORK-003"
+        ]
+      },
+      {
+        "id": "SCR-WORK-006",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-100",
+          "RTE-107"
+        ]
+      },
+      {
+        "id": "SCR-WORK-007",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-100",
+          "RTE-107",
+          "UI-WORK-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-002",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-025",
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022",
+          "RTE-094",
+          "RTE-097",
+          "RTE-101",
+          "RTE-104",
+          "RTE-108",
+          "RTE-110",
+          "RTE-134",
+          "UI-BOARD-001",
+          "UI-BOARD-004",
+          "UI-BOARD-005",
+          "UI-BOARD-007",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-022",
+          "RTE-096",
+          "RTE-097",
+          "RTE-103",
+          "RTE-104",
+          "RTE-109",
+          "RTE-111",
+          "UI-BOARD-003",
+          "UI-BOARD-006"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-006",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-025",
+          "GAP-017",
+          "RTE-133",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-007",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-020",
+          "DEC-025",
+          "RTE-095",
+          "RTE-102",
+          "RTE-135",
+          "UI-BOARD-002",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-011",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-025",
+          "GAP-020",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-012",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-025",
+          "GAP-019",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "SCR-BOARD-016",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "SCR-DASH-001",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-014",
+          "GAP-018",
+          "RTE-043",
+          "RTE-044",
+          "RTE-089",
+          "RTE-090",
+          "RTE-091",
+          "RTE-092",
+          "RTE-093",
+          "RTE-113"
+        ]
+      },
+      {
+        "id": "SCR-GITCI-001",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-098",
+          "RTE-105",
+          "UI-CI-001"
+        ]
+      },
+      {
+        "id": "SCR-GITCI-002",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-098",
+          "RTE-105",
+          "UI-CI-001"
+        ]
+      },
+      {
+        "id": "SCR-NOTIF-002",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-099",
+          "RTE-106",
+          "UI-NOTIF-001"
+        ]
+      },
+      {
+        "id": "SCR-NOTIF-003",
+        "paths": [],
+        "linkedRecords": [
+          "RTE-100",
+          "RTE-107"
+        ]
+      },
+      {
+        "id": "SCR-SHELL-001",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-014",
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "SCR-ALT-001",
+        "paths": [],
+        "linkedRecords": [
+          "DEC-020"
+        ]
+      },
+      {
+        "id": "SCR-ALT-002",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "DEC-014",
+          "DEC-020",
+          "RTE-082",
+          "RTE-083",
+          "RTE-084",
+          "RTE-085",
+          "RTE-086",
+          "RTE-087",
+          "RTE-088",
+          "RTE-112",
+          "UI-AI-001",
+          "UI-LIB-001",
+          "UI-LIB-002",
+          "UI-LIB-003",
+          "UI-LIB-004",
+          "UI-LIB-005",
+          "UI-LIB-006",
+          "UI-TEAM-001"
+        ]
+      }
+    ],
+    "capabilities": [
+      {
+        "id": "CAP-WORK-002",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "INT-WORK-003",
+          "GAP-013",
+          "UI-WORK-002"
+        ]
+      },
+      {
+        "id": "CAP-WORK-007",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-005",
+          "INT-WORK-006",
+          "GAP-014",
+          "UI-WORK-003"
+        ]
+      },
+      {
+        "id": "CAP-WORK-008",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "SCR-WORK-005",
+          "GAP-019",
+          "GAP-013",
+          "GAP-014",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022",
+          "UI-WORK-001"
+        ]
+      },
+      {
+        "id": "CAP-WORK-009",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "CAP-SHELL-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "CAP-SHELL-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "CAP-SHELL-004",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "CAP-DASH-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-018"
+        ]
+      },
+      {
+        "id": "CAP-DASH-002",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-017",
+          "GAP-018",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "CAP-DASH-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "CAP-DASH-004",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-020",
+          "GAP-021",
+          "GAP-022",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-002",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-021",
+          "GAP-022",
+          "UI-BOARD-001"
+        ]
+      },
+      {
+        "id": "CAP-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-021",
+          "GAP-022",
+          "UI-BOARD-003"
+        ]
+      },
+      {
+        "id": "CAP-TASK-001",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-TASK-003",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "CAP-NOTIF-002",
+        "paths": [],
+        "linkedRecords": [
+          "UI-NOTIF-001"
+        ]
+      },
+      {
+        "id": "CAP-SEARCH-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-017"
+        ]
+      },
+      {
+        "id": "CAP-A11Y-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "CAP-I18N-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      }
+    ],
+    "interactions": [
+      {
+        "id": "INT-AUTH-006",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-AUTH-007",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-WORK-003",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "CAP-WORK-002",
+          "GAP-013",
+          "UI-WORK-002"
+        ]
+      },
+      {
+        "id": "INT-WORK-006",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-005",
+          "CAP-WORK-007",
+          "GAP-014",
+          "UI-WORK-003"
+        ]
+      },
+      {
+        "id": "INT-SHELL-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-SHELL-005",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-DASH-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-018"
+        ]
+      },
+      {
+        "id": "INT-DASH-002",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-018"
+        ]
+      },
+      {
+        "id": "INT-DASH-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-018"
+        ]
+      },
+      {
+        "id": "INT-DASH-004",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-017",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "INT-DASH-005",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-018"
+        ]
+      },
+      {
+        "id": "INT-BOARD-002",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-020",
+          "UI-SHOWCASE-001"
+        ]
+      },
+      {
+        "id": "INT-BOARD-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019"
+        ]
+      },
+      {
+        "id": "INT-BOARD-004",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-006",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-007",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-008",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-018",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-012",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-013",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-014",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-019",
+          "GAP-021",
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-BOARD-015",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-022"
+        ]
+      },
+      {
+        "id": "INT-TASK-001",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "INT-A11Y-001",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-A11Y-002",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      },
+      {
+        "id": "INT-A11Y-003",
+        "paths": [],
+        "linkedRecords": [
+          "GAP-016"
+        ]
+      }
+    ],
+    "decisions": [
+      {
+        "id": "DEC-005",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-001"
+        ]
+      },
+      {
+        "id": "DEC-006",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-002"
+        ]
+      },
+      {
+        "id": "DEC-007",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-003"
+        ]
+      },
+      {
+        "id": "DEC-008",
+        "paths": [],
+        "linkedRecords": [
+          "UI-BOARD-004",
+          "UI-BOARD-006"
+        ]
+      },
+      {
+        "id": "DEC-009",
+        "paths": [],
+        "linkedRecords": [
+          "UI-CI-001"
+        ]
+      },
+      {
+        "id": "DEC-010",
+        "paths": [],
+        "linkedRecords": [
+          "UI-NOTIF-001"
+        ]
+      },
+      {
+        "id": "DEC-011",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "SCR-WORK-005",
+          "UI-WORK-001"
+        ]
+      },
+      {
+        "id": "DEC-012",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002",
+          "UI-LIB-006"
+        ]
+      },
+      {
+        "id": "DEC-013",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "DEC-014",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "DEC-018",
+        "paths": [],
+        "linkedRecords": [
+          "UI-LIB-006"
+        ]
+      },
+      {
+        "id": "DEC-020",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "DEC-022",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002",
+          "UI-BOARD-007"
+        ]
+      },
+      {
+        "id": "DEC-023",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "DEC-024",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "SCR-WORK-005",
+          "UI-WORK-002",
+          "UI-WORK-003"
+        ]
+      },
+      {
+        "id": "DEC-025",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx"
+        ],
+        "linkedRecords": [
+          "UI-SHOWCASE-001"
+        ]
+      }
+    ],
+    "gaps": [
+      {
+        "id": "GAP-019",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-013",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "CAP-WORK-002",
+          "INT-WORK-003"
+        ]
+      },
+      {
+        "id": "GAP-014",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-005",
+          "CAP-WORK-007",
+          "INT-WORK-006"
+        ]
+      },
+      {
+        "id": "GAP-016",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-017",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-018",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-020",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-021",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-022",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx",
+          "docs/component-gallery/src/product/board-review/model.ts"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "GAP-055",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "GAP-058",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      }
+    ],
+    "routes": [
+      {
+        "id": "RTE-011",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-012",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-005"
+        ]
+      },
+      {
+        "id": "RTE-043",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-044",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-069",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-082",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-083",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-084",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-085",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-086",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-087",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-088",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-089",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-090",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-091",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-092",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-093",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-094",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-095",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-096",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-097",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-098",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-099",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-100",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-101",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-102",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-103",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-104",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-105",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-106",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-107",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-108",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-109",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-110",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-111",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-112",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-113",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-114",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-115",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "RTE-128",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-129",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-005"
+        ]
+      },
+      {
+        "id": "RTE-131",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "RTE-132",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-WORK-005"
+        ]
+      },
+      {
+        "id": "RTE-133",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-134",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "RTE-135",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx"
+        ],
+        "linkedRecords": []
+      }
+    ],
+    "uiAssets": [
+      {
+        "id": "UI-BOARD-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-002",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-003",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-004",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-005",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-006",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-BOARD-007",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-CI-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-NOTIF-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": []
+      },
+      {
+        "id": "UI-WORK-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004"
+        ]
+      },
+      {
+        "id": "UI-AI-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-002",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-003",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-004",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-005",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-LIB-006",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-TEAM-001",
+        "paths": [
+          "docs/component-gallery/src/App.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-001",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-002",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-003",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-004",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-005",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-PRIMITIVE-006",
+        "paths": [],
+        "linkedRecords": [
+          "SCR-ALT-002"
+        ]
+      },
+      {
+        "id": "UI-WORK-002",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-004",
+          "CAP-WORK-002",
+          "INT-WORK-003",
+          "DEC-024"
+        ]
+      },
+      {
+        "id": "UI-WORK-003",
+        "paths": [
+          "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
+        ],
+        "linkedRecords": [
+          "SCR-WORK-005",
+          "CAP-WORK-007",
+          "INT-WORK-006",
+          "DEC-024"
+        ]
+      },
+      {
+        "id": "UI-SHOWCASE-001",
+        "paths": [
+          "docs/component-gallery/src/product/board-review/Review.tsx"
+        ],
+        "linkedRecords": [
+          "DEC-025"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+PASS E2E: Dashboard scope note (GAP-051/052 deferred)
+PASS E2E: Inbox sync, load more, dedupe, 503 retry, local unread, cross-workspace, mute
+PASS E2E: Webhooks CRUD, mask URL, 429 retry, delete confirm
+PASS E2E: Preferences zone validation, stale 409 reload, push/DND preserved
+PASS E2E: Member permission enforces webhook read-only (403)
+PASS E2E: Workspace switch isolates webhook destinations
+PASS E2E: Mobile 390x844 EN/Dark no horizontal overflow
+
+ALL BATCH-8 BROWSER E2E CHECKS PASSED

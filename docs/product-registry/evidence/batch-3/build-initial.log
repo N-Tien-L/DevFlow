@@ -1,0 +1,15 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-3/gallery-build
+
+src/product/board-review/Review.tsx(250,24): error TS2345: Argument of type 'Work' is not assignable to parameter of type 'Task'.
+  Types of property 'priority' are incompatible.
+    Type '"high" | "medium" | "low" | "urgent"' is not assignable to type 'Priority'.
+      Type '"urgent"' is not assignable to type 'Priority'.
+src/product/board-review/Review.tsx(266,62): error TS2345: Argument of type 'Work' is not assignable to parameter of type 'Task'.
+  Types of property 'priority' are incompatible.
+    Type '"high" | "medium" | "low" | "urgent"' is not assignable to type 'Priority'.
+      Type '"urgent"' is not assignable to type 'Priority'.
+src/product/board-review/model.ts(223,7): error TS2322: Type 'string | null' is not assignable to type 'string'.
+  Type 'null' is not assignable to type 'string'.
+exit=1

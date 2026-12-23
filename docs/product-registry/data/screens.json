@@ -1,20 +1,8 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "records": [
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/login"
-      ],
-      "prototypeRoutes": [
-        "#product/login"
-      ],
-      "galleryRoutes": [
-        "#product/login"
-      ],
-      "frontendDemoRoutes": [
-        "/login"
-      ],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/login.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-login.jpg"
@@ -23,28 +11,8 @@
         "docs/design-review/README.md#L14",
         "docs/component-gallery/DESIGN_SYSTEM.md"
       ],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-001",
-        "CAP-AUTH-004",
-        "CAP-AUTH-005",
-        "CAP-AUTH-006",
-        "CAP-SHELL-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-001",
-        "INT-AUTH-002",
-        "INT-AUTH-003",
-        "INT-AUTH-006",
-        "INT-AUTH-007",
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001",
-        "DEC-002",
-        "DEC-017"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -95,7 +63,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -163,38 +131,17 @@
             }
           ]
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/register"
-      ],
-      "prototypeRoutes": [
-        "#product/register"
-      ],
-      "galleryRoutes": [
-        "#product/register"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/register.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-002",
-        "CAP-AUTH-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-004",
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-002",
-        "DEC-017"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -239,7 +186,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -266,15 +213,16 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [
             {
               "ref": "develop",
               "path": "frontend/demo/README.md"
             }
           ],
-          "note": "Demo does not implement live registration; in-memory API only"
+          "note": "Demo does not implement live registration; in-memory API only",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "gallery": {
           "status": "PARTIAL",
@@ -301,35 +249,16 @@
             }
           ]
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/oauth/github/callback"
-      ],
-      "prototypeRoutes": [
-        "#product/oauth/github/callback"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/github-callback.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-004",
-        "CAP-AUTH-006",
-        "CAP-IDENT-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-002",
-        "INT-ACCT-001"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "designStatus": "PROPOSED",
       "nextAction": "ALIGN",
       "evidence": [
@@ -342,8 +271,8 @@
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-002"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "OAuth handoff in prototype is simulated; production callback consumes the real handoff.",
       "id": "SCR-AUTH-003",
@@ -370,7 +299,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -393,15 +322,16 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [
             {
               "ref": "develop",
               "path": "frontend/demo/README.md"
             }
           ],
-          "note": "No GitHub authorization in local demo"
+          "note": "No GitHub authorization in local demo",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -424,35 +354,45 @@
           ],
           "note": "Simulates allow/deny/expire and optional MFA"
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J03 allowed simulated GitHub authorization and reached workspace selection.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/auth/EmailForm.tsx": "8fd63711cb911698227546c914590c9a50fa25b2eec04d8e954355c9e4e2d3c1",
+            "docs/component-gallery/src/product/auth/PasswordFlow.tsx": "20def40867db9e3923a3eb5125223156b167efe360630c169838b5787e270a64",
+            "docs/component-gallery/src/product/auth/SecondFactor.tsx": "e46dfec1144711b948fbbb264862e39796a22f448789912ef292a0e8feb6ce4e",
+            "docs/component-gallery/src/product/auth/controls.tsx": "134909c3e4b0e4555880e7e887696302b081e9d7088fc61179384955f3db5532",
+            "docs/component-gallery/src/product/auth/index.tsx": "7a1247bdd450515741d4df0a440532ceecdca61199041bb9a7c34401cf3fc3cf",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/verify-email"
-      ],
-      "prototypeRoutes": [
-        "#product/verify-email"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/verify-email-no-token.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-002",
-        "CAP-AUTH-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-004",
-        "INT-AUTH-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -461,8 +401,8 @@
           "note": "J01/J06"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:34:11+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Prototype supports missing/valid/used/expired states; no real email is sent.",
       "id": "SCR-AUTH-004",
@@ -490,7 +430,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -510,14 +450,15 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [
             {
               "ref": "develop",
               "path": "frontend/demo/README.md"
             }
-          ]
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -538,33 +479,45 @@
             }
           ]
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Mobile email verification covered expired link, resend and completion.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-auth assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:11+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-auth"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/auth/EmailForm.tsx": "8fd63711cb911698227546c914590c9a50fa25b2eec04d8e954355c9e4e2d3c1",
+            "docs/component-gallery/src/product/auth/PasswordFlow.tsx": "20def40867db9e3923a3eb5125223156b167efe360630c169838b5787e270a64",
+            "docs/component-gallery/src/product/auth/SecondFactor.tsx": "e46dfec1144711b948fbbb264862e39796a22f448789912ef292a0e8feb6ce4e",
+            "docs/component-gallery/src/product/auth/controls.tsx": "134909c3e4b0e4555880e7e887696302b081e9d7088fc61179384955f3db5532",
+            "docs/component-gallery/src/product/auth/index.tsx": "7a1247bdd450515741d4df0a440532ceecdca61199041bb9a7c34401cf3fc3cf",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
+            "docs/component-gallery/tests/product-auth.mjs": "255bb45d993771bdbb2f7a67ebb5ebe7d4d1b9cc1484f1f88ed052188324d997",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/forgot-password"
-      ],
-      "prototypeRoutes": [
-        "#product/forgot-password"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/forgot-password.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -600,7 +553,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -619,9 +572,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -643,34 +597,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/reset-password"
-      ],
-      "prototypeRoutes": [
-        "#product/reset-password"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/reset-password-no-token.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-003",
-        "CAP-AUTH-006"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -704,7 +641,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -728,9 +665,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -748,29 +686,14 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/mfa"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AUTH-005",
-        "CAP-IDENT-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-003"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "ALIGN",
       "evidence": [
@@ -810,7 +733,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -838,9 +761,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -862,34 +786,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/invitations/accept"
-      ],
-      "prototypeRoutes": [
-        "#product/invitations/accept"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/invitation-no-token.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-004",
-        "CAP-AUTH-006"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-008"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -901,8 +808,8 @@
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-010"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Prototype verifies guest/account mismatch, single acceptance without duplicating members and scenarios.",
       "id": "SCR-WORK-008",
@@ -927,7 +834,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -947,9 +854,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -972,44 +880,41 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-onboarding"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Invitation.tsx": "70585641b6a8e73657fe15f60220bfe44dced39df597e2f68215c59a3450a1fa",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/account"
-      ],
-      "prototypeRoutes": [
-        "#product/account"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/account.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-IDENT-001",
-        "CAP-IDENT-002",
-        "CAP-IDENT-003",
-        "CAP-IDENT-004",
-        "CAP-IDENT-005",
-        "CAP-IDENT-006",
-        "CAP-NOTIF-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-ACCT-001",
-        "INT-ACCT-002",
-        "INT-ACCT-003",
-        "INT-ACCT-004",
-        "INT-ACCT-005",
-        "INT-ACCT-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -1055,7 +960,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1121,35 +1026,15 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-IDENT-002",
-        "CAP-IDENT-003",
-        "CAP-IDENT-004",
-        "CAP-IDENT-005",
-        "CAP-IDENT-006"
-      ],
-      "relatedInteractionIds": [
-        "INT-ACCT-001",
-        "INT-ACCT-002",
-        "INT-ACCT-003",
-        "INT-ACCT-004",
-        "INT-ACCT-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -1190,7 +1075,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1243,35 +1128,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces"
-      ],
-      "prototypeRoutes": [
-        "#product/workspaces"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-001",
-        "CAP-WORK-009"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-001",
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-003"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -1283,8 +1150,8 @@
           "path": "docs/component-gallery/audit/02-PRODUCTION_CAPABILITY_INVENTORY.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Prototype uses testable fixtures (DevFlow/Studio) and new workspaces in memory; production fetches membership-scoped workspaces.",
       "id": "SCR-WORK-001",
@@ -1311,7 +1178,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1360,33 +1227,42 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Desktop workspace creation and scope isolation.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-onboarding"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/new"
-      ],
-      "prototypeRoutes": [
-        "#product/workspaces/new"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-new.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -1398,8 +1274,8 @@
           "path": "docs/component-gallery/audit/evidence/batch-1/checks.json"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "",
       "id": "SCR-WORK-002",
@@ -1423,7 +1299,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1443,9 +1319,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -1468,34 +1345,41 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Desktop workspace creation and scope isolation.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-onboarding"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/:workspaceId/members"
-      ],
-      "prototypeRoutes": [
-        "#product/settings"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-members.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-003",
-        "CAP-WORK-008"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-002"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -1505,6 +1389,30 @@
         {
           "ref": "runtime",
           "path": "docs/component-gallery/audit/evidence/batch-1-5/checks.json"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-012",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -1531,7 +1439,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1565,21 +1473,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-              "note": "Members tab"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/shell/navigation.tsx",
-              "note": "No direct members route; settings tab"
+              "path": "docs/component-gallery/src/product/workspace/Members.tsx",
+              "symbol": "Members"
             }
           ],
-          "note": "Mock invite/role/revoke; prototype has no ADMIN fixture and no transfer/remove workflow"
+          "note": "Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -1587,28 +1490,40 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-012",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        }
+      ]
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/:workspaceId/settings"
-      ],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-003"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "RUNTIME_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -1623,12 +1538,54 @@
         {
           "ref": "develop",
           "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-013",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery general layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "confidence": "medium",
-      "notes": "Route added on develop after prototype branch fork (see audit 11). Production page is the reusable implementation; prototype has no visual design for rename/delete yet.",
+      "notes": "Shared Gallery UI applied to the Product Prototype. Scoped design approval is recorded in DEC-024.",
       "id": "SCR-WORK-004",
       "name": "Workspace settings",
       "module": "workspace",
@@ -1636,7 +1593,8 @@
       "description": "Workspace rename, default board and controlled delete (OWNER/ADMIN, delete OWNER only).",
       "sourceFiles": [
         "frontend/src/pages/WorkspaceSettingsPage.tsx",
-        "frontend/src/api/workspaceSettingsApi.ts"
+        "frontend/src/api/workspaceSettingsApi.ts",
+        "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
       ],
       "components": [
         "WorkspaceSettingsPage"
@@ -1647,7 +1605,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1674,50 +1632,135 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-              "note": "only channels/members/repos/preferences tabs"
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "note": "Shared Gallery components in the Prototype shell with identity workspace state."
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+              "kind": "RUNTIME_RESULT",
+              "surface": "prototype",
+              "result": "PASS",
+              "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
+              "scope": "Chromium local fixture, 1440×900 and 390×844",
+              "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+              "observedAt": "2026-12-22T13:00:54+00:00",
+              "resultPointer": [
+                "general"
+              ],
+              "fingerprints": {
+                "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+                "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+                "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+                "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+                "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+                "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+                "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+                "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+              }
             }
           ],
-          "note": "No rename/default board/delete workspace UI in prototype"
+          "note": "Approved shared UI bound to the active Prototype workspace."
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No dedicated implementation on this surface."
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "symbol": "General"
+            }
+          ],
+          "note": "Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-013",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery general layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/:workspaceId/audit-logs"
-      ],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-007"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "RUNTIME_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -1728,12 +1771,54 @@
         {
           "ref": "develop",
           "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-014",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery audit layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
       "confidence": "medium",
-      "notes": "Did not mistake dashboard activity feed for security audit log.",
+      "notes": "Shared Gallery UI applied to the Product Prototype. Scoped design approval is recorded in DEC-024.",
       "id": "SCR-WORK-005",
       "name": "Workspace audit logs",
       "module": "workspace",
@@ -1741,7 +1826,8 @@
       "description": "Filter, inspect and export workspace audit events (CSV/JSON) for admins/owners.",
       "sourceFiles": [
         "frontend/src/pages/WorkspaceAuditLogPage.tsx",
-        "backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java"
+        "backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java",
+        "docs/component-gallery/src/product/workspace/ReviewSettings.tsx"
       ],
       "components": [
         "WorkspaceAuditLogPage"
@@ -1752,7 +1838,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1775,51 +1861,138 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No audit log screen in prototype #product"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "note": "Shared Gallery components in the Prototype shell with identity workspace state."
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+              "kind": "RUNTIME_RESULT",
+              "surface": "prototype",
+              "result": "PASS",
+              "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
+              "scope": "Chromium local fixture, 1440×900 and 390×844",
+              "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+              "observedAt": "2026-12-22T13:00:54+00:00",
+              "resultPointer": [
+                "audit"
+              ],
+              "fingerprints": {
+                "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+                "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+                "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+                "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+                "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+                "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+                "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+                "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+              }
+            }
+          ],
+          "note": "Approved shared UI bound to the active Prototype workspace."
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No dedicated implementation on this surface."
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "symbol": "Audit"
+            }
+          ],
+          "note": "Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-014",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/ui-polish/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "scenario": "Gallery audit layout and behavior after Batch 2 polish",
+          "result": "PASS",
+          "scope": "Chromium layout at 320/390/768/1440 px and Gallery regression at 390/1440 px",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T12:39:24+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+            "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/:workspaceId/repositories"
-      ],
-      "prototypeRoutes": [
-        "#product/settings"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/repositories.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-WORK-005",
-        "CAP-GITCI-001",
-        "CAP-WORK-008"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -1857,7 +2030,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1912,32 +2085,15 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/workspaces/:workspaceId/webhooks"
-      ],
-      "prototypeRoutes": [
-        "#product/settings"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-NOTIF-004",
-        "CAP-WORK-008"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -1974,7 +2130,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2001,9 +2157,10 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "PARTIAL",
@@ -2028,39 +2185,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/boards"
-      ],
-      "prototypeRoutes": [
-        "#product/boards"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [
-        "/boards/b-1 (redirect target from /)"
-      ],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-001",
-        "CAP-WORK-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-001",
-        "INT-BOARD-001",
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-004",
-        "DEC-007"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "MERGE",
       "evidence": [
         {
@@ -2073,8 +2208,8 @@
           "note": "J07"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:33:02+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Different responsibilities on the same URL: prototype #product/boards = workspace board chooser; production /boards = BoardPage list/empty state. Migration should merge deliberately, not assume equivalence.",
       "id": "SCR-BOARD-001",
@@ -2099,7 +2234,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2154,23 +2289,35 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Back and Forward across boards in the same workspace, a different workspace and the sample board.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. probe-history assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:02+00:00",
+          "resultPointer": [
+            "initialExit",
+            "probe-history"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/audit/evidence/batch-1-5/history.mjs": "b95b7e4c2144a59c2af22214956a5f51ab424dc04ba647d1e997d13cb58a5e19",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/boards/:boardId"
-      ],
-      "prototypeRoutes": [
-        "#product/board",
-        "#product/mobile/board",
-        "#product/studio/board",
-        "#product/first-board"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [
-        "/boards/:boardId"
-      ],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/board-list-view.jpg",
@@ -2181,48 +2328,8 @@
         "docs/wireframes/devflow-wireframe-preview/shots/board-empty-cols.png"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-001",
-        "CAP-BOARD-002",
-        "CAP-BOARD-003",
-        "CAP-BOARD-004",
-        "CAP-BOARD-005",
-        "CAP-BOARD-007",
-        "CAP-BOARD-010",
-        "CAP-BOARD-011",
-        "CAP-BOARD-012",
-        "CAP-TASK-001",
-        "CAP-TASK-002",
-        "CAP-RT-001",
-        "CAP-RT-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-002",
-        "INT-BOARD-003",
-        "INT-BOARD-004",
-        "INT-BOARD-005",
-        "INT-BOARD-006",
-        "INT-BOARD-007",
-        "INT-BOARD-008",
-        "INT-BOARD-009",
-        "INT-BOARD-010",
-        "INT-BOARD-011",
-        "INT-BOARD-012",
-        "INT-BOARD-014",
-        "INT-BOARD-015",
-        "INT-TASK-001",
-        "INT-TASK-002",
-        "INT-GITCI-001"
-      ],
-      "relatedDecisionIds": [
-        "DEC-003",
-        "DEC-005",
-        "DEC-007",
-        "DEC-008",
-        "DEC-022"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "MERGE",
       "evidence": [
         {
@@ -2243,8 +2350,8 @@
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:32:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Variant matrix: sample board vs new board differ substantially in available interactions; empty mobile/studio scopes show navigation-only empty panel. Production /boards and /boards/:boardId both use BoardPage with List initial view.",
       "id": "SCR-BOARD-002",
@@ -2283,7 +2390,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2357,42 +2464,52 @@
           "note": "Shared Kanban; sample board has 15 tasks, PR/CI/AI story and advanced interactions; new board supports columns, quick task create, title edit and move only"
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
+          "status": "VISUAL_ONLY",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx",
+              "symbol": "Board"
+            }
+          ],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "New board movement, detail, task isolation and reset. No claim about sample board view parity.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:32:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "probe-board"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/audit/evidence/batch-1-5/board.mjs": "0341a7c3ea142518320225faec8f69aa528f7ff62b500ecc7df15824ddd865ff",
+            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "aea039398cd753e073a76b74281659614c49a9d0b30b31c9b203e448713bfc87",
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/boards/:boardId/backlog"
-      ],
-      "prototypeRoutes": [
-        "#product/backlog",
-        "#product/sprint"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/backlog.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-006",
-        "CAP-BOARD-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-013",
-        "INT-BOARD-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-007",
-        "DEC-008"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -2431,7 +2548,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2484,35 +2601,27 @@
           "note": "#product/backlog is TableSection list and #product/sprint is SprintReview B (fixed sprint 14 16-30/12); no rank/assign/start/complete"
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
+          "status": "VISUAL_ONLY",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/TableSection.tsx",
+              "symbol": "TableDemo"
+            }
+          ],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/boards/:boardId/reports"
-      ],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/reports.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-008"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-016"
-      ],
-      "relatedDecisionIds": [
-        "DEC-004"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -2549,7 +2658,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2600,34 +2709,35 @@
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
+              "symbol": "Content"
             }
           ],
-          "note": "Only dashboard sample metrics; reports page absent"
+          "note": "Only dashboard sample metrics; reports page absent",
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
+              "symbol": "Content"
+            }
+          ]
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/boards/:boardId/automation"
-      ],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/automation.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-009"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-017"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -2658,7 +2768,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2702,8 +2812,24 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "Prototype routes.ts has no automation page; #product/backlog is TableSection only"
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
+              "symbol": "Content"
+            }
+          ],
+          "note": "Prototype routes.ts has no automation page; #product/backlog is TableSection only",
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
+              "symbol": "Content"
+            }
+          ]
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -2711,35 +2837,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "/my-tasks"
-      ],
-      "prototypeRoutes": [
-        "#product/dashboard"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/my-tasks.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-DASH-002",
-        "CAP-SEARCH-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-DASH-002",
-        "INT-DASH-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-004"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -2750,6 +2858,10 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
           "note": "Dashboard source limits"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -2777,7 +2889,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2812,16 +2924,21 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/DashboardViews.tsx",
-              "note": "personal widget filtered by TL initials"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
             }
           ],
-          "note": "Widget only: no cross-board pagination, done included or server filters"
+          "note": "Integrated in the Product shell using the Batch 3 mock session."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -2829,58 +2946,18 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/board/task/T-201",
-        "#product/dashboard/task/T-201",
-        "#product/backlog/task/T-201",
-        "#product/triage/task/T-201"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-TASK-001",
-        "CAP-TASK-002",
-        "CAP-TASK-003",
-        "CAP-TASK-004",
-        "CAP-TASK-005",
-        "CAP-TASK-006",
-        "CAP-TASK-007",
-        "CAP-TASK-008",
-        "CAP-AI-003",
-        "CAP-AI-005",
-        "CAP-GITCI-001",
-        "CAP-GITCI-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-TASK-001",
-        "INT-TASK-002",
-        "INT-TASK-003",
-        "INT-TASK-004",
-        "INT-TASK-005",
-        "INT-TASK-006",
-        "INT-TASK-007",
-        "INT-TASK-008",
-        "INT-TASK-009",
-        "INT-GITCI-002",
-        "INT-GITCI-004",
-        "INT-AI-003"
-      ],
-      "relatedDecisionIds": [
-        "DEC-006",
-        "DEC-020"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -2925,7 +3002,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2987,36 +3064,29 @@
           "note": "Sample task supports deadline, title edit, comment/reply/reaction, checklist AI selection, PR/CI panel, AI analysis/summary; new-board detail only edits title; missing full fields/assignee/priority/attachments/deps/archive"
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
+          "status": "VISUAL_ONLY",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+              "symbol": "TaskDetail"
+            }
+          ],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/create-task-modal.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-TASK-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-005",
-        "INT-TASK-003"
-      ],
-      "relatedDecisionIds": [
-        "DEC-006"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "EXTEND",
       "evidence": [
         {
@@ -3029,8 +3099,8 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "Production modal has full field set; prototype quick-create is intentionally narrow and fails GAP-029.",
       "id": "SCR-BOARD-008",
@@ -3055,7 +3125,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3112,30 +3182,40 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 quick task creation on FirstBoard only.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-001",
-        "INT-AUTH-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "TEST_PASSED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -3148,8 +3228,8 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
       "confidence": "medium",
       "notes": "",
       "id": "SCR-BOARD-009",
@@ -3172,7 +3252,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3228,26 +3308,39 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AI-004"
-      ],
-      "relatedInteractionIds": [
-        "INT-AI-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-013"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -3279,7 +3372,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3306,15 +3399,32 @@
           ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No AI draft entry in prototype create-board flow"
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
+              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
+              "symbol": "Boards"
+            }
+          ],
+          "note": "No AI draft entry in prototype create-board flow",
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
+              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
+              "symbol": "Boards"
+            }
+          ]
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -3322,34 +3432,26 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/board-settings-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-002"
-      ],
-      "relatedDecisionIds": [
-        "DEC-005"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -3373,7 +3475,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3396,15 +3498,21 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
             }
           ],
-          "note": "Prototype board toolbar has no settings modal"
+          "note": "Integrated in the Product shell using the Batch 3 mock session."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3418,34 +3526,26 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/column-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-003"
-      ],
-      "relatedDecisionIds": [
-        "DEC-005"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-019"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -3469,7 +3569,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3492,20 +3592,21 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/Board.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/identity/FirstBoard.tsx",
-              "note": "add preset column only"
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
             }
           ],
-          "note": "Add column preset in new board; no edit/reorder/delete/WIP in prototype"
+          "note": "Integrated in the Product shell using the Batch 3 mock session."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3519,28 +3620,16 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/archived-drawer.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-TASK-007"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-009"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -3571,7 +3660,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3595,10 +3684,11 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "Prototype only shows archived-link warning in Inbox; no drawer or lifecycle actions"
+          "note": "Prototype only shows archived-link warning in Inbox; no drawer or lifecycle actions",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3612,28 +3702,16 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/labels-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-010"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-010"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "EXTEND",
       "evidence": [
@@ -3666,7 +3744,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3721,28 +3799,16 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/custom-fields-modal.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-BOARD-011"
-      ],
-      "relatedInteractionIds": [
-        "INT-BOARD-011"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
       "evidence": [
@@ -3775,7 +3841,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3798,10 +3864,11 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "No custom fields schema or values in prototype"
+          "note": "No custom fields schema or values in prototype",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3815,28 +3882,15 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-SHELL-004",
-        "CAP-A11Y-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-SHELL-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -3847,6 +3901,34 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/SCENARIOS.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-016 Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-016",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
+            "docs/component-gallery/src/Board.tsx": "bc7b68834904d232939478a66fd4d6984748237f9731c4260ee60bccc33aa94e",
+            "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
+            "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
+            "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
+            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+            "docs/component-gallery/src/product/shell/navigation.tsx": "77f7602aba999584f9b0acab03af52d77e3d8c5add26d12c3b64a6e952cbc717",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d"
+          }
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -3896,9 +3978,10 @@
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/Board.tsx",
-              "note": "native dialog shortcuts help"
+              "symbol": "Board"
             }
-          ]
+          ],
+          "note": "Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3912,41 +3995,47 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-016 Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-016",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
+            "docs/component-gallery/src/Board.tsx": "bc7b68834904d232939478a66fd4d6984748237f9731c4260ee60bccc33aa94e",
+            "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
+            "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
+            "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
+            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+            "docs/component-gallery/src/product/shell/navigation.tsx": "77f7602aba999584f9b0acab03af52d77e3d8c5add26d12c3b64a6e952cbc717",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d"
+          }
+        }
+      ]
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/dashboard"
-      ],
-      "galleryRoutes": [
-        "#dashboard"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban-full.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-DASH-001",
-        "CAP-DASH-002",
-        "CAP-DASH-003",
-        "CAP-DASH-004",
-        "CAP-BOARD-008"
-      ],
-      "relatedInteractionIds": [
-        "INT-DASH-001",
-        "INT-DASH-002",
-        "INT-DASH-003",
-        "INT-DASH-004",
-        "INT-DASH-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-004"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "CONNECT",
       "evidence": [
         {
@@ -3991,7 +4080,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4014,12 +4103,20 @@
               "note": "no dashboard route"
             }
           ],
-          "note": "No production dashboard UI; /workspaces is the landing route"
+          "note": "No production dashboard UI; /workspaces is the landing route",
+          "checkedScope": [
+            {
+              "ref": "develop",
+              "path": "frontend/src/App.tsx",
+              "note": "no dashboard route"
+            }
+          ]
         },
         "frontendDemo": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "gallery": {
           "status": "IMPLEMENTED",
@@ -4046,39 +4143,17 @@
             }
           ]
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/triage"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/insights-panel.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-GITCI-002",
-        "CAP-GITCI-003",
-        "CAP-AI-005",
-        "CAP-FAIL-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-GITCI-002",
-        "INT-GITCI-003",
-        "INT-GITCI-004",
-        "INT-GITCI-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-009",
-        "DEC-015",
-        "DEC-016"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "DEFER",
       "evidence": [
         {
@@ -4120,7 +4195,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4188,45 +4263,28 @@
           "note": "Full review simulation: claim/handoff, AI timeout/retry, diff/checklist, history, CI pass/fail via Demo"
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
+          "status": "VISUAL_ONLY",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Triage.tsx",
+              "symbol": "Triage"
+            }
+          ],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/triage/142",
-        "#product/triage/138",
-        "#product/triage/139"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-GITCI-002",
-        "CAP-GITCI-003",
-        "CAP-AI-005",
-        "CAP-FAIL-001",
-        "CAP-MCP-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-GITCI-002",
-        "INT-GITCI-004",
-        "INT-GITCI-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-009",
-        "DEC-015"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -4274,7 +4332,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4332,25 +4390,13 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-GITCI-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-GITCI-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-009"
-      ],
       "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "REUSE",
@@ -4383,7 +4429,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4406,15 +4452,16 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/product/workflows/Runs.tsx"
             }
           ],
-          "note": "Prototype runs filter only; no cluster panel"
+          "note": "Prototype runs filter only; no cluster panel",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4432,30 +4479,12 @@
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [
-        "#ai"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-AI-001",
-        "CAP-AI-002",
-        "CAP-RT-004"
-      ],
-      "relatedInteractionIds": [
-        "INT-AI-001",
-        "INT-AI-002"
-      ],
-      "relatedDecisionIds": [
-        "DEC-016"
-      ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "NEEDS_REVIEW",
       "nextAction": "REUSE",
       "evidence": [
@@ -4468,6 +4497,16 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-046 REUSE"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/App.tsx",
+          "symbol": "App"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/ChatPanel.tsx",
+          "symbol": "canSend"
         }
       ],
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
@@ -4482,21 +4521,18 @@
       "sourceFiles": [
         "frontend/src/components/ChatPanel.tsx",
         "frontend/src/components/chat/TaskProposalCard.tsx",
-        "frontend/src/hooks/useChatWebSocket.ts",
-        "docs/component-gallery/src/sections/AiSection.tsx"
+        "frontend/src/hooks/useChatWebSocket.ts"
       ],
       "components": [
         "ChatPanel",
         "ChatInput",
         "MessageList",
         "MarkdownRenderer",
-        "TaskProposalCard",
-        "AiSection"
+        "TaskProposalCard"
       ],
       "entryPoints": [
-        "Production App mounts ChatPanel for user outside workspace/board scope keyed by user+scope",
-        "Gallery #ai isolated component",
-        "No entry point in prototype #product"
+        "Authenticated App mounts the floating ChatPanel keyed by user and scope.",
+        "Sending requires a resolved workspace and connected socket. Prototype triage is a distinct flow."
       ],
       "implementationBySurface": {
         "backend": {
@@ -4551,15 +4587,10 @@
           ]
         },
         "gallery": {
-          "status": "PARTIAL",
-          "dataBinding": "LOCAL_STATE",
-          "evidence": [
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/AiSection.tsx"
-            }
-          ],
-          "note": "Component demo only"
+          "status": "NOT_APPLICABLE",
+          "dataBinding": "NOT_APPLICABLE",
+          "evidence": [],
+          "note": "Gallery #ai showcases AI Elements. It does not mount the project chat panel."
         },
         "prototype": {
           "status": "NOT_IMPLEMENTED",
@@ -4569,37 +4600,37 @@
               "ref": "worktree",
               "path": "docs/component-gallery/src/product/index.tsx",
               "note": "no chat mount"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
             }
           ],
-          "note": "No chat overlay in #product; Triage AI button is not chat"
+          "note": "No chat overlay in #product; Triage AI button is not chat",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED"
         }
-      }
+      },
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search-results.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-SEARCH-001",
-        "CAP-SHELL-002"
-      ],
-      "relatedInteractionIds": [
-        "INT-SEARCH-001",
-        "INT-SHELL-001",
-        "INT-SHELL-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-003"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "CONNECT",
       "evidence": [
         {
@@ -4636,7 +4667,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4693,31 +4724,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-NOTIF-001",
-        "CAP-RT-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-NOTIF-001",
-        "INT-SHELL-002"
-      ],
-      "relatedDecisionIds": [
-        "DEC-010"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -4757,7 +4774,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4819,40 +4836,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/notifications"
-      ],
-      "galleryRoutes": [
-        "#notifications"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-NOTIF-001",
-        "CAP-NOTIF-002",
-        "CAP-RT-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-NOTIF-001",
-        "INT-NOTIF-002",
-        "INT-NOTIF-003",
-        "INT-NOTIF-004",
-        "INT-NOTIF-005",
-        "INT-NOTIF-007"
-      ],
-      "relatedDecisionIds": [
-        "DEC-010"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -4894,7 +4888,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4950,38 +4944,26 @@
           "note": "Mock mark-unread, search, mute, reconnect/retry, archived link; mark-unread local only"
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
+          "status": "VISUAL_ONLY",
+          "dataBinding": "FIXTURE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Inbox.tsx",
+              "symbol": "Inbox"
+            }
+          ],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [
-        "#product/settings"
-      ],
-      "galleryRoutes": [
-        "#settings"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-NOTIF-002",
-        "CAP-NOTIF-003"
-      ],
-      "relatedInteractionIds": [
-        "INT-NOTIF-006",
-        "INT-ACCT-005"
-      ],
-      "relatedDecisionIds": [
-        "DEC-011"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -5019,7 +5001,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5079,43 +5061,18 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "* (RequireAuth wrapper)"
-      ],
-      "prototypeRoutes": [
-        "#product/*"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/account-menu.jpg",
         "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-SHELL-001",
-        "CAP-SHELL-002",
-        "CAP-SHELL-003",
-        "CAP-WORK-009"
-      ],
-      "relatedInteractionIds": [
-        "INT-WORK-001",
-        "INT-SHELL-001",
-        "INT-SHELL-002",
-        "INT-SHELL-003",
-        "INT-SHELL-004",
-        "INT-SHELL-006"
-      ],
-      "relatedDecisionIds": [
-        "DEC-003",
-        "DEC-012"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "ALIGN",
       "evidence": [
         {
@@ -5209,30 +5166,17 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [
         "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg"
       ],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-SHELL-001",
-        "CAP-A11Y-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-SHELL-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-003"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -5306,32 +5250,14 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [
-        "* (fallback)"
-      ],
-      "prototypeRoutes": [
-        "#product/<unknown>"
-      ],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [],
-      "relatedCapabilityIds": [
-        "CAP-SHELL-005",
-        "CAP-A11Y-001"
-      ],
-      "relatedInteractionIds": [
-        "INT-SHELL-006",
-        "INT-A11Y-004"
-      ],
-      "relatedDecisionIds": [
-        "DEC-001"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "PROPOSED",
       "nextAction": "EXTEND",
       "evidence": [
@@ -5424,26 +5350,14 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [
         "docs/design-review/README.md#L14"
-      ],
-      "relatedCapabilityIds": [],
-      "relatedInteractionIds": [],
-      "relatedDecisionIds": [
-        "DEC-001",
-        "DEC-002",
-        "DEC-003",
-        "DEC-004",
-        "DEC-020"
       ],
       "verificationStatus": "SOURCE_VERIFIED",
       "designStatus": "SUPERSEDED",
@@ -5522,32 +5436,13 @@
     },
     {
       "parentScreenId": null,
-      "productionRoutes": [],
-      "prototypeRoutes": [],
-      "galleryRoutes": [
-        "#board",
-        "#dashboard",
-        "#flow/board",
-        "#compare/board",
-        "#library/*",
-        "#screens/*"
-      ],
-      "frontendDemoRoutes": [],
       "wireframeReferences": [],
       "designReferences": [
         "docs/component-gallery/COMPONENT_DECISIONS.md",
         "docs/component-gallery/DESIGN_SYSTEM.md"
       ],
-      "relatedCapabilityIds": [],
-      "relatedInteractionIds": [],
-      "relatedDecisionIds": [
-        "DEC-012",
-        "DEC-013",
-        "DEC-022",
-        "DEC-023"
-      ],
-      "verificationStatus": "RUNTIME_VERIFIED",
-      "designStatus": "APPROVED",
+      "verificationStatus": "SOURCE_VERIFIED",
+      "designStatus": "NEEDS_REVIEW",
       "nextAction": "PRESERVE",
       "evidence": [
         {
@@ -5630,7 +5525,8 @@
           "evidence": [],
           "note": "No dedicated implementation on this surface."
         }
-      }
+      },
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     }
   ]
 }

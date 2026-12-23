@@ -1,166 +1,65 @@
 # DevFlow Product Registry
 
-> **Canonical Source of Truth** for what DevFlow has: screens, capabilities, interactions, design decisions and gaps — with evidence, per-surface status and a mechanism to detect staleness. **Machine-readable JSON is authoritative** (`docs/product-registry/data/*.json`); all Markdown tables in this directory are generated from JSON by `scripts/generate.mjs`.
+The Registry tracks logical screens, routes and variants, capabilities, interactions, UI assets, design approvals, and gaps. The JSON under [data/](data/) is canonical. Generated Markdown provides views for product review and migration planning.
 
-**Baseline:** branch `feature/devflow-ui-prototype`, HEAD `a20a597715ab81f264e39ea872e0e7e6154540de` (+ uncommitted worktree batch 1/1.5 implementation & audits), compared against `origin/develop@91d6d5c1f8c4d4921d3f214111c8d407b7891747` (merge base `8aa42ec`, 1 ahead · 25 behind). Captured at `2026-12-22T06:42:51Z`. See [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
+## UI delivery workflow
 
-## 1. What this is (and is not)
+1. Design and review UI assets, variants, responsive behavior, accessibility and states in the Component Gallery.
+2. Record the owner's approval and its scope.
+3. Apply the approved UI to the integrated Product Prototype at `#product/dashboard`.
+4. Verify business parity with the production baseline on `origin/develop`. Include navigation, permissions, validation, DTOs, state transitions, error recovery and simulated realtime where applicable.
+5. Assess migration readiness. Record known mismatches, adapter requirements, mock dependencies, verification evidence and open blockers.
+6. Integrate into the production frontend while preserving product behavior. Verify real integration and regression coverage.
 
-This registry is a **review-only inventory and index**, created without changing any product UI, prototype behavior, backend, OpenSpec or database. It answers:
+Gallery and Prototype share one preview application. Gallery assets can demonstrate individual UI states without covering full workflows. Prototype can meet mock parity with fixtures and local adapters. Production frontend and backend on `origin/develop` supply the business and integration contracts. Frontend demo, wireframes, design review, and previous audits provide historical or fixture references.
 
-1. What screens exist and where (route/page/modal/variant) across production, demo, gallery and prototype?
-2. What capabilities are implemented on which surface (backend, production FE, frontend demo, gallery, prototype)?
-3. Which interactions really work, and which are visual-only, mock/local state, or navigation to incomplete destinations?
-4. What has been approved by the owner, what is proposed, what drifted (`DESIGN_DRIFT`)?
-5. What is missing or still open, and what can be reused instead of rebuilt?
-6. What is stale or unverified?
+## Find what exists
 
-It does **not** implement features, redesign, change prototype UI/business logic, create Trello cards, or modify frontend/backend/OpenSpec/database.
-
-## 2. Authority hierarchy (conflict resolution)
-
-| Rank | Surface | Role | Baseline ref |
-|---|---|---|---|
-| 1 | Backend (`backend/`) on `origin/develop` | Functional baseline for business capability, permissions and contracts | `origin/develop@91d6d5c` |
-| 2 | Production frontend (`frontend/src/`) on `origin/develop` | Baseline for implemented product UI and interactions | `origin/develop@91d6d5c` |
-| 3 | Approved design decisions | Baseline for visual direction only when approval evidence exists | `docs/design-review/README.md`, `openspec/changes/devflow-redesign-c/`, `docs/component-gallery/COMPONENT_DECISIONS.md` |
-| 4 | Product Prototype `#product` (worktree) | Official integrated experience review surface; mostly in-memory fixtures, NOT production proof | `worktree + a20a597` |
-| 5 | Component Gallery (worktree) | Isolated components, variants and design system reference; not product screens | `docs/component-gallery/src/` |
-| 6 | Frontend local demo (`frontend/demo` on develop) | Local preview SPA with in-memory fixture API | `origin/develop@91d6d5c` |
-| 7 | OpenSpec (`openspec/`) | Specification source; **not implementation** | `origin/develop@91d6d5c` |
-| 8 | Wireframes / design-review A/B | Historical reference unless explicit approval says otherwise (DEC-019) | `docs/wireframes/`, `docs/design-review/` |
-
-When sources conflict, the registry records the conflict and evidence rather than silently picking a winner beyond this hierarchy. T-085 restricted demo is a **separate sub-scope** (GAP-058, CAP-PLAT-001), never used to judge full-product parity.
-
-## 3. Directory structure
-
-```
-docs/product-registry/
-├── README.md                  # this file (manual)
-├── PRODUCT_MAP.md             # generated summary, totals, modules
-├── SCREEN_REGISTRY.md         # generated: 47 logical screens + surface status
-├── FEATURE_REGISTRY.md        # generated: 73 capabilities by module
-├── INTERACTION_REGISTRY.md    # generated: 81 business interactions
-├── DESIGN_DECISIONS.md        # generated: 23 decisions incl. drift
-├── IMPLEMENTATION_MATRIX.md   # generated: production/prototype/demo routes + capabilities
-├── GAP_BACKLOG.md             # generated: GAP-001..GAP-060 (T-085 split out)
-├── CHANGELOG.md               # manual registry change history
-├── VERIFICATION_REPORT.md     # manual baseline, checks, unknown/limited areas
-├── data/                      # CANONICAL JSON (machine-readable)
-│   ├── metadata.json
-│   ├── screens.json
-│   ├── capabilities.json
-│   ├── interactions.json
-│   ├── decisions.json
-│   └── gaps.json
-├── schemas/                   # JSON schema reference per data file
-└── scripts/
-    ├── lib.mjs                # shared helpers (also used by scripts)
-    ├── validate.mjs           # schema/ref/evidence/enum/drift validation
-    ├── generate.mjs           # deterministic Markdown generator (+ --check)
-    ├── query.mjs              # token-efficient query CLI
-    └── check-stale.mjs        # staleness detector (read-only)
-```
-
-All scripts require **Node.js built-ins only**, no backend, no database, no extra dependencies.
-
-## 4. How to use
-
-### Query (save tokens — do not read generated files whole)
+Start with [Product Map](PRODUCT_MAP.md), [UI Asset Registry](UI_ASSET_REGISTRY.md), [Implementation Matrix](IMPLEMENTATION_MATRIX.md), or a targeted query.
 
 ```bash
-# Module overview (screens, capabilities, interactions, decisions, gaps)
-node docs/product-registry/scripts/query.mjs --module auth
-
-# One screen, capability, interaction, decision or gap
-node docs/product-registry/scripts/query.mjs --screen SCR-AUTH-001
-node docs/product-registry/scripts/query.mjs --capability CAP-AI-001
-node docs/product-registry/scripts/query.mjs --interaction INT-TASK-001
-node docs/product-registry/scripts/query.mjs --decision DEC-017
-node docs/product-registry/scripts/query.mjs --gap GAP-059
-
-# Search across everything
-node docs/product-registry/scripts/query.mjs --search "task detail"
-
-# Filter
-node docs/product-registry/scripts/query.mjs --missing prototype
-node docs/product-registry/scripts/query.mjs --action REUSE
-node docs/product-registry/scripts/query.mjs --unverified
-node docs/product-registry/scripts/query.mjs --gaps P0 --open
-
-# Counts and baseline
-node docs/product-registry/scripts/query.mjs --stats
-
-# Machine-readable output (add --json to any query)
-node docs/product-registry/scripts/query.mjs --module board --json
-```
-
-Queries are scoped: an agent working on one module should only query that module plus relevant capabilities/interactions, not read the whole registry.
-
-### Maintain
-
-```bash
-# 1. Check registry validity (schema, IDs, refs, evidence, enums, Markdown drift)
-node docs/product-registry/scripts/validate.mjs
-
-# 2. Check staleness against HEAD / origin/develop / worktree fingerprints
 node docs/product-registry/scripts/check-stale.mjs
-node docs/product-registry/scripts/check-stale.mjs --json
-
-# 3. After editing canonical JSON, regenerate Markdown (deterministic)
-node docs/product-registry/scripts/generate.mjs
-# Confirm generated files are in sync without writing:
-node docs/product-registry/scripts/generate.mjs --check
+node docs/product-registry/scripts/query.mjs --module board
+node docs/product-registry/scripts/query.mjs --screen SCR-BOARD-002
+node docs/product-registry/scripts/query.mjs --capability CAP-AI-001
+node docs/product-registry/scripts/query.mjs --interaction INT-AUTH-009
+node docs/product-registry/scripts/query.mjs --decision DEC-017
+node docs/product-registry/scripts/query.mjs --gap GAP-046
+node docs/product-registry/scripts/query.mjs --search "task detail"
+node docs/product-registry/scripts/query.mjs --stats --json
 ```
 
-Never hand-edit generated tables in `PRODUCT_MAP.md`, `SCREEN_REGISTRY.md`, `FEATURE_REGISTRY.md`, `INTERACTION_REGISTRY.md`, `DESIGN_DECISIONS.md`, `IMPLEMENTATION_MATRIX.md`, `GAP_BACKLOG.md`. Edit `data/*.json`, then `generate.mjs`, then `validate.mjs`.
+Add `--json` for machine-readable output and `--full` for detailed delivery query records. The delivery queries support `--module` and `--limit`.
 
-## 5. Status taxonomy (independent axes)
-
-| Axis | Values |
+| Question | Query |
 |---|---|
-| Implementation status | `IMPLEMENTED`, `PARTIAL`, `VISUAL_ONLY`, `NOT_IMPLEMENTED`, `SPEC_ONLY`, `UNKNOWN`, `NOT_APPLICABLE` |
-| Data binding | `STATIC`, `FIXTURE`, `LOCAL_STATE`, `COMPOSED`, `API_CONNECTED`, `REALTIME_CONNECTED`, `UNKNOWN`, `NOT_APPLICABLE` |
-| Verification | `SOURCE_VERIFIED`, `RUNTIME_VERIFIED`, `TEST_VERIFIED`, `NOT_VERIFIED`, `STALE`, `FAILED` |
-| Design | `APPROVED`, `PROPOSED`, `REJECTED`, `SUPERSEDED`, `NEEDS_REVIEW`, `UNKNOWN` |
-| Next action | `PRESERVE`, `REUSE`, `RESTORE`, `CONNECT`, `MERGE`, `EXTEND`, `ALIGN`, `NEW`, `DEFER`, `INVESTIGATE` |
-| Gap lifecycle | `OPEN`, `PARTIALLY_RESOLVED`, `RESOLVED`, `DUPLICATE`, `INVALIDATED`, `DEFERRED`, `NEEDS_REVERIFICATION` |
+| What Gallery UI can be reviewed or reused? | `--gallery-ready`, `--reusable`, `--not-applied` |
+| What needs parity work? | `--prototype-gaps`, `--missing prototype`, `--business-mismatch` |
+| What can be migrated? | `--migration-ready`, `--migration-blocked` |
+| What needs a design decision? | `--design-drift`, `--needs-approval` |
+| What needs stronger or newer evidence? | `--unverified`, `--stale-evidence` |
+| What can be reused or triaged by priority? | `--action REUSE`, `--gaps P0 --open` |
 
-Rules enforced by `validate.mjs`:
-- Each **surface** has its own status; never a single global `IMPLEMENTED` for backend/frontend/gallery/prototype.
-- `IMPLEMENTED` requires evidence (file path at ref, test, runtime observation or screenshot).
-- `NOT_IMPLEMENTED` requires checked scope evidence; if missing use `UNKNOWN`. Do not treat `NOT_VERIFIED` as `NOT_IMPLEMENTED`.
-- `APPROVED` requires approval evidence (a linked approved decision or explicit approval file).
-- `nextAction: NEW` requires proven duplicate check across production, prototype and gallery.
-- `RESOLVED` gap requires verification evidence (test/runtime/source).
-- Evidence paths must exist on the stated ref (`worktree` or `origin/develop`).
+Module queries include gaps owned by the module or linked through a capability in that module. Count distinct gap IDs when combining results.
 
-## 6. Agent rules summary (full rules: `.agents/rules/product-registry.md`)
+## Update the canonical records
 
-**Before UI/prototype/feature planning/frontend migration work:**
-1. Read this README.
-2. Run `node docs/product-registry/scripts/check-stale.mjs`.
-3. Query the relevant module/capability/screen.
-4. Read only needed evidence; confirm what already exists before assuming missing.
-5. Check reusable implementations and decide next action.
-6. Report what exists and what is truly missing.
+- Keep stable IDs in `screens.json`, `capabilities.json`, `interactions.json`, `decisions.json`, `gaps.json`, `routes.json` and `ui-assets.json`. Preserve historical findings and approvals.
+- Store URL patterns, embedded states, overlays, deep links and variants in `routes.json`. A route links to a logical screen or records an explicit reason for having no screen. Reverse interaction links come from the interaction records.
+- Record status and data binding by surface. Use `SERVER_MANAGED` for backend service behavior, `FIXTURE` or `LOCAL_STATE` for local preview, and the connected bindings for actual clients. Use `UNKNOWN` when checked scope is insufficient and supply scope evidence for `NOT_IMPLEMENTED`.
+- Record owner approval on the relevant decision and state its scope. A direction approval may cover a visual family. Each component or workflow requires approval at the scope being claimed.
+- Treat implementation, business parity, contract compatibility and migration readiness as separate assessments. `READY` requires scoped approval, recorded parity and contract evidence, verified interactions, adapter and fixture review, and resolution of relevant blockers. For frontend migration, record component approval covering each screen, implemented Prototype behavior, reviewed interactions, and annotated develop and worktree evidence. An empty interaction inventory cannot establish readiness.
+- Keep test definitions (`TEST_EXISTS`) separate from recorded scoped results (`TEST_PASSED`, `RUNTIME_VERIFIED`). Use `SOURCE_VERIFIED` for source review and `STALE_EVIDENCE` when known historical fingerprints differ. Record revision, surface, scenario, observed result, date and applicable fingerprint scope for verified claims.
+- A merge or source-identical tracking change can change Git revisions without changing source. Baseline freshness and historical evidence freshness are separate results. Read [Verification Report](VERIFICATION_REPORT.md) for the latest verification and the original baseline.
+- Record the specific acceptance criterion and evidence for each `PARTIALLY_RESOLVED` gap. Keep proposed and owner-approved deferrals distinct. Mirror explicit migration blockers between gap blockingCapabilityIds and capability delivery.blockerGapIds. A related capability alone does not imply blocking. The restricted T-085 gate stays separate from full-product parity.
+- Prefer `PRESERVE`, `REUSE`, `CONNECT`, `RESTORE`, `MERGE`, `EXTEND` or `ALIGN` where the existing surfaces meet part of the requirement. For `NEW`, record the requirement and duplicate checks across production, prototype, Gallery, wireframes and design decisions.
 
-**Before proposing a new screen or capability:**
-- Check production frontend, prototype (`#product`), gallery, wireframes, design decisions and related capabilities/interactions.
-- Explain why existing implementations cannot satisfy the requirement.
-- Prefer `REUSE`/`EXTEND`/`MERGE`/`ALIGN` over `NEW`.
+```bash
+node docs/product-registry/scripts/generate.mjs
+node docs/product-registry/scripts/generate.mjs --check
+node docs/product-registry/scripts/validate.mjs
+node docs/product-registry/scripts/check-stale.mjs --json
+node docs/product-registry/scripts/test.mjs
+```
 
-**After changing source or docs:**
-1. Update canonical JSON records and evidence.
-2. Update gap lifecycle (never close a gap just because a file/component exists).
-3. Run `generate.mjs`, then `validate.mjs`, then `check-stale.mjs`.
-4. Report anything still not `RUNTIME_VERIFIED`/`TEST_VERIFIED`.
-
-Do not re-run a full audit for a few changed files. Use `check-stale.mjs` affected list and `query.mjs --module/--screen`.
-
-## 7. Known limitations
-
-- No new runtime tests, browser matrix, screenshots, backend/DB or production API calls were ran for this registry. Evidence is source inspection from `origin/develop` and the worktree plus reused local prototype evidence from `2026-12-22` (`docs/component-gallery/audit/evidence/`). Findings marked `RUNTIME_VERIFIED`/`TEST_VERIFIED` are only as good as that reused evidence and their fingerprints.
-- Prototype `RUNTIME_VERIFIED` means local Chromium fixture checks only, not server auth/permissions/realtime/T-085.
-- Source files changed after baseline are reported by `check-stale.mjs`; statuses are not auto-updated.
-- `UNKNOWN`/`NOT_VERIFIED` counts and detailed coverage per axis are in [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md).
+Validation checks the Registry schema subset, references, evidence fields, declared route coverage and generated views. Source scope, assertions, approval interpretation and business parity still require review. The regression script uses Node.js, Git and tar with an isolated temporary fixture. Registry maintenance rules are in [product-registry.md](../../.agents/rules/product-registry.md).

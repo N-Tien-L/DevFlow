@@ -1,0 +1,105 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/ui-polish/build-final
+
+vite v6.4.6 building for production...
+
+(!) outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/ui-polish/build-final is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 5716 modules transformed.
+rendering chunks...
+computing gzip size...
+../product-registry/evidence/batch-2/ui-polish/build-final/index.html                                     0.42 kB │ gzip:   0.29 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/index-uys4FrOF.css                    539.86 kB │ gzip:  80.18 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/check-B7UJCJHV.js                       0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/chevron-down-Duu9m-Ay.js                0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/chevron-right-Drt5tSsY.js               0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/arrow-left-DsktvF8o.js                  0.20 kB │ gzip:   0.18 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/arrow-up-right-C2vL9Otn.js              0.20 kB │ gzip:   0.18 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/git-branch-BgcCRV99.js                  0.26 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/copy-BN4TB9jq.js                        0.27 kB │ gzip:   0.23 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/list-checks-kc82WWVW.js                 0.31 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/folder-open-CIu11ZEj.js                 0.33 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/users-Bma1nuNC.js                       0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/circle-exclamation-point-D72-fqj9.js    0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/arrow-right-rOfjxRak.js                 0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/shield-check-DcJfadA3.js                0.35 kB │ gzip:   0.27 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/bot-DAVgF_yc.js                         0.36 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/layout-grid-B32Ai2o_.js                 0.38 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/trash-BVygnC8q.js                       0.38 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/key-round-hvDeVIj0.js                   0.39 kB │ gzip:   0.28 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/clock-3-_fk06Lxe.js                     0.41 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/shield-exclamation-point-Bbdq_8Pp.js    0.42 kB │ gzip:   0.30 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/bell-ring-2DBUGSLX.js                   0.43 kB │ gzip:   0.30 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/rocket-iYXOWGfs.js                      0.49 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/sparkles-D6eIDeG8.js                    0.55 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/wand-sparkles-wCL22-Cd.js               0.57 kB │ gzip:   0.33 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/label-DoLn3U3u.js                       0.70 kB │ gzip:   0.45 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/with-selector-wPUTZSho.js               2.33 kB │ gzip:   1.01 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/dialog-DtvX5g3L.js                      2.39 kB │ gzip:   0.92 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/shared-CPrtVJXr.js                      2.65 kB │ gzip:   0.99 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/TeamReview-BOldEUHe.js                  2.73 kB │ gzip:   1.46 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/sheet-DTqY_vxx.js                       2.90 kB │ gzip:   0.94 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/avatar-JWev7bRB.js                      2.96 kB │ gzip:   1.28 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/measure-TOr3q-9G.js                     3.13 kB │ gzip:   1.37 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/chevron-left-DEpeECRm.js                3.74 kB │ gzip:   1.70 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/FeedbackSection-Yp5rGxdl.js             3.98 kB │ gzip:   1.77 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/PipelineEvidence-D06aCATw.js            4.72 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/SprintReview-C2GjUMBG.js                5.04 kB │ gzip:   2.24 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/checkbox-DkMJ0A42.js                    5.28 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/context-menu-Bm7HaPtO.js                5.30 kB │ gzip:   1.97 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/x-BY0PfC91.js                           5.89 kB │ gzip:   2.28 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/dropdown-menu-CNS2HdNy.js               7.20 kB │ gzip:   2.14 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/badge-DqzzLfuZ.js                       8.12 kB │ gzip:   3.16 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Dashboard-D6p30VRU.js                  10.20 kB │ gzip:   3.77 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Combination-tPvC7fX9.js                11.32 kB │ gzip:   4.35 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Members-PLq91Nle.js                    11.73 kB │ gzip:   4.77 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Inbox-DtJmIOMK.js                      12.63 kB │ gzip:   5.12 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/KiboCalendar-COrFOjE6.js               13.80 kB │ gzip:   5.04 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/ReviewSettings-BR86S-k5.js             14.12 kB │ gzip:   4.75 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/DashboardViews-Ckp6y_02.js             15.77 kB │ gzip:   5.93 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/drag-measure-BXVCy9Wy.js               15.93 kB │ gzip:   5.77 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/TaskDetail-C4r3k4hU.js                 16.60 kB │ gzip:   6.57 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/command-C3Ls6uJz.js                    17.71 kB │ gzip:   6.22 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Delivery-CdENwdrM.js                   18.94 kB │ gzip:   6.79 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/startOfMonth-31JgQO17.js               21.26 kB │ gzip:   6.00 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/DashboardChart-DEi24XyD.js             22.02 kB │ gzip:   7.92 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/Triage-Dbw_XiCT.js                     24.12 kB │ gzip:   8.25 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/index-DVHt4sNl.js                      24.16 kB │ gzip:   8.33 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/account-CDF50MEa.js                    28.42 kB │ gzip:   9.47 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/auth-DrLmoDga.js                       29.85 kB │ gzip:  10.10 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/onboarding-W2wka0Xl.js                 32.06 kB │ gzip:   9.29 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/KiboRoadmap-CYIB0WmP.js                32.95 kB │ gzip:  11.89 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/layout-fetched-BmIs1XQA.js             39.84 kB │ gzip:  12.87 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/AiSection-Bl8-eklP.js                  49.49 kB │ gzip:  14.95 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/ThemeAdapter-B-BzVq9_.js               55.48 kB │ gzip:  18.16 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/TableSection-CrqUTr0Y.js               62.03 kB │ gzip:  18.81 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/calendar-DY3fwk_s.js                   65.42 kB │ gzip:  19.74 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/index-CawFMo_K.js                      68.85 kB │ gzip:  22.96 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/ShadcnSection-DWr6jxdM.js              81.01 kB │ gzip:  23.32 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/spotlight.store-BFnh4_xt.js           104.03 kB │ gzip:  33.23 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/KiboSection-FfcL6vKP.js               121.97 kB │ gzip:  45.54 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/AiCodeHighlight-yYW16wl5.js           195.17 kB │ gzip:  65.09 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/MantineSection-FZoK7UU0.js            211.97 kB │ gzip:  60.55 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/CartesianChart-CDokgw4m.js            343.71 kB │ gzip: 103.66 kB
+../product-registry/evidence/batch-2/ui-polish/build-final/assets/index-CcUeGh5c.js                     453.62 kB │ gzip: 149.50 kB
+✓ built in 4.94s
+exit=0

@@ -11,7 +11,7 @@ import {
 } from './lib.mjs';
 
 const registry = loadRegistry();
-const { metadata, screens, capabilities, interactions, decisions, gaps } = registry;
+const { metadata, screens, capabilities, interactions, decisions, gaps, routes, uiAssets } = registry;
 
 const surfaces = ['backend', 'productionFrontend', 'frontendDemo', 'gallery', 'prototype'];
 const S = Object.fromEntries(screens.map((s) => [s.id, s]));
@@ -76,7 +76,7 @@ const files = {};
 | origin/develop | \`${mdEscape(metadata.baseline.originDevelop)}\` |
 | Merge base | \`${mdEscape(metadata.baseline.mergeBase)}\` |
 | Ahead / Behind | ${metadata.baseline.ahead} / ${metadata.baseline.behind} |
-| Working tree | ${metadata.baseline.workingTreeDirty ? `${metadata.baseline.statusCounts.modified} modified, ${metadata.baseline.statusCounts.untracked} untracked` : 'clean'} |
+| Working tree | ${metadata.baseline.workingTreeDirty ? `${metadata.baseline.statusCounts.modified} modified, ${metadata.baseline.statusCounts.untracked} untracked` : 'no captured product source edits'} |
 
 ## Totals
 
@@ -329,7 +329,8 @@ ${details.join('\n')}`;
 ${impl}
 - **Affected screens:** ${d.affectedScreenIds.join(', ') || '—'}
 - **Affected components:** ${d.affectedComponents.join(', ') || '—'}
-- **Known deviations / DESIGN_DRIFT:** ${d.knownDeviations.length ? d.knownDeviations.join('; ') : '—'}
+- **Drift assessment:** ${d.driftStatus}
+- **Known deviations:** ${d.knownDeviations.length ? d.knownDeviations.join('; ') : '—'}
 - **Evidence:** ${d.evidence.map((e) => `${e.ref}:${e.path}`).join(', ') || '—'}
 - **Notes:** ${mdEscape(d.notes) || '—'}
 `;
@@ -352,111 +353,78 @@ ${details.join('\n')}`;
 // IMPLEMENTATION_MATRIX.md
 // ---------------------------------------------------------------------------
 {
-  const prodRoutes = [
-    { route: '/login', screen: 'SCR-AUTH-001', note: 'guest gate' },
-    { route: '/register', screen: 'SCR-AUTH-002', note: 'guest gate' },
-    { route: '/oauth/github/callback', screen: 'SCR-AUTH-003', note: 'public callback/link' },
-    { route: '/verify-email', screen: 'SCR-AUTH-004', note: 'public callback/link' },
-    { route: '/forgot-password', screen: 'SCR-AUTH-005', note: 'public' },
-    { route: '/reset-password', screen: 'SCR-AUTH-006', note: 'public callback/link' },
-    { route: '/invitations/accept', screen: 'SCR-WORK-008', note: 'public, token held in memory' },
-    { route: '/workspaces', screen: 'SCR-WORK-001', note: 'RequireAuth' },
-    { route: '/workspaces/new', screen: 'SCR-WORK-002', note: 'RequireAuth' },
-    { route: '/workspaces/:workspaceId/members', screen: 'SCR-WORK-003', note: 'RequireAuth' },
-    { route: '/workspaces/:workspaceId/settings', screen: 'SCR-WORK-004', note: 'RequireAuth, added on develop after prototype fork' },
-    { route: '/workspaces/:workspaceId/audit-logs', screen: 'SCR-WORK-005', note: 'RequireAuth, added on develop after prototype fork' },
-    { route: '/account', screen: 'SCR-ACCT-001', note: 'RequireAuth' },
-    { route: '/boards', screen: 'SCR-BOARD-001', note: 'RequireAuth; BoardPage initialView=list' },
-    { route: '/boards/:boardId', screen: 'SCR-BOARD-002', note: 'RequireAuth; BoardPage initialView=list (Kanban/List/Timeline/Calendar switcher)' },
-    { route: '/boards/:boardId/backlog', screen: 'SCR-BOARD-003', note: 'RequireAuth; BacklogSprintPage' },
-    { route: '/boards/:boardId/reports', screen: 'SCR-BOARD-004', note: 'RequireAuth; BoardReportsPage' },
-    { route: '/boards/:boardId/automation', screen: 'SCR-BOARD-005', note: 'RequireAuth; BoardAutomationPage' },
-    { route: '/workspaces/:workspaceId/repositories', screen: 'SCR-WORK-006', note: 'RequireAuth' },
-    { route: '/workspaces/:workspaceId/webhooks', screen: 'SCR-WORK-007', note: 'RequireAuth' },
-    { route: '/my-tasks', screen: 'SCR-BOARD-006', note: 'RequireAuth' },
-    { route: '*', screen: 'SCR-SHELL-003', note: 'Navigate DEFAULT_AFTER_LOGIN (/workspaces)' }
-  ];
-  const protoRoutes = [
-    ['#product/dashboard', 'SCR-DASH-001', 'page + task/<id> dialog'],
-    ['#product/board', 'SCR-BOARD-002', 'sample board Platform + task/<id>'],
-    ['#product/mobile/board', 'SCR-BOARD-002', 'empty scope variant'],
-    ['#product/studio/board', 'SCR-BOARD-002', 'empty scope variant'],
-    ['#product/first-board', 'SCR-BOARD-002', 'new board variant (redirects to boards if absent)'],
-    ['#product/backlog', 'SCR-BOARD-003', 'TableSection list + task/<id>'],
-    ['#product/calendar', 'SCR-BOARD-002', 'Kibo month calendar + task/<id>'],
-    ['#product/sprint', 'SCR-BOARD-003', 'SprintReview B + task/<id>'],
-    ['#product/triage', 'SCR-GITCI-001', 'Runs list; optional /<pr> detail'],
-    ['#product/triage/<pr>', 'SCR-GITCI-002', 'PR 142 failed journey / 138,139 passed detail'],
-    ['#product/notifications', 'SCR-NOTIF-002', 'inbox; task links open detail'],
-    ['#product/settings', 'SCR-WORK-007', '4 tabs: channels, members, repos, preferences'],
-    ['#product/login', 'SCR-AUTH-001', 'identity gate'],
-    ['#product/register', 'SCR-AUTH-002', 'identity gate'],
-    ['#product/oauth/github/callback', 'SCR-AUTH-003', 'identity gate'],
-    ['#product/verify-email', 'SCR-AUTH-004', 'identity gate'],
-    ['#product/forgot-password', 'SCR-AUTH-005', 'identity gate'],
-    ['#product/reset-password', 'SCR-AUTH-006', 'identity gate'],
-    ['#product/mfa', 'SCR-AUTH-007', 'step state, not production route'],
-    ['#product/invitations/accept', 'SCR-WORK-008', 'public invitation gate'],
-    ['#product/workspaces', 'SCR-WORK-001', 'identity onboarding'],
-    ['#product/workspaces/new', 'SCR-WORK-002', 'identity onboarding'],
-    ['#product/boards', 'SCR-BOARD-001', 'workspace board chooser'],
-    ['#product/account', 'SCR-ACCT-001', 'account sections + dialogs'],
-    ['#product/<page>/task/<id>', 'SCR-BOARD-007', 'detail deep link over source page; invalid reverts with toast'],
-    ['#product/<unknown>', 'SCR-SHELL-003', 'fallback to dashboard with toast']
-  ];
-  const prodRows = prodRoutes.map((r) => {
-    const s = S[r.screen];
-    return [r.route, r.screen, r.note, s ? s.name : '—', s ? statusCell(s.implementationBySurface.productionFrontend) : '—', s ? statusCell(s.implementationBySurface.backend) : '—'];
-  });
-  const protoRows = protoRoutes.map(([route, id, note]) => {
-    const s = S[id];
-    return [route, id, note, s ? statusCell(s.implementationBySurface.prototype) : '—'];
-  });
-  const demoRows = [
-    ['/login', 'SCR-AUTH-001', 'Signed-out layout only; no live account administration'],
-    ['/boards/b-1 and /boards/<boardId>', 'SCR-BOARD-002', 'Synthetic workspace/board, fixture tasks, checklist, notifications, chat STOMP fixture; unimplemented API returns 501'],
-    ['/ (redirect)', 'SCR-BOARD-002', 'Redirects to /boards/<boardId> or /boards/b-1'],
-    ['/workspaces/w-1/* (redirect)', 'SCR-WORK-001', 'Redirects to seeded workspace UUID']
-  ];
+  const routeGroups = Object.entries(routes.reduce((groups, route) => {
+    (groups[route.surface] ??= []).push(route);
+    return groups;
+  }, {}));
+  const routeTables = routeGroups.map(([surface, records]) =>
+    `## ${surfaceLabel(surface) || surface}\n\n${table(
+      ['Pattern', 'Kind', 'Screen', 'Variants', 'Guard and scope', 'Evidence'],
+      records.map((route) => [
+        route.pattern, route.routeType, route.screenId || '—', route.variants.join(', ') || '—',
+        [route.guard, route.note, route.unmappedReason].filter(Boolean).join(' · '),
+        `${route.source.ref}:${route.source.path}`
+      ])
+    )}`).join('\n\n');
   const capRows = capabilities.map((c) => [
     c.id, c.name,
     statusCell(c.backendImplementation), statusCell(c.productionFrontendImplementation),
     statusCell(c.frontendDemoImplementation), statusCell(c.galleryImplementation), statusCell(c.prototypeImplementation)
   ]);
-  files['IMPLEMENTATION_MATRIX.md'] = `${generatedBanner('capabilities')}
+  files['IMPLEMENTATION_MATRIX.md'] = `${generatedBanner('routes.json + capabilities.json')}
 # Implementation Matrix
 
-> Route and surface mapping. Every production route from \`origin/develop:frontend/src/App.tsx\` and every prototype route from \`docs/component-gallery/src/product/routes.ts\` + identity routes are mapped to a logical screen. \`GALLERY\`, \`wireframes\` and \`design-review\` are listed separately and are not product routes.
+Route, overlay, state, deep link and variant records link to logical screens. Production source is pinned to the recorded origin/develop baseline. Gallery and demo destinations have separate sections.
 
-## Production routes (origin/develop @ ${metadata.baseline.originDevelop.slice(0, 7)})
-
-${table(['Route', 'Screen', 'Guard / note', 'Screen name', 'Prod FE', 'Backend'], prodRows)}
-
-Wildcard and non-route surfaces as noted in audit 02: modals, overlays and tabs are counted at capability/screen level, not as additional routes. GlobalSearch floats when signed-in user is outside workspace shell paths; ChatPanel lazy panel is mounted for signed-in users.
-
-## Product prototype routes (worktree @ ${mdEscape(metadata.baseline.head.slice(0, 7))} + uncommitted batch 1/1.5 changes)
-
-${table(['Route (prefix #product/)', 'Screen', 'Variant / note', 'Prototype status'], protoRows)}
-
-Routes documented as state, not URL: \`mfa\` (step inside /login or OAuth callback), \`first-board\` (temporary destination after board creation), and detail deep link \`#product/<page>/task/<taskId>\`.
-
-## Frontend local demo (origin/develop frontend/demo)
-
-${table(['Route / behavior', 'Screen', 'Note'], demoRows)}
+${routeTables}
 
 ## Capability surface matrix
 
 ${table(['ID', 'Capability', 'Backend', 'Prod FE', 'Frontend demo', 'Gallery', 'Prototype'], capRows)}
-
-## Surfaces excluded from product route counting
-
-| Surface | Evidence | Why excluded |
-|---|---|---|
-| Component Gallery routes \`#board\`, \`#dashboard\`, \`#flow/*\`, \`#compare/*\`, \`#shadcn/kibo/ai/table/feedback/mantine/overview\` | docs/component-gallery/src/App.tsx | Isolated components and variants; see SCR-ALT-002 |
-| Design review \`?v=a/b/c\` | docs/design-review/index.html, app.js | Historical direction mock; only C is selected, see DEC-001/020 |
-| Wireframes preview (41 frames) | docs/wireframes/devflow-wireframe-preview/index.html | Historical reference only (DEC-019); stale MISSING frames |
 `;
 }
+
+files['UI_ASSET_REGISTRY.md'] = `${generatedBanner('ui-assets.json + decisions.json')}
+# UI Asset Registry
+
+${table(['ID', 'Asset', 'Source', 'Gallery', 'Prototype usage', 'Reuse', 'Related design', 'Scope'], uiAssets.map((asset) => [
+  asset.id, asset.name, `${asset.source.path}#${asset.source.symbol}`, asset.previewPatterns.join(', '),
+  asset.prototypeUsage, asset.reusability,
+  asset.decisionIds.map((id) => `${id} ${D[id]?.status} (${D[id]?.approvalScope})`).join(', '),
+  asset.limitations
+]))}
+`;
+
+const ids = (records) => records.map((record) => record.id).join(', ') || '—';
+const verifiedStatuses = new Set(['RUNTIME_VERIFIED', 'TEST_PASSED']);
+const verificationRecords = [...screens, ...capabilities, ...interactions];
+const verified = (records) => records.filter((record) => verifiedStatuses.has(record.verificationStatus));
+files['PRODUCT_MAP.md'] += `
+## Delivery readiness
+
+${table(['Measure', 'Complete', 'Inventory denominator'], [
+  ['Gallery asset readiness', uiAssets.filter((asset) => asset.galleryReadiness === 'GALLERY_READY').length, uiAssets.length],
+  ['Prototype screen implementation', screens.filter((screen) => screen.implementationBySurface.prototype.status === 'IMPLEMENTED').length, screens.length],
+  ['Prototype capability implementation', capabilities.filter((cap) => cap.prototypeImplementation.status === 'IMPLEMENTED').length, capabilities.length],
+  ['Prototype interaction implementation', interactions.filter((item) => item.implementationBySurface.prototype.status === 'IMPLEMENTED').length, interactions.length],
+  ['Business parity verified', capabilities.filter((cap) => cap.delivery.businessParity === 'VERIFIED').length, capabilities.length],
+  ['Migration ready', capabilities.filter((cap) => cap.delivery.migrationReadiness === 'READY').length, capabilities.length],
+  ['Recorded runtime or test pass at record scope', verified(verificationRecords).length, verificationRecords.length]
+])}
+
+Counts describe the current inventory. Partials, unknowns and unverified records remain in the denominators.
+
+- Gallery ready: ${ids(uiAssets.filter((asset) => asset.galleryReadiness === 'GALLERY_READY'))}
+- Linked component design approved: ${ids(uiAssets.filter((asset) => asset.decisionIds.some((id) => D[id]?.status === 'APPROVED' && D[id]?.approvalScope === 'COMPONENT_DESIGN')))}
+- Gallery assets pending application: ${ids(uiAssets.filter((asset) => asset.prototypeUsage === 'NOT_APPLIED'))}
+- Reuse candidates: ${ids(uiAssets.filter((asset) => ['REUSABLE','SHARED'].includes(asset.reusability)))}
+- Explicit prototype interaction gaps: ${ids(interactions.filter((item) => ['NOT_IMPLEMENTED','PARTIAL'].includes(item.implementationBySurface.prototype.status)))}
+- Business mismatch: ${ids(capabilities.filter((cap) => cap.delivery.businessParity === 'MISMATCH'))}
+- Owner review: ${ids(decisions.filter((decision) => ['NEEDS_REVIEW','PROPOSED'].includes(decision.status)))}
+- Migration blocked: ${ids(capabilities.filter((cap) => cap.delivery.migrationReadiness === 'BLOCKED'))}
+- Historical evidence with source drift: ${ids(verificationRecords.filter((record) => record.verificationStatus === 'STALE_EVIDENCE'))}
+- Without a recorded scoped runtime or test pass: ${verificationRecords.length - verified(verificationRecords).length}
+`;
 
 // ---------------------------------------------------------------------------
 // GAP_BACKLOG.md
@@ -473,6 +441,7 @@ ${table(['ID', 'Capability', 'Backend', 'Prod FE', 'Frontend demo', 'Gallery', '
 - **Finding scope:** ${mdEscape(g.findingScope)}
 - **Related screens:** ${g.relatedScreenIds.join(', ') || '—'}
 - **Related capabilities:** ${g.relatedCapabilityIds.join(', ') || '—'}
+- **Blocks migration of:** ${g.blockingCapabilityIds.join(", ") || "—"}
 - **Related interactions:** ${g.relatedInteractionIds.join(', ') || '—'}
 - **Original finding:** ${mdEscape(g.originalFinding)}
 - **Root cause / current snapshot:** ${mdEscape(g.rootCause)}
@@ -480,6 +449,8 @@ ${table(['ID', 'Capability', 'Backend', 'Prod FE', 'Frontend demo', 'Gallery', '
 - **Priority note:** ${mdEscape(g.priorityNote)}
 - **Dependencies:** ${g.dependencies.join(', ') || '—'}
 - **Acceptance criteria:** ${mdEscape(g.acceptanceCriteria)}
+
+Assessment — ${mdEscape(g.assessment)}${g.partialCriterion ? ` · ${mdEscape(g.partialCriterion)}` : ''}${g.deferral ? ` · Deferral: ${g.deferral}` : ''}
 - **Verification requirement:** ${mdEscape(g.verificationRequirement)}
 - **Current evidence:** ${g.currentEvidence.map((e) => `${e.ref}:${e.path}`).join(', ')}
 `);
@@ -491,6 +462,8 @@ ${table(['ID', 'Capability', 'Backend', 'Prod FE', 'Frontend demo', 'Gallery', '
 - **Root cause:** ${mdEscape(g.rootCause)}
 - **Dependencies:** ${g.dependencies.join(', ') || '—'}
 - **Acceptance criteria:** ${mdEscape(g.acceptanceCriteria)}
+
+Assessment — ${mdEscape(g.assessment)}${g.partialCriterion ? ` · ${mdEscape(g.partialCriterion)}` : ''}${g.deferral ? ` · Deferral: ${g.deferral}` : ''}
 - **Verification requirement:** ${mdEscape(g.verificationRequirement)}
 - **Evidence:** ${g.currentEvidence.map((e) => `${e.ref}:${e.path}`).join(', ')}
 `);

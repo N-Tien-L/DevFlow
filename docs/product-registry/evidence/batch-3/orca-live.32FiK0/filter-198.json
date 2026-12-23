@@ -1,0 +1,59 @@
+{
+  "id": "becc1a56-5399-4606-9708-49e72872cbe1",
+  "ok": true,
+  "result": {
+    "filled": "input[aria-label=\"Filter by ID, title, or label\"]",
+    "effects": {
+      "settled": true,
+      "page": {
+        "lines": [
+          "      - searchbox \"Filter by ID, title, or label\" [ref=e309]: T-198",
+          "        - StaticText \"T-198\"",
+          "      - button \"Clear filter\" [ref=e382]",
+          "      - button \"Visible columns\" [expanded=false, ref=e306]",
+          "      - status",
+          "        - StaticText \"1/1 tasks · 0 selected on page · 0 across the table\"",
+          "      - region \"Horizontally scrollable table\" [ref=e307] focusable [tabindex]",
+          "        - table \"Task table\"",
+          "          - caption",
+          "            - StaticText \"Task table\"",
+          "          - rowgroup",
+          "            - row",
+          "              - columnheader \"Select all on this page\" [ref=e356]",
+          "                - checkbox \"Select all on this page\" [checked=false, ref=e374]",
+          "              - columnheader \"ID\" [ref=e357]",
+          "                - button \"ID\" [ref=e375]",
+          "              - columnheader \"Task\" [ref=e358]",
+          "                - button \"Task\" [ref=e376]",
+          "              - columnheader \"Status\" [ref=e359]",
+          "                - button \"Status\" [ref=e377]",
+          "              - columnheader \"Priority\" [ref=e360]",
+          "                - button \"Priority\" [ref=e378]",
+          "              - columnheader \"Assignee\" [ref=e361]",
+          "                - button \"Assignee\" [ref=e379]",
+          "              - columnheader \"Due date\" [ref=e362]",
+          "                - button \"Due date\" [ref=e380]",
+          "              - columnheader \"Label\" [ref=e363]",
+          "                - button \"Label\" [ref=e381]",
+          "          - row",
+          "            - cell \"Select T-198\" [ref=e393]",
+          "              - checkbox \"Select T-198\" [checked=false, ref=e401]",
+          "            - cell \"T-198\" [ref=e394]",
+          "            - cell \"Standardize ProblemDetail for the AI module\" [ref=e395]",
+          "              - button \"Standardize ProblemDetail for the AI module\" [ref=e402]",
+          "            - cell \"Backlog\" [ref=e396]",
+          "            - cell \"Medium\" [ref=e397]",
+          "            - cell \"Tien Lam\" [ref=e398]",
+          "            - cell \"No date\" [ref=e399]",
+          "            - cell \"ai\" [ref=e400]"
+        ],
+        "removedLines": 41,
+        "full": false,
+        "truncated": false
+      }
+    }
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

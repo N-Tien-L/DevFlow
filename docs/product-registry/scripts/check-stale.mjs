@@ -1,190 +1,146 @@
 #!/usr/bin/env node
-/**
- * Staleness detector for the DevFlow Product Registry.
- * Compares the registry baseline (data/metadata.json) with:
- *  - current origin/develop
- *  - current HEAD
- *  - current working tree changes (tracked)
- *  - current untracked related source files
- * and reports which screens, capabilities, interactions, decisions and gaps are affected
- * by changed source/evidence and need reverification.
- *
- * Read-only: never updates statuses and never turns implementation into missing.
- */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { loadRegistry, repoRoot, registryDir, git } from './lib.mjs';
+import { createHash } from 'node:crypto';
+import { git, loadRegistry, repoRoot } from './lib.mjs';
 
-const json = process.argv.includes('--json');
-const registry = loadRegistry();
-const { metadata, screens, capabilities, interactions, decisions, gaps } = registry;
-
-const currentHead = git(['rev-parse', 'HEAD']) || '';
-const currentDevelop = git(['rev-parse', 'origin/develop']) || '';
-const currentBranch = git(['branch', '--show-current']) || '';
-const baseline = metadata.baseline || {};
-const baseHead = baseline.head || '';
-const baseDevelop = baseline.originDevelop || '';
-
-const changedDevelop = (baseDevelop && currentDevelop && baseDevelop !== currentDevelop)
-  ? (git(['diff', '--name-only', `${baseDevelop}..${currentDevelop}`]) || '').split('\n').filter(Boolean)
-  : [];
-const changedHead = (baseHead && currentHead && baseHead !== currentHead)
-  ? (git(['diff', '--name-only', `${baseHead}..${currentHead}`]) || '').split('\n').filter(Boolean)
-  : [];
-
-const statusLines = (git(['status', '--porcelain=v1', '--untracked-files=all']) || '').split('\n').filter(Boolean);
-const worktreeChanged = statusLines.map((line) => line.slice(3)).filter((p) => p && !p.startsWith('docs/product-registry/') && !p.startsWith('.commandcode/'));
-const untracked = statusLines.filter((l) => l.startsWith('??')).map((l) => l.slice(3));
-const relatedUntracked = untracked.filter((p) => /^(docs\/component-gallery\/|frontend\/|backend\/)/.test(p) && !p.startsWith('docs/product-registry/') && !/node_modules|\/dist\//.test(p));
-
-// Fingerprint drift: recorded files in the baseline snapshot must match current bytes.
-const fingerprintDrift = [];
-for (const [p, expected] of Object.entries(baseline.workingTreeFingerprints || {})) {
-  if (p.startsWith('docs/product-registry/')) continue;
-  const full = path.join(repoRoot, p);
-  if (!fs.existsSync(full)) {
-    fingerprintDrift.push({ path: p, state: 'missing', expected, current: null });
-    continue;
+const galleryRoot = 'docs/component-gallery/';
+const { metadata, ...registry } = loadRegistry();
+const baseline = metadata.baseline;
+const current = {
+  branch: git(['branch', '--show-current']),
+  head: git(['rev-parse', 'HEAD']),
+  originDevelop: git(['rev-parse', 'origin/develop'])
+};
+const fromGit = (args) => {
+  const result = git(args);
+  if (result === null) throw new Error(`Could not read Git state with git ${args[0]}`);
+  return result.split('\0').filter(Boolean);
+};
+const relevantGalleryPath = (file) => file.startsWith(galleryRoot) &&
+  !['README.md','PROTOTYPE_REGISTRY.md'].includes(file.slice(galleryRoot.length)) &&
+  !/^(node_modules|dist|\.coord|\.vite|test-results|playwright-report)\//.test(file.slice(galleryRoot.length));
+const saved = baseline.workingTreeFingerprints;
+const fingerprint = (file) => {
+  try {
+    return createHash('sha256').update(fs.readFileSync(path.join(repoRoot, file))).digest('hex');
+  } catch (error) {
+    if (['ENOENT','EISDIR'].includes(error.code)) return null;
+    throw error;
   }
-  if (/\.(png|jpg|jpeg)$/i.test(p)) continue;
-  const current = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
-  if (current !== expected) fingerprintDrift.push({ path: p, state: 'changed', expected, current });
-}
-const recordedFingerprints = new Set(Object.keys(baseline.workingTreeFingerprints || {}));
-if (Array.isArray(baseline.snapshotPaths)) {
-  for (const p of baseline.snapshotPaths) {
-    if (p.startsWith('docs/product-registry/') || recordedFingerprints.has(p)) continue;
-    const full = path.join(repoRoot, p);
-    if (!fs.existsSync(full)) {
-      fingerprintDrift.push({ path: p, state: 'missing-since-baseline', expected: null, current: null });
-      continue;
-    }
-    if (/\.(png|jpg|jpeg)$/i.test(p)) continue;
-    fingerprintDrift.push({ path: p, state: 'new-since-baseline', expected: null, current: crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex') });
-  }
-}
-
-// Only changes relative to the captured baseline matter. Files already captured in the baseline
-// snapshot (including dirty/untracked files) are not stale by themselves.
-const relatedWorktree = worktreeChanged.filter((p) => /^(docs\/component-gallery\/|frontend\/|backend\/)/.test(p) && !p.startsWith('docs/product-registry/'));
-const snapshotSet = new Set(baseline.snapshotPaths || []);
-const newRelatedFiles = [...new Set([...relatedWorktree, ...relatedUntracked])].filter((p) => !snapshotSet.has(p));
-const fingerprintChangedPaths = fingerprintDrift.map((f) => f.path);
-const changedSet = new Set([...changedDevelop, ...changedHead, ...newRelatedFiles, ...fingerprintChangedPaths]);
-
-const matchesPath = (candidate, changed) => {
-  if (!candidate || candidate.includes('#') || candidate.startsWith('http')) return false;
-  const c = candidate.replace(/\/$/, '');
-  return changed === c || changed.startsWith(c + '/');
 };
 
-const evidenceHits = (record) => {
-  const hits = new Set();
-  const addPaths = (list) => {
-    for (const p of list || []) {
-      if (typeof p === 'string') { if (changedSet.has(p)) hits.add(p); }
-      else if (p && p.path) {
-        for (const ch of changedSet) if (matchesPath(p.path, ch)) hits.add(ch);
-      }
-    }
+try {
+  if (!current.head || !current.originDevelop) throw new Error('Current Git revisions unavailable');
+  const revisions = ['branch','head','originDevelop'].filter((key) => baseline[key] !== current[key]);
+  const developPaths = ['frontend/src/','frontend/demo/','backend/','openspec/'];
+  const productionChanges = fromGit([
+    'diff','--name-only','--no-renames','-z',baseline.originDevelop,current.originDevelop,'--',...developPaths
+  ]);
+  const changedDesignDocs = fromGit([
+    'diff','--name-only','--no-renames','-z',baseline.originDevelop,current.originDevelop,'--',
+    'docs/PRODUCT_SPEC.md','docs/ARCHITECTURE.md','docs/IMPLEMENTATION_PLAN.md'
+  ]);
+  const galleryAtBaseline = new Set(fromGit(['ls-tree','-r','--name-only','-z',baseline.head,'--',galleryRoot]));
+  const nowInGallery = fromGit(['ls-files','--cached','--others','--exclude-standard','-z','--',galleryRoot]);
+  const newRelatedFiles = [...new Set(nowInGallery)].filter((file) =>
+    relevantGalleryPath(file) && !galleryAtBaseline.has(file) && !Object.hasOwn(saved,file) && fingerprint(file));
+  const removedGalleryFiles = [...galleryAtBaseline].filter((file) =>
+    relevantGalleryPath(file) && !Object.hasOwn(saved,file) && !fingerprint(file));
+  const contentChanges = Object.entries(saved).flatMap(([file, before]) => {
+    const after = fingerprint(file);
+    return after !== before ? [{ path: file, before, after }] : [];
+  });
+  const changedLocal = new Set([...contentChanges.map(({ path: file }) => file), ...newRelatedFiles, ...removedGalleryFiles]);
+  const changedProduction = new Set([...productionChanges, ...changedDesignDocs]);
+  const hits = (file, changes) => {
+    const clean = file?.split('#')[0];
+    return clean ? [...changes].filter((changed) => changed === clean || changed.startsWith(`${clean}/`)) : [];
   };
-  addPaths(record.sourceFiles);
-  addPaths(record.evidence);
-  for (const sp of Object.values(record.implementationBySurface || {})) addPaths(sp?.evidence);
-  for (const sp of [record.backendImplementation, record.productionFrontendImplementation, record.frontendDemoImplementation, record.galleryImplementation, record.prototypeImplementation]) addPaths(sp?.evidence);
-  addPaths(record.currentEvidence);
-  for (const k of ['backend', 'productionFrontend', 'prototype']) {
-    const obj = record.currentImplementation?.[k];
-    if (Array.isArray(obj)) addPaths(obj);
+  function collectPaths(value) {
+    if (Array.isArray(value)) return value.flatMap(collectPaths);
+    if (!value || typeof value !== 'object') return [];
+    if (value.path && value.ref) return value.ref === 'develop' ? hits(value.path, changedProduction) : hits(value.path, changedLocal);
+    return Object.values(value).flatMap(collectPaths);
   }
-  addPaths(record.approvalEvidence);
-  return [...hits].sort();
-};
-
-const affected = {
-  screens: [], capabilities: [], interactions: [], decisions: [], gaps: []
-};
-const pushIf = (bucket, record, hits, extra = []) => {
-  if (hits.length || extra.length) bucket.push({ id: record.id, name: record.name || record.title || record.label, hits, reasons: extra });
-};
-
-for (const s of screens) {
-  const hits = evidenceHits(s);
-  const reasons = [];
-  for (const ch of changedSet) if (s.sourceFiles?.some((p) => matchesPath(p, ch))) { if (!hits.includes(ch)) hits.push(ch); }
-  if (baseline.workingTreeFingerprints && fingerprintDrift.some((f) => s.sourceFiles?.includes(f.path) || s.evidence?.some((e) => e.path === f.path))) reasons.push('worktree-fingerprint-changed');
-  pushIf(affected.screens, s, [...new Set(hits)].sort(), reasons);
-}
-for (const c of capabilities) pushIf(affected.capabilities, c, evidenceHits(c));
-for (const i of interactions) pushIf(affected.interactions, i, evidenceHits(i));
-for (const d of decisions) pushIf(affected.decisions, d, evidenceHits(d));
-for (const g of gaps) {
-  const hits = evidenceHits(g);
-  if (baseline.workingTreeFingerprints && fingerprintDrift.some((f) => (g.currentEvidence || []).some((e) => e.path === f.path))) hits.push('worktree-fingerprint-changed');
-  pushIf(affected.gaps, g, [...new Set(hits)].sort());
-}
-
-const baselineDrift = [];
-if (baseHead !== currentHead) baselineDrift.push({ kind: 'HEAD', baseline: baseHead, current: currentHead, changedFiles: changedHead });
-if (baseDevelop !== currentDevelop) baselineDrift.push({ kind: 'origin/develop', baseline: baseDevelop, current: currentDevelop, changedFiles: changedDevelop });
-if (baseline.branch !== currentBranch) baselineDrift.push({ kind: 'branch', baseline: baseline.branch, current: currentBranch });
-if (fingerprintDrift.length) baselineDrift.push({ kind: 'working-tree-fingerprints', files: fingerprintDrift });
-// Baseline snapshot deliberately includes the captured uncommitted worktree. Staleness is when
-// tracked refs or recorded file fingerprints drifted, or new related source appeared since capture.
-const stale = baselineDrift.length > 0 || newRelatedFiles.length > 0;
-const report = {
-  ok: !stale,
-  status: stale ? 'NEEDS_REVERIFICATION' : 'IN_SYNC',
-  checkedAt: new Date().toISOString(),
-  baseline: {
-    capturedAt: baseline.capturedAt, branch: baseline.branch, head: baseHead, originDevelop: baseDevelop, mergeBase: baseline.mergeBase
-  },
-  current: {
-    branch: currentBranch, head: currentHead, originDevelop: currentDevelop,
-    trackedWorkingTreeChanges: worktreeChanged.filter((p) => !untracked.includes(p)),
-    untrackedRelatedSource: relatedUntracked,
-    untrackedCount: untracked.length
-  },
-  baselineDrift,
-  newRelatedFiles,
-  affectedCounts: Object.fromEntries(Object.entries(affected).map(([k, v]) => [k, v.length])),
-  affected,
-  guidance: 'This script never edits data/statuses. Reverify affected records against source/runtime, update evidence + lastVerifiedAt/sourceRevision in data/*.json, run generate.mjs and validate.mjs. Do not mark missing without checking every surface (production, prototype, gallery, demo).'
-};
-
-if (json) {
-  console.log(JSON.stringify(report, null, 2));
-} else {
-  console.log(`Registry staleness check: ${report.status}`);
-  console.log(`Baseline: ${baseHead.slice(0, 7)} / develop ${baseDevelop.slice(0, 7)} @ ${baseline.capturedAt}`);
-  console.log(`Current:  ${currentHead.slice(0, 7)} / develop ${currentDevelop.slice(0, 7)} on ${currentBranch}`);
-  if (baselineDrift.length) {
-    console.log('\nBaseline drift:');
-    for (const d of baselineDrift) {
-      if (d.kind === 'working-tree-fingerprints') {
-        console.log(`- working-tree-fingerprints: ${d.files.length} file(s) differ from baseline fingerprint`);
-        for (const f of d.files) console.log(`   ${f.state}: ${f.path}`);
-      } else if (d.changedFiles) {
-        console.log(`- ${d.kind}: ${d.baseline?.slice(0, 7)} -> ${d.current?.slice(0, 7)} (${d.changedFiles.length} files changed)`);
-        for (const f of d.changedFiles.slice(0, 40)) console.log(`   ${f}`);
-        if (d.changedFiles.length > 40) console.log(`   ... +${d.changedFiles.length - 40} more`);
-      } else {
-        console.log(`- ${d.kind}: ${d.baseline} -> ${d.current}`);
+  const affected = {};
+  const affectedById = new Map();
+  for (const [group, records] of Object.entries(registry)) {
+    affected[group] = [];
+    for (const record of records) {
+      const direct = new Set([
+        ...collectPaths(record),
+        ...[...(record.sourceFiles ?? []), ...(record.specReferences ?? []), ...(record.testReferences ?? []),
+          ...(record.affectedComponents ?? []), ...(record.wireframeReferences ?? []), ...(record.designReferences ?? []),
+          record.productionEquivalent].filter((file) => typeof file === 'string').flatMap((file) =>
+          [...hits(file, changedProduction), ...hits(file, changedLocal)])
+      ]);
+      if (direct.size) affectedById.set(record.id, direct);
+    }
+  }
+  // Evaluate forward and reverse relationships from the directly affected records.
+  // One relationship hop keeps shared shell changes from making every capability appear verified or stale.
+  const linked = new Map();
+  function link(left, right) {
+    if (!left || !right) return;
+    if (!linked.has(left)) linked.set(left, new Set());
+    if (!linked.has(right)) linked.set(right, new Set());
+    linked.get(left).add(right);
+    linked.get(right).add(left);
+  }
+  for (const records of Object.values(registry)) {
+    for (const record of records) {
+      const fields = ['screenIds','relatedScreenIds','affectedScreenIds','capabilityIds','relatedCapabilityIds',
+        'interactionIds','relatedInteractionIds','decisionIds','relatedDecisionIds','dependencies'];
+      const references = fields.flatMap((key) => record[key] || []);
+      references.push(record.screenId, record.capabilityId, record.parentScreenId);
+      for (const target of references) link(record.id, target);
+    }
+  }
+  const staleEvidence = [];
+  for (const [group, records] of Object.entries(registry)) {
+    for (const record of records) {
+      const direct = affectedById.get(record.id) || new Set();
+      const related = [...(linked.get(record.id) || [])].filter((target) => affectedById.has(target));
+      if (direct.size || related.length) affected[group].push({ id: record.id, paths: [...direct], linkedRecords: related });
+      for (const item of [...(record.verificationEvidence || []), ...(record.resolutionEvidence || [])]) {
+        const changed = Object.entries(item.fingerprints || {}).flatMap(([file, original]) => {
+          const useProduction = item.surface === 'backend' || item.surface === 'productionFrontend';
+          const blob = useProduction && git(['show', `${current.originDevelop}:${file}`], { encoding: null });
+          const observed = useProduction ? blob && createHash('sha256').update(blob).digest('hex') : fingerprint(file);
+          return observed !== original ? [file] : [];
+        });
+        if (changed.length) staleEvidence.push({ id: record.id, surface: item.surface, changed, reference: item.path });
       }
     }
   }
-  if (worktreeChanged.length) console.log(`\nWorking tree changes: ${worktreeChanged.length} file(s) (baseline snapshot includes captured dirty worktree)`);
-  if (relatedUntracked.length) console.log(`Untracked related source: ${relatedUntracked.length} file(s) (baseline snapshot includes captured untracked files)`);
-  if (newRelatedFiles.length) console.log(`New related files since baseline: ${newRelatedFiles.length}`);
-  console.log('\nRecords requiring reverification:');
-  for (const [kind, list] of Object.entries(affected)) {
-    console.log(`  ${kind}: ${list.length}`);
-    for (const item of list.slice(0, 25)) console.log(`   - ${item.id} ${item.name || ''} <- ${[...item.hits, ...(item.reasons || [])].slice(0, 3).join(', ')}${(item.hits.length + (item.reasons || []).length) > 3 ? ' …' : ''}`);
-    if (list.length > 25) console.log(`   ... +${list.length - 25} more (use --json)`);
+  const prototypeSourceDrift = [...changedLocal].filter((file) => file.startsWith(galleryRoot));
+  const designDecisionDrift = registry.decisions.filter((item) => item.driftStatus !== 'NOT_ASSESSED').map((item) => item.id);
+  const status = changedLocal.size || changedProduction.size ? 'NEEDS_REVERIFICATION' : 'IN_SYNC';
+  const report = {
+    ok: true,
+    status,
+    baseline: { branch: baseline.branch, head: baseline.head, originDevelop: baseline.originDevelop },
+    current,
+    revisionDrift: revisions,
+    productionContractDrift: productionChanges,
+    prototypeSourceDrift,
+    changedDesignSources: [...changedDesignDocs, ...changedLocal].filter((file) =>
+      /DESIGN_SYSTEM|COMPONENT_DECISIONS|docs\/design-review/.test(file) || changedDesignDocs.includes(file)),
+    recordedDesignDrift: designDecisionDrift,
+    evidenceFreshness: { status: staleEvidence.length ? 'STALE_EVIDENCE' : 'NO_FINGERPRINT_DRIFT_FOUND', staleEvidence },
+    contentChanges, newRelatedFiles, removedGalleryFiles,
+    affectedCounts: Object.fromEntries(Object.entries(affected).map(([group, records]) => [group, records.length])),
+    affected
+  };
+  if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
+  else {
+    console.log(`Baseline ${status} · revision fields changed ${revisions.length}`);
+    console.log(`Production paths changed ${productionChanges.length} · preview paths changed ${prototypeSourceDrift.length}`);
+    console.log(`Evidence ${report.evidenceFreshness.status} · affected evidence records ${staleEvidence.length}`);
+    console.log('Affected:', JSON.stringify(report.affectedCounts));
   }
-  console.log('\nNo statuses were changed. Reverify affected records with their JSON evidence.');
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
 }
-process.exit(0);

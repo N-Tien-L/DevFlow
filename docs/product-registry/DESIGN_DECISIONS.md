@@ -1,35 +1,37 @@
 <!-- GENERATED FILE — do not edit tables by hand. Source: docs/product-registry/data/decisions. Run: node docs/product-registry/scripts/generate.mjs -->
 # Design Decisions Registry
 
-> 23 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
+> 25 recorded design decisions. `APPROVED` is only assigned with explicit approval evidence. `NEEDS_REVIEW` marks decisions with source drift or missing owner confirmation; `SUPERSEDED` links to the selected decision. Design drift discovered against approved decisions is marked **DESIGN_DRIFT** and also tracked as gaps (GAP-059, GAP-060).
 
 ## Decision summary
 
 | ID | Scope | Decision | Status | Superseded by | Affected screens | Drift? |
 |---|---|---|---|---|---|---|
-| DEC-001 | Overall product visual direction | Choose Direction C hybrid (sidebar A + B voice/list/illustration) | APPROVED | — | SCR-SHELL-001, SCR-AUTH-001, SCR-SHELL-003 | YES |
-| DEC-002 | Login and register illustration | Restore Direction B branch illustration in auth layout | APPROVED | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
-| DEC-003 | Application shell and sidebar | Sidebar navigation from Direction A with workspace/board switchers | APPROVED | — | SCR-SHELL-001, SCR-SHELL-002, SCR-AI-002 | YES |
-| DEC-004 | Dashboard overview | Choose Direction C hybrid workspace dashboard | APPROVED | — | SCR-DASH-001, SCR-BOARD-006 | YES |
-| DEC-005 | Kanban board layout | Choose Kanban A (card due date, menu move) | APPROVED | — | SCR-BOARD-002 | YES |
-| DEC-006 | Task detail layout | Choose Task Detail A (original single column header) | APPROVED | — | SCR-BOARD-007 | YES |
-| DEC-007 | List/backlog view layout | Choose Backlog/List A full-column table | APPROVED | — | SCR-BOARD-002, SCR-BOARD-003 | YES |
+| DEC-001 | Overall product visual direction | Choose Direction C hybrid (sidebar A + B voice/list/illustration) | APPROVED | — | SCR-SHELL-001, SCR-AUTH-001, SCR-SHELL-003, SCR-AUTH-003, SCR-AUTH-004, SCR-AUTH-005, SCR-AUTH-006, SCR-AUTH-007, SCR-WORK-008, SCR-WORK-002, SCR-BOARD-005, SCR-BOARD-009, SCR-BOARD-013, SCR-BOARD-014, SCR-BOARD-015, SCR-BOARD-016, SCR-ALT-001 | YES |
+| DEC-002 | Login and register illustration | Restore Direction B branch illustration in auth layout | APPROVED | — | SCR-AUTH-001, SCR-AUTH-002, SCR-ALT-001 | YES |
+| DEC-003 | Application shell and sidebar | Sidebar navigation from Direction A with workspace/board switchers | APPROVED | — | SCR-SHELL-001, SCR-SHELL-002, SCR-AI-002, SCR-WORK-001, SCR-BOARD-002, SCR-ALT-001 | YES |
+| DEC-004 | Dashboard overview | Choose Direction C hybrid workspace dashboard | APPROVED | — | SCR-DASH-001, SCR-BOARD-006, SCR-BOARD-001, SCR-BOARD-004, SCR-ALT-001 | YES |
+| DEC-005 | Kanban board layout | Choose Kanban A (card due date, menu move) | APPROVED | — | SCR-BOARD-002, SCR-BOARD-011, SCR-BOARD-012 | YES |
+| DEC-006 | Task detail layout | Choose Task Detail A (original single column header) | APPROVED | — | SCR-BOARD-007, SCR-BOARD-008 | YES |
+| DEC-007 | List/backlog view layout | Choose Backlog/List A full-column table | APPROVED | — | SCR-BOARD-002, SCR-BOARD-003, SCR-BOARD-001 | YES |
 | DEC-008 | Calendar and sprint planning layouts | Choose Calendar month A and Sprint Timeline B (fit sprint) | APPROVED | — | SCR-BOARD-002, SCR-BOARD-003 | YES |
-| DEC-009 | AI triage & CI detail layout | Keep CI and failure owner side by side; full-width AI block below | APPROVED | — | SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007 | YES |
+| DEC-009 | AI triage & CI detail layout | Keep CI and failure owner side by side; full-width AI block below | APPROVED | — | SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007, SCR-GITCI-003 | YES |
 | DEC-010 | Notification layout | Keep notification list and reader split; narrow opens content under selected row | APPROVED | — | SCR-NOTIF-001, SCR-NOTIF-002 | YES |
-| DEC-011 | Settings navigation layout | Shared settings frame with personal and workspace sections separated | APPROVED | — | SCR-WORK-003, SCR-WORK-006, SCR-WORK-007, SCR-NOTIF-003, SCR-ACCT-001 | YES |
-| DEC-012 | Design tokens and typography | Warm Manrope/terracotta token system (--df-*) | APPROVED | — | SCR-SHELL-001, SCR-AUTH-001, SCR-BOARD-002 | YES |
-| DEC-013 | Component library and migration strategy | Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice | NEEDS_REVIEW | — | SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002 | YES |
-| DEC-014 | Prototype entry point and demo controls | Canonical #product entry opens Dashboard; Demo menu isolated to prototype | APPROVED | — | SCR-SHELL-001, SCR-DASH-001, SCR-ALT-002 | YES |
+| DEC-011 | Settings navigation layout | Shared settings frame with personal and workspace sections separated | APPROVED | — | SCR-WORK-003, SCR-WORK-006, SCR-WORK-007, SCR-NOTIF-003, SCR-ACCT-001, SCR-ACCT-002, SCR-WORK-004, SCR-WORK-005 | YES |
+| DEC-012 | Design tokens and typography | Warm Manrope/terracotta token system (--df-*) | APPROVED | — | SCR-SHELL-001, SCR-AUTH-001, SCR-BOARD-002, SCR-ALT-002 | YES |
+| DEC-013 | Component library and migration strategy | Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice | APPROVED | — | SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002, SCR-BOARD-010 | YES |
+| DEC-014 | Prototype entry point and demo controls | Unified Gallery → Prototype → Production workflow | APPROVED | — | SCR-SHELL-001, SCR-DASH-001, SCR-ALT-002 | YES |
 | DEC-015 | CI failure ownership model | Proposal: separate CI failure ownership from task assignee (claim/help/handoff) | PROPOSED | — | SCR-GITCI-001, SCR-GITCI-002 | YES |
 | DEC-016 | AI chat entry and placement | Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat | NEEDS_REVIEW | — | SCR-AI-001, SCR-GITCI-001 | YES |
 | DEC-017 | Auth responsive illustration behavior | Responsive auth illustration behavior differs between approved production layout and prototype | NEEDS_REVIEW | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
-| DEC-018 | Design system token/status color parity | Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity | NEEDS_REVIEW | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
+| DEC-018 | Design system token/status color parity | Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity | APPROVED | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
 | DEC-019 | Wireframes and design-review alternatives authority | Wireframes/design-review alternatives are historical references unless explicit approval | NEEDS_REVIEW | — | SCR-ALT-001 | YES |
-| DEC-020 | Direction A/B alternatives | Keep Direction A and B design-review prototypes as historical comparison | SUPERSEDED | DEC-001 | SCR-ALT-001, SCR-ALT-002 | no |
+| DEC-020 | Direction A/B alternatives | Keep Direction A and B design-review prototypes as historical comparison | SUPERSEDED | DEC-001 | SCR-ALT-001, SCR-ALT-002, SCR-BOARD-007 | no |
 | DEC-021 | T-085 five-service restricted release | Owner approved restricted hosted demo first with general production behind a separate gate | PROPOSED | — | — | YES |
-| DEC-022 | Kanban drag-and-drop dependency | Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core | NEEDS_REVIEW | — | SCR-BOARD-002 | YES |
-| DEC-023 | Prototype task title and comment validation limits | Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 | NEEDS_REVIEW | — | SCR-BOARD-007 | YES |
+| DEC-022 | Kanban drag-and-drop dependency | Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core | NEEDS_REVIEW | — | SCR-BOARD-002, SCR-ALT-002 | YES |
+| DEC-023 | Prototype task title and comment validation limits | Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 | NEEDS_REVIEW | — | SCR-BOARD-007, SCR-ALT-002 | YES |
+| DEC-024 | Workspace Preview | Apply approved workspace settings and audit UI | APPROVED | — | SCR-WORK-004, SCR-WORK-005 | YES |
+| DEC-025 | Batch 3 Gallery review | Integrate Batch 3 in the existing Product Prototype | APPROVED | — | SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012 | YES |
 
 ## Decision records
 
@@ -44,9 +46,10 @@
   - productionFrontend: develop:frontend/src/index.css, develop:frontend/src/components/layout/WorkspaceShell.tsx
   - prototype: worktree:docs/component-gallery/src/product/shell/index.tsx
   - gallery: worktree:docs/component-gallery/src/theme.tsx
-- **Affected screens:** SCR-SHELL-001, SCR-AUTH-001, SCR-SHELL-003
+- **Affected screens:** SCR-SHELL-001, SCR-AUTH-001, SCR-SHELL-003, SCR-AUTH-003, SCR-AUTH-004, SCR-AUTH-005, SCR-AUTH-006, SCR-AUTH-007, SCR-WORK-008, SCR-WORK-002, SCR-BOARD-005, SCR-BOARD-009, SCR-BOARD-013, SCR-BOARD-014, SCR-BOARD-015, SCR-BOARD-016, SCR-ALT-001
 - **Affected components:** WorkspaceShell, ProductShell, AuthLayout, AuthCard, ThemeProvider
-- **Known deviations / DESIGN_DRIFT:** Production and prototype differ in navigation IA and some auth responsive behavior; see DEC-017
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Production and prototype differ in navigation IA and some auth responsive behavior; see DEC-017
 - **Evidence:** worktree:docs/design-review/README.md, develop:openspec/changes/devflow-redesign-c/design.md
 - **Notes:** Direction C is the agreed visual baseline; alternative A/B remain historical.
 
@@ -60,9 +63,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/pages/LoginPage.tsx, develop:frontend/src/pages/RegisterPage.tsx, develop:frontend/src/components/auth/AuthLayout.tsx
   - prototype: worktree:docs/component-gallery/src/product/auth/controls.tsx
-- **Affected screens:** SCR-AUTH-001, SCR-AUTH-002
+- **Affected screens:** SCR-AUTH-001, SCR-AUTH-002, SCR-ALT-001
 - **Affected components:** AuthLayout, AuthCard, BranchIllustration
-- **Known deviations / DESIGN_DRIFT:** Production renders BranchIllustration on mobile as h-28 top strip; prototype hides illustration below 55rem (see DEC-017)
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Production renders BranchIllustration on mobile as h-28 top strip; prototype hides illustration below 55rem (see DEC-017)
 - **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx
 - **Notes:** Design direction approved; responsive parity unconfirmed.
 
@@ -76,9 +80,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/layout/WorkspaceShell.tsx
   - prototype: worktree:docs/component-gallery/src/product/shell/index.tsx, worktree:docs/component-gallery/src/product/shell/navigation.tsx
-- **Affected screens:** SCR-SHELL-001, SCR-SHELL-002, SCR-AI-002
+- **Affected screens:** SCR-SHELL-001, SCR-SHELL-002, SCR-AI-002, SCR-WORK-001, SCR-BOARD-002, SCR-ALT-001
 - **Affected components:** WorkspaceShell, ProductShell, SidebarNavigation, PersonalMenu, CommandSearch, NotificationBell
-- **Known deviations / DESIGN_DRIFT:** Prototype groups pages Work/Planning/Operations with fixed fixture switchers; production rail uses Workspace/My tasks/Boards/Members/Repositories and board subnav; profile is bottom link in production vs dropdown in prototype
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** Prototype groups pages Work/Planning/Operations with fixed fixture switchers; production rail uses Workspace/My tasks/Boards/Members/Repositories and board subnav; profile is bottom link in production vs dropdown in prototype
 - **Evidence:** develop:frontend/src/components/layout/WorkspaceShell.tsx, worktree:docs/component-gallery/src/product/shell/navigation.tsx
 - **Notes:** Visual concept approved; production IA may need alignment with prototype design during migration.
 
@@ -93,9 +98,10 @@
   - gallery: worktree:docs/component-gallery/src/sections/Dashboard.tsx, worktree:docs/component-gallery/src/sections/DashboardViews.tsx
   - prototype: worktree:docs/component-gallery/src/sections/DashboardViews.tsx
   - productionFrontend: —
-- **Affected screens:** SCR-DASH-001, SCR-BOARD-006
+- **Affected screens:** SCR-DASH-001, SCR-BOARD-006, SCR-BOARD-001, SCR-BOARD-004, SCR-ALT-001
 - **Affected components:** DashboardViews, WorkList, WorkRow, Incident, DashboardChart
-- **Known deviations / DESIGN_DRIFT:** Not implemented in production frontend; no dashboard route; data scope/review queue/prefs unresolved (GAP-051/052)
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Not implemented in production frontend; no dashboard route; data scope/review queue/prefs unresolved (GAP-051/052)
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
 - **Notes:** Approved layout, implementation only in prototype/gallery.
 
@@ -110,9 +116,10 @@
   - productionFrontend: develop:frontend/src/components/board/BoardColumnView.tsx, develop:frontend/src/components/board/TaskCard.tsx
   - prototype: worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx, worktree:docs/component-gallery/src/Board.tsx
   - gallery: worktree:docs/component-gallery/src/Board.tsx
-- **Affected screens:** SCR-BOARD-002
+- **Affected screens:** SCR-BOARD-002, SCR-BOARD-011, SCR-BOARD-012
 - **Affected components:** BoardColumnView, TaskCard, Kanban board, Board
-- **Known deviations / DESIGN_DRIFT:** Prototype uses @dnd-kit/core while production uses @dnd-kit/react (DEC-022); production has WIP/version/undo not in prototype
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype uses @dnd-kit/core while production uses @dnd-kit/react (DEC-022); production has WIP/version/undo not in prototype
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md
 - **Notes:** Layout A approved; migration must preserve production behavior.
 
@@ -126,9 +133,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/board/TaskDetailModal.tsx
   - prototype: worktree:docs/component-gallery/src/sections/TaskDetail.tsx, worktree:docs/component-gallery/src/product/workflows/index.tsx
-- **Affected screens:** SCR-BOARD-007
+- **Affected screens:** SCR-BOARD-007, SCR-BOARD-008
 - **Affected components:** TaskDetailModal, TaskDetail, Detail
-- **Known deviations / DESIGN_DRIFT:** Prototype sample detail much narrower than production modal; title limit 160 vs production 255 (GAP-060)
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype sample detail much narrower than production modal; title limit 160 vs production 255 (GAP-060)
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, develop:frontend/src/components/board/TaskDetailModal.tsx
 - **Notes:** Layout A approved.
 
@@ -142,9 +150,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/board/BoardListView.tsx
   - prototype: worktree:docs/component-gallery/src/sections/TableSection.tsx
-- **Affected screens:** SCR-BOARD-002, SCR-BOARD-003
+- **Affected screens:** SCR-BOARD-002, SCR-BOARD-003, SCR-BOARD-001
 - **Affected components:** BoardListView, TableSection
-- **Known deviations / DESIGN_DRIFT:** Prototype table lacks bulk toolbar/preview/export; production List has them; production uses HTML/UiPrimitives vs gallery TanStack demo
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype table lacks bulk toolbar/preview/export; production List has them; production uses HTML/UiPrimitives vs gallery TanStack demo
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, develop:frontend/src/App.tsx
 - **Notes:** B remains a sortable preset idea.
 
@@ -160,7 +169,8 @@
   - prototype: worktree:docs/component-gallery/src/sections/KiboCalendar.tsx, worktree:docs/component-gallery/src/sections/SprintReview.tsx
 - **Affected screens:** SCR-BOARD-002, SCR-BOARD-003
 - **Affected components:** BoardCalendarView, BoardTimelineView, KiboCalendar, SprintReview
-- **Known deviations / DESIGN_DRIFT:** Prototype Sprint page is static review B; production sprint lifecycle/backlog page differs; Calendar/Timeline edit interactions differ
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype Sprint page is static review B; production sprint lifecycle/backlog page differs; Calendar/Timeline edit interactions differ
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 - **Notes:** Calendar month approved; week/Timeline editing parity pending.
 
@@ -174,9 +184,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/board/TaskAiFixSection.tsx, develop:frontend/src/components/board/TaskPullRequestPanel.tsx, develop:frontend/src/components/board/CiFailureClustersPanel.tsx
   - prototype: worktree:docs/component-gallery/src/sections/Triage.tsx, worktree:docs/component-gallery/src/product/workflows/Runs.tsx, worktree:docs/component-gallery/src/sections/FailureOwner.tsx
-- **Affected screens:** SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007
+- **Affected screens:** SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007, SCR-GITCI-003
 - **Affected components:** Triage, Runs, FailureOwner, TaskAiFixSection, PipelineEvidence
-- **Known deviations / DESIGN_DRIFT:** No production triage route; failure owner mock has no API; owner vs CI position test failure triage-matrix is legacy GAP-055
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** No production triage route; failure owner mock has no API; owner vs CI position test failure triage-matrix is legacy GAP-055
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FAILURE_OWNERSHIP.md
 - **Notes:** Layout approved; failure ownership is separate proposed capability.
 
@@ -192,7 +203,8 @@
   - prototype: worktree:docs/component-gallery/src/sections/Inbox.tsx, worktree:docs/component-gallery/src/product/shell/quick-actions.tsx
 - **Affected screens:** SCR-NOTIF-001, SCR-NOTIF-002
 - **Affected components:** Inbox, NotificationDropdown, NotificationBell, NotificationMuteMenu
-- **Known deviations / DESIGN_DRIFT:** Production has no inbox page; prototype mark-unread/pin/seen not supported by API (GAP-048)
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Production has no inbox page; prototype mark-unread/pin/seen not supported by API (GAP-048)
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md
 - **Notes:** Approved layout; production integration needs contract alignment.
 
@@ -206,9 +218,10 @@
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/account/SettingsPage.tsx, develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx, develop:frontend/src/pages/WorkspaceManagementPage.tsx, develop:frontend/src/pages/RepositoryConnectionsPage.tsx
   - prototype: worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx
-- **Affected screens:** SCR-WORK-003, SCR-WORK-006, SCR-WORK-007, SCR-NOTIF-003, SCR-ACCT-001
+- **Affected screens:** SCR-WORK-003, SCR-WORK-006, SCR-WORK-007, SCR-NOTIF-003, SCR-ACCT-001, SCR-ACCT-002, SCR-WORK-004, SCR-WORK-005
 - **Affected components:** WorkspaceSettings, SettingsPage, NotificationSettingsSection
-- **Known deviations / DESIGN_DRIFT:** Production workspace settings and audit log pages added later have no prototype design; prototype only owner/member role not ADMIN; prototype preferences mixed under Settings despite personal scope
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Production workspace settings and audit log pages added later have no prototype design; prototype only owner/member role not ADMIN; prototype preferences mixed under Settings despite personal scope
 - **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 - **Notes:** Layout approved for four prototype tabs; workspace lifecycle/audit UI reuse production until designed.
 
@@ -218,45 +231,48 @@
 - **Status:** APPROVED
 - **Selected design:** Manrope variable self-hosted, warm neutral canvas/surface/ink + terracotta brand, semantic roles, light/dark values shared between production and gallery.
 - **Alternatives:** Geist teal/charcoal Direction A palette
-- **Approval evidence:** worktree:docs/component-gallery/DESIGN_SYSTEM.md (Bản hướng dẫn cho migration); develop:frontend/src/index.css (tokens implemented)
+- **Approval evidence:** worktree:docs/design-review/README.md#L14 (Direction C explicitly keeps Direction B identity (table identifies Manrope and cam đất).)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/index.css
   - gallery: worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/src/theme.tsx
-- **Affected screens:** SCR-SHELL-001, SCR-AUTH-001, SCR-BOARD-002
+- **Affected screens:** SCR-SHELL-001, SCR-AUTH-001, SCR-BOARD-002, SCR-ALT-002
 - **Affected components:** ThemeProvider, index.css
-- **Known deviations / DESIGN_DRIFT:** Prototype mirrors --df-* values but adds shadcn semantic tokens and uses @dnd-kit/core/TanStack/Mantine deps; production remaps slate/indigo utilities; status token values in DESIGN_SYSTEM not all present as CSS variables (success/warning/destructive added in gallery only?)
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype mirrors --df-* values but adds shadcn semantic tokens and uses @dnd-kit/core/TanStack/Mantine deps; production remaps slate/indigo utilities; status token values in DESIGN_SYSTEM not all present as CSS variables (success/warning/destructive added in gallery only?)
 - **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css
-- **Notes:** Token values match for shared --df-*; verify success/warning/destructive tokens during migration.
+- **Notes:** Token values match for shared --df-*; verify success/warning/destructive tokens during migration. Direction C approval covers the typography and color direction. Exact semantic tokens and implementation are still subject to DEC-018.
 
 ### DEC-013 · Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice
 
 - **Scope:** Component library and migration strategy
-- **Status:** NEEDS_REVIEW
+- **Status:** APPROVED
 - **Selected design:** Keep app stack React/Router/Tailwind/Zustand/STOMP/i18n/@dnd-kit/react; adopt gallery markup/tokens per slice; shadcn/Radix overlay wrappers when needed; Kibo as reference; TanStack/Mantine/date picker only via separate PRs with measured budget.
 - **Alternatives:** Adopt Mantine provider globally; Adopt Kibo/Gantt wholesale; Keep prototype gallery deps
-- **Approval evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md (Table rows: Apply/Pilot/Reference; not all approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-013 only. Production parity pending.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/common/UiPrimitives.tsx
   - gallery: worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/src/components/ui
-- **Affected screens:** SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002
+- **Affected screens:** SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002, SCR-BOARD-010
 - **Affected components:** UiPrimitives, shadcn/Radix gallery primitives, Kibo components, MantineSection
-- **Known deviations / DESIGN_DRIFT:** Gallery depends on @dnd-kit/core, TanStack Table, Mantine, Radix, Sonner, Shiki; production uses @dnd-kit/react and custom UiPrimitives. Package decisions marked Pilot/Pending in Component decisions.
-- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json
+- **Drift assessment:** NEEDS_REVIEW
+- **Known deviations:** Gallery depends on @dnd-kit/core, TanStack Table, Mantine, Radix, Sonner, Shiki; production uses @dnd-kit/react and custom UiPrimitives. Package decisions marked Pilot/Pending in Component decisions.
+- **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, develop:frontend/package.json, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md
 - **Notes:** Not an approved blanket dependency adoption; per-slice owner decisions still required.
 
-### DEC-014 · Canonical #product entry opens Dashboard; Demo menu isolated to prototype
+### DEC-014 · Unified Gallery → Prototype → Production workflow
 
 - **Scope:** Prototype entry point and demo controls
 - **Status:** APPROVED
-- **Selected design:** Empty root/#product replaces to #product/dashboard; Demo menu provides login/new-user/invite/role/CI/session/reset/gallery actions for review only; production must never include them.
+- **Selected design:** Design and review UI assets in Component Gallery. Apply owner-approved UI in the integrated Product Prototype. Verify mock business parity and migration readiness before production integration and verification.
 - **Alternatives:** Production-style split entry; No demo controls
-- **Approval evidence:** worktree:docs/component-gallery/PROTOTYPE_REGISTRY.md (Dùng đúng nguồn: review #product); develop:openspec/changes/devflow-redesign-c/design.md (no demo provider in production)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md#2026-12-22--unified-devflow-ui-workflow-owner-instruction-for-registry-correction (Current owner instruction approves workflow scope only.)
 - **Current implementation:**
   - prototype: worktree:docs/component-gallery/src/App.tsx, worktree:docs/component-gallery/src/product/Demo.tsx
   - productionFrontend: —
 - **Affected screens:** SCR-SHELL-001, SCR-DASH-001, SCR-ALT-002
 - **Affected components:** App root hash canonicalization, Demo
-- **Known deviations / DESIGN_DRIFT:** Production has no dashboard route; #product is review-only; Demo controls must not migrate
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Production has no dashboard route; #product is review-only; Demo controls must not migrate
 - **Evidence:** worktree:docs/component-gallery/PROTOTYPE_REGISTRY.md, develop:openspec/changes/devflow-redesign-c/design.md
 - **Notes:** Prototype entry is approved for review; not a production requirement.
 
@@ -266,13 +282,14 @@
 - **Status:** PROPOSED
 - **Selected design:** Suggested actor -> claim -> active owner -> help/transfer -> accept/decline -> awaiting CI -> resolved; immutable history; notifications; permission rules per workspace/repo/run attempt.
 - **Alternatives:** Keep CI ownership as task assignee only; Read-only CI evidence without ownership
-- **Approval evidence:** worktree:docs/component-gallery/FAILURE_OWNERSHIP.md (Đề xuất · chưa duyệt); worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md (Đề nghị cách ly cho tới khi duyệt)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - prototype: worktree:docs/component-gallery/src/sections/FailureOwner.tsx, worktree:docs/component-gallery/src/sections/failure.ts
 - **Affected screens:** SCR-GITCI-001, SCR-GITCI-002
 - **Affected components:** FailureOwner, Triage, Runs
-- **Known deviations / DESIGN_DRIFT:** Only prototype simulation; no backend entity/API/events; needs OpenSpec before implementation
-- **Evidence:** worktree:docs/component-gallery/FAILURE_OWNERSHIP.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Only prototype simulation; no backend entity/API/events; needs OpenSpec before implementation
+- **Evidence:** worktree:docs/component-gallery/FAILURE_OWNERSHIP.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/FAILURE_OWNERSHIP.md, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
 - **Notes:** Owner decision required.
 
 ### DEC-016 · Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat
@@ -281,14 +298,15 @@
 - **Status:** NEEDS_REVIEW
 - **Selected design:** Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat.
 - **Alternatives:** Add separate chat as triage-only AI button
-- **Approval evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md (GAP-046 REUSE: Dùng chat thật ... thay vì coi nút AI triage là chat); develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/ChatPanel.tsx, develop:frontend/src/App.tsx
   - gallery: worktree:docs/component-gallery/src/sections/AiSection.tsx
 - **Affected screens:** SCR-AI-001, SCR-GITCI-001
 - **Affected components:** ChatPanel, TaskProposalCard, Triage
-- **Known deviations / DESIGN_DRIFT:** Prototype has no chat entry; production ChatPanel exists; placement in production shell does not match prototype sidebar navigation
-- **Evidence:** develop:frontend/src/components/ChatPanel.tsx, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Prototype has no chat entry; production ChatPanel exists; placement in production shell does not match prototype sidebar navigation
+- **Evidence:** develop:frontend/src/components/ChatPanel.tsx, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md
 - **Notes:** Reuse existing production chat; prototype entry design not yet reviewed/implemented.
 
 ### DEC-017 · Responsive auth illustration behavior differs between approved production layout and prototype
@@ -297,30 +315,32 @@
 - **Status:** NEEDS_REVIEW
 - **Selected design:** Production AuthLayout (illustrated=true) renders BranchIllustration as a shallow h-28 top strip on mobile and side panel from md; prototype AuthCard hides illustration below 55rem.
 - **Alternatives:** Production top strip on mobile; Prototype hidden illustration on mobile/focused card
-- **Approval evidence:** develop:frontend/src/components/auth/AuthLayout.tsx (implemented production layout); worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md (responsive adjustment not pixel-confirmed)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/auth/AuthLayout.tsx
   - prototype: worktree:docs/component-gallery/src/product/auth/controls.tsx
 - **Affected screens:** SCR-AUTH-001, SCR-AUTH-002
 - **Affected components:** AuthLayout, AuthCard, BranchIllustration
-- **Known deviations / DESIGN_DRIFT:** DESIGN_DRIFT: mobile/tablet auth illustration presence and breakpoint (md vs 55rem) differ; audit 11 states prototype adjustment not confirmed with AuthLayout
-- **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** Production uses a mobile illustration and switches layout at the viewport md breakpoint. Prototype hides the illustration below a 55rem container threshold. Visual acceptance at viewport widths remains open.
+- **Evidence:** develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/src/product/auth/controls.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, develop:frontend/src/components/auth/AuthLayout.tsx, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
 - **Notes:** Owner review required before migration; do not change UI in this registry task.
 
 ### DEC-018 · Gallery defines success/warning/destructive CSS tokens documented in DESIGN_SYSTEM; verify production parity
 
 - **Scope:** Design system token/status color parity
-- **Status:** NEEDS_REVIEW
+- **Status:** APPROVED
 - **Selected design:** DESIGN_SYSTEM documents success #116452/#7BDFB7, warning #884400/#FFC46F, destructive #B42318/#FF968C and chart tokens.
 - **Alternatives:** Use utility colors directly (production uses Tailwind classes/var fallbacks in places)
-- **Approval evidence:** worktree:docs/component-gallery/DESIGN_SYSTEM.md (documented token table)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 PR-0 owner approval of DEC-018 only. Production parity pending.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/index.css
   - gallery: worktree:docs/component-gallery/src/index.css
 - **Affected screens:** SCR-SHELL-001, SCR-BOARD-002
 - **Affected components:** index.css
-- **Known deviations / DESIGN_DRIFT:** Shared --df-* tokens match; production index.css does not define success/warning/destructive CSS custom properties (uses other classes/vars), while gallery defines them in semantic tokens. Token parity for status/chart colors not verified.
-- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css
+- **Drift assessment:** NEEDS_REVIEW
+- **Known deviations:** Production matches all 20 --df-* declarations after normalizing white. Semantic status and chart variables are absent at e9cb0b39. Badge still uses utility colors.
+- **Evidence:** develop:frontend/src/index.css, worktree:docs/component-gallery/src/index.css, worktree:docs/component-gallery/DESIGN_SYSTEM.md, worktree:docs/product-registry/evidence/pr-0/REVIEW.md
 - **Notes:** Potential design token drift; verify before migration.
 
 ### DEC-019 · Wireframes/design-review alternatives are historical references unless explicit approval
@@ -329,13 +349,14 @@
 - **Status:** NEEDS_REVIEW
 - **Selected design:** docs/wireframes v2 and A/B direction prototypes remain historical evidence; approved decisions above are baseline.
 - **Alternatives:** Treat wireframes as current UI source of truth
-- **Approval evidence:** worktree:docs/wireframes/README.md (Đây là tài liệu thiết kế tham chiếu, không phải code chạy trong app); worktree:docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md (Wireframes ... là tư liệu đối chiếu)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - —
 - **Affected screens:** SCR-ALT-001
 - **Affected components:** —
-- **Known deviations / DESIGN_DRIFT:** Wireframe shots include stale "MISSING" frames (workspace members/PAT) and 2 planned frames; use registry for current state
-- **Evidence:** worktree:docs/wireframes/README.md, worktree:docs/design-review/README.md
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Wireframe shots include stale "MISSING" frames (workspace members/PAT) and 2 planned frames; use registry for current state
+- **Evidence:** worktree:docs/wireframes/README.md, worktree:docs/design-review/README.md, worktree:docs/wireframes/README.md, worktree:docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md
 - **Notes:** Reference-only status confirmed by docs; owner sign-off on treating as historical not separately recorded.
 
 ### DEC-020 · Keep Direction A and B design-review prototypes as historical comparison
@@ -344,13 +365,14 @@
 - **Status:** SUPERSEDED (superseded by DEC-001)
 - **Selected design:** A/B prototypes retained for history/comparison only; C selected.
 - **Alternatives:** A; B
-- **Approval evidence:** worktree:docs/design-review/README.md (Hướng đã chọn là C); worktree:docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md (Các phương án A/B gốc vẫn có trong gallery)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - gallery: worktree:docs/component-gallery/src/App.tsx
-- **Affected screens:** SCR-ALT-001, SCR-ALT-002
+- **Affected screens:** SCR-ALT-001, SCR-ALT-002, SCR-BOARD-007
 - **Affected components:** Compare
-- **Known deviations / DESIGN_DRIFT:** —
-- **Evidence:** worktree:docs/design-review/README.md
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** —
+- **Evidence:** worktree:docs/design-review/README.md, worktree:docs/design-review/README.md, worktree:docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md
 - **Notes:** Historical only.
 
 ### DEC-021 · Owner approved restricted hosted demo first with general production behind a separate gate
@@ -359,13 +381,14 @@
 - **Status:** PROPOSED
 - **Selected design:** Five independently deployable services + gateway with 5 isolated databases, restricted route profile, synthetic seeded demo, signed Git/CI to AI summary and one inbox notification on web+Expo; general release separate.
 - **Alternatives:** Keep single monolith release
-- **Approval evidence:** develop:openspec/changes/t-085-five-service-migration/proposal.md (owner approved a restricted hosted demo first)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - —
 - **Affected screens:** —
 - **Affected components:** Gateway, Service split, Expo app
-- **Known deviations / DESIGN_DRIFT:** Design/proposal only; tasks 0/47; monolith is current baseline; Expo app external to this repo
-- **Evidence:** develop:openspec/changes/t-085-five-service-migration/proposal.md, develop:openspec/changes/t-085-five-service-migration/design.md
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** Design/proposal only; tasks 0/47; monolith is current baseline; Expo app external to this repo
+- **Evidence:** develop:openspec/changes/t-085-five-service-migration/proposal.md, develop:openspec/changes/t-085-five-service-migration/design.md, develop:openspec/changes/t-085-five-service-migration/proposal.md
 - **Notes:** Restricted demo scope must be tracked separately from full-product gaps (GAP-058).
 
 ### DEC-022 · Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core
@@ -374,14 +397,15 @@
 - **Status:** NEEDS_REVIEW
 - **Selected design:** Production migration should first trial skin/behavior on existing @dnd-kit/react provider; adopting @dnd-kit/core requires separate slice decision.
 - **Alternatives:** Adopt gallery @dnd-kit/core driver; Keep production @dnd-kit/react
-- **Approval evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md (Chọn A · driver @dnd-kit/react hiện có); worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md (Phần 4 dependency decisions)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - productionFrontend: develop:frontend/package.json, develop:frontend/src/pages/BoardPage.tsx
   - gallery: worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx
-- **Affected screens:** SCR-BOARD-002
+- **Affected screens:** SCR-BOARD-002, SCR-ALT-002
 - **Affected components:** BoardPage/BoardColumnView, Kibo Kanban
-- **Known deviations / DESIGN_DRIFT:** Two different DnD libraries; two implementations of the board drag behavior exist (duplication).
-- **Evidence:** develop:frontend/package.json, worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** Two different DnD libraries; two implementations of the board drag behavior exist (duplication).
+- **Evidence:** develop:frontend/package.json, worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md
 - **Notes:** Integration decision pending; do not add parallel driver in production without approval.
 
 ### DEC-023 · Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000
@@ -390,12 +414,47 @@
 - **Status:** NEEDS_REVIEW
 - **Selected design:** Production validates task/board title 255 code points and comments max 5000 (TaskDetailModal); prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500.
 - **Alternatives:** Match production 255/5000; Keep narrower prototype limits
-- **Approval evidence:** develop:frontend/src/board/boardValidation.ts (TASK_TITLE_MAX_LENGTH=255); develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java (MAX_TITLE_CODE_POINTS=255)
+- **Approval evidence:** — (not approved)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx
   - prototype: worktree:docs/component-gallery/src/sections/TaskDetail.tsx
-- **Affected screens:** SCR-BOARD-007
+- **Affected screens:** SCR-BOARD-007, SCR-ALT-002
 - **Affected components:** TaskDetail, TaskDetailModal
-- **Known deviations / DESIGN_DRIFT:** DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already
-- **Evidence:** develop:frontend/src/board/boardValidation.ts, worktree:docs/component-gallery/src/sections/TaskDetail.tsx
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already
+- **Evidence:** develop:frontend/src/board/boardValidation.ts, worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentService.java
 - **Notes:** Owner/design review required; record as GAP-060.
+
+### DEC-024 · Apply approved workspace settings and audit UI
+
+- **Scope:** Workspace Preview
+- **Status:** APPROVED
+- **Selected design:** Polished Gallery General and Audit screens integrated with the Prototype workspace session.
+- **Alternatives:** —
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (Owner approved both polished screens and requested application to Product Prototype.)
+- **Current implementation:**
+  - gallery: —
+  - prototype: —
+- **Affected screens:** SCR-WORK-004, SCR-WORK-005
+- **Affected components:** WorkspaceSettingsFrame, General, Audit
+- **Drift assessment:** SOURCE_CONFIRMED
+- **Known deviations:** Production adapters and backend export behavior are outside this approval.
+- **Evidence:** worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx
+- **Notes:** —
+
+### DEC-025 · Integrate Batch 3 in the existing Product Prototype
+
+- **Scope:** Batch 3 Gallery review
+- **Status:** APPROVED
+- **Selected design:** Keep Dashboard C, Kanban and Backlog. Expose My Tasks from the existing shell and add board-scoped controls on the existing board and list surfaces.
+- **Alternatives:** —
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (Owner directed implementing all six groups in the existing Prototype after reviewing placement. Standalone Gallery composition stays separate.)
+- **Current implementation:**
+  - gallery: —
+  - prototype: —
+- **Affected screens:** SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012
+- **Affected components:** Review, BoardSettings, ColumnEditor, FilterFields, Progress
+- **Drift assessment:** NOT_ASSESSED
+- **Known deviations:** The standalone Gallery composition remains a separate study.; Production metric formulas and migration remain outside the verification scope.
+- **Evidence:** worktree:docs/product-registry/evidence/batch-3/REVIEW.md, worktree:docs/component-gallery/src/product/board-review/Review.tsx, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md, worktree:docs/component-gallery/src/product/index.tsx, runtime:docs/product-registry/evidence/batch-3/prototype-results.json, runtime:docs/product-registry/evidence/batch-3/prototype-results.json, worktree:docs/product-registry/evidence/batch-3/polish.cfbkeD/REVIEW.md
+- **Notes:** —

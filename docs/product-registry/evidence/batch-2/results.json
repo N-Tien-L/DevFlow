@@ -1,0 +1,169 @@
+{
+  "revision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+  "observedAt": "2026-12-22T12:22:14+00:00",
+  "viewports": [
+    "1440×900",
+    "390×844"
+  ],
+  "browser": "Chromium (Playwright headless)",
+  "gaps": {
+    "GAP-011": {
+      "surface": "prototype",
+      "result": "PASS",
+      "summary": "Prototype checks the live OWNER, ADMIN or MEMBER role for members and integration mutations. Downgrade unmounts the open repo panel and clears protected data.",
+      "log": "verified-extended/batch-2-browser.log",
+      "fingerprints": {
+        "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+        "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+        "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+        "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+        "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
+      }
+    },
+    "GAP-012": {
+      "surface": "prototype",
+      "result": "PASS",
+      "summary": "Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
+      "log": "verified-extended/batch-2-browser.log",
+      "fingerprints": {
+        "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+        "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+        "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+        "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+        "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+        "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+      }
+    },
+    "GAP-013": {
+      "surface": "gallery",
+      "result": "PASS",
+      "summary": "Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+      "log": "verified-extended/batch-2-gallery.log",
+      "fingerprints": {
+        "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+        "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+        "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+        "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+        "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+      }
+    },
+    "GAP-014": {
+      "surface": "gallery",
+      "result": "PASS",
+      "summary": "Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+      "log": "verified-extended/batch-2-gallery.log",
+      "fingerprints": {
+        "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+        "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+        "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+        "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+        "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+      }
+    },
+    "GAP-015": {
+      "surface": "prototype",
+      "result": "PASS",
+      "summary": "Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
+      "log": "verified-extended/batch-2-browser.log",
+      "fingerprints": {
+        "docs/component-gallery/src/product/routes.ts": "fc436718e3f8ff90034742fc90fa91306d3403989a6615db410ec5fec3f57559",
+        "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+        "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+        "docs/component-gallery/src/product/shell/quick-actions.tsx": "33f39079dad9ae6ce64aa9031655a6e6e840a1b7bf692796faed2deccc383e50",
+        "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
+        "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
+        "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
+      }
+    },
+    "GAP-016": {
+      "surface": "prototype",
+      "result": "PASS",
+      "summary": "Prototype maps 3 to Timeline and 4 to Calendar, preserves a Sprint destination, and retains language and theme across reload. Input and synthetic IME guards passed. Long error wrap checked on mobile.",
+      "log": "verified-extended/batch-2-browser.log",
+      "fingerprints": {
+        "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+        "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
+        "docs/component-gallery/src/Board.tsx": "bc7b68834904d232939478a66fd4d6984748237f9731c4260ee60bccc33aa94e",
+        "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
+        "docs/component-gallery/src/sections/KiboCalendar.tsx": "9c77a1ae1e1fd4f0cbe46665e799a19da1ddd4f17e05ffd8a332ea000ee123fd",
+        "docs/component-gallery/src/sections/SprintReview.tsx": "23ee4428a92db797abeb2756ee84e426efb5f093558eb1d4fcea1528d6119cf0",
+        "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+        "docs/component-gallery/src/product/shell/navigation.tsx": "77f7602aba999584f9b0acab03af52d77e3d8c5add26d12c3b64a6e952cbc717",
+        "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+        "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d"
+      }
+    }
+  },
+  "commands": {
+    "batch-2-browser": {
+      "exit": 0,
+      "log": "verified/batch-2-browser.log"
+    },
+    "batch-2-gallery": {
+      "exit": 0,
+      "log": "verified/batch-2-gallery.log"
+    },
+    "batch-2-model": {
+      "exit": 0,
+      "log": "verified/batch-2-model.log"
+    },
+    "build": {
+      "exit": 0,
+      "log": "verified/build.log"
+    },
+    "product-identity-e2e": {
+      "exit": 0,
+      "log": "verified/product-identity-e2e.log"
+    },
+    "product-journeys": {
+      "exit": 0,
+      "log": "verified/product-journeys.log"
+    },
+    "product-onboarding": {
+      "exit": 0,
+      "log": "verified/product-onboarding.log"
+    },
+    "settings-actions": {
+      "exit": 0,
+      "log": "verified/settings-actions.log"
+    },
+    "settings-matrix": {
+      "exit": 0,
+      "log": "verified/settings-matrix.log"
+    },
+    "registry-test": {
+      "exit": 0,
+      "log": "verified/registry-test.log"
+    },
+    "registry-check-stale": {
+      "exit": 0,
+      "log": "verified/registry-check-stale.log"
+    },
+    "registry-validate": {
+      "exit": 0,
+      "log": "verified/registry-validate.log"
+    },
+    "registry-generate": {
+      "exit": 0,
+      "log": "verified/registry-generate.log"
+    },
+    "orca": {
+      "exit": 0,
+      "log": "orca/summary.log",
+      "scope": "1440×900 English headed Chromium plus Orca 50.3"
+    },
+    "diff-check": {
+      "exit": 0,
+      "log": "verified/diff-check.log"
+    },
+    "batch-2-gallery-extended": {
+      "exit": 0,
+      "log": "verified-extended/batch-2-gallery.log"
+    },
+    "batch-2-browser-extended": {
+      "exit": 0,
+      "log": "verified-extended/batch-2-browser.log"
+    }
+  }
+}

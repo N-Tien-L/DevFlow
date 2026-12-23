@@ -2,6 +2,49 @@
 
 Manual history of the DevFlow Product Registry. Canonical data lives in `data/*.json`; this file records registry engineering sessions.
 
+## Batch 4 sign-off and follow-up
+
+- Owner closed the local Prototype batch. [Independent review](evidence/batch-4/FOLLOW_UP.md) confirmed the overdue fix and recorded PDF truncation, Registry drift and an intermittent browser test. [Batch 5 handoff](BATCH_5_PROMPT.md) covers these issues and GAP-029 through GAP-034.
+
+## Batch 3 follow-up
+
+- [Independent review](evidence/batch-3/FOLLOW_UP.md) reproduced completed tasks in the overdue filter despite six passing suites. [Batch 4 handoff](BATCH_4_PROMPT.md) covers the regression and GAP-023 through GAP-028.
+
+## Batch 3 sign-off
+
+- Closed the local Product Prototype batch with five resolved groups and the workspace draft regression verified. GAP-018 remains partially resolved and GAP-051 remains deferred for historical progress definitions. [Owner sign-off](OWNER_APPROVALS.md#chốt-batch-3-trong-product-prototype) · [Final verification](evidence/batch-3/polish.cfbkeD/REVIEW.md).
+
+## Batch 2 sign-off and follow-up
+
+- Owner approved both screens and closed GAP-011 through GAP-016 in the local Prototype. [Follow-up review](evidence/batch-2/FOLLOW_UP.md) reproduced draft loss on browser Back outside the original test scope. [Batch 3 handoff](BATCH_3_PROMPT.md) includes this regression.
+
+## Batch 2 workspace administration and navigation
+
+- Verified local permission changes, member management, task search and board keyboard navigation in the Product Prototype.
+- Added Gallery previews for general settings and audit export pending owner approval. Recorded the scoped results and kept historical evidence. [Technical handoff](evidence/batch-2/REVIEW.md).
+
+## Batch 1.5 technical recheck
+
+- [GAP-053](evidence/batch-1-5/GAP-053.md) moved from OPEN to RESOLVED after the dialog, profile-menu focus and initial theme fixes. Retained the previous failure record.
+- Recorded contrast measurements separately from automatic axe results. No production code or approval state changed.
+
+## Batch 1.5 acceptance follow-up
+
+- [Recorded the Chromium rerun](evidence/batch-1-5/README.md), preserved superseded fingerprints and refreshed 25 scoped test results.
+- Corrected three Gallery tests after reproducing the original failures. Opened GAP-053 for the reproduced reverse-tab failure behind the task dialog.
+
+## Independent review follow-up
+
+- Corrected BoardDemo reuse, gap ownership and lookup, partial criteria, scoped absence evidence, task fallback descriptions and evidence revisions.
+- Linked shared onboarding fingerprints, validated migration blockers in both directions and added semantic route and approval regressions. No product code or owner approvals changed.
+
+## Post-merge Registry correction
+
+- Captured HEAD `1882cb9` and `origin/develop`/merge base `91d6d5c`. The previous dirty capture is preserved as `previousBaseline` in metadata.
+- Canonicalized route and state inventory and derived reverse links. Added Gallery asset records and independent parity and migration assessments.
+- Scoped approvals and evidence claims, separated source and historical evidence freshness, and reconciled all 60 gap records including the restricted T-085 gate.
+- Added a Registry-only regression suite using an isolated temporary Git fixture. See [Verification Report](VERIFICATION_REPORT.md).
+
 ## 2026-12-22 — Initial Product Registry (inventory + registry engineering + documentation only)
 
 ### Baseline

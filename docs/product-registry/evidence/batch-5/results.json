@@ -1,0 +1,74 @@
+{
+  "batch": 5,
+  "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+  "observedAt": "2026-12-22T16:06:41.323Z",
+  "scope": "Product Prototype (mock parity, local fixtures/adapters)",
+  "galleryUrl": "http://127.0.0.1:4180/#product/board",
+  "runs": {
+    "batch-5-model": {
+      "exit": 0,
+      "groups": "7/7",
+      "pdfReader": "pdfinfo+pdftotext verified 45/46/120"
+    },
+    "batch-5-product": {
+      "exit": 0,
+      "matrix": "1440x900 & 390x844 VI/EN light/dark"
+    },
+    "batch-4-model": {
+      "exit": 0,
+      "groups": "8/8"
+    },
+    "batch-4-product": {
+      "exit": 0
+    },
+    "batch-4-e2e": {
+      "exit": 0,
+      "stabilityRuns": 3
+    },
+    "batch-3-model": {
+      "exit": 0
+    },
+    "batch-3-product": {
+      "exit": 0
+    },
+    "batch-3-product-board": {
+      "exit": 0
+    },
+    "card-open": {
+      "exit": 0
+    },
+    "drag-anchor": {
+      "exit": 0
+    },
+    "product-journeys": {
+      "exit": 0
+    },
+    "vite-build": {
+      "exit": 0,
+      "duration": "6.40s",
+      "outDir": "isolated mkdtemp"
+    },
+    "tsc-b-baseline-errors": {
+      "exit": 1,
+      "files": [
+        "automation.ts:435",
+        "product/index.tsx:180"
+      ]
+    }
+  },
+  "fingerprints": {
+    "docs/component-gallery/src/product/board-review/export.ts": "97f09208d3bc849be4a32ae589687ae55c3a6b00db03e90fb630379bda1afa77",
+    "docs/component-gallery/src/product/board-review/taskOps.ts": "c3e7343224f59d097958be4714ec0617223130c7a68d3de8f8133efb1deb8c4e",
+    "docs/component-gallery/src/product/board-review/labelsDeps.ts": "1708cc0d48bbfc5a89128624c91253468ecec9e3fd1dd83af860f6b913b36e07",
+    "docs/component-gallery/src/product/board-review/discussion.ts": "0ef062bdd1d6d364ad4680ad406a449f440179d5691921f6d4f378f38400bb83",
+    "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx": "c0ad511cf8b3e9681f1d0e6c1397967d336da6f0f53604d3f36fdd9d4993cb82",
+    "docs/component-gallery/src/product/board-review/session.ts": "3abb48ec77ef1eb7f87bc834198b291cbca5ccd5f05c510267f55e55c8b709c3",
+    "docs/component-gallery/src/product/board-review/ProductControls.tsx": "f6a053fa18ecf7516725b87f9dcc73f97df52e2075329c49f5bc34c17f01fe54",
+    "docs/component-gallery/src/product/index.tsx": "922109b5a138ec528e3e086f9f64e5a8e791a4fcfb830721034259ce0faf4a78",
+    "docs/component-gallery/src/sections/TaskDetail.tsx": "b8c928c9b13b6598fd7ca64fa9c230ee45d4f8d67d218d276b0be039938c1f5f",
+    "docs/component-gallery/tests/batch-4-e2e.mjs": "4b945802a055117f8c60f525ba2ee4da2bef4f2d975f2c98c158d235f2977852",
+    "docs/component-gallery/tests/batch-4-product.mjs": "6dc31175f2e291a11fb78d6378d7971f1c439ca79d963a5876872032e15f9eb2",
+    "docs/component-gallery/tests/batch-5-model.mjs": "52dcc6acac64c018b1b61b3440e23248efa62c05b6530d1f5dc9b929efab19fe",
+    "docs/component-gallery/tests/batch-5-product.mjs": "ede1dce385cdf26dce55da591aa644f88e89722269147a982eddeec0501206a6"
+  }
+}

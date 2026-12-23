@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "records": [
     {
       "id": "DEC-001",
@@ -54,7 +54,21 @@
       "affectedScreenIds": [
         "SCR-SHELL-001",
         "SCR-AUTH-001",
-        "SCR-SHELL-003"
+        "SCR-SHELL-003",
+        "SCR-AUTH-003",
+        "SCR-AUTH-004",
+        "SCR-AUTH-005",
+        "SCR-AUTH-006",
+        "SCR-AUTH-007",
+        "SCR-WORK-008",
+        "SCR-WORK-002",
+        "SCR-BOARD-005",
+        "SCR-BOARD-009",
+        "SCR-BOARD-013",
+        "SCR-BOARD-014",
+        "SCR-BOARD-015",
+        "SCR-BOARD-016",
+        "SCR-ALT-001"
       ],
       "affectedComponents": [
         "WorkspaceShell",
@@ -78,7 +92,9 @@
           "path": "openspec/changes/devflow-redesign-c/design.md"
         }
       ],
-      "notes": "Direction C is the agreed visual baseline; alternative A/B remain historical."
+      "notes": "Direction C is the agreed visual baseline; alternative A/B remain historical.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-002",
@@ -127,7 +143,8 @@
       },
       "affectedScreenIds": [
         "SCR-AUTH-001",
-        "SCR-AUTH-002"
+        "SCR-AUTH-002",
+        "SCR-ALT-001"
       ],
       "affectedComponents": [
         "AuthLayout",
@@ -149,7 +166,9 @@
           "path": "docs/component-gallery/src/product/auth/controls.tsx"
         }
       ],
-      "notes": "Design direction approved; responsive parity unconfirmed."
+      "notes": "Design direction approved; responsive parity unconfirmed.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-003",
@@ -192,7 +211,10 @@
       "affectedScreenIds": [
         "SCR-SHELL-001",
         "SCR-SHELL-002",
-        "SCR-AI-002"
+        "SCR-AI-002",
+        "SCR-WORK-001",
+        "SCR-BOARD-002",
+        "SCR-ALT-001"
       ],
       "affectedComponents": [
         "WorkspaceShell",
@@ -217,7 +239,9 @@
           "path": "docs/component-gallery/src/product/shell/navigation.tsx"
         }
       ],
-      "notes": "Visual concept approved; production IA may need alignment with prototype design during migration."
+      "notes": "Visual concept approved; production IA may need alignment with prototype design during migration.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "SOURCE_CONFIRMED"
     },
     {
       "id": "DEC-004",
@@ -262,7 +286,10 @@
       },
       "affectedScreenIds": [
         "SCR-DASH-001",
-        "SCR-BOARD-006"
+        "SCR-BOARD-006",
+        "SCR-BOARD-001",
+        "SCR-BOARD-004",
+        "SCR-ALT-001"
       ],
       "affectedComponents": [
         "DashboardViews",
@@ -286,7 +313,9 @@
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md"
         }
       ],
-      "notes": "Approved layout, implementation only in prototype/gallery."
+      "notes": "Approved layout, implementation only in prototype/gallery.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-005",
@@ -332,7 +361,9 @@
         ]
       },
       "affectedScreenIds": [
-        "SCR-BOARD-002"
+        "SCR-BOARD-002",
+        "SCR-BOARD-011",
+        "SCR-BOARD-012"
       ],
       "affectedComponents": [
         "BoardColumnView",
@@ -351,7 +382,9 @@
           "path": "docs/component-gallery/COMPONENT_DECISIONS.md"
         }
       ],
-      "notes": "Layout A approved; migration must preserve production behavior."
+      "notes": "Layout A approved; migration must preserve production behavior.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-006",
@@ -392,7 +425,8 @@
         ]
       },
       "affectedScreenIds": [
-        "SCR-BOARD-007"
+        "SCR-BOARD-007",
+        "SCR-BOARD-008"
       ],
       "affectedComponents": [
         "TaskDetailModal",
@@ -414,7 +448,9 @@
           "path": "frontend/src/components/board/TaskDetailModal.tsx"
         }
       ],
-      "notes": "Layout A approved."
+      "notes": "Layout A approved.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-007",
@@ -452,7 +488,8 @@
       },
       "affectedScreenIds": [
         "SCR-BOARD-002",
-        "SCR-BOARD-003"
+        "SCR-BOARD-003",
+        "SCR-BOARD-001"
       ],
       "affectedComponents": [
         "BoardListView",
@@ -474,7 +511,9 @@
           "note": "initialView=\"list\""
         }
       ],
-      "notes": "B remains a sortable preset idea."
+      "notes": "B remains a sortable preset idea.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-008",
@@ -548,7 +587,9 @@
           "note": "GAP-023/024 EXTEND"
         }
       ],
-      "notes": "Calendar month approved; week/Timeline editing parity pending."
+      "notes": "Calendar month approved; week/Timeline editing parity pending.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-009",
@@ -598,7 +639,8 @@
       "affectedScreenIds": [
         "SCR-GITCI-001",
         "SCR-GITCI-002",
-        "SCR-BOARD-007"
+        "SCR-BOARD-007",
+        "SCR-GITCI-003"
       ],
       "affectedComponents": [
         "Triage",
@@ -622,7 +664,9 @@
           "path": "docs/component-gallery/FAILURE_OWNERSHIP.md"
         }
       ],
-      "notes": "Layout approved; failure ownership is separate proposed capability."
+      "notes": "Layout approved; failure ownership is separate proposed capability.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-010",
@@ -682,7 +726,9 @@
           "path": "docs/component-gallery/COMPONENT_DECISIONS.md"
         }
       ],
-      "notes": "Approved layout; production integration needs contract alignment."
+      "notes": "Approved layout; production integration needs contract alignment.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-011",
@@ -730,7 +776,10 @@
         "SCR-WORK-006",
         "SCR-WORK-007",
         "SCR-NOTIF-003",
-        "SCR-ACCT-001"
+        "SCR-ACCT-001",
+        "SCR-ACCT-002",
+        "SCR-WORK-004",
+        "SCR-WORK-005"
       ],
       "affectedComponents": [
         "WorkspaceSettings",
@@ -752,7 +801,9 @@
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
         }
       ],
-      "notes": "Layout approved for four prototype tabs; workspace lifecycle/audit UI reuse production until designed."
+      "notes": "Layout approved for four prototype tabs; workspace lifecycle/audit UI reuse production until designed.",
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-012",
@@ -765,13 +816,8 @@
       "approvalEvidence": [
         {
           "ref": "worktree",
-          "path": "docs/component-gallery/DESIGN_SYSTEM.md",
-          "note": "Bản hướng dẫn cho migration"
-        },
-        {
-          "ref": "develop",
-          "path": "frontend/src/index.css",
-          "note": "tokens implemented"
+          "path": "docs/design-review/README.md#L14",
+          "note": "Direction C explicitly keeps Direction B identity (table identifies Manrope and cam đất)."
         }
       ],
       "currentImplementation": {
@@ -795,7 +841,8 @@
       "affectedScreenIds": [
         "SCR-SHELL-001",
         "SCR-AUTH-001",
-        "SCR-BOARD-002"
+        "SCR-BOARD-002",
+        "SCR-ALT-002"
       ],
       "affectedComponents": [
         "ThemeProvider",
@@ -816,7 +863,9 @@
           "path": "docs/component-gallery/src/index.css"
         }
       ],
-      "notes": "Token values match for shared --df-*; verify success/warning/destructive tokens during migration."
+      "notes": "Token values match for shared --df-*; verify success/warning/destructive tokens during migration. Direction C approval covers the typography and color direction. Exact semantic tokens and implementation are still subject to DEC-018.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-013",
@@ -831,8 +880,8 @@
       "approvalEvidence": [
         {
           "ref": "worktree",
-          "path": "docs/component-gallery/COMPONENT_DECISIONS.md",
-          "note": "Table rows: Apply/Pilot/Reference; not all approved"
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 PR-0 owner approval of DEC-013 only. Production parity pending."
         }
       ],
       "currentImplementation": {
@@ -856,7 +905,8 @@
       "affectedScreenIds": [
         "SCR-ALT-002",
         "SCR-SHELL-001",
-        "SCR-BOARD-002"
+        "SCR-BOARD-002",
+        "SCR-BOARD-010"
       ],
       "affectedComponents": [
         "UiPrimitives",
@@ -867,7 +917,7 @@
       "knownDeviations": [
         "Gallery depends on @dnd-kit/core, TanStack Table, Mantine, Radix, Sonner, Shiki; production uses @dnd-kit/react and custom UiPrimitives. Package decisions marked Pilot/Pending in Component decisions."
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -882,15 +932,27 @@
         {
           "ref": "develop",
           "path": "frontend/package.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/COMPONENT_DECISIONS.md",
+          "note": "Table rows: Apply/Pilot/Reference; not all approved"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/REVIEW.md",
+          "note": "Source comparison at e9cb0b39 and 9d88aca0."
         }
       ],
-      "notes": "Not an approved blanket dependency adoption; per-slice owner decisions still required."
+      "notes": "Not an approved blanket dependency adoption; per-slice owner decisions still required.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "NEEDS_REVIEW"
     },
     {
       "id": "DEC-014",
       "scope": "Prototype entry point and demo controls",
-      "title": "Canonical #product entry opens Dashboard; Demo menu isolated to prototype",
-      "selectedDesign": "Empty root/#product replaces to #product/dashboard; Demo menu provides login/new-user/invite/role/CI/session/reset/gallery actions for review only; production must never include them.",
+      "title": "Unified Gallery → Prototype → Production workflow",
+      "selectedDesign": "Design and review UI assets in Component Gallery. Apply owner-approved UI in the integrated Product Prototype. Verify mock business parity and migration readiness before production integration and verification.",
       "alternatives": [
         "Production-style split entry",
         "No demo controls"
@@ -898,13 +960,8 @@
       "approvalEvidence": [
         {
           "ref": "worktree",
-          "path": "docs/component-gallery/PROTOTYPE_REGISTRY.md",
-          "note": "Dùng đúng nguồn: review #product"
-        },
-        {
-          "ref": "develop",
-          "path": "openspec/changes/devflow-redesign-c/design.md",
-          "note": "no demo provider in production"
+          "path": "docs/product-registry/OWNER_APPROVALS.md#2026-12-22--unified-devflow-ui-workflow-owner-instruction-for-registry-correction",
+          "note": "Current owner instruction approves workflow scope only."
         }
       ],
       "currentImplementation": {
@@ -944,7 +1001,9 @@
           "path": "openspec/changes/devflow-redesign-c/design.md"
         }
       ],
-      "notes": "Prototype entry is approved for review; not a production requirement."
+      "notes": "Prototype entry is approved for review; not a production requirement.",
+      "approvalScope": "WORKFLOW",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-015",
@@ -955,18 +1014,7 @@
         "Keep CI ownership as task assignee only",
         "Read-only CI evidence without ownership"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/FAILURE_OWNERSHIP.md",
-          "note": "Đề xuất · chưa duyệt"
-        },
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
-          "note": "Đề nghị cách ly cho tới khi duyệt"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "prototype": [
           {
@@ -1002,9 +1050,21 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-041 DEFER"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/FAILURE_OWNERSHIP.md",
+          "note": "Đề xuất · chưa duyệt"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+          "note": "Đề nghị cách ly cho tới khi duyệt"
         }
       ],
-      "notes": "Owner decision required."
+      "notes": "Owner decision required.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-016",
@@ -1014,17 +1074,7 @@
       "alternatives": [
         "Add separate chat as triage-only AI button"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
-          "note": "GAP-046 REUSE: Dùng chat thật ... thay vì coi nút AI triage là chat"
-        },
-        {
-          "ref": "develop",
-          "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1065,9 +1115,20 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+          "note": "GAP-046 REUSE: Dùng chat thật ... thay vì coi nút AI triage là chat"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md"
         }
       ],
-      "notes": "Reuse existing production chat; prototype entry design not yet reviewed/implemented."
+      "notes": "Reuse existing production chat; prototype entry design not yet reviewed/implemented.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-017",
@@ -1078,18 +1139,7 @@
         "Production top strip on mobile",
         "Prototype hidden illustration on mobile/focused card"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "develop",
-          "path": "frontend/src/components/auth/AuthLayout.tsx",
-          "note": "implemented production layout"
-        },
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md",
-          "note": "responsive adjustment not pixel-confirmed"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1114,7 +1164,7 @@
         "BranchIllustration"
       ],
       "knownDeviations": [
-        "DESIGN_DRIFT: mobile/tablet auth illustration presence and breakpoint (md vs 55rem) differ; audit 11 states prototype adjustment not confirmed with AuthLayout"
+        "Production uses a mobile illustration and switches layout at the viewport md breakpoint. Prototype hides the illustration below a 55rem container threshold. Visual acceptance at viewport widths remains open."
       ],
       "status": "NEEDS_REVIEW",
       "supersededBy": null,
@@ -1130,9 +1180,21 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/auth/AuthLayout.tsx",
+          "note": "implemented production layout"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md",
+          "note": "responsive adjustment not pixel-confirmed"
         }
       ],
-      "notes": "Owner review required before migration; do not change UI in this registry task."
+      "notes": "Owner review required before migration; do not change UI in this registry task.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "SOURCE_CONFIRMED"
     },
     {
       "id": "DEC-018",
@@ -1145,8 +1207,8 @@
       "approvalEvidence": [
         {
           "ref": "worktree",
-          "path": "docs/component-gallery/DESIGN_SYSTEM.md",
-          "note": "documented token table"
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 PR-0 owner approval of DEC-018 only. Production parity pending."
         }
       ],
       "currentImplementation": {
@@ -1171,9 +1233,9 @@
         "index.css"
       ],
       "knownDeviations": [
-        "Shared --df-* tokens match; production index.css does not define success/warning/destructive CSS custom properties (uses other classes/vars), while gallery defines them in semantic tokens. Token parity for status/chart colors not verified."
+        "Production matches all 20 --df-* declarations after normalizing white. Semantic status and chart variables are absent at e9cb0b39. Badge still uses utility colors."
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1183,9 +1245,21 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/src/index.css"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/DESIGN_SYSTEM.md",
+          "note": "documented token table"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-0/REVIEW.md",
+          "note": "Source comparison at e9cb0b39 and 9d88aca0."
         }
       ],
-      "notes": "Potential design token drift; verify before migration."
+      "notes": "Potential design token drift; verify before migration.",
+      "approvalScope": "DESIGN_DIRECTION",
+      "driftStatus": "NEEDS_REVIEW"
     },
     {
       "id": "DEC-019",
@@ -1195,18 +1269,7 @@
       "alternatives": [
         "Treat wireframes as current UI source of truth"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "worktree",
-          "path": "docs/wireframes/README.md",
-          "note": "Đây là tài liệu thiết kế tham chiếu, không phải code chạy trong app"
-        },
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
-          "note": "Wireframes ... là tư liệu đối chiếu"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {},
       "affectedScreenIds": [
         "SCR-ALT-001"
@@ -1225,9 +1288,21 @@
         {
           "ref": "worktree",
           "path": "docs/design-review/README.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/wireframes/README.md",
+          "note": "Đây là tài liệu thiết kế tham chiếu, không phải code chạy trong app"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
+          "note": "Wireframes ... là tư liệu đối chiếu"
         }
       ],
-      "notes": "Reference-only status confirmed by docs; owner sign-off on treating as historical not separately recorded."
+      "notes": "Reference-only status confirmed by docs; owner sign-off on treating as historical not separately recorded.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-020",
@@ -1238,18 +1313,7 @@
         "A",
         "B"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "worktree",
-          "path": "docs/design-review/README.md",
-          "note": "Hướng đã chọn là C"
-        },
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
-          "note": "Các phương án A/B gốc vẫn có trong gallery"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "gallery": [
           {
@@ -1261,7 +1325,8 @@
       },
       "affectedScreenIds": [
         "SCR-ALT-001",
-        "SCR-ALT-002"
+        "SCR-ALT-002",
+        "SCR-BOARD-007"
       ],
       "affectedComponents": [
         "Compare"
@@ -1273,9 +1338,21 @@
         {
           "ref": "worktree",
           "path": "docs/design-review/README.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/design-review/README.md",
+          "note": "Hướng đã chọn là C"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
+          "note": "Các phương án A/B gốc vẫn có trong gallery"
         }
       ],
-      "notes": "Historical only."
+      "notes": "Historical only.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-021",
@@ -1285,13 +1362,7 @@
       "alternatives": [
         "Keep single monolith release"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "develop",
-          "path": "openspec/changes/t-085-five-service-migration/proposal.md",
-          "note": "owner approved a restricted hosted demo first"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {},
       "affectedScreenIds": [],
       "affectedComponents": [
@@ -1312,9 +1383,16 @@
         {
           "ref": "develop",
           "path": "openspec/changes/t-085-five-service-migration/design.md"
+        },
+        {
+          "ref": "develop",
+          "path": "openspec/changes/t-085-five-service-migration/proposal.md",
+          "note": "owner approved a restricted hosted demo first"
         }
       ],
-      "notes": "Restricted demo scope must be tracked separately from full-product gaps (GAP-058)."
+      "notes": "Restricted demo scope must be tracked separately from full-product gaps (GAP-058).",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "NOT_ASSESSED"
     },
     {
       "id": "DEC-022",
@@ -1325,18 +1403,7 @@
         "Adopt gallery @dnd-kit/core driver",
         "Keep production @dnd-kit/react"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/COMPONENT_DECISIONS.md",
-          "note": "Chọn A · driver @dnd-kit/react hiện có"
-        },
-        {
-          "ref": "worktree",
-          "path": "docs/component-gallery/FRONTEND_MIGRATION_PLAN.md",
-          "note": "Phần 4 dependency decisions"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1362,7 +1429,8 @@
         ]
       },
       "affectedScreenIds": [
-        "SCR-BOARD-002"
+        "SCR-BOARD-002",
+        "SCR-ALT-002"
       ],
       "affectedComponents": [
         "BoardPage/BoardColumnView",
@@ -1385,9 +1453,21 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/FRONTEND_MIGRATION_PLAN.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/COMPONENT_DECISIONS.md",
+          "note": "Chọn A · driver @dnd-kit/react hiện có"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/FRONTEND_MIGRATION_PLAN.md",
+          "note": "Phần 4 dependency decisions"
         }
       ],
-      "notes": "Integration decision pending; do not add parallel driver in production without approval."
+      "notes": "Integration decision pending; do not add parallel driver in production without approval.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "SOURCE_CONFIRMED"
     },
     {
       "id": "DEC-023",
@@ -1398,18 +1478,7 @@
         "Match production 255/5000",
         "Keep narrower prototype limits"
       ],
-      "approvalEvidence": [
-        {
-          "ref": "develop",
-          "path": "frontend/src/board/boardValidation.ts",
-          "note": "TASK_TITLE_MAX_LENGTH=255"
-        },
-        {
-          "ref": "develop",
-          "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java",
-          "note": "MAX_TITLE_CODE_POINTS=255"
-        }
-      ],
+      "approvalEvidence": [],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1429,7 +1498,8 @@
         ]
       },
       "affectedScreenIds": [
-        "SCR-BOARD-007"
+        "SCR-BOARD-007",
+        "SCR-ALT-002"
       ],
       "affectedComponents": [
         "TaskDetail",
@@ -1448,9 +1518,189 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/src/sections/TaskDetail.tsx"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/board/boardValidation.ts",
+          "note": "TASK_TITLE_MAX_LENGTH=255"
+        },
+        {
+          "ref": "develop",
+          "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java",
+          "note": "MAX_TITLE_CODE_POINTS=255"
+        },
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/TaskDetailModal.tsx",
+          "note": "Production comment max 5,000 code points."
+        },
+        {
+          "ref": "develop",
+          "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentService.java",
+          "note": "Production comment max 5,000 code points."
         }
       ],
-      "notes": "Owner/design review required; record as GAP-060."
+      "notes": "Owner/design review required; record as GAP-060.",
+      "approvalScope": "UNCONFIRMED",
+      "driftStatus": "SOURCE_CONFIRMED"
+    },
+    {
+      "id": "DEC-024",
+      "scope": "Workspace Preview",
+      "title": "Apply approved workspace settings and audit UI",
+      "selectedDesign": "Polished Gallery General and Audit screens integrated with the Prototype workspace session.",
+      "alternatives": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "Owner approved both polished screens and requested application to Product Prototype."
+        }
+      ],
+      "currentImplementation": {
+        "gallery": "Shared",
+        "prototype": "Shared"
+      },
+      "affectedScreenIds": [
+        "SCR-WORK-004",
+        "SCR-WORK-005"
+      ],
+      "affectedComponents": [
+        "WorkspaceSettingsFrame",
+        "General",
+        "Audit"
+      ],
+      "knownDeviations": [
+        "Production adapters and backend export behavior are outside this approval."
+      ],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+          "note": "Shared Gallery components in the Prototype shell with identity workspace state."
+        }
+      ],
+      "approvalScope": "COMPONENT_DESIGN",
+      "driftStatus": "SOURCE_CONFIRMED"
+    },
+    {
+      "id": "DEC-025",
+      "scope": "Batch 3 Gallery review",
+      "title": "Integrate Batch 3 in the existing Product Prototype",
+      "selectedDesign": "Keep Dashboard C, Kanban and Backlog. Expose My Tasks from the existing shell and add board-scoped controls on the existing board and list surfaces.",
+      "alternatives": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "Owner directed implementing all six groups in the existing Prototype after reviewing placement. Standalone Gallery composition stays separate."
+        }
+      ],
+      "currentImplementation": {
+        "gallery": "Standalone study with a link to Product",
+        "prototype": "Integrated local mock"
+      },
+      "affectedScreenIds": [
+        "SCR-BOARD-006",
+        "SCR-BOARD-002",
+        "SCR-BOARD-007",
+        "SCR-BOARD-011",
+        "SCR-BOARD-012"
+      ],
+      "affectedComponents": [
+        "Review",
+        "BoardSettings",
+        "ColumnEditor",
+        "FilterFields",
+        "Progress"
+      ],
+      "knownDeviations": [
+        "The standalone Gallery composition remains a separate study.",
+        "Production metric formulas and migration remain outside the verification scope."
+      ],
+      "status": "APPROVED",
+      "supersededBy": null,
+      "evidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/REVIEW.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+          "symbol": "Review"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/src/product/index.tsx",
+          "symbol": "Workspace and Content"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-3/prototype-results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Column CRUD and WIP, shared preset and filter, mock due update, archived deep link and exact-name board deletion",
+          "scope": "Chromium 1440×900 EN light, local Product Prototype",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:51:36.244Z",
+          "resultPointer": [
+            "runs",
+            "management",
+            "exit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/index.tsx": "b7be42e5d4b44827ceaea35968ab80429368e8ef6e212a4d03fdf3f4812f2033",
+            "docs/component-gallery/src/product/board-review/ProductControls.tsx": "bddf8beffaa3b34510d4b39c3c97e651e2da0dc36c17518636a7259db4b24e83",
+            "docs/component-gallery/src/product/board-review/session.ts": "13981233c40919d2159a9f7721dfce56071ad751c67cca6a3004fae576f9a8b9",
+            "docs/component-gallery/src/product/board-review/model.ts": "82cf1e19dbca3f26714f19d6b508469f4563da0beb4e41e990c8c4e078e820ee",
+            "docs/component-gallery/src/product/board-review/Review.tsx": "08d4f16ea33cadb61db3288f39cb6165e4e6453532428aa675b7895e22d9acd1",
+            "docs/component-gallery/src/sections/TableSection.tsx": "5679e33eeddbd3156790f2fb4183bb24c254e79ec59158389269ed92f3f136ba",
+            "docs/component-gallery/src/Board.tsx": "f8748b382ce501a626ee698f91a0ffbfd9f093cb1e28ebbe3d360798c026cc16",
+            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "5578cd4866ed24b3cd0d628790da5925458b563b77f83c38d0521fb843a8eff6",
+            "docs/component-gallery/tests/batch-3-product-board.mjs": "c856e856c464b19666a5c697ac54c6f1e541458a340a7863afe98f567499c808"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-3/prototype-results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Dashboard to paged My Tasks, task Back focus and scroll, shared Backlog partial archive, drill and retry",
+          "scope": "Chromium 1440×900 EN light and 390×844 VI dark, local Product Prototype",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:51:36.244Z",
+          "resultPointer": [
+            "runs",
+            "journey",
+            "exit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/index.tsx": "b7be42e5d4b44827ceaea35968ab80429368e8ef6e212a4d03fdf3f4812f2033",
+            "docs/component-gallery/src/product/board-review/ProductControls.tsx": "bddf8beffaa3b34510d4b39c3c97e651e2da0dc36c17518636a7259db4b24e83",
+            "docs/component-gallery/src/product/board-review/session.ts": "13981233c40919d2159a9f7721dfce56071ad751c67cca6a3004fae576f9a8b9",
+            "docs/component-gallery/src/product/board-review/model.ts": "82cf1e19dbca3f26714f19d6b508469f4563da0beb4e41e990c8c4e078e820ee",
+            "docs/component-gallery/src/product/board-review/Review.tsx": "08d4f16ea33cadb61db3288f39cb6165e4e6453532428aa675b7895e22d9acd1",
+            "docs/component-gallery/src/sections/TableSection.tsx": "5679e33eeddbd3156790f2fb4183bb24c254e79ec59158389269ed92f3f136ba",
+            "docs/component-gallery/src/product/routes.ts": "b2fc68b3e793328cfde0074622d9ab02e5eba6b8bede93df544454cdc965e161",
+            "docs/component-gallery/tests/batch-3-product.mjs": "69cc60a2ed8217df7c6ddb6cc181403cabebea4351e7f8c26d234dc434444ae9"
+          }
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/polish.cfbkeD/REVIEW.md"
+        }
+      ],
+      "approvalScope": "WORKFLOW",
+      "driftStatus": "NOT_ASSESSED"
     }
   ]
 }

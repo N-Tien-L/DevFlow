@@ -1,0 +1,121 @@
+--- a/src/sections/WorkspaceSettings.tsx
++++ b/src/sections/WorkspaceSettings.tsx
+@@ -7,6 +7,7 @@
+ import type { WorkspaceFixture } from "@/product/identity/contract";
+ import { Members as WorkspaceMembers, WorkspaceError, roleLabel } from "@/product/workspace/Members";
+ import { permits, roleOf, type WorkspaceAction } from "@/product/workspace/model";
++import { RepositoryConnectionsPanel } from "@/product/repository-review/RepositoryConnectionsPanel";
+ 
+ const field = "min-h-10 min-w-0 max-w-full rounded-lg border bg-background px-3 text-sm";
+ const panel = "min-w-0 overflow-hidden rounded-xl border bg-card";
+@@ -83,12 +84,21 @@
+         <div><h3 className="mb-1 text-xl font-bold">{titles[scope]}</h3><p className={muted}>{descriptions[scope]}</p></div>
+         {member&&scope!=="preferences"&&<p className="flex items-center gap-2 rounded-lg bg-muted p-3"><Shield size={17}/>{t("Chế độ chỉ đọc cho thành viên.","Read-only for members.")}</p>}
+         {error && !member && <WorkspaceError code={error}/>}
+-        {(scope === "channels" || scope === "repos") && (product && (member || workspace?.id !== "devflow")
++        {scope === "repos" && (
++          <RepositoryConnectionsPanel
++            key={key}
++            workspaceId={workspace?.id ?? "devflow"}
++            role={role}
++            onInspectRepoFailures={() => {
++              location.hash = "#product/triage";
++            }}
++          />
++        )}
++        {scope === "channels" && (product && (member || workspace?.id !== "devflow")
+           ? member
+-            ? <Button disabled>{scope === "channels" ? t("Gửi thử", "Test delivery") : t("Kết nối kho mã", "Connect repository")}</Button>
++            ? <Button disabled>{t("Gửi thử", "Test delivery")}</Button>
+             : <p>{t("Workspace này chưa có tích hợp mẫu.", "This workspace has no sample integrations.")}</p>
+-          : scope === "channels" ? <Channels key={key} member={member} integration={integration}/>
+-            : <Repositories key={key} member={member} integration={integration}/>)}
++          : <Channels key={key} member={member} integration={integration}/>)}
+         {scope === "members" && (product
+           ? workspace && apply && <WorkspaceMembers key={key} workspace={workspace} apply={apply}/>
+           : <Members key={String(member)} member={member}/>)}
+--- a/src/product/workflows/Runs.tsx
++++ b/src/product/workflows/Runs.tsx
+@@ -5,6 +5,7 @@
+ import { Triage } from "@/sections/Triage";
+ import { reviews } from "@/sections/dashboardReviews";
+ import { incidentBranch, pipelineRun } from "@/sections/PipelineEvidence";
++import { CiFailureClustersSection } from "@/product/repository-review/CiFailureClustersSection";
+ 
+ export function Runs({ pr }: { pr?: number }) {
+   const { t, title, tasks, failure, openTask } = useGallery();
+@@ -65,5 +66,6 @@
+         <Button variant="outline" onClick={() => setFilter("all")}>{t("Xem tất cả","View all")}</Button>
+       </div>}
+     </div>
++    <CiFailureClustersSection />
+   </section>;
+ }
+--- a/src/sections/TaskDetail.tsx
++++ b/src/sections/TaskDetail.tsx
+@@ -29,6 +29,8 @@
+   TaskMetaSummary,
+ } from "@/product/board-review/TaskOpsUi";
+ import { useOptionalBoardWork } from "@/product/board-review/session";
++import { TaskGitEvidencePanel } from "@/product/repository-review/TaskGitEvidencePanel";
++import { TaskCollaborationPanel } from "@/product/task-collaboration/TaskCollaborationPanel";
+ import { teamMembers } from "./shared";
+ 
+ function ProductCustomFields({ task }: { task: Task }) {
+@@ -498,8 +500,28 @@
+         <>
+           {summary}
+           <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+-            {discussion}
+-            {git}
++            <div className="min-w-0 space-y-4">
++              {discussion}
++              {isProductBoard && (
++                <TaskCollaborationPanel
++                  key={task.id + ":collab"}
++                  taskId={task.id}
++                  boardId={taskBoardId}
++                  boardArchived={false}
++                />
++              )}
++            </div>
++            {isProductBoard ? (
++              <TaskGitEvidencePanel
++                key={task.id + ":git"}
++                workspaceId="devflow"
++                taskId={task.id}
++                onOpenTriage={() => go("triage")}
++                onOpenClusters={() => go("triage")}
++              />
++            ) : (
++              git
++            )}
+           </div>
+         </>
+       )}
+--- a/src/Board.tsx
++++ b/src/Board.tsx
+@@ -5,6 +5,7 @@
+ import { Input } from "@/components/ui/input";
+ import { today } from "@/fixtures";
+ import { useGallery } from "@/gallery";
++import { BoardPresenceStrip } from "@/product/task-collaboration/BoardPresenceStrip";
+ 
+ export function Board({
+   list,
+@@ -85,6 +86,7 @@
+   }, [onView, readOnly]);
+   return (
+     <section ref={container} className="board-screen min-w-0 space-y-3 sm:space-y-4">
++      <BoardPresenceStrip boardId={boardName ?? "platform"} />
+       <div className="flex flex-wrap items-center justify-between gap-3">
+         <div>
+           <h2 className="text-2xl font-bold">{boardName ?? "Sprint 14"}</h2>
+@@ -130,6 +132,7 @@
+           </Button>
+         </div>
+       </div>
++      <BoardPresenceStrip boardId={boardName ?? "platform"} />
+       <div className="flex flex-wrap items-center justify-between gap-3">
+         <div className="flex flex-wrap gap-1">
+           {icons.map((Icon, i) => (

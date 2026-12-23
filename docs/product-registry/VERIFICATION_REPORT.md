@@ -1,5 +1,107 @@
 # Verification Report
 
+## Batch 2 accepted, 2026-12-22
+
+The owner closed Batch 2 for the Product Prototype. GAP-011 through GAP-016 are resolved within the local fixture scope. The integrated settings and audit checks, Gallery build, product regressions and Registry validation passed. [Owner sign-off](OWNER_APPROVALS.md#2026-12-22--chốt-đợt-2) · [Integrated verification](evidence/batch-2/prototype-approval/README.md).
+
+## Batch 2 Prototype workspace settings and audit
+
+The owner approved the Gallery designs in DEC-024. The two screens now share the Prototype workspace session. GAP-013 and GAP-014 passed integrated Chromium scenarios at 1440×900 and 390×844 and are resolved for the local Prototype. Production migration remains outside this review. [Integrated verification](evidence/batch-2/prototype-approval/README.md).
+
+## Batch 2 Gallery visual follow-up
+
+Aligned the audit table on desktop and tablet, grouped each event on narrow screens, and reorganized the General Settings form. Layout checks passed in Chromium from 320 to 1440 px, with an RTL mirror and 200% CSS zoom. Settings and audit workflow regressions passed at 390 and 1440 px. The older source fingerprints remain in the record. [Before and after checks](evidence/batch-2/ui-polish/results.json).
+
+## Historical Batch 2 acceptance before settings and audit integration, 2026-12-22
+
+GAP-011, GAP-012, GAP-015 and GAP-016 passed in the Product Prototype. GAP-013 and GAP-014 passed their local Gallery checks and remain partially resolved pending approval to apply them to the Prototype.
+
+The Gallery build, scope-specific Chromium runs, onboarding, identity, product journeys, settings and Registry regressions passed. Standalone Orca speech output was checked for the English desktop command palette and task detail. The source baseline is in sync. Historical evidence drift affects 26 records. [Technical handoff](evidence/batch-2/REVIEW.md) · [Run manifest](evidence/batch-2/results.json).
+
+## Batch 1.5 accessibility recheck, 2026-12-22
+
+[Technical acceptance](evidence/batch-1-5/GAP-053.md) · [Post-fix results](evidence/batch-1-5/gap-053.json).
+
+GAP-053 moved from OPEN to RESOLVED for the local Prototype. All 16 task-dialog focus combinations passed. Independent measurements covered the 68 contrast combinations left inconclusive by axe. Six list checkboxes, menu and dialog keyboard behavior, reduced motion, accessible names, Orca speech output and browser zoom at 200% were checked. This does not approve the design, certify WCAG conformance or change migration readiness.
+
+The current inventory has 9 open, 14 partial, 29 needing reverification, 7 deferred and 1 resolved gap. The prior acceptance report and its original failures are retained below.
+
+## Historical Batch 1.5 acceptance follow-up, 2026-12-22
+
+**Keyboard acceptance failed.** [Report and reproduction](evidence/batch-1-5/README.md) · [Run evidence](evidence/batch-1-5/results.json).
+
+Build passed. The initial 45-script run reproduced the three known failures. Each corrected test passed three isolated runs. The separate reverse-tab probe found focus behind the task dialog in all 16 combinations. GAP-053 is open. Contrast checks remain pending in 68 matrix cells.
+
+Current evidence covers 25 scoped test passes, 148 source reviews, 27 test definitions and one unverified capability. The 25 superseded historical entries remain in the run evidence. No current fingerprint drift was detected. The gap inventory now has 10 open, 14 partial, 29 needing reverification and 7 deferred. No migration or owner approval changed.
+
+## Historical post-merge Registry correction
+
+The numbers and current-state statements below refer to the earlier correction capture before the Batch 1.5 rerun.
+
+| Baseline | Initial capture | Post-merge capture |
+|---|---|---|
+| Branch | `feature/devflow-ui-prototype` | `feature/devflow-ui-prototype` |
+| HEAD | `a20a597715ab81f264e39ea872e0e7e6154540de` | `1882cb94066bdf7a251b9a5e0447ef9c1e0a0770` |
+| origin/develop | `91d6d5c1f8c4d4921d3f214111c8d407b7891747` | `91d6d5c1f8c4d4921d3f214111c8d407b7891747` |
+| Merge base | `8aa42ec131441d523938eb2a4f9f22d2f7924eb0` | `91d6d5c1f8c4d4921d3f214111c8d407b7891747` |
+| Ahead / behind develop | 1 / 25 | 3 / 0 |
+
+`git fetch origin` retained the audited production revision. The merge parents are `d4f5e29` and `91d6d5c`. The Gallery and Registry trees have no content delta between the prototype commit and merge. The merged frontend, backend and OpenSpec trees match `origin/develop`. All 77 captured Gallery files are tracked. All 61 historically hashed files have identical content, and 16 previously existence-only PNG files now have SHA-256 hashes. The new snapshot fingerprints 276 relevant files. The current baseline excludes Registry changes and the unrelated pre-existing `.commandcode/` directory.
+
+The current source baseline is `IN_SYNC`. Batch 1.5 evidence still has seven different source fingerprints in Kibo Kanban, FirstBoard, identity views, and onboarding Boards, Invitation, Presentation and Workspaces. All seven fingerprints are now represented across 25 records with historical runtime claims. Their original revisions and evidence remain available. The correction did not repeat the product test suite, browser matrix or backend checks.
+
+| Metric | Initial | Corrected |
+|---|---:|---:|
+| Logical screens | 47 | 47 |
+| Canonical UI assets | 0 | 26 |
+| Capabilities | 73 | 73 |
+| Interactions | 81 | 81 |
+| Approved design decisions | 13 | 13 scoped decisions |
+| Open / partially resolved gaps | 2 / 51 | 9 / 14 |
+| Deferred gaps, including GAP-058 | 7 | 7 |
+| Gaps needing reverification | 0 | 30 |
+| Records flagged for stale evidence | 0 | 25 |
+| Records explicitly marked NOT_VERIFIED | 1 | 1 |
+| Source-only records / test definitions without a recorded scoped pass | 6 / 51 historical claims | 148 / 27 |
+| Migration ready / blocked | Untracked | 0 / 12 |
+
+The revised evidence inventory has 148 source-only records, 27 test definitions and 25 records with stale evidence. The restricted T-085 capability remains `NOT_VERIFIED`. No record currently claims a scoped test or runtime pass. Some 35 surface entries across 33 records remain `UNKNOWN`. An UNKNOWN surface indicates insufficient checked-scope evidence. The prior report used broader inherited evidence for runtime and test classifications.
+
+## Correction findings
+
+| Finding | Disposition |
+|---|---|
+| REV-001 Routes | 124 canonical records across five contexts. Source coverage checks compare the 21 production App paths plus wildcard and the prototype page declarations. Handler evidence covers redirects, overlays and dynamic patterns. |
+| REV-002 Gallery fidelity | 26 assets, including 25 Gallery previews and the first-board prototype variant. Source links identify the shared board, task detail, dashboard views, triage, inbox and settings. |
+| REV-003 Evidence | Historical result evidence preserved and scoped. INT-A11Y-004 entry assertions cover entry and navigation, with render-error recovery still unverified. |
+| REV-004 Nested schema | Explicit bindings on all surface entries, including backend `SERVER_MANAGED` and local fixture bindings. Validation checks nested types, enums and required fields. |
+| REV-005 Gap lifecycle | Nine open gaps, 14 with evidence for a partial criterion, 30 needing verification and seven historical deferrals. GAP-058 retains restricted scope. |
+| REV-006 Approval | DEC-012 scopes Manrope and terracotta to Direction C's identity. DEC-014 cites the owner workflow instruction. Individual screen approvals require a scoped decision. |
+| REV-007 Chat entry | Authenticated App mounts ChatPanel. Workspace and socket readiness gate sending. The `!inWorkspace` check belongs to floating GlobalSearch. |
+| REV-008 Stale check | Compares origin/develop source and preview fingerprints independently. Includes directly affected records and one hop of linked records, including Gallery assets. Reports historical evidence freshness independently. |
+| REV-009 References | Canonical relationship edges drive reverse links. Validation checks interaction, capability and screen consistency. |
+| REV-010 Negative evidence | Confirmed absences cite scoped route or component review. Records with insufficient negative evidence use UNKNOWN. |
+| REV-011 Terminology | Separate production routes, prototype hashes, embedded MFA, first-board variants, task deep links, overlays and Gallery previews. |
+| REV-012 Image hashes | Captured hashes for the 16 previously unhashed PNGs and other referenced binary evidence. |
+
+## Independent review follow-up
+
+- BoardDemo A is shared through Board. Only the comparison frame and alternate B remain Gallery-specific. Roadmap, AI Elements and Team Review remain unapplied.
+- GAP-012 needs reverification. GAP-016 has source evidence for theme persistence only. The gaps now identify the capabilities they block separately from related capabilities.
+- The entry test definition is pinned to the merge revision. Historical stale counts use recorded dependencies, including Presentation imported by the onboarding views. They do not measure exhaustive runtime coverage.
+- Calendar-to-chat remapping, one-sided blocker removal and unrelated component approval are rejected in regenerated fixtures. Approval interpretation and product acceptance still require human review.
+
+## Current automation checks
+
+- `validate.mjs` passes with zero errors and warnings. `generate.mjs --check` passes and a second generation produces zero changes.
+- The initial correction recorded 50 query invocations. The follow-up checked targeted queries, including full module JSON and cross-module gap lookup.
+- `test.mjs` passes all 23 isolated Registry scenarios: nested types, missing surfaces, duplicate IDs, references, routes, approvals, runtime and test claims, gap resolution, NEW evidence, migration blockers, fingerprints, stale evidence on a fresh baseline, Markdown drift, revision-only changes, affected production and Gallery records, and source-identical untracked-to-tracked changes.
+- Route checks extract declared production and prototype pages and validate explicit canonical handler patterns. Source-scope accuracy, contract equivalence and owner acceptance still require review.
+
+## Historical initial Registry report
+
+The following captures the original pre-merge audit and its historical claims.
+
 Captured at `2026-12-22` during the Product Registry engineering session. This report records the baseline, how evidence was collected, validation results, and what remains `UNKNOWN` / `NOT_VERIFIED` / `STALE`.
 
 ## Baseline

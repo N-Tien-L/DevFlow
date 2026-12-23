@@ -7,78 +7,78 @@
 
 | ID | Module | Capability | Backend | Prod FE | Frontend demo | Gallery | Prototype | Screens | Interactions | Next | Verification |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| CAP-AUTH-001 | auth | Password authentication | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-AUTH-002 | auth | Registration and email verification | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-AUTH-003 | auth | Password recovery | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-AUTH-004 | auth | GitHub OAuth sign-in | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-AUTH-005 | auth | MFA challenge | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | PRESERVE | RUNTIME_VERIFIED |
-| CAP-AUTH-006 | auth | Session lifecycle and safe return-to | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 4 | 5 | ALIGN | RUNTIME_VERIFIED |
-| CAP-IDENT-001 | identity | Account profile overview | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 0 | ALIGN | RUNTIME_VERIFIED |
-| CAP-IDENT-002 | identity | Connected sign-in methods | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-IDENT-003 | identity | MFA enrollment and recovery codes | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-IDENT-004 | identity | Browser session management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-IDENT-005 | identity | Personal access tokens | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | PRESERVE | RUNTIME_VERIFIED |
-| CAP-IDENT-006 | identity | Account deletion | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-WORK-001 | workspace | Workspace selection and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 2 | PRESERVE | RUNTIME_VERIFIED |
-| CAP-WORK-002 | workspace | Workspace settings lifecycle | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-WORK-003 | workspace | Membership and invitations management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-WORK-004 | workspace | Invitation acceptance | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | PRESERVE | RUNTIME_VERIFIED |
-| CAP-WORK-005 | workspace | GitHub repository onboarding | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-WORK-006 | workspace | Workspace chat webhook destinations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-WORK-007 | workspace | Workspace audit log and export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-WORK-008 | workspace | Role-based access control | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 6 | 3 | EXTEND | RUNTIME_VERIFIED |
-| CAP-WORK-009 | workspace | Workspace and board navigation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 2 | PRESERVE | RUNTIME_VERIFIED |
-| CAP-SHELL-001 | shell | Application shell and responsive navigation | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 2 | ALIGN | RUNTIME_VERIFIED |
-| CAP-SHELL-002 | search | Global search and command palette | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 3 | CONNECT | RUNTIME_VERIFIED |
-| CAP-SHELL-003 | shell | Theme and language preferences | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-SHELL-004 | shell | Keyboard shortcuts | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | RUNTIME_VERIFIED |
-| CAP-SHELL-005 | shell | Error handling and resilience | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-DASH-001 | dashboard | Workspace dashboard overview | PARTIAL | NOT_IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 5 | DEFER | RUNTIME_VERIFIED |
-| CAP-DASH-002 | dashboard | My tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | PARTIAL | 2 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-DASH-003 | dashboard | Board progress and insights | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | CONNECT | RUNTIME_VERIFIED |
-| CAP-DASH-004 | realtime | Board presence and activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-001 | board | Board lifecycle and column management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 5 | 3 | REUSE | RUNTIME_VERIFIED |
-| CAP-BOARD-002 | board | Kanban board and drag/move | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | MERGE | RUNTIME_VERIFIED |
-| CAP-BOARD-003 | board | List view | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 3 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-004 | board | Board filters and saved presets | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-005 | board | Bulk actions and undo | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-006 | board | Backlog and sprint operations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-007 | board | Timeline and calendar scheduling | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-BOARD-008 | board | Board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-BOARD-009 | board | Board automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-BOARD-010 | board | Labels | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | TEST_VERIFIED |
-| CAP-BOARD-011 | board | Custom fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-BOARD-012 | board | Board export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-TASK-001 | task | Task create and edit fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 4 | EXTEND | RUNTIME_VERIFIED |
-| CAP-TASK-002 | task | Task detail modal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-TASK-003 | task | Comments, mentions and reactions | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-TASK-004 | task | Checklist and watchers | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | TEST_VERIFIED |
-| CAP-TASK-005 | task | Task attachments | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-TASK-006 | task | Dependencies and estimation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-TASK-007 | task | Task archive, restore and delete | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | REUSE | TEST_VERIFIED |
-| CAP-TASK-008 | task | Task activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-GITCI-001 | gitci | Task Git/PR/CI read model | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-GITCI-002 | gitci | Pipeline evidence and PR checks | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 2 | ALIGN | RUNTIME_VERIFIED |
-| CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | REUSE | SOURCE_VERIFIED |
+| CAP-AUTH-001 | auth | Password authentication | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-AUTH-002 | auth | Registration and email verification | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-AUTH-003 | auth | Password recovery | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-AUTH-004 | auth | GitHub OAuth sign-in | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-AUTH-005 | auth | MFA challenge | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | PRESERVE | SOURCE_VERIFIED |
+| CAP-AUTH-006 | auth | Session lifecycle and safe return-to | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 6 | 3 | ALIGN | TEST_PASSED |
+| CAP-IDENT-001 | identity | Account profile overview | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 0 | ALIGN | SOURCE_VERIFIED |
+| CAP-IDENT-002 | identity | Connected sign-in methods | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-IDENT-003 | identity | MFA enrollment and recovery codes | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-IDENT-004 | identity | Browser session management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-IDENT-005 | identity | Personal access tokens | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | PRESERVE | SOURCE_VERIFIED |
+| CAP-IDENT-006 | identity | Account deletion | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-WORK-001 | workspace | Workspace selection and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | PRESERVE | TEST_PASSED |
+| CAP-WORK-002 | workspace | Workspace settings lifecycle | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | RUNTIME_VERIFIED |
+| CAP-WORK-003 | workspace | Membership and invitations management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-004 | workspace | Invitation acceptance | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 1 | 1 | PRESERVE | TEST_PASSED |
+| CAP-WORK-005 | workspace | GitHub repository onboarding | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-006 | workspace | Workspace chat webhook destinations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-007 | workspace | Workspace audit log and export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | 1 | 1 | REUSE | RUNTIME_VERIFIED |
+| CAP-WORK-008 | workspace | Role-based access control | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 6 | 0 | EXTEND | SOURCE_VERIFIED |
+| CAP-WORK-009 | workspace | Workspace and board navigation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | PRESERVE | SOURCE_VERIFIED |
+| CAP-SHELL-001 | shell | Application shell and responsive navigation | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-SHELL-002 | search | Global search and command palette | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | CONNECT | SOURCE_VERIFIED |
+| CAP-SHELL-003 | shell | Theme and language preferences | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-SHELL-004 | shell | Keyboard shortcuts | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-SHELL-005 | shell | Error handling and resilience | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-DASH-001 | dashboard | Workspace dashboard overview | PARTIAL | NOT_IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 2 | 4 | DEFER | SOURCE_VERIFIED |
+| CAP-DASH-002 | dashboard | My tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-DASH-003 | dashboard | Board progress and insights | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | CONNECT | SOURCE_VERIFIED |
+| CAP-DASH-004 | realtime | Board presence and activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 0 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-001 | board | Board lifecycle and column management | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 5 | 3 | REUSE | TEST_PASSED |
+| CAP-BOARD-002 | board | Kanban board and drag/move | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 1 | 1 | MERGE | TEST_PASSED |
+| CAP-BOARD-003 | board | List view | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-004 | board | Board filters and saved presets | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-005 | board | Bulk actions and undo | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-006 | board | Backlog and sprint operations | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-007 | board | Timeline and calendar scheduling | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-BOARD-008 | board | Board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-009 | board | Board automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-010 | board | Labels | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | TEST_EXISTS |
+| CAP-BOARD-011 | board | Custom fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-BOARD-012 | board | Board export | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-001 | task | Task create and edit fields | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 3 | 3 | EXTEND | TEST_PASSED |
+| CAP-TASK-002 | task | Task detail modal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-TASK-003 | task | Comments, mentions and reactions | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | PARTIAL | 1 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-TASK-004 | task | Checklist and watchers | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | TEST_EXISTS |
+| CAP-TASK-005 | task | Task attachments | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-006 | task | Dependencies and estimation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-007 | task | Task archive, restore and delete | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 1 | REUSE | TEST_EXISTS |
+| CAP-TASK-008 | task | Task activity history | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-GITCI-001 | gitci | Task Git/PR/CI read model | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-GITCI-002 | gitci | Pipeline evidence and PR checks | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 3 | 1 | ALIGN | SOURCE_VERIFIED |
+| CAP-GITCI-003 | gitci | CI failure clustering | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 3 | 1 | REUSE | SOURCE_VERIFIED |
 | CAP-GITCI-004 | gitci | GitHub webhook ingestion | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
-| CAP-FAIL-001 | gitci | CI failure ownership and handoff | PARTIAL | NOT_IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | DEFER | RUNTIME_VERIFIED |
-| CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | NOT_IMPLEMENTED | 1 | 2 | REUSE | TEST_VERIFIED |
-| CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-AI-003 | ai | AI task summary | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-AI-004 | ai | AI board draft and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_VERIFIED |
-| CAP-AI-005 | ai | AI suggested fix and checklist proposal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-MCP-001 | mcp | MCP server and PAT tools | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 2 | PRESERVE | TEST_VERIFIED |
-| CAP-NOTIF-001 | notification | In-app notifications | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 2 | 3 | EXTEND | RUNTIME_VERIFIED |
-| CAP-NOTIF-002 | notification | Notification preferences and mute | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 2 | EXTEND | RUNTIME_VERIFIED |
-| CAP-NOTIF-003 | notification | Email notification delivery | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | PRESERVE | SOURCE_VERIFIED |
-| CAP-NOTIF-004 | notification | Chat webhook alerts | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | RUNTIME_VERIFIED |
-| CAP-SEARCH-001 | search | Workspace task search | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 2 | CONNECT | RUNTIME_VERIFIED |
-| CAP-RT-001 | realtime | Board realtime synchronization | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | PRESERVE | TEST_VERIFIED |
-| CAP-RT-002 | realtime | Board presence | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | EXTEND | TEST_VERIFIED |
-| CAP-RT-003 | realtime | Notification realtime sync | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 2 | PRESERVE | TEST_VERIFIED |
-| CAP-RT-004 | realtime | Chat streaming realtime | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | PRESERVE | TEST_VERIFIED |
-| CAP-A11Y-001 | accessibility | Accessibility baseline | NOT_APPLICABLE | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 3 | EXTEND | RUNTIME_VERIFIED |
-| CAP-I18N-001 | internationalization | Internationalization (VI/EN) | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 2 | ALIGN | RUNTIME_VERIFIED |
+| CAP-FAIL-001 | gitci | CI failure ownership and handoff | PARTIAL | UNKNOWN | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | DEFER | SOURCE_VERIFIED |
+| CAP-AI-001 | ai | AI chat and project Q&A | IMPLEMENTED | IMPLEMENTED | PARTIAL | PARTIAL | NOT_IMPLEMENTED | 1 | 2 | REUSE | TEST_EXISTS |
+| CAP-AI-002 | ai | AI task breakdown and proposal creation | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-003 | ai | AI task summary | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-004 | ai | AI board draft and creation | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 1 | REUSE | TEST_EXISTS |
+| CAP-AI-005 | ai | AI suggested fix and checklist proposal | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 3 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-MCP-001 | mcp | MCP server and PAT tools | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | TEST_EXISTS |
+| CAP-NOTIF-001 | notification | In-app notifications | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | IMPLEMENTED | 2 | 5 | EXTEND | SOURCE_VERIFIED |
+| CAP-NOTIF-002 | notification | Notification preferences and mute | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | VISUAL_ONLY | IMPLEMENTED | 3 | 3 | EXTEND | SOURCE_VERIFIED |
+| CAP-NOTIF-003 | notification | Email notification delivery | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | UNKNOWN | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
+| CAP-NOTIF-004 | notification | Chat webhook alerts | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 2 | EXTEND | SOURCE_VERIFIED |
+| CAP-SEARCH-001 | search | Workspace task search | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | IMPLEMENTED | 2 | 1 | CONNECT | SOURCE_VERIFIED |
+| CAP-RT-001 | realtime | Board realtime synchronization | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | PRESERVE | TEST_EXISTS |
+| CAP-RT-002 | realtime | Board presence | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 0 | EXTEND | TEST_EXISTS |
+| CAP-RT-003 | realtime | Notification realtime sync | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 2 | 0 | PRESERVE | SOURCE_VERIFIED |
+| CAP-RT-004 | realtime | Chat streaming realtime | IMPLEMENTED | IMPLEMENTED | PARTIAL | NOT_APPLICABLE | NOT_IMPLEMENTED | 1 | 0 | PRESERVE | SOURCE_VERIFIED |
+| CAP-A11Y-001 | accessibility | Accessibility baseline | NOT_APPLICABLE | PARTIAL | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 5 | 1 | EXTEND | SOURCE_VERIFIED |
+| CAP-I18N-001 | internationalization | Internationalization (VI/EN) | NOT_APPLICABLE | IMPLEMENTED | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 1 | 1 | ALIGN | SOURCE_VERIFIED |
 | CAP-PLAT-001 | platform | Five-service restricted release profile (T-085) | SPEC_ONLY | NOT_APPLICABLE | NOT_APPLICABLE | NOT_APPLICABLE | PARTIAL | 0 | 0 | INVESTIGATE | NOT_VERIFIED |
 
 ## Capability records
@@ -90,21 +90,21 @@
 - **Roles:** GUEST
 - **Permission rules:** Public endpoint protected by Turnstile and rate limit
 - **Business rules:** Login requires verified email; Error responses do not reveal account existence
-- **Screens:** SCR-AUTH-001
+- **Screens:** SCR-AUTH-001, SCR-AUTH-002
 - **Interactions:** INT-AUTH-001
 - **API contracts:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`
 - **Event contracts:** —
 - **Specs:** openspec/specs/session-tokens/spec.md
 - **Tests:** frontend/src/pages/LoginPage.test.tsx; backend/app/src/test/java/io/devflow/auth/api/AuthApiIntegrationTest.java
 - **Known limitations:** Prototype mock does not verify password or Turnstile against server
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/LoginPage.tsx; develop:frontend/src/components/auth/TurnstileField.tsx |
-| frontendDemo | PARTIAL | develop:frontend/demo/README.md |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | PARTIAL · UNKNOWN | develop:frontend/demo/README.md |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/EmailForm.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/10-BATCH_1_REVIEW.md
@@ -123,14 +123,14 @@
 - **Specs:** openspec/specs/account-registration/spec.md
 - **Tests:** frontend/src/pages/LoginPage.test.tsx; backend/app/src/test/java/io/devflow/auth/api/AuthApiIntegrationTest.java
 - **Known limitations:** Prototype does not send email or verify tokens server-side
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/RegisterPage.tsx; develop:frontend/src/pages/EmailVerificationPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -149,14 +149,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/pages/ResetPasswordPage.test.tsx
 - **Known limitations:** No email delivery in prototype
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/ForgotPasswordPage.tsx; develop:frontend/src/pages/ResetPasswordPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/PasswordFlow.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -175,14 +175,14 @@
 - **Specs:** openspec/changes/m-003-mobile-backend-prereqs/specs/github-identity/spec.md; openspec/changes/m-003-mobile-backend-prereqs/specs/mobile-oauth-pkce/spec.md
 - **Tests:** frontend/src/pages/GitHubCallbackPage.test.tsx
 - **Known limitations:** —
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/GitHubCallbackPage.tsx; develop:frontend/src/auth/oauthUrl.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/04-GAP_REGISTER.md#gap-002
@@ -194,21 +194,21 @@
 - **Roles:** GUEST
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-AUTH-007
+- **Screens:** SCR-AUTH-007, SCR-AUTH-001
 - **Interactions:** INT-AUTH-003
 - **API contracts:** `POST /api/v1/auth/mfa/challenge/verify`
 - **Event contracts:** —
 - **Specs:** openspec/specs/account-mfa/spec.md
 - **Tests:** backend/app/src/test/java/io/devflow/auth/api/MfaSignInApiIntegrationTest.java
 - **Known limitations:** Prototype credentials and TOTP validation are fake
-- **Next action:** PRESERVE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/auth/MfaChallengeForm.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/SecondFactor.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -220,21 +220,21 @@
 - **Roles:** GUEST, USER
 - **Permission rules:** Expired session redirects to login with safe same-origin returnTo; fragments stripped
 - **Business rules:** No fragments or secrets in returnTo; Logout clears sessions and sockets/caches
-- **Screens:** SCR-AUTH-001, SCR-AUTH-003, SCR-AUTH-006, SCR-SHELL-003
-- **Interactions:** INT-AUTH-006, INT-AUTH-007, INT-AUTH-008, INT-AUTH-009, INT-A11Y-003
+- **Screens:** SCR-AUTH-001, SCR-AUTH-003, SCR-AUTH-006, SCR-SHELL-003, SCR-WORK-008, SCR-SHELL-001
+- **Interactions:** INT-AUTH-006, INT-AUTH-007, INT-A11Y-003
 - **API contracts:** `GET /api/v1/auth/me`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me/sessions`, `DELETE /api/v1/auth/me/sessions/{sessionId}`
 - **Event contracts:** —
 - **Specs:** openspec/specs/session-tokens/spec.md
 - **Tests:** frontend/src/auth/returnTo.test.ts; backend/app/src/test/java/io/devflow/auth/api/RefreshTokenRotationPostgresIntegrationTest.java
 - **Known limitations:** Prototype does not issue/rotate real tokens; reload may require re-login; no multi-tab/device sync
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java; develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java; develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/auth/AuthProvider.tsx; develop:frontend/src/auth/returnTo.ts; develop:frontend/src/App.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/identity/session.tsx; worktree:docs/component-gallery/src/product/identity/views.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl, runtime:docs/component-gallery/audit/evidence/batch-1-5/checks.json
@@ -253,14 +253,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/pages/AccountPage.test.tsx
 - **Known limitations:** Profile edit and password change API (M-003) have no web UI yet (GAP-056)
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/AccountPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -279,14 +279,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/pages/AccountPage.test.tsx
 - **Known limitations:** Prototype never opens real GitHub
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/ConnectedAccounts.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -298,21 +298,21 @@
 - **Roles:** USER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-ACCT-001, SCR-ACCT-002
+- **Screens:** SCR-ACCT-001, SCR-ACCT-002, SCR-AUTH-007
 - **Interactions:** INT-ACCT-002
 - **API contracts:** `POST /api/v1/auth/me/mfa/enrollment`, `POST /api/v1/auth/me/mfa/enrollment/confirm`, `POST /api/v1/auth/me/mfa/recovery-codes/replace`
 - **Event contracts:** —
 - **Specs:** openspec/specs/account-mfa/spec.md
 - **Tests:** —
 - **Known limitations:** —
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/MfaSettingsSection.tsx; develop:frontend/src/components/account/RecoveryCodes.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx; worktree:docs/component-gallery/src/product/account/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -331,14 +331,14 @@
 - **Specs:** —
 - **Tests:** —
 - **Known limitations:** Bulk revoke others has API but no dedicated web control (GAP-056)
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java; develop:openspec/changes/m-003-mobile-backend-prereqs/specs/profile-and-sessions/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java; develop:openspec/changes/m-003-mobile-backend-prereqs/specs/profile-and-sessions/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/BrowserSessionsSection.tsx; develop:frontend/src/components/account/SessionList.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -357,14 +357,14 @@
 - **Specs:** openspec/specs/personal-access-token-management/spec.md
 - **Tests:** backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java
 - **Known limitations:** —
-- **Next action:** PRESERVE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/PersonalAccessTokenSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/index.tsx; worktree:docs/component-gallery/src/product/account/AccountDialog.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -383,14 +383,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/auth/accountDeletion.test.ts; backend/app/src/test/java/io/devflow/auth/api/AccountDeletionApiIntegrationTest.java
 - **Known limitations:** Prototype does not delete server data
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java; develop:openspec/specs/account-registration/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java; develop:openspec/specs/account-registration/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/DeleteAccountDialog.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -403,20 +403,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-WORK-001, SCR-WORK-002, SCR-BOARD-001
-- **Interactions:** INT-WORK-001, INT-AUTH-009
+- **Interactions:** INT-AUTH-009
 - **API contracts:** `GET /api/v1/auth/workspaces`, `POST /api/v1/auth/workspaces`, `GET /api/v1/workspaces/{workspaceId}/boards`
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** —
 - **Known limitations:** Prototype scope list uses fixed DevFlow/Studio fixtures
-- **Next action:** PRESERVE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** PRESERVE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceSelectionPage.tsx; develop:frontend/src/pages/WorkspaceCreatePage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Workspaces.tsx; worktree:docs/component-gallery/src/product/onboarding/Boards.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -434,18 +434,18 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-settings-and-audit-log/spec.md
 - **Tests:** frontend/src/pages/WorkspaceSettingsPage.test.tsx
-- **Known limitations:** No approved prototype visual for workspace lifecycle settings
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Known limitations:** Prototype uses local workspace fixtures, including export and deletion error scenarios.
+- **Next action:** REUSE · **Verification:** RUNTIME_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceSettingsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceSettingsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceSettingsPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No rename/default board/delete workspace UI in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### CAP-WORK-003 · Membership and invitations management
 
@@ -460,18 +460,18 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-member-management/spec.md
 - **Tests:** frontend/src/pages/WorkspaceManagementPage.test.tsx; backend/app/src/test/java/io/devflow/auth/api/WorkspaceInvitationAndTransferAuditIntegrationTest.java
-- **Known limitations:** Prototype lacks ADMIN role fixture, remove and transfer ownership
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Known limitations:** Fixture-only member and invitation mutations. No outbound delivery, backend connection or changes to the Batch 1.5 acceptance protocol.
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceManagementPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/Members.tsx |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### CAP-WORK-004 · Invitation acceptance
 
@@ -487,14 +487,14 @@
 - **Specs:** openspec/specs/workspace-member-management/spec.md; openspec/changes/m-003-mobile-backend-prereqs/specs/profile-and-sessions/spec.md
 - **Tests:** —
 - **Known limitations:** Prototype never stores/sends invitation tokens
-- **Next action:** PRESERVE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** PRESERVE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/InvitationAcceptPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Invitation.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -513,14 +513,14 @@
 - **Specs:** openspec/specs/github-repository-onboarding/spec.md
 - **Tests:** frontend/src/pages/RepositoryConnectionsPage.test.tsx
 - **Known limitations:** Prototype secret panel does not enforce one-time retrieval
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/RepositoryConnectionsPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -533,20 +533,20 @@
 - **Permission rules:** Webhook list and CRUD require manager role
 - **Business rules:** —
 - **Screens:** SCR-WORK-007
-- **Interactions:** INT-WORK-005
+- **Interactions:** —
 - **API contracts:** `GET/POST /api/v1/workspaces/{workspaceId}/webhooks`, `PUT/DELETE /api/v1/workspaces/{workspaceId}/webhooks/{webhookId}`, `POST /api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test`
 - **Event contracts:** —
 - **Specs:** openspec/specs/chat-webhook-alerts/spec.md
 - **Tests:** frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx
 - **Known limitations:** Prototype does not send HTTP requests; delivery history is local
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
@@ -564,18 +564,18 @@
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-settings-and-audit-log/spec.md
 - **Tests:** frontend/src/pages/WorkspaceAuditLogPage.test.tsx
-- **Known limitations:** Dashboard activity feed is not the security audit log
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Known limitations:** Prototype uses local workspace fixtures, including export and deletion error scenarios.
+- **Next action:** REUSE · **Verification:** RUNTIME_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceAuditLogPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No audit screen in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### CAP-WORK-008 · Role-based access control
 
@@ -585,20 +585,20 @@
 - **Permission rules:** OWNER: transfer/delete workspace/member role, ADMIN: settings/audit/webhooks/repos, MEMBER: board read/write per board rules
 - **Business rules:** —
 - **Screens:** SCR-WORK-003, SCR-WORK-004, SCR-WORK-005, SCR-WORK-006, SCR-WORK-007, SCR-BOARD-002
-- **Interactions:** INT-WORK-002, INT-WORK-004, INT-WORK-005
+- **Interactions:** —
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-member-management/spec.md
 - **Tests:** —
 - **Known limitations:** Demo role switch is not a real permission control
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/auth/workspaceRole.ts; develop:frontend/src/pages/WorkspaceManagementPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/Demo.tsx; worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -611,20 +611,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-WORK-001, SCR-SHELL-001, SCR-SHELL-002
-- **Interactions:** INT-WORK-001, INT-SHELL-004
+- **Interactions:** INT-WORK-001
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** —
 - **Known limitations:** Prototype switcher uses three fixed fixtures; no server membership state
-- **Next action:** PRESERVE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/layout/WorkspaceShell.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/navigation.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl
@@ -637,20 +637,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-SHELL-001, SCR-SHELL-002
-- **Interactions:** INT-SHELL-004, INT-A11Y-001
+- **Interactions:** INT-SHELL-004
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** —
 - **Known limitations:** Production shell navigation does not show workspace settings/audit links directly; verify IA during migration
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_APPLICABLE | — |
+| backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/layout/WorkspaceShell.tsx; develop:frontend/src/components/layout/BoardTopBar.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/index.tsx; worktree:docs/component-gallery/src/product/shell/navigation.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md, runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl
@@ -662,21 +662,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-AI-002, SCR-SHELL-003
-- **Interactions:** INT-SEARCH-001, INT-SHELL-001, INT-SHELL-006
+- **Screens:** SCR-AI-002, SCR-SHELL-003, SCR-SHELL-001
+- **Interactions:** INT-SHELL-001
 - **API contracts:** `GET /api/v1/workspaces/{workspaceId}/tasks/search`
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** frontend/src/components/search/GlobalSearch.test.tsx
 - **Known limitations:** Prototype search only fixture tasks and 8 pages; no permission recheck on stale result
-- **Next action:** CONNECT · **Verification:** RUNTIME_VERIFIED
+- **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/search/GlobalSearch.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, runtime:docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl
@@ -688,21 +688,21 @@
 - **Roles:** USER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-SHELL-001
+- **Screens:** SCR-SHELL-001, SCR-AUTH-001
 - **Interactions:** INT-SHELL-003
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/i18n/I18nProvider.test.tsx; frontend/src/components/common/ThemeToggle.test.tsx
 - **Known limitations:** Prototype language does not persist across reload (GAP-016)
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_APPLICABLE | — |
+| backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | productionFrontend | IMPLEMENTED · LOCAL_STATE | develop:frontend/src/i18n/I18nProvider.tsx; develop:frontend/src/components/common/ThemeToggle.tsx; develop:frontend/src/components/common/appearance.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/theme.tsx; worktree:docs/component-gallery/src/product/shell/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json
@@ -721,14 +721,14 @@
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/hooks/useBoardShortcuts.test.tsx
 - **Known limitations:** Prototype 3 maps to Sprint not Timeline while production 3 maps Timeline (GAP-016)
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_APPLICABLE | — |
+| backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | productionFrontend | IMPLEMENTED · LOCAL_STATE | develop:frontend/src/hooks/useBoardShortcuts.ts; develop:frontend/src/components/board/KeyboardShortcutsHelpModal.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/product/shell/quick-actions.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -747,14 +747,14 @@
 - **Specs:** openspec/specs/api-error-codes/spec.md
 - **Tests:** frontend/src/api/problemDetail.test.ts; frontend/src/components/common/PageBoundary.test.tsx
 - **Known limitations:** Prototype lacks 403/404 stale/permission fallback across routes
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/exception/GlobalExceptionHandler.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/exception/GlobalExceptionHandler.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/api/problemDetail.ts; develop:frontend/src/api/retryDelay.ts; develop:frontend/src/components/common/PageBoundary.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -766,21 +766,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-DASH-001
-- **Interactions:** INT-DASH-001, INT-DASH-002, INT-DASH-003, INT-DASH-004, INT-DASH-005
+- **Screens:** SCR-DASH-001, SCR-SHELL-003
+- **Interactions:** INT-SHELL-006, INT-DASH-001, INT-DASH-002, INT-DASH-003
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** —
 - **Known limitations:** Requires owner decision on scope, freshness, review queue source and preference persistence before production
-- **Next action:** DEFER · **Verification:** RUNTIME_VERIFIED
+- **Next action:** DEFER · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
-| productionFrontend | NOT_IMPLEMENTED | develop:frontend/src/App.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | develop:frontend/src/App.tsx |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/Dashboard.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -793,20 +793,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-BOARD-006, SCR-DASH-001
-- **Interactions:** INT-DASH-002, INT-DASH-004
+- **Interactions:** INT-DASH-004
 - **API contracts:** `GET /api/v1/tasks/me`
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** frontend/src/pages/MyTasksPage.test.tsx
 - **Known limitations:** Prototype widget is not the full MyTasksPage
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/MyTasksPage.tsx |
 | frontendDemo | IMPLEMENTED · FIXTURE | develop:frontend/demo/fixtures.mjs |
-| gallery | NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -825,14 +825,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/components/board/BoardInsightsPanel.test.tsx
 - **Known limitations:** Fixture progress only; production API has pagination
-- **Next action:** CONNECT · **Verification:** RUNTIME_VERIFIED
+- **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/layout/BoardProgress.tsx; develop:frontend/src/components/board/BoardInsightsPanel.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -844,21 +844,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-BOARD-002, SCR-BOARD-007
-- **Interactions:** INT-TASK-009
+- **Screens:** SCR-BOARD-002, SCR-BOARD-007, SCR-DASH-001
+- **Interactions:** —
 - **API contracts:** `GET /api/v1/boards/{boardId}/presence`, `GET /api/v1/tasks/{taskId}/activity`
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/components/board/BoardPresenceBar.test.tsx
 - **Known limitations:** Prototype presence is static fixture avatars; not realtime
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/board/BoardPresenceBar.tsx; develop:frontend/src/hooks/useBoardSync.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -877,14 +877,14 @@
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/board-timeline-calendar-and-wip/spec.md
 - **Tests:** frontend/src/components/board/CreateBoardModal.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
 - **Known limitations:** Prototype board settings/column CRUD/WIP not designed yet
-- **Next action:** REUSE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardPage.tsx; develop:frontend/src/components/board/CreateBoardModal.tsx; develop:frontend/src/components/board/BoardSettingsModal.tsx; develop:frontend/src/components/board/ColumnModal.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -903,14 +903,14 @@
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/backend-concurrency/spec.md
 - **Tests:** frontend/src/pages/BoardPage.crud.test.tsx; frontend/src/pages/BoardPage.timelineCalendarWip.test.tsx
 - **Known limitations:** Prototype drag uses different dnd-kit package than production; prototype allows drag while filtered? (prototype does not lock drag under filters)
-- **Next action:** MERGE · **Verification:** RUNTIME_VERIFIED
+- **Next action:** MERGE · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:openspec/specs/backend-concurrency/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:openspec/specs/backend-concurrency/spec.md |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/pages/BoardPage.tsx; develop:frontend/src/components/board/BoardColumnView.tsx; develop:frontend/src/components/board/TaskCard.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/Board.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx; worktree:docs/component-gallery/src/Board.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/board.jsonl, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -923,20 +923,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-BOARD-002, SCR-BOARD-003
-- **Interactions:** INT-BOARD-004, INT-BOARD-007, INT-BOARD-008
+- **Interactions:** INT-BOARD-004
 - **API contracts:** `POST /api/v1/boards/{boardId}/bulk-actions`
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-list-view-and-bulk-operations/spec.md
 - **Tests:** frontend/src/pages/BoardPage.listBulkUndo.test.tsx; frontend/src/components/board/BoardListView.test.tsx
 - **Known limitations:** Prototype selection exists without bulk actions; production List has full bulk/preview/undo
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardListView.tsx; develop:frontend/src/components/board/BoardTaskPreview.tsx; develop:frontend/src/components/board/BulkActionToolbar.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json, worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
@@ -955,14 +955,14 @@
 - **Specs:** openspec/specs/board-labels-and-filters/spec.md
 - **Tests:** frontend/src/board/boardFilters.test.ts
 - **Known limitations:** —
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/FilterPresetsBar.tsx; develop:frontend/src/board/boardFilters.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TableSection.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -981,15 +981,15 @@
 - **Specs:** openspec/specs/board-list-view-and-bulk-operations/spec.md
 - **Tests:** frontend/src/pages/BoardPage.listBulkUndo.test.tsx
 - **Known limitations:** Prototype selection without operations
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BulkActionToolbar.tsx; develop:frontend/src/components/board/UndoToast.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/TableSection.tsx; worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/gallery.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1007,14 +1007,14 @@
 - **Specs:** openspec/specs/backlog-sprints-and-reports/spec.md
 - **Tests:** frontend/src/pages/BacklogSprintPage.test.tsx
 - **Known limitations:** Prototype does not model sprint lifecycle
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BacklogSprintPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1033,14 +1033,14 @@
 - **Specs:** openspec/specs/board-timeline-calendar-and-wip/spec.md
 - **Tests:** frontend/src/components/board/BoardCalendarView.test.tsx; frontend/src/components/board/BoardTimelineView.test.tsx
 - **Known limitations:** Prototype calendar schedule edits inside task detail only; timeline lacks zoom/drag
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCalendarView.tsx; develop:frontend/src/components/board/BoardTimelineView.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/KiboCalendar.tsx; worktree:docs/component-gallery/src/sections/KiboRoadmap.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
 
 **Evidence:** worktree:docs/component-gallery/COMPONENT_DECISIONS.md, runtime:docs/component-gallery/audit/evidence/batch-1/checks.json
@@ -1052,22 +1052,22 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-BOARD-004
+- **Screens:** SCR-BOARD-004, SCR-DASH-001
 - **Interactions:** INT-BOARD-016
 - **API contracts:** `GET /api/v1/boards/{boardId}/reports/{cycle-time,lead-time,cfd,burndown,workload}`
 - **Event contracts:** —
 - **Specs:** openspec/specs/backlog-sprints-and-reports/spec.md
 - **Tests:** frontend/src/pages/BoardReportsPage.test.tsx
 - **Known limitations:** No prototype screen; must not confuse with dashboard chart
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardReportsPage.tsx; develop:frontend/src/components/board/ReportCharts.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1085,15 +1085,15 @@
 - **Specs:** openspec/specs/board-automation-and-templates/spec.md
 - **Tests:** frontend/src/pages/BoardAutomationPage.test.tsx
 - **Known limitations:** No prototype screen yet; production page is reusable
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardTaskTemplateController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardRecurringTaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardTaskTemplateController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardRecurringTaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardAutomationPage.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No automation page or template management in #product |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1111,14 +1111,14 @@
 - **Specs:** openspec/specs/board-labels-and-filters/spec.md
 - **Tests:** frontend/src/components/board/BoardLabelsModal.test.tsx; frontend/src/pages/BoardPage.labels.test.tsx
 - **Known limitations:** —
-- **Next action:** EXTEND · **Verification:** TEST_VERIFIED
+- **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardLabelsModal.tsx; develop:frontend/src/components/board/TaskLabelPicker.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
-| gallery | NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/fixtures.ts; worktree:docs/component-gallery/src/Board.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1130,22 +1130,22 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-BOARD-015
+- **Screens:** SCR-BOARD-015, SCR-BOARD-002
 - **Interactions:** INT-BOARD-011
 - **API contracts:** `GET/POST/PATCH/DELETE /api/v1/boards/{boardId}/custom-fields`, `GET/PUT /api/v1/tasks/{taskId}/custom-fields`
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-custom-fields-and-export/spec.md
 - **Tests:** frontend/src/components/board/BoardCustomFieldsModal.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCustomFieldsModal.tsx; develop:frontend/src/components/board/TaskCustomFieldsSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No custom field schema/UI in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | No custom field schema/UI in prototype |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1163,15 +1163,15 @@
 - **Specs:** openspec/specs/board-custom-fields-and-export/spec.md
 - **Tests:** frontend/src/components/board/BoardExportMenu.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardExportMenu.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No export control in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | No export control in prototype |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1182,21 +1182,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-BOARD-008, SCR-BOARD-007
-- **Interactions:** INT-BOARD-005, INT-TASK-002, INT-TASK-003, INT-TASK-008
+- **Screens:** SCR-BOARD-008, SCR-BOARD-007, SCR-BOARD-002
+- **Interactions:** INT-BOARD-005, INT-TASK-002, INT-TASK-003
 - **API contracts:** `POST /api/v1/columns/{columnId}/tasks`, `GET/PATCH/PUT /api/v1/tasks/{taskId}`
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md; openspec/specs/task-dependencies-and-estimation/spec.md
 - **Tests:** frontend/src/components/board/CreateTaskModal.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
 - **Known limitations:** Prototype title limit 160 vs production 255 (GAP-060 DESIGN_DRIFT)
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** TEST_PASSED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CreateTaskModal.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/board/boardValidation.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1208,21 +1208,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-BOARD-007
-- **Interactions:** INT-TASK-001, INT-SHELL-006
+- **Screens:** SCR-BOARD-007, SCR-BOARD-002
+- **Interactions:** INT-TASK-001
 - **API contracts:** `GET /api/v1/tasks/{taskId}`
 - **Event contracts:** —
 - **Specs:** openspec/specs/board-crud-ui/spec.md
 - **Tests:** frontend/src/components/board/TaskDetailModal.test.tsx
 - **Known limitations:** Prototype new-board detail is intentionally narrow
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/workflows/index.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
@@ -1241,14 +1241,14 @@
 - **Specs:** openspec/specs/card-archive-and-comments/spec.md; openspec/specs/task-comment-notifications/spec.md
 - **Tests:** frontend/src/components/board/CommentReactionsBar.test.tsx; frontend/src/board/commentMentions.test.ts
 - **Known limitations:** Prototype lacks edit/delete/mention picker/full length
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/components/board/CommentReactionsBar.tsx; develop:frontend/src/board/commentMentions.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/CommentReactions.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1267,14 +1267,14 @@
 - **Specs:** openspec/specs/task-checklists-and-watchers/spec.md
 - **Tests:** frontend/src/components/board/TaskChecklistSection.test.tsx; frontend/src/pages/BoardPage.checklist.test.tsx
 - **Known limitations:** —
-- **Next action:** EXTEND · **Verification:** TEST_VERIFIED
+- **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskWatcherController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskWatcherController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskChecklistSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1293,15 +1293,15 @@
 - **Specs:** openspec/specs/task-file-attachments/spec.md
 - **Tests:** frontend/src/components/board/TaskAttachmentsSection.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAttachmentsSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No attachment UI in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | No attachment UI in prototype |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1319,15 +1319,15 @@
 - **Specs:** openspec/specs/task-dependencies-and-estimation/spec.md
 - **Tests:** frontend/src/components/board/TaskDependenciesSection.test.tsx; frontend/src/pages/BoardPage.dependencies.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDependenciesSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No dependency/estimation UI in prototype |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | No dependency/estimation UI in prototype |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1345,14 +1345,14 @@
 - **Specs:** openspec/specs/card-archive-and-comments/spec.md
 - **Tests:** frontend/src/components/board/ArchivedCardsDrawer.test.tsx; frontend/src/pages/BoardPage.crud.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/ArchivedCardsDrawer.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1371,14 +1371,14 @@
 - **Specs:** —
 - **Tests:** frontend/src/components/board/TaskActivityHistorySection.test.tsx
 - **Known limitations:** CI history is not task activity
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskActivityHistorySection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1397,14 +1397,14 @@
 - **Specs:** openspec/specs/task-pull-request-details/spec.md; openspec/specs/git-actor-attribution/spec.md
 - **Tests:** frontend/src/pages/BoardPage.gitci.test.tsx; frontend/src/components/board/TaskGitActivitySection.test.tsx
 - **Known limitations:** Prototype git evidence is a controlled demo fixture, not provider data
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskGitBadges.tsx; develop:frontend/src/components/board/TaskGitActivitySection.tsx; develop:frontend/src/components/board/TaskPullRequestPanel.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/PipelineEvidence.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1416,21 +1416,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-GITCI-001, SCR-GITCI-002
-- **Interactions:** INT-GITCI-002, INT-GITCI-003
+- **Screens:** SCR-GITCI-001, SCR-GITCI-002, SCR-BOARD-007
+- **Interactions:** INT-GITCI-003
 - **API contracts:** `GET /api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks`
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-pull-request-details/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md
 - **Tests:** —
 - **Known limitations:** STOMP timing log and per-step raw transcript are simulation only (GAP-042)
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubWebhookController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubWebhookController.java |
 | productionFrontend | PARTIAL · API_CONNECTED | develop:frontend/src/components/board/TaskPullRequestPanel.tsx; develop:frontend/src/pages/BoardPage.gitci.test.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workflows/Runs.tsx; worktree:docs/component-gallery/src/sections/PipelineEvidence.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -1442,7 +1442,7 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-GITCI-003, SCR-GITCI-001
+- **Screens:** SCR-GITCI-003, SCR-GITCI-001, SCR-GITCI-002
 - **Interactions:** INT-GITCI-006
 - **API contracts:** `GET /api/v1/gitci/failures/clusters`, `POST /api/v1/gitci/failures/cluster`
 - **Event contracts:** —
@@ -1453,11 +1453,11 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java; develop:openspec/specs/ci-failure-clustering/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java; develop:openspec/specs/ci-failure-clustering/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CiFailureClustersPanel.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | Prototype only has failed/passed filter; no cluster panel |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/Runs.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1479,11 +1479,11 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubWebhookController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitOutboxOpsController.java |
-| productionFrontend | NOT_APPLICABLE | No direct UI beyond repository setup |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_APPLICABLE | — |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubWebhookController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitOutboxOpsController.java |
+| productionFrontend | NOT_APPLICABLE · NOT_APPLICABLE | No direct UI beyond repository setup |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_APPLICABLE · NOT_APPLICABLE | — |
 
 **Evidence:** develop:docs/ARCHITECTURE.md
 
@@ -1501,14 +1501,14 @@
 - **Specs:** docs/component-gallery/FAILURE_OWNERSHIP.md (proposal only)
 - **Tests:** —
 - **Known limitations:** Needs owner decision and OpenSpec before implementation; do not map to task assignee or CI status
-- **Next action:** DEFER · **Verification:** RUNTIME_VERIFIED
+- **Next action:** DEFER · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
-| productionFrontend | NOT_IMPLEMENTED | No failure ownership UI; only task assignee and CI evidence |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java; develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
+| productionFrontend | UNKNOWN · UNKNOWN | No failure ownership UI; only task assignee and CI evidence |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/FailureOwner.tsx; worktree:docs/component-gallery/src/sections/failure.ts; worktree:docs/component-gallery/FAILURE_OWNERSHIP.md |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1527,15 +1527,15 @@
 - **Specs:** openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
 - **Tests:** frontend/src/components/ChatPanel.test.tsx
 - **Known limitations:** Prototype lacks chat entry; do not treat AI triage button as chat
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
 | gallery | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/AiSection.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No chat entry in #product; Triage AI button is not the chat assistant |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1553,15 +1553,15 @@
 - **Specs:** openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md
 - **Tests:** frontend/src/components/chat/TaskProposalCard.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No breakdown/approval flow in #product |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1579,14 +1579,14 @@
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
 - **Tests:** frontend/src/components/board/TaskSummarySection.test.tsx
 - **Known limitations:** —
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1605,15 +1605,15 @@
 - **Specs:** openspec/specs/ai-task-summary-and-board-generation/spec.md
 - **Tests:** frontend/src/components/board/AiBoardDraftModal.test.tsx
 - **Known limitations:** Prototype does not represent AI board draft
-- **Next action:** REUSE · **Verification:** TEST_VERIFIED
+- **Next action:** REUSE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No AI draft in prototype create-board |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1631,14 +1631,14 @@
 - **Specs:** openspec/specs/ai-suggested-fix-and-checklist/spec.md; openspec/changes/t-080-fix-ci-summary-and-clustering-p0/specs/ci-failure-summary/spec.md
 - **Tests:** frontend/src/components/board/TaskAiFixSection.test.tsx; frontend/src/components/board/aiFixCommand.test.ts
 - **Known limitations:** Prototype AI response is scripted; copy action only reads clipboard on click
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/SuggestedFixController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/AiChecklistController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/SuggestedFixController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/AiChecklistController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAiFixSection.tsx; develop:frontend/src/components/board/aiFixCommand.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -1651,20 +1651,20 @@
 - **Permission rules:** Personal access token scoped to caller; no PAT embedding in UI
 - **Business rules:** —
 - **Screens:** SCR-GITCI-002, SCR-ACCT-002
-- **Interactions:** INT-GITCI-005, INT-ACCT-004
+- **Interactions:** —
 - **API contracts:** `GET /sse`, `POST /mcp/message`, `POST/DELETE /api/v1/auth/tokens`
 - **Event contracts:** —
 - **Specs:** openspec/specs/mcp-server/spec.md
 - **Tests:** backend/app/src/test/java/io/devflow/auth/api/PersonalAccessTokenApiIntegrationTest.java
 - **Known limitations:** T-085 restricted demo keeps MCP closed by default
-- **Next action:** PRESERVE · **Verification:** TEST_VERIFIED
+- **Next action:** PRESERVE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/McpToolConfig.java; develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java; develop:openspec/specs/mcp-server/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/McpToolConfig.java; develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java; develop:openspec/specs/mcp-server/spec.md |
 | productionFrontend | PARTIAL · API_CONNECTED | develop:frontend/src/components/board/aiFixCommand.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx; worktree:docs/component-gallery/src/product/account/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -1677,20 +1677,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-NOTIF-001, SCR-NOTIF-002
-- **Interactions:** INT-NOTIF-001, INT-NOTIF-003, INT-NOTIF-005
+- **Interactions:** INT-SHELL-002, INT-NOTIF-001, INT-NOTIF-002, INT-NOTIF-003, INT-NOTIF-005
 - **API contracts:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `DELETE /api/v1/notifications/{id}`
 - **Event contracts:** —
 - **Specs:** openspec/specs/task-comment-notifications/spec.md
 - **Tests:** frontend/src/components/notification/NotificationBell.test.tsx
 - **Known limitations:** No server mark-unread or search/filter API; prototype claim/handoff notices and checklist notices are not backend events
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/notification/NotificationBell.tsx; develop:frontend/src/components/notification/NotificationDropdown.tsx; develop:frontend/src/hooks/useNotificationSync.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
-| gallery | NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx; worktree:docs/component-gallery/src/sections/Inbox.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1702,21 +1702,21 @@
 - **Roles:** USER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-NOTIF-003, SCR-NOTIF-002
-- **Interactions:** INT-NOTIF-004, INT-NOTIF-006
+- **Screens:** SCR-NOTIF-003, SCR-NOTIF-002, SCR-ACCT-001
+- **Interactions:** INT-ACCT-005, INT-NOTIF-004, INT-NOTIF-006
 - **API contracts:** `GET/PUT /api/v1/notifications/preferences`, `GET/POST /api/v1/notifications/mute`, `GET /api/v1/notifications/digest/preview`
 - **Event contracts:** —
 - **Specs:** openspec/specs/notification-email-delivery/spec.md; openspec/changes/m-003-mobile-backend-prereqs/specs/notification-email-delivery/spec.md
 - **Tests:** frontend/src/components/account/NotificationSettingsSection.test.tsx
 - **Known limitations:** Prototype preview is local; no real digest scheduling; workspace mute/board mute API UI not exposed in SPA yet
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java; develop:openspec/specs/notification-email-delivery/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java; develop:openspec/specs/notification-email-delivery/spec.md |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/NotificationSettingsSection.tsx; develop:frontend/src/components/notification/NotificationMuteMenu.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | VISUAL_ONLY · FIXTURE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1729,7 +1729,7 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-NOTIF-003
-- **Interactions:** INT-NOTIF-006
+- **Interactions:** —
 - **API contracts:** `GET/PUT /api/v1/notifications/preferences`, `GET /api/v1/notifications/digest/preview`
 - **Event contracts:** —
 - **Specs:** openspec/specs/notification-email-delivery/spec.md
@@ -1739,11 +1739,11 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java; develop:openspec/specs/notification-email-delivery/spec.md |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java; develop:openspec/specs/notification-email-delivery/spec.md |
 | productionFrontend | PARTIAL · API_CONNECTED | develop:frontend/src/components/account/NotificationSettingsSection.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No email delivery in prototype; local preview only |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | No email delivery in prototype; local preview only |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
 
@@ -1755,20 +1755,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-WORK-007
-- **Interactions:** INT-WORK-005
+- **Interactions:** INT-WORK-005, INT-NOTIF-007
 - **API contracts:** `GET/POST/PUT/DELETE /api/v1/workspaces/{workspaceId}/webhooks`, `POST /api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test`
 - **Event contracts:** —
 - **Specs:** openspec/specs/chat-webhook-alerts/spec.md
 - **Tests:** frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx
 - **Known limitations:** Prototype delivery history is fixture only
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java; develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookService.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1781,23 +1781,23 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-AI-002, SCR-BOARD-006
-- **Interactions:** INT-SEARCH-001, INT-SHELL-001
+- **Interactions:** INT-SEARCH-001
 - **API contracts:** `GET /api/v1/workspaces/{workspaceId}/tasks/search`
 - **Event contracts:** —
 - **Specs:** openspec/specs/workspace-task-discovery/spec.md
 - **Tests:** frontend/src/components/search/GlobalSearch.test.tsx
 - **Known limitations:** Prototype does not enforce workspace scoping or stale permission on result
-- **Next action:** CONNECT · **Verification:** RUNTIME_VERIFIED
+- **Next action:** CONNECT · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/search/GlobalSearch.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### CAP-RT-001 · Board realtime synchronization
 
@@ -1807,20 +1807,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-BOARD-002
-- **Interactions:** INT-BOARD-006
+- **Interactions:** —
 - **API contracts:** —
 - **Event contracts:** Board task change events via STOMP /topic/boards/{boardId}
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md; openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
 - **Tests:** frontend/src/realtime/boardMutation.test.ts; backend/app/src/test/java/io/devflow/gitci/GitCiReadApiAndRealtimeIntegrationTest.java
 - **Known limitations:** Prototype realtime is simulated only; T-085 five-service transport is spec only
-- **Next action:** PRESERVE · **Verification:** TEST_VERIFIED
+- **Next action:** PRESERVE · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/app/src/main/java/io/devflow/config/WebSocketConfig.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/app/src/main/java/io/devflow/config/WebSocketConfig.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/hooks/useBoardSync.ts; develop:frontend/src/board/boardSyncCoordinator.ts; develop:frontend/src/realtime/boardMutation.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/Demo.tsx; worktree:docs/component-gallery/src/sections/Inbox.tsx |
 
 **Evidence:** develop:docs/ARCHITECTURE.md, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -1833,20 +1833,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-BOARD-002
-- **Interactions:** INT-BOARD-006
+- **Interactions:** —
 - **API contracts:** `GET /api/v1/boards/{boardId}/presence`
 - **Event contracts:** —
 - **Specs:** —
 - **Tests:** frontend/src/components/board/BoardPresenceBar.test.tsx
 - **Known limitations:** Prototype online indicator is static
-- **Next action:** EXTEND · **Verification:** TEST_VERIFIED
+- **Next action:** EXTEND · **Verification:** TEST_EXISTS
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardPresenceController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/board/BoardPresenceBar.tsx; develop:frontend/src/realtime/boardPresence.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md
@@ -1859,20 +1859,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-NOTIF-001, SCR-NOTIF-002
-- **Interactions:** INT-NOTIF-001, INT-NOTIF-005
+- **Interactions:** —
 - **API contracts:** —
 - **Event contracts:** TaskAssignedEvent, TaskCommentedEvent, TaskWatcherSubscribedEvent
 - **Specs:** openspec/specs/task-comment-notifications/spec.md
 - **Tests:** frontend/src/hooks/notificationStore.test.ts
 - **Known limitations:** Prototype reconnect/retry is visual simulation only
-- **Next action:** PRESERVE · **Verification:** TEST_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/hooks/useNotificationSync.ts; develop:frontend/src/stores/notificationStore.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
@@ -1885,21 +1885,21 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-AI-001
-- **Interactions:** INT-AI-001
+- **Interactions:** —
 - **API contracts:** —
 - **Event contracts:** Chat STOMP /app/chat, /app/chat/cancel, /user/queue/chat
 - **Specs:** openspec/changes/devflow-redesign-c/specs/workspace-interface/spec.md
 - **Tests:** —
 - **Known limitations:** Prototype no chat; demo fixture only
-- **Next action:** PRESERVE · **Verification:** TEST_VERIFIED
+- **Next action:** PRESERVE · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/hooks/useChatWebSocket.ts; develop:frontend/src/components/chat/chatStream.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
-| gallery | NOT_APPLICABLE | — |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | No chat panel in prototype |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
 
@@ -1910,21 +1910,21 @@
 - **Roles:** MEMBER, ADMIN, OWNER
 - **Permission rules:** —
 - **Business rules:** —
-- **Screens:** SCR-SHELL-001, SCR-BOARD-007
-- **Interactions:** INT-A11Y-001, INT-SHELL-004, INT-SHELL-005
+- **Screens:** SCR-SHELL-001, SCR-BOARD-007, SCR-BOARD-016, SCR-SHELL-002, SCR-SHELL-003
+- **Interactions:** INT-A11Y-001
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md; docs/component-gallery/DESIGN_SYSTEM.md
 - **Tests:** —
 - **Known limitations:** Manual axe items open; three legacy script failures remain GAP-055; screen reader/Safari/physical device not verified
-- **Next action:** EXTEND · **Verification:** RUNTIME_VERIFIED
+- **Next action:** EXTEND · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_APPLICABLE | — |
-| productionFrontend | PARTIAL | develop:frontend/src/components/common/UiPrimitives.tsx; develop:frontend/src/components/common/PageBoundary.tsx |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| productionFrontend | PARTIAL · UNKNOWN | develop:frontend/src/components/common/UiPrimitives.tsx; develop:frontend/src/components/common/PageBoundary.tsx |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/DESIGN_SYSTEM.md; runtime:docs/component-gallery/audit/evidence/batch-1-5/identity-matrix.jsonl; runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md
@@ -1937,20 +1937,20 @@
 - **Permission rules:** —
 - **Business rules:** —
 - **Screens:** SCR-SHELL-001
-- **Interactions:** INT-SHELL-003, INT-A11Y-002
+- **Interactions:** INT-A11Y-002
 - **API contracts:** —
 - **Event contracts:** —
 - **Specs:** openspec/changes/t-077-ux-polish-i18n-shortcuts-presence/specs/ux-polish-i18n-shortcuts-presence-reactions/spec.md
 - **Tests:** frontend/src/i18n/I18nProvider.test.tsx
 - **Known limitations:** Prototype locale not persisted (GAP-016); translation coverage not audited across production pages
-- **Next action:** ALIGN · **Verification:** RUNTIME_VERIFIED
+- **Next action:** ALIGN · **Verification:** SOURCE_VERIFIED
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_APPLICABLE | — |
+| backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | productionFrontend | IMPLEMENTED · LOCAL_STATE | develop:frontend/src/i18n/I18nProvider.tsx; develop:frontend/src/i18n/messages.vi.ts; develop:frontend/src/i18n/messages.en.ts |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/index.tsx; runtime:docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1973,10 +1973,10 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | SPEC_ONLY | develop:openspec/changes/t-085-five-service-migration/design.md; develop:openspec/changes/t-085-five-service-migration/proposal.md |
-| productionFrontend | NOT_APPLICABLE | Profile is backend/gateway behavior; frontend must handle closed routes |
-| frontendDemo | NOT_APPLICABLE | — |
-| gallery | NOT_APPLICABLE | — |
-| prototype | PARTIAL | worktree:docs/component-gallery/src/product/Demo.tsx |
+| backend | SPEC_ONLY · NOT_APPLICABLE | develop:openspec/changes/t-085-five-service-migration/design.md; develop:openspec/changes/t-085-five-service-migration/proposal.md |
+| productionFrontend | NOT_APPLICABLE · NOT_APPLICABLE | Profile is backend/gateway behavior; frontend must handle closed routes |
+| frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| gallery | NOT_APPLICABLE · NOT_APPLICABLE | — |
+| prototype | PARTIAL · UNKNOWN | worktree:docs/component-gallery/src/product/Demo.tsx |
 
 **Evidence:** worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md, worktree:docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md

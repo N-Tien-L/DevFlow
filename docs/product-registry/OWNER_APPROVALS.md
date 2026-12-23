@@ -1,0 +1,56 @@
+# Owner approvals and instructions (evidence log)
+
+This file records owner instructions that are used as **approval evidence** in the Registry. It does not implement or approve product changes beyond the stated scope.
+
+## 2026-12-22 — Unified DevFlow UI workflow (owner instruction for Registry correction)
+
+Recorded verbatim in intent from the owner brief for this Registry correction session:
+
+- **Component Gallery** is the design and review workspace for UI/UX units (tokens, primitives, composites, business components, modals/drawers, layouts, alternatives, responsive behavior, states, accessibility). It may contain multiple design variants A/B/C and is **not** required to cover 100% of business interaction, full navigation, or backend integration. Missing business interaction in Gallery is **not** a product gap.
+- **Product Prototype** at `#product/dashboard` is the single official integrated preview surface for the owner to evaluate the full DevFlow experience. Component Gallery and Product Prototype share one preview app and infrastructure and may share components; they are not independent products that must reach feature parity with each other.
+- Prototype target: full functional parity with current UI-scope business behaviour, preserving production frontend capabilities, screens/entry points/navigation, user journeys, business rules, permissions, validation, API/DTO contracts, state transitions, mock realtime semantics, error handling and recovery, with low rewrite cost for migration. Prototype may use fixtures/local state/mock adapters to reach **mock business parity**; it is not required to connect to a real backend.
+- Approved UI is applied to Prototype. Production frontend and backend on `origin/develop` remain the functional baseline. Migration readiness is assessed separately from implementation. Prototype is **not** asserted to already have 100% parity.
+- Historical references (`docs/wireframes/`, `docs/design-review/`, `frontend/demo/`, old alternatives and audit reports) are reference sources, not parallel products.
+
+**Scope limitation:** this instruction approves the workflow, stage roles and evaluation model. It does **not** approve every existing route, screen detail, visual token deviation or behaviour, and it does not override DEC-017/DEC-018/DEC-023 drift items (which still need owner confirmation).
+
+## 2026-12-22 — Chốt tạm đợt 1.5
+
+Owner đã review xong và đồng ý giữ protocol hiện tại để chuyển sang đợt tiếp theo. Dời polish sang vòng sau. Dùng [bản đã kiểm tra lại](VERIFICATION_REPORT.md) làm mốc hồi quy. Giữ nguyên các giới hạn đã ghi, trạng thái từng GAP và quyết định thiết kế còn mở. Mốc này không xác nhận đủ parity hay sẵn sàng migration.
+
+[Kế hoạch và prompt đợt 2](BATCH_2_PROMPT.md) là đề xuất triển khai tiếp theo.
+
+## 2026-12-22 — Cài đặt workspace và nhật ký
+
+Owner duyệt hai màn Gallery sau khi xem [bố cục đã chỉnh](evidence/batch-2/ui-polish/results.json) và yêu cầu đưa cả hai vào Product Prototype. Phê duyệt bao gồm giao diện cài đặt chung và nhật ký đã trình bày, cùng việc dùng giao diện đó trong Prototype. Xác nhận này chỉ áp dụng cho môi trường xem thử bằng dữ liệu mẫu.
+
+## 2026-12-22 — Chốt đợt 2
+
+Owner xác nhận chốt đợt 2 trong Product Prototype. GAP-011 đến GAP-016 đều đạt trong phạm vi dữ liệu mẫu. Mốc bàn giao gồm [kiểm chứng đợt 2](evidence/batch-2/REVIEW.md) và [kiểm tra tích hợp hai màn đã duyệt](evidence/batch-2/prototype-approval/README.md). Việc tích hợp production và đánh giá migration thuộc phạm vi riêng.
+
+## Batch 3 — Tích hợp theo giao diện Product Prototype hiện tại
+
+Owner yêu cầu thực hiện cả sáu nhóm sau khi đối chiếu trực tiếp với Prototype. Phạm vi tích hợp là hành vi mẫu vào Dashboard C, Kanban và Backlog đang dùng. Các điểm vào và điều khiển bổ sung nằm trong shell Product. Gallery Batch 3 được giữ làm bản thử độc lập có liên kết tới Prototype hiện tại. Xem [kết quả tích hợp](evidence/batch-3/PROTOTYPE.md).
+
+## Chốt Batch 3 trong Product Prototype
+
+Owner yêu cầu chốt nếu không còn blocker. Các gate cho luồng mock đã qua và Batch 3 được chốt trong phạm vi đó. GAP-013 đã kiểm tra lại. Năm nhóm GAP-017, GAP-019, GAP-020, GAP-021 và GAP-022 đạt. GAP-018 đã có snapshot hiện tại và lịch sử theo board, giữ PARTIALLY_RESOLVED đối với công thức tiến độ quá khứ. GAP-051 tiếp tục DEFERRED. Phạm vi chốt không bao gồm production parity hoặc migration.
+
+[Mốc kiểm chứng tích hợp](evidence/batch-3/PROTOTYPE.md) · [Kiểm tra sau chỉnh dialog](evidence/batch-3/polish.cfbkeD/REVIEW.md) · [Smoke test Orca](evidence/batch-3/orca-live.32FiK0/final-progress.log)
+
+## Chốt đợt 4 trong Product Prototype
+
+Owner xác nhận đã chốt đợt 4. Giữ phạm vi dữ liệu mẫu của [báo cáo triển khai](evidence/batch-4/REVIEW.md). [Review sau nghiệm thu](evidence/batch-4/FOLLOW_UP.md) ghi các sai lệch cần xử lý tiếp. Mốc này không xác nhận migration hay phê duyệt thay đổi giới hạn task ở DEC-023.
+
+## Chốt thiết kế Task Detail tối giản (sau Đợt 5)
+
+Owner chốt bố cục Task Detail chỉ đọc (Header + badge/chip màu nhãn + meta gọn + Mô tả + 1 luồng Thảo luận + Git & CI), toàn bộ form sửa gom vào 1 nút `Cấu hình` mở modal riêng (Thuộc tính, Nhãn, Phụ thuộc, Trường tùy chỉnh, Lưu trữ, QA tools). Đồng thời yêu cầu triển khai **Multiple Assignees** trên Prototype theo contract dùng chung với production ([MULTI_ASSIGNEE_PROD_PROMPT.md](MULTI_ASSIGNEE_PROD_PROMPT.md)).
+
+## 2026-12-23 — PR-0 shared frontend foundations
+
+Owner instruction: “Duyệt DEC-013 và DEC-018. Chốt Prototype, xác minh Registry và chuẩn bị OpenSpec cho PR-0.”
+
+- DEC-013 approves reuse of production UiPrimitives and the existing stack, with scoped shadcn/Radix wrappers as needed. Kibo remains a reference. No blanket dependency adoption.
+- DEC-018 approves Light/Dark success, warning, destructive and chart tokens from the Gallery. See [the source comparison](evidence/pr-0/REVIEW.md).
+
+Scope covers design direction and migration strategy. Screen approvals, production parity, implementation and release remain separate decisions.

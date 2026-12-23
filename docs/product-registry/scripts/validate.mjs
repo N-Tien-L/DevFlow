@@ -1,224 +1,292 @@
 #!/usr/bin/env node
-/**
- * DevFlow Product Registry validator.
- * Uses Node built-ins only. No backend/DB required.
- * Validates: JSON syntax, schema-required/type/enum, duplicate IDs, broken references,
- * missing fields, missing evidence for IMPLEMENTED/APPROVED, NEW without dedupe evidence,
- * RESOLVED without verification, source existence, and generated Markdown drift.
- */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { loadRegistry, dataDir, registryDir, repoRoot, existsSource, statusCell } from './lib.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSource, git, loadCanonical, readJson, registryDir, repoRoot, routeFields, surfaces } from './lib.mjs';
 
 const errors = [];
 const warnings = [];
-const err = (msg) => errors.push(msg);
-const warn = (msg) => warnings.push(msg);
-
-function checkSchema(record, schemaName, label) {
-  const schemaPath = path.join(registryDir, 'schemas', schemaName);
-  if (!fs.existsSync(schemaPath)) { err(`missing schema ${schemaPath}`); return; }
-  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-  for (const req of schema.required || []) {
-    if (!(req in record)) err(`${label} missing required field '${req}' (${schemaName})`);
-  }
-  for (const [key, def] of Object.entries(schema.properties || {})) {
-    if (!(key in record) || record[key] === undefined) continue;
-    const val = record[key];
-    const types = Array.isArray(def.type) ? def.type : def.type ? [def.type] : null;
-    if (types) {
-      const typeOk = types.some((t) => {
-        if (t === 'null') return val === null;
-        if (t === 'array') return Array.isArray(val);
-        if (t === 'object') return val !== null && typeof val === 'object' && !Array.isArray(val);
-        if (t === 'integer') return Number.isInteger(val);
-        return typeof val === t;
-      });
-      if (!typeOk) err(`${label}.${key} has wrong type ${JSON.stringify(val).slice(0, 40)} (expected ${types.join('|')})`);
-      if (!typeOk) continue;
-    }
-    if (def.enum && !def.enum.includes(val)) err(`${label}.${key} invalid enum '${val}' (allowed: ${def.enum.join(', ')})`);
-    if (def.pattern && typeof val === 'string' && !new RegExp(def.pattern).test(val)) err(`${label}.${key} '${val}' does not match ${def.pattern}`);
-  }
-}
-
-let registry;
-try {
-  registry = loadRegistry();
-} catch (e) {
-  console.error(JSON.stringify({ ok: false, errors: [`JSON load failed: ${e.message}`], warnings: [] }, null, 2));
-  process.exit(1);
-}
-const { metadata, screens, capabilities, interactions, decisions, gaps } = registry;
-
-// metadata
-checkSchema(metadata, 'metadata.schema.json', 'metadata');
-for (const key of ['implementationStatus', 'dataBinding', 'verificationStatus', 'designStatus', 'nextAction', 'gapLifecycle']) {
-  const list = metadata.taxonomy?.[key];
-  if (!Array.isArray(list) || !list.length) err(`metadata.taxonomy.${key} missing`);
-}
-const TAX = metadata.taxonomy || {};
-
-// records schemas
-for (const s of screens) checkSchema(s, 'screen.schema.json', `screen ${s.id || '?'}`);
-for (const c of capabilities) checkSchema(c, 'capability.schema.json', `capability ${c.id || '?'}`);
-for (const i of interactions) checkSchema(i, 'interaction.schema.json', `interaction ${i.id || '?'}`);
-for (const d of decisions) checkSchema(d, 'decision.schema.json', `decision ${d.id || '?'}`);
-for (const g of gaps) checkSchema(g, 'gap.schema.json', `gap ${g.id || '?'}`);
-
-// duplicate IDs
-const dupes = (arr, name) => {
-  const set = new Set();
-  for (const id of arr) {
-    if (!id) { err(`${name} has record with missing id`); continue; }
-    if (set.has(id)) err(`duplicate ${name} id ${id}`);
-    set.add(id);
-  }
-  return set;
+const fail = (message) => errors.push(message);
+const schemaDir = path.join(registryDir, 'schemas');
+const schemas = new Map();
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const schema = (file) => {
+  if (!schemas.has(file)) schemas.set(file, readJson(path.join(schemaDir, file)));
+  return schemas.get(file);
 };
-const S = dupes(screens.map((x) => x.id), 'screen');
-const C = dupes(capabilities.map((x) => x.id), 'capability');
-const I = dupes(interactions.map((x) => x.id), 'interaction');
-const D = dupes(decisions.map((x) => x.id), 'decision');
-const G = dupes(gaps.map((x) => x.id), 'gap');
-// ensure unique across all categories
-for (const [a, setA] of [['screen', S], ['capability', C], ['interaction', I], ['decision', D], ['gap', G]]) {
-  for (const id of setA) if (!id.startsWith({ screen: 'SCR-', capability: 'CAP-', interaction: 'INT-', decision: 'DEC-', gap: 'GAP-' }[a])) err(`${a} id ${id} has wrong prefix`);
-}
 
-// references
-for (const s of screens) {
-  for (const x of s.relatedCapabilityIds) if (!C.has(x)) err(`screen ${s.id} references missing capability ${x}`);
-  for (const x of s.relatedInteractionIds) if (!I.has(x)) err(`screen ${s.id} references missing interaction ${x}`);
-  for (const x of s.relatedDecisionIds) if (!D.has(x)) err(`screen ${s.id} references missing decision ${x}`);
-  if (s.parentScreenId && !S.has(s.parentScreenId)) err(`screen ${s.id} parent ${s.parentScreenId} not found`);
-  for (const f of s.sourceFiles) {
-    const ok = fs.existsSync(path.join(repoRoot, f)) || (() => { try { execFileSync('git', ['cat-file', '-e', `origin/develop:${f}`], { cwd: repoRoot, stdio: 'ignore' }); return true; } catch { return false; } })();
-    if (!ok) err(`screen ${s.id} source file missing on worktree and origin/develop: ${f}`);
+function check(value, definition, label) {
+  if (definition.$ref) {
+    const [file, pointer] = definition.$ref.split('#/');
+    const target = pointer.split('/').reduce((node, key) => node[key], schema(file));
+    check(value, target, label);
+    return;
   }
-  for (const ref of [...s.wireframeReferences, ...s.designReferences]) {
-    const clean = ref.split('#')[0];
-    if (clean.includes(' ') || clean.startsWith('http')) continue;
-    if (!fs.existsSync(path.join(repoRoot, clean))) err(`screen ${s.id} reference file missing: ${ref}`);
+  const types = [definition.type].flat().filter(Boolean);
+  const actual = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  if (types.length && !types.some((type) => type === actual || (type === 'integer' && Number.isInteger(value)))) {
+    fail(`${label} expected ${types.join(' or ')}, got ${actual}`);
+    return;
   }
-}
-for (const c of capabilities) {
-  for (const x of c.screenIds) if (!S.has(x)) err(`capability ${c.id} references missing screen ${x}`);
-  for (const x of c.interactionIds) if (!I.has(x)) err(`capability ${c.id} references missing interaction ${x}`);
-  for (const surface of ['backendImplementation', 'productionFrontendImplementation', 'frontendDemoImplementation', 'galleryImplementation', 'prototypeImplementation']) {
-    const sp = c[surface];
-    if (!sp || typeof sp !== 'object') { err(`capability ${c.id} missing ${surface}`); continue; }
-    if (!TAX.implementationStatus?.includes(sp.status)) err(`capability ${c.id}.${surface}.status invalid ${sp.status}`);
-    if (sp.dataBinding && !TAX.dataBinding?.includes(sp.dataBinding)) err(`capability ${c.id}.${surface}.dataBinding invalid ${sp.dataBinding}`);
-    if (sp.status === 'IMPLEMENTED' && (!Array.isArray(sp.evidence) || sp.evidence.length === 0)) err(`capability ${c.id}.${surface} IMPLEMENTED without evidence`);
-    for (const e of sp.evidence || []) if (!existsSource(e)) err(`capability ${c.id}.${surface} evidence missing: ${e.ref}:${e.path}`);
+  if (definition.enum && !definition.enum.includes(value)) fail(`${label} invalid enum value ${value}`);
+  if (definition.pattern && !new RegExp(definition.pattern).test(value)) fail(`${label} invalid format`);
+  if (Array.isArray(value) && definition.items) {
+    value.forEach((item, index) => check(item, definition.items, `${label}[${index}]`));
   }
-  for (const e of c.evidence) if (!existsSource(e)) err(`capability ${c.id} evidence missing: ${e.ref}:${e.path}`);
-}
-for (const it of interactions) {
-  if (!C.has(it.capabilityId)) err(`interaction ${it.id} references missing capability ${it.capabilityId}`);
-  if (!S.has(it.screenId)) err(`interaction ${it.id} references missing screen ${it.screenId}`);
-  if (!TAX.dataBinding?.includes(it.connectedDataSource) && it.connectedDataSource !== 'LOCAL') err(`interaction ${it.id} data source '${it.connectedDataSource}' not in taxonomy (dataBinding)`);
-  if (it.connectedDataSource === 'LOCAL') warn(`interaction ${it.id} uses non-taxonomy data source LOCAL (should be LOCAL_STATE/NOT_APPLICABLE)`);
-  if (!TAX.verificationStatus?.includes(it.verificationStatus)) err(`interaction ${it.id} invalid verificationStatus ${it.verificationStatus}`);
-  if (!TAX.nextAction?.includes(it.nextAction)) err(`interaction ${it.id} invalid nextAction ${it.nextAction}`);
-  for (const [surface, sp] of Object.entries(it.implementationBySurface || {})) {
-    if (!TAX.implementationStatus?.includes(sp.status)) err(`interaction ${it.id}.${surface} invalid status ${sp.status}`);
-    if (sp.status === 'IMPLEMENTED' && (!Array.isArray(sp.evidence) || sp.evidence.length === 0)) err(`interaction ${it.id}.${surface} IMPLEMENTED without evidence`);
-    for (const e of sp.evidence || []) if (!existsSource(e)) err(`interaction ${it.id}.${surface} evidence missing: ${e.ref}:${e.path}`);
+  if (!object(value)) return;
+  for (const key of definition.required || []) {
+    if (!Object.hasOwn(value, key)) fail(`${label} missing required field ${key}`);
   }
-  for (const e of it.evidence) if (!existsSource(e)) err(`interaction ${it.id} evidence missing: ${e.ref}:${e.path}`);
-  if (it.nextAction === 'NEW') {
-    // prove duplicate-check evidence exists on all relevant surfaces or via screen decisions
-    const screen = screens.find((s) => s.id === it.screenId);
-    const checkedSurfaces = ['productionFrontend', 'prototype', 'gallery'].filter((k) => {
-      const sp = screen?.implementationBySurface?.[k];
-      return sp && sp.status !== 'UNKNOWN';
-    });
-    if (checkedSurfaces.length < 2 || !it.evidence.length) err(`interaction ${it.id} nextAction NEW lacks duplicate-check evidence on production/prototype/gallery`);
-  }
-}
-for (const s of screens) {
-  for (const [surface, sp] of Object.entries(s.implementationBySurface || {})) {
-    if (!TAX.implementationStatus?.includes(sp.status)) err(`screen ${s.id}.${surface} invalid status ${sp.status}`);
-    if (sp.status === 'IMPLEMENTED' && (!Array.isArray(sp.evidence) || sp.evidence.length === 0)) err(`screen ${s.id}.${surface} IMPLEMENTED without evidence`);
-    for (const e of sp.evidence || []) if (!existsSource(e)) err(`screen ${s.id}.${surface} evidence missing: ${e.ref}:${e.path}`);
-  }
-  if (!TAX.verificationStatus?.includes(s.verificationStatus)) err(`screen ${s.id} invalid verificationStatus ${s.verificationStatus}`);
-  if (!TAX.designStatus?.includes(s.designStatus)) err(`screen ${s.id} invalid designStatus ${s.designStatus}`);
-  if (!TAX.nextAction?.includes(s.nextAction)) err(`screen ${s.id} invalid nextAction ${s.nextAction}`);
-  if (s.designStatus === 'APPROVED') {
-    const approvedDecs = s.relatedDecisionIds.map((id) => decisions.find((d) => d.id === id)).filter((d) => d?.status === 'APPROVED');
-    if (!approvedDecs.length) err(`screen ${s.id} APPROVED without linked APPROVED decision/approval evidence`);
-  }
-  if (s.nextAction === 'NEW') {
-    const checked = ['productionFrontend', 'prototype', 'gallery'].filter((k) => {
-      const sp = s.implementationBySurface?.[k];
-      return sp && sp.status !== 'UNKNOWN';
-    });
-    const missingKnown = ['productionFrontend', 'prototype', 'gallery'].filter((k) => !s.implementationBySurface?.[k]);
-    if (missingKnown.length || checked.length < 3) err(`screen ${s.id} nextAction NEW lacks complete production/prototype/gallery duplicate check`);
-  }
-  for (const e of s.evidence) if (!existsSource(e)) err(`screen ${s.id} evidence missing: ${e.ref}:${e.path}`);
-}
-for (const d of decisions) {
-  if (!TAX.designStatus?.includes(d.status)) err(`decision ${d.id} invalid status ${d.status}`);
-  if (d.status === 'APPROVED' && (!Array.isArray(d.approvalEvidence) || d.approvalEvidence.length === 0)) err(`decision ${d.id} APPROVED without approvalEvidence`);
-  for (const e of [...d.approvalEvidence, ...d.evidence]) if (!existsSource(e)) err(`decision ${d.id} evidence missing: ${e.ref}:${e.path}`);
-  for (const s of d.affectedScreenIds) if (!S.has(s)) err(`decision ${d.id} references missing screen ${s}`);
-  if (d.supersededBy && !D.has(d.supersededBy)) err(`decision ${d.id} supersededBy ${d.supersededBy} not found`);
-  if (d.nextAction === 'NEW') err(`decision ${d.id} should not use nextAction`);
-}
-for (const g of gaps) {
-  if (!TAX.gapLifecycle?.includes(g.currentStatus)) err(`gap ${g.id} invalid lifecycle ${g.currentStatus}`);
-  if (!['P0', 'P1', 'P2', 'P3'].includes(g.priority)) err(`gap ${g.id} invalid priority ${g.priority}`);
-  if (!TAX.nextAction?.includes(g.recommendedNextAction)) err(`gap ${g.id} invalid recommendedNextAction ${g.recommendedNextAction}`);
-  for (const s of g.relatedScreenIds) if (!S.has(s)) err(`gap ${g.id} references missing screen ${s}`);
-  for (const c of g.relatedCapabilityIds) if (!C.has(c)) err(`gap ${g.id} references missing capability ${c}`);
-  for (const it of g.relatedInteractionIds) if (!I.has(it)) err(`gap ${g.id} references missing interaction ${it}`);
-  for (const e of [...g.currentEvidence, ...g.evidence]) if (!existsSource(e)) err(`gap ${g.id} evidence missing: ${e.ref}:${e.path}`);
-  if (g.currentStatus === 'RESOLVED') {
-    const hasVerification = /RUNTIME_VERIFIED|TEST_VERIFIED|verification|verified|test/i.test(g.verificationRequirement || '') && Array.isArray(g.evidence) && g.evidence.length > 0;
-    if (!hasVerification || !g.currentEvidence.length) err(`gap ${g.id} RESOLVED without verification evidence`);
-  }
-  if (g.recommendedNextAction === 'NEW') {
-    if (!g.existingReusableImplementation || Object.keys(g.existingReusableImplementation || {}).length) err(`gap ${g.id} NEW must have checked existing reusable implementations and recorded none`);
+  for (const [key, child] of Object.entries(value)) {
+    const rule = definition.properties?.[key] ?? definition.additionalProperties;
+    if (rule === false) fail(`${label} unexpected field ${key}`);
+    else if (object(rule)) check(child, rule, `${label}.${key}`);
   }
 }
 
-// baseline freshness hint: metadata baseline must match current registry baseline only when stale check run separately
-if (!metadata.baseline?.head || !metadata.baseline?.originDevelop) err('metadata baseline missing head/originDevelop');
+const evidenceCache = new Map();
+function verifyReference(ref, label) {
+  const key = `${ref.ref}:${ref.path}`;
+  if (!evidenceCache.has(key)) {
+    const safePath = ref.path && !path.isAbsolute(ref.path) && !ref.path.split(/[\\/]/).includes('..');
+    evidenceCache.set(key, Boolean(safePath && existsSource(ref)));
+  }
+  if (!evidenceCache.get(key)) fail(`${label} evidence missing: ${key}`);
+}
 
-// Reference GAP-ID reconciliation: every GAP-001..GAP-058 from register present
-const gapSource = path.join(repoRoot, 'docs/component-gallery/audit/04-GAP_REGISTER.md');
-if (fs.existsSync(gapSource)) {
-  const txt = fs.readFileSync(gapSource, 'utf8');
-  for (let n = 1; n <= 58; n++) {
-    const id = `GAP-${String(n).padStart(3, '0')}`;
-    if (new RegExp(`### ${id}\\b`).test(txt) && !G.has(id)) err(`existing ${id} from GAP_REGISTER missing in registry`);
+function evidenceIn(value, label) {
+  if (Array.isArray(value)) {
+    value.forEach((item) => evidenceIn(item, label));
+  } else if (object(value)) {
+    if (typeof value.ref === 'string' && typeof value.path === 'string') verifyReference(value, label);
+    else Object.values(value).forEach((item) => evidenceIn(item, label));
   }
 }
 
-// Markdown drift check via generate --check
-if (!errors.length) {
+function recordedPass(evidence, kind) {
+  if (evidence.kind !== kind || evidence.result !== 'PASS' || !evidence.resultPointer?.length ||
+    !evidence.observedAt || !Number.isFinite(Date.parse(evidence.observedAt)) ||
+    !evidence.recordedRevision || !evidence.scenario || !evidence.scope ||
+    !Object.keys(evidence.fingerprints ?? {}).length ||
+    !['runtime','worktree'].includes(evidence.ref) || !evidence.path.endsWith('.json')) return false;
   try {
-    execFileSync(process.execPath, [path.join(registryDir, 'scripts/generate.mjs'), '--check'], { cwd: repoRoot, stdio: 'pipe' });
-  } catch (e) {
-    const out = (e.stdout?.toString?.() || '') + (e.stderr?.toString?.() || '');
-    let stale = [];
-    try { stale = JSON.parse(out).stale || []; } catch { stale = []; }
-    if (stale.length) err(`generated Markdown differs from JSON (run generate.mjs): ${stale.join(', ')}`);
-    else err(`generate --check failed: ${out.trim().slice(0, 300)}`);
+    const log = readJson(path.join(repoRoot, evidence.path));
+    const value = evidence.resultPointer.reduce((node, key) => node && Object.hasOwn(node, key) ? node[key] : undefined, log);
+    return [0, 'PASS', 'passed'].includes(value);
+  } catch {
+    return false;
   }
 }
 
-const report = {
-  ok: errors.length === 0,
-  checkedAt: new Date().toISOString(),
-  counts: { screens: screens.length, capabilities: capabilities.length, interactions: interactions.length, decisions: decisions.length, gaps: gaps.length },
-  errors,
-  warnings
-};
-console.log(JSON.stringify(report, null, 2));
-process.exit(report.ok ? 0 : 1);
+function semantic(registry) {
+  const { metadata, screens, capabilities, interactions, decisions, gaps, routes, uiAssets } = registry;
+  const ids = new Set();
+  const indexes = {};
+  for (const [name, records] of Object.entries(registry)) {
+    if (name === 'metadata') continue;
+    indexes[name] = new Map();
+    for (const record of records) {
+      if (ids.has(record.id)) fail(`duplicate ID ${record.id}`);
+      ids.add(record.id);
+      indexes[name].set(record.id, record);
+      evidenceIn(record, record.id);
+    }
+  }
+  const link = (id, group, label) => {
+    if (!indexes[group].has(id)) fail(`${label} references missing ${group} ID ${id}`);
+    return indexes[group].get(id);
+  };
+  const links = (record, fields) => {
+    for (const [field, group] of Object.entries(fields)) {
+      const members = record[field] || [];
+      if (new Set(members).size !== members.length) fail(`${record.id} duplicate reference in ${field}`);
+      members.forEach((id) => link(id, group, record.id));
+    }
+  };
+
+  for (const record of [...screens, ...capabilities, ...interactions]) {
+    const bySurface = record.implementationBySurface ??
+      Object.fromEntries(surfaces.map((surface) => [surface, record[`${surface}Implementation`]]));
+    for (const [surface, entry] of Object.entries(bySurface)) {
+      if (['IMPLEMENTED','PARTIAL','VISUAL_ONLY'].includes(entry.status) && !entry.evidence.length) fail(`${record.id} ${surface} ${entry.status} without evidence`);
+      if (entry.status === 'NOT_IMPLEMENTED' && !entry.checkedScope?.some((e) => e.note && ['develop','worktree'].includes(e.ref))) fail(`${record.id} ${surface} NOT_IMPLEMENTED without checked scope evidence`);
+      if (['prototype','gallery','frontendDemo'].includes(surface) &&
+        ['API_CONNECTED','REALTIME_CONNECTED','SERVER_MANAGED'].includes(entry.dataBinding)) fail(`${record.id} ${surface} claims live data binding for a local surface`);
+    }
+    const proof = record.verificationEvidence || [];
+    if (record.verificationStatus === 'RUNTIME_VERIFIED' && !proof.some((e) => recordedPass(e, 'RUNTIME_RESULT'))) fail(`${record.id} RUNTIME_VERIFIED without recorded runtime evidence`);
+    if (record.verificationStatus === 'TEST_PASSED' && !proof.some((e) => recordedPass(e, 'TEST_RESULT'))) fail(`${record.id} TEST_PASSED without recorded test result`);
+    if (record.verificationStatus === 'TEST_EXISTS' && !proof.some((e) => e.kind === 'TEST_DEFINITION')) fail(`${record.id} TEST_EXISTS without test definition`);
+    if (record.verificationStatus === 'STALE_EVIDENCE' && !proof.some((e) => Object.keys(e.fingerprints ?? {}).length)) fail(`${record.id} STALE_EVIDENCE lacks historical fingerprints`);
+    if (record.nextAction === 'NEW') checkNew(record);
+  }
+
+  function checkNew(record) {
+    const proof = record.duplicateCheck || [];
+    const relevant = ['productionFrontend','prototype','gallery','wireframes','designDecisions'];
+    if (!record.requirement || !relevant.every((surface) => proof.some((e) => e.surface === surface && e.note && e.ref && e.path))) {
+      fail(`${record.id} NEW without requirement and duplicate-check evidence`);
+    }
+  }
+
+  for (const record of screens) {
+    if (record.parentScreenId) link(record.parentScreenId, 'screens', record.id);
+    if (record.designStatus === 'APPROVED') fail(`${record.id} approval belongs on a scoped design decision`);
+    for (const field of [...Object.values(routeFields), 'relatedCapabilityIds','relatedInteractionIds','relatedDecisionIds']) {
+      if (Object.hasOwn(record, field)) fail(`${record.id} stores derived field ${field}`);
+    }
+  }
+  const activeGap = (gap) => gap && !['RESOLVED','DUPLICATE','INVALIDATED'].includes(gap.currentStatus);
+  const mandatory = (capId) => interactions.filter((item) => item.capabilityId === capId);
+  for (const record of capabilities) {
+    links(record, { screenIds: 'screens' });
+    if (Object.hasOwn(record, 'interactionIds')) fail(`${record.id} stores derived interactionIds`);
+    const delivery = record.delivery;
+    links({ ...delivery, id: record.id }, {
+      blockerGapIds: 'gaps', approvalDecisionIds: 'decisions', reviewedInteractionIds: 'interactions'
+    });
+    const reverse = gaps.filter(g => g.blockingCapabilityIds?.includes(record.id)).map(g => g.id);
+    const allBlockers = new Set([...reverse, ...delivery.blockerGapIds]);
+    for (const id of allBlockers) {
+      if (!reverse.includes(id) || !delivery.blockerGapIds.includes(id)) fail(record.id + ' inconsistent blocker ' + id);
+    }
+    const blockers = [...allBlockers].some(id => activeGap(indexes.gaps.get(id)));
+    if (delivery.migrationReadiness === 'BLOCKED' && !blockers) fail(`${record.id} BLOCKED without an active blocker`);
+    if (delivery.migrationReadiness !== 'READY') continue;
+    if (blockers) fail(`${record.id} MIGRATION_READY with unresolved blocker`);
+    const approvals = (delivery.approvalDecisionIds ?? []).map(id => indexes.decisions.get(id));
+    if (!record.screenIds.length || !record.screenIds.every(screen =>
+      approvals.some(d => d?.status === 'APPROVED' && d.approvalScope === 'COMPONENT_DESIGN' &&
+        d.affectedScreenIds.includes(screen)))) fail(record.id + ' approval outside migration scope');
+    const reviewed = delivery.evidence ?? [];
+    const documented = entries => entries?.every(value => value.trim().length > 0);
+    if (!reviewed.some(e => e.ref === 'develop' && e.note?.trim()) ||
+        !reviewed.some(e => e.ref === 'worktree' && e.note?.trim()) ||
+        !documented(delivery.mockDependencies) || !documented(delivery.productionAdapters))
+      fail(record.id + ' missing production contract or prototype parity review');
+    if (delivery.designApproval !== 'APPROVED' || record.prototypeImplementation.status !== 'IMPLEMENTED' ||
+      !mandatory(record.id).length || delivery.businessParity !== 'VERIFIED' || delivery.contractCompatibility !== 'VERIFIED' ||
+      mandatory(record.id).some((item) => !delivery.reviewedInteractionIds?.includes(item.id) ||
+        !['RUNTIME_VERIFIED','TEST_PASSED'].includes(item.verificationStatus))) {
+      fail(`${record.id} MIGRATION_READY lacks scoped approval, parity, contract, verified interactions or adapter assessment`);
+    }
+  }
+  for (const item of interactions) {
+    const capability = link(item.capabilityId, 'capabilities', item.id);
+    link(item.screenId, 'screens', item.id);
+    if (capability && !capability.screenIds.includes(item.screenId)) fail(`${item.id} screen relationship missing from ${capability.id}`);
+  }
+  for (const decision of decisions) {
+    links(decision, { affectedScreenIds: 'screens' });
+    if (decision.supersededBy) link(decision.supersededBy, 'decisions', decision.id);
+    if (decision.status === 'APPROVED' &&
+      (decision.approvalScope === 'UNCONFIRMED' || !decision.approvalEvidence.some((e) => e.note && e.ref !== 'runtime'))) {
+      fail(`${decision.id} APPROVED without scoped approval evidence`);
+    }
+  }
+  for (const gap of gaps) {
+    links(gap, { relatedScreenIds: 'screens', relatedCapabilityIds: 'capabilities', relatedInteractionIds: 'interactions' });
+    links(gap, { blockingCapabilityIds: 'capabilities' });
+    for (const id of gap.blockingCapabilityIds ?? []) {
+      if (!gap.relatedCapabilityIds.includes(id)) fail(gap.id + ' blocker outside related capabilities ' + id);
+    }
+    if (gap.relatedCapabilityIds.length && !gap.relatedCapabilityIds.some(id => indexes.capabilities.get(id)?.module === gap.module))
+      warnings.push(gap.id + ' cross-module gap, review ownership');
+    for (const ref of gap.dependencies) {
+      if (ref.startsWith('GAP-')) link(ref, 'gaps', gap.id);
+      else if (ref.startsWith('DEC-')) link(ref, 'decisions', gap.id);
+      else if (ref.startsWith('openspec/')) verifyReference({ ref: 'develop', path: ref }, gap.id);
+    }
+    if (gap.restrictedDemo !== (gap.scope === 'RESTRICTED_DEMO') || gap.restrictedDemo !== (gap.id === 'GAP-058')) fail(`${gap.id} invalid restricted demo scope`);
+    if (gap.currentStatus === 'PARTIALLY_RESOLVED' && (!gap.partialCriterion || !gap.currentEvidence.some((e) => e.symbol))) fail(`${gap.id} PARTIALLY_RESOLVED without evidence for a specific criterion`);
+    if (gap.currentStatus === 'DEFERRED' && (!gap.deferral || !gap.assessment)) fail(`${gap.id} DEFERRED without a deferral scope and rationale`);
+    if (gap.currentStatus === 'RESOLVED' && !gap.resolutionEvidence?.some((e) => recordedPass(e, 'RUNTIME_RESULT') || recordedPass(e, 'TEST_RESULT'))) fail(`${gap.id} RESOLVED without recorded verification`);
+    if (gap.recommendedNextAction === 'NEW') checkNew(gap);
+  }
+  for (let number = 1; number <= 60; number++) {
+    const id = `GAP-${String(number).padStart(3, '0')}`;
+    if (!indexes.gaps.has(id)) fail(`missing historical ${id}`);
+  }
+
+  const screenContracts = new Map([
+    ['#product/calendar', 'SCR-BOARD-002'], ['#product/first-board', 'SCR-BOARD-002'],
+    ['#product/mfa', 'SCR-AUTH-007'], ['/login pending MFA challenge', 'SCR-AUTH-007'],
+    ['#product/triage/:prId', 'SCR-GITCI-002'], ['#product/:page/task/:taskId', 'SCR-BOARD-007'],
+    ['#product/triage/:prId/task/:taskId', 'SCR-BOARD-007'], ['(ChatPanel floating overlay)', 'SCR-AI-001']
+  ]);
+  for (const [pattern, screen] of screenContracts) {
+    const surface = pattern.startsWith('#') ? 'prototype' : 'productionFrontend';
+    if (!routes.some(r => r.surface === surface && r.pattern === pattern && r.screenId === screen))
+      fail(pattern + ' missing or wrong logical screen, expected ' + screen);
+  }
+  const routeKeys = new Set();
+  for (const route of routes) {
+    const key = `${route.surface}:${route.pattern}`;
+    if (routeKeys.has(key)) fail(`duplicate route ${key}`);
+    routeKeys.add(key);
+    if (route.screenId) link(route.screenId, 'screens', route.id);
+    else if (!route.unmappedReason) fail(`${route.id} orphan route without a documented reason`);
+    links(route, { relatedScreenIds: 'screens' });
+  }
+  for (const asset of uiAssets) {
+    links(asset, { screenIds: 'screens', capabilityIds: 'capabilities', interactionIds: 'interactions', decisionIds: 'decisions' });
+    if (asset.galleryReadiness === 'GALLERY_READY' && !asset.previewPatterns.length) fail(`${asset.id} GALLERY_READY without a preview`);
+    asset.previewPatterns.forEach((pattern) => {
+      if (!routeKeys.has(`gallery:${pattern}`)) fail(`${asset.id} unknown Gallery preview ${pattern}`);
+    });
+    if (asset.productionEquivalent) verifyReference({ ref: 'develop', path: asset.productionEquivalent }, asset.id);
+  }
+
+  const app = git(['show', 'origin/develop:frontend/src/App.tsx']);
+  const gallery = 'docs/component-gallery/src/';
+  const readSource = (file) => fs.readFileSync(path.join(repoRoot, gallery, file), 'utf8');
+  const productPages = [...readSource('product/routes.ts').matchAll(/(?:export const pages[^=]*=\s*\[)([^\]]+)\]/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]));
+  const identity = readSource('product/identity/contract.ts');
+  const identityPages = [...identity.matchAll(/export const (?:authRoutes|workspaceRoutes)\s*=\s*\[([^\]]+)\]/g),
+    ...identity.matchAll(/export type Destination\s*=([^;]+);/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]));
+  const declared = [...(app || '').matchAll(/<Route\s+path=["']([^"']+)["']/g)].map((match) => match[1]);
+  if (!declared.length || !productPages.length || !identityPages.length) fail('route coverage extraction found an empty source inventory');
+  for (const sourceRoute of declared) {
+    if (!routes.some((r) => r.surface === 'productionFrontend' && r.pattern === sourceRoute && r.screenId && r.addressable && ['PAGE','CALLBACK','WILDCARD'].includes(r.routeType))) {
+      fail(`missing canonical production route ${sourceRoute}`);
+    }
+  }
+  for (const route of routes.filter((r) => r.surface === 'productionFrontend' && ['PAGE','CALLBACK','WILDCARD'].includes(r.routeType))) {
+    if (!declared.includes(route.pattern)) fail(`${route.id} canonical production route is absent from App.tsx`);
+  }
+  for (const page of new Set([...productPages, ...identityPages])) {
+    if (!routes.some((r) => r.surface === 'prototype' && r.pattern === `#product/${page}` && r.routeType === 'PAGE' && r.screenId)) {
+      fail(`missing canonical prototype page #product/${page}`);
+    }
+  }
+  // These are routing contracts with handler source rather than literal React Router declarations.
+  for (const [pattern, kind] of [
+    ['#product','REDIRECT'], ['#product/<unknown-or-invalid>','FALLBACK'],
+    ['#product/triage/:prId','DEEP_LINK'], ['#product/:page/task/:taskId','DEEP_LINK'],
+    ['#product/triage/:prId/task/:taskId','DEEP_LINK']
+  ]) {
+    if (!routes.some((r) => r.surface === 'prototype' && r.pattern === pattern && r.routeType === kind && r.screenId)) fail(`missing prototype routing contract ${pattern}`);
+  }
+}
+
+let counts = {};
+try {
+  const registry = loadCanonical();
+  check(registry.metadata, schema('metadata.schema.json'), 'metadata');
+  for (const [group, kind] of Object.entries({
+    screens: 'screen', capabilities: 'capability', interactions: 'interaction',
+    decisions: 'decision', gaps: 'gap', routes: 'route', uiAssets: 'ui-asset'
+  })) {
+    counts[group] = registry[group].length;
+    registry[group].forEach((record) => check(record, schema(`${kind}.schema.json`), record.id || group));
+  }
+  if (!errors.length) semantic(registry);
+} catch (error) {
+  fail(`Registry validation failed: ${error.message}`);
+}
+if (!errors.length) {
+  const result = spawnSync(process.execPath, [path.join(registryDir, 'scripts/generate.mjs'), '--check'], { encoding: 'utf8' });
+  if (result.status !== 0) fail(`generated Markdown validation failed: ${(result.stderr || result.stdout || '').trim()}`);
+}
+console.log(JSON.stringify({ ok: !errors.length, counts, errors, warnings }, null, 2));
+process.exitCode = errors.length ? 1 : 0;

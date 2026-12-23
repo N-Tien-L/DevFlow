@@ -16,87 +16,87 @@
 
 | ID | Capability | Screen | Interaction | Backend | Prod FE | Prototype | Data source | States | Missing | Verification | Next |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| INT-AUTH-001 | CAP-AUTH-001 | SCR-AUTH-001 | Sign in with email and password | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-002 | CAP-AUTH-004 | SCR-AUTH-001 | Continue with GitHub / OAuth callback | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | ALIGN |
-| INT-AUTH-003 | CAP-AUTH-005 | SCR-AUTH-007 | Verify MFA challenge | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-004 | CAP-AUTH-002 | SCR-AUTH-002 | Register account and resend verification | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 2 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-005 | CAP-AUTH-003 | SCR-AUTH-005 | Forgot and reset password | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-006 | CAP-AUTH-006 | SCR-SHELL-001 | Session expiry and renewal with return-to | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-AUTH-007 | CAP-AUTH-006 | SCR-SHELL-001 | Sign out | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 3 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-008 | CAP-WORK-004 | SCR-WORK-008 | Accept workspace invitation | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 8 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-AUTH-009 | CAP-WORK-001 | SCR-WORK-002 | Create workspace and first board then task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 8 | 2 | RUNTIME_VERIFIED | MERGE |
-| INT-ACCT-001 | CAP-IDENT-002 | SCR-ACCT-001 | Link or unlink GitHub account | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-ACCT-002 | CAP-IDENT-003 | SCR-ACCT-001 | Enable MFA and replace recovery codes | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | RUNTIME_VERIFIED | PRESERVE |
-| INT-ACCT-003 | CAP-IDENT-004 | SCR-ACCT-002 | Revoke browser session | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | RUNTIME_VERIFIED | ALIGN |
-| INT-ACCT-004 | CAP-IDENT-005 | SCR-ACCT-002 | Create, copy and revoke personal access token | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-ACCT-005 | CAP-NOTIF-002 | SCR-NOTIF-003 | Open notification preferences from account/settings | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 2 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-ACCT-006 | CAP-IDENT-006 | SCR-ACCT-002 | Delete account with verification | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-WORK-001 | CAP-WORK-009 | SCR-WORK-001 | Switch workspace and board | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-WORK-002 | CAP-WORK-003 | SCR-WORK-003 | Invite, change role, revoke member/invitation | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 5 | 4 | RUNTIME_VERIFIED | EXTEND |
-| INT-WORK-003 | CAP-WORK-002 | SCR-WORK-004 | Rename workspace, set default board, delete workspace | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 4 | 1 | TEST_VERIFIED | REUSE |
-| INT-WORK-004 | CAP-WORK-005 | SCR-WORK-006 | Connect repository and rotate webhook secret | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 2 | RUNTIME_VERIFIED | EXTEND |
-| INT-WORK-005 | CAP-NOTIF-004 | SCR-WORK-007 | Toggle and test chat webhook channel | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 5 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-WORK-006 | CAP-WORK-007 | SCR-WORK-005 | Filter and export audit logs | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | API_CONNECTED | 3 | 1 | TEST_VERIFIED | REUSE |
-| INT-SHELL-001 | CAP-SHELL-002 | SCR-AI-002 | Open Ctrl/Cmd K search and jump | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | RUNTIME_VERIFIED | CONNECT |
-| INT-SHELL-002 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open bell and mark notification read | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-SHELL-003 | CAP-SHELL-003 | SCR-SHELL-001 | Toggle language and theme | NOT_APPLICABLE | IMPLEMENTED | PARTIAL | LOCAL_STATE | 4 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-SHELL-004 | CAP-SHELL-001 | SCR-SHELL-002 | Open mobile navigation drawer and switch context | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-SHELL-005 | CAP-SHELL-004 | SCR-BOARD-016 | Use board keyboard shortcuts | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 8 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-SHELL-006 | CAP-DASH-001 | SCR-SHELL-003 | Open deep link and handle invalid/unknown route | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-DASH-001 | CAP-DASH-001 | SCR-DASH-001 | Switch dashboard persona | NOT_APPLICABLE | NOT_IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 1 | RUNTIME_VERIFIED | DEFER |
-| INT-DASH-002 | CAP-DASH-001 | SCR-DASH-001 | Filter dashboard work by status/owner/date and open task | PARTIAL | PARTIAL | IMPLEMENTED | LOCAL_STATE | 5 | 2 | RUNTIME_VERIFIED | DEFER |
-| INT-DASH-003 | CAP-DASH-001 | SCR-DASH-001 | Pin or hide dashboard widgets | NOT_IMPLEMENTED | NOT_IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 1 | RUNTIME_VERIFIED | DEFER |
-| INT-DASH-004 | CAP-DASH-002 | SCR-BOARD-006 | Open task from dashboard/My Tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-DASH-005 | CAP-DASH-003 | SCR-DASH-001 | Load more board activity / view progress | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 2 | RUNTIME_VERIFIED | CONNECT |
-| INT-BOARD-001 | CAP-BOARD-001 | SCR-BOARD-009 | Create board | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | RUNTIME_VERIFIED | MERGE |
-| INT-BOARD-002 | CAP-BOARD-001 | SCR-BOARD-011 | Edit board settings and lifecycle | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 5 | 1 | TEST_VERIFIED | REUSE |
-| INT-BOARD-003 | CAP-BOARD-001 | SCR-BOARD-012 | Manage board columns and WIP | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-004 | CAP-BOARD-003 | SCR-BOARD-002 | Switch board views | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | RUNTIME_VERIFIED | MERGE |
-| INT-BOARD-005 | CAP-TASK-001 | SCR-BOARD-008 | Create task quickly or with full fields | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 5 | 1 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-006 | CAP-BOARD-002 | SCR-BOARD-002 | Move card between columns (drag/pointer/touch/keyboard) | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 10 | 5 | RUNTIME_VERIFIED | MERGE |
-| INT-BOARD-007 | CAP-BOARD-004 | SCR-BOARD-002 | Search and filter board | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 6 | 4 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-008 | CAP-BOARD-005 | SCR-BOARD-002 | Select rows and run bulk actions with undo | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-009 | CAP-TASK-007 | SCR-BOARD-013 | Browse archived cards, restore or delete | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-BOARD-010 | CAP-BOARD-010 | SCR-BOARD-014 | Manage labels and assign to task | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 1 | 3 | TEST_VERIFIED | EXTEND |
-| INT-BOARD-011 | CAP-BOARD-011 | SCR-BOARD-015 | Define custom fields and edit task values | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 2 | 1 | TEST_VERIFIED | REUSE |
-| INT-BOARD-012 | CAP-BOARD-012 | SCR-BOARD-002 | Export board CSV/PDF | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-BOARD-013 | CAP-BOARD-006 | SCR-BOARD-003 | Rank backlog and run sprint lifecycle | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 4 | 5 | TEST_VERIFIED | EXTEND |
-| INT-BOARD-014 | CAP-BOARD-007 | SCR-BOARD-002 | Navigate calendar and open/edit task schedule | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 7 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-015 | CAP-BOARD-007 | SCR-BOARD-003 | Inspect timeline/sprint roadmap | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 6 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-BOARD-016 | CAP-BOARD-008 | SCR-BOARD-004 | View board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-BOARD-017 | CAP-BOARD-009 | SCR-BOARD-005 | Manage automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-TASK-001 | CAP-TASK-002 | SCR-BOARD-007 | Open and close task detail from source | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 9 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-TASK-002 | CAP-TASK-001 | SCR-BOARD-007 | Edit task title | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 7 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-TASK-003 | CAP-TASK-001 | SCR-BOARD-008 | Edit task fields (description, assignee, priority, dates) | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 3 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-TASK-004 | CAP-TASK-003 | SCR-BOARD-007 | Reply, edit and delete task comments with mentions | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 5 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-TASK-005 | CAP-TASK-003 | SCR-BOARD-007 | Toggle emoji reaction on comment | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 2 | RUNTIME_VERIFIED | PRESERVE |
-| INT-TASK-006 | CAP-TASK-004 | SCR-BOARD-007 | Tick/add checklist items and subscribe watcher | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 3 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-TASK-007 | CAP-TASK-005 | SCR-BOARD-007 | Upload, download and delete task attachment | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-TASK-008 | CAP-TASK-006 | SCR-BOARD-007 | Set task type/story points and manage dependencies | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-TASK-009 | CAP-TASK-008 | SCR-BOARD-007 | View task activity history | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-GITCI-001 | CAP-GITCI-001 | SCR-BOARD-007 | Open PR/CI linked from a task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 2 | RUNTIME_VERIFIED | EXTEND |
-| INT-GITCI-002 | CAP-FAIL-001 | SCR-GITCI-002 | Claim, request help and hand off CI failure | NOT_IMPLEMENTED | NOT_IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 9 | 1 | RUNTIME_VERIFIED | DEFER |
-| INT-GITCI-003 | CAP-GITCI-002 | SCR-GITCI-001 | Filter PR/CI runs list | PARTIAL | PARTIAL | IMPLEMENTED | LOCAL_STATE | 6 | 1 | RUNTIME_VERIFIED | ALIGN |
-| INT-GITCI-004 | CAP-AI-005 | SCR-GITCI-002 | Analyze CI failure, retry and accept checklist items | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 9 | 3 | RUNTIME_VERIFIED | EXTEND |
-| INT-GITCI-005 | CAP-AI-005 | SCR-GITCI-002 | Copy AI Markdown or MCP command | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 1 | RUNTIME_VERIFIED | PRESERVE |
+| INT-AUTH-001 | CAP-AUTH-001 | SCR-AUTH-001 | Sign in with email and password | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-AUTH-002 | CAP-AUTH-004 | SCR-AUTH-001 | Continue with GitHub / OAuth callback | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-AUTH-003 | CAP-AUTH-005 | SCR-AUTH-007 | Verify MFA challenge | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-AUTH-004 | CAP-AUTH-002 | SCR-AUTH-002 | Register account and resend verification | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 2 | SOURCE_VERIFIED | PRESERVE |
+| INT-AUTH-005 | CAP-AUTH-003 | SCR-AUTH-005 | Forgot and reset password | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-AUTH-006 | CAP-AUTH-006 | SCR-SHELL-001 | Session expiry and renewal with return-to | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 2 | TEST_PASSED | ALIGN |
+| INT-AUTH-007 | CAP-AUTH-006 | SCR-SHELL-001 | Sign out | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 3 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-AUTH-008 | CAP-WORK-004 | SCR-WORK-008 | Accept workspace invitation | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 8 | 1 | TEST_PASSED | PRESERVE |
+| INT-AUTH-009 | CAP-WORK-001 | SCR-WORK-002 | Create workspace and first board then task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 8 | 2 | TEST_PASSED | MERGE |
+| INT-ACCT-001 | CAP-IDENT-002 | SCR-ACCT-001 | Link or unlink GitHub account | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-ACCT-002 | CAP-IDENT-003 | SCR-ACCT-001 | Enable MFA and replace recovery codes | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | SOURCE_VERIFIED | PRESERVE |
+| INT-ACCT-003 | CAP-IDENT-004 | SCR-ACCT-002 | Revoke browser session | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-ACCT-004 | CAP-IDENT-005 | SCR-ACCT-002 | Create, copy and revoke personal access token | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-ACCT-005 | CAP-NOTIF-002 | SCR-NOTIF-003 | Open notification preferences from account/settings | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 2 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-ACCT-006 | CAP-IDENT-006 | SCR-ACCT-002 | Delete account with verification | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-WORK-001 | CAP-WORK-009 | SCR-WORK-001 | Switch workspace and board | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | TEST_PASSED | PRESERVE |
+| INT-WORK-002 | CAP-WORK-003 | SCR-WORK-003 | Invite, change role, revoke member/invitation | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 4 | SOURCE_VERIFIED | EXTEND |
+| INT-WORK-003 | CAP-WORK-002 | SCR-WORK-004 | Rename workspace, set default board, delete workspace | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 4 | 1 | RUNTIME_VERIFIED | REUSE |
+| INT-WORK-004 | CAP-WORK-005 | SCR-WORK-006 | Connect repository and rotate webhook secret | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 2 | SOURCE_VERIFIED | EXTEND |
+| INT-WORK-005 | CAP-NOTIF-004 | SCR-WORK-007 | Toggle and test chat webhook channel | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 5 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-WORK-006 | CAP-WORK-007 | SCR-WORK-005 | Filter and export audit logs | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 3 | 1 | RUNTIME_VERIFIED | REUSE |
+| INT-SHELL-001 | CAP-SHELL-002 | SCR-AI-002 | Open Ctrl/Cmd K search and jump | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 1 | SOURCE_VERIFIED | CONNECT |
+| INT-SHELL-002 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open bell and mark notification read | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-SHELL-003 | CAP-SHELL-003 | SCR-SHELL-001 | Toggle language and theme | NOT_APPLICABLE | IMPLEMENTED | PARTIAL | LOCAL_STATE | 4 | 2 | SOURCE_VERIFIED | ALIGN |
+| INT-SHELL-004 | CAP-SHELL-001 | SCR-SHELL-002 | Open mobile navigation drawer and switch context | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-SHELL-005 | CAP-SHELL-004 | SCR-BOARD-016 | Use board keyboard shortcuts | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 8 | 2 | SOURCE_VERIFIED | ALIGN |
+| INT-SHELL-006 | CAP-DASH-001 | SCR-SHELL-003 | Open deep link and handle invalid/unknown route | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-DASH-001 | CAP-DASH-001 | SCR-DASH-001 | Switch dashboard persona | NOT_APPLICABLE | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 3 | 1 | SOURCE_VERIFIED | DEFER |
+| INT-DASH-002 | CAP-DASH-001 | SCR-DASH-001 | Filter dashboard work by status/owner/date and open task | PARTIAL | PARTIAL | IMPLEMENTED | LOCAL_STATE | 5 | 2 | SOURCE_VERIFIED | DEFER |
+| INT-DASH-003 | CAP-DASH-001 | SCR-DASH-001 | Pin or hide dashboard widgets | UNKNOWN | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 3 | 1 | SOURCE_VERIFIED | DEFER |
+| INT-DASH-004 | CAP-DASH-002 | SCR-BOARD-006 | Open task from dashboard/My Tasks | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-DASH-005 | CAP-DASH-003 | SCR-DASH-001 | Load more board activity / view progress | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 2 | SOURCE_VERIFIED | CONNECT |
+| INT-BOARD-001 | CAP-BOARD-001 | SCR-BOARD-009 | Create board | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | TEST_PASSED | MERGE |
+| INT-BOARD-002 | CAP-BOARD-001 | SCR-BOARD-011 | Edit board settings and lifecycle | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | API_CONNECTED | 5 | 1 | TEST_EXISTS | REUSE |
+| INT-BOARD-003 | CAP-BOARD-001 | SCR-BOARD-012 | Manage board columns and WIP | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 3 | TEST_PASSED | EXTEND |
+| INT-BOARD-004 | CAP-BOARD-003 | SCR-BOARD-002 | Switch board views | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | SOURCE_VERIFIED | MERGE |
+| INT-BOARD-005 | CAP-TASK-001 | SCR-BOARD-008 | Create task quickly or with full fields | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 5 | 1 | TEST_PASSED | EXTEND |
+| INT-BOARD-006 | CAP-BOARD-002 | SCR-BOARD-002 | Move card between columns (drag/pointer/touch/keyboard) | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 10 | 5 | TEST_PASSED | MERGE |
+| INT-BOARD-007 | CAP-BOARD-004 | SCR-BOARD-002 | Search and filter board | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 6 | 4 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-008 | CAP-BOARD-005 | SCR-BOARD-002 | Select rows and run bulk actions with undo | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 4 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-009 | CAP-TASK-007 | SCR-BOARD-013 | Browse archived cards, restore or delete | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-BOARD-010 | CAP-BOARD-010 | SCR-BOARD-014 | Manage labels and assign to task | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 1 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-011 | CAP-BOARD-011 | SCR-BOARD-015 | Define custom fields and edit task values | IMPLEMENTED | IMPLEMENTED | UNKNOWN | API_CONNECTED | 2 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-BOARD-012 | CAP-BOARD-012 | SCR-BOARD-002 | Export board CSV/PDF | IMPLEMENTED | IMPLEMENTED | PARTIAL | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-BOARD-013 | CAP-BOARD-006 | SCR-BOARD-003 | Rank backlog and run sprint lifecycle | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 4 | 5 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-014 | CAP-BOARD-007 | SCR-BOARD-002 | Navigate calendar and open/edit task schedule | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 7 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-015 | CAP-BOARD-007 | SCR-BOARD-003 | Inspect timeline/sprint roadmap | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 6 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-BOARD-016 | CAP-BOARD-008 | SCR-BOARD-004 | View board analytics reports | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_EXISTS | REUSE |
+| INT-BOARD-017 | CAP-BOARD-009 | SCR-BOARD-005 | Manage automation, templates and recurring tasks | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-TASK-001 | CAP-TASK-002 | SCR-BOARD-007 | Open and close task detail from source | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 9 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-TASK-002 | CAP-TASK-001 | SCR-BOARD-007 | Edit task title | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 7 | 2 | TEST_PASSED | ALIGN |
+| INT-TASK-003 | CAP-TASK-001 | SCR-BOARD-008 | Edit task fields (description, assignee, priority, dates) | IMPLEMENTED | IMPLEMENTED | PARTIAL | COMPOSED | 3 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-TASK-004 | CAP-TASK-003 | SCR-BOARD-007 | Reply, edit and delete task comments with mentions | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 5 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-TASK-005 | CAP-TASK-003 | SCR-BOARD-007 | Toggle emoji reaction on comment | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 2 | SOURCE_VERIFIED | PRESERVE |
+| INT-TASK-006 | CAP-TASK-004 | SCR-BOARD-007 | Tick/add checklist items and subscribe watcher | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 3 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-TASK-007 | CAP-TASK-005 | SCR-BOARD-007 | Upload, download and delete task attachment | IMPLEMENTED | IMPLEMENTED | UNKNOWN | API_CONNECTED | 1 | 1 | TEST_EXISTS | REUSE |
+| INT-TASK-008 | CAP-TASK-006 | SCR-BOARD-007 | Set task type/story points and manage dependencies | IMPLEMENTED | IMPLEMENTED | UNKNOWN | API_CONNECTED | 1 | 1 | TEST_EXISTS | REUSE |
+| INT-TASK-009 | CAP-TASK-008 | SCR-BOARD-007 | View task activity history | IMPLEMENTED | IMPLEMENTED | UNKNOWN | API_CONNECTED | 1 | 1 | TEST_EXISTS | REUSE |
+| INT-GITCI-001 | CAP-GITCI-001 | SCR-BOARD-007 | Open PR/CI linked from a task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 4 | 2 | SOURCE_VERIFIED | EXTEND |
+| INT-GITCI-002 | CAP-FAIL-001 | SCR-GITCI-002 | Claim, request help and hand off CI failure | UNKNOWN | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 9 | 1 | SOURCE_VERIFIED | DEFER |
+| INT-GITCI-003 | CAP-GITCI-002 | SCR-GITCI-001 | Filter PR/CI runs list | PARTIAL | PARTIAL | IMPLEMENTED | LOCAL_STATE | 6 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-GITCI-004 | CAP-AI-005 | SCR-GITCI-002 | Analyze CI failure, retry and accept checklist items | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 9 | 3 | SOURCE_VERIFIED | EXTEND |
+| INT-GITCI-005 | CAP-AI-005 | SCR-GITCI-002 | Copy AI Markdown or MCP command | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 1 | SOURCE_VERIFIED | PRESERVE |
 | INT-GITCI-006 | CAP-GITCI-003 | SCR-GITCI-003 | View or request CI failure clusters | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
-| INT-AI-001 | CAP-AI-001 | SCR-AI-001 | Open chat panel, ask project question and cancel stream | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 3 | 2 | TEST_VERIFIED | REUSE |
-| INT-AI-002 | CAP-AI-002 | SCR-AI-001 | Approve task proposal from chat | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 2 | 1 | TEST_VERIFIED | REUSE |
-| INT-AI-003 | CAP-AI-003 | SCR-BOARD-007 | Generate and manage task summary | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-AI-004 | CAP-AI-004 | SCR-BOARD-010 | Generate and confirm AI board draft | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-AI-005 | CAP-AI-001 | SCR-AI-001 | Ask grounded project Q&A in chat | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_VERIFIED | REUSE |
-| INT-NOTIF-001 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open notification and navigate to target | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-NOTIF-002 | CAP-NOTIF-001 | SCR-NOTIF-002 | Filter/search inbox and preview notification | PARTIAL | NOT_IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 8 | 3 | RUNTIME_VERIFIED | ALIGN |
-| INT-NOTIF-003 | CAP-NOTIF-001 | SCR-NOTIF-002 | Mark notification read, unread or read all | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 5 | 1 | RUNTIME_VERIFIED | ALIGN |
-| INT-NOTIF-004 | CAP-NOTIF-002 | SCR-NOTIF-002 | Mute notification for a task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 2 | RUNTIME_VERIFIED | EXTEND |
-| INT-NOTIF-005 | CAP-NOTIF-001 | SCR-NOTIF-002 | Recover inbox after disconnect/offline | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 1 | RUNTIME_VERIFIED | ALIGN |
-| INT-NOTIF-006 | CAP-NOTIF-002 | SCR-NOTIF-003 | Configure notification preferences, digest and preview | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-NOTIF-007 | CAP-NOTIF-004 | SCR-WORK-007 | Simulate webhook retry after delivery failure | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 5 | 1 | RUNTIME_VERIFIED | PRESERVE |
-| INT-SEARCH-001 | CAP-SEARCH-001 | SCR-AI-002 | Search workspace task and open deep link | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | RUNTIME_VERIFIED | CONNECT |
-| INT-A11Y-001 | CAP-A11Y-001 | SCR-SHELL-001 | Skip to main content and focus management | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | 5 | 4 | RUNTIME_VERIFIED | EXTEND |
-| INT-A11Y-002 | CAP-I18N-001 | SCR-SHELL-001 | Switch language preserving open task/filter | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-A11Y-003 | CAP-AUTH-006 | SCR-SHELL-001 | Handle expired session modal and return to source | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | RUNTIME_VERIFIED | ALIGN |
-| INT-A11Y-004 | CAP-SHELL-005 | SCR-SHELL-003 | Recover from route/render error or unknown link | NOT_APPLICABLE | IMPLEMENTED | PARTIAL | COMPOSED | 3 | 2 | RUNTIME_VERIFIED | EXTEND |
+| INT-AI-001 | CAP-AI-001 | SCR-AI-001 | Open chat panel, ask project question and cancel stream | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 3 | 2 | TEST_EXISTS | REUSE |
+| INT-AI-002 | CAP-AI-002 | SCR-AI-001 | Approve task proposal from chat | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 2 | 1 | TEST_EXISTS | REUSE |
+| INT-AI-003 | CAP-AI-003 | SCR-BOARD-007 | Generate and manage task summary | IMPLEMENTED | IMPLEMENTED | PARTIAL | LOCAL_STATE | 1 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-AI-004 | CAP-AI-004 | SCR-BOARD-010 | Generate and confirm AI board draft | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | TEST_EXISTS | REUSE |
+| INT-AI-005 | CAP-AI-001 | SCR-AI-001 | Ask grounded project Q&A in chat | IMPLEMENTED | IMPLEMENTED | NOT_IMPLEMENTED | API_CONNECTED | 1 | 1 | SOURCE_VERIFIED | REUSE |
+| INT-NOTIF-001 | CAP-NOTIF-001 | SCR-NOTIF-001 | Open notification and navigate to target | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 6 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-NOTIF-002 | CAP-NOTIF-001 | SCR-NOTIF-002 | Filter/search inbox and preview notification | PARTIAL | UNKNOWN | IMPLEMENTED | LOCAL_STATE | 8 | 3 | SOURCE_VERIFIED | ALIGN |
+| INT-NOTIF-003 | CAP-NOTIF-001 | SCR-NOTIF-002 | Mark notification read, unread or read all | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 5 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-NOTIF-004 | CAP-NOTIF-002 | SCR-NOTIF-002 | Mute notification for a task | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 2 | SOURCE_VERIFIED | EXTEND |
+| INT-NOTIF-005 | CAP-NOTIF-001 | SCR-NOTIF-002 | Recover inbox after disconnect/offline | PARTIAL | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 4 | 1 | SOURCE_VERIFIED | ALIGN |
+| INT-NOTIF-006 | CAP-NOTIF-002 | SCR-NOTIF-003 | Configure notification preferences, digest and preview | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 7 | 2 | SOURCE_VERIFIED | ALIGN |
+| INT-NOTIF-007 | CAP-NOTIF-004 | SCR-WORK-007 | Simulate webhook retry after delivery failure | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 5 | 1 | SOURCE_VERIFIED | PRESERVE |
+| INT-SEARCH-001 | CAP-SEARCH-001 | SCR-AI-002 | Search workspace task and open deep link | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | SOURCE_VERIFIED | CONNECT |
+| INT-A11Y-001 | CAP-A11Y-001 | SCR-SHELL-001 | Skip to main content and focus management | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | NOT_APPLICABLE | 5 | 4 | SOURCE_VERIFIED | EXTEND |
+| INT-A11Y-002 | CAP-I18N-001 | SCR-SHELL-001 | Switch language preserving open task/filter | NOT_APPLICABLE | IMPLEMENTED | IMPLEMENTED | LOCAL_STATE | 3 | 2 | SOURCE_VERIFIED | ALIGN |
+| INT-A11Y-003 | CAP-AUTH-006 | SCR-SHELL-001 | Handle expired session modal and return to source | IMPLEMENTED | IMPLEMENTED | IMPLEMENTED | COMPOSED | 5 | 2 | TEST_PASSED | ALIGN |
+| INT-A11Y-004 | CAP-SHELL-005 | SCR-SHELL-003 | Recover from route/render error or unknown link | NOT_APPLICABLE | IMPLEMENTED | PARTIAL | COMPOSED | 3 | 2 | SOURCE_VERIFIED | EXTEND |
 
 ## Interaction records
 
@@ -114,11 +114,11 @@
 - **Missing states:** 429 countdown production verified? (prototype has demo cooldown)
 - **Error handling:** Field errors; neutral auth errors; simulated 429/503/challenge fail in prototype
 - **Keyboard / mobile:** Form submit + focus first invalid / Verified 390/360 in identity matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/LoginPage.tsx; develop:frontend/src/pages/LoginPage.test.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/EmailForm.tsx; worktree:docs/component-gallery/src/product/identity/session.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -140,11 +140,11 @@
 - **Missing states:** Real external provider exchange
 - **Error handling:** Notice on login for deny/expire; callback expired message
 - **Keyboard / mobile:** Buttons reachable / Verified by identity routes
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/GitHubCallbackPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -166,11 +166,11 @@
 - **Missing states:** Real TOTP secret/enrollment
 - **Error handling:** Inline error and lockout message; focus to field
 - **Keyboard / mobile:** Form + switch button / Verified in auth journeys
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaChallengeController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/auth/MfaChallengeForm.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/SecondFactor.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -192,11 +192,11 @@
 - **Missing states:** Real email delivery; Token signature validation
 - **Error handling:** Neutral feedback; resend available
 - **Keyboard / mobile:** Forms + links / Verified J01
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/RegisterPage.tsx; develop:frontend/src/pages/EmailVerificationPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/index.tsx; worktree:docs/component-gallery/src/product/auth/PasswordFlow.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -218,11 +218,11 @@
 - **Missing states:** Real email
 - **Error handling:** Generic response; inline field validation
 - **Keyboard / mobile:** Forms / Verified J06
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/ForgotPasswordPage.tsx; develop:frontend/src/pages/ResetPasswordPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/auth/PasswordFlow.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -244,11 +244,11 @@
 - **Missing states:** Real token/refresh family; Socket/cache reset
 - **Error handling:** RefreshNotice modal, login expired notice, offline abort to login
 - **Keyboard / mobile:** Modal non-cancelable; login form / Verified 1440/390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** TEST_PASSED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/auth/AuthProvider.tsx; develop:frontend/src/auth/returnTo.ts |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/identity/session.tsx; worktree:docs/component-gallery/src/product/identity/views.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -270,11 +270,11 @@
 - **Missing states:** Multi-account switching
 - **Error handling:** Offline blocked by redirect
 - **Keyboard / mobile:** Menu item / Profile menu in shell
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/auth/AuthProvider.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/index.tsx; worktree:docs/component-gallery/src/product/identity/session.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -296,11 +296,11 @@
 - **Missing states:** Real token in URL (demo passes none)
 - **Error handling:** Feedback and retry countdown; switch account/back actions
 - **Keyboard / mobile:** Buttons/forms / Verified 360px invitation flow
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** TEST_PASSED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/InvitationAcceptPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Invitation.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -322,11 +322,11 @@
 - **Missing states:** Real persistence across reload; Server validation/authorization
 - **Error handling:** Inline error, long description field error + focus
 - **Keyboard / mobile:** Enter submit, title focus, Escape dialog / Verified board touch/mobile scroll; 360/390/1440
-- **Verification:** RUNTIME_VERIFIED · **Next action:** MERGE
+- **Verification:** TEST_PASSED · **Next action:** MERGE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceCreatePage.tsx; develop:frontend/src/pages/BoardPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Workspaces.tsx; worktree:docs/component-gallery/src/product/onboarding/Boards.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -348,11 +348,11 @@
 - **Missing states:** Real GitHub OAuth
 - **Error handling:** Inline dialog error + focus field
 - **Keyboard / mobile:** Dialog focus restore / Verified account journeys
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/GitHubOAuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/ConnectedAccounts.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx; worktree:docs/component-gallery/src/product/account/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -374,11 +374,11 @@
 - **Missing states:** QR/secret provisioning in prototype?; Real TOTP verification
 - **Error handling:** Dialog errors, focus field
 - **Keyboard / mobile:** Dialog / Verified account journeys
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/mfa/MfaController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/MfaSettingsSection.tsx; develop:frontend/src/components/account/RecoveryCodes.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -400,11 +400,11 @@
 - **Missing states:** Bulk revoke others web UI (API only)
 - **Error handling:** Sample failure retry message
 - **Keyboard / mobile:** Buttons + focus restore / Verified account journeys
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/BrowserSessionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/BrowserSessionsSection.tsx; develop:frontend/src/components/account/SessionList.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/index.tsx; worktree:docs/component-gallery/src/product/account/AccountDialog.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -426,11 +426,11 @@
 - **Missing states:** Real token entropy
 - **Error handling:** Dialog field error, retry banner
 - **Keyboard / mobile:** Dialog focus / Verified account journeys
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/PersonalAccessTokenController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/PersonalAccessTokenSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx; worktree:docs/component-gallery/src/product/account/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -452,11 +452,11 @@
 - **Missing states:** Production email preview real service
 - **Error handling:** Section error states
 - **Keyboard / mobile:** Tab order / Verified account navigation 390/1440
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/NotificationSettingsSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/index.tsx; worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -478,11 +478,11 @@
 - **Missing states:** Actual server erasure verification in prototype
 - **Error handling:** Inline errors; blocked owner explanation
 - **Keyboard / mobile:** Dialog literal confirm / Verified J15
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/DeleteAccountDialog.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/account/AccountDialog.tsx; worktree:docs/component-gallery/src/product/account/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -504,11 +504,11 @@
 - **Missing states:** Server error/loading states
 - **Error handling:** Empty scope return to Platform
 - **Keyboard / mobile:** Buttons/menus / Drawer + ⇄ switch on mobile
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** TEST_PASSED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceSelectionPage.tsx; develop:frontend/src/components/layout/WorkspaceShell.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/navigation.tsx; worktree:docs/component-gallery/src/product/onboarding/Boards.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -530,17 +530,17 @@
 - **Missing states:** Remove member; Transfer ownership; ADMIN role view; Self-operation guards
 - **Error handling:** Sample errors not all mocked
 - **Keyboard / mobile:** Form/buttons / Settings matrix includes mobile
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/WorkspaceController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceManagementPage.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/Members.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### INT-WORK-003 · Rename workspace, set default board, delete workspace
 
@@ -556,17 +556,17 @@
 - **Missing states:** Prototype visual design
 - **Error handling:** ProblemDetail + inline errors in production page
 - **Keyboard / mobile:** Production forms; not audited here / Production page responsive per tests? not re-verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** RUNTIME_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceSettingsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceSettingsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceSettingsPage.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | Prototype has no workspace rename/default board/delete UI |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
-| gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
+| gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
 
-**Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/baseline.json, develop:openspec/specs/workspace-settings-and-audit-log/spec.md
+**Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/baseline.json, develop:openspec/specs/workspace-settings-and-audit-log/spec.md, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### INT-WORK-004 · Connect repository and rotate webhook secret
 
@@ -582,11 +582,11 @@
 - **Missing states:** Secret one-time reveal detail; Recovery flow
 - **Error handling:** Demo feedback; production page tests
 - **Keyboard / mobile:** Buttons / Settings matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitHubRepositoryOnboardingController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/RepositoryConnectionsPage.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -608,11 +608,11 @@
 - **Missing states:** Create/edit/delete destination; Event selection; Circuit breaker status
 - **Error handling:** Error log + retry action
 - **Keyboard / mobile:** Checkbox/buttons / Settings matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -634,17 +634,17 @@
 - **Missing states:** Prototype representation
 - **Error handling:** Production page ProblemDetail
 - **Keyboard / mobile:** Production controls; not audited / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** RUNTIME_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/workspace/WorkspaceAuditController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceAuditLogPage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
-| gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
-| prototype | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
+| gallery | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workspace/ReviewSettings.tsx; runtime:docs/product-registry/evidence/batch-2/prototype-approval/results.json |
 
-**Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/baseline.json
+**Evidence:** worktree:docs/component-gallery/audit/evidence/batch-1-5/baseline.json, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### INT-SHELL-001 · Open Ctrl/Cmd K search and jump
 
@@ -660,11 +660,11 @@
 - **Missing states:** Workspace-scoped server search in prototype
 - **Error handling:** No results state
 - **Keyboard / mobile:** Arrow/Enter/Escape / Search trigger in header; tests viewport
-- **Verification:** RUNTIME_VERIFIED · **Next action:** CONNECT
+- **Verification:** SOURCE_VERIFIED · **Next action:** CONNECT
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/search/GlobalSearch.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -686,11 +686,11 @@
 - **Missing states:** Production deep-link mapping for all notice types?
 - **Error handling:** Archived toast; dismiss on route
 - **Keyboard / mobile:** Popover button list, Escape / Header bell, dropdown max-width
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/notification/NotificationDropdown.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -712,7 +712,7 @@
 - **Missing states:** Prototype language persistence across reload; Production translation coverage audit
 - **Error handling:** Storage errors ignored
 - **Keyboard / mobile:** Buttons / Header buttons visible; matrix includes langs/themes
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -738,7 +738,7 @@
 - **Missing states:** Touch-specific test production
 - **Error handling:** Not needed
 - **Keyboard / mobile:** Sheet/Dialog focus trap + Escape / Verified touch and entry 360-390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -764,7 +764,7 @@
 - **Missing states:** Shortcuts outside board (production T-077); Prototype 3 maps Sprint vs production Timeline
 - **Error handling:** Not needed
 - **Keyboard / mobile:** Global key handler / Shortcuts not primary on touch
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -790,11 +790,11 @@
 - **Missing states:** Production workspace/board id invalid error page?
 - **Error handling:** Toast and replace; archived warning
 - **Keyboard / mobile:** Focus fallback to search/trigger / Verified deep-links journey viewports
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/App.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/routes.ts; worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -816,12 +816,12 @@
 - **Missing states:** Production/persistence scope decision
 - **Error handling:** None
 - **Keyboard / mobile:** Radio/buttons / Verified product matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** DEFER
+- **Verification:** SOURCE_VERIFIED · **Next action:** DEFER
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
 | backend | NOT_APPLICABLE · NOT_APPLICABLE | — |
-| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| productionFrontend | UNKNOWN · UNKNOWN | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -842,11 +842,11 @@
 - **Missing states:** Cross-workspace aggregate source; Server-driven time windows
 - **Error handling:** Empty status message
 - **Keyboard / mobile:** Buttons/selects, task row buttons / Verified product matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** DEFER
+- **Verification:** SOURCE_VERIFIED · **Next action:** DEFER
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | PARTIAL · API_CONNECTED | develop:frontend/src/pages/MyTasksPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -868,12 +868,12 @@
 - **Missing states:** Persistence scope decision (session/user/workspace)
 - **Error handling:** None
 - **Keyboard / mobile:** Buttons aria-pressed / Product matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** DEFER
+- **Verification:** SOURCE_VERIFIED · **Next action:** DEFER
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_IMPLEMENTED · | No preference store API for dashboard |
-| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| backend | UNKNOWN · UNKNOWN | No preference store API for dashboard |
+| productionFrontend | UNKNOWN · UNKNOWN | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -894,17 +894,17 @@
 - **Missing states:** Production equivalent of #product dashboard task deep link
 - **Error handling:** Invalid/archived link warnings
 - **Keyboard / mobile:** Card button, modal Escape / Verified 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/MyTasksPage.tsx; develop:frontend/src/components/board/TaskDetailModal.tsx |
-| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx; worktree:docs/component-gallery/src/product/index.tsx |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx; worktree:docs/component-gallery/src/product/board-review/session.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md
 
 ### INT-DASH-005 · Load more board activity / view progress
 
@@ -920,11 +920,11 @@
 - **Missing states:** Real activity paging; Time windows/partial data
 - **Error handling:** None in prototype
 - **Keyboard / mobile:** Buttons / Product matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** CONNECT
+- **Verification:** SOURCE_VERIFIED · **Next action:** CONNECT
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardInsightsPanel.tsx; develop:frontend/src/components/layout/BoardProgress.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/DashboardViews.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -946,11 +946,11 @@
 - **Missing states:** Server errors
 - **Error handling:** Inline field error + focus, retry create
 - **Keyboard / mobile:** Enter submit, Escape cancel / Verified 1440/390/360
-- **Verification:** RUNTIME_VERIFIED · **Next action:** MERGE
+- **Verification:** TEST_PASSED · **Next action:** MERGE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CreateBoardModal.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -972,17 +972,17 @@
 - **Missing states:** Prototype UI
 - **Error handling:** Production modal error states (tests)
 - **Keyboard / mobile:** Dialog production / Not verified this session
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardSettingsModal.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | Prototype board toolbar has no settings modal |
+| prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx; worktree:docs/component-gallery/src/product/board-review/session.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** develop:frontend/src/components/board/BoardSettingsModal.test.tsx
+**Evidence:** develop:frontend/src/components/board/BoardSettingsModal.test.tsx, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md
 
 ### INT-BOARD-003 · Manage board columns and WIP
 
@@ -998,11 +998,11 @@
 - **Missing states:** Edit/reorder/delete column; WIP limit; Status category
 - **Error handling:** Duplicate preset silently no-op
 - **Keyboard / mobile:** Buttons / FirstBoard add column dialog tested 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** TEST_PASSED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/ColumnController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/ColumnModal.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx; worktree:docs/component-gallery/src/Board.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1024,11 +1024,11 @@
 - **Missing states:** Prototype preserves filter across view switch? (Board query shared via gallery context on sample board)
 - **Error handling:** Loading fallback
 - **Keyboard / mobile:** Keys 1-4 and buttons / Buttons wrap
-- **Verification:** RUNTIME_VERIFIED · **Next action:** MERGE
+- **Verification:** SOURCE_VERIFIED · **Next action:** MERGE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardViewSwitcher.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/Board.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1050,11 +1050,11 @@
 - **Missing states:** Full fields (description/assignee/priority/dates/labels/custom fields)
 - **Error handling:** Native validation + custom message
 - **Keyboard / mobile:** N opens, Enter submits, Escape / Dialog tested
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** TEST_PASSED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CreateTaskModal.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1076,11 +1076,11 @@
 - **Missing states:** Version conflict/remote delete; Undo; Realtime echo reconciliation; WIP enforcement; Filtered drag lock
 - **Error handling:** Cancel restores position; no server error path in prototype
 - **Keyboard / mobile:** Space arrows Escape + menu / Verified 390 px select column + scroll bounds
-- **Verification:** RUNTIME_VERIFIED · **Next action:** MERGE
+- **Verification:** TEST_PASSED · **Next action:** MERGE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/pages/BoardPage.tsx; develop:frontend/src/components/board/BoardColumnView.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx; worktree:docs/component-gallery/src/Board.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1102,11 +1102,11 @@
 - **Missing states:** Unified filter across views; Saved presets; Type/story points filters; Drag lock while filtered
 - **Error handling:** Empty results message
 - **Keyboard / mobile:** / focuses search / Verified mobile views
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardFilterPresetController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/FilterPresetsBar.tsx; develop:frontend/src/board/boardFilters.ts |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/sections/TableSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1128,11 +1128,11 @@
 - **Missing states:** Bulk mutation actions; Preview equivalence; Partial error/undo
 - **Error handling:** Not implemented in prototype
 - **Keyboard / mobile:** Checkbox keyboard / List table horizontal
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardBulkActionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BulkActionToolbar.tsx; develop:frontend/src/components/board/UndoToast.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1154,13 +1154,13 @@
 - **Missing states:** Prototype drawer and actions
 - **Error handling:** Production ProblemDetail
 - **Keyboard / mobile:** Production drawer / Not verified this session
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/ArchivedCardsDrawer.tsx |
-| prototype | NOT_IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/sections/Inbox.tsx; worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/gallery.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1180,11 +1180,11 @@
 - **Missing states:** Label catalog management; Multi-label assignment; Color picker
 - **Error handling:** None in prototype
 - **Keyboard / mobile:** Chip buttons / Tag filter wraps
-- **Verification:** TEST_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardLabelController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardLabelsModal.tsx; develop:frontend/src/components/board/TaskLabelPicker.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/Board.tsx; worktree:docs/component-gallery/src/fixtures.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1206,13 +1206,13 @@
 - **Missing states:** Prototype UI
 - **Error handling:** Production ProblemDetail
 - **Keyboard / mobile:** Production forms / Not verified this session
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardCustomFieldController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCustomFieldsModal.tsx; develop:frontend/src/components/board/TaskCustomFieldsSection.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | — |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1232,17 +1232,17 @@
 - **Missing states:** Prototype control
 - **Error handling:** Production error states
 - **Keyboard / mobile:** Production menu / Not verified this session
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardExportController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardExportMenu.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx; worktree:docs/component-gallery/src/product/board-review/session.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md
 
 ### INT-BOARD-013 · Rank backlog and run sprint lifecycle
 
@@ -1258,11 +1258,11 @@
 - **Missing states:** Rank backlog; Create/edit sprint; Assign/remove task; Start/complete sprint; Unfinished task move dialog
 - **Error handling:** None in prototype
 - **Keyboard / mobile:** Table/list controls / Table responsive; Sprint uses list
-- **Verification:** TEST_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BacklogController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/SprintController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BacklogSprintPage.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TableSection.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1284,11 +1284,11 @@
 - **Missing states:** Week view edit; Timeline drag schedule; Server schedule API
 - **Error handling:** Null due handled; date limits before start
 - **Keyboard / mobile:** Grid buttons, month/year controls / Month + agenda verified 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardCalendarView.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/KiboCalendar.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1310,17 +1310,17 @@
 - **Missing states:** Timeline zoom; Drag/date editing on timeline; Week period controls
 - **Error handling:** Empty filtered state
 - **Keyboard / mobile:** Row buttons / Sprint B list on narrow
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardScheduleController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/BoardTimelineView.tsx |
-| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/KiboRoadmap.tsx; worktree:docs/component-gallery/src/sections/SprintReview.tsx |
+| prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/board-review/ProductControls.tsx; worktree:docs/component-gallery/src/product/board-review/session.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1/checks.json, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/product-registry/evidence/batch-3/PROTOTYPE.md
 
 ### INT-BOARD-016 · View board analytics reports
 
@@ -1336,13 +1336,13 @@
 - **Missing states:** Prototype screen
 - **Error handling:** Production error states
 - **Keyboard / mobile:** Production tabs / Report tests exist; not re-verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardReportsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardReportsPage.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1362,14 +1362,14 @@
 - **Missing states:** Prototype screen
 - **Error handling:** Production error handling
 - **Keyboard / mobile:** Production forms / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAutomationController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/BoardAutomationPage.tsx |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/fixtures.mjs |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
@@ -1388,11 +1388,11 @@
 - **Missing states:** Production huge modal all sections not re-verified
 - **Error handling:** Toast on invalid/archived link
 - **Keyboard / mobile:** Button + Escape + focus restore / Verified 390 dialog, mobile scroll
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/pages/BoardPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/index.tsx; worktree:docs/component-gallery/src/product/workflows/index.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1414,11 +1414,11 @@
 - **Missing states:** 255-code-point parity in prototype task detail (160 currently); Version conflict/optimistic lock
 - **Error handling:** Required; no error message for empty beyond disabled
 - **Keyboard / mobile:** Input + Enter/buttons + Escape close dialog / Verified FirstBoard title edit 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** TEST_PASSED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/product/identity/FirstBoard.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1440,11 +1440,11 @@
 - **Missing states:** Description editing (draft only in demo); Assignee/priority/type/points/start edit; Server fields mapping/version
 - **Error handling:** No server failure path in prototype
 - **Keyboard / mobile:** Popover calendar keyboard / Verified deadline change 390/1440
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx; develop:frontend/src/components/board/CreateTaskModal.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1466,11 +1466,11 @@
 - **Missing states:** Edit/delete own comment; Full mention metadata picker; 5000 char limit
 - **Error handling:** No error path in prototype
 - **Keyboard / mobile:** Textarea + button / Verified detail 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDetailModal.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1492,11 +1492,11 @@
 - **Missing states:** Real other users reactions (fixture only); API error rollback
 - **Error handling:** No error path in prototype
 - **Keyboard / mobile:** Button aria-pressed / Verified 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentReactionController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CommentReactionsBar.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/CommentReactions.tsx; worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1518,11 +1518,11 @@
 - **Missing states:** Manual create/edit/reorder/delete item; Watcher toggle; Full checklist API persistence
 - **Error handling:** None in prototype
 - **Keyboard / mobile:** Native checkbox/label / Verified detail 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskWatcherController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskChecklistController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskWatcherController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskChecklistSection.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1544,13 +1544,13 @@
 - **Missing states:** Prototype UI
 - **Error handling:** Production quota/error mapping
 - **Keyboard / mobile:** Production input/buttons / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskAttachmentController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAttachmentsSection.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | — |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1570,13 +1570,13 @@
 - **Missing states:** Prototype UI
 - **Error handling:** Production error mapping
 - **Keyboard / mobile:** Production forms / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskLinkController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskDependenciesSection.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | UNKNOWN · UNKNOWN | — |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1596,13 +1596,13 @@
 - **Missing states:** Prototype task activity feed
 - **Error handling:** Production loading/error
 - **Keyboard / mobile:** Production section / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardAnalyticsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskActivityHistorySection.tsx |
-| prototype | NOT_IMPLEMENTED · | CI history rows exist but not task activity feed |
+| prototype | UNKNOWN · UNKNOWN | CI history rows exist but not task activity feed |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1622,11 +1622,11 @@
 - **Missing states:** Multiple PRs/commit history; Check per head/stale attempt
 - **Error handling:** Empty state; no failure simulation in task panel
 - **Keyboard / mobile:** Buttons/links / Verified Task detail 390
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/TaskPullRequestController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskGitBadges.tsx; develop:frontend/src/components/board/TaskPullRequestPanel.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx; worktree:docs/component-gallery/src/sections/PipelineEvidence.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1648,12 +1648,12 @@
 - **Missing states:** Server ownership/concurrency/audit/permissions
 - **Error handling:** Disabled states; no error path
 - **Keyboard / mobile:** Dialog buttons/select / Verified ownership/triage mobile
-- **Verification:** RUNTIME_VERIFIED · **Next action:** DEFER
+- **Verification:** SOURCE_VERIFIED · **Next action:** DEFER
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | NOT_IMPLEMENTED · | No failure ownership API/entity/event contract |
-| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| backend | UNKNOWN · UNKNOWN | No failure ownership API/entity/event contract |
+| productionFrontend | UNKNOWN · UNKNOWN | — |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/FailureOwner.tsx; worktree:docs/component-gallery/src/sections/failure.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1674,11 +1674,11 @@
 - **Missing states:** Dedicated production triage page
 - **Error handling:** Empty state
 - **Keyboard / mobile:** Buttons aria-pressed / Verified triage matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL · API_CONNECTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/GitCiReadController.java |
 | productionFrontend | PARTIAL · API_CONNECTED | develop:frontend/src/pages/BoardPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/workflows/Runs.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1700,11 +1700,11 @@
 - **Missing states:** Provider attempt/expired/stale semantics; Per-item write failure/retry; Partial result metrics
 - **Error handling:** Timeout error + retry; empty selection no-op
 - **Keyboard / mobile:** Checkbox/buttons / Verified triage mobile/1440
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/SuggestedFixController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/AiChecklistController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/SuggestedFixController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/fix/AiChecklistController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskAiFixSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Triage.tsx; worktree:docs/component-gallery/src/sections/suggestions.ts |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1726,11 +1726,11 @@
 - **Missing states:** Real PAT security
 - **Error handling:** Fallback text when clipboard rejected
 - **Keyboard / mobile:** Button focus/select / Triage mobile
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/McpToolConfig.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/McpToolConfig.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/aiFixCommand.ts; develop:frontend/src/components/board/TaskAiFixSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/CopyAction.tsx; worktree:docs/component-gallery/src/sections/Triage.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1756,9 +1756,9 @@
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/gitci-impl/src/main/java/io/devflow/gitci/internal/CiFailureClusterController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/CiFailureClustersPanel.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/Runs.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1778,14 +1778,14 @@
 - **Missing states:** Prototype overlay entry; Real LLM live verification
 - **Error handling:** Stream error codes mapped; retry?
 - **Keyboard / mobile:** Production chat controls / Not verified this session
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
 | backend | IMPLEMENTED · REALTIME_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/ChatGatewayController.java; develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx; develop:frontend/src/hooks/useChatWebSocket.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** develop:frontend/src/components/ChatPanel.test.tsx, develop:openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md
@@ -1804,14 +1804,14 @@
 - **Missing states:** Prototype UI
 - **Error handling:** Production problem error
 - **Keyboard / mobile:** Production card buttons / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/breakdown/TaskBreakdownController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/chat/TaskProposalCard.tsx; develop:frontend/src/hooks/useChatBoardContext.ts |
 | frontendDemo | PARTIAL · FIXTURE | develop:frontend/demo/server.mjs |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/workflows/index.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
 **Evidence:** develop:frontend/src/components/chat/TaskProposalCard.test.tsx, develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md
@@ -1830,11 +1830,11 @@
 - **Missing states:** Generate/refresh/edit/dismiss
 - **Error handling:** None in prototype
 - **Keyboard / mobile:** Static / Detail responsive
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/summary/TaskSummaryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/TaskSummarySection.tsx |
 | prototype | PARTIAL · LOCAL_STATE | worktree:docs/component-gallery/src/sections/TaskDetail.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1856,13 +1856,13 @@
 - **Missing states:** Prototype representation
 - **Error handling:** Production ProblemDetail
 - **Keyboard / mobile:** Production modal / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** TEST_EXISTS · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/draft/BoardDraftController.java; develop:backend/board-impl/src/main/java/io/devflow/board/internal/BoardController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/board/AiBoardDraftModal.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/onboarding/Boards.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1882,13 +1882,13 @@
 - **Missing states:** Prototype chat
 - **Error handling:** Production mapped errors
 - **Keyboard / mobile:** Chat controls / Not verified
-- **Verification:** TEST_VERIFIED · **Next action:** REUSE
+- **Verification:** SOURCE_VERIFIED · **Next action:** REUSE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/ai-impl/src/main/java/io/devflow/ai/internal/qa/ProjectQueryController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/ChatPanel.tsx |
-| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | — |
+| prototype | NOT_IMPLEMENTED · NOT_APPLICABLE | worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
@@ -1908,11 +1908,11 @@
 - **Missing states:** Production deep-link mapping for checklist/PR?
 - **Error handling:** Archived toast; dismiss
 - **Keyboard / mobile:** Popover list + Escape / Verified 390 header bell
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/components/notification/NotificationDropdown.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx; worktree:docs/component-gallery/src/product/index.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1934,12 +1934,12 @@
 - **Missing states:** Production inbox page; Server search; Pagination load more
 - **Error handling:** Empty status, archived alert
 - **Keyboard / mobile:** Tabs/buttons/list / Mobile preview inline
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
-| productionFrontend | NOT_IMPLEMENTED · NOT_APPLICABLE | No inbox page; only dropdown |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| productionFrontend | UNKNOWN · UNKNOWN | No inbox page; only dropdown |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1960,11 +1960,11 @@
 - **Missing states:** Server mark-unread (not in API)
 - **Error handling:** No error in prototype
 - **Keyboard / mobile:** Buttons / Verified inbox matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/notification/NotificationDropdown.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -1986,11 +1986,11 @@
 - **Missing states:** Board mute entry; Workspace mute API UI
 - **Error handling:** Feedback text
 - **Keyboard / mobile:** Checkbox/button / Inbox mobile
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/notification/NotificationMuteMenu.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -2012,11 +2012,11 @@
 - **Missing states:** Real socket reconnect in prototype
 - **Error handling:** Retry countdown/actions
 - **Keyboard / mobile:** Buttons / Inbox matrix includes 390/768
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | PARTIAL · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
+| backend | PARTIAL · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationController.java |
 | productionFrontend | IMPLEMENTED · REALTIME_CONNECTED | develop:frontend/src/hooks/useNotificationSync.ts; develop:frontend/src/components/notification/NotificationDropdown.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/Inbox.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -2038,11 +2038,11 @@
 - **Missing states:** Server conflict/version handling in prototype; Real digest
 - **Error handling:** Missing time alert
 - **Keyboard / mobile:** Checkboxes/selects/buttons / Settings matrix includes mobile/tablet
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/NotificationSettingsController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/account/NotificationSettingsSection.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -2064,11 +2064,11 @@
 - **Missing states:** Real HTTP/webhook
 - **Error handling:** Error feedback + retry
 - **Keyboard / mobile:** Buttons / Settings matrix
-- **Verification:** RUNTIME_VERIFIED · **Next action:** PRESERVE
+- **Verification:** SOURCE_VERIFIED · **Next action:** PRESERVE
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/notification-impl/src/main/java/io/devflow/notification/internal/ChatWebhookController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/pages/WorkspaceWebhookSettingsPage.tsx |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/sections/WorkspaceSettings.tsx; worktree:docs/component-gallery/src/product/Demo.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -2090,17 +2090,17 @@
 - **Missing states:** Permission removed while open; Server pagination in palette
 - **Error handling:** No results
 - **Keyboard / mobile:** Arrow/Enter/Escape / Search button in header; 390 tested
-- **Verification:** RUNTIME_VERIFIED · **Next action:** CONNECT
+- **Verification:** SOURCE_VERIFIED · **Next action:** CONNECT
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskDiscoveryController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/components/search/GlobalSearch.tsx |
 | frontendDemo | IMPLEMENTED · FIXTURE | develop:frontend/demo/fixtures.mjs |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/shell/quick-actions.tsx |
 | gallery | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
 
-**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, develop:frontend/src/components/search/GlobalSearch.test.tsx
+**Evidence:** runtime:docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json, develop:frontend/src/components/search/GlobalSearch.test.tsx, runtime:docs/product-registry/evidence/batch-2/results.json
 
 ### INT-A11Y-001 · Skip to main content and focus management
 
@@ -2116,7 +2116,7 @@
 - **Missing states:** Screen reader manual; Safari/physical device; 200% zoom; RTL
 - **Error handling:** Not applicable
 - **Keyboard / mobile:** Full keyboard paths tested in product journeys / Touch tested; not screen reader
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -2142,7 +2142,7 @@
 - **Missing states:** Prototype reload persistence; Production full coverage audit
 - **Error handling:** None
 - **Keyboard / mobile:** Button / Header button
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** SOURCE_VERIFIED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
@@ -2168,11 +2168,11 @@
 - **Missing states:** Real token refresh failure race; Socket/cache cleanup verification
 - **Error handling:** Expired notice; refresh failure to login
 - **Keyboard / mobile:** Modal/form / Verified J10/J16 both viewports
-- **Verification:** RUNTIME_VERIFIED · **Next action:** ALIGN
+- **Verification:** TEST_PASSED · **Next action:** ALIGN
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|
-| backend | IMPLEMENTED · API_CONNECTED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
+| backend | IMPLEMENTED · SERVER_MANAGED | develop:backend/auth-impl/src/main/java/io/devflow/auth/internal/AuthController.java |
 | productionFrontend | IMPLEMENTED · API_CONNECTED | develop:frontend/src/auth/AuthProvider.tsx; develop:frontend/src/auth/returnTo.ts |
 | prototype | IMPLEMENTED · LOCAL_STATE | worktree:docs/component-gallery/src/product/identity/session.tsx; worktree:docs/component-gallery/src/product/identity/views.tsx |
 | frontendDemo | NOT_APPLICABLE · NOT_APPLICABLE | No dedicated implementation on this surface. |
@@ -2193,8 +2193,8 @@
 - **Implemented states:** invalid page; invalid task id; unknown scope?
 - **Missing states:** Lazy chunk load error boundary; 403/404 route-specific fallback
 - **Error handling:** Toast + replace; production PageBoundary
-- **Keyboard / mobile:** Redirect / Entry tested 360-1440
-- **Verification:** RUNTIME_VERIFIED · **Next action:** EXTEND
+- **Keyboard / mobile:** Redirect / Historical entry checks covered viewport layouts. Render-error recovery remains unverified.
+- **Verification:** SOURCE_VERIFIED · **Next action:** EXTEND
 
 | Surface | Status · data | Evidence / note |
 |---|---|---|

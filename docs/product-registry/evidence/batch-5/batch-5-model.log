@@ -1,0 +1,9 @@
+PASS Carry-over GAP-028: PDF multi-page (45/46/120, archived on/off) matches CSV via pdfinfo+pdftotext
+PASS GAP-029: title 255/256 emoji code points, desc 10k/10001, urgent, unassigned, reversed dates, XSS sanitize, archived lock
+PASS GAP-030: drag lock, If-Match conflict, wrong-board/duplicate/stale realtime drop, remote-delete lock
+PASS GAP-031: archive, restore, paging, MEMBER forbidden delete, deep-link states, undo never resurrects deleted
+PASS GAP-032: multi-labels CRUD, duplicate conflict, 429, idempotent attach/detach, OR filter
+PASS GAP-033: story points 0 vs null, self/cycle/cross-board dependency guards, live blocked counts
+PASS GAP-034: 5k/5001 emoji, mention scope, send-error draft, dup guard, author-only edit, ADMIN delete, reactions
+
+ALL 7/7 BATCH-5 MODEL TEST GROUPS PASSED

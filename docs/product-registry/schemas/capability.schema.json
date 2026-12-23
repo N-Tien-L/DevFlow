@@ -3,36 +3,197 @@
   "title": "DevFlow Product Registry capability record",
   "type": "object",
   "required": [
-    "id", "name", "module", "description", "userRoles", "permissionRules", "businessRules",
-    "screenIds", "interactionIds", "backendImplementation", "productionFrontendImplementation",
-    "frontendDemoImplementation", "galleryImplementation", "prototypeImplementation",
-    "apiContracts", "eventContracts", "specReferences", "testReferences", "evidence",
-    "knownLimitations", "nextAction", "verificationStatus", "lastVerifiedAt", "sourceRevision"
+    "id",
+    "name",
+    "module",
+    "description",
+    "userRoles",
+    "permissionRules",
+    "businessRules",
+    "screenIds",
+    "backendImplementation",
+    "productionFrontendImplementation",
+    "frontendDemoImplementation",
+    "galleryImplementation",
+    "prototypeImplementation",
+    "apiContracts",
+    "eventContracts",
+    "specReferences",
+    "testReferences",
+    "evidence",
+    "knownLimitations",
+    "nextAction",
+    "verificationStatus",
+    "lastVerifiedAt",
+    "sourceRevision",
+    "delivery"
   ],
   "properties": {
-    "id": { "type": "string", "pattern": "^CAP-[A-Z0-9]+-[0-9]{3}$" },
-    "name": { "type": "string" },
-    "module": { "type": "string" },
-    "description": { "type": "string" },
-    "userRoles": { "type": "array", "items": { "type": "string" } },
-    "permissionRules": { "type": "array", "items": { "type": "string" } },
-    "businessRules": { "type": "array", "items": { "type": "string" } },
-    "screenIds": { "type": "array", "items": { "type": "string" } },
-    "interactionIds": { "type": "array", "items": { "type": "string" } },
-    "backendImplementation": { "type": "object", "required": ["status", "evidence"] },
-    "productionFrontendImplementation": { "type": "object", "required": ["status", "evidence"] },
-    "frontendDemoImplementation": { "type": "object", "required": ["status", "evidence"] },
-    "galleryImplementation": { "type": "object", "required": ["status", "evidence"] },
-    "prototypeImplementation": { "type": "object", "required": ["status", "evidence"] },
-    "apiContracts": { "type": "array", "items": { "type": "string" } },
-    "eventContracts": { "type": "array", "items": { "type": "string" } },
-    "specReferences": { "type": "array", "items": { "type": "string" } },
-    "testReferences": { "type": "array", "items": { "type": "string" } },
-    "evidence": { "type": "array", "items": { "type": "object", "required": ["ref", "path"] } },
-    "knownLimitations": { "type": "array", "items": { "type": "string" } },
-    "nextAction": { "type": "string", "enum": ["PRESERVE", "REUSE", "RESTORE", "CONNECT", "MERGE", "EXTEND", "ALIGN", "NEW", "DEFER", "INVESTIGATE"] },
-    "verificationStatus": { "type": "string", "enum": ["SOURCE_VERIFIED", "RUNTIME_VERIFIED", "TEST_VERIFIED", "NOT_VERIFIED", "STALE", "FAILED"] },
-    "lastVerifiedAt": { "type": "string" },
-    "sourceRevision": { "type": "string" }
+    "id": {
+      "type": "string",
+      "pattern": "^CAP-[A-Z0-9]+-[0-9]{3}$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "module": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "userRoles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "permissionRules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "businessRules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "screenIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "backendImplementation": {
+      "$ref": "common.schema.json#/$defs/surface"
+    },
+    "productionFrontendImplementation": {
+      "$ref": "common.schema.json#/$defs/surface"
+    },
+    "frontendDemoImplementation": {
+      "$ref": "common.schema.json#/$defs/surface"
+    },
+    "galleryImplementation": {
+      "$ref": "common.schema.json#/$defs/surface"
+    },
+    "prototypeImplementation": {
+      "$ref": "common.schema.json#/$defs/surface"
+    },
+    "apiContracts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "eventContracts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "specReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "testReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/evidence"
+      }
+    },
+    "knownLimitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "nextAction": {
+      "type": "string",
+      "enum": [
+        "PRESERVE",
+        "REUSE",
+        "RESTORE",
+        "CONNECT",
+        "MERGE",
+        "EXTEND",
+        "ALIGN",
+        "NEW",
+        "DEFER",
+        "INVESTIGATE"
+      ]
+    },
+    "verificationStatus": {
+      "type": "string",
+      "enum": [
+        "SOURCE_VERIFIED",
+        "TEST_EXISTS",
+        "TEST_PASSED",
+        "RUNTIME_VERIFIED",
+        "NOT_VERIFIED",
+        "STALE_EVIDENCE",
+        "FAILED"
+      ]
+    },
+    "lastVerifiedAt": {
+      "type": "string"
+    },
+    "sourceRevision": {
+      "type": "string"
+    },
+    "verificationEvidence": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/verification"
+      }
+    },
+    "delivery": {
+      "$ref": "common.schema.json#/$defs/delivery"
+    },
+    "requirement": {
+      "type": "string"
+    },
+    "duplicateCheck": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "surface",
+          "ref",
+          "path",
+          "note"
+        ],
+        "properties": {
+          "surface": {
+            "type": "string",
+            "enum": [
+              "productionFrontend",
+              "prototype",
+              "gallery",
+              "wireframes",
+              "designDecisions"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
   }
 }

@@ -1,0 +1,20 @@
+{
+  "commands": {
+    "after-layout": {
+      "exit": 0,
+      "log": "after-layout.log"
+    },
+    "regression-final": {
+      "exit": 0,
+      "log": "regression-final.log"
+    }
+  },
+  "general": "PASS",
+  "audit": "PASS",
+  "scope": "Chromium, VI/EN, light/dark, 320/390/768/1440 px, 768 px RTL mirror, 1440 px CSS zoom 200%",
+  "fingerprints": {
+    "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "7cc2ba19956c0d7714aea4f608bce1906fcc58f4e13a43bb5609dc234dac3cb3",
+    "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+    "docs/product-registry/evidence/batch-2/ui-polish/capture.mjs": "6ed810a8329638ed1936cb1e00758e1631d1e42a05dcf98815fe4bbfcf09bcc2"
+  }
+}

@@ -1,0 +1,104 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/component-gallery/node_modules/.tmp/batch-3-final.ACnwS3
+
+vite v6.4.6 building for production...
+transforming...
+✓ 5721 modules transformed.
+rendering chunks...
+computing gzip size...
+node_modules/.tmp/batch-3-final.ACnwS3/index.html                                     0.42 kB │ gzip:   0.29 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/index-BfG3i5m0.css                    540.13 kB │ gzip:  80.24 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/check-CvlNdmWh.js                       0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/chevron-down-DROqHjKe.js                0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/chevron-left-B3Y7Bwow.js                0.16 kB │ gzip:   0.17 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/chevron-right-Nq4Cia77.js               0.16 kB │ gzip:   0.16 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/arrow-left-DK-p4Ft0.js                  0.20 kB │ gzip:   0.18 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/arrow-up-right-BsbzVKmw.js              0.20 kB │ gzip:   0.18 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/git-branch-BUWGlD75.js                  0.26 kB │ gzip:   0.22 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/copy-8pwFQfQJ.js                        0.27 kB │ gzip:   0.23 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/list-checks-ng7HM9bA.js                 0.31 kB │ gzip:   0.21 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/folder-open-BoxXReLb.js                 0.33 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/users-C_2mCKo_.js                       0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/circle-exclamation-point-Bm91zHhU.js    0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/arrow-right-BSiwpmGA.js                 0.34 kB │ gzip:   0.24 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/shield-check-ciPcLHmB.js                0.35 kB │ gzip:   0.27 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/bot-DH_8W0Yd.js                         0.36 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/layout-grid-D8DrdjkR.js                 0.38 kB │ gzip:   0.21 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/trash-CQ4c1Sam.js                       0.38 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/key-round-MFqe7Q-A.js                   0.39 kB │ gzip:   0.28 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/clock-3-ve_U33nI.js                     0.41 kB │ gzip:   0.25 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/shield-exclamation-point-vzmyL0Sa.js    0.42 kB │ gzip:   0.31 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/bell-ring-BpjIcAzZ.js                   0.43 kB │ gzip:   0.30 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/rocket-B9GOxc_B.js                      0.49 kB │ gzip:   0.33 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/sparkles-Byr1oMLS.js                    0.55 kB │ gzip:   0.32 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/wand-sparkles-VN7aAG6n.js               0.57 kB │ gzip:   0.33 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/label-BoTn7MYr.js                       0.70 kB │ gzip:   0.45 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/with-selector-ZNH30jcp.js               2.33 kB │ gzip:   1.01 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/dialog-xO9OvoWF.js                      2.39 kB │ gzip:   0.92 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/shared-C2VOsCCt.js                      2.65 kB │ gzip:   0.99 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/TeamReview-Bl_OtRau.js                  2.77 kB │ gzip:   1.48 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/sheet-D-MzIyie.js                       2.90 kB │ gzip:   0.94 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/avatar-CgSIIZQl.js                      2.96 kB │ gzip:   1.29 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/measure-B-MuzOEk.js                     3.13 kB │ gzip:   1.36 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/aria-hidden-KFEFGDdd.js                 3.61 kB │ gzip:   1.61 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/FeedbackSection-BwWK5OB5.js             3.98 kB │ gzip:   1.76 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/PipelineEvidence-BnErh_XK.js            4.72 kB │ gzip:   2.19 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/model-DOv_rtNE.js                       4.89 kB │ gzip:   2.04 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/SprintReview-D2LLfhoU.js                5.08 kB │ gzip:   2.25 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/checkbox-CnBq3VHY.js                    5.28 kB │ gzip:   2.19 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/context-menu-C2xTs_kf.js                5.30 kB │ gzip:   1.98 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/x-B4OTtfO2.js                           5.89 kB │ gzip:   2.27 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Members-BtFJWSsH.js                     6.93 kB │ gzip:   2.95 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/dropdown-menu-Dfj0zYCI.js               7.20 kB │ gzip:   2.14 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/badge-5YfDW46z.js                       8.12 kB │ gzip:   3.16 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Dashboard-C4zCrn6d.js                  10.24 kB │ gzip:   3.79 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Combination-DRGR256y.js                11.32 kB │ gzip:   4.35 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Inbox-BpXddXzM.js                      12.63 kB │ gzip:   5.12 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/KiboCalendar-DT3XHG6n.js               13.83 kB │ gzip:   5.06 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/ReviewSettings-h9gpe_tO.js             15.00 kB │ gzip:   5.09 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/DashboardViews-C7b8Zg_F.js             15.80 kB │ gzip:   5.95 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/drag-measure-BQmMEECz.js               15.96 kB │ gzip:   5.78 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/TaskDetail-CyAm95Vu.js                 16.60 kB │ gzip:   6.57 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/command-CcwCV8YP.js                    17.71 kB │ gzip:   6.21 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Delivery-jbbo4Yzg.js                   18.97 kB │ gzip:   6.82 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/startOfMonth-DwookZsW.js               21.26 kB │ gzip:   6.00 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/DashboardChart-BQaF38Xl.js             22.02 kB │ gzip:   7.93 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Triage-CrZ8-3CM.js                     24.12 kB │ gzip:   8.25 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/index-DqiVnrFZ.js                      24.16 kB │ gzip:   8.33 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/Review-6oB3GDIH.js                     27.62 kB │ gzip:  10.10 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/account-C_JgshVd.js                    28.55 kB │ gzip:   9.52 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/auth-BZvm1WIb.js                       30.00 kB │ gzip:  10.16 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/onboarding-CKzsYmg8.js                 32.22 kB │ gzip:   9.36 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/KiboRoadmap-XDejuTQT.js                32.95 kB │ gzip:  11.89 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/layout-fetched-BobWCOYB.js             39.87 kB │ gzip:  12.89 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/AiSection-Dcj6xe0V.js                  49.49 kB │ gzip:  14.95 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/ThemeAdapter-CHLaz6vd.js               55.48 kB │ gzip:  18.17 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/TableSection-Cf67yYy8.js               62.89 kB │ gzip:  19.13 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/calendar-CCK68Hjl.js                   65.42 kB │ gzip:  19.74 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/ShadcnSection-DSDiy-AA.js              81.04 kB │ gzip:  23.34 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/index-C2ShiQvj.js                      83.13 kB │ gzip:  27.73 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/spotlight.store-Be8TuFXU.js           104.03 kB │ gzip:  33.23 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/KiboSection-CiYEnc8I.js               122.01 kB │ gzip:  45.55 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/AiCodeHighlight-niCceS5y.js           195.17 kB │ gzip:  65.09 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/MantineSection-CH2ZKf7j.js            211.97 kB │ gzip:  60.55 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/CartesianChart-BpAk27YE.js            343.71 kB │ gzip: 103.66 kB
+node_modules/.tmp/batch-3-final.ACnwS3/assets/index-BxWSwUbU.js                     455.27 kB │ gzip: 150.04 kB
+✓ built in 6.05s
+exit=0

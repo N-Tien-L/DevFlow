@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "counts": {
+    "screens": 47,
+    "capabilities": 73,
+    "interactions": 81,
+    "decisions": 24,
+    "gaps": 60,
+    "routes": 132,
+    "uiAssets": 28
+  },
+  "errors": [],
+  "warnings": []
+}
+exit=0

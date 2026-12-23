@@ -1,0 +1,11 @@
+{
+  "id": "7dee1797-aef1-49a8-a994-0e5cf7a96a97",
+  "ok": false,
+  "error": {
+    "code": "browser_error",
+    "message": "Element '@e401' is covered by <::after> at its click point, so the input would land on that element instead. Dismiss or interact with the covering element first (it is often a dialog, banner, or sticky header)."
+  },
+  "_meta": {
+    "runtimeId": "d93e6889-6e1f-4dc4-aa59-63e53c3f89eb"
+  }
+}

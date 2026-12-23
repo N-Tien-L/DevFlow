@@ -1,0 +1,105 @@
+
+> devflow-component-gallery@0.1.0 build
+> tsc -b && vite build --outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/prototype-approval/build
+
+vite v6.4.6 building for production...
+
+(!) outDir /home/tn-lam/orca/workspaces/DevFlow/devflow-ui-prototype/docs/product-registry/evidence/batch-2/prototype-approval/build is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+✓ 5716 modules transformed.
+rendering chunks...
+computing gzip size...
+../product-registry/evidence/batch-2/prototype-approval/build/index.html                                     0.42 kB │ gzip:   0.29 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/index-uys4FrOF.css                    539.86 kB │ gzip:  80.18 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/check-BXcgXH6m.js                       0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/chevron-down-VavoApnS.js                0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/chevron-right-C3wjBfWJ.js               0.16 kB │ gzip:   0.16 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/arrow-left-BJbKDX4o.js                  0.20 kB │ gzip:   0.18 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/arrow-up-right-BPVFn2Ff.js              0.20 kB │ gzip:   0.18 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/git-branch-7xjrfRsJ.js                  0.26 kB │ gzip:   0.22 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/copy-CnZBVDlq.js                        0.27 kB │ gzip:   0.23 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/list-checks-DGXI0RQk.js                 0.31 kB │ gzip:   0.21 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/folder-open--v_Uci9q.js                 0.33 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/users-CQMAbVXt.js                       0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/circle-exclamation-point-B4rtVwPS.js    0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/arrow-right-B9ApE6R_.js                 0.34 kB │ gzip:   0.24 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/shield-check-BnOrK67r.js                0.35 kB │ gzip:   0.27 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/kiboDates-Cm13Vr1i.js                   0.36 kB │ gzip:   0.26 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/bot-BWdxlpEj.js                         0.36 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/layout-grid-CtGlpGB-.js                 0.38 kB │ gzip:   0.22 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/trash-DWyyF_S7.js                       0.38 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/key-round-B86AGHxO.js                   0.39 kB │ gzip:   0.28 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/clock-3-DVgtnRTU.js                     0.41 kB │ gzip:   0.25 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/shield-exclamation-point-fjVyGPGm.js    0.42 kB │ gzip:   0.31 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/bell-ring-upfB87RY.js                   0.43 kB │ gzip:   0.30 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/rocket-CZw_Klos.js                      0.49 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/sparkles-vuPTghva.js                    0.55 kB │ gzip:   0.32 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/wand-sparkles-DMDzvjZm.js               0.57 kB │ gzip:   0.33 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/label-BSTz9T41.js                       0.70 kB │ gzip:   0.45 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/with-selector-BTxydJ7p.js               2.33 kB │ gzip:   1.01 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/dialog-Bf6cx_Vm.js                      2.39 kB │ gzip:   0.92 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/diff-D97Zzqfu.js                        2.57 kB │ gzip:   0.70 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/shared-C6v2RwYK.js                      2.65 kB │ gzip:   0.99 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/TeamReview-Bszzmpmn.js                  2.73 kB │ gzip:   1.47 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/json-Cp-IABpG.js                        2.82 kB │ gzip:   0.78 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/sheet-DM26s5YO.js                       2.90 kB │ gzip:   0.94 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/avatar-C8Gcp9jN.js                      2.96 kB │ gzip:   1.29 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/measure-B7Gfp2--.js                     3.13 kB │ gzip:   1.36 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/chevron-left-D9JCfy6U.js                3.74 kB │ gzip:   1.70 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/FeedbackSection-BtTkpz89.js             3.98 kB │ gzip:   1.77 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/PipelineEvidence-CbS4Kltq.js            4.72 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/SprintReview-CUimue-i.js                5.04 kB │ gzip:   2.24 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/checkbox-CAclNJZo.js                    5.28 kB │ gzip:   2.19 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/context-menu-C32lbef9.js                5.30 kB │ gzip:   1.98 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/x-CppByNof.js                           5.89 kB │ gzip:   2.28 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/dropdown-menu-BZzH_Toc.js               7.20 kB │ gzip:   2.14 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/badge-DmSa8HuG.js                       8.12 kB │ gzip:   3.16 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Dashboard-BmRUYWeE.js                  10.20 kB │ gzip:   3.77 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/yaml-Buea-lGh.js                       10.51 kB │ gzip:   2.27 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/github-light-DAi9KRSo.js               11.18 kB │ gzip:   2.51 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Combination-2XZNboTW.js                11.32 kB │ gzip:   4.35 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/github-dark-DHJKELXO.js                11.41 kB │ gzip:   2.55 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Members-DYso9vvV.js                    11.73 kB │ gzip:   4.77 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Inbox-BVpk6ATq.js                      12.63 kB │ gzip:   5.12 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/KiboCalendar-C4qrgq9T.js               13.80 kB │ gzip:   5.04 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/ReviewSettings-B-nG4Y3r.js             14.91 kB │ gzip:   5.05 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/DashboardViews-Tvz6J22V.js             15.77 kB │ gzip:   5.94 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/drag-measure-DrFZOlp9.js               15.93 kB │ gzip:   5.77 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/TaskDetail-CaYgT_Wn.js                 16.60 kB │ gzip:   6.57 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/command-D-3976Bu.js                    17.71 kB │ gzip:   6.21 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Delivery-C44Udqyy.js                   18.94 kB │ gzip:   6.80 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/startOfMonth-CWrJOaTV.js               21.26 kB │ gzip:   6.00 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/DashboardChart-PMBaapWF.js             22.02 kB │ gzip:   7.92 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/sql-DkvoVjww.js                        23.67 kB │ gzip:   7.48 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/Triage-BI87C0y9.js                     24.12 kB │ gzip:   8.25 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/index-Cy2XPwAw.js                      24.16 kB │ gzip:   8.33 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/account-CkBUuTb8.js                    28.46 kB │ gzip:   9.49 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/auth-BBg6kGs7.js                       29.91 kB │ gzip:  10.13 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/onboarding-CkAkNlh2.js                 32.13 kB │ gzip:   9.33 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/KiboRoadmap-BGDB4Ncf.js                32.95 kB │ gzip:  11.89 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/layout-fetched-BdVWr0Xb.js             39.84 kB │ gzip:  12.87 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/shellscript-Yzrsuije.js                41.48 kB │ gzip:   6.09 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/AiSection-BU53YBOj.js                  49.49 kB │ gzip:  14.96 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/css-Z72CF80r.js                        53.37 kB │ gzip:  12.44 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/ThemeAdapter-Bj_evxjL.js               55.48 kB │ gzip:  18.16 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/html-BlS82ilI.js                       57.25 kB │ gzip:  11.69 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/markdown-Cvjx9yec.js                   59.34 kB │ gzip:   5.64 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/TableSection-BiskRV2L.js               62.03 kB │ gzip:  18.82 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/calendar-Dhxm_Bux.js                   65.42 kB │ gzip:  19.74 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/index-CkXYZPdU.js                      69.45 kB │ gzip:  23.17 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/python-B6aJPvgy.js                     69.95 kB │ gzip:   9.13 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/ShadcnSection-D4jH9xwJ.js              81.01 kB │ gzip:  23.32 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/spotlight.store-ygW71JLn.js           104.03 kB │ gzip:  33.23 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/KiboSection-DRLDcHdi.js               121.97 kB │ gzip:  45.54 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/javascript-wDzz0qaB.js                174.83 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/tsx-COt5Ahok.js                       175.54 kB │ gzip:  16.51 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/jsx-g9-lgVsj.js                       177.79 kB │ gzip:  16.61 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/typescript-BPQ3VLAy.js                181.08 kB │ gzip:  16.04 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/AiCodeHighlight-BV6SXJ2T.js           195.17 kB │ gzip:  65.09 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/MantineSection-BKoqr4ur.js            211.97 kB │ gzip:  60.55 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/CartesianChart-td1Bh3Xx.js            343.71 kB │ gzip: 103.66 kB
+../product-registry/evidence/batch-2/prototype-approval/build/assets/index-Dl7OHqct.js                     453.62 kB │ gzip: 149.49 kB
+✓ built in 4.52s
+exit=0

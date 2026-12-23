@@ -1,0 +1,48 @@
+{"generated":["PRODUCT_MAP.md","SCREEN_REGISTRY.md","FEATURE_REGISTRY.md","INTERACTION_REGISTRY.md","DESIGN_DECISIONS.md","IMPLEMENTATION_MATRIX.md","UI_ASSET_REGISTRY.md","GAP_BACKLOG.md"],"changed":1,"records":{"screens":47,"capabilities":73,"interactions":81,"decisions":25,"gaps":60}}
+generate exit=0
+{
+  "ok": true,
+  "counts": {
+    "screens": 47,
+    "capabilities": 73,
+    "interactions": 81,
+    "decisions": 25,
+    "gaps": 60,
+    "routes": 135,
+    "uiAssets": 29
+  },
+  "errors": [],
+  "warnings": []
+}
+validate exit=0
+Baseline IN_SYNC · revision fields changed 0
+Production paths changed 0 · preview paths changed 0
+Evidence STALE_EVIDENCE · affected evidence records 52
+Affected: {"screens":0,"capabilities":0,"interactions":0,"decisions":0,"gaps":0,"routes":0,"uiAssets":0}
+check-stale exit=0
+PASS invalid nested binding
+PASS missing required surface
+PASS duplicate ID
+PASS broken reference
+PASS missing canonical route
+PASS approval evidence
+PASS runtime evidence
+PASS recorded test result
+PASS gap verification
+PASS duplicate search evidence
+PASS migration blocker
+PASS calendar mapped to chat
+PASS one-sided blocker removal
+PASS unrelated Kanban approval for chat
+PASS gap lookup across modules
+PASS shared BoardDemo and onboarding evidence
+PASS baseline in sync with historical evidence stale
+PASS changed fingerprint
+PASS Gallery source drift affects its asset
+PASS Markdown drift
+PASS revision-only drift with identical source
+PASS production source drift affects ChatPanel records
+PASS untracked implementation becoming tracked with identical content
+23 registry regression scenarios passed
+test exit=0
+git diff --check exit=0

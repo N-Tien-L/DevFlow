@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "registry": "DevFlow Product Registry",
   "description": "Canonical machine-readable index of DevFlow screens, capabilities, interactions, design decisions and gaps across production, demo, gallery, prototype and wireframes.",
   "authorityHierarchy": [
@@ -45,6 +45,1172 @@
     }
   ],
   "baseline": {
+    "capturedAt": "2026-12-22T14:53:19.845Z",
+    "branch": "feature/devflow-ui-prototype",
+    "head": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+    "originDevelop": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
+    "mergeBase": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
+    "ahead": 3,
+    "behind": 0,
+    "workingTreeDirty": true,
+    "statusCounts": {
+      "M": 19,
+      "??": 8
+    },
+    "snapshotPaths": [
+      "docs/component-gallery/COMPONENT_DECISIONS.md",
+      "docs/component-gallery/DESIGN_SYSTEM.md",
+      "docs/component-gallery/FAILURE_OWNERSHIP.md",
+      "docs/component-gallery/FRONTEND_MIGRATION_PLAN.md",
+      "docs/component-gallery/PRODUCT_PROTOTYPE.md",
+      "docs/component-gallery/PROTOTYPE_REGISTRY.md",
+      "docs/component-gallery/README.md",
+      "docs/component-gallery/SCENARIOS.md",
+      "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md",
+      "docs/component-gallery/audit/02-PRODUCTION_CAPABILITY_INVENTORY.md",
+      "docs/component-gallery/audit/03-COVERAGE_MATRIX.md",
+      "docs/component-gallery/audit/04-GAP_REGISTER.md",
+      "docs/component-gallery/audit/05-UX_RUNTIME_AUDIT.md",
+      "docs/component-gallery/audit/06-PROTOTYPE_COMPLETION_PLAN.md",
+      "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md",
+      "docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md",
+      "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md",
+      "docs/component-gallery/audit/10-BATCH_1_REVIEW.md",
+      "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md",
+      "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
+      "docs/component-gallery/audit/evidence/batch-1-5/auth-return.mjs",
+      "docs/component-gallery/audit/evidence/batch-1-5/baseline.json",
+      "docs/component-gallery/audit/evidence/batch-1-5/board.jsonl",
+      "docs/component-gallery/audit/evidence/batch-1-5/board.mjs",
+      "docs/component-gallery/audit/evidence/batch-1-5/checks.json",
+      "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl",
+      "docs/component-gallery/audit/evidence/batch-1-5/entry.mjs",
+      "docs/component-gallery/audit/evidence/batch-1-5/history.mjs",
+      "docs/component-gallery/audit/evidence/batch-1-5/identity-matrix.jsonl",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-1440.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-360.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-768.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/populated-1440.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/populated-390.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json",
+      "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-1440.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-360.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-768.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-1440.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-360.png",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-768.png",
+      "docs/component-gallery/audit/evidence/batch-1/account.png",
+      "docs/component-gallery/audit/evidence/batch-1/checks.json",
+      "docs/component-gallery/audit/evidence/batch-1/first-board.png",
+      "docs/component-gallery/audit/evidence/batch-1/login.png",
+      "docs/component-gallery/audit/evidence/batch-1/register.png",
+      "docs/component-gallery/audit/evidence/batch-1/viewport.jsonl",
+      "docs/component-gallery/audit/evidence/batch-1/workspaces.png",
+      "docs/component-gallery/audit/evidence/contracts.md",
+      "docs/component-gallery/audit/evidence/http.md",
+      "docs/component-gallery/audit/evidence/runtime.md",
+      "docs/component-gallery/audit/evidence/surfaces.md",
+      "docs/component-gallery/audit/evidence/viewport.jsonl",
+      "docs/component-gallery/index.html",
+      "docs/component-gallery/package-lock.json",
+      "docs/component-gallery/package.json",
+      "docs/component-gallery/public/manrope-latin-ext-wght-normal.woff2",
+      "docs/component-gallery/public/manrope-latin-wght-normal.woff2",
+      "docs/component-gallery/public/manrope-vietnamese-wght-normal.woff2",
+      "docs/component-gallery/src/App.tsx",
+      "docs/component-gallery/src/Board.tsx",
+      "docs/component-gallery/src/Example.tsx",
+      "docs/component-gallery/src/components/kibo-ui/avatar-stack/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/calendar/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/gantt/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/mini-calendar/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/pill/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/relative-time/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/status/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/tags/index.tsx",
+      "docs/component-gallery/src/components/kibo-ui/tree/index.tsx",
+      "docs/component-gallery/src/components/ui/alert.tsx",
+      "docs/component-gallery/src/components/ui/attachment.tsx",
+      "docs/component-gallery/src/components/ui/avatar.tsx",
+      "docs/component-gallery/src/components/ui/badge.tsx",
+      "docs/component-gallery/src/components/ui/breadcrumb.tsx",
+      "docs/component-gallery/src/components/ui/bubble.tsx",
+      "docs/component-gallery/src/components/ui/button.tsx",
+      "docs/component-gallery/src/components/ui/calendar.tsx",
+      "docs/component-gallery/src/components/ui/card.tsx",
+      "docs/component-gallery/src/components/ui/chart.tsx",
+      "docs/component-gallery/src/components/ui/checkbox.tsx",
+      "docs/component-gallery/src/components/ui/code-block.tsx",
+      "docs/component-gallery/src/components/ui/collapsible.tsx",
+      "docs/component-gallery/src/components/ui/command.tsx",
+      "docs/component-gallery/src/components/ui/context-menu.tsx",
+      "docs/component-gallery/src/components/ui/dialog.tsx",
+      "docs/component-gallery/src/components/ui/dropdown-menu.tsx",
+      "docs/component-gallery/src/components/ui/empty.tsx",
+      "docs/component-gallery/src/components/ui/field.tsx",
+      "docs/component-gallery/src/components/ui/input-group.tsx",
+      "docs/component-gallery/src/components/ui/input.tsx",
+      "docs/component-gallery/src/components/ui/item.tsx",
+      "docs/component-gallery/src/components/ui/kbd.tsx",
+      "docs/component-gallery/src/components/ui/label.tsx",
+      "docs/component-gallery/src/components/ui/message-scroller.tsx",
+      "docs/component-gallery/src/components/ui/message.tsx",
+      "docs/component-gallery/src/components/ui/popover.tsx",
+      "docs/component-gallery/src/components/ui/progress.tsx",
+      "docs/component-gallery/src/components/ui/scroll-area.tsx",
+      "docs/component-gallery/src/components/ui/select.tsx",
+      "docs/component-gallery/src/components/ui/separator.tsx",
+      "docs/component-gallery/src/components/ui/sheet.tsx",
+      "docs/component-gallery/src/components/ui/sidebar.tsx",
+      "docs/component-gallery/src/components/ui/skeleton.tsx",
+      "docs/component-gallery/src/components/ui/sonner.tsx",
+      "docs/component-gallery/src/components/ui/spinner.tsx",
+      "docs/component-gallery/src/components/ui/switch.tsx",
+      "docs/component-gallery/src/components/ui/table.tsx",
+      "docs/component-gallery/src/components/ui/tabs.tsx",
+      "docs/component-gallery/src/components/ui/textarea.tsx",
+      "docs/component-gallery/src/components/ui/toggle-group.tsx",
+      "docs/component-gallery/src/components/ui/toggle.tsx",
+      "docs/component-gallery/src/components/ui/tooltip.tsx",
+      "docs/component-gallery/src/components/ui/trace.tsx",
+      "docs/component-gallery/src/fixtures.ts",
+      "docs/component-gallery/src/gallery.tsx",
+      "docs/component-gallery/src/hooks/use-highlighted-code.ts",
+      "docs/component-gallery/src/hooks/use-mobile.ts",
+      "docs/component-gallery/src/index.css",
+      "docs/component-gallery/src/lib/highlighter.tsx",
+      "docs/component-gallery/src/lib/utils.ts",
+      "docs/component-gallery/src/main.tsx",
+      "docs/component-gallery/src/notices.ts",
+      "docs/component-gallery/src/product/CommentReactions.tsx",
+      "docs/component-gallery/src/product/Demo.tsx",
+      "docs/component-gallery/src/product/account/AccountDialog.tsx",
+      "docs/component-gallery/src/product/account/index.tsx",
+      "docs/component-gallery/src/product/auth/EmailForm.tsx",
+      "docs/component-gallery/src/product/auth/PasswordFlow.tsx",
+      "docs/component-gallery/src/product/auth/SecondFactor.tsx",
+      "docs/component-gallery/src/product/auth/controls.tsx",
+      "docs/component-gallery/src/product/auth/index.tsx",
+      "docs/component-gallery/src/product/contract.ts",
+      "docs/component-gallery/src/product/identity/FirstBoard.tsx",
+      "docs/component-gallery/src/product/identity/contract.ts",
+      "docs/component-gallery/src/product/identity/session.tsx",
+      "docs/component-gallery/src/product/identity/views.tsx",
+      "docs/component-gallery/src/product/index.tsx",
+      "docs/component-gallery/src/product/onboarding/Boards.tsx",
+      "docs/component-gallery/src/product/onboarding/Invitation.tsx",
+      "docs/component-gallery/src/product/onboarding/Presentation.tsx",
+      "docs/component-gallery/src/product/onboarding/Workspaces.tsx",
+      "docs/component-gallery/src/product/onboarding/index.tsx",
+      "docs/component-gallery/src/product/routes.ts",
+      "docs/component-gallery/src/product/shell/index.tsx",
+      "docs/component-gallery/src/product/shell/navigation.tsx",
+      "docs/component-gallery/src/product/shell/quick-actions.tsx",
+      "docs/component-gallery/src/product/workflows/Runs.tsx",
+      "docs/component-gallery/src/product/workflows/index.tsx",
+      "docs/component-gallery/src/product/workspace/Members.tsx",
+      "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+      "docs/component-gallery/src/product/workspace/model.ts",
+      "docs/component-gallery/src/product/workspace/search.ts",
+      "docs/component-gallery/src/sections/AiCodeHighlight.tsx",
+      "docs/component-gallery/src/sections/AiSection.tsx",
+      "docs/component-gallery/src/sections/CopyAction.tsx",
+      "docs/component-gallery/src/sections/Dashboard.tsx",
+      "docs/component-gallery/src/sections/DashboardChart.tsx",
+      "docs/component-gallery/src/sections/DashboardViews.tsx",
+      "docs/component-gallery/src/sections/Delivery.tsx",
+      "docs/component-gallery/src/sections/FailureOwner.tsx",
+      "docs/component-gallery/src/sections/FeedbackSection.tsx",
+      "docs/component-gallery/src/sections/Inbox.tsx",
+      "docs/component-gallery/src/sections/KiboCalendar.tsx",
+      "docs/component-gallery/src/sections/KiboControls.tsx",
+      "docs/component-gallery/src/sections/KiboRoadmap.tsx",
+      "docs/component-gallery/src/sections/KiboSection.tsx",
+      "docs/component-gallery/src/sections/MantineSection.tsx",
+      "docs/component-gallery/src/sections/PipelineEvidence.tsx",
+      "docs/component-gallery/src/sections/ShadcnOverlays.tsx",
+      "docs/component-gallery/src/sections/ShadcnSection.tsx",
+      "docs/component-gallery/src/sections/SprintReview.tsx",
+      "docs/component-gallery/src/sections/TableSection.tsx",
+      "docs/component-gallery/src/sections/TaskDetail.tsx",
+      "docs/component-gallery/src/sections/TeamReview.tsx",
+      "docs/component-gallery/src/sections/ThemeAdapter.tsx",
+      "docs/component-gallery/src/sections/Triage.tsx",
+      "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+      "docs/component-gallery/src/sections/dashboardReviews.ts",
+      "docs/component-gallery/src/sections/failure.ts",
+      "docs/component-gallery/src/sections/kiboDates.ts",
+      "docs/component-gallery/src/sections/shared.tsx",
+      "docs/component-gallery/src/sections/suggestions.ts",
+      "docs/component-gallery/src/theme.tsx",
+      "docs/component-gallery/tests/accessibility.mjs",
+      "docs/component-gallery/tests/ai-actions.mjs",
+      "docs/component-gallery/tests/batch-2-browser.mjs",
+      "docs/component-gallery/tests/batch-2-gallery.mjs",
+      "docs/component-gallery/tests/batch-2-model.mjs",
+      "docs/component-gallery/tests/batch-2-workspace-prototype.mjs",
+      "docs/component-gallery/tests/board.mjs",
+      "docs/component-gallery/tests/calendar-spacing.mjs",
+      "docs/component-gallery/tests/card-open.mjs",
+      "docs/component-gallery/tests/choices.mjs",
+      "docs/component-gallery/tests/ci-history.mjs",
+      "docs/component-gallery/tests/cold-load.mjs",
+      "docs/component-gallery/tests/compare.mjs",
+      "docs/component-gallery/tests/contrast.mjs",
+      "docs/component-gallery/tests/dashboard-actions.mjs",
+      "docs/component-gallery/tests/dashboard-matrix.mjs",
+      "docs/component-gallery/tests/dashboard-touch.mjs",
+      "docs/component-gallery/tests/density.mjs",
+      "docs/component-gallery/tests/drag-anchor.mjs",
+      "docs/component-gallery/tests/drag.mjs",
+      "docs/component-gallery/tests/flow.mjs",
+      "docs/component-gallery/tests/forms.mjs",
+      "docs/component-gallery/tests/inbox-actions.mjs",
+      "docs/component-gallery/tests/inbox-matrix.mjs",
+      "docs/component-gallery/tests/journey.mjs",
+      "docs/component-gallery/tests/kibo.mjs",
+      "docs/component-gallery/tests/loading.mjs",
+      "docs/component-gallery/tests/mobile.mjs",
+      "docs/component-gallery/tests/owner-layout.mjs",
+      "docs/component-gallery/tests/ownership.mjs",
+      "docs/component-gallery/tests/product-account.mjs",
+      "docs/component-gallery/tests/product-auth.mjs",
+      "docs/component-gallery/tests/product-harness.mjs",
+      "docs/component-gallery/tests/product-identity-e2e.mjs",
+      "docs/component-gallery/tests/product-journeys.mjs",
+      "docs/component-gallery/tests/product-matrix.mjs",
+      "docs/component-gallery/tests/product-onboarding.mjs",
+      "docs/component-gallery/tests/product-review.mjs",
+      "docs/component-gallery/tests/prototype-access.mjs",
+      "docs/component-gallery/tests/prototype-load.mjs",
+      "docs/component-gallery/tests/prototype-navigation.mjs",
+      "docs/component-gallery/tests/refinements.mjs",
+      "docs/component-gallery/tests/review-axe.mjs",
+      "docs/component-gallery/tests/review.mjs",
+      "docs/component-gallery/tests/screens.mjs",
+      "docs/component-gallery/tests/settings-actions.mjs",
+      "docs/component-gallery/tests/settings-matrix.mjs",
+      "docs/component-gallery/tests/sprint-view.mjs",
+      "docs/component-gallery/tests/table.mjs",
+      "docs/component-gallery/tests/team-review.mjs",
+      "docs/component-gallery/tests/triage-matrix.mjs",
+      "docs/component-gallery/vite.config.ts",
+      "docs/design-review/README.md",
+      "docs/design-review/app.js",
+      "docs/design-review/index.html",
+      "docs/wireframes/README.md",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/account-menu.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/account.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/archived-drawer.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/automation.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/backlog.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-calendar.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban-full.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-list-view.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-settings-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-timeline.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/column-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/create-task-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/custom-fields-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/forgot-password.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/github-callback.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search-results.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/insights-panel.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/invitation-no-token.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/labels-modal.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/login.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-login.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/my-tasks.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/register.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/reports.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/repositories.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/reset-password-no-token.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/verify-email-no-token.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-members.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-new.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg",
+      "docs/wireframes/devflow-wireframe-preview/shots/board-empty-cols.png",
+      "docs/wireframes/devflow-wireframe-preview/shots/board-empty-ws.png"
+    ],
+    "relevantWorkingTreeChanges": [
+      {
+        "path": "docs/component-gallery/src/App.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/main.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/Demo.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/contract.ts",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/identity/contract.ts",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/identity/session.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/index.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/routes.ts",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/shell/index.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/shell/navigation.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/shell/quick-actions.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workflows/index.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/sections/TaskDetail.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/theme.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/tests/product-harness.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/tests/review-axe.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/tests/table.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/tests/triage-matrix.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workspace/Members.tsx",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workspace/model.ts",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workspace/search.ts",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-2-browser.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-2-gallery.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-2-model.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-2-workspace-prototype.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/board.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/board-review/Review.tsx",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/board-review/model.ts",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/workspace/history.ts",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-gallery.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-history.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-model.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-board.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/Board.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/fixtures.ts",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/gallery.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/sections/TableSection.tsx",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/tests/product-journeys.mjs",
+        "state": "M"
+      },
+      {
+        "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/src/product/board-review/session.ts",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-product-board.mjs",
+        "state": "??"
+      },
+      {
+        "path": "docs/component-gallery/tests/batch-3-product.mjs",
+        "state": "??"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/src/product/workflows/Runs.tsx"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/src/sections/Inbox.tsx"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/src/sections/KiboCalendar.tsx"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/src/sections/SprintReview.tsx"
+      },
+      {
+        "state": "M",
+        "path": "docs/component-gallery/tests/settings-actions.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/CiProvenanceBar.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/TaskAiFixPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/ai-review/model.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/AutomationPage.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/ExportMenu.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/ReportsPage.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/SprintsPage.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/automation.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/customFields.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/discussion.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/export.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/labelsDeps.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/planning.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/reports.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/board-review/taskOps.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/notifications-settings/NotificationMuteMenu.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/notifications-settings/PreferencesPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/notifications-settings/model.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/repository-review/TaskGitEvidencePanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/repository-review/model.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/task-collaboration/BoardPresenceStrip.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/task-collaboration/model.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/src/product/task-collaboration/sessionStore.ts"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-4-e2e.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-4-model.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-4-product.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-5-model.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-5-product.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-6-model.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-6-product.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-7-model.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-7-product.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-8-model.mjs"
+      },
+      {
+        "state": "??",
+        "path": "docs/component-gallery/tests/batch-8-product.mjs"
+      }
+    ],
+    "workingTreeFingerprints": {
+      "docs/component-gallery/COMPONENT_DECISIONS.md": "6a419ed0f705d77f099bd19e9409687f33e81dabdc5157aab05d7b753708bcd4",
+      "docs/component-gallery/DESIGN_SYSTEM.md": "f8584a32833233691721f6780e9234e797b58d4034baeca4438b662e95d160fa",
+      "docs/component-gallery/FAILURE_OWNERSHIP.md": "195767d945fdb70e9bb0d48369649b09ca6e35456583a6db7b8e6042fb256302",
+      "docs/component-gallery/FRONTEND_MIGRATION_PLAN.md": "4b53f4521da391906c31f020f5534ffbb9726cdfdc0c1516baf86869c8f26609",
+      "docs/component-gallery/PRODUCT_PROTOTYPE.md": "da58969fe39403fcfa009d5555c274e639a2166e03ecf4236270e5c336fa0756",
+      "docs/component-gallery/PROTOTYPE_REGISTRY.md": "5934ecf11f685530309086916ec9d49cfc388c0be8520bd02a2343776d0f8fbe",
+      "docs/component-gallery/README.md": "d827d4c3f45d3d8b8d3347d0225b63e85392e7240bad1797f0d64510857ba699",
+      "docs/component-gallery/SCENARIOS.md": "9341110c2a74598c966cb86251464f1269eb36369027297ebe7469e8751fca13",
+      "docs/component-gallery/audit/01-EXECUTIVE_SUMMARY.md": "e8c3d0cd0175163b682c0480550a001b3bc82d995c7823eb28f1b3419dfa1c86",
+      "docs/component-gallery/audit/02-PRODUCTION_CAPABILITY_INVENTORY.md": "be44a9f074ceb6030132d96ae8aa5f12d257811da5444784357f7c46a4b32e04",
+      "docs/component-gallery/audit/03-COVERAGE_MATRIX.md": "34588d0e9de97614c8d26d8d406f59b90ea513f39687b8bb4c5f4c8116493a79",
+      "docs/component-gallery/audit/04-GAP_REGISTER.md": "99ee1ac76d6e41e8726195bd5e7f3c52ebf0ade498c4b0e87fe26abbd9a0fe64",
+      "docs/component-gallery/audit/05-UX_RUNTIME_AUDIT.md": "f5cb3870655c8001126ca23d7fd250c095ddcf9fe1f83b4febb99d267e3b2810",
+      "docs/component-gallery/audit/06-PROTOTYPE_COMPLETION_PLAN.md": "38800190d0777a0f919323dc00ae6d9302248da9f795e1356aab7d6a7ee41614",
+      "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md": "b8b60e16c8d16e61e03fbeb656358c177feef5a4487c21e0fe39bd3cabc8a7be",
+      "docs/component-gallery/audit/08-DESIGN_FREEZE_CHECKLIST.md": "6f7e51671b5c756adba5982ca8c30c7de26a3e263843dc23afac2f88609d5d9b",
+      "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md": "f15b20dfc7902833c563b4abc2122db022748e04f1b8e292fce98b8c687cd415",
+      "docs/component-gallery/audit/10-BATCH_1_REVIEW.md": "53630e5d35f6128d10fcc9192f2672c1a4f53523f1b0a520e8748c4c157b5693",
+      "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md": "77d3fbb6773e0453eac7d8367b544de641d99a4f8d5a6cde0830eddc3bbbc7d1",
+      "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md": "58f94a00e1da385e952d43c4147a13796f32ccad708d343e4cbc7b20f45772c6",
+      "docs/component-gallery/audit/evidence/batch-1-5/auth-return.mjs": "77bece0b3644c88f7dce4b22c1fb9d00d7edbef9656dc4363363be698232165f",
+      "docs/component-gallery/audit/evidence/batch-1-5/baseline.json": "2ef0d040751560f19364d5a953cad17e73236307dcad8c68c2bbbaca3ad403bd",
+      "docs/component-gallery/audit/evidence/batch-1-5/board.jsonl": "37e42a31b0adc89abaaa62ca62acfef4ff2429e1db0083bd6d8d93d2b263da2a",
+      "docs/component-gallery/audit/evidence/batch-1-5/board.mjs": "0341a7c3ea142518320225faec8f69aa528f7ff62b500ecc7df15824ddd865ff",
+      "docs/component-gallery/audit/evidence/batch-1-5/checks.json": "589a1d3e0091cc8c3906955a5bd35ca05d7b97c08460773ba9fccd166558593b",
+      "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl": "65e40d240a319b62f7cb571fc84e2fc3a5762ad4a092808398e5f1a034bbab09",
+      "docs/component-gallery/audit/evidence/batch-1-5/entry.mjs": "520d742a73a912465c583d9a65a635316c4eb593d8f6608d2e57a9d58611d469",
+      "docs/component-gallery/audit/evidence/batch-1-5/history.mjs": "b95b7e4c2144a59c2af22214956a5f51ab424dc04ba647d1e997d13cb58a5e19",
+      "docs/component-gallery/audit/evidence/batch-1-5/identity-matrix.jsonl": "c75690ec449f0d791def798b55f865932cf5c47271021f13363fe930b9d44d1d",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-1440.png": "bb2b4fba8323d8a8fcd74a8dbe5eb7b13c0119f5f1d6dd8a4ed2fa2dd0583b76",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-360.png": "3b6415e63102f2e7bdeb9349b88384768e2d244c7741451400fad1c0bd916b9c",
+      "docs/component-gallery/audit/evidence/batch-1-5/login-768.png": "d0baf3aa9b3d3f3b1ad4e3db6aaa5b2dd35a9ed0bcaf596e9a11de58a3168e06",
+      "docs/component-gallery/audit/evidence/batch-1-5/populated-1440.png": "2b4806b4246eb817effe8063bfeb15e2483f99ee79bddea604586da735c63258",
+      "docs/component-gallery/audit/evidence/batch-1-5/populated-390.png": "4f7249fe3e9fd850f2161d28c18db7c7283bc33ae0c29141309e9538d2e4ff42",
+      "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json": "9f66bf3188a6337389c2f98848117da0deedf00afca9e5f43c1dd34a5f8a37f0",
+      "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json": "7c90bd875233c1fbef168aad95a4617e649237f2e4ec4b47fd93d17a73001789",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-1440.png": "e03c83da05dedcacc1ebe72d1d966837d039cf2e203b6a84e946c229c669795e",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-360.png": "a93caea1d12a2d46228a92f8381a0766225f89a7ff340dcd734cc03610c96abe",
+      "docs/component-gallery/audit/evidence/batch-1-5/register-768.png": "c4aa46043bf22f82ace37f318d871f75b3dc5644b21554de896f9d4e9015f4e9",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-1440.png": "9b64259a94e78f299f60255a4ae4a6b6055cc3b0629f8a4360da479c669ae797",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-360.png": "b20d0aa5e6ba2379d003c7583c807193269b8f6b539ced4d68f30cbaf3f4863b",
+      "docs/component-gallery/audit/evidence/batch-1-5/workspaces-768.png": "364253985be9fcb4dfaab6231125763f8826a28b4bcc75203d37d3fcf8a8e086",
+      "docs/component-gallery/audit/evidence/batch-1/account.png": "4da1e84b4f21c54720176d7204d0a2cc4c0d770725d79b7c781b868e5d1936f8",
+      "docs/component-gallery/audit/evidence/batch-1/checks.json": "9394b2370f301cf436123bf36e28c71c78c7a781321ca760ec88c09839c1a24d",
+      "docs/component-gallery/audit/evidence/batch-1/first-board.png": "e6bfc712700554c60ac1916b1236009f6bba81542ac0ab8c47cfc22170564f45",
+      "docs/component-gallery/audit/evidence/batch-1/login.png": "64b55271b42444a361530b28182d3270ab10559d46cd11ac4a132d2e0e0b4631",
+      "docs/component-gallery/audit/evidence/batch-1/register.png": "8accb88196abdc12fcdeee143b4d2f7fd149268a6b205978d706cd221a63bd2c",
+      "docs/component-gallery/audit/evidence/batch-1/viewport.jsonl": "420282a246a665f5f91b96046fa69334d1a4002c360580bc4bd598d61bce531b",
+      "docs/component-gallery/audit/evidence/batch-1/workspaces.png": "4d968ec09c411d7d86b82680d0fcdb12465b68dc080bbb87d563b180e002ecef",
+      "docs/component-gallery/audit/evidence/contracts.md": "79c181316d1cf6a1e682c615de7311a5f3f23c52e805f3f48ad8177e4647f79d",
+      "docs/component-gallery/audit/evidence/http.md": "85162123e1998733014322cae1f328b7ac9f5cad39d40bbe39db81f7c463efac",
+      "docs/component-gallery/audit/evidence/runtime.md": "7f628f150efa357fc1b3bc95f02814b641e971edb29ac6d66ada9df9e0e6e60a",
+      "docs/component-gallery/audit/evidence/surfaces.md": "fae5e3e19b94b52cb6250bba9eee6ccf227047e0f88cc29354784e9a67330860",
+      "docs/component-gallery/audit/evidence/viewport.jsonl": "843e00d54894e2b7c6d0b0e5adf2277df2259f7fc66b1b1672fe8d62fecfbda3",
+      "docs/component-gallery/index.html": "4da896d0edabcbf1abf19440747553d3e1ba09b96dbb55adce150bcba7be4ea5",
+      "docs/component-gallery/package-lock.json": "9784a42bf2b1d262f4438a4057b34743e82c2789f1851544a20d804c6af0f675",
+      "docs/component-gallery/package.json": "eb7cc40341cc37bd6f5194b853ce02c5cfd6517dc17fe3504e19119a1fb5ef93",
+      "docs/component-gallery/public/manrope-latin-ext-wght-normal.woff2": "2f7335119075b2079f1d882530bbc18728461612bf90743203d73a74a48f4d9b",
+      "docs/component-gallery/public/manrope-latin-wght-normal.woff2": "8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e",
+      "docs/component-gallery/public/manrope-vietnamese-wght-normal.woff2": "dbf64d973b3987844df30992c93f47d24ac8935ee8c9b1e320942aeb1b367703",
+      "docs/component-gallery/src/App.tsx": "3647f963ceb1b05d881b61ab6d8c6efb37c790f03da79150db0665f3574a21f3",
+      "docs/component-gallery/src/Board.tsx": "0e7b7f119c56208df30a6321316c84d1a8744d66e22651e147c42a0b02b5339a",
+      "docs/component-gallery/src/Example.tsx": "ab195a0ecc17ceeab7a5a17329c20f0d3b430fcb23fe33401002e42a76f7cbff",
+      "docs/component-gallery/src/components/kibo-ui/avatar-stack/index.tsx": "c477191e2ac7d8e7179879e51d4ce10bdfe4ea957e3d44b450d898308327357e",
+      "docs/component-gallery/src/components/kibo-ui/calendar/index.tsx": "e3aa8fca07880261d1ce1fe0a8c3872d0488b844a224a773f836223618f8741f",
+      "docs/component-gallery/src/components/kibo-ui/gantt/index.tsx": "cf01857e3c97d589c57771f44e8bd193701d8215a990ca9676d40c75826cddee",
+      "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "5578cd4866ed24b3cd0d628790da5925458b563b77f83c38d0521fb843a8eff6",
+      "docs/component-gallery/src/components/kibo-ui/mini-calendar/index.tsx": "701783d91767d32fd13b07d6739c7bfe1fdecf6ceef5927d7959a19edd9655c8",
+      "docs/component-gallery/src/components/kibo-ui/pill/index.tsx": "47ab8c4460d2c394fcd31ca9e7d7045dfa7143f1cf741e121e8a691adb160f5c",
+      "docs/component-gallery/src/components/kibo-ui/relative-time/index.tsx": "3bfd2f794ffbd07903b519bd2b60818c2547c884f9db80e36dc94b216fe59f84",
+      "docs/component-gallery/src/components/kibo-ui/status/index.tsx": "6794dcc818f3b8902429cf80ba4ff8983e69df5d09ebbf81560b28043ff64916",
+      "docs/component-gallery/src/components/kibo-ui/tags/index.tsx": "df5e7b4c04e7db60843dda1d3d588f6dafb3d114801c65008409d4e96b54913f",
+      "docs/component-gallery/src/components/kibo-ui/tree/index.tsx": "9b68ff2eb1fce2d35f546eb752cdbb5f9ffeec4f2c34134c886bd656b39ccc4b",
+      "docs/component-gallery/src/components/ui/alert.tsx": "f253568242c1c69b343f12474002fdbe229f603158171c59e21c491ab79f2e6e",
+      "docs/component-gallery/src/components/ui/attachment.tsx": "a6f7f8f6fbda98b3d189d61e4302876ff6a5cf079deb6df4942924f046bec5ea",
+      "docs/component-gallery/src/components/ui/avatar.tsx": "036b8f39d9f42962a9eedd097103c90450d58a50ea55c693896c4cea4b5953a4",
+      "docs/component-gallery/src/components/ui/badge.tsx": "59953420d01d23d172b4e32583426db153ff09226e2d460d53526b9f25282801",
+      "docs/component-gallery/src/components/ui/breadcrumb.tsx": "0a8bde9cce18e08b8189d86eec603709c6ffa04238f062875685b90a44037154",
+      "docs/component-gallery/src/components/ui/bubble.tsx": "df1e461e33e835b7f69296939c2325e8cd76941b5ec69375d80d639793c5c4e2",
+      "docs/component-gallery/src/components/ui/button.tsx": "08e5f87833c5db8436e89337ebde0f776bcdbf649d3de69fb89be6441ca2e366",
+      "docs/component-gallery/src/components/ui/calendar.tsx": "b6955eb551738356d3c9928d4ba5522614b3458e1fee268863a7a12d3bdacc93",
+      "docs/component-gallery/src/components/ui/card.tsx": "8ad3a18d36bda0598dc0e9aa96ea22854944d5443ee4946f1d173815e115375f",
+      "docs/component-gallery/src/components/ui/chart.tsx": "1869f68f2eb0108071681c78f3827280fb38212ce7b145139d7ed5d65823ec40",
+      "docs/component-gallery/src/components/ui/checkbox.tsx": "822b3036f883e950fe76cf78ac2710cbbca4512e7012c03c346845b7710bd232",
+      "docs/component-gallery/src/components/ui/code-block.tsx": "144f7f55cb73e6b62ac397949e4e32e664f71631aeddb44c6383adb8360a1c4e",
+      "docs/component-gallery/src/components/ui/collapsible.tsx": "eb4ee2a9ddb3c566c509753a79e4f4c9425d9f8474d55f61f8c8694928b6a509",
+      "docs/component-gallery/src/components/ui/command.tsx": "ebab598d42025fcc0eca7f75af29a43d1fcfd0250c3a40f2534a12af4768af70",
+      "docs/component-gallery/src/components/ui/context-menu.tsx": "8d7d0ca2dd9d6783f086f43bc2c4d6f5ebc2cf1f60bbdb91244f9b164b7103e6",
+      "docs/component-gallery/src/components/ui/dialog.tsx": "22480a12a0cc9b46e368297510aa021ebd4e83a3e2c244dada0e67d5c0dadff9",
+      "docs/component-gallery/src/components/ui/dropdown-menu.tsx": "87408de0dcf226dd5dac9ca9535ed2f1ebd4bc5418f8f6fcdcb2884610a6307e",
+      "docs/component-gallery/src/components/ui/empty.tsx": "1280f9207787f9e7c219f7181459387b5e103606b6d91872de33a7a9752ee7a7",
+      "docs/component-gallery/src/components/ui/field.tsx": "d7c372e8df76de0b4714c02497fefba29299e6baefb7c12fba289a2a374362bb",
+      "docs/component-gallery/src/components/ui/input-group.tsx": "00265b281706b8b68a4ab8d1c333ca759527b68be6e89122e5db89bb397bfe0d",
+      "docs/component-gallery/src/components/ui/input.tsx": "75418e030b2a54dd017ac0f4588db4bbdbabca7525e88bbc9d84cb3e18bcb905",
+      "docs/component-gallery/src/components/ui/item.tsx": "5d59052eb28fbaf40ae52748b355982cb2c9360450ad36cef7ddc9b59f60cb6b",
+      "docs/component-gallery/src/components/ui/kbd.tsx": "d17724eb15923ea4f0432cd1cf22538addb14a386f4f9326661efcce7f97e33b",
+      "docs/component-gallery/src/components/ui/label.tsx": "b823de7355666bd6a6a2cf88a6630e436d021b38fdbef5b749fac0921b86f44d",
+      "docs/component-gallery/src/components/ui/message-scroller.tsx": "59c562ae19bb1d3ae5e51385f7f957824e94a86b790567ecef4d9e895424a819",
+      "docs/component-gallery/src/components/ui/message.tsx": "64e9ae0f9d1e268b0ed7b738a53d374d273fe1e7e2dd7b35ad7417e50a9bbe6c",
+      "docs/component-gallery/src/components/ui/popover.tsx": "61be62a441fb6b90e26ceaf93353f57411a4d114f305e0417b8f1122750b9018",
+      "docs/component-gallery/src/components/ui/progress.tsx": "64645ac35c13d5b9862b5535fcecc3471dcc153e8427f562046d5a7f37c8592a",
+      "docs/component-gallery/src/components/ui/scroll-area.tsx": "9c6cff5fff536a8d042f956df6fb6f128970bcbac2115482989288292464e4ca",
+      "docs/component-gallery/src/components/ui/select.tsx": "d0ea3b62332be501636ac37920eb457afa5201e57a9f090eb1fc8effe14d7fc3",
+      "docs/component-gallery/src/components/ui/separator.tsx": "b5b5460e5337c2d5f361c1512001615b2e5eacb38c7449a4418bb9ddb47c4bba",
+      "docs/component-gallery/src/components/ui/sheet.tsx": "85507f6b22c60529bd6d3ac99a7c8811c9b4346c892d6514dc11c2e26efd9878",
+      "docs/component-gallery/src/components/ui/sidebar.tsx": "9ddbeb8224393d15acee572eee6c48b3b5c6bb0e64d387cda9d4d1662c9d4236",
+      "docs/component-gallery/src/components/ui/skeleton.tsx": "4c2af7fa9c645358a0fb188779deab6f0b981733b62befc25e18aaebea1350dc",
+      "docs/component-gallery/src/components/ui/sonner.tsx": "0c729f9f1ada0b0bedd9296710cc257dc43559fa6b8cc40f010d129e8ff85fdd",
+      "docs/component-gallery/src/components/ui/spinner.tsx": "6916679a40ad1c7624520de5eaa7b337635e81f9a76413201267f8619844646f",
+      "docs/component-gallery/src/components/ui/switch.tsx": "33647da0cc420551224ecf63921f9cad51fd681d69657af12eb26700a07231cb",
+      "docs/component-gallery/src/components/ui/table.tsx": "749b0501e97591f8d7c9ef81366d636e4b47857a15a28e6cf3b87841232e74bf",
+      "docs/component-gallery/src/components/ui/tabs.tsx": "2272d3406c7d3dc28d7704cb8089709e8b3eb28b859eae9aabf5399610789194",
+      "docs/component-gallery/src/components/ui/textarea.tsx": "82601c91ffc6c727d924162c78d7cb853114bcced4e2eb922a68ca12d4239c0f",
+      "docs/component-gallery/src/components/ui/toggle-group.tsx": "f0dcdf5d73ec55d4700d530c86611d12dd9071f5cf04d5f2def16757f1381d37",
+      "docs/component-gallery/src/components/ui/toggle.tsx": "5fb58fc5f5da383322cbad37bfe275eec4a1b035efed9f922b4fb28cd2851040",
+      "docs/component-gallery/src/components/ui/tooltip.tsx": "e94530dd6877132d5eda73f6fb0d217f345477232f140f2ca6e024d790177f6a",
+      "docs/component-gallery/src/components/ui/trace.tsx": "cb56c628760299e3ca2fbfaf8487b11bc011ebd2167be9affe798837899ab9f3",
+      "docs/component-gallery/src/fixtures.ts": "b93a9532887e9eb381e2a84c40cb6ec49c8a9f38ab19a92859309503fc10e762",
+      "docs/component-gallery/src/gallery.tsx": "f4800b69c3c267f75cab7696337627f4d5e7ddcb13cf8fc949c057ab30a05f6a",
+      "docs/component-gallery/src/hooks/use-highlighted-code.ts": "52c87d08f21b66b45ae7b724c9e1bd20694dd86ff75ee03e9ff35aa7af5461e0",
+      "docs/component-gallery/src/hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
+      "docs/component-gallery/src/index.css": "ac84e22fbb1e41ba0ea34671514334978259d0c948c4cb18a9cd9ee6c8aeef3e",
+      "docs/component-gallery/src/lib/highlighter.tsx": "ab3cfd4e09735bf90735e851dfe5bc4f17151f3f36b9d4d55e9cd809b1aa2b9c",
+      "docs/component-gallery/src/lib/utils.ts": "14300d758170c270c75b057f38fedb3793a5920ea872f0477e29fb131185e8a7",
+      "docs/component-gallery/src/main.tsx": "67064df6c1cb34b158747612c391b3259d7d4ce9829a8eacc75611933debfe45",
+      "docs/component-gallery/src/notices.ts": "7b300a62826cf091d57eeacf049c730ccfb4c32c0057dc7ef95b2ecc53c006d9",
+      "docs/component-gallery/src/product/CommentReactions.tsx": "d0a54db86395bea78db9ff7f1052d2b7484faba61ce86594cf936c7a80daf177",
+      "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
+      "docs/component-gallery/src/product/account/AccountDialog.tsx": "fccdac30c72c9353ea6ef1bc3dae40d60db9a07e939198b03f534997301aaacf",
+      "docs/component-gallery/src/product/account/index.tsx": "81b9208988a31ecc56f38c6e917ed7f5e29af41a8277b9c0781f2427a7dcffa3",
+      "docs/component-gallery/src/product/auth/EmailForm.tsx": "8fd63711cb911698227546c914590c9a50fa25b2eec04d8e954355c9e4e2d3c1",
+      "docs/component-gallery/src/product/auth/PasswordFlow.tsx": "20def40867db9e3923a3eb5125223156b167efe360630c169838b5787e270a64",
+      "docs/component-gallery/src/product/auth/SecondFactor.tsx": "e46dfec1144711b948fbbb264862e39796a22f448789912ef292a0e8feb6ce4e",
+      "docs/component-gallery/src/product/auth/controls.tsx": "134909c3e4b0e4555880e7e887696302b081e9d7088fc61179384955f3db5532",
+      "docs/component-gallery/src/product/auth/index.tsx": "7a1247bdd450515741d4df0a440532ceecdca61199041bb9a7c34401cf3fc3cf",
+      "docs/component-gallery/src/product/contract.ts": "cf0b1a9e39fae996347b326bb4d3a20128cb9b1e817f75a296b5316246d01471",
+      "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+      "docs/component-gallery/src/product/identity/contract.ts": "9c6ddf4de7e71cecfc3313acc25d75c0426b6f87084b0eac259e734eafa6fd25",
+      "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+      "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
+      "docs/component-gallery/src/product/index.tsx": "70bc0bc70f898719e2ac6adb96f03e9b10f0273b2b8fab2c2f7b4c4c76c5e8e0",
+      "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+      "docs/component-gallery/src/product/onboarding/Invitation.tsx": "70585641b6a8e73657fe15f60220bfe44dced39df597e2f68215c59a3450a1fa",
+      "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+      "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
+      "docs/component-gallery/src/product/onboarding/index.tsx": "278048816894c730d36a1a460eb8e493ecef8642f59395d7c043112db7f157e8",
+      "docs/component-gallery/src/product/routes.ts": "3ba2d497a196da9392e9b3abbdc1d170dd260529351fb15a342838013f7bef22",
+      "docs/component-gallery/src/product/shell/index.tsx": "002787db0f07f185989f86bba76d7d2d78a616afdff803c4b1d6cc1a2af0ac83",
+      "docs/component-gallery/src/product/shell/navigation.tsx": "3a864627f506a840a6349ae1920e14cdfea4fd9fe1eb5a7173b0a1e8aa063e42",
+      "docs/component-gallery/src/product/shell/quick-actions.tsx": "898ae58174740e7d5c70e16b22ce398f3beff961403330fb13d17f8280c8d663",
+      "docs/component-gallery/src/product/workflows/Runs.tsx": "5f5d2a56234253b523c66921c414fe9c9ad7394e9596b431ce9efc9d142482ce",
+      "docs/component-gallery/src/product/workflows/index.tsx": "39524792c10c87418b12387b2e8cb80ce273a3f9f4ce23bee36e83728f6c68ba",
+      "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+      "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "884e432a885f82ea3dd7034383660d2548d5d0d1345555094b2a2e3799abbcdd",
+      "docs/component-gallery/src/product/workspace/model.ts": "1d60390c949c620ee4a2253a951f1baf95f666a9e5605b68498986beef7e4331",
+      "docs/component-gallery/src/product/workspace/search.ts": "79efe3ad2791748b6db7d24dd0e696af0f61bf9434546606996cdcfb752086f4",
+      "docs/component-gallery/src/sections/AiCodeHighlight.tsx": "94b8d28ba38edfd7f8f0e7e0e5fee835666801879f14732a09582d111d32463e",
+      "docs/component-gallery/src/sections/AiSection.tsx": "5032125ffab1093aca1323d57c66501dadefe3a56cc89bf249c334aba46087d2",
+      "docs/component-gallery/src/sections/CopyAction.tsx": "e157e90e67b58e76a5fb0ad3f88edc1c43edf36077a4e9a163b275afd64524cc",
+      "docs/component-gallery/src/sections/Dashboard.tsx": "7ad97e4a5ebb0a1a308c74bd172bd5009da45eb643098f0846aeb10fd631d83b",
+      "docs/component-gallery/src/sections/DashboardChart.tsx": "443a1d0b6fa602bf0337f1d6cd73ac615d62b8e10bbf1b218d4295f515d531fe",
+      "docs/component-gallery/src/sections/DashboardViews.tsx": "334bb8a1684e134403f79a3a1560341cc424851c786d4dc19f35520ab1f0f5fc",
+      "docs/component-gallery/src/sections/Delivery.tsx": "72472d272a23ea1fbf011d08ddd2b64087fc2a43c95ab468fb3ba9be4e0190b0",
+      "docs/component-gallery/src/sections/FailureOwner.tsx": "ef190c6518bebb846d525117a5bd1e51843bf9ad18085601ca5fb4889c8e9acc",
+      "docs/component-gallery/src/sections/FeedbackSection.tsx": "c9336b6ee7ef71ad5c8640c94824a36a08ac0b4200e179f335614e892aec6056",
+      "docs/component-gallery/src/sections/Inbox.tsx": "82ed5f63e006f79f73f1528aec35b0a2e7e64510d835a46cce47814b2856e273",
+      "docs/component-gallery/src/sections/KiboCalendar.tsx": "5775079e51ccd39681033c477c1b993e1ccd7fa87261e4a401a0444f9b5d897b",
+      "docs/component-gallery/src/sections/KiboControls.tsx": "230e55f35768f69d2f0a3ed58bf6b39ebfd246d94e8657a8ae94ab432b21cdf2",
+      "docs/component-gallery/src/sections/KiboRoadmap.tsx": "205ab464ab5da7613e7b07ec8bcd9fc97a248bfd00fe386a410a15b39ec73993",
+      "docs/component-gallery/src/sections/KiboSection.tsx": "b4062b7a3f378bddeb88d339146ec35a094f02478ff72b19dc99f9a13e868794",
+      "docs/component-gallery/src/sections/MantineSection.tsx": "62f0a5beb52abbfc04a3a08c78cee04fc8d005dbbc48b4a04990ed29538f0a7b",
+      "docs/component-gallery/src/sections/PipelineEvidence.tsx": "ce9e5615563d340fe03c16f29ca1510670caf895fe4a8d2bd821a0abcbd61a33",
+      "docs/component-gallery/src/sections/ShadcnOverlays.tsx": "f8749d872e5785de1512a9b3c6c223ad81c817578b7758572d68d5fbb02bc20b",
+      "docs/component-gallery/src/sections/ShadcnSection.tsx": "9875d917c1a6324a4dd54e752b5753f45e207f68e3f3c0df5b9d3cdd345a5e76",
+      "docs/component-gallery/src/sections/SprintReview.tsx": "4b285aebf44a2fa9f6c6ed5cfc8a047ed93ef5336e8d765f2a4f80f41433f338",
+      "docs/component-gallery/src/sections/TableSection.tsx": "07b1bf826edace5515437b8a169ba0f93aee3b052ca6debcd454f5ce1244aa49",
+      "docs/component-gallery/src/sections/TaskDetail.tsx": "9d576060149f08eb65b350f8120a71d440571948c4054cc922ce3b5d8660ed44",
+      "docs/component-gallery/src/sections/TeamReview.tsx": "89aa6e5d522b1e129d3037b0abe590e35f403980ab209601103f2c78b16be14a",
+      "docs/component-gallery/src/sections/ThemeAdapter.tsx": "411ec9d305798398e15867866aca37b975b9b25c21cbe277fa742ea269292873",
+      "docs/component-gallery/src/sections/Triage.tsx": "7ff9745caad9de310a3bc5e9b46185a5d19098508354dbcfd55d9d82dea45f11",
+      "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "9a9f2dbb8b61e6eae00ad8d83f770c646b61e1d490f8bbae486343f06c10eba4",
+      "docs/component-gallery/src/sections/dashboardReviews.ts": "75c978d9b1845328e56c87e0056375ee2ba336536e10d9ee05ffbe6ca308d636",
+      "docs/component-gallery/src/sections/failure.ts": "fea063b30adde43e1a84933afa2ce2d59240a9ab296a21dcdfca003efb36c818",
+      "docs/component-gallery/src/sections/kiboDates.ts": "8ac1306735b76eee601243d9bb091d4d6067b64d4d20e502d9e6aaae30744c83",
+      "docs/component-gallery/src/sections/shared.tsx": "3c291eb07beb24860bb35ace00811dd7dac57bfc612ccc6709785bad5cce9325",
+      "docs/component-gallery/src/sections/suggestions.ts": "0369355f03ac2cee0d573e014b05eed66ed041d5be5030b5b0bacc3bc431c3cb",
+      "docs/component-gallery/src/theme.tsx": "cd2a2fe81886b8873416663caf1eeb5cb13fb4ec7c7fd47b2dfc64acbdc8c41e",
+      "docs/component-gallery/tests/accessibility.mjs": "b1e5db747a940c1dfd6a5b5d1759edfe6e6b55a1ad28d78cf1a8c8909551615c",
+      "docs/component-gallery/tests/ai-actions.mjs": "70d7c590f42d60429ace312f2ed80dc0101ef0a4167dc9c74ccc2fd65498c521",
+      "docs/component-gallery/tests/batch-2-browser.mjs": "19a29427454273f18a886607df6175fb8fbe0816e0fa2780e2cd07621be71a87",
+      "docs/component-gallery/tests/batch-2-gallery.mjs": "2784c042b1b3cd205581af9a5db2abe5d592c0b8694f8d796598e261aadb351a",
+      "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717",
+      "docs/component-gallery/tests/board.mjs": "32d5807ad4f6905bfb59937c07deb51b1deb9de39151c09c7e15696ec31f576c",
+      "docs/component-gallery/tests/calendar-spacing.mjs": "30162690b4998de9d482efaaddbd53031c2789b59fa5b87a7b05a7e67882be34",
+      "docs/component-gallery/tests/card-open.mjs": "86877ae10c3b26390b82a160eed3eb31aa11f1d1b06ba993a2c03854c1c39402",
+      "docs/component-gallery/tests/choices.mjs": "72fb5cf56dc9a8f87d82c29567e4521570c38021b9e75d60949e246e6cdab3a1",
+      "docs/component-gallery/tests/ci-history.mjs": "b859a2427685be169660557950e335910c4d0413997660057c575a8f6fe6838a",
+      "docs/component-gallery/tests/cold-load.mjs": "95eeac4aac81cb934540d56c4cefd9350ae87555412df1a5c34379fb57b17444",
+      "docs/component-gallery/tests/compare.mjs": "5671366b1320e40983fbdb7cb0b231858b8f8cebd6d001604f805346808bd99f",
+      "docs/component-gallery/tests/contrast.mjs": "f76ab5940db378387cc8d7891b969b42ede6d85180d6859e1217e4becc66e004",
+      "docs/component-gallery/tests/dashboard-actions.mjs": "31170d957c45ce061d85616bce3fca28cfa6273928b748a5fe0f352355cddead",
+      "docs/component-gallery/tests/dashboard-matrix.mjs": "78c10fcad43b904e6406023db8b026744433e2f0944dca1c784e128990593ef6",
+      "docs/component-gallery/tests/dashboard-touch.mjs": "fc98372799439c9fc5ca2e0eec17368b74ca97118fca5f69d7d731b215df51c2",
+      "docs/component-gallery/tests/density.mjs": "58c67f369f9f2b7decd99063cbd3be12ed38b3cd6301141e7dcb956f65dd3de7",
+      "docs/component-gallery/tests/drag-anchor.mjs": "86364a7eb41b7539d68ef8566b6c302600c65c943ffa08693d245579b98bd161",
+      "docs/component-gallery/tests/drag.mjs": "9cd5e9108f7fb16f92e7b1957e76ab7a9ca37d3c94921d5577d7f49ef1ab48f3",
+      "docs/component-gallery/tests/flow.mjs": "20da5905a7f6972a1ce985d4142c0a409503987ba6124b197985675a371732c1",
+      "docs/component-gallery/tests/forms.mjs": "4274c775547a1555d90a656e6bb828262cbf76f28421ecc4583067a53de06cd7",
+      "docs/component-gallery/tests/inbox-actions.mjs": "38334d30120cf8c04d8c23e5fa34600f8d10425532ba13862dd2cb5cbd8c951a",
+      "docs/component-gallery/tests/inbox-matrix.mjs": "1c1561ecfe30b419ef869d7186b5265d149ab7a3b2910771ffd457f8c38bf608",
+      "docs/component-gallery/tests/journey.mjs": "b3d61291a4816502e789c3805ad22b76505d4c8e9940ac707b7a781058381a4a",
+      "docs/component-gallery/tests/kibo.mjs": "8827c4525315bf77a6a222a0558073b28110d43254d9ccd89fb8a085fcf80c29",
+      "docs/component-gallery/tests/loading.mjs": "0426806a5b2982966f18cfac2100a5b7675de7d986867b8559c2d0ba59563c3f",
+      "docs/component-gallery/tests/mobile.mjs": "7c905e9483eaf2e645364b97e6bfeb05f5cc8fb59955c9337fd838c49ebc06f0",
+      "docs/component-gallery/tests/owner-layout.mjs": "66640d6981e0fa5dc005d099248497f1667a73654d066850e56aaa7d98d1368e",
+      "docs/component-gallery/tests/ownership.mjs": "82be412572dbd11525f205a35d755bd19dda18f904bad4c81e4a605bde8fefd1",
+      "docs/component-gallery/tests/product-account.mjs": "2358f1754ed2738af5af92959aa8704d06f2ca2fb2cc887d2a97872f5bffc26b",
+      "docs/component-gallery/tests/product-auth.mjs": "255bb45d993771bdbb2f7a67ebb5ebe7d4d1b9cc1484f1f88ed052188324d997",
+      "docs/component-gallery/tests/product-harness.mjs": "08e7678b08f7b0b1380f2175a809678e26bca892ad92ac8244b3a5f1d74a8d8d",
+      "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19",
+      "docs/component-gallery/tests/product-journeys.mjs": "06657e665693c437ff04e7d9a55b5107bb1815322140b7e7f618092ef9341fa1",
+      "docs/component-gallery/tests/product-matrix.mjs": "55659c926d979f8ec84768f4a70057b49f486487bf4701a1b9e0751ebb3f27cc",
+      "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece",
+      "docs/component-gallery/tests/product-review.mjs": "a5862ad10b0d95686643993f064e4c7fde6c1aa9aa41d04004a0363749134de5",
+      "docs/component-gallery/tests/prototype-access.mjs": "8ba441e95f466ef35b9061d08074cf92b6d58b28056b85e3e17bf33a7e48eeac",
+      "docs/component-gallery/tests/prototype-load.mjs": "4e28dfa9e22d9cbdc7f3c0f05b6c6bce6678661444f5cf59740bb36ebe6e5d88",
+      "docs/component-gallery/tests/prototype-navigation.mjs": "b356ae93d19dba93f43105db774bee774f2affb87fd5f2ed2807af6ce4ac40e2",
+      "docs/component-gallery/tests/refinements.mjs": "82dca0579e55eb78730a1c79bba33b3d00508165cb0b5d2751739e7532b112b4",
+      "docs/component-gallery/tests/review-axe.mjs": "22431c0593136a17ddff47fa819183479fe8d6d562a781b415addba4c1aebaeb",
+      "docs/component-gallery/tests/review.mjs": "36a69bb271ca3c20775d030cb4f1f7cfe115587106b2f78459369a5b44702570",
+      "docs/component-gallery/tests/screens.mjs": "18deb97ae3c32ca6ef76be4cd3d1f83b0dbf1f4ac3d67f9835f69a142386562a",
+      "docs/component-gallery/tests/settings-actions.mjs": "f5c918f35fe9a0bcc792304c1389ee0ee30273850277e614a9fd0585766c7dd7",
+      "docs/component-gallery/tests/settings-matrix.mjs": "8af2c331cee45680ed938a2e4619269f21a6a49a83b628aa26eaa60667784c19",
+      "docs/component-gallery/tests/sprint-view.mjs": "3e31301c3cfe6dd9dd462a6b02689335f1b3c9548d54898428f4f7dae32608e2",
+      "docs/component-gallery/tests/table.mjs": "3441a33a5b90939fd7db55dc2c1db2e3149bff5ced7acb62614ebfb92d249544",
+      "docs/component-gallery/tests/team-review.mjs": "d5100a10755d8f9f5f40da7cf69328204ae9c7a99a0eb231fde3d3b6ebc12151",
+      "docs/component-gallery/tests/triage-matrix.mjs": "56b0c9bf334a2a47890f3367021e37e8ed0c3aa4f08dc3e79f065a7813839473",
+      "docs/component-gallery/vite.config.ts": "f6a52b04edfdd62b2d76246b9f9558339a8ed7a572711fa09269f0c983b70925",
+      "docs/design-review/README.md": "b5008ed1713b93962e0be6ce79eab51b3951637556d0baf504d663c98898cf2e",
+      "docs/design-review/app.js": "8c250ce15dade308abdd5d3cc3ffe46b6349fed3781288fc5c84d7ca9c498c72",
+      "docs/design-review/index.html": "f4f6df038e4d8f4d31d8eadfc92e62b85c5a2433f34d0f20a162c8a425aca31f",
+      "docs/wireframes/README.md": "894c798f1b900622bacfeb432ebd49a9a55073f02d856db54af49936aaeb0bb4",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/account-menu.jpg": "210a765797a775458a99a3c756f5394dee7d7462bdcc0a9ccec9ab2484e27373",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/account.jpg": "9cfe60ff88d9e345bb25a506ca357c02970f3f45b9cdc88348590b7be826cae8",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/archived-drawer.jpg": "b6aff054c539693e88c11a28f2846cc2ea6d8a60bb9b9b749a02e8f6df8a4113",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/automation.jpg": "ed8d5161bcb595d79ce6349480adb77144cf105927ae727605797f62e0cfad67",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/backlog.jpg": "590274f692e29c065d922797c422a8dc55ba525b2e6330c3e86a93e18efdff50",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-calendar.jpg": "87200ba4c61621314ad8cad19bc763f6cd56ee37eb22aef5276f2594d12c39de",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban-full.jpg": "9e1666836dcbfba6320c6acc8284d79cb8892894f29c428992538d7a97bb88c7",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-kanban.jpg": "14ccca02204ff0c791802b58ee840e5813921302fff859eecd22e4d08ecd3383",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-list-view.jpg": "4389d4f85df30a73671c409360a748dd0059de977f209a4fde121f2b56b35bd1",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-settings-modal.jpg": "3b266c8a49766282a1cd3e1503cb418bfa34c92a7de3c69856d3a9b83673378f",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/board-timeline.jpg": "d4d076a18dd7df3376a22eb288d6d0e7233918a24ffcc21e4be048566b4ad156",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-panel.jpg": "819a71d8d891c67b29ea18d062fbed7e4ec15d460e32cd0bdd6195f08d28da9b",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/chat-response.jpg": "341c5e4c2b5d63f8442fca2e809803a79b05129960a0d7b466bf1092233ebbda",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/column-modal.jpg": "861c4a7900fa082c460156e12c0a808f6c08c8f93bcb4a5adcd5deb84355a64a",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/create-board-modal.jpg": "b9f0658a5e77d6d74808268943e41d93eb9c43cfd7d075218bd4160fbc9c64c5",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/create-task-modal.jpg": "1b2ad6c6f6f5643ad5f77002acc0ed0462355fbab1f1c19defa2ae3d52cec7b1",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/custom-fields-modal.jpg": "c6b4bf5b2697169157e2d6a57fb4bfd6da61f271d2f273a634a56cc5dc4dfdd1",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/forgot-password.jpg": "68a98b4604232c6ac2c192e4e31fffa4d3b4f26607bacd0a89bf7c9cecc257c6",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/github-callback.jpg": "4fb4b42ab03f4320923f15f3674bdcab4a30ca199ba1b61f4a5629935ee880f7",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search-results.jpg": "75d48da37fbc13f10a0bcc914e1305f5f0ed36076d09698398edde0824f65163",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/global-search.jpg": "c39428f58f301ebd577f78fbcd96789b3bed60107588ddb651e3a150e81a28c7",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/insights-panel.jpg": "d3f7752133cd7988afb8902a9d9d7ef2f33e1756aa16ea728229d939a2b120c3",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/invitation-no-token.jpg": "11ed9f89cdde981ec3945d6de7a9df2783e8626a85e7998c6641341d9848b17d",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/labels-modal.jpg": "2c4dc02fb036624e51a38d9babb8a9d0ca8a6bfa69e6330c9b492dfa37d674bb",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/login.jpg": "a2d6785c8ea68942d17c76419c857681cc7c20c991858e71c6e8d2516bd66c99",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-board.jpg": "920f18fe5f1df6eb832403cd81d23c1c8c66136ed31c24d34c366eb6feda2903",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/mobile-login.jpg": "48848ea270ad900eb2f04ec7262379d40881775be9e4ce8837e1cd7ac3b5108a",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/my-tasks.jpg": "7ea790eb67e6a012acd8ed75accc239db7bcb400f1f67a9aa98f628b59a40083",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/notifications-dropdown.jpg": "f15c023099c163b8ffade05fb4742e2bbe2faa79153beb5c4226251032e9ddfa",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/register.jpg": "b66510e794c83954ee94b485705cfbbd299e8f02906309b78094a8d02be11812",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/reports.jpg": "60681e90e275513d4e9d1b2b360824ce4ab520f362bee17189659a21efe45b54",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/repositories.jpg": "7134279bb251187aceebb226f263194af422f86f6a2b96e8581b52e687a14fb4",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/reset-password-no-token.jpg": "059d2c01215a36db9d295aa7780e449aa3e757da69bf239af37201f1cebd68a6",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail-pull-request.jpg": "a70fcca9941f191d05bc09324cd9b6ca640d63b56f87aefa556bd09885e0b924",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/task-detail.jpg": "6088fcd069d49d194c934862edefe2107fc80731139905fc650bda2740da9d2f",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/verify-email-no-token.jpg": "21a08e54248735843b58c6625f05af7c726ac5f8e3fb6f51825b9fe4f7b31fd7",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-members.jpg": "282c214fcfe5510ada16b53d509eacd744eae98499237dae510a756e2e9b103c",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspace-new.jpg": "f55e63111b94870b321f996a17fb5ac81426bbb84c4f87a21d0afd37f30b5826",
+      "docs/wireframes/devflow-wireframe-preview/shots-v2/workspaces.jpg": "1c42d1b83009102c8d150cc49f3abcbc6c96d2989bbe2eb667ef5fbdd636b968",
+      "docs/wireframes/devflow-wireframe-preview/shots/board-empty-cols.png": "ce8602ef8aafb8b4d7957474e048304e031cc88b57fd1b27f8d3b57b701a5bc0",
+      "docs/wireframes/devflow-wireframe-preview/shots/board-empty-ws.png": "5b64cde985df9649bef244edd20348da3d722cbbc2ef12d5ae2c5e44da0d2458",
+      "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15",
+      "docs/component-gallery/src/product/board-review/Review.tsx": "1c6c12fbe9e35dc4804ca10208a9855f0c2758794d2b48c1a2984995680aa54e",
+      "docs/component-gallery/src/product/board-review/model.ts": "04149a1b6e1cb3aa565b412e7ab2ac1bdb0b5980c09642cd684c16b8a669e482",
+      "docs/component-gallery/src/product/workspace/history.ts": "6ea595dbee1ed47979fc6f73f34144cb1b10686ce0e201b20a91e693e0d1121e",
+      "docs/component-gallery/tests/batch-3-gallery.mjs": "1535ed29fa5a89c95ebb7182075041747a5b77d8082b0a99436809baab2f4f2f",
+      "docs/component-gallery/tests/batch-3-history.mjs": "b98e0b8e9a01827d367e81c8b0277282f3cd93471afc73e2fdb94e6b18f81499",
+      "docs/component-gallery/tests/batch-3-model.mjs": "f7f10fea8af2a27abe96f4e576126d8154d4ce4d5b2dacd0e5e56f253507ea0a",
+      "docs/component-gallery/tests/batch-3-board.mjs": "05c61fd0b107c33cbd417204a630b26c16277151f74d7c88a1a047f07bca212a",
+      "docs/component-gallery/src/product/board-review/ProductControls.tsx": "749a9442c067aa4daf42ef2cee71cdedf218583f96040f052a60e1facfefe15f",
+      "docs/component-gallery/src/product/board-review/session.ts": "460661b6f6e9943f54619352b398f6307249e64a415c899d8820564d8536ef72",
+      "docs/component-gallery/tests/batch-3-product-board.mjs": "275c786818dedcae162a680998bbb29817e17804cb1102deef6c4c61d4c2c4bb",
+      "docs/component-gallery/tests/batch-3-product.mjs": "cff64f9f575cd4e833c32933f0140a9b62cbe9e8afd69607c16663adb057cc72",
+      "docs/component-gallery/src/product/ai-review/AiBoardDraftDialog.tsx": "f80613627db3a7bb12607cacc3e81a310f3641098c7e2f4361b96d89c7649ddf",
+      "docs/component-gallery/src/product/ai-review/AiChatPanel.tsx": "ef341513495553558d5f6ae595f415f37bcee0b216555de70f5c7fe7209b06c7",
+      "docs/component-gallery/src/product/ai-review/CiProvenanceBar.tsx": "03dd682f24b421d66264acf0e0166cf162807ea6a635a3baeecdf68f3326c6c3",
+      "docs/component-gallery/src/product/ai-review/TaskAiFixPanel.tsx": "238f2f70b45c435d78af78bb8aac2c1566d96e4ee30a9f9e4bf54fd1c3d766f3",
+      "docs/component-gallery/src/product/ai-review/TaskSummaryPanel.tsx": "350ebea97a3562c6f4f705a07e2718c08b3b3d2e8b0301a12e5f3a06fc2521f0",
+      "docs/component-gallery/src/product/ai-review/model.ts": "aefca6c427c6ddeb605d999d0f71e7eb885db787509691edf05bb446789d7644",
+      "docs/component-gallery/src/product/board-review/AutomationPage.tsx": "77f6b28598c615c5e00c4d602b8263b4adbb72d80e703cc9d3a0b9ff09a24b8a",
+      "docs/component-gallery/src/product/board-review/CustomFieldsUi.tsx": "42c62dfdc032df8bd4242f8b25697be53c060c6960b9748ad29b8386d3a368a9",
+      "docs/component-gallery/src/product/board-review/ExportMenu.tsx": "f751511d6ee4cb024997bcce8e59d78075ad0d41c5c5e6a86777bf2e4610e78a",
+      "docs/component-gallery/src/product/board-review/ReportsPage.tsx": "b883423c890aa662e7168bd2a856b75237fcac383978a6f7536df90a197b390f",
+      "docs/component-gallery/src/product/board-review/SprintsPage.tsx": "6d68eb4d29f4c2488555dfe136920916b7bfea6aee2c72542cf3815f8abe5f90",
+      "docs/component-gallery/src/product/board-review/TaskOpsUi.tsx": "f102651280acacf06a6b09621a9f65431d152cc6580ce4c75928f428e11cb50c",
+      "docs/component-gallery/src/product/board-review/automation.ts": "964cc0eeab655fe0452f8869440f9534a01ac88cb8827215f46d4becd07e0aec",
+      "docs/component-gallery/src/product/board-review/customFields.ts": "aa136ce8d7d9a8532b9633a5275fbc58c9211f25774698dcbee5375b4d1a8fbe",
+      "docs/component-gallery/src/product/board-review/discussion.ts": "0ef062bdd1d6d364ad4680ad406a449f440179d5691921f6d4f378f38400bb83",
+      "docs/component-gallery/src/product/board-review/export.ts": "f47164991adff9c430f628054d5a8e276c3977c11aff8335d58a5e8ec9504cae",
+      "docs/component-gallery/src/product/board-review/labelsDeps.ts": "1708cc0d48bbfc5a89128624c91253468ecec9e3fd1dd83af860f6b913b36e07",
+      "docs/component-gallery/src/product/board-review/planning.ts": "68d4d84ab8af299b46f9bfb1e46a53e3f698680e24397bd206bf99e4e3fe11c2",
+      "docs/component-gallery/src/product/board-review/reports.ts": "fc0e3145e898fefd2ed4c7dc44e70efaca46649807e69d7c8b4d8e81cd2cd13b",
+      "docs/component-gallery/src/product/board-review/taskOps.ts": "18c6995a911df05e9952e0b941829cf35fc8366e86af90ad3bce409bc4ddf3f0",
+      "docs/component-gallery/src/product/notifications-settings/NotificationMuteMenu.tsx": "e5a47f373a1db9aad7d6cf76ed565b4decad91aa350f4675ee1e444a63d2bf4d",
+      "docs/component-gallery/src/product/notifications-settings/PreferencesPanel.tsx": "4f0a8d595b7070b2c2c344e4cdc41bd3f976bb3726098499b8cdb71cabeb2f65",
+      "docs/component-gallery/src/product/notifications-settings/WebhookSettingsPanel.tsx": "0cd57b6493c841ed7f4fb8728f8d1a62166b23a4bf90a3e317579b6cde0e8ae4",
+      "docs/component-gallery/src/product/notifications-settings/model.ts": "ef2eeaa03a34fb9eb34aa976731486e96786e7dcefcf8164bbdeaa0435278445",
+      "docs/component-gallery/src/product/repository-review/CiFailureClustersSection.tsx": "5ea81820e7440b9f51b1b8b751de9b73d13657922819bfc7797e16f19ef2c814",
+      "docs/component-gallery/src/product/repository-review/RepositoryConnectionsPanel.tsx": "d4a8bea4610bfb50ace50966770a2d5c60e83c3119c8783b25a14ab7902d4f67",
+      "docs/component-gallery/src/product/repository-review/TaskGitEvidencePanel.tsx": "e26844ab4ad2d75c7b8685c0a018c07a06e13ecd650446b1795cc3d3cd49e4ff",
+      "docs/component-gallery/src/product/repository-review/model.ts": "c8445f449107d9ed236349be167215feaba3128603da0d6a4e7ebc3ed365e885",
+      "docs/component-gallery/src/product/task-collaboration/BoardPresenceStrip.tsx": "8cefa5fbe45fef36f97b1d030d98bd6e7be5a2e6b57c1a19037021470eaba284",
+      "docs/component-gallery/src/product/task-collaboration/TaskCollaborationPanel.tsx": "9ff9744d9d95317479a9f9ebbc2e4126ec71b17e470c2a535dd2f8cd1b2b36cb",
+      "docs/component-gallery/src/product/task-collaboration/model.ts": "c4db939085878387be009708c59e1eb65b62a1fd127a24664988f3c573ad5793",
+      "docs/component-gallery/src/product/task-collaboration/sessionStore.ts": "1b15c94da56892d12f1ffb287ab0a468e280e1c6a8b8f137fe17eab9e3228d00",
+      "docs/component-gallery/tests/batch-4-model.mjs": "a82f6b36fb62ad94470513ed78135817a1f99cd21c3bb565504a7739585a73a4",
+      "docs/component-gallery/tests/batch-5-model.mjs": "9a787fe4ae8fb71d31ec42f307d987748f654c3a1f741d806312d6a6269ace6c",
+      "docs/component-gallery/tests/batch-6-model.mjs": "a8a913a62ecddcd377a835ed7326a088264402667c6a447264e3be944cd5c717",
+      "docs/component-gallery/tests/batch-6-product.mjs": "d3a77bad9913c141d5d381b3e28fb25ec099b6e6f59832601edb6b35ea37ca05",
+      "docs/component-gallery/tests/batch-7-model.mjs": "8fc82c2b8c259d7f2df1e775d925ff92444e16b4482e6fb3d6e9ef5591b40d6a",
+      "docs/component-gallery/tests/batch-7-product.mjs": "dc98989b9653392e12fba5d4a464af73269a4eceb0fd831d55f645b8738533cf",
+      "docs/component-gallery/tests/batch-8-model.mjs": "cf2d2c4a55268aa2e2add87b123f6cf5c213269a5edbbf94b2b4abc5bbb51cdd",
+      "docs/component-gallery/tests/batch-8-product.mjs": "2a862e1ff13ede1ec0dcf32dd1d41504eac9a20c09e187c16e0c44f65e680249",
+      "docs/component-gallery/tests/batch-4-e2e.mjs": "5893dcec0325514659cafcae111129ffeacd52e640b5bd8e5e25a916ebdf4413",
+      "docs/component-gallery/tests/batch-4-product.mjs": "6dc31175f2e291a11fb78d6378d7971f1c439ca79d963a5876872032e15f9eb2",
+      "docs/component-gallery/tests/batch-5-product.mjs": "06a50d3d084859f85a0ac48026c6c608c6d085ce3807895e01a9e90f2a38ca8e"
+    },
+    "notes": "Batch 2 Prototype workspace approval integration. Historical fingerprints are preserved. Batch 3 refreshes the source snapshot for eleven Gallery and test paths, without changing historical evidence fingerprints. See evidence/batch-3/registry-drift.json and REVIEW.md. Batch 3 Product integration refreshes verified preview source files. Historical fingerprints remain unchanged. See evidence/batch-3/PROTOTYPE.md. Batch 3 dialog and filter polish records the verified preview snapshot separately from historical evidence fingerprints. PR-0 recheck at 9d88aca0 updates product/index.tsx after mobile pagination passed. Historical evidence and production comparison base retained. PR-0 final snapshot a6f0a18a verifies manager-only settings and related regression tests. See evidence/pr-0/REVIEW.md.",
+    "evidenceRevision": {
+      "production": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
+      "prototype": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "historicalRuntime": "docs/component-gallery/audit/evidence/batch-1-5/checks.json"
+    },
+    "reconciliation": {
+      "previousTrackedNow": 77,
+      "sameFingerprint": 61,
+      "differentFingerprintPaths": [],
+      "previousExistenceOnly": [
+        "docs/component-gallery/audit/evidence/batch-1-5/login-1440.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/login-360.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/login-768.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/populated-1440.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/populated-390.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/register-1440.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/register-360.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/register-768.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/workspaces-1440.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/workspaces-360.png",
+        "docs/component-gallery/audit/evidence/batch-1-5/workspaces-768.png",
+        "docs/component-gallery/audit/evidence/batch-1/account.png",
+        "docs/component-gallery/audit/evidence/batch-1/first-board.png",
+        "docs/component-gallery/audit/evidence/batch-1/login.png",
+        "docs/component-gallery/audit/evidence/batch-1/register.png",
+        "docs/component-gallery/audit/evidence/batch-1/workspaces.png"
+      ],
+      "excludedLocalPaths": [
+        ".commandcode/"
+      ]
+    }
+  },
+  "surfaces": {
+    "backend": {
+      "label": "Backend (origin/develop)",
+      "dataBinding": "API_CONNECTED",
+      "sourceRoot": "backend/",
+      "baseline": "origin/develop@91d6d5c"
+    },
+    "productionFrontend": {
+      "label": "Production frontend (origin/develop)",
+      "sourceRoot": "frontend/src/",
+      "baseline": "origin/develop@91d6d5c"
+    },
+    "frontendDemo": {
+      "label": "Frontend local demo (origin/develop)",
+      "sourceRoot": "frontend/demo/",
+      "baseline": "origin/develop@91d6d5c",
+      "dataBinding": "FIXTURE"
+    },
+    "gallery": {
+      "label": "Component Gallery (worktree)",
+      "sourceRoot": "docs/component-gallery/src/",
+      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
+      "dataBinding": "LOCAL_STATE"
+    },
+    "prototype": {
+      "label": "Product Prototype #product (worktree)",
+      "sourceRoot": "docs/component-gallery/src/product/",
+      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
+      "dataBinding": "LOCAL_STATE"
+    },
+    "wireframes": {
+      "label": "Wireframes and design-review (historical)",
+      "sourceRoot": "docs/wireframes/; docs/design-review/",
+      "baseline": "historical"
+    },
+    "openspec": {
+      "label": "OpenSpec specifications (origin/develop)",
+      "sourceRoot": "openspec/",
+      "baseline": "origin/develop@91d6d5c"
+    }
+  },
+  "taxonomy": {
+    "implementationStatus": [
+      "IMPLEMENTED",
+      "PARTIAL",
+      "VISUAL_ONLY",
+      "NOT_IMPLEMENTED",
+      "SPEC_ONLY",
+      "UNKNOWN",
+      "NOT_APPLICABLE"
+    ],
+    "dataBinding": [
+      "STATIC",
+      "FIXTURE",
+      "LOCAL_STATE",
+      "COMPOSED",
+      "API_CONNECTED",
+      "REALTIME_CONNECTED",
+      "UNKNOWN",
+      "NOT_APPLICABLE",
+      "SERVER_MANAGED"
+    ],
+    "verificationStatus": [
+      "SOURCE_VERIFIED",
+      "TEST_EXISTS",
+      "TEST_PASSED",
+      "RUNTIME_VERIFIED",
+      "NOT_VERIFIED",
+      "STALE_EVIDENCE",
+      "FAILED"
+    ],
+    "designStatus": [
+      "APPROVED",
+      "PROPOSED",
+      "REJECTED",
+      "SUPERSEDED",
+      "NEEDS_REVIEW",
+      "UNKNOWN"
+    ],
+    "nextAction": [
+      "PRESERVE",
+      "REUSE",
+      "RESTORE",
+      "CONNECT",
+      "MERGE",
+      "EXTEND",
+      "ALIGN",
+      "NEW",
+      "DEFER",
+      "INVESTIGATE"
+    ],
+    "gapLifecycle": [
+      "OPEN",
+      "PARTIALLY_RESOLVED",
+      "RESOLVED",
+      "DUPLICATE",
+      "INVALIDATED",
+      "DEFERRED",
+      "NEEDS_REVERIFICATION"
+    ]
+  },
+  "excludedRuntimeChecks": [
+    "No full test suite, browser matrix, screenshot generation, backend/DB run or production API call was started for this registry.",
+    "Runtime evidence is reused from docs/component-gallery/audit/evidence/ as of 2026-12-22 and only applies to the local prototype."
+  ],
+  "lifecycle": [
+    "INVENTORIED",
+    "DESIGNING",
+    "GALLERY_READY",
+    "OWNER_APPROVED",
+    "PROTOTYPE_APPLIED",
+    "BUSINESS_PARITY_VERIFIED",
+    "MIGRATION_READY",
+    "PRODUCTION_INTEGRATED",
+    "PRODUCTION_VERIFIED"
+  ],
+  "previousBaseline": {
     "capturedAt": "2026-12-22T06:42:51Z",
     "branch": "feature/devflow-ui-prototype",
     "head": "a20a597715ab81f264e39ea872e0e7e6154540de",
@@ -514,108 +1680,5 @@
       "Production baseline was read from origin/develop objects with git show/grep/ls-tree; prototype branch frontend/backend were not used as production baseline.",
       "Screenshots, functional checks and axe scans were not re-run for this registry; existing 2026-12-22 evidence was reused as seed data and is fingerprinted."
     ]
-  },
-  "surfaces": {
-    "backend": {
-      "label": "Backend (origin/develop)",
-      "dataBinding": "API_CONNECTED",
-      "sourceRoot": "backend/",
-      "baseline": "origin/develop@91d6d5c"
-    },
-    "productionFrontend": {
-      "label": "Production frontend (origin/develop)",
-      "sourceRoot": "frontend/src/",
-      "baseline": "origin/develop@91d6d5c"
-    },
-    "frontendDemo": {
-      "label": "Frontend local demo (origin/develop)",
-      "sourceRoot": "frontend/demo/",
-      "baseline": "origin/develop@91d6d5c",
-      "dataBinding": "FIXTURE"
-    },
-    "gallery": {
-      "label": "Component Gallery (worktree)",
-      "sourceRoot": "docs/component-gallery/src/",
-      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
-      "dataBinding": "LOCAL_STATE"
-    },
-    "prototype": {
-      "label": "Product Prototype #product (worktree)",
-      "sourceRoot": "docs/component-gallery/src/product/",
-      "baseline": "HEAD@a20a597+uncommitted-worktree@2026-12-22",
-      "dataBinding": "LOCAL_STATE"
-    },
-    "wireframes": {
-      "label": "Wireframes and design-review (historical)",
-      "sourceRoot": "docs/wireframes/; docs/design-review/",
-      "baseline": "historical"
-    },
-    "openspec": {
-      "label": "OpenSpec specifications (origin/develop)",
-      "sourceRoot": "openspec/",
-      "baseline": "origin/develop@91d6d5c"
-    }
-  },
-  "taxonomy": {
-    "implementationStatus": [
-      "IMPLEMENTED",
-      "PARTIAL",
-      "VISUAL_ONLY",
-      "NOT_IMPLEMENTED",
-      "SPEC_ONLY",
-      "UNKNOWN",
-      "NOT_APPLICABLE"
-    ],
-    "dataBinding": [
-      "STATIC",
-      "FIXTURE",
-      "LOCAL_STATE",
-      "COMPOSED",
-      "API_CONNECTED",
-      "REALTIME_CONNECTED",
-      "UNKNOWN",
-      "NOT_APPLICABLE"
-    ],
-    "verificationStatus": [
-      "SOURCE_VERIFIED",
-      "RUNTIME_VERIFIED",
-      "TEST_VERIFIED",
-      "NOT_VERIFIED",
-      "STALE",
-      "FAILED"
-    ],
-    "designStatus": [
-      "APPROVED",
-      "PROPOSED",
-      "REJECTED",
-      "SUPERSEDED",
-      "NEEDS_REVIEW",
-      "UNKNOWN"
-    ],
-    "nextAction": [
-      "PRESERVE",
-      "REUSE",
-      "RESTORE",
-      "CONNECT",
-      "MERGE",
-      "EXTEND",
-      "ALIGN",
-      "NEW",
-      "DEFER",
-      "INVESTIGATE"
-    ],
-    "gapLifecycle": [
-      "OPEN",
-      "PARTIALLY_RESOLVED",
-      "RESOLVED",
-      "DUPLICATE",
-      "INVALIDATED",
-      "DEFERRED",
-      "NEEDS_REVERIFICATION"
-    ]
-  },
-  "excludedRuntimeChecks": [
-    "No full test suite, browser matrix, screenshot generation, backend/DB run or production API call was started for this registry.",
-    "Runtime evidence is reused from docs/component-gallery/audit/evidence/ as of 2026-12-22 and only applies to the local prototype."
-  ]
+  }
 }

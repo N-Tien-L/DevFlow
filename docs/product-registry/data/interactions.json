@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "records": [
     {
       "capabilityId": "CAP-AUTH-001",
@@ -20,7 +20,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -97,11 +97,12 @@
           "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-001"
+      "id": "INT-AUTH-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-004",
@@ -121,7 +122,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -183,11 +184,12 @@
           "note": "J03"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-002"
+      "id": "INT-AUTH-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-005",
@@ -208,7 +210,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -271,11 +273,12 @@
           "note": "J04-J05"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-003"
+      "id": "INT-AUTH-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-002",
@@ -296,7 +299,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -366,11 +369,12 @@
           "note": "J01"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-004"
+      "id": "INT-AUTH-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-003",
@@ -392,7 +396,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -457,11 +461,12 @@
           "note": "J06"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-005"
+      "id": "INT-AUTH-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-006",
@@ -483,7 +488,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -562,11 +567,35 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-006"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-AUTH-006",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-AUTH-006",
@@ -588,7 +617,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -654,11 +683,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-007"
+      "id": "INT-AUTH-007",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-WORK-004",
@@ -679,7 +709,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -744,11 +774,36 @@
           "note": "J08-J09"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-008"
+      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-AUTH-008",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Guest invitation, sign-in return, acceptance, replay and failure cases at 390 and 360 px.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-onboarding"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Invitation.tsx": "70585641b6a8e73657fe15f60220bfe44dced39df597e2f68215c59a3450a1fa",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-WORK-001",
@@ -768,7 +823,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -859,11 +914,38 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AUTH-009"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-AUTH-009",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/src/product/onboarding/Workspaces.tsx": "228d7751c3e2b0c652049999bb2d46ef0ea90aa8dc5e73381ab5f7cebd487b33",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-IDENT-002",
@@ -885,7 +967,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -952,11 +1034,12 @@
           "note": "J11"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-001"
+      "id": "INT-ACCT-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-IDENT-003",
@@ -977,7 +1060,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1045,11 +1128,12 @@
           "note": "J12"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-002"
+      "id": "INT-ACCT-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-IDENT-004",
@@ -1069,7 +1153,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1139,11 +1223,12 @@
           "note": "J13"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-003"
+      "id": "INT-ACCT-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-IDENT-005",
@@ -1164,7 +1249,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1232,11 +1317,12 @@
           "note": "J14"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-004"
+      "id": "INT-ACCT-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-002",
@@ -1256,7 +1342,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1319,11 +1405,12 @@
           "note": "Account navigation"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-005"
+      "id": "INT-ACCT-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-IDENT-006",
@@ -1344,7 +1431,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1416,11 +1503,12 @@
           "path": "docs/component-gallery/audit/10-BATCH_1_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-ACCT-006"
+      "id": "INT-ACCT-006",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-WORK-009",
@@ -1443,7 +1531,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1522,11 +1610,36 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "PRESERVE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-001"
+      "lastVerifiedAt": "2026-12-22T11:33:02+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-WORK-001",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Back and Forward across boards in the same workspace, a different workspace and the sample board.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. probe-history assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:02+00:00",
+          "resultPointer": [
+            "initialExit",
+            "probe-history"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/audit/evidence/batch-1-5/history.mjs": "b95b7e4c2144a59c2af22214956a5f51ab424dc04ba647d1e997d13cb58a5e19",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-WORK-003",
@@ -1547,7 +1660,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1566,21 +1679,16 @@
           ]
         },
         "prototype": {
-          "status": "PARTIAL",
+          "status": "IMPLEMENTED",
           "dataBinding": "LOCAL_STATE",
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/WorkspaceSettings.tsx",
-              "note": "Members tab"
-            },
-            {
-              "ref": "worktree",
-              "path": "docs/component-gallery/src/product/Demo.tsx",
-              "note": "owner/member switch"
+              "path": "docs/component-gallery/src/product/workspace/Members.tsx",
+              "symbol": "Members"
             }
           ],
-          "note": "Mock invite/revoke/change role; member read-only; no transfer/remove/ADMIN fixture"
+          "note": "Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -1622,13 +1730,64 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-011/012"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-012",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-002"
+      "id": "INT-WORK-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-012 Prototype member paging, search, invite validation, revocation, role change, removal and transfer passed. The 1.5 invitation acceptance uses its original mock protocol.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-012",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/Members.tsx": "785b47dbdad913a1e55276005524e9a69d454b895862560ca891aa78e692c56d",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "29be2a41250e983af5b995191e333537e21b27b8bc62966e68fb9f4d25a76952",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        }
+      ]
     },
     {
       "capabilityId": "CAP-WORK-002",
@@ -1649,7 +1808,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1668,10 +1827,40 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "Prototype has no workspace rename/default board/delete UI"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "note": "Shared Gallery components in the Prototype shell with identity workspace state."
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+              "kind": "RUNTIME_RESULT",
+              "surface": "prototype",
+              "result": "PASS",
+              "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
+              "scope": "Chromium local fixture, 1440×900 and 390×844",
+              "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+              "observedAt": "2026-12-22T13:00:54+00:00",
+              "resultPointer": [
+                "general"
+              ],
+              "fingerprints": {
+                "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+                "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+                "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+                "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+                "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+                "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+                "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+                "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+              }
+            }
+          ],
+          "note": "Approved shared UI bound to the active Prototype workspace."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -1680,10 +1869,16 @@
           "note": "No dedicated implementation on this surface."
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No dedicated implementation on this surface."
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "symbol": "General"
+            }
+          ],
+          "note": "Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval."
         }
       },
       "connectedDataSource": "API_CONNECTED",
@@ -1707,13 +1902,86 @@
         {
           "ref": "develop",
           "path": "openspec/specs/workspace-settings-and-audit-log/spec.md"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-013",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "RUNTIME_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-003"
+      "id": "INT-WORK-003",
+      "previousVerificationStatus": "TEST_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-013 Gallery fixture covers rename, workspace default board, discard protection and OWNER erasure confirmation, unavailable and retry. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-013",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Rename, default board, draft protection, exact-name deletion, retry and picker recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "general"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
     },
     {
       "capabilityId": "CAP-WORK-005",
@@ -1734,7 +2002,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1803,11 +2071,12 @@
           "note": "GAP-038 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-004"
+      "id": "INT-WORK-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-004",
@@ -1828,7 +2097,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1903,11 +2172,12 @@
           "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-005"
+      "id": "INT-WORK-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-WORK-007",
@@ -1928,7 +2198,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -1953,16 +2223,52 @@
           "note": "No dedicated implementation on this surface."
         },
         "gallery": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No dedicated implementation on this surface."
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "symbol": "Audit"
+            }
+          ],
+          "note": "Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval."
         },
         "prototype": {
-          "status": "NOT_APPLICABLE",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "No dedicated implementation on this surface."
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workspace/ReviewSettings.tsx",
+              "note": "Shared Gallery components in the Prototype shell with identity workspace state."
+            },
+            {
+              "ref": "runtime",
+              "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+              "kind": "RUNTIME_RESULT",
+              "surface": "prototype",
+              "result": "PASS",
+              "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
+              "scope": "Chromium local fixture, 1440×900 and 390×844",
+              "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+              "observedAt": "2026-12-22T13:00:54+00:00",
+              "resultPointer": [
+                "audit"
+              ],
+              "fingerprints": {
+                "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+                "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+                "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+                "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+                "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+                "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+                "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+                "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+              }
+            }
+          ],
+          "note": "Approved shared UI bound to the active Prototype workspace."
         }
       },
       "connectedDataSource": "API_CONNECTED",
@@ -1981,13 +2287,86 @@
         {
           "ref": "worktree",
           "path": "docs/component-gallery/audit/evidence/batch-1-5/baseline.json"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-014",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "RUNTIME_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-WORK-006"
+      "id": "INT-WORK-006",
+      "previousVerificationStatus": "TEST_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "gallery",
+          "result": "PASS",
+          "scenario": "GAP-014 Gallery fixture covers filtering, pagination, full CSV and JSON, and busy, limit and forbidden recovery. Applying the workflow to Prototype awaits scoped owner approval.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-014",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/model.ts": "e8ba773c92cd699704fed9d5f26d35339647233d075df1f5d60d49eece5dc0f8",
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "72ab94eb0e0bea2d203643e486615227b41ff56e1293ea303846e9e7f3f3fb1d",
+            "docs/component-gallery/src/App.tsx": "5618926d1f424d3349d16ef884fac167c69d417a7c29e1e9964fa34dfe05286f",
+            "docs/component-gallery/tests/batch-2-gallery.mjs": "fe2869758add8d528ca0514e919b3177cfb742081eae635542add95b4a3a20fe",
+            "docs/component-gallery/tests/batch-2-model.mjs": "48dbcb702bc7f598bf71daf142834d3fd29508b0f28de4579f2b9ac67917a717"
+          }
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/prototype-approval/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "Permission checks, filtered pages, full CSV/JSON exports and busy, limit, and forbidden recovery",
+          "scope": "Chromium local fixture, 1440×900 and 390×844",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "observedAt": "2026-12-22T13:00:54+00:00",
+          "resultPointer": [
+            "audit"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/workspace/ReviewSettings.tsx": "ebbd4e045175d99a82cd2186784eab45bfafa84da0fefc72d73380dd0d70ca80",
+            "docs/component-gallery/src/product/workflows/index.tsx": "c67719aa559ffa53c55a73259828d6e471b240f2b24afcb30253afbb9b5a710b",
+            "docs/component-gallery/src/product/identity/session.tsx": "b25b5932b400bff97ca567a644a4fdb81d83a4c4259471d0e666e9b48f6dea49",
+            "docs/component-gallery/src/product/routes.ts": "78f3d8e8779867bd6cc2604bed26975defa9c0377306c0470bfd98be64f0083c",
+            "docs/component-gallery/src/product/contract.ts": "4fd30ff51ddb5746fa8c6e8dc53089dfb6eec264b5fbf850c4d405bcdd0caa25",
+            "docs/component-gallery/src/product/index.tsx": "426f6e4b760e4c83f6c7a2761bc0344f872e76d9c4a1b9b923d7844a4d9ac4fb",
+            "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
+            "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
+          }
+        }
+      ]
     },
     {
       "capabilityId": "CAP-SHELL-002",
@@ -2009,7 +2388,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2078,11 +2457,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "CONNECT",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-001"
+      "id": "INT-SHELL-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-001",
@@ -2102,7 +2482,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2174,11 +2554,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-002"
+      "id": "INT-SHELL-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-SHELL-003",
@@ -2268,11 +2649,12 @@
           "path": "frontend/src/i18n/I18nProvider.tsx"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-003"
+      "id": "INT-SHELL-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-SHELL-001",
@@ -2355,11 +2737,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-004"
+      "id": "INT-SHELL-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-SHELL-004",
@@ -2451,11 +2834,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-005"
+      "id": "INT-SHELL-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-001",
@@ -2477,7 +2861,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2553,11 +2937,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SHELL-006"
+      "id": "INT-SHELL-006",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-001",
@@ -2583,9 +2968,10 @@
           "evidence": []
         },
         "productionFrontend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -2628,11 +3014,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "DEFER",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-DASH-001"
+      "id": "INT-DASH-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-001",
@@ -2654,7 +3041,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2724,11 +3111,12 @@
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "DEFER",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-DASH-002"
+      "id": "INT-DASH-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-001",
@@ -2749,15 +3137,17 @@
       "navigationTarget": null,
       "implementationBySurface": {
         "backend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": [],
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "No preference store API for dashboard"
+          "note": "No preference store API for dashboard",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "productionFrontend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -2802,11 +3192,12 @@
           "note": "GAP-052 DEFER"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "DEFER",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-DASH-003"
+      "id": "INT-DASH-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-002",
@@ -2828,7 +3219,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2856,13 +3247,21 @@
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/DashboardViews.tsx"
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Workspace and Content"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/index.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
             }
-          ]
+          ],
+          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -2899,13 +3298,18 @@
         {
           "ref": "runtime",
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-DASH-004"
+      "id": "INT-DASH-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-DASH-003",
@@ -2927,7 +3331,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -2995,11 +3399,12 @@
           "note": "GAP-018 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "CONNECT",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-DASH-005"
+      "id": "INT-DASH-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-001",
@@ -3022,7 +3427,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3093,11 +3498,37 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-001"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-BOARD-001",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 registration, workspace, first board and first task at 1440 and 390.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/onboarding/Boards.tsx": "652997c2182f07abc52ce30222779b403c26567353afb4be60d75d1d294c7b01",
+            "docs/component-gallery/src/product/onboarding/Presentation.tsx": "8e42dade1567145132080742d5683cda6099ac018ef3ec728b30036a3502bbd6",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-BOARD-001",
@@ -3119,7 +3550,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3138,10 +3569,26 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": [],
-          "note": "Prototype board toolbar has no settings modal"
+          "status": "IMPLEMENTED",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Workspace and Content"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
+            }
+          ],
+          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3174,13 +3621,30 @@
         {
           "ref": "develop",
           "path": "frontend/src/components/board/BoardSettingsModal.test.tsx"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-002"
+      "id": "INT-BOARD-002",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/BoardSettingsModal.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Edit board settings and lifecycle",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-001",
@@ -3202,7 +3666,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3275,11 +3739,35 @@
           "note": "GAP-019 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-003"
+      "lastVerifiedAt": "2026-12-22T11:33:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-BOARD-003",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "Created a blank board, added Backlog column and task. WIP behavior and full board lifecycle were not tested.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-onboarding assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:33:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-onboarding"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-onboarding.mjs": "68e6ea9cdabda1673146ed8366c12f8ee2f7883d1923d42d33daab1b11a4cece"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-BOARD-003",
@@ -3301,7 +3789,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3374,11 +3862,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "MERGE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-004"
+      "id": "INT-BOARD-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-001",
@@ -3400,7 +3889,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3474,11 +3963,35 @@
           "note": "GAP-029 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "EXTEND",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-005"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-BOARD-005",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 quick task creation on FirstBoard only.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-BOARD-002",
@@ -3500,7 +4013,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3586,11 +4099,35 @@
           "note": "planning/touch/keyboard journeys"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "MERGE",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-006"
+      "lastVerifiedAt": "2026-12-22T11:32:49+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-BOARD-006",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "FirstBoard pointer drag at 1440 and move control at 390. No physical device gesture claim.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. probe-board assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:32:49+00:00",
+          "resultPointer": [
+            "initialExit",
+            "probe-board"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/audit/evidence/batch-1-5/board.mjs": "0341a7c3ea142518320225faec8f69aa528f7ff62b500ecc7df15824ddd865ff",
+            "docs/component-gallery/src/components/kibo-ui/kanban/index.tsx": "aea039398cd753e073a76b74281659614c49a9d0b30b31c9b203e448713bfc87",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-BOARD-004",
@@ -3612,7 +4149,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3694,11 +4231,12 @@
           "note": "GAP-021 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-007"
+      "id": "INT-BOARD-007",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-005",
@@ -3720,7 +4258,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3793,11 +4331,12 @@
           "note": "T-201 select shows Bỏ chọn tất cả, no bulk mutation"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-008"
+      "id": "INT-BOARD-008",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-007",
@@ -3819,7 +4358,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3840,15 +4379,58 @@
         },
         "prototype": {
           "status": "NOT_IMPLEMENTED",
-          "dataBinding": "LOCAL_STATE",
+          "dataBinding": "NOT_APPLICABLE",
           "evidence": [
             {
               "ref": "worktree",
               "path": "docs/component-gallery/src/sections/Inbox.tsx",
               "note": "archived link warning only"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx",
+              "symbol": "Board",
+              "note": "Board toolbar and view dispatch have no archive drawer or bulk mutation entry."
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/gallery.tsx",
+              "symbol": "useSession",
+              "note": "Single-task update and navigation. No archive restore/delete or bulk undo handler."
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Content",
+              "note": "Board and backlog dispatch. Archived notifications only show a warning."
             }
           ],
-          "note": "No drawer/restore/delete; only archived link notice"
+          "note": "No drawer/restore/delete; only archived link notice",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/sections/Inbox.tsx",
+              "note": "archived link warning only"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/Board.tsx",
+              "symbol": "Board",
+              "note": "Board toolbar and view dispatch have no archive drawer or bulk mutation entry."
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/gallery.tsx",
+              "symbol": "useSession",
+              "note": "Single-task update and navigation. No archive restore/delete or bulk undo handler."
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Content",
+              "note": "Board and backlog dispatch. Archived notifications only show a warning."
+            }
+          ]
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -3879,11 +4461,12 @@
           "path": "docs/component-gallery/audit/04-GAP_REGISTER.md#gap-031"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-009"
+      "id": "INT-BOARD-009",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-010",
@@ -3905,7 +4488,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -3975,11 +4558,12 @@
           "note": "GAP-032 EXTEND"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-010"
+      "id": "INT-BOARD-010",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-011",
@@ -4001,7 +4585,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4024,9 +4608,10 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4059,11 +4644,12 @@
           "note": "GAP-027 REUSE"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-011"
+      "id": "INT-BOARD-011",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-012",
@@ -4085,7 +4671,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4104,9 +4690,26 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "PARTIAL",
+          "dataBinding": "LOCAL_STATE",
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Workspace and Content"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
+            }
+          ],
+          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4136,13 +4739,18 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-028 REUSE"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-012"
+      "id": "INT-BOARD-012",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-006",
@@ -4164,7 +4772,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4238,11 +4846,12 @@
           "note": "GAP-023 EXTEND"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-013"
+      "id": "INT-BOARD-013",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-007",
@@ -4264,7 +4873,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4341,11 +4950,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-matrix.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-014"
+      "id": "INT-BOARD-014",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-007",
@@ -4367,7 +4977,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4392,14 +5002,21 @@
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/KiboRoadmap.tsx"
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "symbol": "Workspace and Content"
             },
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/sections/SprintReview.tsx"
+              "path": "docs/component-gallery/src/product/board-review/ProductControls.tsx",
+              "symbol": "BoardControls, BulkControls and MyTasks"
+            },
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/board-review/session.ts",
+              "symbol": "useBoardWorkState"
             }
           ],
-          "note": "Roadmap demo + Sprint B with fit-sprint toggle and status filter; minimal interactive zoom/drag"
+          "note": "See Batch 3 report for tested mock scenarios and remaining production contract scope."
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4441,13 +5058,18 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "GAP-024 EXTEND"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/batch-3/PROTOTYPE.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-015"
+      "id": "INT-BOARD-015",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-008",
@@ -4470,7 +5092,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4491,7 +5113,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
+              "symbol": "Content"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board/backlog/calendar/sprint are mounted. Board analytics reports have no handler in these destinations.",
+              "symbol": "Content"
+            }
+          ]
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -4522,11 +5160,24 @@
           "path": "frontend/src/pages/BoardReportsPage.test.tsx"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-016"
+      "id": "INT-BOARD-016",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/pages/BoardReportsPage.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "View board analytics reports",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-BOARD-009",
@@ -4548,7 +5199,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4579,7 +5230,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
+              "symbol": "Content"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "Board, backlog, calendar and sprint content have no automation, template or recurring-task entry.",
+              "symbol": "Content"
+            }
+          ]
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -4605,11 +5272,12 @@
           "note": "GAP-026 REUSE"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-BOARD-017"
+      "id": "INT-BOARD-017",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-002",
@@ -4631,7 +5299,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4713,11 +5381,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/board.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-001"
+      "id": "INT-TASK-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-001",
@@ -4739,7 +5408,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4815,11 +5484,35 @@
           "note": "TASK_TITLE_MAX_LENGTH=255"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-002"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-TASK-002",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J01+J07 created a task, edited its title and checked it after returning. Other fields were not assessed.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/FirstBoard.tsx": "1d2830632c35840cebfa2a67d180664516ff834ddbdb9f15aebc8fcb6d205db9",
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-TASK-001",
@@ -4841,7 +5534,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -4919,11 +5612,12 @@
           "note": "Task fields missing"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-003"
+      "id": "INT-TASK-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-003",
@@ -4945,7 +5639,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5018,11 +5712,12 @@
           "note": "GAP-034 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-004"
+      "id": "INT-TASK-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-003",
@@ -5044,7 +5739,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5114,11 +5809,12 @@
           "path": "docs/component-gallery/audit/09-UI_INTERACTION_REAUDIT.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-005"
+      "id": "INT-TASK-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-004",
@@ -5140,7 +5836,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5216,11 +5912,12 @@
           "note": "GAP-035 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-006"
+      "id": "INT-TASK-006",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-005",
@@ -5242,7 +5939,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5261,9 +5958,10 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5294,11 +5992,24 @@
           "path": "frontend/src/components/board/TaskAttachmentsSection.test.tsx"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-007"
+      "id": "INT-TASK-007",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/TaskAttachmentsSection.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Upload, download and delete task attachment",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-006",
@@ -5320,7 +6031,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5343,9 +6054,10 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5376,11 +6088,24 @@
           "path": "frontend/src/pages/BoardPage.dependencies.test.tsx"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-008"
+      "id": "INT-TASK-008",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/pages/BoardPage.dependencies.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Set task type/story points and manage dependencies",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-TASK-008",
@@ -5402,7 +6127,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5421,10 +6146,11 @@
           ]
         },
         "prototype": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": [],
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "CI history rows exist but not task activity feed"
+          "note": "CI history rows exist but not task activity feed",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -5455,11 +6181,24 @@
           "path": "frontend/src/components/board/TaskActivityHistorySection.test.tsx"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-TASK-009"
+      "id": "INT-TASK-009",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/TaskActivityHistorySection.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "View task activity history",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-GITCI-001",
@@ -5481,7 +6220,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5557,11 +6296,12 @@
           "note": "not missing PR from unlinked task"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-GITCI-001"
+      "id": "INT-GITCI-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-FAIL-001",
@@ -5582,15 +6322,17 @@
       "navigationTarget": null,
       "implementationBySurface": {
         "backend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": [],
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "No failure ownership API/entity/event contract"
+          "note": "No failure ownership API/entity/event contract",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "productionFrontend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
+          "evidence": [],
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -5649,11 +6391,12 @@
           "path": "docs/component-gallery/FAILURE_OWNERSHIP.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "DEFER",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-GITCI-002"
+      "id": "INT-GITCI-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-GITCI-002",
@@ -5675,7 +6418,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5744,11 +6487,12 @@
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-GITCI-003"
+      "id": "INT-GITCI-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-005",
@@ -5770,7 +6514,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5852,11 +6596,12 @@
           "note": "GAP-045 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-GITCI-004"
+      "id": "INT-GITCI-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-005",
@@ -5878,7 +6623,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5951,11 +6696,12 @@
           "note": "MCP handoff"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-GITCI-005"
+      "id": "INT-GITCI-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-GITCI-003",
@@ -5977,7 +6723,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -5998,7 +6744,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
+              "note": "Triage shows recent fixture runs and individual incidents. There is no repository-level cluster workflow in Runs.",
+              "symbol": "Runs"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/Runs.tsx",
+              "note": "Triage shows recent fixture runs and individual incidents. There is no repository-level cluster workflow in Runs.",
+              "symbol": "Runs"
+            }
+          ]
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6095,7 +6857,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
+            }
+          ]
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -6127,11 +6905,24 @@
           "path": "openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AI-001"
+      "id": "INT-AI-001",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/ChatPanel.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Open chat panel, ask project question and cancel stream",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-002",
@@ -6153,7 +6944,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6193,7 +6984,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/index.tsx",
+              "note": "Prototype dispatches dashboard, triage, notifications and settings. It does not mount chat proposals or their confirmation workflow.",
+              "symbol": "Workflow"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/workflows/index.tsx",
+              "note": "Prototype dispatches dashboard, triage, notifications and settings. It does not mount chat proposals or their confirmation workflow.",
+              "symbol": "Workflow"
+            }
+          ]
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -6223,11 +7030,24 @@
           "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/specs/task-breakdown/spec.md"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AI-002"
+      "id": "INT-AI-002",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/chat/TaskProposalCard.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Approve task proposal from chat",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-003",
@@ -6249,7 +7069,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6309,11 +7129,12 @@
           "note": "GAP-043 REUSE"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AI-003"
+      "id": "INT-AI-003",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-004",
@@ -6335,7 +7156,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6360,7 +7181,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
+              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
+              "symbol": "Boards"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/onboarding/Boards.tsx",
+              "note": "Prototype board chooser and create dialog have a local form without an AI draft branch.",
+              "symbol": "Boards"
+            }
+          ]
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6391,11 +7228,24 @@
           "path": "frontend/src/components/board/AiBoardDraftModal.test.tsx"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "TEST_EXISTS",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AI-004"
+      "id": "INT-AI-004",
+      "verificationEvidence": [
+        {
+          "ref": "develop",
+          "path": "frontend/src/components/board/AiBoardDraftModal.test.tsx",
+          "kind": "TEST_DEFINITION",
+          "surface": "productionFrontend",
+          "scenario": "Generate and confirm AI board draft",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Test source available for review. Assertion-level coverage and a fresh result were not established.",
+          "recordedRevision": "origin/develop@91d6d5c"
+        }
+      ],
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-AI-001",
@@ -6417,7 +7267,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6438,7 +7288,23 @@
         "prototype": {
           "status": "NOT_IMPLEMENTED",
           "dataBinding": "NOT_APPLICABLE",
-          "evidence": []
+          "evidence": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
+            }
+          ],
+          "priorAssessment": "NOT_IMPLEMENTED",
+          "checkedScope": [
+            {
+              "ref": "worktree",
+              "path": "docs/component-gallery/src/product/index.tsx",
+              "note": "The integrated product mounts page workflows and its detail dialog. It has no independent project chat panel.",
+              "symbol": "Product"
+            }
+          ]
         },
         "frontendDemo": {
           "status": "NOT_APPLICABLE",
@@ -6469,11 +7335,12 @@
           "path": "openspec/changes/t-082-qa-grounding-spotlighting-chat-routing/specs/project-qa/spec.md"
         }
       ],
-      "verificationStatus": "TEST_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "REUSE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-AI-005"
+      "id": "INT-AI-005",
+      "previousVerificationStatus": "TEST_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-001",
@@ -6493,7 +7360,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6564,11 +7431,12 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/product-journeys.json"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-001"
+      "id": "INT-NOTIF-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-001",
@@ -6588,7 +7456,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6598,10 +7466,11 @@
           "note": "Paginated list only; no server filter/search"
         },
         "productionFrontend": {
-          "status": "NOT_IMPLEMENTED",
-          "dataBinding": "NOT_APPLICABLE",
+          "status": "UNKNOWN",
+          "dataBinding": "UNKNOWN",
           "evidence": [],
-          "note": "No inbox page; only dropdown"
+          "note": "No inbox page; only dropdown",
+          "priorAssessment": "NOT_IMPLEMENTED"
         },
         "prototype": {
           "status": "IMPLEMENTED",
@@ -6656,11 +7525,12 @@
           "path": "docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-002"
+      "id": "INT-NOTIF-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-001",
@@ -6680,7 +7550,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6750,11 +7620,12 @@
           "note": "GAP-048 ALIGN"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-003"
+      "id": "INT-NOTIF-003",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-002",
@@ -6774,7 +7645,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6846,11 +7717,12 @@
           "note": "GAP-049 EXTEND"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-004"
+      "id": "INT-NOTIF-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-001",
@@ -6870,7 +7742,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "PARTIAL",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -6946,11 +7818,12 @@
           "note": "recovery"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-005"
+      "id": "INT-NOTIF-005",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-002",
@@ -6970,7 +7843,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -7042,11 +7915,12 @@
           "note": "keyboard-search-settings persist preferences"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-006"
+      "id": "INT-NOTIF-006",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-NOTIF-004",
@@ -7066,7 +7940,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -7137,11 +8011,12 @@
           "note": "recovery"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "PRESERVE",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-NOTIF-007"
+      "id": "INT-NOTIF-007",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-SEARCH-001",
@@ -7163,7 +8038,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -7198,9 +8073,11 @@
           "evidence": [
             {
               "ref": "worktree",
-              "path": "docs/component-gallery/src/product/shell/quick-actions.tsx"
+              "path": "docs/component-gallery/src/product/shell/quick-actions.tsx",
+              "symbol": "CommandSearch"
             }
-          ]
+          ],
+          "note": "Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access."
         },
         "gallery": {
           "status": "NOT_APPLICABLE",
@@ -7233,13 +8110,66 @@
         {
           "ref": "develop",
           "path": "frontend/src/components/search/GlobalSearch.test.tsx"
+        },
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-015 Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-015",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/routes.ts": "fc436718e3f8ff90034742fc90fa91306d3403989a6615db410ec5fec3f57559",
+            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/product/shell/quick-actions.tsx": "33f39079dad9ae6ce64aa9031655a6e6e840a1b7bf692796faed2deccc383e50",
+            "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
+            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
+          }
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "CONNECT",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-SEARCH-001"
+      "id": "INT-SEARCH-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-2/results.json",
+          "kind": "RUNTIME_RESULT",
+          "surface": "prototype",
+          "result": "PASS",
+          "scenario": "GAP-015 Prototype checks cross-board fixture search, delayed queries on workspace change, task UUID and key aliases, history restoration, archived and missing targets, and revoked workspace access.",
+          "scope": "Chromium fixture at 1440×900 and 390×844",
+          "observedAt": "2026-12-22T12:22:14+00:00",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770 + workingTreeSHA256",
+          "resultPointer": [
+            "gaps",
+            "GAP-015",
+            "result"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/routes.ts": "fc436718e3f8ff90034742fc90fa91306d3403989a6615db410ec5fec3f57559",
+            "docs/component-gallery/src/product/index.tsx": "677e7d64b3a5a028cdf763044fe27dfd75e1ab7d015dad7a5310b6b4b8ae5527",
+            "docs/component-gallery/src/product/identity/session.tsx": "895ba3e1bf5b7ee82d0b6adaeffc6ee62925cdc121abf8130b445803b3a782de",
+            "docs/component-gallery/src/product/shell/quick-actions.tsx": "33f39079dad9ae6ce64aa9031655a6e6e840a1b7bf692796faed2deccc383e50",
+            "docs/component-gallery/src/product/workspace/search.ts": "43f3106f5742891d1c0ce9679ae5aadb7849de07605efdf5d61a36098215c5bd",
+            "docs/component-gallery/src/product/Demo.tsx": "8ef791c6df0dde69768bcb0c9473866a8f41c06186b4ea729bde4d66fefadfd8",
+            "docs/component-gallery/tests/batch-2-browser.mjs": "aebb212c8d8b4e9e728092e1e042c9b02fe04c0824e874d5a1f67e7e47b6a9f3"
+          }
+        }
+      ]
     },
     {
       "capabilityId": "CAP-A11Y-001",
@@ -7338,11 +8268,12 @@
           "path": "docs/component-gallery/audit/11-BATCH_1_5_REVIEW.md"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-A11Y-001"
+      "id": "INT-A11Y-001",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-I18N-001",
@@ -7427,11 +8358,12 @@
           "path": "frontend/src/i18n/I18nProvider.test.tsx"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "ALIGN",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
       "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-A11Y-002"
+      "id": "INT-A11Y-002",
+      "previousVerificationStatus": "RUNTIME_VERIFIED"
     },
     {
       "capabilityId": "CAP-AUTH-006",
@@ -7453,7 +8385,7 @@
       "implementationBySurface": {
         "backend": {
           "status": "IMPLEMENTED",
-          "dataBinding": "API_CONNECTED",
+          "dataBinding": "SERVER_MANAGED",
           "evidence": [
             {
               "ref": "develop",
@@ -7529,11 +8461,35 @@
           "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.jsonl"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "TEST_PASSED",
       "nextAction": "ALIGN",
-      "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-A11Y-003"
+      "lastVerifiedAt": "2026-12-22T11:34:47+00:00",
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-A11Y-003",
+      "verificationEvidence": [
+        {
+          "ref": "runtime",
+          "path": "docs/product-registry/evidence/batch-1-5/results.json",
+          "kind": "TEST_RESULT",
+          "surface": "prototype",
+          "scenario": "J10 and Renew task session. Expired sign-in returned to T-201 and renewal kept the task URL. Browser history after renewal was not assessed.",
+          "result": "PASS",
+          "scope": "Chromium local fixtures only. product-identity-e2e assertions. No parity or release approval.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+          "observedAt": "2026-12-22T11:34:47+00:00",
+          "resultPointer": [
+            "initialExit",
+            "product-identity-e2e"
+          ],
+          "fingerprints": {
+            "docs/component-gallery/src/product/identity/session.tsx": "88c3990ed44bce25829a50ab97614dd62084d157e5f3748dca68fea128cb8fc5",
+            "docs/component-gallery/src/product/identity/views.tsx": "30a2a166a83f452b6025f9bc2bec961e6bef79287871a1fc7ede09c666a6a3c7",
+            "docs/component-gallery/tests/product-harness.mjs": "8448e3d545d0f453eb2a108c153a3a7e17f794a1ec6a0664a076518256fd6870",
+            "docs/component-gallery/tests/product-identity-e2e.mjs": "a38e59d56e41572edee73feffef2f55dc7d44a9bd3a9d042a1517fde2046cc19"
+          }
+        }
+      ],
+      "previousVerificationStatus": "STALE_EVIDENCE"
     },
     {
       "capabilityId": "CAP-SHELL-005",
@@ -7612,7 +8568,7 @@
       ],
       "errorHandling": "Toast + replace; production PageBoundary",
       "keyboardSupport": "Redirect",
-      "mobileSupport": "Entry tested 360-1440",
+      "mobileSupport": "Historical entry checks covered viewport layouts. Render-error recovery remains unverified.",
       "evidence": [
         {
           "ref": "runtime",
@@ -7623,11 +8579,24 @@
           "path": "frontend/src/components/common/PageBoundary.test.tsx"
         }
       ],
-      "verificationStatus": "RUNTIME_VERIFIED",
+      "verificationStatus": "SOURCE_VERIFIED",
       "nextAction": "EXTEND",
       "lastVerifiedAt": "2026-12-22T06:42:51Z",
-      "sourceRevision": "origin/develop@91d6d5c",
-      "id": "INT-A11Y-004"
+      "sourceRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",
+      "id": "INT-A11Y-004",
+      "previousVerificationStatus": "RUNTIME_VERIFIED",
+      "verificationEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/component-gallery/audit/evidence/batch-1-5/entry.mjs",
+          "kind": "TEST_DEFINITION",
+          "surface": "prototype",
+          "scenario": "Prototype entry assertions",
+          "result": "NOT_RUN_IN_CORRECTION",
+          "scope": "Entry assertions do not cover render error recovery.",
+          "recordedRevision": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770"
+        }
+      ]
     }
   ]
 }
