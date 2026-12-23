@@ -1236,4 +1236,77 @@ describe('TaskDetailModal', () => {
     expect(putPayloads[0].dueDate).toBe(new Date('2026-12-12T10:00').toISOString());
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
+
+  it('preserves unsaved edits and restores keyboard focus when cancelling the discard safeguard via button or Escape', async () => {
+    const onClose = vi.fn();
+    mockTaskDetailAuth();
+
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+    });
+    await settle();
+
+    const titleInput = container?.querySelector<HTMLInputElement>('input[required]') as HTMLInputElement;
+    await act(async () => {
+      titleInput.focus();
+      setNativeValue(titleInput, 'Bản nháp giữ focus');
+    });
+
+    const dialog = container?.querySelector('dialog') as HTMLDialogElement;
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    const discardDialog = container?.querySelector('[role="alertdialog"]');
+    expect(discardDialog).not.toBeNull();
+    const continueBtn = Array.from(discardDialog?.querySelectorAll('button') ?? [])
+      .find((btn) => btn.textContent?.includes('Tiếp tục sửa'));
+    expect(continueBtn).toBeDefined();
+    expect(document.activeElement).toBe(continueBtn);
+
+    expect(titleInput.closest('[inert]')).not.toBeNull();
+    const discardBtn = discardDialog?.querySelector('button:last-child');
+    continueBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(discardBtn);
+    discardBtn?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(continueBtn);
+
+    // Cancel via "Tiếp tục sửa" button keeps edits and restores focus to the edited field.
+    await act(async () => {
+      continueBtn?.click();
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput.value).toBe('Bản nháp giữ focus');
+    expect(document.activeElement).toBe(titleInput);
+
+    // Cancel again via Escape inside the discard overlay keeps edits and restores focus.
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    const reopenDiscard = container?.querySelector('[role="alertdialog"]');
+    expect(reopenDiscard).not.toBeNull();
+    await act(async () => {
+      reopenDiscard?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+    expect(container?.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(titleInput.value).toBe('Bản nháp giữ focus');
+    expect(document.activeElement).toBe(titleInput);
+  });
 });

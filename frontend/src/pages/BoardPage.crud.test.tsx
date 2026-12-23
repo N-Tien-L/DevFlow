@@ -1001,4 +1001,154 @@ describe('BoardPage CRUD integration', () => {
     expect(request.mock.calls.some(([path]) => String(path).includes('/settings'))).toBe(false);
   });
 
+  async function openTaskForFocusTest() {
+    const task: TaskListItem = {
+      id: TASK_NEW,
+      taskKey: 'T-202',
+      columnId: COL_1,
+      title: 'Thẻ bị xóa từ xa',
+      priority: 'HIGH',
+      assigneeId: null,
+      dueDate: null,
+      position: 0,
+      statusCategory: 'TODO',
+      labels: [],
+      updatedAt: '2026-12-11T08:10:00Z',
+    };
+    let tasks: TaskListItem[] = [task];
+    const board: BoardResponse = {
+      id: BOARD_1,
+      workspaceId: WS_1,
+      name: 'Sprint Recovery',
+      description: null,
+      archived: false,
+      createdAt: '2026-12-11T08:00:00Z',
+      updatedAt: '2026-12-11T08:00:00Z',
+      columns: [
+        { id: COL_1, boardId: BOARD_1, name: 'Cần làm', position: 0, statusCategory: 'TODO', createdAt: '2026-12-11T08:00:00Z', updatedAt: '2026-12-11T08:00:00Z' },
+      ],
+    };
+
+    mockAuthRequest(async (path, init) => {
+      const method = init?.method ?? 'GET';
+      if (path === '/api/v1/auth/workspaces') {
+        return [{ id: WS_1, name: 'DevFlow', slug: 'devflow', role: 'OWNER', createdAt: '2026-12-01T00:00:00Z' }];
+      }
+      if (path.startsWith(`/api/v1/auth/workspaces/${WS_1}/members`)) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path.startsWith(`/api/v1/workspaces/${WS_1}/boards`)) {
+        return { items: [board], page: 0, size: 100, totalElements: 1, totalPages: 1 };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}`) return board;
+      if (path.startsWith(`/api/v1/columns/${COL_1}/tasks`) && method === 'GET') {
+        return { items: [...tasks], page: 0, size: 100, totalElements: tasks.length, totalPages: 1 };
+      }
+      if (path === `/api/v1/tasks/${TASK_NEW}` && method === 'GET') {
+        const detail: TaskDetail = {
+          ...task,
+          boardId: BOARD_1,
+          workspaceId: WS_1,
+          description: null,
+          createdAt: '2026-12-11T08:10:00Z',
+          version: 1,
+          archived: false,
+          archivedAt: null,
+          archivedBy: null,
+        };
+        return detail;
+      }
+      if (path.startsWith(`/api/v1/tasks/${TASK_NEW}/comments`) || path.startsWith(`/api/v1/tasks/${TASK_NEW}/activity`)) {
+        return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+      }
+      if (path === `/api/v1/tasks/${TASK_NEW}/links`) {
+        return { taskId: TASK_NEW, blockedByCount: 0, blocked: false, blocks: [], blockedBy: [] };
+      }
+      if (path === `/api/v1/tasks/${TASK_NEW}/checklist-items`) return [];
+      if (path === `/api/v1/tasks/${TASK_NEW}/watchers`) {
+        return { taskId: TASK_NEW, watcherCount: 0, watching: false, watcherIds: [] };
+      }
+      if (path === `/api/v1/boards/${BOARD_1}/presence`) {
+        return { boardId: BOARD_1, activeUserIds: [], updatedAt: '2026-12-11T08:00:00Z' };
+      }
+      if (path.includes('/task-summaries')) return { workspaceId: WS_1, items: [] };
+      return {};
+    });
+
+    await renderAt(`/boards/${BOARD_1}`);
+
+    const taskCardBtn = await waitFor(
+      () => container?.querySelector<HTMLButtonElement>('button[aria-label^="Mở chi tiết T-202"]'),
+    );
+    await act(async () => {
+      taskCardBtn.focus();
+      taskCardBtn.click();
+    });
+
+    const dialog = await waitFor(() => container?.querySelector('dialog[open]'));
+
+    return { taskCardBtn, dialog, removeTask: () => { tasks = []; } };
+  }
+
+  async function escapeTaskDialog(dialog: Element) {
+    await act(async () => {
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await waitFor(() => (container?.querySelector('dialog') === null ? true : null));
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+
+  }
+
+  it('exposes one primary heading and returns focus to the task trigger on Escape dismissal', async () => {
+    const { taskCardBtn, dialog } = await openTaskForFocusTest();
+    const headings = container?.querySelectorAll('h1') ?? [];
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent?.trim()).toBe('Sprint Recovery');
+    await escapeTaskDialog(dialog);
+    expect(document.activeElement).toBe(taskCardBtn);
+  });
+
+  it('restores focus to a visible board control when the original task trigger disappears before dismissal', async () => {
+    const { dialog, removeTask } = await openTaskForFocusTest();
+    // Remote delete removes the card trigger while the detail dialog is open.
+    removeTask();
+    await act(async () => {
+      capturedOnMessage?.({
+        schemaVersion: 1,
+        eventId: '99999999-9999-4999-8999-999999999991',
+        type: 'CARD_DELETED',
+        boardId: BOARD_1,
+        occurredAt: '2026-12-11T08:15:00Z',
+        correlationId: '88888888-8888-4888-8888-888888888881',
+        actorId: 'u-2',
+        data: {
+          taskId: TASK_NEW,
+          columnId: COL_1,
+          sourceColumnId: COL_1,
+          destinationColumnId: null,
+          fromPosition: 0,
+          toPosition: null,
+          affectedColumnIds: [COL_1],
+          changedFields: [],
+          refresh: ['TASK_LISTS'],
+        },
+      });
+    });
+    await waitFor(
+      () => (container?.querySelector('button[aria-label^="Mở chi tiết T-202"]') === null ? true : null),
+    );
+
+    await escapeTaskDialog(dialog);
+    const active = document.activeElement;
+    expect(active).not.toBe(document.body);
+    expect(active).not.toBe(document.documentElement);
+    expect(active).toBeInstanceOf(HTMLElement);
+    expect((active as HTMLElement).isConnected).toBe(true);
+    expect(container?.contains(active)).toBe(true);
+    expect((active as HTMLElement).closest('[hidden], [inert], [aria-hidden="true"]')).toBeNull();
+    expect(['BUTTON', 'INPUT', 'SELECT', 'A']).toContain((active as HTMLElement).tagName);
+  });
+
 });

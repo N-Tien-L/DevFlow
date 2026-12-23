@@ -252,6 +252,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
   const [presenceSnapshot, setPresenceSnapshot] = useState<BoardPresenceResponse | null>(null);
   const [presenceReconnectVersion, setPresenceReconnectVersion] = useState(0);
+  const boardToolsButtonRef = useRef<HTMLButtonElement>(null);
   const boardSearchInputRef = useRef<HTMLInputElement>(null);
   const [filterNow, setFilterNow] = useState(() => new Date());
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -1314,11 +1315,17 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
   }, []);
 
   const restoreModalReturnFocus = useCallback(() => {
-    const returnTarget = modalReturnFocusRef.current;
+    const trigger = modalReturnFocusRef.current;
     modalReturnFocusRef.current = null;
-    if (returnTarget && returnTarget.isConnected && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => returnTarget.focus());
-    }
+    requestAnimationFrame(() => {
+      // A remote deletion or a filter change can remove the opener before this frame.
+      for (const target of [trigger, boardToolsButtonRef.current, boardSearchInputRef.current]) {
+        if (!target?.isConnected || target === document.body ||
+            target.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]')) continue;
+        target.focus();
+        if (document.activeElement === target) break;
+      }
+    });
   }, []);
 
   const openTaskModal = useCallback((taskId: string, trigger?: HTMLElement | null) => {
@@ -2384,7 +2391,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
             {/* Keep tools on their own row so long board names and the search field never collapse. */}
             <section className="mb-4 flex flex-col gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-3">
-                <div className="min-w-0 flex-1 sm:basis-52">
+                <div className="min-w-0 basis-full sm:flex-1 sm:basis-52">
                   <h1 className="text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">
                     {board.name}
                   </h1>
@@ -2412,7 +2419,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   <kbd className="font-mono-code rounded border border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--df-ink)]">?</kbd>
                   <span className="hidden xl:inline">{t('board.shortcuts')}</span>
                 </button>
-                <button type="button" aria-label={t('board.tools')} aria-expanded={toolsOpen} aria-controls="board-tools"
+                <button ref={boardToolsButtonRef} type="button" aria-label={t('board.tools')} aria-expanded={toolsOpen} aria-controls="board-tools"
                   onClick={() => setToolsOpen((open) => !open)}
                   className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[var(--df-ink-secondary)] hover:bg-[var(--df-surface-subtle)] aria-expanded:bg-[var(--df-tint)] aria-expanded:text-[var(--df-brand)]">
                   <SettingsIcon className="size-4" /> <span className="hidden sm:inline">{t('board.tools')}</span>
