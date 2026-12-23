@@ -16,4 +16,4 @@
 - [x] 3.1 Run npm run lint, npm test and npm run build in frontend. Run ./gradlew :verifyModuleBoundaries and ./gradlew check in backend. Run openspec validate t-048-pr-0-ui-foundations --strict.
 - [x] 3.2 Run browser and axe checks at 360, 768 and 1440 px in light/dark and VI/EN. Review incomplete checks manually. Compare before and after screenshots including avatar contrast and blocked fonts.
 - [x] 3.3 Exercise workspace selection, board search/move, task edit/comment, read-only, empty, API failure, reconnect and conflict recovery on a local stack. Check identity and notification consumers. Record outstanding issues separately.
-- [ ] 3.4 Record results and screenshots for T-048 follow-up, update scoped Registry evidence and open an isolated PR against develop with rollback instructions.
+- [x] 3.4 Record results and screenshots for T-048 follow-up, update scoped Registry evidence and open an isolated PR against develop with rollback instructions. [PR #121](https://github.com/N-Tien-L/DevFlow/pull/121)
