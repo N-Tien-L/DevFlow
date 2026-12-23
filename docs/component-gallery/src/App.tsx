@@ -1,3 +1,4 @@
+import { blocksSettingsTraversal } from "./product/workspace/history";
 import { Example } from "./Example";
 import { Activity, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
@@ -27,6 +28,8 @@ import { GalleryThemeProvider, useGalleryTheme } from "./theme";
 import { Board } from "./Board";
 import { BoardDemo } from "./components/kibo-ui/kanban";
 
+const WorkspaceReview = lazy(() => import("./product/workspace/ReviewSettings"));
+const BoardReview = lazy(() => import("./product/board-review/Review"));
 const Product = lazy(() => import("./product"));
 
 const ThemeAdapter = lazy(() => import("./sections/ThemeAdapter").then((m) => ({ default: m.ThemeAdapter })));
@@ -199,7 +202,7 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
   useEffect(() => {
     const navigate = () => {
       setRoute(location.hash.slice(1) || "board");
-      window.scrollTo({ top: 0, behavior: "instant" });
+      if (!location.hash.startsWith("#batch-3")) window.scrollTo({ top: 0, behavior: "instant" });
     };
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.repeat && !e.isComposing) {
@@ -220,7 +223,8 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
     };
   }, []);
   const [prefix, sub] = route.split("/");
-  const category = prefix === "dashboard" ? "dashboard" : route;
+  const settingsReview = prefix === "settings" && (sub === "general" || sub === "audit") ? sub : null;
+  const category = prefix === "batch-3" ? "batch-3" : prefix === "dashboard" ? "dashboard" : settingsReview ? "settings" : route;
   const screen = workflows.find((s) => s === (prefix === "flow" ? sub : prefix)) ?? "dashboard";
   const mode = Object.hasOwn(library, route)
     ? "library"
@@ -244,7 +248,7 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
             ["compare/table", t("Bảng", "Table")],
             ["compare/calendar", t("Lịch", "Calendar")],
           ]
-        : Object.entries(screens)
+        : Object.entries({ ...screens, "batch-3": [Columns3, "Việc và board", "Tasks and boards"] as const })
             .filter(([id]) => mode !== "flow" || id !== "dashboard")
             .map(([id, [Icon, vi, en]], index) => [
               (mode === "flow" ? "flow/" : "") + id,
@@ -309,6 +313,7 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
             <Button
               variant="ghost"
               size="sm"
+              data-language
               onClick={changeLang}
               aria-label={t("EN · Đổi sang tiếng Anh", "VI · Switch to Vietnamese")}
             >
@@ -317,6 +322,7 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
             <Button
               variant="ghost"
               size="icon"
+              data-theme-toggle
               onClick={toggle}
               aria-label={t("Đổi giao diện", "Toggle theme")}
             >
@@ -382,7 +388,7 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
             const entry = Object.entries(screens).find(([key]) => key === id.split("/").at(-1));
             return (
               <option key={id} value={id}>
-                {typeof label === "string" ? label : entry && t(entry[1][1], entry[1][2])}
+                {id === "batch-3" ? t("Việc và board", "Tasks and boards") : typeof label === "string" ? label : entry && t(entry[1][1], entry[1][2])}
               </option>
             );
           })}
@@ -400,7 +406,15 @@ function Shell({ changeLang, reset }: { changeLang: () => void; reset: () => voi
         )}
         {route !== "mantine" && (
           <Example key={category}>
-            {prefix === "dashboard" ? <Dashboard variant={sub} /> : route === "sprint" ? <SprintReview /> : route === "team" ? (
+            {prefix === "batch-3" ? <Suspense>
+              <p className="border-b px-4 py-3 text-sm text-muted-foreground">
+                {t("Bản thử độc lập đợt 3.", "Standalone Batch 3 study.")}{" "}
+                <a href="#product/dashboard" className="font-medium text-primary underline">
+                  {t("Mở Product Prototype hiện tại", "Open the current Product Prototype")}
+                </a>
+              </p>
+              <BoardReview route={route}/>
+            </Suspense> : settingsReview ? <Suspense><WorkspaceReview key={settingsReview} kind={settingsReview}/></Suspense> : prefix === "dashboard" ? <Dashboard variant={sub} /> : route === "sprint" ? <SprintReview /> : route === "team" ? (
               <GalleryProvider lang={lang} team><TeamReview /></GalleryProvider>
             ) : mode === "library" ? (
               content[route]
@@ -422,12 +436,13 @@ function currentHash() {
 }
 
 export default function App() {
-  const [lang, setLang] = useState<Language>("vi");
+  const [lang, setLang] = useState<Language>(() => localStorage.getItem("devflow.gallery.language") === "en" ? "en" : "vi");
   const [revision, setRevision] = useState(0);
   const [hash, setHash] = useState(currentHash);
   const product = hash === "#product" || hash.startsWith("#product/");
   useEffect(() => {
     const sync = () => {
+      if (blocksSettingsTraversal()) return;
       // Canonicalize the review URL without adding a second Back entry.
       const next = currentHash();
       if (location.hash !== next) history.replaceState(null, "", next);
@@ -438,6 +453,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   useEffect(() => {
+    localStorage.setItem("devflow.gallery.language", lang);
     document.documentElement.lang = lang;
     document.title = product ? "DevFlow · Sprint 14" : titles[lang];
   }, [lang, product]);

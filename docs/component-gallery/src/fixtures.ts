@@ -1,5 +1,5 @@
 export type Column = "backlog" | "progress" | "review" | "done";
-export type Priority = "high" | "medium" | "low";
+export type Priority = "high" | "medium" | "low" | "urgent";
 
 export type Task = {
   id: string;

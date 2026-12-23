@@ -27,7 +27,9 @@ try {
       await p.getByText(en?/Medium confidence/:/Độ tin cậy trung bình/).waitFor();
     }
     await p.evaluate(()=>document.fonts.ready);
-    const [ci,owner,ai]=await p.locator("[data-incident] > section, [data-analysis]").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+    const [ci, owner, ai] = await Promise.all([
+      "[data-incident] > section", "[data-incident] [data-ownership]", "[data-analysis]"
+    ].map(selector => p.locator(selector).evaluate(node => node.getBoundingClientRect().toJSON())));
     if(width>=1280) assert.ok(ci.top===owner.top && owner.left>ci.left);
     else assert.ok(owner.top>=ci.bottom);
     assert.ok(ai.top>=Math.max(ci.bottom,owner.bottom) && ai.width>=ci.width);

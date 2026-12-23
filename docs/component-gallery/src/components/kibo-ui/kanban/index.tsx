@@ -35,6 +35,7 @@ export type KanbanBoard = {
   openTask: (id: string) => void;
   select?: (id: string) => void;
   custom?: boolean;
+  readOnly?: boolean;
   columnFooter?: (column: string, index: number) => ReactNode;
 };
 const members = <T extends { column: string }>(tasks: T[], column: string) =>
@@ -100,6 +101,7 @@ function Ticket({
   open,
   dateText,
   destinationIndex,
+  readOnly,
 }: {
   task: KanbanTask;
   label: string;
@@ -115,10 +117,11 @@ function Ticket({
   open: () => void;
   dateText?: string;
   destinationIndex: (column: string) => number;
+  readOnly?: boolean;
 }) {
   const { t, product, comparing } = useGallery();
   const openButton = useRef<HTMLButtonElement>(null);
-  const { setNodeRef: setDrag, listeners, attributes, isDragging } = useDraggable({ id: task.id });
+  const { setNodeRef: setDrag, listeners, attributes, isDragging } = useDraggable({ id: task.id, disabled: readOnly });
 
   return (
     <article
@@ -145,6 +148,7 @@ function Ticket({
       }
     >
       <button
+        disabled={readOnly}
         {...attributes}
         {...listeners}
         onClick={event => {
@@ -195,6 +199,7 @@ function Ticket({
           <ArrowRightLeft size={14} />
           {alternate && statusOf(task.column)}
           <select
+            disabled={readOnly}
             aria-label={t("Chuyển thẻ ", "Move card ") + task.id + (custom ? " · " + label : "")}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
             value={custom ? String(columns.indexOf(task.column)) : task.column}
@@ -427,7 +432,7 @@ export function BoardDemo({ alternate = false, query = "", board }: {
               <Ticket key={task.id} task={task} label={labelOf(task)} move={move} alternate={alternate}
                 sourceTop={drag?.id === task.id ? drag.sourceTop : undefined}
                 keyboard={lift?.id === task.id} onKey={key} hint={hint}
-                columns={model.columns} statusOf={model.status} custom={custom}
+                columns={model.columns} statusOf={model.status} custom={custom} readOnly={model.readOnly}
                 dateText={dateText(task)}
                 destinationIndex={(column) => members(tasks, column).length}
                 open={() => {

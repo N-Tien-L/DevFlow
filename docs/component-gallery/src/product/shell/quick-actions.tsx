@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useGallery } from "@/gallery";
 import { cn } from "@/lib/utils";
-import type { Page, ShellProps } from "../contract";
+import { boardFor, scopes, workspaceFor, type Page, type ShellProps } from "../contract";
+import { useIdentity } from "../identity/contract";
+import { searchTasks } from "../workspace/search";
 import { pages } from "./navigation";
 
 const pageIds = Object.keys(pages) as Page[];
@@ -20,8 +22,10 @@ function isEditing(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || Boolean(target.closest(editable)));
 }
 
-export function CommandSearch({ navigate }: Pick<ShellProps, "navigate">) {
-  const { t, tasks, title, openTask, settings } = useGallery();
+export function CommandSearch({ navigate, scope, openSearchTask, searchData }: Pick<ShellProps, "navigate" | "scope" | "openSearchTask" | "searchData">) {
+  const { t, title } = useGallery();
+  const { workspaces } = useIdentity();
+  const { tasks, settings, scoped } = searchData;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const origin = useRef<HTMLElement | null>(null);
@@ -30,7 +34,28 @@ export function CommandSearch({ navigate }: Pick<ShellProps, "navigate">) {
   const commandName = t("Bảng lệnh", "Command palette");
   const inputLabel = t("Tìm công việc hoặc màn hình", "Search tasks or pages");
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
-  const availableTasks = tasks.filter((task) => settings[`archived-${task.id}`] !== "yes");
+  const [query, setQuery] = useState("");
+  const [workspace, setWorkspace] = useState(() => workspaceFor(scope));
+  const [result, setResult] = useState<{ workspace: string; query: string; items: ReturnType<typeof searchTasks> }>();
+  const allowed = workspaces.find(item => item.id === workspace);
+  const activeQuery = query.trim();
+  const visible = result?.workspace === workspace && result.query === activeQuery && !!allowed;
+  const availableTasks = visible ? result.items : [];
+
+  useEffect(() => {
+    setWorkspace(workspaceFor(scope));
+    setResult(undefined);
+  }, [scope]);
+
+  useEffect(() => {
+    if (!open || !allowed) return;
+    const request = window.setTimeout(() => {
+      const items = searchTasks(workspace === "studio" ? "studio" : "core", tasks, settings, activeQuery, scoped)
+        .filter(item => allowed.boards.some(board => board.id === boardFor[item.scope]));
+      setResult({ workspace, query: activeQuery, items });
+    }, 180);
+    return () => window.clearTimeout(request);
+  }, [open, allowed, workspace, activeQuery, tasks, settings, scoped]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
@@ -53,12 +78,16 @@ export function CommandSearch({ navigate }: Pick<ShellProps, "navigate">) {
 
   function run(action: () => void) {
     pending.current = action;
+    setQuery("");
+    setResult(undefined);
+    setWorkspace(workspaceFor(scope));
     setOpen(false);
   }
 
   return (
     <Dialog open={open} onOpenChange={(next) => {
       if (next) origin.current = trigger.current;
+      else { setQuery(""); setResult(undefined); setWorkspace(workspaceFor(scope)); }
       setOpen(next);
     }}>
       <DialogTrigger asChild>
@@ -79,6 +108,11 @@ export function CommandSearch({ navigate }: Pick<ShellProps, "navigate">) {
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
+        onOpenAutoFocus={event => {
+          const input = event.currentTarget instanceof HTMLElement
+            ? event.currentTarget.querySelector("input") : null;
+          if (input) { event.preventDefault(); input.focus(); }
+        }}
         className="gap-0 overflow-hidden rounded-2xl p-0 motion-reduce:animate-none sm:max-w-xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -91,28 +125,36 @@ export function CommandSearch({ navigate }: Pick<ShellProps, "navigate">) {
       >
         <DialogTitle className="sr-only">{commandName}</DialogTitle>
         <DialogDescription className="sr-only">{inputLabel}</DialogDescription>
-        <Command label={commandName} className="min-w-0 p-2">
-          <CommandInput aria-label={inputLabel} placeholder={`${inputLabel}…`} className="min-h-11" />
+        <Command label={commandName} className="min-w-0 p-2" shouldFilter={false}>
+          <CommandInput aria-label={inputLabel} autoFocus value={query} onValueChange={setQuery} placeholder={`${inputLabel}…`} className="min-h-11" />
+          <label className="flex flex-wrap items-center gap-2 p-2 text-sm">
+            Workspace
+            <select aria-label="Workspace" className="min-h-10 min-w-0 max-w-full rounded-lg border bg-background px-2" value={workspace}
+              onChange={event => { setResult(undefined); setWorkspace(event.target.value); }}>
+              {workspaces.filter(item => item.boards.some(board => board.sample)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
           <CommandList className="mt-1 max-h-[min(52dvh,22rem)]">
-            <CommandEmpty>{t("Không tìm thấy kết quả.", "No matching results.")}</CommandEmpty>
+            {(!visible && allowed) ? <p role="status" className="px-3 py-2 text-xs">{t("Đang tìm…", "Searching…")}</p>
+              : <CommandEmpty>{t("Không tìm thấy kết quả.", "No matching results.")}</CommandEmpty>}
             {availableTasks.length > 0 && (
               <CommandGroup heading={t("Công việc", "Tasks")}>
-                {availableTasks.map((task) => (
+                {availableTasks.map(({ task, scope: board }) => (
                   <CommandItem
                     key={task.id}
                     value={`${task.id} ${title(task)}`}
                     keywords={[task.title, task.en]}
-                    onSelect={() => run(() => openTask(task.id))}
+                    onSelect={() => run(() => openSearchTask(task.id, board))}
                     className="min-h-11 cursor-pointer gap-3 data-selected:bg-accent! data-selected:text-accent-foreground!"
                   >
                     <span className="shrink-0 font-mono text-xs text-muted-foreground">{task.id}</span>
-                    <span className="min-w-0 font-semibold break-words">{title(task)}</span>
+                    <span className="min-w-0 font-semibold break-words">{title(task)} · {scopes[board].board}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
             )}
             <CommandGroup heading={t("Đi đến", "Go to")}>
-              {pageIds.map((page) => {
+              {pageIds.filter(page => [page, pages[page].en, pages[page].vi].some(value => value.toLowerCase().includes(activeQuery.toLowerCase()))).map((page) => {
                 const { icon: Icon, vi, en } = pages[page];
                 return (
                   <CommandItem

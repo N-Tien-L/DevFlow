@@ -1,16 +1,16 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-const base = process.env.GALLERY_URL || "http://127.0.0.1:4183/";
+const base = process.env.GALLERY_URL || "http://127.0.0.1:4180/";
 const browser = await chromium.launch();
 const audit = [];
 try {
   for (const theme of ["light", "dark"]) {
-    const p = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
-    await p.goto(base+"#board");
-    if(theme==="dark") await p.getByRole("button",{name:"Đổi giao diện"}).click();
-    await p.addScriptTag({path:"node_modules/axe-core/axe.min.js"});
     for (const lang of ["vi","en"]) {
+      const p = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+      await p.goto(base+"#board");
+      if(theme==="dark") await p.getByRole("button",{name:"Đổi giao diện"}).click();
+      await p.addScriptTag({path:"node_modules/axe-core/axe.min.js"});
       if(lang==="en") await p.getByRole("button",{name:"Đổi sang tiếng Anh"}).click();
       for (const route of ["board","detail","backlog","calendar","triage","notifications","settings","dashboard","compare/board","compare/table","compare/calendar"]) {
         await p.evaluate(r=>{location.hash=r},route);
@@ -27,8 +27,8 @@ try {
         });
         audit.push({route,lang,theme,...data});
       }
+      await p.close();
     }
-    await p.close();
   }
   assert.equal(audit.length,44);
   assert.equal(audit.filter(x=>x.violations.length).length,0);

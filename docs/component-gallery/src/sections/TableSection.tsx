@@ -36,7 +36,7 @@ const features = tableFeatures({
 });
 
 const columnHelper = createColumnHelper<typeof features, Task>();
-const priorityOrder: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+const priorityOrder: Record<Priority, number> = { urgent: -1, high: 0, medium: 1, low: 2 };
 
 function columnLabels(lang: Language) {
   return lang === "vi"
@@ -70,7 +70,7 @@ function TaskPriority({ priority }: { priority: Priority }) {
         "bg-primary": priority === "high",
         "bg-(--warning)": priority === "medium",
       })} />
-      {{ high: t("Cao", "High"), medium: t("Trung bình", "Medium"), low: t("Thấp", "Low") }[priority]}
+      {{ urgent: t("Khẩn cấp", "Urgent"), high: t("Cao", "High"), medium: t("Trung bình", "Medium"), low: t("Thấp", "Low") }[priority]}
     </span>
   );
 }
@@ -89,6 +89,7 @@ function SelectPage({ checked, disabled, change }: {
   const { t } = useGallery();
   return (
     <Checkbox
+      className="size-5 after:pointer-events-none"
       aria-label={t("Chọn tất cả trên trang", "Select all on this page")}
       checked={checked}
       disabled={disabled}
@@ -104,11 +105,14 @@ function SelectTask({ id, checked, change }: {
 }) {
   const { t } = useGallery();
   return (
-    <Checkbox aria-label={t(`Chọn ${id}`, `Select ${id}`)} checked={checked} onCheckedChange={(value) => change(value === true)} />
+    <Checkbox className="size-5 after:pointer-events-none" aria-label={t(`Chọn ${id}`, `Select ${id}`)} checked={checked} onCheckedChange={(value) => change(value === true)} />
   );
 }
 
-function taskColumns(lang: Language) {
+type BoardColumn = { id: string; name: string };
+const taskColumnId = (task: Task) => (task as Task & { columnId?: string }).columnId ?? task.column;
+
+function taskColumns(lang: Language, boardColumns?: BoardColumn[]) {
   const labels = columnLabels(lang);
   return columnHelper.columns([
     columnHelper.display({
@@ -140,8 +144,14 @@ function taskColumns(lang: Language) {
     columnHelper.accessor("column", {
       header: labels.column,
       sortDescFirst: false,
-      sortFn: (a, b) => workflow.indexOf(a.original.column) - workflow.indexOf(b.original.column),
-      cell: ({ row }) => <TaskStatus task={row.original} />,
+      sortFn: (a, b) => boardColumns ?
+        boardColumns.findIndex(column => column.id === taskColumnId(a.original)) -
+        boardColumns.findIndex(column => column.id === taskColumnId(b.original)) :
+        workflow.indexOf(a.original.column) - workflow.indexOf(b.original.column),
+      cell: ({ row }) => {
+        const column = boardColumns?.find(item => item.id === taskColumnId(row.original));
+        return column ? <span className="rounded-md bg-secondary px-2 py-1 text-xs">{column.name}</span> : <TaskStatus task={row.original}/>;
+      },
     }),
     columnHelper.accessor("priority", {
       header: labels.priority,
@@ -165,6 +175,14 @@ function taskColumns(lang: Language) {
       sortUndefined: "last",
       cell: ({ row }) => <DueDate value={row.original.due} />,
     }),
+    ...(boardColumns ? [
+      columnHelper.accessor(task => (task as Task & { type?: string }).type, {
+        id: "type", header: lang === "vi" ? "Loại" : "Type", sortFn: "alphanumeric",
+      }),
+      columnHelper.accessor(task => (task as Task & { points?: number }).points ?? undefined, {
+        id: "points", header: lang === "vi" ? "Điểm" : "Points", sortFn: "alphanumeric", sortUndefined: "last",
+      }),
+    ] : []),
     columnHelper.accessor("tag", {
       header: labels.tag,
       sortFn: "alphanumeric",
@@ -189,15 +207,23 @@ function pinned(id: string) {
   return id === "title" ? "min-w-36 px-2 whitespace-normal wrap-anywhere sm:min-w-48 sm:px-3" : "px-3";
 }
 
-export function TableDemo({ alternate = false }: { alternate?: boolean } = {}) {
+export function TableDemo({ alternate = false, query, bulk, readOnly, boardColumns }: {
+  alternate?: boolean;
+  query?: { text: string; change: (text: string) => void };
+  bulk?: (ids: string[], complete: (ids: string[]) => void) => React.ReactNode;
+  readOnly?: boolean;
+  boardColumns?: BoardColumn[];
+} = {}) {
   const { tasks, lang, t, product } = useGallery();
-  const [filter, setFilter] = useState("");
+  const [localFilter, setFilter] = useState("");
+  const filter = query?.text ?? localFilter;
   const data = useMemo(() => {
-    const query = searchable(filter.trim(), lang);
-    if (!query) return tasks;
-    return tasks.filter((task) => searchable(`${task.id} ${lang === "vi" ? task.title : task.en} ${task.tag}`, lang).includes(query));
-  }, [filter, tasks, lang]);
-  const columns = useMemo(() => taskColumns(lang), [lang]);
+    if (query) return tasks;
+    const term = searchable(filter.trim(), lang);
+    if (!term) return tasks;
+    return tasks.filter((task) => searchable(`${task.id} ${lang === "vi" ? task.title : task.en} ${task.tag}`, lang).includes(term));
+  }, [filter, tasks, lang, query]);
+  const columns = useMemo(() => taskColumns(lang, boardColumns), [lang, boardColumns]);
   const table = useTable({
     features,
     columns,
@@ -207,7 +233,7 @@ export function TableDemo({ alternate = false }: { alternate?: boolean } = {}) {
     initialState: {
       sorting: alternate ? [{ id: "priority", desc: false }] : [],
       pagination: { pageIndex: 0, pageSize: 5 },
-      columnVisibility: { tag: product, owner: !alternate },
+      columnVisibility: { tag: product, owner: !alternate, select: !readOnly, ...(boardColumns ? { type: false, points: false } : {}) },
     },
   });
 
@@ -220,7 +246,8 @@ export function TableDemo({ alternate = false }: { alternate?: boolean } = {}) {
   const filterLabel = t("Lọc theo mã, tiêu đề hoặc nhãn", "Filter by ID, title, or label");
 
   function changeFilter(value: string) {
-    setFilter(value);
+    if (query) query.change(value);
+    else setFilter(value);
     table.setPageIndex(0);
   }
 
@@ -270,6 +297,9 @@ export function TableDemo({ alternate = false }: { alternate?: boolean } = {}) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {!readOnly && bulk?.(table.getSelectedRowIds(), ids => {
+          table.setRowSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.includes(id))));
+        })}
         <p role="status" className="text-xs text-muted-foreground">
           {t(
             `${data.length}/${tasks.length} tác vụ · Chọn ${selectedOnPage} trên trang · ${selectedOverall} toàn bảng`,

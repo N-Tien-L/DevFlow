@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Triage } from "@/sections/Triage";
 import { reviews } from "@/sections/dashboardReviews";
 import { incidentBranch, pipelineRun } from "@/sections/PipelineEvidence";
+import { CiFailureClustersSection } from "@/product/repository-review/CiFailureClustersSection";
+import { CiProvenanceBar } from "@/product/ai-review/CiProvenanceBar";
 
 export function Runs({ pr }: { pr?: number }) {
   const { t, title, tasks, failure, openTask } = useGallery();
@@ -65,5 +67,7 @@ export function Runs({ pr }: { pr?: number }) {
         <Button variant="outline" onClick={() => setFilter("all")}>{t("Xem tất cả","View all")}</Button>
       </div>}
     </div>
+    <CiProvenanceBar />
+    <CiFailureClustersSection />
   </section>;
 }

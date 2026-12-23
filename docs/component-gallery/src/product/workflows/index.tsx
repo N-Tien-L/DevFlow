@@ -4,10 +4,18 @@ import DashboardViews from "@/sections/DashboardViews";
 import { Inbox } from "@/sections/Inbox";
 import { TaskDetail } from "@/sections/TaskDetail";
 import { Runs } from "./Runs";
+import { workspaceFor } from "../contract";
+import { path } from "../routes";
+import { Audit, General, WorkspaceSettingsFrame } from "../workspace/ReviewSettings";
+import { roleOf } from "../workspace/model";
+import { useIdentity } from "../identity/contract";
 import { WorkspaceSettings } from "@/sections/WorkspaceSettings";
 import type { DetailProps, WorkflowProps } from "../contract";
 
-export function Workflow({ page, pr }: WorkflowProps) {
+export function Workflow({ page, pr, scope, settingsView }: WorkflowProps) {
+  const identity = useIdentity();
+  const workspaceId = workspaceFor(scope);
+  const workspace = identity.getWorkspace(workspaceId);
   switch (page) {
     case "dashboard":
       return <DashboardViews variant="c" />;
@@ -16,11 +24,19 @@ export function Workflow({ page, pr }: WorkflowProps) {
     case "notifications":
       return <Inbox />;
     case "settings":
-      return <WorkspaceSettings />;
+      const href = path("settings", scope);
+      if (settingsView && workspace) {
+        return <WorkspaceSettingsFrame kind={settingsView} backHref={href} key={workspace.id + ":" + roleOf(workspace)}>
+          {settingsView === "general"
+            ? <General workspace={workspace} apply={action => identity.applyWorkspace(workspaceId, action)} leave={() => identity.go("workspaces")}/>
+            : <Audit workspace={workspace}/>}
+        </WorkspaceSettingsFrame>;
+      }
+      return <WorkspaceSettings href={href} workspace={workspace} apply={action => identity.applyWorkspace(workspaceId, action)}/>;
   }
 }
 
-export function Detail({ open, close, restoreFocus }: DetailProps) {
+export function Detail({ open, close, restoreFocus, readOnly }: DetailProps) {
   const { current, t } = useGallery();
   return (
     <Dialog open={open && !!current} onOpenChange={nextOpen=>{ if (!nextOpen) close(); }}>
@@ -35,7 +51,8 @@ export function Detail({ open, close, restoreFocus }: DetailProps) {
         <DialogTitle className="mb-4 pr-9 text-sm text-muted-foreground">
           {current?.id} · {t("Chi tiết công việc", "Task details")}
         </DialogTitle>
-        {current && <TaskDetail key={current.id} />}
+        {readOnly && <p role="status">{t("Board lưu trữ · Chỉ đọc", "Archived board · Read only")}</p>}
+        {current && <div inert={readOnly}><TaskDetail key={current.id} /></div>}
       </DialogContent>
     </Dialog>
   );

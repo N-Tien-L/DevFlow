@@ -24,9 +24,9 @@ function useSession(lang: Language, comparing: boolean, team: boolean, navigatio
   const [notices, setNotices] = useState(seed);
   const [failure, setFailure] = useState(() => initialFailure());
   const [settings, setSettings] = useState<Record<string, string>>({});
-  const current = tasks.find((task) => task.id === (navigation?.taskId ?? id)) ?? tasks[0];
+  const current = tasks.find((task) => task.id === (navigation?.taskId ?? id)) ?? tasks[0] ?? initialTasks[0];
   // A sample PR can be linked to more than one task. Each review belongs to its task.
-  const reviewTask = settings["link:" + current.id] ? current : tasks.find((task) => task.id === "T-201")!;
+  const reviewTask = settings["link:" + current.id] ? current : tasks.find((task) => task.id === "T-201") ?? current;
   const reviewKey = reviewTask.id + ":";
   const accepted = Object.keys(settings)
     .filter((key) => key.startsWith(reviewKey + "suggest") && settings[key] === "accept")

@@ -8,7 +8,10 @@ import {
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useGallery } from "@/gallery";
 import { useGalleryTheme } from "@/theme";
-import { scopes, type ShellProps } from "../contract";
+import { boardFor, scopes, type ShellProps } from "../contract";
+import { roleOf } from "../workspace/model";
+import { roleLabel } from "../workspace/Members";
+import { workspaceFor } from "../contract";
 import { useIdentity } from "../identity/contract";
 import { Brand, pages, SidebarNavigation } from "./navigation";
 import { CommandSearch, NotificationBell } from "./quick-actions";
@@ -16,9 +19,9 @@ import { CommandSearch, NotificationBell } from "./quick-actions";
 const iconButton = "size-11 text-muted-foreground hover:bg-muted hover:text-foreground motion-reduce:transition-none";
 
 function PersonalMenu({ navigate, scope }: Pick<ShellProps, "navigate" | "scope">) {
-  const { t, settings } = useGallery();
-  const { go, signOut } = useIdentity();
-  const role = settings.role === "member" ? t("Thành viên", "Member") : t("Chủ sở hữu", "Owner");
+  const { t } = useGallery();
+  const { go, signOut, getWorkspace } = useIdentity();
+  const role = roleLabel(roleOf(getWorkspace(workspaceFor(scope))), t);
   const label = t("Menu cá nhân", "Account menu");
 
   return (
@@ -28,10 +31,18 @@ function PersonalMenu({ navigate, scope }: Pick<ShellProps, "navigate" | "scope"
           <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-accent text-xs font-extrabold text-accent-foreground ring-1 ring-inset ring-primary/15">AM</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={6} className="min-w-52 rounded-xl motion-reduce:animate-none">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={6}
+        className="min-w-52 rounded-xl motion-reduce:animate-none"
+        onCloseAutoFocus={event => {
+          // A task deep link can open before the menu finishes closing.
+          if (document.querySelector('[role="dialog"][data-state="open"]')) event.preventDefault();
+        }}
+      >
         <DropdownMenuLabel className="px-3 py-2.5">
           <span className="block text-sm font-extrabold">Alex Morgan</span>
-          {scope === "core" && <span className="font-medium text-muted-foreground">{role}</span>}
+          <span className="font-medium text-muted-foreground">{role}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem data-profile-account className="min-h-11 gap-2 px-3" onSelect={() => go("account")}>
@@ -54,7 +65,10 @@ function PersonalMenu({ navigate, scope }: Pick<ShellProps, "navigate" | "scope"
 
 function Breadcrumbs({ page, scope }: Pick<ShellProps, "page" | "scope">) {
   const { t } = useGallery();
-  const { workspace, board } = scopes[scope];
+  const { getWorkspace } = useIdentity();
+  const current = getWorkspace(workspaceFor(scope));
+  const workspace = current?.name ?? scopes[scope].workspace;
+  const board = current?.boards.find(item => item.id === boardFor[scope])?.name ?? scopes[scope].board;
   const pageLabel = t(pages[page].vi, pages[page].en);
   return (
     <nav aria-label={t("Đường dẫn", "Breadcrumb")} className="min-w-0 flex-1 self-center sm:col-start-2 sm:row-start-1 lg:col-start-1">
@@ -69,9 +83,13 @@ function Breadcrumbs({ page, scope }: Pick<ShellProps, "page" | "scope">) {
   );
 }
 
-export default function ProductShell({ page, scope, navigate, switchScope, changeLang, openNotice, demo, children }: ShellProps) {
+export default function ProductShell({ page, scope, navigate, switchScope, changeLang, openNotice, openSearchTask, searchData, demo, children }: ShellProps) {
   const { t, lang } = useGallery();
   const { theme, toggle } = useGalleryTheme();
+  const { getWorkspace } = useIdentity();
+  const currentWorkspace = getWorkspace(workspaceFor(scope));
+  const currentBoardName = currentWorkspace?.boards.find(item => item.id === boardFor[scope])?.name ?? scopes[scope].board;
+  const currentPageLabel = t(pages[page].vi, pages[page].en);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
@@ -149,7 +167,7 @@ export default function ProductShell({ page, scope, navigate, switchScope, chang
             </div>
 
             <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-0.5 sm:col-start-3 sm:gap-1 lg:col-start-2">
-              <CommandSearch navigate={navigate} />
+              <CommandSearch navigate={navigate} scope={scope} openSearchTask={openSearchTask} searchData={searchData} />
               <NotificationBell navigate={navigate} openNotice={openNotice} />
               <div className="shrink-0 [&>[data-demo]]:min-h-11 [&>[data-demo]]:min-w-11 xl:[&>[data-demo]]:min-h-9">{demo}</div>
               <PersonalMenu navigate={navigate} scope={scope} />
@@ -169,6 +187,7 @@ export default function ProductShell({ page, scope, navigate, switchScope, chang
           </div>
         </header>
         <main ref={main} tabIndex={-1} className="min-w-0 scroll-mt-24 px-3 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:scroll-mt-16 sm:px-5 sm:py-5 xl:px-6 xl:py-6">
+          <h1 className="sr-only">{currentPageLabel} — {currentBoardName}</h1>
           {children}
         </main>
       </div>

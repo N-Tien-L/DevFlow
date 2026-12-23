@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChartGantt, Columns3, Keyboard, List, Plus, Search } from "lucide-react";
-import { BoardDemo } from "@/components/kibo-ui/kanban";
+import { BoardDemo, type KanbanBoard } from "@/components/kibo-ui/kanban";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { today } from "@/fixtures";
 import { useGallery } from "@/gallery";
+import { BoardPresenceStrip } from "@/product/task-collaboration/BoardPresenceStrip";
 
 export function Board({
   list,
   calendar,
   roadmap,
   onView,
+  model, controls, readOnly = false, boardId, boardName, createTask,
 }: {
   list: React.ReactNode;
   calendar: React.ReactNode;
   roadmap: React.ReactNode;
   onView?: (index: number) => void;
+  model?: KanbanBoard;
+  controls?: React.ReactNode;
+  readOnly?: boolean;
+  boardId?: string;
+  boardName?: string;
+  createTask?: (title: string) => string;
 }) {
   const { t, tasks, setTasks, notify, select } = useGallery();
   const [view, setView] = useState(0);
@@ -42,6 +50,7 @@ export function Board({
     ["Esc", t("Đóng hoặc huỷ", "Close or cancel")],
   ];
   function openForm() {
+    if (readOnly) return;
     create.current?.querySelector("form")?.reset();
     create.current?.querySelector("input")?.setCustomValidity("");
     create.current?.showModal();
@@ -75,12 +84,13 @@ export function Board({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [onView]);
+  }, [onView, readOnly]);
   return (
     <section ref={container} className="board-screen min-w-0 space-y-3 sm:space-y-4">
+      <BoardPresenceStrip boardId={boardId ?? "platform"} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold">Sprint 14</h2>
+          <h2 className="text-2xl font-bold">{boardName ?? "Sprint 14"}</h2>
           <p className="text-sm text-muted-foreground">
             16–30/12/2026 · {tasks.length} {t("công việc", "tasks")}
           </p>
@@ -117,7 +127,7 @@ export function Board({
           >
             <Keyboard />
           </Button>
-          <Button onClick={openForm}>
+          <Button onClick={openForm} disabled={readOnly}>
             <Plus />
             {shortcuts[0][1]}
           </Button>
@@ -152,7 +162,8 @@ export function Board({
           </label>
         )}
       </div>
-      {[<BoardDemo query={query} />, list, roadmap, calendar][view]}
+      {controls}
+      {[<BoardDemo query={model ? "" : query} board={model} />, list, roadmap, calendar][view]}
       <dialog ref={create} aria-labelledby="create-title" className="gallery-dialog">
         <form
           className="grid gap-4"
@@ -165,8 +176,9 @@ export function Board({
               input.reportValidity();
               return;
             }
-            const id = "T-" + (1 + Math.max(...tasks.map((task) => Number(task.id.slice(2)))));
-            setTasks([
+            if (readOnly) return;
+            const id = createTask ? createTask(title) : "T-" + (1 + Math.max(200, ...tasks.map((task) => Number(task.id.slice(2)))));
+            if (!createTask) setTasks([
               {
                 id,
                 title,

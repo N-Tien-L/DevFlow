@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-const base = "http://127.0.0.1:4182/";
+const base = `http://127.0.0.1:${process.env.DEVFLOW_GALLERY_PORT ?? "4182"}/`;
 const browser = await chromium.launch();
 const report = { base, chromium: browser.version(), cases: [], errors: [] };
 
@@ -84,8 +84,9 @@ async function table(page) {
 }
 
 async function dashboard(page, mobile) {
+  await open(page, "dashboard", page.locator('[data-dashboard="c"]'));
   const heading = page.getByRole("heading", { name: "Tổng quan DevFlow" });
-  await open(page, "dashboard", heading);
+  await open(page, "dashboard/original", heading);
   const sidebar = page.getByRole("navigation", { name: "Điều hướng không gian làm việc" });
   const target = sidebar.getByRole("button", { name: "Danh sách tác vụ" });
   if (mobile) {
@@ -193,6 +194,7 @@ try {
   }
 } finally {
   await browser.close();
-  await writeFile(new URL("../evidence/table-ui.json", import.meta.url), JSON.stringify(report, null, 2) + "\n");
+  await writeFile(process.env.DEVFLOW_TABLE_REPORT ?? new URL("../evidence/table-ui.json", import.meta.url), JSON.stringify(report, null, 2) + "\n",
+    process.env.DEVFLOW_TABLE_REPORT ? { flag: "wx" } : undefined);
 }
 if (report.errors.length) process.exitCode = 1;

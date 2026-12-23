@@ -275,6 +275,16 @@ function Overview({variant}: {variant:Variant}) {
             {t("Mở Kanban","Open board")} <ArrowUpRight className="size-4"/>
           </a>}
       </header>
+      <p
+        role="note"
+        data-dashboard-scope-note
+        className="rounded-lg border border-dashed bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+      >
+        {t(
+          "Phạm vi: dữ liệu mẫu trên board đang tải (GAP-051/052 đang hoãn). Nguồn CI/PR thật chưa kết nối nên đánh dấu thiếu dữ liệu. Tuỳ biến ghim/đã xem chỉ lưu cục bộ; đổi vai trò hiển thị không thay đổi quyền workspace.",
+          "Scope: loaded board fixture only (GAP-051/052 deferred). Live CI/PR sources are unavailable and treated as missing data. Pin/seen states are local only; switching persona does not change workspace permissions.",
+        )}
+      </p>
       {hybrid && custom && <fieldset className="flex flex-wrap gap-4 rounded-lg border p-3 text-sm">
         <legend className="px-1 font-semibold">{t("Hiện trên tổng quan","Show on overview")}</legend>
         <label className="flex items-center gap-2"><input type="checkbox" checked={!hideEvents} onChange={toggleEvents}/>{t("Hoạt động nhóm","Team activity")}</label>

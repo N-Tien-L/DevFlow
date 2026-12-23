@@ -3,23 +3,13 @@ import { toast } from "sonner";
 import { parseRoute, path, replaceRoute } from "../routes";
 import { authRoutes, IdentityContext, workspaceRoutes, type BoardFixture, type Destination,
   type Identity, type Session, type WorkspaceFixture } from "./contract";
+import { boardFor, workspaceFor } from "../contract";
+import { applyWorkspaceAction, sampleWorkspaces } from "../workspace/model";
 import { IdentityPage, RefreshNotice } from "./views";
 
 const identityRoutes = [...authRoutes, ...workspaceRoutes, "account", "first-board"] as const;
 const expiredKey = "devflow.demo.signed-out";
 const defaultCodes = () => ["DF-DEMO-01", "DF-DEMO-02", "DF-DEMO-03"];
-function samples(): WorkspaceFixture[] {
-  return [
-    { id: "devflow", name: "DevFlow", boards: [
-      { id: "platform", name: "Platform", sample: "core", columns: [] },
-      { id: "mobile", name: "Mobile", sample: "mobile", columns: [] },
-    ] },
-    { id: "studio", name: "Studio", boards: [
-      { id: "design", name: "Design", sample: "studio", columns: [] },
-    ] },
-  ];
-}
-
 function destination(route: Destination) {
   return "#product/" + route;
 }
@@ -37,9 +27,16 @@ function isAuth(key: string) {
 // Return targets are rebuilt from known segments. Never keep raw fragments or callback payloads.
 function safeTarget(hash: string) {
   if (identityRoutes.some(r => !isAuth(r) && destination(r) === hash)) return hash;
+  const scopedBoards = /^#product\/boards\?workspace=([a-z0-9-]+)$/.exec(hash);
+  if (scopedBoards) return destination("boards") + "?workspace=" + scopedBoards[1];
   const route = parseRoute(hash);
   if (route.invalid) return null;
-  const canonical = path(route.page, route.scope) + (route.pr ? "/" + route.pr : "")
+  if (hash.startsWith("#product/boards/") && (!route.taskId || /^(?:T-\d+|[0-9a-f-]{36})$/i.test(route.taskId))) {
+    const params = new URLSearchParams({ workspace: workspaceFor(route.scope) });
+    if (route.taskId) params.set("task", route.taskId);
+    return "#product/boards/" + boardFor[route.scope] + "?" + params;
+  }
+  const canonical = path(route.page, route.scope) + (route.settingsView ? "/" + route.settingsView : route.pr ? "/" + route.pr : "")
     + (route.taskId ? "/task/" + route.taskId : "");
   return canonical === hash ? canonical : null;
 }
@@ -53,7 +50,13 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
   const invite = route === "invitations/accept";
   const [session, setSession] = useState<Session>(() => auth || sessionStorage.getItem(expiredKey) ? "guest" : "authenticated");
   const [user, setUser] = useState<Identity["user"]>("demo");
-  const [workspaces, setWorkspaces] = useState<WorkspaceFixture[]>(samples);
+  const [workspaces, saveWorkspaces] = useState<WorkspaceFixture[]>(sampleWorkspaces);
+  const workspaceState = useRef(workspaces);
+  const setWorkspaces: Identity["setWorkspaces"] = next => {
+    const entries = typeof next === "function" ? next(workspaceState.current) : next;
+    workspaceState.current = entries;
+    saveWorkspaces(entries);
+  };
   const [selectedId, selectWorkspace] = useState("devflow");
   const [boardId, selectBoard] = useState("");
   const [mfa, setMfa] = useState(false);
@@ -68,10 +71,13 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
     window.clearTimeout(pending.current);
     window.clearTimeout(expiry.current);
   }
+  const requestedWorkspace = route === "boards" ? new URLSearchParams(hash.split("?", 2)[1]).get("workspace") : null;
+  const scopedWorkspace = workspaces.find(item => item.id === requestedWorkspace);
+  const boardsDestination = scopedWorkspace ? destination("boards") + "?workspace=" + scopedWorkspace.id : destination("boards");
   const active = session === "authenticated";
   const blocked = !active && !auth && !invite;
   const noSampleAccess = !route && !workspaces.some(w => w.boards.some(b => b.sample));
-  const workspace = workspaces.find(w => w.id === selectedId);
+  const workspace = scopedWorkspace ?? workspaces.find(w => w.id === selectedId);
   const board = workspace?.boards.find(b => b.id === boardId && !b.sample);
 
   // Several workspace and board choices share one mock URL. Store only IDs
@@ -103,8 +109,9 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
   }
   useLayoutEffect(() => {
     if (hash !== location.hash) return;
-    if (route && (location.search || hash !== destination(route))) {
-      history.replaceState(null, "", location.pathname + destination(route));
+    const identityHash = route === "boards" ? boardsDestination : route && destination(route);
+    if (identityHash && (location.search || hash !== identityHash)) {
+      history.replaceState(null, "", location.pathname + identityHash);
       window.dispatchEvent(new Event("hashchange"));
     }
     if (blocked) {
@@ -117,7 +124,7 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
     } else if (active && noSampleAccess) {
       go("workspaces", true);
     }
-  }, [blocked, hash, active, auth, route, board, noSampleAccess]);
+  }, [blocked, hash, active, auth, route, board, noSampleAccess, boardsDestination]);
   useEffect(() => clearTimers, []);
   // Only the lock survives reload. Identities, workspaces and credentials never enter storage.
   useLayoutEffect(() => {
@@ -179,15 +186,23 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
     setCodes(defaultCodes());
     selectWorkspace("devflow");
     selectBoard("");
-    setWorkspaces(samples());
+    setWorkspaces(sampleWorkspaces());
     resetGallery();
     go("dashboard", true);
   }
   const value: Identity = {
     session, user, signIn, signOut, go, reset, startRegistration,
-    codes, setCodes, mfa, setMfa, selectedId, selectWorkspace, workspaces, setWorkspaces,
+    codes, setCodes, mfa, setMfa, selectedId: workspace?.id ?? selectedId, selectWorkspace, workspaces, setWorkspaces,
     accountData, setAccountData,
     completeRegistration,
+    getWorkspace: id => active ? workspaceState.current.find(item => item.id === id) : undefined,
+    applyWorkspace(id, action) {
+      const current = active ? workspaceState.current.find(item => item.id === id) : undefined;
+      const next = applyWorkspaceAction(current, action);
+      if (next === current) return;
+      setWorkspaces(list => next ? list.map(item => item.id === id ? next : item) : list.filter(item => item.id !== id));
+      if (!next) go("workspaces", true);
+    },
     scheduleRefresh(renew) {
       window.clearTimeout(expiry.current);
       expiry.current = window.setTimeout(() => {
@@ -204,7 +219,7 @@ export function IdentityProvider({ hash, changeLang, resetGallery, frame, childr
       if (user === "new") {
         const saved = demo.current;
         setUser("demo");
-        setWorkspaces(saved.workspaces.length ? saved.workspaces : samples());
+        setWorkspaces(saved.workspaces.length ? saved.workspaces : sampleWorkspaces());
         selectWorkspace(saved.selectedId || "devflow");
         selectBoard(saved.boardId);
         setAccountData(saved.accountData);

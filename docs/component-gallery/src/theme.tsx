@@ -19,20 +19,23 @@ const STORAGE_KEY = "devflow-gallery-theme";
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function readTheme(): Theme {
+  return typeof window !== "undefined" && window.localStorage.getItem(STORAGE_KEY) === "dark"
+    ? "dark"
+    : "light";
+}
+
+export function applyTheme(theme: Theme = readTheme()) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", theme === "dark");
+  root.style.colorScheme = theme;
+}
+
 export function GalleryThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (typeof window === "undefined") {
-      return "light";
-    }
-    return window.localStorage.getItem(STORAGE_KEY) === "dark"
-      ? "dark"
-      : "light";
-  });
+  const [theme, setTheme] = useState<Theme>(readTheme);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    root.style.colorScheme = theme;
+    applyTheme(theme);
     window.localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 

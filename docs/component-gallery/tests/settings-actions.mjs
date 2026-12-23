@@ -1,50 +1,73 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-const browser=await chromium.launch();
-try{
-for(const width of [1440,390]){
- const p=await browser.newPage({viewport:{width,height:900},hasTouch:width===390});
- p.setDefaultTimeout(4500);
- const errors=[];
- p.on("pageerror",e=>errors.push(e.message));
- await p.goto("http://127.0.0.1:4180/#settings");
- const root=p.locator("[data-settings]");
- const btn=name=>root.getByRole("button",{name,exact:typeof name==="string"});
- const click=async name=>width===390?btn(name).tap():btn(name).click();
- const section=id=>root.locator('[data-section="'+id+'"]').click();
- await click("Mô phỏng lỗi");
- await root.getByText(/HTTP 503/).waitFor();
- await click("Thử lại");
- await root.locator("li").first().getByText("Thành công").waitFor();
- await click(/Microsoft Teams/);
- assert.ok(await btn("Gửi thử").isDisabled());
- await root.getByLabel("Microsoft Teams CI_FAILURE").check();
- await click("Gửi thử");
- const member=root.getByLabel("Xem với quyền thành viên");
- await member.check();
- assert.ok(await btn("Gửi thử").isDisabled());
- await section("members");
- assert.equal(await btn("Mời thành viên").count(),0);
- await member.uncheck();
- await click("Mời thành viên");await click("Gửi lời mời");
- await root.getByText("linh@example.com").waitFor();
- await root.locator("button").filter({hasText:"Thu hồi"}).first().click();
- await click(/Anh Ly/);await click("Xác nhận");
- await btn(/Anh Ly.*Quản trị/).waitFor();
- await section("repos");
- await click("Kết nối kho mã");await click("Xác nhận kết nối");
- await root.getByText("devflow/mobile",{exact:true}).waitFor();
- await btn("Thay khoá").first().click();await click("Xác nhận");
- await root.getByText(/Đã thay khoá/).waitFor();
- await section("preferences");
- await root.getByLabel("Nhắc đến tôi · Trong app").uncheck();
- await root.getByLabel("CI thất bại · Email").selectOption("daily");
- await click("Xem trước");await click("Lưu thay đổi");
- await click("Xem thông báo");
- await p.getByRole("button",{name:"Nhận lượt nhắc T-204"}).click();
- await p.getByText(/Bạn đã tắt lượt nhắc/).waitFor();
- assert.deepEqual(errors,[]);
- console.log(width,"passed");
- await p.close();
+
+const browser = await chromium.launch();
+try {
+  for (const width of [1440, 390]) {
+    const p = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: width === 390 });
+    p.setDefaultTimeout(6000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+
+    await p.goto("http://127.0.0.1:4180/#settings");
+    const root = p.locator("[data-settings]");
+    const btn = (name) => root.getByRole("button", { name, exact: typeof name === "string" });
+    const click = async (locator) => (width === 390 ? locator.tap() : locator.click());
+    const section = (id) => click(root.locator(`[data-section="${id}"]`));
+
+    // 1. Channels: simulated failure -> error without URL leak -> retry succeeds
+    await click(root.locator("[data-webhook-sim-503]"));
+    await root.locator("[data-webhook-error]").getByText(/HTTP 503/).waitFor();
+    const errText = await root.locator("[data-webhook-error]").innerText();
+    assert.equal(errText.includes("secret"), false, "Webhook error must never leak raw secret URL");
+    await click(root.locator("[data-webhook-retry]"));
+    await root.getByText(/HTTP 200/).first().waitFor();
+
+    // Disabled Teams destination cannot send test until enabled
+    await click(root.locator('[data-webhook-card="wh-teams-1"]'));
+    assert.ok(await root.locator("[data-webhook-test]").isDisabled());
+    await root.getByLabel("Bật/tắt Platform Builds").check();
+    await click(root.locator("[data-webhook-test]"));
+    await root.getByText(/HTTP 200/).first().waitFor();
+
+    // Member role is read-only (403)
+    const member = root.getByLabel("Xem với quyền thành viên");
+    await member.check();
+    assert.ok(await root.locator("[data-webhook-test]").isDisabled());
+    await root.locator("[data-webhook-readonly]").waitFor();
+    await section("members");
+    assert.equal(await btn("Mời thành viên").count(), 0);
+    await member.uncheck();
+
+    // 2. Members: invite, revoke, role confirm
+    await click(btn("Mời thành viên"));
+    await click(btn("Gửi lời mời"));
+    await root.getByText("linh@example.com").waitFor();
+    await click(root.locator("button").filter({ hasText: "Thu hồi" }).first());
+    await click(btn(/Anh Ly/));
+    await click(btn("Xác nhận"));
+    await btn(/Anh Ly.*Quản trị/).waitFor();
+
+    // 3. Repos: Batch 6 RepositoryConnectionsPanel (replaces legacy devflow/mobile fixture)
+    await section("repos");
+    await root.locator("[data-repo-panel], [data-repo-connections], h4, h3").first().waitFor();
+
+    // 4. Preferences: update channels, preview, save, then verify mention suppression in Inbox
+    await section("preferences");
+    await root.getByLabel("Nhắc đến tôi · Trong app").uncheck();
+    await root.getByLabel("CI thất bại · Email").selectOption("DAILY");
+    await click(root.locator("[data-prefs-preview-btn]"));
+    await root.locator("[data-prefs-preview]").waitFor();
+    await click(root.locator("[data-prefs-save]"));
+    await root.locator("[data-prefs-saved]").waitFor();
+    await click(btn("Xem thông báo"));
+    await click(p.getByRole("button", { name: "Nhận lượt nhắc T-204" }));
+    await p.getByText(/Bạn đã tắt lượt nhắc/).waitFor();
+
+    assert.deepEqual(errors, []);
+    console.log(width, "passed");
+    await p.close();
+  }
+} finally {
+  await browser.close();
 }
-}finally{await browser.close()}

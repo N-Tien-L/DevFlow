@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 
 const base = new URL("http://127.0.0.1:4180/");
-const evidence = fileURLToPath(new URL("../evidence/product/qa/", import.meta.url));
+const evidence = process.env.DEVFLOW_GALLERY_EVIDENCE ?? fileURLToPath(new URL("../evidence/product/qa/", import.meta.url));
 export const desktop = { width: 1440, height: 900 };
 export const mobile = { width: 390, height: 844 };
 const liveRegion = '[role="status"], [aria-live]';

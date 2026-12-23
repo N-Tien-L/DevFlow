@@ -21,7 +21,34 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { today, type Task } from "@/fixtures";
 import { useGallery } from "@/gallery";
+import { TaskCustomFieldsSection } from "@/product/board-review/CustomFieldsUi";
+import {
+  TaskConfigButton,
+  TaskDescriptionBlock,
+  TaskDiscussionPanel,
+  TaskMetaSummary,
+} from "@/product/board-review/TaskOpsUi";
+import { useOptionalBoardWork } from "@/product/board-review/session";
+import { TaskGitEvidencePanel } from "@/product/repository-review/TaskGitEvidencePanel";
+import { TaskCollaborationPanel } from "@/product/task-collaboration/TaskCollaborationPanel";
+import { TaskSummaryPanel } from "@/product/ai-review/TaskSummaryPanel";
+import { TaskAiFixPanel } from "@/product/ai-review/TaskAiFixPanel";
+import { NotificationMuteMenu } from "@/product/notifications-settings/NotificationMuteMenu";
 import { teamMembers } from "./shared";
+
+function ProductCustomFields({ task }: { task: Task }) {
+  const work = useOptionalBoardWork();
+  if (!work) return null;
+  const boardId = (task as Task & { boardId?: string }).boardId ?? "platform";
+  return <TaskCustomFieldsSection key={task.id} work={work} boardId={boardId} taskId={task.id} />;
+}
+
+function ProductDiscussion({ task }: { task: Task }) {
+  const work = useOptionalBoardWork();
+  if (!work) return null;
+  const boardId = (task as Task & { boardId?: string }).boardId ?? "platform";
+  return <TaskDiscussionPanel key={task.id + ":disc"} work={work} boardId={boardId} taskId={task.id} />;
+}
 import { incidentBranch, pipelineRun } from "./PipelineEvidence";
 
 const timeZone = "Asia/Ho_Chi_Minh";
@@ -194,17 +221,30 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
     },
   ];
 
+  const work = useOptionalBoardWork();
+  const isProductBoard = product && !!work;
+  const taskBoardId = (task as Task & { boardId?: string }).boardId ?? "platform";
+  const taskBoardObj = work?.state.boards.find((b) => b.id === taskBoardId);
+  const taskWorkspaceId = taskBoardObj?.workspaceId ?? "devflow";
+  const taskBoardArchived = taskBoardObj?.archived ?? false;
+  const taskWorkspaceRole = (work?.state.workspaces.find((w) => w.id === taskWorkspaceId)?.role ?? "OWNER") as "OWNER" | "ADMIN" | "MEMBER";
+  const [collabRev, setCollabRev] = useState(0);
   const summary = (
     <header className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs text-muted-foreground">{task.id}</span>
         <Badge variant="secondary">{status(task.column)}</Badge>
-        <Badge variant="outline">{task.tag}</Badge>
+        {!isProductBoard && <Badge variant="outline">{task.tag}</Badge>}
+        {isProductBoard && (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <TaskConfigButton work={work} boardId={taskBoardId} taskId={task.id} />
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2
           ref={heading}
-          tabIndex={-1}
+          tabIndex={product ? 0 : -1}
           className="min-w-0 rounded-sm text-xl font-semibold wrap-break-word sm:text-2xl"
         >
           {title(task)}
@@ -214,7 +254,17 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
           onClick={()=>editing ? closeEditor() : setNewTitle(title(task))}>
           <Pencil />{t("Sửa tiêu đề", "Edit title")}
         </Button>}
+        {isProductBoard && (
+          <NotificationMuteMenu
+            workspaceId={taskWorkspaceId}
+            boardId={taskBoardId}
+            taskId={task.id}
+            scope="TASK"
+            compact
+          />
+        )}
       </div>
+      {isProductBoard && <TaskMetaSummary work={work} boardId={taskBoardId} taskId={task.id} />}
       {product && editing && <form className="grid gap-2" onSubmit={event=>{
         event.preventDefault();
         const value = newTitle?.trim();
@@ -233,7 +283,18 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
           <Button type="button" variant="outline" onClick={closeEditor}>{t("Huỷ", "Cancel")}</Button>
         </div>
       </form>}
-      {team && incident ? (
+      {isProductBoard ? (
+        <TaskDescriptionBlock
+          key={task.id + ":desc"}
+          work={work}
+          boardId={taskBoardId}
+          taskId={task.id}
+          fallback={incident
+            ? t("Đối chiếu trạng thái thẻ sau khi STOMP kết nối lại. Kiểm tra CI #882 trước khi duyệt PR #142.",
+                "Check the card state after STOMP reconnects. Review CI #882 before approving PR #142.")
+            : undefined}
+        />
+      ) : team && incident ? (
         <p className="text-sm leading-relaxed">
           {t("Khi Lan mất mạng, đồng đội chuyển thẻ sang Đang làm. Sau khi kết nối lại, Lan vẫn thấy thẻ ở Chờ làm cho tới khi tải lại trang.",
              "While Lan is offline a teammate moves a card to In progress. After reconnecting she still sees it in Backlog until she reloads.")}
@@ -246,19 +307,22 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
           )}
         </p>
       )}
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Phụ trách", "Assignee")}</dt>
-          <dd>{owner?.name ?? task.owner}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t("Bắt đầu", "Starts")}</dt>
-          <dd>
-            <time dateTime={task.start}>{date(task.start)}</time>
-          </dd>
-        </div>
-      </dl>
-      <Deadline key={task.id} task={task} />
+      {!isProductBoard && <>
+        <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <div>
+            <dt className="text-xs text-muted-foreground">{t("Phụ trách", "Assignee")}</dt>
+            <dd>{owner?.name ?? task.owner}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">{t("Bắt đầu", "Starts")}</dt>
+            <dd>
+              <time dateTime={task.start}>{date(task.start)}</time>
+            </dd>
+          </div>
+        </dl>
+        <Deadline key={task.id} task={task} />
+        {product && <ProductCustomFields task={task} />}
+      </>}
       {team && incident && (
         <fieldset className="grid gap-2 border-t pt-3 text-sm">
           <legend className="pr-2 font-semibold">{t("Điều kiện nghiệm thu", "Acceptance criteria")}</legend>
@@ -304,37 +368,43 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
           ))}
         </fieldset>
       )}
-      <h3 className="text-base font-semibold">{t("Bình luận", "Comments")}</h3>
-      <ul className="space-y-4">
-        {team && incident && <Comment taskId={task.id} author="MK">
-          {t("Mình tái hiện được trên hai cửa sổ. Bộ lọc vẫn còn, nhưng thẻ không đổi cột.", "Reproduced in two windows. Filters survive but the card stays put.")}
-        </Comment>}
-        <Comment taskId={task.id} author={incident ? "XL" : task.owner}>
-          {incident
-            ? t(
-                "CI #882 tái hiện lỗi đồng bộ. Mình đã liên kết log với PR #142 để cả nhóm cùng xem.",
-                "CI #882 reproduced the sync failure. I linked the logs to PR #142 for the team.",
-              )
-            : t(
-                "Mình sẽ cập nhật tiến độ của tác vụ này trong Sprint 14.",
-                "I’ll post progress on this task during Sprint 14.",
-              )}
-        </Comment>
-        {team && Object.entries(settings).filter(([key]) => key.startsWith(task.id+":reply:")).map(([key, value]) =>
-          <li key={key} className="rounded-lg bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><b>{t("Bạn", "You")} · </b>{value}{product && <CommentReactions comment={key}/>}</li>
-        )}
-      </ul>
-      {team && <form className="grid gap-2" onSubmit={e => {
-        e.preventDefault();
-        if (!draft.trim()) return;
-        const key = task.id+":reply:"+Date.now();
-        setSettings(s => ({...s, [key]: draft.trim()}));
-        setDraft("");
-      }}>
-        <textarea aria-label={t("Bình luận mới", "New comment")} placeholder={t("Trả lời nhóm…", "Reply to the team…")}
-          className="w-full rounded-lg border p-3 text-sm" maxLength={1500} value={draft} onChange={e => setDraft(e.target.value)} />
-        <Button className="justify-self-end" disabled={!draft.trim()}>{t("Gửi", "Send")}</Button>
-      </form>}
+      {isProductBoard ? (
+        <ProductDiscussion task={task} />
+      ) : (
+        <>
+          <h3 className="text-base font-semibold">{t("Bình luận", "Comments")}</h3>
+          <ul className="space-y-4">
+            {team && incident && <Comment taskId={task.id} author="MK">
+              {t("Mình tái hiện được trên hai cửa sổ. Bộ lọc vẫn còn, nhưng thẻ không đổi cột.", "Reproduced in two windows. Filters survive but the card stays put.")}
+            </Comment>}
+            <Comment taskId={task.id} author={incident ? "XL" : task.owner}>
+              {incident
+                ? t(
+                    "CI #882 tái hiện lỗi đồng bộ. Mình đã liên kết log với PR #142 để cả nhóm cùng xem.",
+                    "CI #882 reproduced the sync failure. I linked the logs to PR #142 for the team.",
+                  )
+                : t(
+                    "Mình sẽ cập nhật tiến độ của tác vụ này trong Sprint 14.",
+                    "I’ll post progress on this task during Sprint 14.",
+                  )}
+            </Comment>
+            {team && Object.entries(settings).filter(([key]) => key.startsWith(task.id+":reply:")).map(([key, value]) =>
+              <li key={key} className="rounded-lg bg-muted p-3 text-sm whitespace-pre-wrap wrap-anywhere"><b>{t("Bạn", "You")} · </b>{value}{product && <CommentReactions comment={key}/>}</li>
+            )}
+          </ul>
+          {team && <form className="grid gap-2" onSubmit={e => {
+            e.preventDefault();
+            if (!draft.trim()) return;
+            const key = task.id+":reply:"+Date.now();
+            setSettings(s => ({...s, [key]: draft.trim()}));
+            setDraft("");
+          }}>
+            <textarea aria-label={t("Bình luận mới", "New comment")} placeholder={t("Trả lời nhóm…", "Reply to the team…")}
+              className="w-full rounded-lg border p-3 text-sm" maxLength={1500} value={draft} onChange={e => setDraft(e.target.value)} />
+            <Button className="justify-self-end" disabled={!draft.trim()}>{t("Gửi", "Send")}</Button>
+          </form>}
+        </>
+      )}
     </section>
   );
   const request = (dashboard || product) && !linked && reviews.find(pr => pr.task === task.id);
@@ -447,8 +517,51 @@ export function TaskDetail({dashboard = false}: {dashboard?: boolean} = {}) {
         <>
           {summary}
           <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-            {discussion}
-            {git}
+            <div className="min-w-0 space-y-4">
+              {discussion}
+              {isProductBoard && (
+                <>
+                  <TaskSummaryPanel
+                    key={task.id + ":summary"}
+                    workspaceId={taskWorkspaceId}
+                    taskId={task.id}
+                    taskTitle={title(task)}
+                    commentCount={incident ? 2 : 1}
+                    boardArchived={taskBoardArchived}
+                  />
+                  <TaskCollaborationPanel
+                    key={task.id + ":collab"}
+                    workspaceId={taskWorkspaceId}
+                    taskId={task.id}
+                    boardId={taskBoardId}
+                    role={taskWorkspaceRole}
+                    boardArchived={taskBoardArchived}
+                    revision={collabRev}
+                  />
+                </>
+              )}
+            </div>
+            {isProductBoard ? (
+              <div className="min-w-0 space-y-4">
+                <TaskGitEvidencePanel
+                  key={task.id + ":git"}
+                  workspaceId={taskWorkspaceId}
+                  taskId={task.id}
+                  onOpenTriage={() => go("triage")}
+                  onOpenClusters={() => go("triage")}
+                />
+                <TaskAiFixPanel
+                  key={task.id + ":aifix"}
+                  workspaceId={taskWorkspaceId}
+                  boardId={taskBoardId}
+                  taskId={task.id}
+                  boardArchived={taskBoardArchived}
+                  onChecklistSaved={() => setCollabRev((v) => v + 1)}
+                />
+              </div>
+            ) : (
+              git
+            )}
           </div>
         </>
       )}

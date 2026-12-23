@@ -1,5 +1,7 @@
 import { createContext, useContext, type Dispatch, type SetStateAction } from "react";
 
+import type { Access, WorkspaceAction } from "../workspace/model";
+
 export const authRoutes = ["login", "register", "oauth/github/callback", "verify-email",
   "forgot-password", "reset-password", "mfa"] as const;
 export const workspaceRoutes = ["workspaces", "workspaces/new", "invitations/accept", "boards"] as const;
@@ -8,8 +10,8 @@ export type WorkspaceRoute = typeof workspaceRoutes[number];
 export type Destination = AuthRoute | WorkspaceRoute | "account" | "dashboard" | "settings" | "first-board";
 export type Session = "guest" | "pending" | "authenticated" | "expired";
 export type BoardTask = { id?: string; title: string; description?: string; column: number };
-export type BoardFixture = { id: string; name: string; description?: string; columns: string[]; tasks?: BoardTask[]; warning?: string; sample?: "core" | "mobile" | "studio" };
-export type WorkspaceFixture = { id: string; name: string; boards: BoardFixture[] };
+export type BoardFixture = { id: string; name: string; description?: string; archived?: boolean; columns: string[]; tasks?: BoardTask[]; warning?: string; sample?: "core" | "mobile" | "studio" };
+export type WorkspaceFixture = { id: string; name: string; boards: BoardFixture[]; access?: Access };
 export type Identity = {
   session: Session;
   user: "demo" | "new";
@@ -28,6 +30,8 @@ export type Identity = {
   setCodes: Dispatch<SetStateAction<string[]>>;
   workspaces: WorkspaceFixture[];
   setWorkspaces: Dispatch<SetStateAction<WorkspaceFixture[]>>;
+  applyWorkspace: (id: string, action: WorkspaceAction) => void;
+  getWorkspace: (id: string) => WorkspaceFixture | undefined;
   selectedId: string;
   selectWorkspace: (id: string) => void;
   openBoard: (workspace: WorkspaceFixture, board: BoardFixture) => void;

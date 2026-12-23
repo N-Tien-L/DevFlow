@@ -1,6 +1,6 @@
 import {
-  Bell, Building2, CalendarDays, ChevronDown, Columns3, GitPullRequest,
-  LayoutDashboard, List, Settings, Timer, Workflow,
+  BarChart3, Bell, Building2, CalendarDays, ChartGantt, ChevronDown, Columns3, GitPullRequest,
+  Layers, LayoutDashboard, List, Settings, Timer, Workflow, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,24 +8,30 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useGallery } from "@/gallery";
+import { useIdentity } from "../identity/contract";
 import { cn } from "@/lib/utils";
-import { scopes, type Page, type Scope, type ShellProps } from "../contract";
+import { scopes, workspaceFor, type Page, type Scope, type ShellProps } from "../contract";
 
 export const pages = {
   dashboard: { vi: "Tổng quan", en: "Dashboard", icon: LayoutDashboard },
+  "my-tasks": { vi: "Việc của tôi", en: "My Tasks", icon: List },
   board: { vi: "Bảng Kanban", en: "Board", icon: Columns3 },
   backlog: { vi: "Danh sách công việc", en: "Backlog", icon: List },
+  sprints: { vi: "Lập kế hoạch sprint", en: "Sprint planning", icon: Layers },
   calendar: { vi: "Lịch", en: "Calendar", icon: CalendarDays },
+  timeline: { vi: "Tiến độ", en: "Timeline", icon: ChartGantt },
   sprint: { vi: "Sprint", en: "Sprint", icon: Timer },
+  reports: { vi: "Báo cáo", en: "Reports", icon: BarChart3 },
+  automation: { vi: "Tự động hóa", en: "Automation", icon: Zap },
   triage: { vi: "Phân tích AI", en: "AI triage", icon: GitPullRequest },
   notifications: { vi: "Thông báo", en: "Notifications", icon: Bell },
   settings: { vi: "Cài đặt", en: "Settings", icon: Settings },
 } satisfies Record<Page, { vi: string; en: string; icon: typeof Bell }>;
 
 const groups = [
-  { vi: "Công việc", en: "Work", links: ["dashboard", "board", "backlog"] },
-  { vi: "Kế hoạch", en: "Planning", links: ["calendar", "sprint"] },
-  { vi: "Vận hành", en: "Operations", links: ["triage", "notifications", "settings"] },
+  { vi: "Công việc", en: "Work", links: ["dashboard", "my-tasks", "board", "backlog", "sprints"] },
+  { vi: "Kế hoạch", en: "Planning", links: ["timeline", "calendar", "sprint", "reports"] },
+  { vi: "Vận hành", en: "Operations", links: ["automation", "triage", "notifications", "settings"] },
 ] as const;
 
 export function Brand() {
@@ -44,12 +50,6 @@ const workspaceOptions: ScopeOption[] = [
   { value: "core", label: scopes.core.workspace },
   { value: "studio", label: scopes.studio.workspace },
 ];
-const devFlowBoards: ScopeOption[] = [
-  { value: "core", label: scopes.core.board },
-  { value: "mobile", label: scopes.mobile.board },
-];
-const studioBoards: ScopeOption[] = [{ value: "studio", label: scopes.studio.board }];
-
 function ScopePicker({ scope, options, kind, switchScope }: {
   scope: Scope;
   options: ScopeOption[];
@@ -59,8 +59,8 @@ function ScopePicker({ scope, options, kind, switchScope }: {
   const { t } = useGallery();
   const workspace = kind === "workspace";
   const label = workspace ? t("Không gian làm việc", "Workspace") : t("Bảng", "Board");
-  const selected = workspace && scope === "mobile" ? "core" : scope;
-  const current = scopes[scope][kind];
+  const selected = workspace ? options.find(option => workspaceFor(option.value) === workspaceFor(scope))?.value : scope;
+  const current = options.find(option => option.value === selected)?.label ?? scopes[scope][kind];
   const Icon = workspace ? Building2 : Columns3;
 
   return (
@@ -110,12 +110,23 @@ function ScopePicker({ scope, options, kind, switchScope }: {
 export function SidebarNavigation({ page, scope, navigate, switchScope }:
   Pick<ShellProps, "page" | "scope" | "navigate" | "switchScope">) {
   const { t } = useGallery();
+  const { workspaces } = useIdentity();
+  const available = workspaceOptions.flatMap(option => {
+    const workspace = workspaces.find(item => item.id === workspaceFor(option.value));
+    if (!workspace) return [];
+    const target = workspace.boards.find(board => board.id === workspace.access?.defaultBoardId && !board.archived)?.sample
+      ?? workspace.boards.find(board => board.sample && !board.archived)?.sample ?? workspace.boards.find(board => board.sample)?.sample;
+    if (!target) return [];
+    return [{ value: target, label: workspace.name }];
+  });
+  const boardOptions = workspaces.find(workspace => workspace.id === workspaceFor(scope))?.boards.flatMap(board =>
+    board.sample ? [{ value: board.sample, label: board.name }] : []) ?? [];
   return (
     <>
       <div className="px-3 pt-4">
-        <ScopePicker scope={scope} options={workspaceOptions} kind="workspace" switchScope={switchScope} />
+        <ScopePicker scope={scope} options={available} kind="workspace" switchScope={switchScope} />
         <div className="relative mt-0.5 before:absolute before:inset-y-2.5 before:left-2 before:w-px before:bg-border">
-          <ScopePicker scope={scope} options={scope === "studio" ? studioBoards : devFlowBoards} kind="board" switchScope={switchScope} />
+          <ScopePicker scope={scope} options={boardOptions} kind="board" switchScope={switchScope} />
         </div>
       </div>
       <nav aria-label={t("Điều hướng chính", "Main navigation")} className="space-y-5 px-3 pt-5 pb-4">

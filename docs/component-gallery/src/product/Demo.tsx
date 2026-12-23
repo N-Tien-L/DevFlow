@@ -6,13 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamMembers } from "@/sections/shared";
 import { useIdentity } from "./identity/contract";
+import { workspaceFor, type Scope } from "./contract";
+import { permits, roleOf } from "./workspace/model";
 import { seed } from "@/notices";
 
-export default function Demo({ reset, empty }: { reset: () => void; empty: boolean }) {
-  const { signOut, startRegistration, scheduleRefresh, go: visit } = useIdentity();
+export default function Demo({ reset, empty, scope }: { reset: () => void; empty: boolean; scope: Scope }) {
+  const { signOut, startRegistration, scheduleRefresh, go: visit, getWorkspace, applyWorkspace } = useIdentity();
   const [open, setOpen] = useState(false);
   const { failure, setFailure, settings, setSettings, t, go, notify, setNotices } = useGallery();
-  const member = settings.role === "member";
+  const workspaceId = workspaceFor(scope);
+  const role = roleOf(getWorkspace(workspaceId));
+  const member = !permits(role, "integrations");
   const checking = failure.phase === "checking";
 
   function retest(passed: boolean) {
@@ -56,6 +60,14 @@ export default function Demo({ reset, empty }: { reset: () => void; empty: boole
       {action("login", t("Đăng nhập", "Sign in"), () => signOut())}
       {action("new-user", t("Người dùng mới", "New user"), startRegistration)}
       {action("invite", t("Nhận lời mời", "Accept invitation"), () => { signOut(); visit("invitations/accept", true); })}
+      {role && <>
+        {action("role", member ? t("Đổi sang chủ workspace","Switch to workspace owner") : t("Đổi sang thành viên","Switch to member"),
+          () => applyWorkspace(workspaceId, { kind: "simulateRole", role: member ? "OWNER" : "MEMBER" }))}
+        {action("role-admin", t("Đổi sang quản trị viên","Switch to admin"),
+          () => applyWorkspace(workspaceId, { kind: "simulateRole", role: "ADMIN" }))}
+        {action("revoke-access", t("Mô phỏng mất quyền workspace", "Simulate loss of workspace access"),
+          () => applyWorkspace(workspaceId, { kind: "simulateAccessLoss" }))}
+      </>}
       {!empty && <>
         <p className="border-t px-3 pt-2 text-xs font-bold text-muted-foreground">{t("Vai trò và sự kiện", "Roles and events")}</p>
         <label className="flex items-center justify-between gap-2 px-3 py-1">{t("Thao tác CI với vai", "Act on CI as")}
@@ -64,9 +76,10 @@ export default function Demo({ reset, empty }: { reset: () => void; empty: boole
             {teamMembers.map(m => <option value={m.initials} key={m.initials}>{m.name}</option>)}
           </select>
         </label>
-        {action("role", member ? t("Đổi sang chủ workspace","Switch to workspace owner") : t("Đổi sang thành viên","Switch to member"),
-          () => setSettings(s => ({...s, role: member ? "owner" : "member"})))}
+
         <div className="my-1 border-t"/>
+        {action("archive-search-task", t("Lưu trữ công việc mẫu T-301", "Archive sample task T-301"),
+          () => setSettings(s => ({ ...s, "archived-T-301": "yes" })))}
         {action("mention", t("Phát lượt nhắc · T-204","Send mention · T-204"), mention)}
         {action("timeout", t("AI quá thời gian", "AI timeout"), () => {
           setSettings(s => ({...s, aiTimeout: String(Date.now())})); go("triage");

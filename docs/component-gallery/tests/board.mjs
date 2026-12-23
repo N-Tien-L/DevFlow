@@ -5,7 +5,7 @@ import { writeFile } from "node:fs/promises";
 const browser = await chromium.launch();
 const results = [];
 try {
-  for (const port of [4182, 4183]) {
+  for (const port of process.env.DEVFLOW_GALLERY_PORT ? [Number(process.env.DEVFLOW_GALLERY_PORT)] : [4182, 4183]) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(5000);
     const errors = [];
@@ -84,7 +84,8 @@ try {
     console.log(results.at(-1));
     await page.close();
   }
-  await writeFile("evidence/board.json", JSON.stringify(results, null, 2));
+  await writeFile(process.env.DEVFLOW_BOARD_REPORT ?? "evidence/board.json", JSON.stringify(results, null, 2),
+    process.env.DEVFLOW_BOARD_REPORT ? { flag: "wx" } : undefined);
 } finally {
   await browser.close();
 }
