@@ -17,15 +17,21 @@ const checks = [
     await page.getByRole("button", { name: "Confirm connection" }).waitFor();
     await demo(page, "role");
     await page.getByRole("button", { name: "Confirm connection" }).waitFor({ state: "hidden" });
+    assert.equal(await page.getByTestId("b6-repo-connections").count(), 0);
     assert.equal(await page.getByText("devflow/web", { exact: true }).count(), 0);
     await page.locator('[data-section="channels"]').click();
+    await page.locator("[data-webhook-readonly]").waitFor();
+    assert.equal(await page.locator("[data-webhook-panel]").count(), 0);
+    assert.equal(await page.locator("[data-webhook-add]").count(), 0);
     assert.equal(await page.getByText("#devflow-ci", { exact: true }).count(), 0);
     await page.locator('[data-section="preferences"]').click();
     await page.getByRole("button", { name: "Save changes" }).waitFor();
     await demo(page, "role-admin");
     await page.locator('[data-section="repos"]').click();
     await page.getByRole("button", { name: "Connect repository" }).click();
+    await page.getByTestId("b6-repo-name-input").fill("devflow/mobile");
     await page.getByRole("button", { name: "Confirm connection" }).click();
+    await page.getByTestId("b6-secret-dismiss").click();
     await page.getByText("devflow/mobile", { exact: true }).waitFor();
   }),
   group("012", async page => {
@@ -75,10 +81,11 @@ const checks = [
     const filter = page.locator("main").getByRole("searchbox");
     await filter.fill("201");
     const search = page.locator("[data-command-trigger]:visible");
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Focus can scroll the sticky trigger into view. Establish the baseline afterwards.
+    await search.focus();
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
     await settle(page);
     const scroll = await page.evaluate(() => window.scrollY);
-    await search.focus();
     await page.keyboard.press("Control+k");
     const command = page.getByRole("dialog");
     const query = command.locator("input");

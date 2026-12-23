@@ -69,8 +69,15 @@ export function WorkspaceSettings({ workspace, apply, href = "#settings" }: {
       </nav>
       <div data-view={scope} className="@container min-w-0 space-y-4">
         <div><h3 className="mb-1 text-xl font-bold">{titles[scope]}</h3><p className={muted}>{descriptions[scope]}</p></div>
-        {member&&scope!=="preferences"&&<p className="flex items-center gap-2 rounded-lg bg-muted p-3"><Shield size={17}/>{t("Chế độ chỉ đọc cho thành viên.","Read-only for members.")}</p>}
-        {scope === "repos" && (
+        {member&&scope==="members"&&<p className="flex items-center gap-2 rounded-lg bg-muted p-3"><Shield size={17}/>{t("Chế độ chỉ đọc cho thành viên.","Read-only for members.")}</p>}
+        {member && (scope === "repos" || scope === "channels") && (
+          <p role="status" data-webhook-readonly={scope === "channels" ? "" : undefined}
+            className="flex items-center gap-2 rounded-lg bg-muted p-3">
+            <Shield size={17}/>{t("Chỉ chủ workspace và quản trị viên được xem cấu hình này.",
+              "Only workspace owners and admins can view these settings.")}
+          </p>
+        )}
+        {!member && scope === "repos" && (
           <RepositoryConnectionsPanel
             key={key}
             workspaceId={workspace?.id ?? "devflow"}
@@ -80,7 +87,7 @@ export function WorkspaceSettings({ workspace, apply, href = "#settings" }: {
             }}
           />
         )}
-        {scope === "channels" && (
+        {!member && scope === "channels" && (
           <WebhookSettingsPanel
             key={key}
             workspaceId={workspace?.id ?? "devflow"}

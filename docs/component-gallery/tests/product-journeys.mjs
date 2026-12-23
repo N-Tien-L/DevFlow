@@ -342,12 +342,13 @@ async function keyboardSettings(page, step) {
     await go(page, "settings");
     await demo(page, "role");
     await section("channels");
-    await settings.getByText("Read-only for members.").waitFor();
-    assert.ok(await button(settings, "Test delivery").isDisabled());
+    await settings.getByText("Only workspace owners and admins can view these settings.").waitFor();
+    assert.equal(await settings.locator("[data-webhook-panel]").count(), 0);
     await section("members");
     await button(settings, /Invite member/).waitFor({ state: "hidden" });
     await section("repos");
-    await settings.getByText("Read-only (MEMBER)", { exact: true }).waitFor();
+    await settings.getByText("Only workspace owners and admins can view these settings.").waitFor();
+    assert.equal(await settings.getByTestId("b6-repo-connections").count(), 0);
     await button(settings, "Connect repository").waitFor({ state: "hidden" });
     await demo(page, "role");
     await section("members");

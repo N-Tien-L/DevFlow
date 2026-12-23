@@ -117,18 +117,23 @@ try {
     assert.match(verText, /v3/);
     console.log("PASS E2E: Preferences zone validation, stale 409 reload, push/DND preserved");
 
-    // 5. Permission check: switch to MEMBER via Demo popover and confirm webhook read-only (403)
+    // 5. Permission check: switch to MEMBER via Demo popover and confirm webhook access denial (403)
     await page.locator("[data-demo]").click();
     await page.locator('[data-demo-action="role"]').click();
     await page.locator('[data-section="channels"]').click();
     await page.locator("[data-webhook-readonly]").waitFor();
     assert.equal(await page.locator("[data-webhook-add]").count(), 0);
-    console.log("PASS E2E: Member permission enforces webhook read-only (403)");
+    console.log("PASS E2E: Member permission enforces webhook access denial (403)");
 
     // 6. Workspace switch isolation: switch workspace back to owner then verify studio has empty webhooks
     await page.locator("[data-demo]").click();
     await page.locator('[data-demo-action="role"]').click();
     await page.goto(`${BASE}/#product/studio/settings`);
+    // Studio starts with a separate MEMBER role. Verify denial before inspecting as admin.
+    await page.locator("[data-webhook-readonly]").waitFor();
+    assert.equal(await page.locator("[data-webhook-panel]").count(), 0);
+    await page.locator("[data-demo]").click();
+    await page.locator('[data-demo-action="role-admin"]').click();
     await page.locator("[data-webhook-panel]").waitFor();
     assert.equal(await page.locator("[data-webhook-card]").count(), 0);
     console.log("PASS E2E: Workspace switch isolates webhook destinations");
