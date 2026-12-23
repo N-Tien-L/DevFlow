@@ -56,6 +56,7 @@ export default function AccountPage() {
 
   return (
     <SettingsPage
+      section="account"
       title="Tài khoản"
       description="Thông tin đăng nhập và quyền dữ liệu của bạn."
       action={(

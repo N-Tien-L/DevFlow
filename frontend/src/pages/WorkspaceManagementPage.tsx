@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { WorkspaceListContext } from '../components/layout/workspaceList';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   createWorkspaceInvitation,
@@ -8,7 +9,7 @@ import {
   transferWorkspaceOwnership,
   updateWorkspaceMemberRole,
 } from '../api/authApi';
-import { listWorkspaceMembers, listWorkspaces } from '../api/boardApi';
+import { listWorkspaceMembers } from '../api/boardApi';
 import { useAuth } from '../auth/AuthProvider';
 import { workspaceManagementErrorMessage } from '../auth/authErrorMessage';
 import { SettingsPage } from '../components/account/SettingsPage';
@@ -85,6 +86,7 @@ export default function WorkspaceManagementPage() {
     if (!canOwnerManage) setInviteRole('MEMBER');
   }, [canOwnerManage]);
 
+  const listWorkspaces = useContext(WorkspaceListContext);
   useEffect(() => {
     const controller = new AbortController();
     setRoleState(null);
@@ -99,7 +101,7 @@ export default function WorkspaceManagementPage() {
       if (!controller.signal.aborted) setError(workspaceManagementErrorMessage(reason, 'Không tải được vai trò workspace.'));
     });
     return () => controller.abort();
-  }, [request, scope, workspaceId, refreshEpoch]);
+  }, [listWorkspaces, request, scope, workspaceId, refreshEpoch]);
 
   useEffect(() => {
     const controller = new AbortController();

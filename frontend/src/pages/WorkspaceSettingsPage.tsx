@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { WorkspaceListContext, useWorkspaceDenied } from '../components/layout/workspaceList';
+import { useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { listBoards, listWorkspaces } from '../api/boardApi';
+import { listBoards } from '../api/boardApi';
 import {
   deleteWorkspace,
   getWorkspaceSettings,
@@ -20,7 +21,7 @@ import type { UpdateWorkspaceSettingsPatch, WorkspaceSettingsResponse } from '..
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'forbidden' }
+  | { kind: 'forbidden'; message?: string }
   | { kind: 'error'; message: string }
   | { kind: 'ready'; settings: WorkspaceSettingsResponse };
 
@@ -44,6 +45,8 @@ export default function WorkspaceSettingsPage() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [role, setRole] = useState<string | null>(null);
   const [boards, setBoards] = useState<BoardSummary[]>([]);
+  const [boardsStatus, setBoardsStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [reloadEpoch, setReloadEpoch] = useState(0);
   const [nameDraft, setNameDraft] = useState('');
   const [defaultBoardDraft, setDefaultBoardDraft] = useState('');
   const [baselineName, setBaselineName] = useState('');
@@ -53,6 +56,7 @@ export default function WorkspaceSettingsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingLeaveTo, setPendingLeaveTo] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmationName, setConfirmationName] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -67,12 +71,9 @@ export default function WorkspaceSettingsPage() {
   const currentScope = useRef(scope);
   currentScope.current = scope;
 
-  useEffect(() => {
-    let active = true;
-    const controller = new AbortController();
-    setState({ kind: 'loading' });
-    setRole(null);
-    setBoards([]);
+  useWorkspaceDenied(state.kind === 'forbidden');
+  function clearProtectedState(message?: string) {
+    dialogRef.current?.close();
     setNameDraft('');
     setDefaultBoardDraft('');
     setBaselineName('');
@@ -81,6 +82,35 @@ export default function WorkspaceSettingsPage() {
     setBoardError(null);
     setFormError(null);
     setSuccess(null);
+    setBoards([]);
+    setBoardsStatus('idle');
+    setRole(null);
+    setPendingLeaveTo(null);
+    setDialogOpen(false);
+    setConfirmationName('');
+    setDialogError(null);
+    setState({ kind: 'forbidden', message });
+  }
+
+  const listWorkspaces = useContext(WorkspaceListContext);
+  useEffect(() => {
+    let active = true;
+    const requestScope = scope;
+    const controller = new AbortController();
+    setState({ kind: 'loading' });
+    setRole(null);
+    setBoards([]);
+    setBoardsStatus('idle');
+    setNameDraft('');
+    setDefaultBoardDraft('');
+    setBaselineName('');
+    setBaselineBoardId('');
+    setNameError(null);
+    setBoardError(null);
+    setFormError(null);
+    setSuccess(null);
+    setSaving(false);
+    setPendingLeaveTo(null);
     setDialogOpen(false);
     setConfirmationName('');
     setDialogError(null);
@@ -91,7 +121,7 @@ export default function WorkspaceSettingsPage() {
     (async () => {
       try {
         const workspaces = await listWorkspaces(request, controller.signal);
-        if (!active || controller.signal.aborted) return;
+        if (!active || controller.signal.aborted || currentScope.current !== requestScope) return;
         setRole(workspaces.find((workspace) => workspace.id === workspaceId)?.role ?? null);
       } catch {
         // The settings endpoint below is the authority; a failed role lookup still lets the server decide.
@@ -99,7 +129,7 @@ export default function WorkspaceSettingsPage() {
     })();
 
     getWorkspaceSettings(request, workspaceId, controller.signal).then((settings) => {
-      if (!active || controller.signal.aborted) return;
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope) return;
       setState({ kind: 'ready', settings });
       const boardId = settings.defaultBoardId ?? '';
       setNameDraft(settings.name);
@@ -107,9 +137,9 @@ export default function WorkspaceSettingsPage() {
       setBaselineName(settings.name);
       setBaselineBoardId(boardId);
     }).catch((reason: unknown) => {
-      if (!active || controller.signal.aborted) return;
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope) return;
       if (reason instanceof ApiError && reason.status === 403) {
-        setState({ kind: 'forbidden' });
+        clearProtectedState();
         return;
       }
       setState({ kind: 'error', message: workspaceSettingsErrorMessage(reason, t('workspaceSettings.loadError'), t) });
@@ -120,21 +150,36 @@ export default function WorkspaceSettingsPage() {
       controller.abort();
       pendingMutation.current?.abort();
       pendingMutation.current = null;
+      savingRef.current = false;
+      deletingRef.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request, workspaceId, sessionGeneration, scope]);
+  }, [listWorkspaces, request, workspaceId, sessionGeneration, scope, reloadEpoch]);
 
   useEffect(() => {
-    if (state.kind !== 'ready') return undefined;
+    if (state.kind !== 'ready') {
+      setBoards([]);
+      setBoardsStatus('idle');
+      return undefined;
+    }
+    let active = true;
+    const requestScope = scope;
     const controller = new AbortController();
+    setBoardsStatus('loading');
     listBoards(request, workspaceId, 0, controller.signal).then((page) => {
-      if (controller.signal.aborted) return;
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope) return;
       setBoards(activeBoardsOf(page.items));
+      setBoardsStatus('ready');
     }).catch(() => {
-      if (!controller.signal.aborted) setBoards([]);
+      if (!active || controller.signal.aborted || currentScope.current !== requestScope) return;
+      setBoards([]);
+      setBoardsStatus('error');
     });
-    return () => controller.abort();
-  }, [request, workspaceId, state.kind]);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [request, workspaceId, state.kind, scope]);
 
   useEffect(() => {
     if (!dialogOpen) return;
@@ -148,6 +193,33 @@ export default function WorkspaceSettingsPage() {
   const boardChanged = settings !== null && defaultBoardDraft !== baselineBoardId;
   const hasChanges = nameChanged || boardChanged;
   const canDelete = role === 'OWNER';
+
+  useEffect(() => {
+    if (!hasChanges) {
+      setPendingLeaveTo(null);
+      return undefined;
+    }
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    // Shell links live outside the form, including the portalled mobile drawer.
+    const guardShell = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('.df-navigation a, .df-utilities a') : null;
+      if (!link || link.href === window.location.href || link.target === '_blank') return;
+      if (!window.confirm(t('workspaceSettings.leavePrompt'))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('click', guardShell, true);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('click', guardShell, true);
+    };
+  }, [hasChanges, t]);
 
   const confirmationMatches = settings !== null
     && confirmationName.length > 0
@@ -187,7 +259,7 @@ export default function WorkspaceSettingsPage() {
     } catch (reason) {
       if (controller.signal.aborted || currentScope.current !== scope) return;
       if (reason instanceof ApiError && reason.status === 403) {
-        setFormError(t('workspaceSettings.forbiddenDescription'));
+        clearProtectedState();
         return;
       }
       const errors = fieldErrors(reason);
@@ -202,10 +274,27 @@ export default function WorkspaceSettingsPage() {
   }
 
   function openDeleteDialog() {
-    if (!canDelete || deletingRef.current) return;
+    if (!canDelete || deletingRef.current || hasChanges) return;
     setConfirmationName('');
     setDialogError(null);
     setDialogOpen(true);
+  }
+
+  function handleGuardedLinkClick(target: string) {
+    return (event: ReactMouseEvent<HTMLAnchorElement>) => {
+      if (!hasChanges) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      setPendingLeaveTo(target);
+    };
+  }
+
+  function requestLeave(target: string) {
+    if (hasChanges) {
+      setPendingLeaveTo(target);
+      return;
+    }
+    navigate(target);
   }
 
   function restoreDeleteTriggerFocus() {
@@ -240,6 +329,10 @@ export default function WorkspaceSettingsPage() {
       navigate('/workspaces');
     } catch (reason) {
       if (controller.signal.aborted || currentScope.current !== scope) return;
+      if (reason instanceof ApiError && reason.status === 403) {
+        clearProtectedState(deleteErrorMessage(reason, t));
+        return;
+      }
       setDialogError(deleteErrorMessage(reason, t));
     } finally {
       if (pendingMutation.current === controller) pendingMutation.current = null;
@@ -250,19 +343,30 @@ export default function WorkspaceSettingsPage() {
 
   return (
     <SettingsPage
+      section="settings"
       title={t('workspaceSettings.title')}
       description={(
         <div className="flex flex-wrap items-center gap-2">
           <span>{t('workspaceSettings.description')}</span>
-          {role && <RoleBadge role={role} />}
+          {state.kind !== 'forbidden' && role && <RoleBadge role={role} />}
         </div>
       )}
-      action={(
+      action={state.kind !== 'forbidden' && (
         <div className="flex flex-wrap items-center gap-3">
-          <Link className={linkClass} to={`/workspaces/${workspaceId}/audit-logs`}>
+          <Link
+            className={linkClass}
+            to={`/workspaces/${workspaceId}/audit-logs`}
+            onClick={handleGuardedLinkClick(`/workspaces/${workspaceId}/audit-logs`)}
+          >
             {t('workspaceSettings.navAudit')}
           </Link>
-          <Link className={linkClass} to="/workspaces">{t('workspaceSettings.back')}</Link>
+          <Link
+            className={linkClass}
+            to="/workspaces"
+            onClick={handleGuardedLinkClick('/workspaces')}
+          >
+            {t('workspaceSettings.back')}
+          </Link>
         </div>
       )}
     >
@@ -278,80 +382,144 @@ export default function WorkspaceSettingsPage() {
           <h2 id="settings-forbidden-heading" className="text-base font-bold text-rose-700 dark:text-rose-300">
             {t('workspaceSettings.forbiddenTitle')}
           </h2>
-          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">{t('workspaceSettings.forbiddenDescription')}</p>
+          <p className="mt-2 text-sm text-[var(--df-ink-secondary)]">{state.message ?? t('workspaceSettings.forbiddenDescription')}</p>
+          <div className="mt-4">
+            <Link className={linkClass} to="/workspaces">{t('workspaceSettings.back')}</Link>
+          </div>
         </section>
       )}
 
-      {state.kind === 'error' && <FormAlert tone="error">{state.message}</FormAlert>}
+      {state.kind === 'error' && (
+        <div className="space-y-3">
+          <FormAlert tone="error">{state.message}</FormAlert>
+          <button
+            type="button"
+            onClick={() => setReloadEpoch((value) => value + 1)}
+            className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+          >
+            {t('common.retry')}
+          </button>
+        </div>
+      )}
 
       {state.kind === 'ready' && settings && (
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-4">
           {formError && <FormAlert tone="error">{formError}</FormAlert>}
           {success && <FormAlert tone="success">{success}</FormAlert>}
 
-          <section aria-labelledby="workspace-settings-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+          <section aria-labelledby="workspace-settings-heading" className="rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
             <h2 id="workspace-settings-heading" className="text-base font-bold">{t('workspaceSettings.title')}</h2>
-            <form onSubmit={submit} className="mt-3 grid gap-4 sm:max-w-xl">
-              <label className="block min-w-0 text-sm font-semibold">
-                {t('workspaceSettings.nameLabel')}
-                <input
-                  value={nameDraft}
-                  onChange={(event) => { setNameDraft(event.target.value); setNameError(null); setSuccess(null); }}
-                  aria-label={t('workspaceSettings.nameLabel')}
-                  aria-invalid={nameError ? true : undefined}
-                  maxLength={NAME_MAX + 50}
-                  disabled={saving}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:text-sm"
-                />
-                <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.nameHint')}</span>
-                {nameError && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{nameError}</span>}
-              </label>
+            <form onSubmit={submit} className="mt-4 grid gap-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block min-w-0 text-sm font-semibold">
+                  {t('workspaceSettings.nameLabel')}
+                  <input
+                    value={nameDraft}
+                    onChange={(event) => { setNameDraft(event.target.value); setNameError(null); setSuccess(null); }}
+                    aria-label={t('workspaceSettings.nameLabel')}
+                    aria-invalid={nameError ? true : undefined}
+                    maxLength={NAME_MAX + 50}
+                    disabled={saving}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-base focus-visible:outline-2 focus-visible:outline-indigo-500 sm:text-sm"
+                  />
+                  <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.nameHint')}</span>
+                  {nameError && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{nameError}</span>}
+                </label>
 
-              <label className="block min-w-0 text-sm font-semibold">
-                {t('workspaceSettings.defaultBoardLabel')}
-                <select
-                  value={defaultBoardDraft}
-                  onChange={(event) => { setDefaultBoardDraft(event.target.value); setBoardError(null); setSuccess(null); }}
-                  aria-label={t('workspaceSettings.defaultBoardLabel')}
-                  aria-invalid={boardError ? true : undefined}
-                  disabled={saving}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500"
-                >
-                  <option value="">{t('workspaceSettings.defaultBoardClear')}</option>
-                  {boards.map((board) => (
-                    <option key={board.id} value={board.id}>{board.name}</option>
-                  ))}
-                </select>
-                <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.defaultBoardHint')}</span>
-                {boardError && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{boardError}</span>}
-                {boards.length === 0 && (
-                  <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.noActiveBoards')}</span>
-                )}
-              </label>
+                <label className="block min-w-0 text-sm font-semibold">
+                  {t('workspaceSettings.defaultBoardLabel')}
+                  <select
+                    value={defaultBoardDraft}
+                    onChange={(event) => { setDefaultBoardDraft(event.target.value); setBoardError(null); setSuccess(null); }}
+                    aria-label={t('workspaceSettings.defaultBoardLabel')}
+                    aria-invalid={boardError ? true : undefined}
+                    disabled={saving}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500"
+                  >
+                    <option value="">{t('workspaceSettings.defaultBoardClear')}</option>
+                    {boards.map((board) => (
+                      <option key={board.id} value={board.id}>{board.name}</option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.defaultBoardHint')}</span>
+                  {boardError && <span role="alert" className="mt-1 block text-xs font-medium text-rose-600">{boardError}</span>}
+                  {boardsStatus === 'error' && (
+                    <span role="alert" className="mt-1 block text-xs font-medium text-rose-600 dark:text-rose-400">
+                      {t('workspaceSettings.boardsFailed')}
+                    </span>
+                  )}
+                  {boardsStatus === 'ready' && boards.length === 0 && (
+                    <span className="mt-1 block text-xs font-normal text-[var(--df-ink-muted)]">{t('workspaceSettings.noActiveBoards')}</span>
+                  )}
+                </label>
+              </div>
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--df-border)] pt-4">
                 <SubmitButton busy={saving} busyLabel={t('workspaceSettings.saving')} disabled={!hasChanges}>
                   {t('workspaceSettings.save')}
                 </SubmitButton>
+                <button
+                  type="button"
+                  onClick={() => requestLeave('/workspaces')}
+                  className="min-h-10 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-4 text-sm font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                >
+                  {t('workspaceSettings.back')}
+                </button>
               </div>
+
+              {pendingLeaveTo && (
+                <div
+                  role="group"
+                  aria-label={t('workspaceSettings.unsaved')}
+                  className="space-y-2 rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 text-sm dark:border-amber-500/40 dark:bg-amber-500/10"
+                >
+                  <p className="font-medium text-[var(--df-ink)]">
+                    {t('workspaceSettings.leavePrompt')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPendingLeaveTo(null)}
+                      className="min-h-9 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 text-xs font-semibold hover:bg-[var(--df-surface-subtle)] focus-visible:outline-2 focus-visible:outline-indigo-500"
+                    >
+                      {t('workspaceSettings.stay')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = pendingLeaveTo;
+                        setPendingLeaveTo(null);
+                        navigate(target);
+                      }}
+                      className="min-h-9 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-rose-500"
+                    >
+                      {t('workspaceSettings.leave')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </section>
 
           {canDelete && (
-            <section aria-labelledby="workspace-danger-heading" className="rounded-xl border border-rose-300 bg-rose-50/60 p-4 dark:border-rose-500/40 dark:bg-rose-500/10">
-              <h2 id="workspace-danger-heading" className="text-base font-bold text-rose-800 dark:text-rose-900">
-                {t('workspaceSettings.dangerTitle')}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-[var(--df-ink)]">{t('workspaceSettings.dangerDescription')}</p>
-              <button
-                ref={deleteTriggerRef}
-                type="button"
-                onClick={openDeleteDialog}
-                disabled={deleting}
-                className="mt-3 min-h-10 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60"
-              >
-                {t('workspaceSettings.dangerDeleteButton')}
-              </button>
+            <section aria-labelledby="workspace-danger-heading" className="rounded-xl border border-rose-300 bg-rose-50/60 p-4 sm:p-5 dark:border-rose-500/40 dark:bg-rose-500/10">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 id="workspace-danger-heading" className="text-base font-bold text-rose-800 dark:text-rose-200">
+                    {t('workspaceSettings.dangerTitle')}
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-6 text-[var(--df-ink)]">{t('workspaceSettings.dangerDescription')}</p>
+                </div>
+                <button
+                  ref={deleteTriggerRef}
+                  type="button"
+                  onClick={openDeleteDialog}
+                  disabled={deleting || hasChanges}
+                  className="min-h-10 shrink-0 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {t('workspaceSettings.dangerDeleteButton')}
+                </button>
+              </div>
             </section>
           )}
         </div>

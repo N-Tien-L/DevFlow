@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as authModule from '../auth/AuthProvider';
 import { ApiError } from '../types/board';
@@ -47,6 +47,12 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 function LocationProbe({ onChange }: { onChange(url: string): void }) {
   const location = useLocation();
   onChange(`${location.pathname}${location.search}`);
+  return null;
+}
+
+function NavigateProbe({ onReady }: { onReady(navigate: (path: string) => void): void }) {
+  const navigate = useNavigate();
+  onReady(navigate);
   return null;
 }
 
@@ -362,7 +368,7 @@ describe('WorkspaceAuditLogPage', () => {
     let fetchSignal: AbortSignal | undefined;
     const createObjectURL = vi.fn(() => 'blob:audit-1');
     const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = revokeObjectURL; });
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
       if (input.startsWith('/api/v1/audit-logs/export?')) {
@@ -449,36 +455,17 @@ describe('WorkspaceAuditLogPage', () => {
       expected: 'Bộ lọc xuất không hợp lệ',
     },
     {
-      status: 403,
-      code: 'WORKSPACE_PERMISSION_DENIED',
-      expected: 'Bạn không có quyền xuất nhật ký kiểm toán',
-    },
-    {
       status: 422,
       code: 'AUDIT_EXPORT_LIMIT_EXCEEDED',
       expected: 'vượt quá giới hạn xuất',
     },
-    {
-      status: 429,
-      code: 'AUDIT_EXPORT_BUSY',
-      retryAfterSeconds: 12,
-      expected: 'thử lại sau 12 giây',
-    },
-    {
-      status: 503,
-      code: 'AUDIT_EXPORT_BUSY',
-      retryAfterSeconds: 5,
-      expected: 'Không thể xuất nhật ký lúc này',
-    },
-  ])('displays a ProblemDetail error for a $status export failure', async ({ status, code, retryAfterSeconds, expected }) => {
+  ])('displays a ProblemDetail error for a $status export failure while keeping results and filters usable', async ({ status, code, expected }) => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const createObjectURL = vi.fn(() => 'blob:unused');
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = vi.fn(); });
     const fetchMock = vi.fn(async (input: string) => {
       if (input.startsWith('/api/v1/audit-logs/export?')) {
-        return jsonResponse(status, {
-          code,
-          title: 'Export failed',
-          ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
-        }, retryAfterSeconds === undefined ? {} : { 'Retry-After': String(retryAfterSeconds) });
+        return jsonResponse(status, { code, title: 'Export failed' });
       }
       return jsonResponse(200, pageResponse());
     });
@@ -498,7 +485,236 @@ describe('WorkspaceAuditLogPage', () => {
     });
     await settle();
     expect(container?.textContent).toContain(expected);
+    expect(container?.querySelector('table')).not.toBeNull();
+    expect(createObjectURL).not.toHaveBeenCalled();
     expect(buttonWithText('Xuất CSV')?.disabled).toBe(false);
+  });
+
+  it('clears stale audit content and filters when an export returns 403 and offers a link back to workspaces', async () => {
+    const createObjectURL = vi.fn(() => 'blob:unused');
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = vi.fn(); });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input.startsWith('/api/v1/audit-logs/export?')) {
+        return jsonResponse(403, { code: 'WORKSPACE_PERMISSION_DENIED', title: 'Forbidden' });
+      }
+      return jsonResponse(200, pageResponse());
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mockAuth({
+      request: async (path) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(container?.querySelector('table')).not.toBeNull();
+
+    await act(async () => {
+      buttonWithText('Xuất CSV')?.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Không có quyền truy cập');
+    expect(container?.textContent).toContain('Bạn không có quyền xuất nhật ký kiểm toán');
+    expect(container?.querySelector('table')).toBeNull();
+    expect(container?.querySelector('form')).toBeNull();
+    expect(container?.textContent).not.toContain('WORKSPACE_SETTINGS_UPDATED');
+    expect(container?.querySelector('a[href="/workspaces"]')).not.toBeNull();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(clickSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      status: 429,
+      code: 'AUDIT_EXPORT_BUSY',
+      retryAfterSeconds: 2,
+      expected: 'thử lại sau 2 giây',
+    },
+    {
+      status: 503,
+      code: 'AUDIT_EXPORT_BUSY',
+      retryAfterSeconds: 2,
+      expected: 'Không thể xuất nhật ký lúc này',
+    },
+  ])('keeps results available, skips download, and respects Retry-After wait for $status export failure', async ({ status, code, retryAfterSeconds, expected }) => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => 'blob:unused');
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = vi.fn(); });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const fetchMock = vi.fn(async (input: string) => {
+      if (input.startsWith('/api/v1/audit-logs/export?')) {
+        return jsonResponse(
+          status,
+          { code, title: 'Export failed', retryAfterSeconds },
+          { 'Retry-After': String(retryAfterSeconds) },
+        );
+      }
+      return jsonResponse(200, pageResponse());
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mockAuth({
+      request: async (path) => {
+        if (path.startsWith('/api/v1/audit-logs?')) return pageResponse();
+        throw new Error(`Unexpected request ${path}`);
+      },
+    });
+    mountContainer();
+    await act(async () => {
+      root?.render(
+        <StrictMode>
+          <MemoryRouter initialEntries={[`/workspaces/${WS_1}/audit-logs`]}>
+            <LocationProbe onChange={(url) => { currentUrl = url; }} />
+            <Routes>
+              <Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} />
+            </Routes>
+          </MemoryRouter>
+        </StrictMode>,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    await act(async () => {
+      buttonWithText('Xuất CSV')?.click();
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    expect(container?.textContent).toContain(expected);
+    expect(container?.querySelector('table')).not.toBeNull();
+    expect(container?.querySelector('form')).not.toBeNull();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(true);
+    expect(buttonWithText('Xuất JSON')?.disabled).toBe(true);
+
+    // Clicking again while cooling down must not send another export request.
+    await act(async () => {
+      buttonWithText('Xuất CSV')?.click();
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/v1/audit-logs/export?'))).toHaveLength(1);
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(retryAfterSeconds * 1000);
+    });
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(false);
+    expect(buttonWithText('Xuất JSON')?.disabled).toBe(false);
+  });
+
+  it('shows retry on list load failure, empty state on zero rows, and discards late responses ignoring AbortSignal', async () => {
+    let unavailable = true;
+    const requestMock = vi.fn(async (path: string) => {
+      if (path.startsWith('/api/v1/audit-logs?')) {
+
+        if (unavailable) throw new ApiError('Down', 503, { status: 503, title: 'Audit unavailable' });
+        return pageResponse({ items: [], hasNext: false });
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    mockAuth({ request: requestMock });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+
+    expect(container?.querySelector('[role="alert"]')?.textContent).toContain('Không tải được nhật ký kiểm toán.');
+    unavailable = false;
+    const retryButton = buttonWithText('Thử lại')!;
+    expect(retryButton).toBeDefined();
+    await act(async () => {
+      retryButton.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+
+    expect(container?.textContent).toContain('Không có sự kiện nào khớp bộ lọc.');
+    expect(buttonWithText('Trang trước')?.disabled).toBe(true);
+    expect(buttonWithText('Trang sau')?.disabled).toBe(true);
+  });
+
+  it('discards a late audit list response from workspace A that ignores AbortSignal after switching to B', async () => {
+    let resolveFirst: ((value: unknown) => void) | null = null;
+    let navigateTo: ((path: string) => void) | null = null;
+    mockAuth({
+      request: async (path) => {
+        const params = parseUrl(path);
+        if (params.get('workspaceId') === WS_1) {
+          return await new Promise((resolve) => { resolveFirst = resolve; });
+        }
+        return pageResponse({
+          items: [{ ...ITEMS[0], id: 'AUTH:WS2', action: 'WORKSPACE_INVITATION_CREATED', resourceId: WS_2 }],
+        });
+      },
+    });
+    mountContainer();
+    await act(async () => {
+      root?.render(
+        <MemoryRouter initialEntries={[`/workspaces/${WS_1}/audit-logs`]}>
+          <NavigateProbe onReady={(navigate) => { navigateTo = navigate; }} />
+          <Routes>
+            <Route path="/workspaces/:workspaceId/audit-logs" element={<WorkspaceAuditLogPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await settle();
+
+    await act(async () => {
+      navigateTo?.(`/workspaces/${WS_2}/audit-logs`);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.textContent).toContain('WORKSPACE_INVITATION_CREATED');
+
+    await act(async () => {
+      resolveFirst?.(pageResponse({
+        items: [{ ...ITEMS[0], id: 'AUTH:LEAKED', action: 'WORKSPACE_OWNERSHIP_TRANSFERRED', resourceId: WS_1 }],
+      }));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(container?.textContent).toContain('WORKSPACE_INVITATION_CREATED');
+    expect(container?.querySelector('tbody')?.textContent).not.toContain('WORKSPACE_OWNERSHIP_TRANSFERRED');
+  });
+
+  it('disables downloads until the list provides a cutoff', async () => {
+    let finish!: (value: unknown) => void;
+    mockAuth({ request: () => new Promise((resolve) => { finish = resolve; }) });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(true);
+    expect(buttonWithText('Xuất JSON')?.disabled).toBe(true);
+    await act(async () => { finish(pageResponse()); });
+    await settle();
+    expect(buttonWithText('Xuất CSV')?.disabled).toBe(false);
+  });
+
+  it('cancels a pending export when refreshing the list reveals revoked access', async () => {
+    let denied = false;
+    let signal: AbortSignal | undefined;
+    let finish!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((_input: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((resolve) => { finish = resolve; });
+    }));
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    mockAuth({ request: async () => {
+      if (denied) throw new ApiError('Forbidden', 403);
+      return pageResponse();
+    } });
+    mountContainer();
+    await renderAt(`/workspaces/${WS_1}/audit-logs`);
+    await act(async () => { buttonWithText('Xuất CSV')!.click(); });
+    expect(signal?.aborted).toBe(false);
+    denied = true;
+    await act(async () => { buttonWithText('Tải log mới nhất')!.click(); });
+    await settle();
+    expect(container?.textContent).toContain('Không có quyền truy cập');
+    expect(signal?.aborted).toBe(true);
+    await act(async () => { finish(new Response('data', { headers: { 'Content-Type': 'text/csv' } })); });
+    expect(download).not.toHaveBeenCalled();
   });
 
   it('aborts an in-flight export and revokes its blob URL when the workspace changes', async () => {
@@ -506,7 +722,7 @@ describe('WorkspaceAuditLogPage', () => {
     let resolveBlob: ((response: Response) => void) | null = null;
     const createObjectURL = vi.fn(() => 'blob:audit-2');
     const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = createObjectURL; static revokeObjectURL = revokeObjectURL; });
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
       if (input.startsWith('/api/v1/audit-logs/export?')) {

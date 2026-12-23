@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { getNotificationDigestPreview, getNotificationPreferences, saveNotificationPreferences } from '../../api/notificationApi';
 import { AuthErrorCode, fieldErrors, hasProblemCode, retryAfterSeconds } from '../../api/problemDetail';
@@ -13,14 +14,15 @@ import {
   type NotificationPreferences,
 } from '../../types/notification';
 import { FormAlert, SecondaryButton, SubmitButton, TextField } from '../auth/FormControls';
+import { Badge } from '../common/UiPrimitives';
 
-const labels: Record<NotificationCategory, string> = {
-  ASSIGNMENT: 'Giao việc',
-  COMMENT: 'Bình luận',
-  MENTION: 'Nhắc tên',
-  CI_FAILURE: 'Lỗi CI',
-  DEADLINE_RISK: 'Nguy cơ trễ hạn',
-};
+const labels = {
+  ASSIGNMENT: 'preferences.assignment',
+  COMMENT: 'preferences.comment',
+  MENTION: 'preferences.mention',
+  CI_FAILURE: 'preferences.ci',
+  DEADLINE_RISK: 'preferences.risk',
+} as const;
 
 interface ScheduleErrors {
   zoneId?: string;
@@ -62,11 +64,11 @@ function isKnownTimeZone(zoneId: string): boolean {
   }
 }
 
-function formatDigestDate(value: string, timeZone: string) {
+function formatDigestDate(value: string, timeZone: string, locale: string) {
   const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
   const instant = new Date(value);
   try {
-    return new Intl.DateTimeFormat('vi-VN', { ...options, timeZone }).format(instant);
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(instant);
   } catch {
     // Browser and server timezone databases can be different versions.
     return instant.toISOString();
@@ -80,9 +82,11 @@ export function NotificationSettingsSection() {
 }
 
 function NotificationSettingsForm() {
+  const { t } = useI18n();
   const { request } = useAuth();
   const sectionId = useId();
   const [draft, setDraft] = useState<NotificationPreferences | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<NotificationPreferences | null>(null);
   const [savedZone, setSavedZone] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -97,6 +101,8 @@ function NotificationSettingsForm() {
   const saveWait = useCountdown();
   const previewWait = useCountdown();
 
+  const translate = useRef(t);
+  translate.current = t;
   const load = useCallback(async () => {
     if (settingsRequest.current) return;
     const controller = new AbortController();
@@ -107,13 +113,14 @@ function NotificationSettingsForm() {
       if (controller.signal.aborted) return;
       if (!validPreferences(result)) throw new Error('Invalid notification preferences');
       setDraft(result);
+      setSavedSnapshot(result);
       setSavedZone(result.zoneId);
       setScheduleErrors({});
       setReloadRequired(false);
       setMessage(null);
     } catch {
       if (!controller.signal.aborted) {
-        setMessage({ tone: 'error', text: 'Không tải được tùy chọn thông báo. Vui lòng thử lại.' });
+        setMessage({ tone: 'error', text: translate.current('preferences.loadError') });
       }
     } finally {
       if (settingsRequest.current === controller) {
@@ -153,10 +160,10 @@ function NotificationSettingsForm() {
     const zoneId = draft.zoneId.trim();
     const errors: ScheduleErrors = {};
     if (zoneId !== savedZone && !isKnownTimeZone(zoneId)) {
-      errors.zoneId = 'Nhập tên múi giờ, ví dụ UTC hoặc Asia/Ho_Chi_Minh.';
+      errors.zoneId = t('preferences.zoneHint');
     }
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(draft.digestTime)) {
-      errors.digestTime = 'Nhập giờ và phút.';
+      errors.digestTime = t('preferences.timeHint');
     }
     setScheduleErrors(errors);
     setMessage(null);
@@ -175,31 +182,32 @@ function NotificationSettingsForm() {
       if (controller.signal.aborted) return;
       if (!validPreferences(result)) {
         setReloadRequired(true);
-        setMessage({ tone: 'error', text: 'Chưa xác nhận được thay đổi. Hãy tải lại để kiểm tra tùy chọn đã lưu.' });
+        setMessage({ tone: 'error', text: t('preferences.uncertain') });
         return;
       }
       setDraft(result);
+      setSavedSnapshot(result);
       setSavedZone(result.zoneId);
-      setMessage({ tone: 'success', text: 'Đã lưu tùy chọn thông báo.' });
+      setMessage({ tone: 'success', text: t('preferences.saved') });
     } catch (reason) {
       if (controller.signal.aborted) return;
-      let text = 'Không lưu được tùy chọn thông báo. Vui lòng thử lại.';
+      let text = t('preferences.saveFailed');
       if (hasProblemCode(reason, AuthErrorCode.RateLimitExceeded) || (reason instanceof ApiError && reason.status === 429)) {
         saveWait.start(retryAfterSeconds(reason) ?? 0);
-        text = 'Bạn đã lưu quá nhiều lần trong thời gian ngắn.';
+        text = t('preferences.throttle');
       } else if (reason instanceof ApiError && reason.status === 409) {
         setReloadRequired(true);
-        text = 'Tùy chọn đã thay đổi ở phiên khác. Hãy tải lại trước khi lưu.';
+        text = t('preferences.conflict');
       } else if (reason instanceof ApiError && reason.status === 400) {
         const fields = fieldErrors(reason);
         setScheduleErrors({
-          zoneId: fields.zoneId ? 'Chọn múi giờ được DevFlow hỗ trợ.' : undefined,
-          digestTime: fields.digestTime ? 'Nhập giờ và phút.' : undefined,
+          zoneId: fields.zoneId ? t('preferences.invalidZone') : undefined,
+          digestTime: fields.digestTime ? t('preferences.timeHint') : undefined,
         });
-        text = 'Kiểm tra lại tùy chọn thông báo rồi thử lại.';
+        text = t('preferences.invalid');
       } else if (reason instanceof ApiError && reason.uncertain) {
         setReloadRequired(true);
-        text = 'Chưa xác nhận được thay đổi. Hãy tải lại để kiểm tra tùy chọn đã lưu.';
+        text = t('preferences.uncertain');
       }
       setMessage({ tone: 'error', text });
     } finally {
@@ -226,9 +234,9 @@ function NotificationSettingsForm() {
       if (controller.signal.aborted) return;
       if (hasProblemCode(reason, AuthErrorCode.RateLimitExceeded) || (reason instanceof ApiError && reason.status === 429)) {
         previewWait.start(retryAfterSeconds(reason) ?? 0);
-        setPreviewError('Bạn đã xem trước quá nhiều lần trong thời gian ngắn.');
+        setPreviewError(t('preferences.previewRate'));
       } else {
-        setPreviewError('Không tải được bản xem trước. Vui lòng thử lại.');
+        setPreviewError(t('preferences.previewError'));
       }
     } finally {
       if (previewRequest.current === controller) {
@@ -238,77 +246,102 @@ function NotificationSettingsForm() {
     }
   }
 
+  const hasUnsavedChanges = Boolean(
+    draft && savedSnapshot && (
+      draft.zoneId !== savedSnapshot.zoneId
+      || draft.digestTime !== savedSnapshot.digestTime
+      || notificationCategories.some((category) => (
+        draft.channels[category].inApp !== savedSnapshot.channels[category].inApp
+        || draft.channels[category].email !== savedSnapshot.channels[category].email
+      ))
+    ),
+  );
+
   return (
-    <section aria-labelledby={sectionId} className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
-      <h2 id={sectionId} className="text-base font-bold text-[var(--df-ink)]">Tùy chọn thông báo</h2>
-      {loading && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Đang tải tùy chọn thông báo…</p>}
+    <section aria-labelledby={sectionId} className="space-y-4 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1">
+          <h2 id={sectionId} className="text-base font-bold text-[var(--df-ink)]">{t('preferences.title')}</h2>
+          <p className="text-xs leading-5 text-[var(--df-ink-muted)]">
+            {t('preferences.scope')}
+          </p>
+        </div>
+        <Badge tone="neutral">{t('preferences.personal')}</Badge>
+      </div>
+      {loading && <p role="status" className="text-sm text-[var(--df-ink-secondary)]">{t('preferences.loading')}</p>}
       {message && <FormAlert tone={message.tone}>
         {message.text}
-        {saveWait.active && <span aria-hidden="true"> Thử lại sau {saveWait.remaining} giây.</span>}
+        {saveWait.active && <span aria-hidden="true"> {t('webhooks.retryIn')} {saveWait.remaining} {t('webhooks.seconds')}</span>}
       </FormAlert>}
       {(!draft || reloadRequired) && !loading && (
         <SecondaryButton onClick={() => void load()}>
-          {draft ? 'Bỏ thay đổi và tải lại' : 'Thử tải lại'}
+          {draft ? t('preferences.reload') : t('repository.retry')}
         </SecondaryButton>
       )}
       {draft && (
         <>
           <form onSubmit={(event) => void save(event)} noValidate className="space-y-4">
-            <fieldset disabled={loading || saving} className="min-w-0 space-y-2">
-              <legend className="text-sm font-semibold text-slate-800 dark:text-slate-200">Kênh nhận theo hoạt động</legend>
-              <p className="hidden text-right text-xs font-semibold text-slate-700 sm:block dark:text-slate-300" aria-hidden="true">Email</p>
-              {notificationCategories.map((category) => (
-                <div
-                  key={category}
-                  className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,auto)] items-center gap-x-3 gap-y-2 border-b border-[var(--df-border)] pb-2 sm:grid-cols-[minmax(0,1fr)_auto_10rem]"
-                >
-                  <span className="min-w-0 text-sm font-medium text-slate-800 dark:text-slate-100">{labels[category]}</span>
-                  <label className="flex min-h-9 items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={draft.channels[category].inApp}
-                      onChange={(event) => updateChannel(category, { inApp: event.target.checked })}
-                      className="size-4 shrink-0 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
-                    />
-                    <span><span className="sr-only">{labels[category]} </span>Trong ứng dụng</span>
-                  </label>
-                  <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1">
-                    <label htmlFor={`${sectionId}-${category}`} className="text-xs font-semibold text-slate-700 sm:sr-only dark:text-slate-300">
-                      <span className="sr-only">{labels[category]} </span>Email
+            <fieldset disabled={loading || saving} className="min-w-0 overflow-hidden rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)]">
+              <legend className="sr-only">{t('preferences.channels')}</legend>
+              <div className="hidden items-center gap-x-3 bg-[var(--df-surface-subtle)] px-4 py-2.5 text-xs font-semibold text-[var(--df-ink-secondary)] sm:grid sm:grid-cols-[minmax(0,1fr)_9.5rem_10rem]" aria-hidden="true">
+                <span>{t('preferences.channels')}</span>
+                <span>{t('preferences.inApp')}</span>
+                <span className="text-right">Email</span>
+              </div>
+              <div className="divide-y divide-[var(--df-border)]">
+                {notificationCategories.map((category) => (
+                  <div
+                    key={category}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(4rem,auto)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9.5rem_10rem]"
+                  >
+                    <span className="min-w-0 text-sm font-medium text-[var(--df-ink)]">{t(labels[category])}</span>
+                    <label className="flex min-h-9 items-center gap-2 text-xs font-semibold text-[var(--df-ink-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={draft.channels[category].inApp}
+                        onChange={(event) => updateChannel(category, { inApp: event.target.checked })}
+                        className="size-4 shrink-0 accent-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+                      />
+                      <span><span className="sr-only">{t(labels[category])} </span>{t('preferences.inApp')}</span>
                     </label>
-                    <select
-                      id={`${sectionId}-${category}`}
-                      value={draft.channels[category].email}
-                      onChange={(event) => updateChannel(category, { email: event.target.value as NotificationEmailMode })}
-                      className="min-h-9 min-w-28 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-indigo-500 sm:w-full dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    >
-                      <option value="OFF">Tắt</option>
-                      <option value="IMMEDIATE">Gửi ngay</option>
-                      <option value="DAILY">Hằng ngày</option>
-                    </select>
+                    <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-1">
+                      <label htmlFor={`${sectionId}-${category}`} className="text-xs font-semibold text-[var(--df-ink-secondary)] sm:sr-only">
+                        <span className="sr-only">{t(labels[category])} </span>Email
+                      </label>
+                      <select
+                        id={`${sectionId}-${category}`}
+                        value={draft.channels[category].email}
+                        onChange={(event) => updateChannel(category, { email: event.target.value as NotificationEmailMode })}
+                        className="min-h-9 min-w-28 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-2 text-sm text-[var(--df-ink)] focus-visible:outline-2 focus-visible:outline-indigo-500 sm:w-full"
+                      >
+                        <option value="OFF">{t('preferences.off')}</option>
+                        <option value="IMMEDIATE">{t('preferences.instant')}</option>
+                        <option value="DAILY">{t('preferences.daily')}</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </fieldset>
 
-            <fieldset disabled={loading || saving} className="min-w-0 space-y-2">
-              <legend className="text-sm font-semibold text-slate-800 dark:text-slate-200">Lịch gửi bản tin</legend>
-              <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
-                Email hằng ngày tổng hợp hoạt động của ngày hôm trước theo múi giờ bạn chọn.
+            <fieldset disabled={loading || saving} className="min-w-0 space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] p-4">
+              <legend className="text-sm font-semibold text-[var(--df-ink)]">{t('preferences.schedule')}</legend>
+              <p className="text-xs leading-5 text-[var(--df-ink-muted)]">
+                {t('preferences.scheduleHint')}
               </p>
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)]">
                 <TextField
-                  label="Múi giờ"
+                  label={t('preferences.zone')}
                   value={draft.zoneId}
                   error={scheduleErrors.zoneId}
-                  hint="Ví dụ UTC hoặc Asia/Ho_Chi_Minh."
+                  hint={t('preferences.example')}
                   onChange={(event) => updateSchedule('zoneId', event.target.value)}
                   autoCapitalize="none"
                   autoComplete="off"
                   spellCheck={false}
                 />
                 <TextField
-                  label="Giờ gửi hằng ngày"
+                  label={t('preferences.time')}
                   type="time"
                   value={draft.digestTime}
                   error={scheduleErrors.digestTime}
@@ -316,19 +349,29 @@ function NotificationSettingsForm() {
                 />
               </div>
             </fieldset>
-            <SubmitButton busy={saving} busyLabel="Đang lưu…" disabled={loading || reloadRequired || saveWait.active}>
-              Lưu tùy chọn
-            </SubmitButton>
+            <div className="flex flex-wrap items-center gap-3">
+              <SubmitButton busy={saving} busyLabel={t('preferences.saving')} disabled={loading || reloadRequired || saveWait.active}>
+                {t('preferences.save')}
+              </SubmitButton>
+              {hasUnsavedChanges && (
+                <Badge tone="warning">{t('preferences.dirty')}</Badge>
+              )}
+            </div>
           </form>
 
-          <div className="space-y-2 border-t border-slate-200/90 pt-4 dark:border-slate-800">
-            <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">Bản xem trước sử dụng các tùy chọn đã lưu.</p>
+          <div className="space-y-3 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface-subtle)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs leading-5 text-[var(--df-ink-secondary)]">
+                {t('preferences.previewHint')}
+              </p>
+              <Badge tone="neutral">{t('preferences.persisted')}</Badge>
+            </div>
             <SecondaryButton disabled={loading || saving || previewLoading || previewWait.active} onClick={() => void loadPreview()}>
-              {previewLoading ? 'Đang tải bản xem trước…' : 'Xem trước bản tin'}
+              {previewLoading ? t('preferences.previewLoading') : t('preferences.preview')}
             </SecondaryButton>
             {previewError && <FormAlert tone="error">
               {previewError}
-              {previewWait.active && <span aria-hidden="true"> Thử lại sau {previewWait.remaining} giây.</span>}
+              {previewWait.active && <span aria-hidden="true"> {t('webhooks.retryIn')} {previewWait.remaining} {t('webhooks.seconds')}</span>}
             </FormAlert>}
             {preview && <DigestPreview preview={preview} />}
           </div>
@@ -339,26 +382,30 @@ function NotificationSettingsForm() {
 }
 
 function DigestPreview({ preview }: { preview: NotificationDigestPreview }) {
+  const { t, locale } = useI18n();
   return (
-    <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-950/70 dark:text-slate-200">
+    <div className="space-y-2 rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] p-3 text-sm text-[var(--df-ink-secondary)]">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--df-ink-muted)]">
+        {t('preferences.previewTitle')}
+      </p>
       <p role="status">
-        Bản tin tiếp theo vào <time dateTime={preview.scheduledAt}>{formatDigestDate(preview.scheduledAt, preview.zoneId)}</time>
+        {t('preferences.next')} <time dateTime={preview.scheduledAt}>{formatDigestDate(preview.scheduledAt, preview.zoneId, locale)}</time>
         {' '}({preview.zoneId}).{' '}
         {preview.total === 0
-          ? 'Chưa có hoạt động nào cho bản tin này.'
-          : `Có ${preview.total} hoạt động trong bản tin.`}
+          ? t('preferences.empty')
+          : t('preferences.total', { total: preview.total })}
       </p>
       {preview.items.length > 0 && (
-        <ul className="divide-y divide-slate-200 dark:divide-slate-800" aria-label="Hoạt động trong bản tin">
+        <ul className="divide-y divide-[var(--df-border)]" aria-label={t('preferences.activity')}>
           {preview.items.map((item, index) => (
             <li key={`${item.workspaceId}:${item.taskId}:${item.occurredAt}:${index}`} className="flex flex-wrap justify-between gap-x-3 py-1.5">
-              <span className="font-medium">{labels[item.category]}</span>
-              <time dateTime={item.occurredAt} className="text-xs">{formatDigestDate(item.occurredAt, preview.zoneId)}</time>
+              <span className="font-medium text-[var(--df-ink)]">{t(labels[item.category])}</span>
+              <time dateTime={item.occurredAt} className="text-xs text-[var(--df-ink-muted)]">{formatDigestDate(item.occurredAt, preview.zoneId, locale)}</time>
             </li>
           ))}
         </ul>
       )}
-      {preview.truncated && <p className="text-xs">Đang hiển thị {preview.items.length}/{preview.total} hoạt động.</p>}
+      {preview.truncated && <p className="text-xs text-[var(--df-ink-muted)]">{t('preferences.showing')} {preview.items.length}/{preview.total} {t('preferences.items')}</p>}
     </div>
   );
 }
