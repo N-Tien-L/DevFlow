@@ -21,4 +21,4 @@
 - [x] 4.1 Run local Playwright smoke with OWNER, ADMIN and MEMBER across desktop/mobile, VI/EN and both themes. Include keyboard, axe, board entry, denied direct links, cross-workspace isolation, downloads and redacted evidence. Do not send live webhooks.
 - [x] 4.2 Run backend ./gradlew :verifyModuleBoundaries check, frontend npm run lint, npm test and npm run build, and openspec validate t-064-pr-1-workspace-ui --strict.
 - [x] 4.3 Review authorization, credential handling and masked errors. Record scoped Registry evidence, run generate.mjs, validate.mjs, test.mjs and check-stale.mjs under docs/product-registry/scripts. Require valid records and passing regressions. Report stale evidence separately.
-- [ ] 4.4 After authorization open the PR against develop with verification and rollback evidence. Record the PR link.
+- [x] 4.4 After authorization open the PR against develop with verification and rollback evidence. Record the PR link. (https://github.com/N-Tien-L/DevFlow/pull/122)
