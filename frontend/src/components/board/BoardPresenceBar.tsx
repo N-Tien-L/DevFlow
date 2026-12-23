@@ -116,12 +116,12 @@ export function BoardPresenceBar({
   const statusLabel = t(STATUS_KEY_MAP[connectionStatus]);
 
   const statusDotTone = connectionStatus === 'connected'
-    ? 'bg-emerald-500'
+    ? 'bg-[var(--success)]'
     : connectionStatus === 'error'
-      ? 'bg-rose-500'
+      ? 'bg-[var(--destructive)]'
       : connectionStatus === 'offline' || connectionStatus === 'reconnecting' || connectionStatus === 'connecting'
-        ? 'bg-amber-500'
-        : 'bg-slate-400';
+        ? 'bg-[var(--warning)]'
+        : 'bg-[var(--df-ink-muted)]';
 
   const summaryText = resolvedUsers.length === 0
     ? t('presence.nobodyOnline')
@@ -135,13 +135,13 @@ export function BoardPresenceBar({
       role="group"
       aria-label={t('presence.ariaLabel')}
       className={clsx(
-        'inline-flex min-h-9 items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-2.5 py-1 text-xs shadow-2xs',
+        'inline-flex min-h-9 items-center gap-2 rounded-xl border border-[var(--df-border)] bg-[var(--df-surface)] px-2.5 py-1 text-xs shadow-2xs',
         className,
       )}
     >
       <span
         data-testid="presence-connection-status"
-        className="inline-flex items-center gap-1.5 font-semibold text-slate-600"
+        className="inline-flex items-center gap-1.5 font-semibold text-[var(--df-ink-secondary)]"
         title={statusLabel}
       >
         <span className={clsx('size-2 rounded-full', statusDotTone)} aria-hidden="true" />
@@ -155,7 +155,7 @@ export function BoardPresenceBar({
               key={entry.userId}
               title={entry.displayName}
               data-testid={`presence-avatar-${entry.userId}`}
-              className="inline-flex rounded-full ring-2 ring-white"
+              className="inline-flex rounded-full ring-2 ring-[var(--df-surface)]"
             >
               <Avatar
                 seed={entry.userId}
@@ -170,7 +170,7 @@ export function BoardPresenceBar({
               data-testid="presence-overflow"
               title={overflowTitle}
               aria-label={t('presence.moreUsers', { count: overflowUsers.length })}
-              className="tabular-nums inline-grid size-6 place-items-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700 ring-2 ring-white"
+              className="tabular-nums inline-grid size-6 place-items-center rounded-full bg-[var(--df-surface-subtle)] text-[10px] font-bold text-[var(--df-ink-secondary)] ring-2 ring-[var(--df-surface)]"
             >
               +{overflowUsers.length}
             </span>
@@ -178,7 +178,7 @@ export function BoardPresenceBar({
         </div>
       )}
 
-      <span className="tabular-nums font-medium text-slate-600" data-testid="presence-count-label">
+      <span className="tabular-nums font-medium text-[var(--df-ink-secondary)]" data-testid="presence-count-label">
         {summaryText}
       </span>
     </div>
