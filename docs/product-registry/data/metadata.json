@@ -6,12 +6,12 @@
     {
       "surface": "backend-develop",
       "role": "Functional baseline for business capability, permissions and contracts.",
-      "ref": "origin/develop@56f6f647"
+      "ref": "origin/develop@a679d25a"
     },
     {
       "surface": "productionFrontend",
       "role": "Baseline for implemented product UI and interactions.",
-      "ref": "origin/develop@56f6f647"
+      "ref": "origin/develop@a679d25a"
     },
     {
       "surface": "approvedDesign",
@@ -31,7 +31,7 @@
     {
       "surface": "frontendDemo",
       "role": "Local preview SPA with in-memory fixture API (develop).",
-      "ref": "origin/develop@56f6f647"
+      "ref": "origin/develop@a679d25a"
     },
     {
       "surface": "wireframes",
@@ -41,14 +41,14 @@
     {
       "surface": "openspec",
       "role": "Specification source; a specification is not implementation.",
-      "ref": "origin/develop@56f6f647"
+      "ref": "origin/develop@a679d25a"
     }
   ],
   "baseline": {
-    "capturedAt": "2026-12-23T02:38:32.200691Z",
+    "capturedAt": "2026-12-23T04:24:44.739Z",
     "branch": "feature/devflow-ui-prototype",
     "head": "bad8a6444de7fd2a3fbe3c18237ab529ee33834a",
-    "originDevelop": "56f6f647af4b797940ebe50ef98e39c74c4b5787",
+    "originDevelop": "a679d25a1bed6829870f2cbac5c46206bcfbbb50",
     "mergeBase": "e9cb0b396ec20572ac8d09a737fdb4fc4e831821",
     "ahead": 9,
     "behind": 1,
@@ -684,7 +684,7 @@
       "docs/component-gallery/tests/batch-4-product.mjs": "6dc31175f2e291a11fb78d6378d7971f1c439ca79d963a5876872032e15f9eb2",
       "docs/component-gallery/tests/batch-5-product.mjs": "06a50d3d084859f85a0ac48026c6c608c6d085ce3807895e01a9e90f2a38ca8e"
     },
-    "notes": "Batch 2 Prototype workspace approval integration. Historical fingerprints are preserved. Batch 3 refreshes the source snapshot for eleven Gallery and test paths, without changing historical evidence fingerprints. See evidence/batch-3/registry-drift.json and REVIEW.md. Batch 3 Product integration refreshes verified preview source files. Historical fingerprints remain unchanged. See evidence/batch-3/PROTOTYPE.md. Batch 3 dialog and filter polish records the verified preview snapshot separately from historical evidence fingerprints. PR-0 recheck at 9d88aca0 updates product/index.tsx after mobile pagination passed. Historical evidence and production comparison base retained. PR-0 final snapshot a6f0a18a verifies manager-only settings and related regression tests. See evidence/pr-0/REVIEW.md. PR #121 source snapshot. See evidence/pr-0/frontend/merge.json for prior drift and scoped hash checks. Historical evidence revisions remain unchanged.",
+    "notes": "Batch 2 Prototype workspace approval integration. Historical fingerprints are preserved. Batch 3 refreshes the source snapshot for eleven Gallery and test paths, without changing historical evidence fingerprints. See evidence/batch-3/registry-drift.json and REVIEW.md. Batch 3 Product integration refreshes verified preview source files. Historical fingerprints remain unchanged. See evidence/batch-3/PROTOTYPE.md. Batch 3 dialog and filter polish records the verified preview snapshot separately from historical evidence fingerprints. PR-0 recheck at 9d88aca0 updates product/index.tsx after mobile pagination passed. Historical evidence and production comparison base retained. PR-0 final snapshot a6f0a18a verifies manager-only settings and related regression tests. See evidence/pr-0/REVIEW.md. PR #121 source snapshot. See evidence/pr-0/frontend/merge.json for prior drift and scoped hash checks. Historical evidence revisions remain unchanged. PR #122 source snapshot reconciled at a679d25a (24/24 SHA-256 match); DEC-022/DEC-023/DEC-015/DEC-016 owner decisions recorded. Historical evidence revisions remain unchanged.",
     "evidenceRevision": {
       "production": "91d6d5c1f8c4d4921d3f214111c8d407b7891747",
       "prototype": "1882cb94066bdf7a251b9a5e0447ef9c1e0a0770",

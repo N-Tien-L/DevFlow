@@ -10,7 +10,7 @@
 | UI-BOARD-004 | Month calendar | docs/component-gallery/src/sections/KiboCalendar.tsx#CalendarDemo | #calendar | SHARED | SHARED | DEC-008 APPROVED (COMPONENT_DESIGN) |  |
 | UI-BOARD-005 | Roadmap | docs/component-gallery/src/sections/KiboSection.tsx#RoadmapDemo | #calendar, #board | NOT_APPLIED | REUSABLE |  | The product calendar does not mount the Gallery roadmap. |
 | UI-BOARD-006 | Sprint review timeline | docs/component-gallery/src/sections/SprintReview.tsx#SprintReview | #sprint | SHARED | SHARED | DEC-008 APPROVED (COMPONENT_DESIGN) |  |
-| UI-BOARD-007 | Kibo Kanban BoardDemo | docs/component-gallery/src/components/kibo-ui/kanban/index.tsx#BoardDemo | #compare/board | SHARED | SHARED | DEC-022 NEEDS_REVIEW (UNCONFIRMED) | The comparison shell and alternate B are Gallery-only. Production DnD integration remains undecided. |
+| UI-BOARD-007 | Kibo Kanban BoardDemo | docs/component-gallery/src/components/kibo-ui/kanban/index.tsx#BoardDemo | #compare/board | SHARED | SHARED | DEC-022 APPROVED (DESIGN_DIRECTION) | The comparison shell and alternate B are Gallery-only. Production DnD integration remains undecided. |
 | UI-CI-001 | CI triage | docs/component-gallery/src/sections/Triage.tsx#Triage | #triage | SHARED | SHARED | DEC-009 APPROVED (COMPONENT_DESIGN) | Fixture review behavior, separate from project chat. |
 | UI-NOTIF-001 | Notification inbox | docs/component-gallery/src/sections/Inbox.tsx#Inbox | #notifications | SHARED | SHARED | DEC-010 APPROVED (COMPONENT_DESIGN) |  |
 | UI-WORK-001 | Workspace settings | docs/component-gallery/src/sections/WorkspaceSettings.tsx#WorkspaceSettings | #settings | SHARED | SHARED | DEC-011 APPROVED (COMPONENT_DESIGN) |  |

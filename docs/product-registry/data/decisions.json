@@ -1024,7 +1024,13 @@
         "Keep CI ownership as task assignee only",
         "Read-only CI evidence without ownership"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed keeping GAP-041 (separate CI failure ownership claim/help/handoff) DEFERRED."
+        }
+      ],
       "currentImplementation": {
         "prototype": [
           {
@@ -1049,7 +1055,7 @@
       "knownDeviations": [
         "Only prototype simulation; no backend entity/API/events; needs OpenSpec before implementation"
       ],
-      "status": "PROPOSED",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1072,8 +1078,8 @@
           "note": "Đề nghị cách ly cho tới khi duyệt"
         }
       ],
-      "notes": "Owner decision required.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Owner confirmed deferral of separate CI failure ownership (GAP-041) out of UI migration PRs.",
+      "approvalScope": "WORKFLOW",
       "driftStatus": "NOT_ASSESSED"
     },
     {
@@ -1084,7 +1090,13 @@
       "alternatives": [
         "Add separate chat as triage-only AI button"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed keeping production ChatPanel for Q&A/breakdown."
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1115,7 +1127,7 @@
       "knownDeviations": [
         "Prototype has no chat entry; production ChatPanel exists; placement in production shell does not match prototype sidebar navigation"
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1136,8 +1148,8 @@
           "path": "openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md"
         }
       ],
-      "notes": "Reuse existing production chat; prototype entry design not yet reviewed/implemented.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat.",
+      "approvalScope": "DESIGN_DIRECTION",
       "driftStatus": "NOT_ASSESSED"
     },
     {
@@ -1423,7 +1435,13 @@
         "Adopt gallery @dnd-kit/core driver",
         "Keep production @dnd-kit/react"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed keeping @dnd-kit/react in production (do not replace with Gallery @dnd-kit/core)."
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1459,7 +1477,7 @@
       "knownDeviations": [
         "Two different DnD libraries; two implementations of the board drag behavior exist (duplication)."
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1485,8 +1503,8 @@
           "note": "Phần 4 dependency decisions"
         }
       ],
-      "notes": "Integration decision pending; do not add parallel driver in production without approval.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Owner confirmed keeping @dnd-kit/react in production; PR-2 migration preserves existing DnD driver.",
+      "approvalScope": "DESIGN_DIRECTION",
       "driftStatus": "SOURCE_CONFIRMED"
     },
     {
@@ -1498,7 +1516,13 @@
         "Match production 255/5000",
         "Keep narrower prototype limits"
       ],
-      "approvalEvidence": [],
+      "approvalEvidence": [
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed keeping production validation limits of 255 characters for task titles and 5000 characters for comments."
+        }
+      ],
       "currentImplementation": {
         "productionFrontend": [
           {
@@ -1528,7 +1552,7 @@
       "knownDeviations": [
         "DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already"
       ],
-      "status": "NEEDS_REVIEW",
+      "status": "APPROVED",
       "supersededBy": null,
       "evidence": [
         {
@@ -1560,8 +1584,8 @@
           "note": "Production comment max 5,000 code points."
         }
       ],
-      "notes": "Owner/design review required; record as GAP-060.",
-      "approvalScope": "UNCONFIRMED",
+      "notes": "Owner confirmed keeping production 255/5000 limits; PR-3 production contract is unblocked (GAP-060 prototype alignment remains separate).",
+      "approvalScope": "DESIGN_DIRECTION",
       "driftStatus": "SOURCE_CONFIRMED"
     },
     {

@@ -315,9 +315,9 @@ Assessment — Implemented and verified in local Product Prototype (mock parity)
 - **Dependencies:** —
 - **Acceptance criteria:** Tách nhãn mô phỏng và ẩn hành động trong bản tích hợp. Nếu duyệt ticket mới, thử hai người nhận đồng thời, giữ owner cũ đến accept, không đổi task assignee.
 
-Assessment — Historical deferral pending explicit owner confirmation of scope or schedule. · Deferral: PROPOSED
+Assessment — Owner confirmed deferral (DEC-015) on 2026-12-23: separate CI failure ownership remains deferred out of migration scope. · Deferral: OWNER_APPROVED
 - **Verification requirement:** Owner decision/OpenSpec before implementation; verification required before closing.
-- **Current evidence:** worktree:docs/component-gallery/audit/04-GAP_REGISTER.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md
+- **Current evidence:** worktree:docs/component-gallery/audit/04-GAP_REGISTER.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/product-registry/OWNER_APPROVALS.md
 
 ### GAP-042 · P0 · Phân biệt bằng chứng provider với mô phỏng run
 
@@ -1199,7 +1199,7 @@ Assessment — Prototype parity criterion remains open. Production reuse is trac
 - **Finding scope:** Registry-discovered design/behavior drift (see DEC-023)
 - **Related screens:** SCR-BOARD-007
 - **Related capabilities:** CAP-TASK-001, CAP-TASK-003
-- **Blocks migration of:** CAP-TASK-001, CAP-TASK-003
+- **Blocks migration of:** —
 - **Related interactions:** INT-TASK-002, INT-TASK-004
 - **Original finding:** Prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500; production TASK_TITLE_MAX_LENGTH=255 code points and TaskDetailModal comment maxLength=5000 (backend TaskManagementService.MAX_TITLE_CODE_POINTS=255). New task quick-create in prototype already validates 255 code points.
 - **Root cause / current snapshot:** Prototype detail form limits were not updated to production validation constants.
@@ -1208,9 +1208,9 @@ Assessment — Prototype parity criterion remains open. Production reuse is trac
 - **Dependencies:** DEC-023
 - **Acceptance criteria:** Owner confirms production limits 255 code points/5000 comment; prototype detail aligned (or documented deliberate difference) and tested with Unicode/emoji boundaries.
 
-Assessment — Prototype parity criterion remains open. Production reuse is tracked independently.
+Assessment — Owner confirmed DEC-023 on 2026-12-23: production keeps 255-char title and 5000-char comment limits. Production migration is unblocked; prototype TaskDetail.tsx alignment remains open as prototype-only cleanup.
 - **Verification requirement:** Owner review + runtime verification of length validation.
-- **Current evidence:** worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java
+- **Current evidence:** worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, worktree:docs/product-registry/OWNER_APPROVALS.md
 
 
 ## Restricted demo T-085 (separate gate)

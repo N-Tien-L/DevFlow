@@ -54,3 +54,14 @@ Owner instruction: “Duyệt DEC-013 và DEC-018. Chốt Prototype, xác minh R
 - DEC-018 approves Light/Dark success, warning, destructive and chart tokens from the Gallery. See [the source comparison](evidence/pr-0/REVIEW.md).
 
 Scope covers design direction and migration strategy. Screen approvals, production parity, implementation and release remain separate decisions.
+
+## 2026-12-23 — Owner decisions for PR-2 / PR-3 / PR-5 (DEC-022, DEC-023, DEC-015, DEC-016)
+
+Owner confirmed the remaining open migration decisions to unblock PR-2, PR-3 and PR-5 without further pauses:
+
+- **DEC-022:** Keep `@dnd-kit/react` on production frontend (do not replace with Gallery `@dnd-kit/core`).
+- **DEC-023:** Keep production validation limits of `255` characters for task titles and `5000` characters for comments (`GAP-060` no longer blocks production migration; prototype alignment remains separate).
+- **DEC-015:** Keep `GAP-041` (separate CI failure ownership claim/help/handoff) `DEFERRED`.
+- **DEC-016:** Keep production `ChatPanel` for Q&A/breakdown (do not treat triage AI as chat).
+
+Scope covers these architectural/contract decisions only. Per-PR implementation verification, security review and release gates remain separate.

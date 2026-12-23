@@ -1,0 +1,407 @@
+{
+  "date": "2026-12-23",
+  "branch": "feature/T-064-pr-1-workspace-ui",
+  "head": "e7b4928765ef0726afd57c0f5b7be18cc5058069",
+  "base": "56f6f647af4b797940ebe50ef98e39c74c4b5787",
+  "scope": "Local frontend with uncommitted changes. No release or readiness promotion.",
+  "files": {
+    "frontend/src/App.tsx": "2bed55948986aaffecfbf2bd9a2375c6b9fa48587e136ac38891ef9a1cf0f49e",
+    "frontend/src/components/account/NotificationSettingsSection.test.tsx": "747c72591acc55ecadfa3e3fc0794a6f05248f6ad2960ab5ccb4d96a71f678e7",
+    "frontend/src/components/account/NotificationSettingsSection.tsx": "d6e8d46aca118f3f5446f47b303c09e8226e25557d14960cb61360533b9768db",
+    "frontend/src/components/account/SettingsPage.test.tsx": "38120a009dfb0b4f520ec9fab4fbe8ad0183499ffd606b0d1f875c9349bbcffe",
+    "frontend/src/components/account/SettingsPage.tsx": "8c8429e10c4da464e62b6adb8b49cb1cb5af5eb04cd63911eee65a770d92a65e",
+    "frontend/src/components/layout/WorkspaceShell.test.tsx": "83d0c638f141d68857d9aea022a8f2032530e4d5094718b3378efa1b0f4c7906",
+    "frontend/src/components/layout/WorkspaceShell.tsx": "38fb3205c3f7dfd3eead02289df52e8eeedcbf6db54f625429322176b8c0ae1f",
+    "frontend/src/components/layout/workspace.css": "bc0e915b58e6d28f009772f37a786f45129bc55825b726ceb779f1ff5602c1de",
+    "frontend/src/components/layout/workspaceList.ts": "a52160de1c90195d736205acad722f18a7d7848411be9f7df4ac2cca60864990",
+    "frontend/src/components/search/GlobalSearch.tsx": "8f7d7a2a2e41d9564ce09ef22eca1263d7d9850696fdcda7820cc3dc2cf9ea6a",
+    "frontend/src/i18n/messages.en.ts": "9072ddb17343195839d89f92877419bdd85b24a53ce839a1bc1efe6c0dca966a",
+    "frontend/src/i18n/messages.vi.ts": "6244fb1c6616a03bb9bb889dce5d4f74e47a10625dd7db1a3b8328c7e8b9ca1e",
+    "frontend/src/pages/AccountPage.tsx": "703455cb6bbd6af347b72faeb015ccca822bdb91f01e9e82bcb0105f0c1f497a",
+    "frontend/src/pages/RepositoryConnectionsPage.test.tsx": "ed699828d228d5c9085b54c72f47cab380f18c300d05424c6b56ec70018ff301",
+    "frontend/src/pages/RepositoryConnectionsPage.tsx": "d2b69772428c489f38338bae6e230172d67bb94159c33cc751d0498b37ef5e86",
+    "frontend/src/pages/WorkspaceAuditLogPage.test.tsx": "fdb0f3f0354965b00b7d0a6d0ffbd6272d7bf51491e4490695d43dc51504cd67",
+    "frontend/src/pages/WorkspaceAuditLogPage.tsx": "fd61ae19447b1f87fa99e17b4bf98c4f7efe383c1911c74f0f5f78bafaf58b38",
+    "frontend/src/pages/WorkspaceManagementPage.tsx": "05841eae7b63bde8d157b944bfad3236267afc7725ba0701097afcc2a01e0fdc",
+    "frontend/src/pages/WorkspaceSettingsPage.test.tsx": "10209d3dce1b8153a9429a23d189fb906c8279f4d6b0494231ab6b25296991f3",
+    "frontend/src/pages/WorkspaceSettingsPage.tsx": "2fa5017109dbfe8b7fc5ac9dfd55e5227fc59bcf68f49d17a48c04ef9f69f6e7",
+    "frontend/src/pages/WorkspaceWebhookSettingsPage.test.tsx": "dbd77534a4fb6ff40fd25ffb3a5a66cf2b3bf1730f795e62122915ae868ba15e",
+    "frontend/src/pages/WorkspaceWebhookSettingsPage.tsx": "58fdb0b3f092dc1e49257d75e1919617d0ecba264299ee598ad06178519144df",
+    "frontend/src/utils/formatRelativeTime.test.ts": "936d428989ccc7fd29930a05cd3fa3506957e4764e5bbf2eb7488ea68bf4f514",
+    "frontend/src/utils/formatRelativeTime.ts": "b7310dc58454a5113232fb7d90c0d1091156e2e7b655d121a2933977c83fbb5a"
+  },
+  "browser": {
+    "rows": [
+      {
+        "key": "OWNER-360-vi-light-settings",
+        "stats": [
+          360,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-vi-light-audit-logs",
+        "stats": [
+          360,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-vi-light-repositories",
+        "stats": [
+          360,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-vi-light-webhooks",
+        "stats": [
+          360,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-vi-light-account",
+        "stats": [
+          360,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-en-dark-settings",
+        "stats": [
+          1440,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-en-dark-audit-logs",
+        "stats": [
+          1440,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-en-dark-repositories",
+        "stats": [
+          1440,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-en-dark-webhooks",
+        "stats": [
+          1440,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-en-dark-account",
+        "stats": [
+          1440,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-en-dark-settings",
+        "stats": [
+          360,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-en-dark-audit-logs",
+        "stats": [
+          360,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-en-dark-repositories",
+        "stats": [
+          360,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-en-dark-webhooks",
+        "stats": [
+          360,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-360-en-dark-account",
+        "stats": [
+          360,
+          "en",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-vi-light-settings",
+        "stats": [
+          1440,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-vi-light-audit-logs",
+        "stats": [
+          1440,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-vi-light-repositories",
+        "stats": [
+          1440,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-vi-light-webhooks",
+        "stats": [
+          1440,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "OWNER-1440-vi-light-account",
+        "stats": [
+          1440,
+          "vi",
+          false,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "ADMIN-390-vi-dark-settings",
+        "stats": [
+          390,
+          "vi",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "ADMIN-390-vi-dark-audit-logs",
+        "stats": [
+          390,
+          "vi",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "ADMIN-390-vi-dark-repositories",
+        "stats": [
+          390,
+          "vi",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "ADMIN-390-vi-dark-webhooks",
+        "stats": [
+          390,
+          "vi",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      },
+      {
+        "key": "ADMIN-390-vi-dark-account",
+        "stats": [
+          390,
+          "vi",
+          true,
+          1
+        ],
+        "axe": {
+          "bad": [],
+          "incomplete": []
+        }
+      }
+    ],
+    "issues": []
+  },
+  "flows": [
+    "OWNER-360-vi-light-settings [ 360, 'vi', false, 1 ] 0",
+    "dirty guard pass",
+    "focus pass",
+    "OWNER-360-vi-light-audit-logs [ 360, 'vi', false, 1 ] 0",
+    "export CSV pass",
+    "export JSON pass",
+    "OWNER-360-vi-light-repositories [ 360, 'vi', false, 1 ] 0",
+    "OWNER-360-vi-light-webhooks [ 360, 'vi', false, 1 ] 0",
+    "OWNER-360-vi-light-account [ 360, 'vi', false, 1 ] 0",
+    "OWNER-1440-en-dark-settings [ 1440, 'en', true, 1 ] 0",
+    "OWNER-1440-en-dark-audit-logs [ 1440, 'en', true, 1 ] 0",
+    "OWNER-1440-en-dark-repositories [ 1440, 'en', true, 1 ] 0",
+    "OWNER-1440-en-dark-webhooks [ 1440, 'en', true, 1 ] 0",
+    "OWNER-1440-en-dark-account [ 1440, 'en', true, 1 ] 0",
+    "OWNER-360-en-dark-settings [ 360, 'en', true, 1 ] 0",
+    "OWNER-360-en-dark-audit-logs [ 360, 'en', true, 1 ] 0",
+    "OWNER-360-en-dark-repositories [ 360, 'en', true, 1 ] 0",
+    "OWNER-360-en-dark-webhooks [ 360, 'en', true, 1 ] 0",
+    "OWNER-360-en-dark-account [ 360, 'en', true, 1 ] 0",
+    "OWNER-1440-vi-light-settings [ 1440, 'vi', false, 1 ] 0",
+    "OWNER-1440-vi-light-audit-logs [ 1440, 'vi', false, 1 ] 0",
+    "OWNER-1440-vi-light-repositories [ 1440, 'vi', false, 1 ] 0",
+    "OWNER-1440-vi-light-webhooks [ 1440, 'vi', false, 1 ] 0",
+    "OWNER-1440-vi-light-account [ 1440, 'vi', false, 1 ] 0",
+    "board pass",
+    "ADMIN-390-vi-dark-settings [ 390, 'vi', true, 1 ] 0",
+    "ADMIN-390-vi-dark-audit-logs [ 390, 'vi', true, 1 ] 0",
+    "ADMIN-390-vi-dark-repositories [ 390, 'vi', true, 1 ] 0",
+    "ADMIN-390-vi-dark-webhooks [ 390, 'vi', true, 1 ] 0",
+    "ADMIN-390-vi-dark-account [ 390, 'vi', true, 1 ] 0",
+    "member settings isolated true",
+    "member audit-logs isolated true",
+    "member webhooks isolated true",
+    "member repositories isolated true",
+    "rows 25 issues 0"
+  ],
+  "tests": {
+    "vitest": 877,
+    "gradlePassed": 3144,
+    "gradleSkipped": 1,
+    "lint": "PASS",
+    "build": "PASS"
+  }
+}

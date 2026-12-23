@@ -21,15 +21,15 @@
 | DEC-012 | Design tokens and typography | Warm Manrope/terracotta token system (--df-*) | APPROVED | — | SCR-SHELL-001, SCR-AUTH-001, SCR-BOARD-002, SCR-ALT-002 | YES |
 | DEC-013 | Component library and migration strategy | Use shared primitives (UiPrimitives + shadcn/Radix wrappers), Kibo reference, optional TanStack/Mantine/DnD decisions by slice | APPROVED | — | SCR-ALT-002, SCR-SHELL-001, SCR-BOARD-002, SCR-BOARD-010 | YES |
 | DEC-014 | Prototype entry point and demo controls | Unified Gallery → Prototype → Production workflow | APPROVED | — | SCR-SHELL-001, SCR-DASH-001, SCR-ALT-002 | YES |
-| DEC-015 | CI failure ownership model | Proposal: separate CI failure ownership from task assignee (claim/help/handoff) | PROPOSED | — | SCR-GITCI-001, SCR-GITCI-002 | YES |
-| DEC-016 | AI chat entry and placement | Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat | NEEDS_REVIEW | — | SCR-AI-001, SCR-GITCI-001 | YES |
+| DEC-015 | CI failure ownership model | Proposal: separate CI failure ownership from task assignee (claim/help/handoff) | APPROVED | — | SCR-GITCI-001, SCR-GITCI-002 | YES |
+| DEC-016 | AI chat entry and placement | Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat | APPROVED | — | SCR-AI-001, SCR-GITCI-001 | YES |
 | DEC-017 | Auth responsive illustration behavior | Responsive auth illustration behavior differs between approved production layout and prototype | NEEDS_REVIEW | — | SCR-AUTH-001, SCR-AUTH-002 | YES |
 | DEC-018 | Design system token/status color parity | Semantic status and chart tokens across both themes | APPROVED | — | SCR-SHELL-001, SCR-BOARD-002 | YES |
 | DEC-019 | Wireframes and design-review alternatives authority | Wireframes/design-review alternatives are historical references unless explicit approval | NEEDS_REVIEW | — | SCR-ALT-001 | YES |
 | DEC-020 | Direction A/B alternatives | Keep Direction A and B design-review prototypes as historical comparison | SUPERSEDED | DEC-001 | SCR-ALT-001, SCR-ALT-002, SCR-BOARD-007 | no |
 | DEC-021 | T-085 five-service restricted release | Owner approved restricted hosted demo first with general production behind a separate gate | PROPOSED | — | — | YES |
-| DEC-022 | Kanban drag-and-drop dependency | Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core | NEEDS_REVIEW | — | SCR-BOARD-002, SCR-ALT-002 | YES |
-| DEC-023 | Prototype task title and comment validation limits | Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 | NEEDS_REVIEW | — | SCR-BOARD-007, SCR-ALT-002 | YES |
+| DEC-022 | Kanban drag-and-drop dependency | Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core | APPROVED | — | SCR-BOARD-002, SCR-ALT-002 | YES |
+| DEC-023 | Prototype task title and comment validation limits | Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000 | APPROVED | — | SCR-BOARD-007, SCR-ALT-002 | YES |
 | DEC-024 | Workspace Preview | Apply approved workspace settings and audit UI | APPROVED | — | SCR-WORK-004, SCR-WORK-005 | YES |
 | DEC-025 | Batch 3 Gallery review | Integrate Batch 3 in the existing Product Prototype | APPROVED | — | SCR-BOARD-006, SCR-BOARD-002, SCR-BOARD-007, SCR-BOARD-011, SCR-BOARD-012 | YES |
 
@@ -279,10 +279,10 @@
 ### DEC-015 · Proposal: separate CI failure ownership from task assignee (claim/help/handoff)
 
 - **Scope:** CI failure ownership model
-- **Status:** PROPOSED
+- **Status:** APPROVED
 - **Selected design:** Suggested actor -> claim -> active owner -> help/transfer -> accept/decline -> awaiting CI -> resolved; immutable history; notifications; permission rules per workspace/repo/run attempt.
 - **Alternatives:** Keep CI ownership as task assignee only; Read-only CI evidence without ownership
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping GAP-041 (separate CI failure ownership claim/help/handoff) DEFERRED.)
 - **Current implementation:**
   - prototype: worktree:docs/component-gallery/src/sections/FailureOwner.tsx, worktree:docs/component-gallery/src/sections/failure.ts
 - **Affected screens:** SCR-GITCI-001, SCR-GITCI-002
@@ -290,15 +290,15 @@
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** Only prototype simulation; no backend entity/API/events; needs OpenSpec before implementation
 - **Evidence:** worktree:docs/component-gallery/FAILURE_OWNERSHIP.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/FAILURE_OWNERSHIP.md, worktree:docs/component-gallery/audit/07-BACKEND_AND_SPEC_DEPENDENCIES.md
-- **Notes:** Owner decision required.
+- **Notes:** Owner confirmed deferral of separate CI failure ownership (GAP-041) out of UI migration PRs.
 
 ### DEC-016 · Use production ChatPanel for Q&A/breakdown; prototype Triage AI is not chat
 
 - **Scope:** AI chat entry and placement
-- **Status:** NEEDS_REVIEW
+- **Status:** APPROVED
 - **Selected design:** Lazy ChatPanel overlay keyed by user/workspace scope; task proposals require confirmation; Triage AI button runs suggested fix, not project chat.
 - **Alternatives:** Add separate chat as triage-only AI button
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping production ChatPanel for Q&A/breakdown.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/components/ChatPanel.tsx, develop:frontend/src/App.tsx
   - gallery: worktree:docs/component-gallery/src/sections/AiSection.tsx
@@ -307,7 +307,7 @@
 - **Drift assessment:** NOT_ASSESSED
 - **Known deviations:** Prototype has no chat entry; production ChatPanel exists; placement in production shell does not match prototype sidebar navigation
 - **Evidence:** develop:frontend/src/components/ChatPanel.tsx, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, worktree:docs/component-gallery/audit/12-DUPLICATION_REVIEW.md, develop:openspec/changes/t-081-structured-breakdown-and-feature-routing/proposal.md
-- **Notes:** Reuse existing production chat; prototype entry design not yet reviewed/implemented.
+- **Notes:** Owner confirmed keeping production ChatPanel; triage AI remains separate from project chat.
 
 ### DEC-017 · Responsive auth illustration behavior differs between approved production layout and prototype
 
@@ -394,10 +394,10 @@
 ### DEC-022 · Production keeps @dnd-kit/react; gallery Kibo Kanban uses @dnd-kit/core
 
 - **Scope:** Kanban drag-and-drop dependency
-- **Status:** NEEDS_REVIEW
+- **Status:** APPROVED
 - **Selected design:** Production migration should first trial skin/behavior on existing @dnd-kit/react provider; adopting @dnd-kit/core requires separate slice decision.
 - **Alternatives:** Adopt gallery @dnd-kit/core driver; Keep production @dnd-kit/react
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping @dnd-kit/react in production (do not replace with Gallery @dnd-kit/core).)
 - **Current implementation:**
   - productionFrontend: develop:frontend/package.json, develop:frontend/src/pages/BoardPage.tsx
   - gallery: worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/src/components/kibo-ui/kanban/index.tsx
@@ -406,15 +406,15 @@
 - **Drift assessment:** SOURCE_CONFIRMED
 - **Known deviations:** Two different DnD libraries; two implementations of the board drag behavior exist (duplication).
 - **Evidence:** develop:frontend/package.json, worktree:docs/component-gallery/package.json, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md, worktree:docs/component-gallery/COMPONENT_DECISIONS.md, worktree:docs/component-gallery/FRONTEND_MIGRATION_PLAN.md
-- **Notes:** Integration decision pending; do not add parallel driver in production without approval.
+- **Notes:** Owner confirmed keeping @dnd-kit/react in production; PR-2 migration preserves existing DnD driver.
 
 ### DEC-023 · Prototype task title maxLength 160 / comments 1500 diverges from production 255 / 5000
 
 - **Scope:** Prototype task title and comment validation limits
-- **Status:** NEEDS_REVIEW
+- **Status:** APPROVED
 - **Selected design:** Production validates task/board title 255 code points and comments max 5000 (TaskDetailModal); prototype TaskDetail title input maxLength=160 and comment textarea maxLength=1500.
 - **Alternatives:** Match production 255/5000; Keep narrower prototype limits
-- **Approval evidence:** — (not approved)
+- **Approval evidence:** worktree:docs/product-registry/OWNER_APPROVALS.md (2026-12-23 owner confirmed keeping production validation limits of 255 characters for task titles and 5000 characters for comments.)
 - **Current implementation:**
   - productionFrontend: develop:frontend/src/board/boardValidation.ts, develop:frontend/src/components/board/TaskDetailModal.tsx
   - prototype: worktree:docs/component-gallery/src/sections/TaskDetail.tsx
@@ -423,7 +423,7 @@
 - **Drift assessment:** SOURCE_CONFIRMED
 - **Known deviations:** DESIGN/BEHAVIOR_DRIFT: prototype title 160, comment 1500; production 255/5000; QuickCreate in Board allows 255 code points already
 - **Evidence:** develop:frontend/src/board/boardValidation.ts, worktree:docs/component-gallery/src/sections/TaskDetail.tsx, develop:frontend/src/board/boardValidation.ts, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java, develop:frontend/src/components/board/TaskDetailModal.tsx, develop:backend/board-impl/src/main/java/io/devflow/board/internal/TaskCommentService.java
-- **Notes:** Owner/design review required; record as GAP-060.
+- **Notes:** Owner confirmed keeping production 255/5000 limits; PR-3 production contract is unblocked (GAP-060 prototype alignment remains separate).
 
 ### DEC-024 · Apply approved workspace settings and audit UI
 

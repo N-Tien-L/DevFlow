@@ -7,10 +7,10 @@
 
 | Field | Value |
 |---|---|
-| Captured at | 2026-12-23T02:38:32.200691Z |
+| Captured at | 2026-12-23T04:24:44.739Z |
 | Branch | `feature/devflow-ui-prototype` |
 | HEAD | `bad8a6444de7fd2a3fbe3c18237ab529ee33834a` |
-| origin/develop | `56f6f647af4b797940ebe50ef98e39c74c4b5787` |
+| origin/develop | `a679d25a1bed6829870f2cbac5c46206bcfbbb50` |
 | Merge base | `e9cb0b396ec20572ac8d09a737fdb4fc4e831821` |
 | Ahead / Behind | 9 / 1 |
 | Working tree | undefined modified, undefined untracked |
@@ -137,7 +137,7 @@ Counts describe the current inventory. Partials, unknowns and unverified records
 - Reuse candidates: UI-LAYOUT-001, UI-BOARD-001, UI-BOARD-002, UI-BOARD-003, UI-BOARD-004, UI-BOARD-005, UI-BOARD-006, UI-BOARD-007, UI-CI-001, UI-NOTIF-001, UI-WORK-001, UI-AI-001, UI-LIB-006, UI-TEAM-001, UI-PRIMITIVE-001, UI-PRIMITIVE-002, UI-PRIMITIVE-003, UI-PRIMITIVE-004, UI-WORK-002, UI-WORK-003
 - Explicit prototype interaction gaps: INT-WORK-004, INT-WORK-005, INT-SHELL-003, INT-DASH-005, INT-BOARD-003, INT-BOARD-005, INT-BOARD-007, INT-BOARD-008, INT-BOARD-009, INT-BOARD-010, INT-BOARD-012, INT-BOARD-013, INT-BOARD-015, INT-BOARD-016, INT-BOARD-017, INT-TASK-003, INT-TASK-004, INT-TASK-006, INT-GITCI-006, INT-AI-001, INT-AI-002, INT-AI-003, INT-AI-004, INT-AI-005, INT-A11Y-004
 - Business mismatch: CAP-TASK-001, CAP-TASK-003
-- Owner review: DEC-015, DEC-016, DEC-017, DEC-019, DEC-021, DEC-022, DEC-023
-- Migration blocked: CAP-AUTH-001, CAP-TASK-001, CAP-TASK-003, CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
+- Owner review: DEC-017, DEC-019, DEC-021
+- Migration blocked: CAP-AUTH-001, CAP-GITCI-003, CAP-AI-001, CAP-AI-002, CAP-AI-004, CAP-RT-004
 - Historical evidence with source drift: —
 - Without a recorded scoped runtime or test pass: 170

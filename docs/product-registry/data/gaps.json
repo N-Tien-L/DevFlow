@@ -1157,6 +1157,11 @@
           "ref": "worktree",
           "path": "docs/component-gallery/audit/12-DUPLICATION_REVIEW.md",
           "note": "current disposition"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed DEC-015: keep GAP-041 deferred."
         }
       ],
       "rootCause": "Claim, help, handoff, nhận/từ chối và lịch sử là state local tách assignee. Chưa có owner entity/API. Hệ quả — Hai người có thể tin mình đã nhận cùng lỗi.",
@@ -1185,8 +1190,8 @@
       ],
       "previousStatus": "DEFERRED",
       "scope": "PRODUCT_PARITY",
-      "deferral": "PROPOSED",
-      "assessment": "Historical deferral pending explicit owner confirmation of scope or schedule.",
+      "deferral": "OWNER_APPROVED",
+      "assessment": "Owner confirmed deferral (DEC-015) on 2026-12-23: separate CI failure ownership remains deferred out of migration scope.",
       "blockingCapabilityIds": []
     },
     {
@@ -6475,6 +6480,11 @@
         {
           "ref": "develop",
           "path": "backend/board-impl/src/main/java/io/devflow/board/internal/TaskManagementService.java"
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/OWNER_APPROVALS.md",
+          "note": "2026-12-23 owner confirmed DEC-023: keep production 255/5000 limits."
         }
       ],
       "rootCause": "Prototype detail form limits were not updated to production validation constants.",
@@ -6500,11 +6510,8 @@
       ],
       "previousStatus": "OPEN",
       "scope": "PRODUCT_PARITY",
-      "assessment": "Prototype parity criterion remains open. Production reuse is tracked independently.",
-      "blockingCapabilityIds": [
-        "CAP-TASK-001",
-        "CAP-TASK-003"
-      ]
+      "assessment": "Owner confirmed DEC-023 on 2026-12-23: production keeps 255-char title and 5000-char comment limits. Production migration is unblocked; prototype TaskDetail.tsx alignment remains open as prototype-only cleanup.",
+      "blockingCapabilityIds": []
     }
   ]
 }

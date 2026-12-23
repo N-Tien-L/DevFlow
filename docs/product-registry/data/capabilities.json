@@ -1714,6 +1714,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
@@ -1846,6 +1851,11 @@
               "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
               "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
             }
+          },
+          {
+            "ref": "worktree",
+            "path": "docs/product-registry/evidence/pr-1/MERGE.md",
+            "note": "PR #122 merged into origin/develop at a679d25a; 24/24 frontend file SHA-256 verified against merged blobs."
           }
         ]
       }
@@ -2232,6 +2242,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
@@ -2359,6 +2374,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
@@ -2528,6 +2548,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
@@ -2660,6 +2685,11 @@
               "docs/component-gallery/src/sections/WorkspaceSettings.tsx": "e35bc1c74aa87e3a6de7805e7db37ca036aadd4ae0c28528355886e52c0d909b",
               "docs/component-gallery/tests/batch-2-workspace-prototype.mjs": "f0bace488d129c765ec6a50e00590c1455ee07865244b7aca7c8a43a7eb7ce15"
             }
+          },
+          {
+            "ref": "worktree",
+            "path": "docs/product-registry/evidence/pr-1/MERGE.md",
+            "note": "PR #122 merged into origin/develop at a679d25a; 24/24 frontend file SHA-256 verified against merged blobs."
           }
         ]
       }
@@ -2981,6 +3011,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
@@ -5799,10 +5834,8 @@
         "designApproval": "NEEDS_REVIEW",
         "businessParity": "MISMATCH",
         "contractCompatibility": "MISMATCH",
-        "migrationReadiness": "BLOCKED",
-        "blockerGapIds": [
-          "GAP-060"
-        ],
+        "migrationReadiness": "NOT_ASSESSED",
+        "blockerGapIds": [],
         "dimensions": {
           "uiCoverage": "PARTIAL",
           "interaction": "NOT_VERIFIED",
@@ -6073,10 +6106,8 @@
         "designApproval": "NEEDS_REVIEW",
         "businessParity": "MISMATCH",
         "contractCompatibility": "MISMATCH",
-        "migrationReadiness": "BLOCKED",
-        "blockerGapIds": [
-          "GAP-060"
-        ],
+        "migrationReadiness": "NOT_ASSESSED",
+        "blockerGapIds": [],
         "dimensions": {
           "uiCoverage": "PARTIAL",
           "interaction": "NOT_VERIFIED",
@@ -8415,6 +8446,11 @@
           "ref": "worktree",
           "path": "docs/product-registry/evidence/pr-0/frontend/MERGE.md",
           "note": "PR-1 source mapping at 56f6f647. No runtime or readiness promotion."
+        },
+        {
+          "ref": "worktree",
+          "path": "docs/product-registry/evidence/pr-1/REVIEW.md",
+          "note": "PR-1 local frontend on 56f6f647. Route smoke and scoped regressions only. Independent follow-up review pending."
         }
       ],
       "knownLimitations": [
