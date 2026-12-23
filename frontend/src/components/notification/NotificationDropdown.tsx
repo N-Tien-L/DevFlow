@@ -1,9 +1,22 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { ApiRequest } from '../../api/boardApi';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { NotificationResponse } from '../../types/notification';
 import { XIcon } from '../common/Icons';
 import { NotificationItem } from './NotificationItem';
+
+type InboxFilter = 'all' | 'unread' | 'mention' | 'ci';
+
+function matchesFilter(notification: NotificationResponse, filter: InboxFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'unread') return !notification.isRead;
+  if (filter === 'mention') return notification.type === 'task.comment_mentioned';
+  return (
+    notification.type === 'ci.failure_summarized'
+    || notification.type === 'git.pr_opened'
+    || notification.type === 'git.pr_merged'
+  );
+}
 
 interface NotificationDropdownProps {
   request: ApiRequest;
@@ -35,7 +48,12 @@ export function NotificationDropdown({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const didAttemptFetchRef = useRef(false);
   const [markReadError, setMarkReadError] = useState(false);
+  const [filter, setFilter] = useState<InboxFilter>('all');
   const hasUnread = unreadCount > 0 || notifications.some((notification) => !notification.isRead);
+  const visibleNotifications = useMemo(
+    () => notifications.filter((item) => matchesFilter(item, filter)),
+    [filter, notifications],
+  );
 
   // Lazy load notifications once on open when not yet loaded (guards against infinite loop on empty/error)
   useEffect(() => {
@@ -118,27 +136,60 @@ export function NotificationDropdown({
           type="button"
           disabled={!hasUnread || isLoading}
           onClick={handleMarkAll}
-          className="w-full rounded-lg py-2 text-left text-xs font-semibold text-indigo-600 sm:ml-auto sm:w-auto sm:px-1 transition hover:bg-indigo-50 hover:text-indigo-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-indigo-600"
+          className="w-full rounded-lg py-2 text-left text-xs font-semibold text-[var(--df-brand)] sm:ml-auto sm:w-auto sm:px-1.5 transition hover:bg-[var(--df-tint)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-40 disabled:hover:bg-transparent"
         >
           Đánh dấu tất cả đã đọc
         </button>
       </div>
 
+      {/* Inbox Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Lọc thông báo"
+        className="flex shrink-0 items-center gap-1 border-b border-[var(--df-border)] bg-[var(--df-surface-subtle)] px-2.5 py-1.5"
+      >
+        {([
+          ['all', 'Tất cả'],
+          ['unread', 'Chưa đọc'],
+          ['mention', 'Nhắc tên'],
+          ['ci', 'CI / PR'],
+        ] as const).map(([key, label]) => {
+          const active = filter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`inbox-filter-${key}`}
+              onClick={() => setFilter(key)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] ${
+                active
+                  ? 'bg-[var(--df-surface)] text-[var(--df-ink)] shadow-2xs ring-1 ring-inset ring-[var(--df-border)]'
+                  : 'text-[var(--df-ink-secondary)] hover:text-[var(--df-ink)]'
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
       {markReadError && (
-        <p className="shrink-0 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">
+        <p className="shrink-0 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:bg-rose-950/60 dark:text-rose-200" role="alert">
           Không thể đánh dấu thông báo đã đọc. Vui lòng thử lại.
         </p>
       )}
 
       {/* Content Area */}
-      <div className="devflow-scroll flex max-h-[min(65dvh,400px)] min-h-0 flex-col overscroll-contain divide-y divide-slate-100 overflow-y-auto">
+      <div className="devflow-scroll flex max-h-[min(65dvh,400px)] min-h-0 flex-col overscroll-contain divide-y divide-[var(--df-border)] overflow-y-auto">
         {error && (
-          <div className="bg-rose-50/75 p-4 text-center text-xs text-rose-700" role="alert">
+          <div className="bg-rose-50/75 p-4 text-center text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-200" role="alert">
             <p className="font-medium">{error}</p>
             <button
               type="button"
               onClick={() => void fetchNotifications(request, 0)}
-              className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-white px-3 py-1 font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-100/60"
+              className="mt-2 inline-flex min-h-8 items-center rounded-lg bg-[var(--df-surface)] px-3 py-1 font-semibold text-[var(--destructive)] ring-1 ring-inset ring-[var(--df-border)] hover:bg-[var(--df-surface-subtle)]"
             >
               Thử tải lại
             </button>
@@ -146,9 +197,9 @@ export function NotificationDropdown({
         )}
 
         {isLoading && notifications.length === 0 && (
-          <div className="grid flex-1 place-items-center py-10 text-xs text-slate-500" role="status">
+          <div className="grid flex-1 place-items-center py-10 text-xs text-[var(--df-ink-muted)]" role="status">
             <div className="flex items-center gap-2">
-              <svg className="size-4 animate-spin text-indigo-600 motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+              <svg className="size-4 animate-spin text-[var(--df-brand)] motion-reduce:animate-none" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
               </svg>
@@ -159,17 +210,30 @@ export function NotificationDropdown({
 
         {!isLoading && !error && notifications.length === 0 && (
           <div className="grid flex-1 place-items-center px-4 py-10 text-center">
-            <div className="mb-2.5 grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-500">
+            <div className="mb-2.5 grid size-10 place-items-center rounded-xl bg-[var(--df-surface-subtle)] text-[var(--df-ink-muted)]">
               <svg className="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
               </svg>
             </div>
-            <p className="text-xs font-semibold text-slate-700">Bạn chưa có thông báo nào</p>
-            <p className="mt-1 text-[11px] leading-4 text-slate-500">Thông báo sẽ xuất hiện khi có cập nhật công việc, PR hoặc cảnh báo CI.</p>
+            <p className="text-xs font-semibold text-[var(--df-ink)]">Bạn chưa có thông báo nào</p>
+            <p className="mt-1 text-[11px] leading-4 text-[var(--df-ink-muted)]">Thông báo sẽ xuất hiện khi có cập nhật công việc, PR hoặc cảnh báo CI.</p>
           </div>
         )}
 
-        {notifications.map((item) => (
+        {!isLoading && !error && notifications.length > 0 && visibleNotifications.length === 0 && (
+          <div className="grid flex-1 place-items-center px-4 py-8 text-center">
+            <p className="text-xs font-semibold text-[var(--df-ink)]">Không có thông báo trong mục này</p>
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className="mt-2 inline-flex min-h-8 items-center rounded-lg border border-[var(--df-border)] bg-[var(--df-surface)] px-3 py-1 text-xs font-semibold text-[var(--df-brand)] hover:bg-[var(--df-surface-subtle)]"
+            >
+              Xem tất cả thông báo
+            </button>
+          </div>
+        )}
+
+        {visibleNotifications.map((item) => (
           <NotificationItem
             key={item.id}
             notification={item}
@@ -179,12 +243,12 @@ export function NotificationDropdown({
         ))}
 
         {hasMore && (
-          <div className="bg-slate-50/70 p-2 text-center">
+          <div className="bg-[var(--df-surface-subtle)] p-2 text-center">
             <button
               type="button"
               disabled={isLoadingMore}
               onClick={() => void loadMore(request)}
-              className="min-h-9 w-full rounded-xl py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50"
+              className="min-h-9 w-full rounded-xl py-1.5 text-xs font-semibold text-[var(--df-ink-secondary)] transition hover:bg-[var(--df-surface)] hover:text-[var(--df-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--df-brand)] disabled:opacity-50"
             >
               {isLoadingMore ? 'Đang tải thêm…' : 'Xem thêm thông báo'}
             </button>
