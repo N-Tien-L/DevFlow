@@ -16,12 +16,12 @@ import { Badge, type BadgeTone } from './common/UiPrimitives';
 const ANSWER_TIMEOUT_MS = 90_000;
 
 const STATUS_BADGE: Record<ChatConnectionStatus, { label: string; tone: BadgeTone; dot: string }> = {
-  idle: { label: 'Chưa kết nối', tone: 'neutral', dot: 'bg-slate-400' },
-  connecting: { label: 'Đang kết nối…', tone: 'warning', dot: 'bg-amber-500 animate-pulse' },
-  reconnecting: { label: 'Đang kết nối lại…', tone: 'warning', dot: 'bg-amber-500 animate-pulse' },
-  connected: { label: 'Sẵn sàng', tone: 'success', dot: 'bg-emerald-500' },
-  offline: { label: 'Mất mạng', tone: 'danger', dot: 'bg-rose-500' },
-  error: { label: 'Mất kết nối', tone: 'danger', dot: 'bg-rose-500' },
+  idle: { label: 'Chưa kết nối', tone: 'neutral', dot: 'bg-[var(--df-ink-muted)]' },
+  connecting: { label: 'Đang kết nối…', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
+  reconnecting: { label: 'Đang kết nối lại…', tone: 'warning', dot: 'bg-[var(--warning)] animate-pulse' },
+  connected: { label: 'Sẵn sàng', tone: 'success', dot: 'bg-[var(--success)]' },
+  offline: { label: 'Mất mạng', tone: 'danger', dot: 'bg-[var(--destructive)]' },
+  error: { label: 'Mất kết nối', tone: 'danger', dot: 'bg-[var(--destructive)]' },
 };
 
 const FOCUSABLE =
