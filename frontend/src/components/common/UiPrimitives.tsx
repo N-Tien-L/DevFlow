@@ -1,5 +1,5 @@
 import { useI18n } from '../../i18n/I18nProvider';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { workspaceRoleLabel } from '../../auth/workspaceRole';
 import type { ColumnStatusCategory, TaskIssueType, TaskPriority } from '../../types/board';
@@ -12,9 +12,9 @@ const BADGE_TONES: Record<BadgeTone, string> = {
   brand: 'bg-indigo-50 text-indigo-700 ring-indigo-200/80',
   info: 'bg-sky-50 text-sky-700 ring-sky-200/80',
   violet: 'bg-violet-50 text-violet-700 ring-violet-200/80',
-  success: 'bg-emerald-50 text-emerald-700 ring-emerald-200/80',
-  warning: 'bg-amber-50 text-amber-800 ring-amber-200/90',
-  danger: 'bg-rose-50 text-rose-700 ring-rose-200/90',
+  success: 'bg-emerald-50 text-[var(--success)] ring-emerald-200/80',
+  warning: 'bg-amber-50 text-[var(--warning)] ring-amber-200/90',
+  danger: 'bg-rose-50 text-[var(--destructive)] ring-rose-200/90',
 };
 
 export function Badge({
@@ -177,9 +177,9 @@ export function RoleBadge({ role, className }: { role: string; className?: strin
 
 const AVATAR_PALETTES = [
   'bg-indigo-100 text-indigo-700 ring-indigo-200/80',
-  'bg-sky-100 text-sky-700 ring-sky-200/80',
+  'df-avatar-sky bg-sky-100 text-sky-700 ring-sky-200/80',
   'bg-violet-100 text-violet-700 ring-violet-200/80',
-  'bg-emerald-100 text-emerald-700 ring-emerald-200/80',
+  'df-avatar-emerald bg-emerald-100 text-emerald-700 ring-emerald-200/80',
   'bg-amber-100 text-amber-800 ring-amber-200/80',
   'bg-rose-100 text-rose-700 ring-rose-200/80',
   'bg-teal-100 text-teal-700 ring-teal-200/80',
@@ -194,7 +194,7 @@ function hashString(seed: string) {
 }
 
 export function initialsFrom(name: string) {
-  const clean = name.replace(/\s+\(Tôi\)$/, '').trim();
+  const clean = name.trim().replace(/\s+\((?:Tôi|Bạn|You)\)$/, '');
   if (!clean) return '?';
   const parts = clean.split(/\s+/).filter(Boolean);
   if (parts.length >= 2) {
@@ -203,19 +203,21 @@ export function initialsFrom(name: string) {
   return clean.slice(0, 2).toUpperCase();
 }
 
-export function Avatar({
-  seed,
-  name,
-  avatarUrl,
-  size = 'sm',
-  className,
-}: {
+interface AvatarProps {
   seed: string;
   name: string;
   avatarUrl?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
-}) {
+}
+
+export function Avatar(props: AvatarProps) {
+  // A different URL starts a fresh image load, even when returning to a previously failed URL.
+  return <AvatarContent key={props.avatarUrl} {...props} />;
+}
+
+function AvatarContent({ seed, name, avatarUrl, size = 'sm', className }: AvatarProps) {
+  const [failed, setFailed] = useState(false);
   const sizeClass =
     size === 'xs'
       ? 'size-5 text-[10px]'
@@ -225,12 +227,13 @@ export function Avatar({
           ? 'size-11 text-sm'
           : 'size-8 text-xs';
 
-  if (avatarUrl) {
+  if (avatarUrl && !failed) {
     return (
       <img
         src={avatarUrl}
         alt=""
         aria-hidden="true"
+        onError={() => setFailed(true)}
         className={clsx('shrink-0 rounded-full object-cover ring-1 ring-slate-200', sizeClass, className)}
       />
     );

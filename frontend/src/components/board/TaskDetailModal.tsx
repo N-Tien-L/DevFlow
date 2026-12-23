@@ -262,6 +262,8 @@ export function TaskDetailModal({
   const tabsId = useId();
   const [detailTab, setDetailTab] = useState<'details' | 'pull-request'>('details');
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmCloseReturnFocusRef = useRef<HTMLElement | null>(null);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentsListRef = useRef<HTMLUListElement>(null);
   const discardCancelBtnRef = useRef<HTMLButtonElement>(null);
@@ -400,6 +402,7 @@ export function TaskDetailModal({
     setConfirmDelete(false);
     setDeleting(false);
     setConfirmClose(false);
+    confirmCloseReturnFocusRef.current = null;
     setPendingSelectTaskId(null);
     setPatchingEstimation(false);
     setEstimationError(null);
@@ -613,6 +616,22 @@ export function TaskDetailModal({
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasUnsaved]);
 
+  const dismissConfirmClose = useCallback(() => {
+    const target = confirmCloseReturnFocusRef.current;
+    confirmCloseReturnFocusRef.current = null;
+    setConfirmClose(false);
+    setPendingSelectTaskId(null);
+    requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (!dialog?.open) return;
+      if (target && dialog.contains(target)) {
+        target.focus();
+        if (document.activeElement === target) return;
+      }
+      closeButtonRef.current?.focus();
+    });
+  }, []);
+
   const requestClose = useCallback(() => {
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (confirmDelete) {
@@ -620,19 +639,24 @@ export function TaskDetailModal({
       return;
     }
     if (confirmClose) {
-      setConfirmClose(false);
-      setPendingSelectTaskId(null);
+      dismissConfirmClose();
       return;
     }
-    if (hasUnsaved) { setPendingSelectTaskId(null); setConfirmClose(true); return; }
+    if (hasUnsaved) {
+      confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setPendingSelectTaskId(null);
+      setConfirmClose(true);
+      return;
+    }
     dialogRef.current?.close?.();
     onClose();
-  }, [archiving, commentActionBusy, confirmClose, confirmDelete, hasUnsaved, onClose, patchingEstimation, saving, sendingComment, deleting]);
+  }, [archiving, commentActionBusy, confirmClose, confirmDelete, dismissConfirmClose, hasUnsaved, onClose, patchingEstimation, saving, sendingComment, deleting]);
 
   const requestSelectTask = useCallback((nextTaskId: string) => {
     if (!onSelectTask || nextTaskId === taskId) return;
     if (saving || patchingEstimation || sendingComment || deleting || archiving || commentActionBusy) return;
     if (hasUnsaved) {
+      confirmCloseReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setPendingSelectTaskId(nextTaskId);
       setConfirmClose(true);
       return;
@@ -1163,7 +1187,7 @@ export function TaskDetailModal({
       onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}
       className="devflow-dialog devflow-scroll m-auto max-h-[min(94dvh,900px)] w-[calc(100vw-16px)] max-w-none overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl sm:w-[min(960px,calc(100vw-32px))] [@media(max-height:560px)]:overflow-y-auto [@media(max-height:560px)]:scroll-pb-36 sm:[@media(max-height:560px)]:scroll-pb-24"
     >
-      <div className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
+      <div inert={confirmClose} className="flex max-h-[min(94dvh,900px)] flex-col [@media(max-height:560px)]:max-h-none">
         {/* Sticky Modal Header */}
         <header className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-3 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
@@ -1245,6 +1269,7 @@ export function TaskDetailModal({
               </button>
             )}
             <button
+              ref={closeButtonRef}
               type="button"
               onClick={requestClose}
               className="grid size-10 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -2096,11 +2121,19 @@ export function TaskDetailModal({
           className="fixed inset-0 z-[1001] grid place-items-center bg-slate-950/50 p-4 backdrop-blur-xs"
           role="presentation"
           onKeyDown={(event) => {
+            if (event.key === 'Tab') {
+              const buttons = event.currentTarget.querySelectorAll('button');
+              const first = buttons[0];
+              const last = buttons[buttons.length - 1];
+              if (event.target === (event.shiftKey ? first : last)) {
+                event.preventDefault();
+                (event.shiftKey ? last : first).focus();
+              }
+            }
             if (event.key === 'Escape') {
               event.preventDefault();
               event.stopPropagation();
-              setConfirmClose(false);
-              setPendingSelectTaskId(null);
+              dismissConfirmClose();
             }
           }}
         >
@@ -2125,10 +2158,7 @@ export function TaskDetailModal({
               <button
                 ref={discardCancelBtnRef}
                 type="button"
-                onClick={() => {
-                  setConfirmClose(false);
-                  setPendingSelectTaskId(null);
-                }}
+                onClick={dismissConfirmClose}
                 className="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 Tiếp tục sửa
@@ -2137,6 +2167,7 @@ export function TaskDetailModal({
                 type="button"
                 onClick={() => {
                   const nextTaskId = pendingSelectTaskId;
+                  confirmCloseReturnFocusRef.current = null;
                   setConfirmClose(false);
                   setPendingSelectTaskId(null);
                   setDraft(task ? draftFrom(task) : null);
