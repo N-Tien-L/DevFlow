@@ -343,7 +343,7 @@ function Workspace({ route, changeLang, trigger }: {
         </section>}
       </Shell>
     </ShellScope>
-    <div className="fixed right-3 bottom-3 z-30 flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-2 p-3 lg:fixed lg:right-3 lg:bottom-3 lg:z-30 lg:p-0">
       <Button
         size="sm"
         variant="outline"
