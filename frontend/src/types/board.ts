@@ -499,6 +499,7 @@ export interface BacklogTaskItem {
   issueType: TaskIssueType;
   storyPoints: number | null;
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate?: string | null;
   dueDate: string | null;
   sprintId: string | null;
@@ -660,6 +661,7 @@ export interface BoardScheduleTaskItem {
   issueType: TaskIssueType;
   storyPoints: number | null;
   assigneeId: string | null;
+  assigneeIds?: string[];
   startDate: string | null;
   dueDate: string | null;
   position: number;

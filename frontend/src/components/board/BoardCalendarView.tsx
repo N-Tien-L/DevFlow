@@ -4,7 +4,8 @@ import { getBoardSchedule } from '../../api/boardApi';
 import { AuthErrorCode, problemCode, retryAfterSeconds } from '../../api/problemDetail';
 import { useAuth } from '../../auth/AuthProvider';
 import { activeFilterCount, addLocalDays, startOfLocalDay, type BoardFilterState } from '../../board/boardFilters';
-import { boardCrudErrorMessage } from '../../board/boardValidation';
+import { boardCrudErrorMessage, resolveTaskAssigneeIds } from '../../board/boardValidation';
+import { AssigneeAvatarStack } from './AssigneeAvatarStack';
 import {
   diffCalendarDays,
   formatIsoDate,
@@ -473,14 +474,17 @@ export function BoardCalendarView({
                       <div className="flex flex-col gap-1">
                         {visibleChips.map((task) => {
                           const overdue = isScheduleTaskOverdue(task, now);
-                          const assignee = task.assigneeId ? membersById.get(task.assigneeId) : undefined;
+                          const assigneeIds = resolveTaskAssigneeIds(task);
+                          const assigneeNames = assigneeIds
+                            .map((id) => membersById.get(id)?.fullName ?? `#${id.slice(0, 8)}`)
+                            .join(', ');
                           return (
                             <button
                               key={`${dayKey}:${task.id}`}
                               type="button"
                               data-testid="calendar-task-chip"
                               onClick={(event) => onOpenTask(task.id, event.currentTarget)}
-                              title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}${assignee ? ` (${assignee.fullName})` : ''}${overdue ? ' · Quá hạn' : ''}`}
+                              title={`${task.taskKey ? `${task.taskKey} · ` : ''}${task.title}${assigneeNames ? ` (${assigneeNames})` : ''}${overdue ? ' · Quá hạn' : ''}`}
                               className={clsx(
                                 'flex w-full items-center gap-1 truncate rounded-lg border px-1.5 py-1 text-left text-[11px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                                 overdue
@@ -491,9 +495,16 @@ export function BoardCalendarView({
                               {task.blocked && (
                                 <BanIcon className="size-3 shrink-0 text-rose-600" />
                               )}
-                              <span className="truncate">
+                              <span className="min-w-0 flex-1 truncate">
                                 {task.taskKey ? `${task.taskKey} ` : ''}{task.title}
                               </span>
+                              <AssigneeAvatarStack
+                                assigneeIds={assigneeIds}
+                                membersById={membersById}
+                                compact
+                                hideEmpty
+                                className="shrink-0"
+                              />
                             </button>
                           );
                         })}
