@@ -9,7 +9,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.function.BooleanSupplier;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.actuate.autoconfigure.availability.AvailabilityProbesAutoConfiguration;
@@ -67,8 +67,9 @@ public class Management {
     @Bean
     FilterRegistrationBean<RestrictedRouteEnforcementFilter> restrictedRouteEnforcementFilter(
             RestrictedRoutePolicy policy,
-            @Value("${management.server.port:8081}") int managementPort,
-            @Value("${devflow.split.owner:}") String ownerWireName) {
+            Environment env) {
+        int managementPort = env.getProperty("management.server.port", Integer.class, 8081);
+        String ownerWireName = env.getProperty("devflow.split.owner", "");
         boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
         ServiceOwner targetOwner = directOwnerCall ? ServiceOwner.fromWireName(ownerWireName) : null;
         var registration = new FilterRegistrationBean<>(
