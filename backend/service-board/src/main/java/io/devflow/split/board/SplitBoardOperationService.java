@@ -151,7 +151,7 @@ public final class SplitBoardOperationService implements BoardScopedOperationSer
         }
 
         String caller = decision.boundCallerService();
-        if (caller != null && !PERMITTED_CALLERS.contains(caller)) {
+        if (caller == null || !PERMITTED_CALLERS.contains(caller) || decision.boundAssertionId() == null) {
             return new BoardActionOutcome(
                     false, 403, AuthDecisionResponse.CODE_FORBIDDEN, null, 0L, phases, false);
         }

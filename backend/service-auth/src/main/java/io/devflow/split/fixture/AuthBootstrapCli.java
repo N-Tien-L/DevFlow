@@ -14,7 +14,9 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -102,7 +104,6 @@ public final class AuthBootstrapCli {
             switch (arg) {
                 case "--env" -> envRaw = nextValue(args, ++i, "--env");
                 case "--target" -> target = nextValue(args, ++i, "--target");
-                case "--allowlist" -> allowlistRaw = nextValue(args, ++i, "--allowlist");
                 case "--version" -> version = nextValue(args, ++i, "--version");
                 case "--operator" -> operator = nextValue(args, ++i, "--operator");
                 case "--interrupt-after" -> interruptAfter = nextValue(args, ++i, "--interrupt-after");
@@ -229,13 +230,24 @@ public final class AuthBootstrapCli {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Files.writeString(path, JSON.writerWithDefaultPrettyPrinter().writeValueAsString(payload));
+        String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(payload);
+        Path tmp;
         try {
-            Files.setPosixFilePermissions(path, EnumSet.of(
-                    PosixFilePermission.OWNER_READ,
-                    PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException ignored) {
-            // Non-POSIX filesystem; skip chmod.
+            tmp = Files.createTempFile(
+                    parent,
+                    ".devflow-manifest-",
+                    ".tmp",
+                    PosixFilePermissions.asFileAttribute(EnumSet.of(
+                            PosixFilePermission.OWNER_READ,
+                            PosixFilePermission.OWNER_WRITE)));
+        } catch (UnsupportedOperationException nonPosix) {
+            tmp = Files.createTempFile(parent, ".devflow-manifest-", ".tmp");
+        }
+        try {
+            Files.writeString(tmp, json);
+            Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

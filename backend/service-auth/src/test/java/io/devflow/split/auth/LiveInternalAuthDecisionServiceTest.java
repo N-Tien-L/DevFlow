@@ -58,10 +58,14 @@ class LiveInternalAuthDecisionServiceTest {
     }
 
     @Test
-    void replayPrecedesTransportAndRequiredRedisChecks() {
-        AuthDecisionRequest request = request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, PAT);
-        assertThat(decisions.evaluate(request).status()).isEqualTo(DENY_WRONG_TRANSPORT);
-        assertThat(decisions.evaluate(request).status()).isEqualTo(DENY_REPLAYED_ASSERTION);
+    void invalidTransportDoesNotConsumeReplayWindowAndMcpPatIsRestrictedToMcpVerify() {
+        AuthDecisionRequest wrongTransport = request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, PAT);
+        assertThat(decisions.evaluate(wrongTransport).status()).isEqualTo(DENY_WRONG_TRANSPORT);
+        assertThat(decisions.evaluate(wrongTransport).status()).isEqualTo(DENY_WRONG_TRANSPORT);
+
+        AuthDecisionRequest patOnWorkspaceCheck = request(
+                "board", AUTH_CHECK_WORKSPACE_MEMBERSHIP, MCP, PERSONAL_ACCESS_TOKEN, PAT);
+        assertThat(decisions.evaluate(patOnWorkspaceCheck).status()).isEqualTo(DENY_WRONG_TRANSPORT);
         verifyNoInteractions(jwt, state, redis);
     }
 

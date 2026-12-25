@@ -341,16 +341,18 @@ class RestrictedRouteEnforcementFilterTest {
     }
 
     @Test
-    void doesNotMisclassifyValidPercentEncodedEmojiAsAmbiguousEncoding() {
+    void rejectsAllPercentEncodedPathSegmentsToPreventMvcRoutingMismatch() {
         RestrictedRoutePolicy policy = new DefaultRestrictedRoutePolicy();
-        RouteDecision decision = policy.evaluate(RouteMatchRequest.gatewayRest(
+        RouteDecision encodedHealth = policy.evaluate(RouteMatchRequest.gatewayRest(
+                "GET", "/api/v1/boards/%68ealth"));
+        RouteDecision encodedEmoji = policy.evaluate(RouteMatchRequest.gatewayRest(
                 "DELETE",
                 "/api/v1/tasks/" + SAMPLE_ID + "/comments/" + SAMPLE_ID + "/reactions/%F0%9F%91%8D"));
 
-        assertFalse(decision.allowed());
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, decision.reason());
-        assertEquals("/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}",
-                decision.matchedEntry().pathTemplate());
+        assertFalse(encodedHealth.allowed());
+        assertEquals(RouteDecisionReason.DENIED_AMBIGUOUS_ENCODING, encodedHealth.reason());
+        assertFalse(encodedEmoji.allowed());
+        assertEquals(RouteDecisionReason.DENIED_AMBIGUOUS_ENCODING, encodedEmoji.reason());
     }
 
     @Test

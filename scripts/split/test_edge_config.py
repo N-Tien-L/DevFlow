@@ -4,12 +4,41 @@ import re
 import unittest
 
 
+STRIPPED_HEADERS = (
+    "X-DevFlow-Actor-Id",
+    "X-DevFlow-User-Id",
+    "X-DevFlow-Workspace-Id",
+    "X-DevFlow-Auth-Decision",
+    "X-DevFlow-Actor-Assertion",
+    "X-DevFlow-Caller-Service",
+    "X-DevFlow-Assertion-Id",
+    "X-DevFlow-Deadline-Epoch-Ms",
+    "X-Forwarded-User",
+    "X-Auth-User",
+    "X-User-Id",
+)
+
+
 class EdgeTlsConfigTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.conf = Path(__file__).resolve().parents[2].joinpath("deploy/split/nginx-tls.conf").read_text(
             encoding="utf-8"
         )
+
+    def _location_block(self, header_line: str) -> str:
+        start = self.conf.index(header_line)
+        brace_open = self.conf.index("{", start)
+        depth = 0
+        for idx in range(brace_open, len(self.conf)):
+            ch = self.conf[idx]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return self.conf[start : idx + 1]
+        raise AssertionError(f"Unclosed location block: {header_line}")
 
     def test_tls_only_and_security_headers(self):
         self.assertIn("listen 443 ssl;", self.conf)
@@ -25,32 +54,37 @@ class EdgeTlsConfigTests(unittest.TestCase):
         api_idx = self.conf.index("location ^~ /api/")
         self.assertLess(oauth_idx, api_idx)
         self.assertLess(webhook_idx, api_idx)
-        oauth_block = self.conf[oauth_idx:webhook_idx]
+        oauth_block = self._location_block("location = /api/v1/auth/oauth/github/callback")
         self.assertIn("access_log off;", oauth_block)
-        webhook_block = self.conf[webhook_idx:api_idx]
+        webhook_block = self._location_block("location = /api/v1/gitci/webhook/github")
         self.assertIn("X-Hub-Signature-256", webhook_block)
         self.assertIn("X-GitHub-Delivery", webhook_block)
 
-    def test_strips_untrusted_identity_headers_and_denies_actuator_and_mcp(self):
-        for header in (
-            "X-DevFlow-Actor-Id",
-            "X-DevFlow-User-Id",
-            "X-DevFlow-Auth-Decision",
-            "X-DevFlow-Actor-Assertion",
-            "X-Forwarded-User",
-        ):
-            self.assertIn(f'proxy_set_header {header} "";', self.conf)
+    def test_every_proxied_location_strips_all_untrusted_identity_headers(self):
+        proxied_locations = (
+            "location = /api/v1/auth/oauth/github/callback",
+            "location = /api/v1/gitci/webhook/github",
+            "location ^~ /api/",
+            "location = /ws",
+        )
+        for loc in proxied_locations:
+            block = self._location_block(loc)
+            for header in STRIPPED_HEADERS:
+                self.assertIn(
+                    f'proxy_set_header {header} "";',
+                    block,
+                    f"{loc} must explicitly strip {header} (Nginx drops server-level proxy_set_header)",
+                )
         self.assertIn("location ^~ /actuator {\n        return 404;", self.conf)
         self.assertIn("location ^~ /sse {\n        return 404;", self.conf)
         self.assertIn("location ^~ /mcp/ {\n        return 404;", self.conf)
 
-    def test_ws_upgrade_preserves_origin_and_api_has_no_spa_fallback(self):
-        ws_idx = self.conf.index("location = /ws")
-        ws_block = self.conf[ws_idx : ws_idx + 500]
+    def test_ws_upgrade_preserves_origin_without_erasing_empty_and_api_has_no_spa_fallback(self):
+        ws_block = self._location_block("location = /ws")
         self.assertIn("proxy_set_header Upgrade $http_upgrade;", ws_block)
         self.assertIn('proxy_set_header Connection "upgrade";', ws_block)
-        self.assertIn("proxy_set_header Origin $http_origin;", ws_block)
-        api_idx = self.conf.index("location ^~ /api/")
-        api_block = self.conf[api_idx:ws_idx]
+        self.assertNotIn("proxy_set_header Origin $http_origin;", ws_block)
+        self.assertIn('if ($http_origin ~* "^null$")', ws_block)
+        api_block = self._location_block("location ^~ /api/")
         self.assertNotIn("try_files", api_block)
         self.assertNotIn("index.html", api_block)

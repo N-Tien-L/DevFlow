@@ -45,10 +45,10 @@ python3 scripts/split/probes.py
 
 echo "[3/5] Running offline Auth bootstrap twice (idempotent, signup stays closed)..."
 run_bootstrap() {
-    stack exec -T auth java -jar /opt/devflow/boot.jar bootstrap \
+    stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-gate-a-smoke auth \
+        java -jar /opt/devflow/boot.jar bootstrap \
         --env LOCAL_ISOLATED \
         --target devflow-gate-a-smoke \
-        --allowlist devflow-gate-a-smoke \
         --version d3-gate-a-v1 \
         --operator gate-a-smoke
 }
@@ -56,8 +56,9 @@ run_bootstrap
 run_bootstrap
 
 # Prove production refusal on live container without mutating DB
-if stack exec -T auth java -jar /opt/devflow/boot.jar bootstrap \
-    --env PRODUCTION --target devflow-gate-a-smoke --allowlist devflow-gate-a-smoke \
+if stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-gate-a-smoke auth \
+    java -jar /opt/devflow/boot.jar bootstrap \
+    --env PRODUCTION --target devflow-gate-a-smoke \
     --version d3-gate-a-v1 --operator gate-a-smoke >/dev/null 2>&1; then
     echo "ERROR: Production bootstrap target was unexpectedly accepted" >&2
     exit 1
@@ -75,34 +76,38 @@ auth_counts=$(stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON
 echo "Auth bootstrap counts (users|workspaces|github_ids|refresh|sessions|mfa): $auth_counts"
 [[ "$auth_counts" == "3|2|2|0|0|0" ]]
 
-echo "[4/5] Probing live gateway default-deny, RFC 7807 ProblemDetail, forged headers & overrides..."
-assert_gateway_deny() {
-    local expected_code=$1 method=$2 path=$3 extra_header=${4:-}
+echo "[4/5] Probing live gateway & direct-owner default-deny, RFC 7807, forged headers & overrides..."
+assert_service_deny() {
+    local service=$1 expected_code=$2 method=$3 path=$4 extra_header=${5:-}
     local body_file status content_type
     body_file=$(mktemp)
     if [[ -n "$extra_header" ]]; then
-        status=$(stack exec -T gateway curl -sS --max-time 5 -X "$method" -H "$extra_header" \
-            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file")
+        stack exec -T "$service" curl -sS --max-time 5 -X "$method" -H "$extra_header" \
+            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
     else
-        status=$(stack exec -T gateway curl -sS --max-time 5 -X "$method" \
-            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file")
+        stack exec -T "$service" curl -sS --max-time 5 -X "$method" \
+            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
     fi
     content_type=$(tail -n 1 "$body_file")
     status=$(tail -n 2 "$body_file" | head -n 1)
     if [[ "$status" != "$expected_code" || "$content_type" != *"application/problem+json"* ]]; then
-        echo "FAIL $method $path: got HTTP $status ($content_type), expected $expected_code problem+json" >&2
+        echo "FAIL $service $method $path: got HTTP $status ($content_type), expected $expected_code problem+json" >&2
         cat "$body_file" >&2
         rm -f "$body_file"
         exit 1
     fi
     rm -f "$body_file"
 }
-assert_gateway_deny 404 POST /api/v1/auth/register
-assert_gateway_deny 404 GET /api/v1/boards/health
-assert_gateway_deny 404 DELETE /api/v1/tasks/00000000-0000-4000-8000-000000000085
-assert_gateway_deny 403 GET /api/v1/auth/me "X-DevFlow-Actor-Id: 00000000-0000-4000-8000-000000000001"
-assert_gateway_deny 403 POST /api/v1/boards "X-HTTP-Method-Override: DELETE"
-assert_gateway_deny 403 GET '/api/v1/tasks/me;jsessionid=abc'
+assert_service_deny gateway 404 POST /api/v1/auth/register
+assert_service_deny gateway 404 GET /api/v1/boards/health
+assert_service_deny gateway 404 DELETE /api/v1/tasks/00000000-0000-4000-8000-000000000085
+assert_service_deny gateway 403 GET /api/v1/auth/me "X-DevFlow-Actor-Id: 00000000-0000-4000-8000-000000000001"
+assert_service_deny gateway 403 POST /api/v1/boards "X-HTTP-Method-Override: DELETE"
+assert_service_deny gateway 403 GET '/api/v1/tasks/me;jsessionid=abc'
+assert_service_deny gateway 403 GET '/api/v1/boards/%68ealth'
+# Direct-owner enforcement on service-auth (devflow.split.owner=auth):
+assert_service_deny auth 403 POST /api/v1/auth/register
+assert_service_deny auth 404 GET /api/v1/tasks/me
 enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/v1/boards/%2fhealth')
 [[ "$enc_status" == "400" || "$enc_status" == "403" ]]
 

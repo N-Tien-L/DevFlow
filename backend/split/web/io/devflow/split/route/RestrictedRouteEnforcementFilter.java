@@ -73,7 +73,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             return false;
         }
         String rawPath = extractRawPath(request);
-        return "/actuator/health".equals(rawPath) || rawPath.startsWith("/actuator/health/");
+        return "/actuator/health".equals(rawPath)
+                || "/actuator/health/liveness".equals(rawPath)
+                || "/actuator/health/readiness".equals(rawPath);
     }
 
     @Override

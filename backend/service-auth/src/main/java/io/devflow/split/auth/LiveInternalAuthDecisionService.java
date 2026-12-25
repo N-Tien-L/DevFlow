@@ -71,14 +71,6 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
                 || !request.operation().isPermittedCaller(request.callerService())) {
             return deny(DENY_UNAUTHORIZED_CALLER, 403, CODE_FORBIDDEN, now);
         }
-
-        ReplayWindow.Result replay = replayWindow.reserve(request.assertionId(), now, deadline);
-        if (replay == ReplayWindow.Result.REPLAYED) {
-            return deny(DENY_REPLAYED_ASSERTION, 401, CODE_REPLAYED_ASSERTION, now);
-        }
-        if (replay == ReplayWindow.Result.FULL) {
-            return unavailable(CODE_DEPENDENCY_UNAVAILABLE, now);
-        }
         if (!matchesTransport(request)) {
             return deny(DENY_WRONG_TRANSPORT, 401, CODE_WRONG_TRANSPORT, now);
         }
@@ -107,6 +99,13 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
             return deny(status, 401, verified.problemCode(), now);
         }
         SplitJwtClaims claims = verified.claims();
+        ReplayWindow.Result replay = replayWindow.reserve(request.assertionId(), now, deadline);
+        if (replay == ReplayWindow.Result.REPLAYED) {
+            return deny(DENY_REPLAYED_ASSERTION, 401, CODE_REPLAYED_ASSERTION, now);
+        }
+        if (replay == ReplayWindow.Result.FULL) {
+            return unavailable(CODE_DEPENDENCY_UNAVAILABLE, now);
+        }
         if (!state.isSessionLive(claims, now)) {
             return deny(DENY_REVOKED, 401, CODE_SESSION_REVOKED, clock.instant());
         }
@@ -118,6 +117,13 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         Optional<SplitAuthState.PatOwner> owner = state.verifyMcpPat(request.presentedCredential(), now);
         if (owner.isEmpty()) {
             return deny(DENY_INVALID_IDENTITY, 401, CODE_UNAUTHORIZED, clock.instant());
+        }
+        ReplayWindow.Result replay = replayWindow.reserve(request.assertionId(), now, deadline);
+        if (replay == ReplayWindow.Result.REPLAYED) {
+            return deny(DENY_REPLAYED_ASSERTION, 401, CODE_REPLAYED_ASSERTION, now);
+        }
+        if (replay == ReplayWindow.Result.FULL) {
+            return unavailable(CODE_DEPENDENCY_UNAVAILABLE, now);
         }
         SplitAuthState.PatOwner actor = owner.get();
         return authorizeWorkspace(request, actor.userId(), null, actor.tokenVersion(), actor.expiresAt(), deadline);
@@ -148,7 +154,7 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         boolean pat = token != null && token.startsWith(PAT_PREFIX);
         return switch (request.transport()) {
             case MCP -> request.credentialKind() == CredentialKind.PERSONAL_ACCESS_TOKEN && pat
-                    && request.operation() != InternalCallerOperation.AUTH_VERIFY_SESSION;
+                    && request.operation() == InternalCallerOperation.AUTH_VERIFY_PAT_MCP;
             case REST, STOMP -> request.credentialKind() == CredentialKind.ACCESS_JWT && !pat
                     && request.operation() != InternalCallerOperation.AUTH_VERIFY_PAT_MCP;
             case WEBHOOK, INTERNAL -> false;

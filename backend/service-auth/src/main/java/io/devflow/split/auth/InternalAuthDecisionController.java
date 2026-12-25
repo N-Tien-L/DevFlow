@@ -35,8 +35,13 @@ public final class InternalAuthDecisionController {
     public ResponseEntity<AuthDecisionResponse> decide(
             @RequestAttribute(name = VERIFIED_REQUEST_ATTRIBUTE, required = false) AuthDecisionRequest verifiedRequest,
             HttpServletRequest request) {
-        AuthDecisionResponse decision = verifiedRequest != null && hasTlsPeer(request)
-                ? decisions.evaluate(verifiedRequest)
+        AuthDecisionRequest sanitized = verifiedRequest == null ? null : new AuthDecisionRequest(
+                verifiedRequest.callerService(), verifiedRequest.operation(), verifiedRequest.transport(),
+                verifiedRequest.credentialKind(), verifiedRequest.presentedCredential(),
+                verifiedRequest.targetWorkspaceId(), verifiedRequest.correlationId(),
+                verifiedRequest.assertionId(), verifiedRequest.requestTime(), verifiedRequest.deadline(), false);
+        AuthDecisionResponse decision = sanitized != null && hasTlsPeer(request)
+                ? decisions.evaluate(sanitized)
                 : AuthDecisionResponse.deny(AuthDecisionStatus.DENY_UNAUTHORIZED_CALLER, 401,
                         AuthDecisionResponse.CODE_UNAUTHORIZED, clock.instant());
         return ResponseEntity.status(decision.httpStatus()).cacheControl(CacheControl.noStore()).body(decision);

@@ -43,8 +43,15 @@ import org.springframework.core.Ordered;
         ManagementContextAutoConfiguration.class, ServletManagementContextAutoConfiguration.class})
 public class Management {
     static void start(BooleanSupplier ready, Runnable close) {
+        start("", ready, close);
+    }
+
+    static void start(String owner, BooleanSupplier ready, Runnable close) {
         var app = new SpringApplication(Management.class);
-        app.setDefaultProperties(Map.of("spring.task.scheduling.enabled", "false"));
+        String resolvedOwner = owner == null ? "" : owner.trim();
+        app.setDefaultProperties(Map.of(
+                "spring.task.scheduling.enabled", "false",
+                "devflow.split.owner", resolvedOwner));
         app.addInitializers(ctx -> {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);

@@ -41,9 +41,6 @@ public final class DefaultRestrictedRoutePolicy implements RestrictedRoutePolicy
                     .map(p -> p.toLowerCase(Locale.ROOT))
                     .collect(Collectors.toUnmodifiableSet());
 
-    private static final List<String> FORBIDDEN_ENCODED_TOKENS = List.of(
-            "%2f", "%2e", "%00", "%5c", "%3b", "%25");
-
     private static final Comparator<RouteEntry> SPECIFICITY_ORDER = Comparator
             .comparingInt(RouteEntry::literalSegmentCount).reversed()
             .thenComparing(DefaultRestrictedRoutePolicy::literalMask, Comparator.reverseOrder())
@@ -280,19 +277,14 @@ public final class DefaultRestrictedRoutePolicy implements RestrictedRoutePolicy
         }
         for (int i = 0; i < rawPath.length(); i++) {
             char c = rawPath.charAt(i);
-            if (c <= 0x1F || c == 0x7F || c == '\\' || c == ';' || c == '?' || c == '#') {
+            // Reject any percent-encoding so MVC decoding cannot resolve a different route than policy.
+            if (c <= 0x1F || c == 0x7F || c == '\\' || c == ';' || c == '?' || c == '#' || c == '%') {
                 return true;
             }
         }
         if (rawPath.contains("//") || rawPath.contains("..")
                 || rawPath.contains("/./") || rawPath.endsWith("/.")) {
             return true;
-        }
-        String lower = rawPath.toLowerCase(Locale.ROOT);
-        for (String token : FORBIDDEN_ENCODED_TOKENS) {
-            if (lower.contains(token)) {
-                return true;
-            }
         }
         return false;
     }

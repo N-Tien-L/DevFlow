@@ -50,12 +50,13 @@ class AuthBootstrapUnitTest {
         PrintStream err = new PrintStream(errBuf, true, StandardCharsets.UTF_8);
 
         // Intentionally bogus DB_PASSWORD_FILE to prove CLI refuses before touching DB/secrets.
-        Map<String, String> env = Map.of("DB_PASSWORD_FILE", "/nonexistent/secret");
+        Map<String, String> env = Map.of(
+                "DB_PASSWORD_FILE", "/nonexistent/secret",
+                "FIXTURE_TARGET_ALLOWLIST", "prod-db,local-db");
 
         int prodExit = AuthBootstrapCli.run(new String[]{
                 "--env", "PRODUCTION",
                 "--target", "prod-db",
-                "--allowlist", "prod-db",
                 "--version", "v1",
                 "--operator", "op-cli"
         }, env, out, err);
@@ -63,7 +64,6 @@ class AuthBootstrapUnitTest {
         int suppressionExit = AuthBootstrapCli.run(new String[]{
                 "--env", "LOCAL_ISOLATED",
                 "--target", "local-db",
-                "--allowlist", "local-db",
                 "--version", "v1",
                 "--operator", "op-cli",
                 "--client-suppression-flag"
@@ -72,15 +72,23 @@ class AuthBootstrapUnitTest {
         int modeExit = AuthBootstrapCli.run(new String[]{
                 "--env", "LOCAL_ISOLATED",
                 "--target", "local-db",
-                "--allowlist", "local-db",
                 "--version", "v1",
                 "--operator", "op-cli",
                 "--invocation-mode", "HTTP_REQUEST"
         }, env, out, err);
 
+        int cliAllowlistExit = AuthBootstrapCli.run(new String[]{
+                "--env", "LOCAL_ISOLATED",
+                "--target", "local-db",
+                "--allowlist", "local-db",
+                "--version", "v1",
+                "--operator", "op-cli"
+        }, env, out, err);
+
         assertEquals(1, prodExit);
         assertEquals(1, suppressionExit);
         assertEquals(1, modeExit);
+        assertEquals(2, cliAllowlistExit);
         String stderr = errBuf.toString(StandardCharsets.UTF_8);
         assertTrue(stderr.contains("REFUSED_PRODUCTION_TARGET"));
         assertTrue(stderr.contains("REFUSED_CLIENT_SUPPRESSION_FLAG"));

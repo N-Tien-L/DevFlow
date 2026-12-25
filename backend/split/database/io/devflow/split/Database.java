@@ -54,7 +54,7 @@ final class Database {
             flyway.validate();
             if (flyway.info().current() == null) throw new IllegalStateException("Missing owned history");
             org.slf4j.LoggerFactory.getLogger(Database.class).info("Runtime pool limit {}", data.getMaximumPoolSize());
-            Management.start(() -> ready(data, owner, role), data::close);
+            Management.start(owner, () -> ready(data, owner, role), data::close);
         } catch (RuntimeException failure) {
             data.close();
             throw failure;

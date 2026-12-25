@@ -240,7 +240,7 @@ public final class ScopedAuthHttpAdapter implements AuthApi {
                 throw new IllegalStateException("Incomplete findUsers batch response: expected JSON object");
             }
             JsonNode completeNode = root.get("complete");
-            if (completeNode != null && !completeNode.asBoolean(false)) {
+            if (completeNode == null || !completeNode.isBoolean() || !completeNode.asBoolean()) {
                 throw new IllegalStateException("Incomplete findUsers batch response from Auth");
             }
             JsonNode usersNode = root.get("users");

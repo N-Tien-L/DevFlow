@@ -27,6 +27,9 @@ public interface RestrictedRoutePolicy {
             "X-DevFlow-Workspace-Id",
             "X-DevFlow-Auth-Decision",
             "X-DevFlow-Actor-Assertion",
+            "X-DevFlow-Caller-Service",
+            "X-DevFlow-Assertion-Id",
+            "X-DevFlow-Deadline-Epoch-Ms",
             "X-Forwarded-User",
             "X-Auth-User",
             "X-User-Id"
