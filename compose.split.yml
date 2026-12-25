@@ -1,0 +1,238 @@
+# Ephemeral private rehearsal. No host ports, external networks or public routes.
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 40s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-service: &service
+  <<: *hardened
+  networks: [apps, data]
+  read_only: true
+  tmpfs: [/tmp:size=32m]
+  healthcheck:
+    test: [CMD, curl, -fsS, --max-time, '4', http://localhost:8081/actuator/health/readiness]
+    interval: 5s
+    timeout: 5s
+    retries: 15
+    start_period: 10s
+
+x-job: &job
+  <<: *hardened
+  networks: [data]
+  read_only: true
+  tmpfs: [/tmp:size=32m]
+  command: [migrate]
+  mem_limit: 320m
+  depends_on:
+    postgres: {condition: service_healthy}
+
+networks:
+  apps: {internal: true}
+  data: {internal: true}
+
+services:
+  postgres:
+    <<: *hardened
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    image: ${SPLIT_POSTGRES:-postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73}
+    networks: [data]
+    mem_limit: 1280m
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+    secrets: [admin]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -h, localhost, -U, postgres]
+      interval: 3s
+      retries: 20
+
+  provision:
+    <<: *hardened
+    profiles: [provision]
+    user: postgres
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    networks: [data]
+    mem_limit: 128m
+    depends_on:
+      postgres: {condition: service_healthy}
+    entrypoint: [sh, /provision.sh]
+    volumes: [./scripts/split/provision.sh:/provision.sh:ro]
+    secrets:
+      - admin
+      - auth_runtime
+      - auth_migration
+      - board_runtime
+      - board_migration
+      - gitci_runtime
+      - gitci_migration
+      - ai_runtime
+      - ai_migration
+      - notification_runtime
+      - notification_migration
+
+  rabbitmq:
+    <<: *hardened
+    user: rabbitmq
+    image: rabbitmq:4-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
+    networks: [data]
+    mem_limit: 512m
+    secrets:
+      - {source: broker, target: /etc/rabbitmq/conf.d/90-user.conf}
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_running]
+      start_period: 20s
+      interval: 10s
+      retries: 12
+
+  redis:
+    <<: *hardened
+    user: redis
+    image: redis:7@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    networks: [data]
+    mem_limit: 192m
+    secrets: [cache]
+    command: [redis-server, /run/secrets/cache, --save, "", --appendonly, "no",
+              --maxmemory, 144mb, --maxmemory-policy, noeviction]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH=$$(cut -d " " -f2 /run/secrets/cache) redis-cli ping | grep -qx PONG']
+      interval: 5s
+      retries: 12
+
+  gateway:
+    <<: *service
+    networks: [apps]
+    image: ${COMPOSE_PROJECT_NAME}-gateway:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: gateway}
+    mem_limit: 448m
+    depends_on:
+      auth: {condition: service_healthy}
+      board: {condition: service_healthy}
+      gitci: {condition: service_healthy}
+      ai: {condition: service_healthy}
+      notification: {condition: service_healthy}
+
+  migrate-auth:
+    <<: *job
+    image: ${COMPOSE_PROJECT_NAME}-auth:local
+    pull_policy: never
+    secrets:
+      - {source: auth_migration, target: db_password}
+
+  auth:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-auth:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: service-auth}
+    mem_limit: 512m
+    secrets:
+      - {source: auth_runtime, target: db_password}
+    depends_on:
+      migrate-auth: {condition: service_completed_successfully}
+
+  migrate-board:
+    <<: *job
+    image: ${COMPOSE_PROJECT_NAME}-board:local
+    pull_policy: never
+    secrets:
+      - {source: board_migration, target: db_password}
+
+  board:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-board:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: service-board}
+    mem_limit: 640m
+    secrets:
+      - {source: board_runtime, target: db_password}
+    depends_on:
+      migrate-board: {condition: service_completed_successfully}
+
+  migrate-gitci:
+    <<: *job
+    image: ${COMPOSE_PROJECT_NAME}-gitci:local
+    pull_policy: never
+    secrets:
+      - {source: gitci_migration, target: db_password}
+
+  gitci:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-gitci:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: service-gitci}
+    mem_limit: 512m
+    secrets:
+      - {source: gitci_runtime, target: db_password}
+    depends_on:
+      migrate-gitci: {condition: service_completed_successfully}
+
+  migrate-ai:
+    <<: *job
+    image: ${COMPOSE_PROJECT_NAME}-ai:local
+    pull_policy: never
+    secrets:
+      - {source: ai_migration, target: db_password}
+
+  ai:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-ai:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: service-ai}
+    mem_limit: 640m
+    secrets:
+      - {source: ai_runtime, target: db_password}
+    depends_on:
+      migrate-ai: {condition: service_completed_successfully}
+
+  migrate-notification:
+    <<: *job
+    image: ${COMPOSE_PROJECT_NAME}-notification:local
+    pull_policy: never
+    secrets:
+      - {source: notification_migration, target: db_password}
+
+  notification:
+    <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-notification:local
+    build:
+      context: backend
+      dockerfile: Dockerfile.split
+      args: {MODULE: service-notification}
+    mem_limit: 448m
+    secrets:
+      - {source: notification_runtime, target: db_password}
+    depends_on:
+      migrate-notification: {condition: service_completed_successfully}
+
+volumes:
+  pgdata:
+
+secrets:
+  admin: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/admin"}
+  broker: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/broker"}
+  cache: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/cache"}
+  auth_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_runtime"}
+  auth_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_migration"}
+  board_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/board_runtime"}
+  board_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/board_migration"}
+  gitci_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/gitci_runtime"}
+  gitci_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/gitci_migration"}
+  ai_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/ai_runtime"}
+  ai_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/ai_migration"}
+  notification_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/notification_runtime"}
+  notification_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/notification_migration"}

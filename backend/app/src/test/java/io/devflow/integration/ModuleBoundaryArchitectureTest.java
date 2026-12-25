@@ -36,12 +36,17 @@ class ModuleBoundaryArchitectureTest {
         Path backendRoot = resolveBackendRoot();
         List<String> violations = new ArrayList<>();
 
+        violations.addAll(scanModuleSources(backendRoot.resolve("gateway/src/main/java"), "gateway", ModuleKind.SHARED));
+        violations.addAll(scanModuleSources(backendRoot.resolve("split"), "split", ModuleKind.SHARED));
+
         // 1. :common must not import any business module package
         violations.addAll(scanModuleSources(backendRoot.resolve("common/src/main/java"), "common", ModuleKind.COMMON));
 
         // 2. Each -api module must stay pure (no internal imports, no foreign module imports, no impl annotations)
         // 3. Each -impl module must never import another module's .internal.* package
         for (String module : MODULES) {
+            violations.addAll(scanModuleSources(
+                    backendRoot.resolve("service-" + module + "/src/main/java"), module, ModuleKind.SERVICE));
             violations.addAll(scanModuleSources(
                     backendRoot.resolve(module + "-api/src/main/java"), module, ModuleKind.API));
             violations.addAll(scanModuleSources(
@@ -55,6 +60,10 @@ class ModuleBoundaryArchitectureTest {
 
     @Test
     void arch03_validatorReliablyDetectsSyntheticBoundaryViolations() {
+        assertThat(validateSource("gateway", "gateway", ModuleKind.SHARED,
+                "import io.devflow.board.api.Board;")).isNotEmpty();
+        assertThat(validateSource("service-auth", "auth", ModuleKind.SERVICE,
+                "import io.devflow.board.internal.Board;")).isNotEmpty();
         String crossInternalImport = """
                 package io.devflow.board.internal;
                 import io.devflow.gitci.internal.GitDomainEventOutbox;
@@ -127,6 +136,7 @@ class ModuleBoundaryArchitectureTest {
                 continue;
             }
             switch (kind) {
+                case SHARED -> violations.add(label + ": split infrastructure imports " + fullImport);
                 case COMMON -> violations.add(label + ": :common must not import business module '" + fullImport + "'");
                 case API -> {
                     if ("internal".equals(targetLayer)) {
@@ -135,7 +145,7 @@ class ModuleBoundaryArchitectureTest {
                         violations.add(label + ": -api must not import foreign module '" + fullImport + "'");
                     }
                 }
-                case IMPL -> {
+                case IMPL, SERVICE -> {
                     if ("internal".equals(targetLayer) && !targetModule.equals(ownerModule)) {
                         violations.add(label + ": forbidden cross-module internal import '" + fullImport + "'");
                     }
@@ -163,7 +173,7 @@ class ModuleBoundaryArchitectureTest {
     }
 
     enum ModuleKind {
-        COMMON,
+        SERVICE, SHARED, COMMON,
         API,
         IMPL
     }

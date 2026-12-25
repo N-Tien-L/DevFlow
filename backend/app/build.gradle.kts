@@ -5,7 +5,7 @@ plugins {
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
 
-    // The ONLY project allowed to depend on -impl modules: it wires the modular
+    // The only project assembling all implementations: it wires the modular
     // monolith into one deployable (ARCHITECTURE.md Sections 1 and 7).
     implementation(project(":common"))
     implementation(project(":auth-impl"))

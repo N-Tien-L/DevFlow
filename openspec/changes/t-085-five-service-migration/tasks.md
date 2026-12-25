@@ -15,23 +15,23 @@ authorization, durability, restore and five service/database boundaries througho
 
 ## 1. D1 — Baseline and inputs
 
-- [ ] 1.1 Check the existing worktree and compare the proposed implementation base to `065ccdfb07e9cd056605a7fa74067b3e11215d5f`. Reconcile any drift in design Appendices A–D against source before coding. Confirm no coordinator or T-070 changes.
-- [ ] 1.2 Capture the comparison test baseline, separate 355 backend test files (140 in app) from executed test counts and record T-085 scope and P0 deferrals. Confirm temporary DNS control, test network and certificate availability by D2, GitHub callback and device by D3, Expo revision before D6 and VPS, staging DNS and vault by D7.
-- [ ] 1.3 Start the acceptance matrix and daily T-045 trace log. Map P0-4, P1-1 and P1-2 to named checks. Record an explicit no-go for missing mandatory inputs.
+- [x] 1.1 Check the existing worktree and compare the proposed implementation base to `065ccdfb07e9cd056605a7fa74067b3e11215d5f`. Reconcile any drift in design Appendices A–D against source before coding. Confirm no coordinator or T-070 changes.
+- [ ] 1.2 Capture the comparison test baseline, separate 357 backend test files (141 in app) from executed test counts and record T-085 scope and P0 deferrals. Confirm temporary DNS control, test network and certificate availability by D2, GitHub callback and device by D3, Expo revision before D6 and VPS, staging DNS and vault by D7.
+- [x] 1.3 Start the acceptance matrix and daily T-045 trace log. Map P0-4, P1-1 and P1-2 to named checks. Record an explicit no-go for missing mandatory inputs.
 
 ## 2. D2 — Build and minimal private stack
 
-- [ ] 2.1 Fail boundary, artifact and CI path-filter tests on foreign implementations, gateway business dependencies, comparison DB access or skipped checks.
-- [ ] 2.2 Split Gradle settings, build and Docker targets. Update the split boundary rules and extend `:verifyModuleBoundaries` through runtime classpaths. Keep `app` isolated. Verify six distinct images build with capped heaps.
-- [ ] 2.3 Prepare private Compose services, readiness probes, separate secrets, broker and Redis. Deny ingress and disable unported handlers and workers. Verify configuration and no host data ports before boot.
+- [x] 2.1 Fail boundary, artifact and CI path-filter tests on foreign implementations, gateway business dependencies, comparison DB access or skipped checks.
+- [x] 2.2 Split Gradle settings, build and Docker targets. Update the split boundary rules and extend `:verifyModuleBoundaries` through runtime classpaths. Keep `app` isolated. Verify six distinct images build with capped heaps.
+- [x] 2.3 Prepare private Compose services, readiness probes, separate secrets, broker and Redis. Deny ingress and disable unported handlers and workers. Verify configuration and no host data ports before boot.
 - [ ] 2.4 Prepare the temporary hostname, private DNS and DNS-validated certificate for the test host. Preflight the DNS record and certificate chain locally before routing traffic. Keep ingress blocked until §4 passes.
 
 ## 3. D2 — Database isolation before application startup
 
-- [ ] 3.1 Fail Testcontainers checks for duplicate versions, protected SQL changes, role leakage, wrong history, extension loss and trigger regressions. Include `MobileOAuthAndSessionsMigrationIntegrationTest` and `NotificationPushSchemaIntegrationTest`.
-- [ ] 3.2 Provision five PostgreSQL 17 databases with offline grants, extensions and separate runtime and migration roles. Prove own access, runtime DDL denial, 20 runtime and 20 migration cross-connect denials.
-- [ ] 3.3 Derive owned histories from immutable V1–V48 per design §3. Guard global next free number in CI. Disable baseline-on-migrate. Verify two fresh runs and restart, 76 tables, 78 local FKs after removing six cascades, 280 indexes, V15/V46 effects and optional vector fallback.
-- [ ] 3.4 Boot only after migration succeeds. Verify six probes, distinct PIDs, correct DB identities and pools 4/6/4/3/3. Measure startup. If behind, reuse one build template and drop all optional paths.
+- [x] 3.1 Fail Testcontainers checks for duplicate versions, protected SQL changes, role leakage, wrong history, extension loss and trigger regressions. Include `MobileOAuthAndSessionsMigrationIntegrationTest` and `NotificationPushSchemaIntegrationTest`.
+- [x] 3.2 Provision five PostgreSQL 17 databases with offline grants, extensions and separate runtime and migration roles. Prove own access, runtime DDL denial, 20 runtime and 20 migration cross-connect denials.
+- [x] 3.3 Derive owned histories from immutable V1–V49 per design §3. Guard global next free number in CI. Disable baseline-on-migrate. Verify two fresh runs and restart, 77 tables, 79 local FKs after removing six cascades, 281 indexes (282 with vector), V15/V46 effects and optional vector fallback.
+- [x] 3.4 Boot only after migration succeeds. Verify six probes, distinct PIDs, correct DB identities and pools 4/6/4/3/3. Measure startup. If behind, reuse one build template and drop all optional paths.
 
 ## 4. D3 — Restricted profile and bootstrap before exposure
 

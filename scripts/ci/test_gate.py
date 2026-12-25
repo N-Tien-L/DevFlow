@@ -12,7 +12,7 @@ class GateTests(unittest.TestCase):
 
     def setUp(self):
         self.scopes = ["backend", "frontend", "spec", "tools"]
-        self.shards = ["backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b"]
+        self.shards = ["backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b", "split"]
         self.needs = {"changes": {"outputs": dict.fromkeys(self.scopes, "true"), "result": "success"}}
         self.needs.update({job: {"result": "success"} for job in self.scopes[1:]})
         self.needs.update({job: {"result": "success", "outputs": {"proof": "ok"}} for job in self.shards})

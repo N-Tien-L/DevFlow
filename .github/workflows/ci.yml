@@ -85,6 +85,32 @@ jobs:
             esac
           done
 
+  split:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      proof: ${{ steps.verify.outputs.proof }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/main') }}
+      - id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        run: |
+          scripts/split/check.sh
+          echo 'proof=ok' >> "$GITHUB_OUTPUT"
+
   backend-modules:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
@@ -143,7 +169,7 @@ jobs:
       ${{ github.event_name == 'pull_request' && github.event.action == 'edited' &&
         !github.event.changes.base && (github.event.changes.title || github.event.changes.body) &&
         'CI Metadata Edit' || 'CI Gate' }}
-    needs: [changes, backend-modules, backend-h2, backend-pg-a, backend-pg-b, frontend, spec, tools]
+    needs: [changes, split, backend-modules, backend-h2, backend-pg-a, backend-pg-b, frontend, spec, tools]
     if: >-
       always() &&
       !(github.event_name == 'pull_request' && github.event.action == 'edited' &&
@@ -160,7 +186,7 @@ jobs:
             all(("frontend", "spec", "tools") as $job | .changes.outputs[$job] as $selected |
               ($selected == "true" and .[$job].result == "success") or
               ($selected == "false" and .[$job].result == "skipped"); .) and
-            all(("backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b") as $job |
+            all(("split", "backend-modules", "backend-h2", "backend-pg-a", "backend-pg-b") as $job |
               .changes.outputs.backend as $selected |
               ($selected == "true" and .[$job].result == "success" and .[$job].outputs.proof == "ok") or
               ($selected == "false" and .[$job].result == "skipped"); .)

@@ -6,6 +6,9 @@ from scope import ALL, APP, jobs, select
 
 class ScopeTests(unittest.TestCase):
     def test_paths(self):
+        for path in ("compose.split.yml", "scripts/split/check.sh", "backend/gateway/build.gradle.kts",
+                     "backend/service-auth/src/main/resources/db/migration/V50__owned.sql"):
+            self.assertIn("backend", jobs(path))
         for path, expected in {
             "README.md": set(), "docs/report.md": set(), "docs/run.sh": ALL,
             "openspec/changes/a/tasks.md": {"spec"},

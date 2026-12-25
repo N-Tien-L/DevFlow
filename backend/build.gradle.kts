@@ -56,16 +56,77 @@ subprojects {
  *   :app               -> everything (it is the bootstrap/deployable)
  * Fails the build if anyone adds an impl -> impl dependency line.
  */
+val deployables = subprojects.filter { it.name.startsWith("service-") || it.name == "gateway" }
+configure(deployables) {
+    apply(plugin = "org.springframework.boot")
+    extensions.configure<SourceSetContainer> {
+        named("main") {
+            java.srcDir(rootProject.file("split/web"))
+            if (project.name != "gateway") java.srcDir(rootProject.file("split/database"))
+        }
+    }
+    dependencies {
+        "implementation"(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
+        "implementation"("org.springframework.boot:spring-boot-starter-web")
+        "implementation"("org.springframework.boot:spring-boot-starter-actuator")
+        if (project.name != "gateway") {
+            val owner = project.name.removePrefix("service-")
+            "implementation"(project(":common"))
+            "implementation"(project(":${owner}-api"))
+            "implementation"(project(":${owner}-impl"))
+            "implementation"("org.springframework.boot:spring-boot-starter-jdbc")
+            "implementation"("org.flywaydb:flyway-core")
+            "implementation"("org.flywaydb:flyway-database-postgresql")
+            "runtimeOnly"("org.postgresql:postgresql")
+        }
+    }
+    tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
+        archiveFileName.set("boot.jar")
+    }
+}
+
+tasks.register("splitBootJars") {
+    dependsOn(deployables.map { "${it.path}:bootJar" }, ":verifyModuleBoundaries")
+}
+
 val verifyModuleBoundaries by tasks.registering {
     description = "Verifies ARCHITECTURE.md Section 10 module boundaries in Gradle dependencies."
     group = "verification"
     doLast {
-        val implPaths = subprojects.filter { it.name.endsWith("-impl") }.map { it.path }.toSet()
+        deployables.forEach { module ->
+            val owner = module.name.removePrefix("service-")
+            val databaseLibrary = Regex(
+                "(?i)(postgresql|h2|mysql|mariadb|flyway|spring-jdbc|sqlite-jdbc|ojdbc|mssql-jdbc|" +
+                    "hikaricp|r2dbc|spring-.*r2dbc|hibernate-core|spring-data-jpa|jakarta[.]persistence|" +
+                    "spring-boot-starter-(jdbc|data-jpa)|liquibase|jooq)([-.0-9].*)?"
+            )
+            for (name in listOf("compileClasspath", "runtimeClasspath")) {
+                val classpath = module.configurations.getByName(name)
+                val components = classpath.incoming.resolutionResult.allComponents
+                val paths = components.mapNotNull {
+                    (it.id as? org.gradle.api.artifacts.component.ProjectComponentIdentifier)?.projectPath
+                }.toSet() - module.path
+                if (module.name == "gateway") {
+                    require(paths.isEmpty()) { "Gateway must not depend on $paths" }
+                    val forbidden = components.mapNotNull {
+                        it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier
+                    }.filter { it.group == "io.devflow" || databaseLibrary.matches(it.module) }
+                    require(forbidden.isEmpty() && classpath.files.none { databaseLibrary.matches(it.name) }) {
+                        "Gateway cannot include database libraries on $name: $forbidden"
+                    }
+                } else {
+                    require(paths.all { it == ":common" || it.endsWith("-api") || it == ":${owner}-impl" } &&
+                        ":${owner}-impl" in paths) {
+                        "Invalid runtime dependencies for ${module.path} ($name): $paths"
+                    }
+                }
+            }
+        }
         subprojects.filter { it.name != "app" }.forEach { module ->
             module.configurations.forEach { config ->
                 config.dependencies.withType(org.gradle.api.artifacts.ProjectDependency::class.java)
                     .forEach { dep ->
-                        val target = dep.dependencyProject.path
+                        val target = dep.path
                         if (module.path == ":common") {
                             throw IllegalArgumentException(
                                 "Module boundary violation: ':common' must not depend on '$target' " +
@@ -78,7 +139,10 @@ val verifyModuleBoundaries by tasks.registering {
                                     "but depends on '$target' (ARCHITECTURE.md Section 10)."
                             }
                         }
-                        require(target !in implPaths) {
+                        val ownImpl = module.name.startsWith("service-") &&
+                            target == ":${module.name.removePrefix("service-")}-impl"
+                        require(module.name != "gateway" &&
+                            (target == ":common" || target.endsWith("-api") || ownImpl)) {
                             "Module boundary violation: '${module.path}' depends on '$target'. " +
                                 "Depend on its -api project instead (ARCHITECTURE.md Section 10)."
                         }
