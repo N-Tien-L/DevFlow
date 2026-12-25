@@ -36,15 +36,17 @@ public class GitHubSignInService {
     private final EmailDomainValidator emailDomainValidator;
     private final OAuthGrantService grantService;
     private final Clock clock;
+    private final GitHubOAuthProperties properties;
 
     public GitHubSignInService(UserRepository userRepository, UserIdentityRepository identityRepository,
                                EmailDomainValidator emailDomainValidator, OAuthGrantService grantService,
-                               Clock clock) {
+                               Clock clock, GitHubOAuthProperties properties) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
         this.emailDomainValidator = emailDomainValidator;
         this.grantService = grantService;
         this.clock = clock;
+        this.properties = properties;
     }
 
     /** Result of a LOGIN callback: the metric outcome and the raw handoff code for the SPA. */
@@ -81,6 +83,10 @@ public class GitHubSignInService {
         // 1. The link, not the email, identifies a returning user.
         Optional<UserIdentityEntity> linked =
                 identityRepository.findByProviderAndProviderUserId(IdentityProvider.GITHUB, profile.idAsString());
+        if (properties.isRestrictedPrebindingOnly()
+                && (profile.id() <= 0 || linked.filter(identity -> identity.getUser().isActive()).isEmpty())) {
+            throw new OAuthFailure(OAuthFailure.LINK_REQUIRED, "link_required");
+        }
         if (linked.isPresent()) {
             UserIdentityEntity identity = linked.get();
             identity.refresh(profile.login(), profile.verifiedEmails(), now);
