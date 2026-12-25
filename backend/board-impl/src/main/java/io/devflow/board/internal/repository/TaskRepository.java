@@ -18,6 +18,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
 
+    /** Same definition as {@link TaskLinkRepository#countActiveBlockersByBlockedTaskIds}: open, unarchived blocker. */
+    String ACTIVE_BLOCKER = """
+            select 1 from TaskLinkEntity link, TaskEntity blocker
+            join blocker.column blockerColumn
+            where link.blockedTaskId = task.id
+              and blocker.id = link.blockerTaskId
+              and blocker.archived = false
+              and blockerColumn.statusCategory <> io.devflow.board.internal.entity.StatusCategory.DONE""";
+
     @Query("""
             select count(task) > 0 from TaskEntity task
             where task.id = :taskId and task.column.board.workspaceId = :workspaceId
@@ -144,6 +153,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when task.dueDate is null then 1 else 0 end asc,
                      task.dueDate asc, task.id asc
             """)
@@ -155,6 +169,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /** Due date descending, nulls last, id ascending. */
@@ -175,6 +190,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when task.dueDate is null then 1 else 0 end asc,
                      task.dueDate desc, task.id asc
             """)
@@ -186,6 +206,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /** Priority ascending (LOW to URGENT), id ascending. */
@@ -206,6 +227,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when task.priority = io.devflow.board.internal.entity.TaskPriority.LOW then 0
                           when task.priority = io.devflow.board.internal.entity.TaskPriority.MEDIUM then 1
                           when task.priority = io.devflow.board.internal.entity.TaskPriority.HIGH then 2
@@ -220,6 +246,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /** Priority descending (URGENT to LOW), id ascending. */
@@ -240,6 +267,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when task.priority = io.devflow.board.internal.entity.TaskPriority.LOW then 3
                           when task.priority = io.devflow.board.internal.entity.TaskPriority.MEDIUM then 2
                           when task.priority = io.devflow.board.internal.entity.TaskPriority.HIGH then 1
@@ -254,6 +286,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /** Status ascending (TODO to DONE), id ascending. */
@@ -274,6 +307,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.TODO then 0
                           when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_PROGRESS then 1
                           when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_REVIEW then 2
@@ -288,6 +326,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /** Status descending (DONE to TODO), id ascending. */
@@ -308,6 +347,11 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
               and (:priority is null or task.priority = :priority)
               and (:dateFilter = 0 or (task.dueDate is not null
                    and task.dueDate >= :dueFrom and task.dueDate < :dueToExclusive))
+              and (:blockedFilter = 0
+                   or (:blockedFilter = 1 and exists (""" + ACTIVE_BLOCKER + """
+                   ))
+                   or (:blockedFilter = 2 and not exists (""" + ACTIVE_BLOCKER + """
+                   )))
             order by case when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.TODO then 3
                           when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_PROGRESS then 2
                           when column.statusCategory = io.devflow.board.internal.entity.StatusCategory.IN_REVIEW then 1
@@ -322,6 +366,7 @@ public interface TaskRepository extends JpaRepository<TaskEntity, UUID> {
             @Param("dueFrom") Instant dueFrom,
             @Param("dueToExclusive") Instant dueToExclusive,
             @Param("dateFilter") int dateFilter,
+            @Param("blockedFilter") int blockedFilter,
             Pageable pageable);
 
     /**
