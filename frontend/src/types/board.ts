@@ -377,6 +377,8 @@ export interface MyTasksQuery {
   status?: ColumnStatusCategory;
   dueFrom?: string;
   dueTo?: string;
+  /** IANA zone that dueFrom/dueTo are calendar days in; the server assumes UTC without it. */
+  timeZone?: string;
   sort?: 'dueDate' | 'priority' | 'status';
   direction?: 'asc' | 'desc';
   page?: number;

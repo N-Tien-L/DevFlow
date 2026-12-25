@@ -326,6 +326,7 @@ export function TaskDetailModal({
   const [watchersLoadFailed, setWatchersLoadFailed] = useState(false);
   const [watchersReloadKey, setWatchersReloadKey] = useState(0);
   const [watcherBusy, setWatcherBusy] = useState(false);
+  const [customFieldsDirty, setCustomFieldsDirty] = useState(false);
   const [watcherError, setWatcherError] = useState<string | null>(null);
   const watcherWait = useCountdown();
   const watcherControllerRef = useRef<AbortController | null>(null);
@@ -349,7 +350,7 @@ export function TaskDetailModal({
 
   const dirty = Boolean(task && draft && !sameDraft(draft, draftFrom(task)));
   const commentDirty = Boolean(commentDraft.trim());
-  const hasUnsaved = dirty || commentDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
+  const hasUnsaved = dirty || commentDirty || customFieldsDirty || Boolean(commentEdit && commentEdit.draft !== commentEdit.base.content);
   const latestEditedComment = commentEdit && comments.find((comment) => comment.id === commentEdit.base.id);
   const commentVersionChanged = latestEditedComment?.version !== commentEdit?.base.version;
   const isArchived = !canEdit || remoteDeleted || remoteUnavailable || Boolean(remoteTask?.archived ?? task?.archived);
@@ -2018,6 +2019,7 @@ export function TaskDetailModal({
                       taskId={task.id}
                       canEdit={!isArchived && !saving}
                       refreshVersion={detailRefreshKey}
+                      onDirtyChange={setCustomFieldsDirty}
                     />
 
                     <dl className="space-y-2.5 border-t border-slate-200/80 pt-3.5 text-xs">
@@ -2074,7 +2076,7 @@ export function TaskDetailModal({
                       <p>
                         {remoteDeleted || remoteUnavailable
                           ? 'Công việc không còn khả dụng. Bản nháp hiện có được giữ tại máy và không thể gửi.'
-                          : 'Board đang lưu trữ, đồng bộ hoặc mất kết nối. Bạn chỉ có thể xem chi tiết cho đến khi quyền sửa được xác nhận.'}
+                          : 'Board đang lưu trữ hoặc mất kết nối. Bạn chỉ có thể xem chi tiết cho đến khi quyền sửa được xác nhận.'}
                       </p>
                     </div>
                   )}

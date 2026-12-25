@@ -40,17 +40,17 @@ class NotificationServiceTest {
                 preferences, email, eligibility, Clock.systemUTC());
     }
     void deliver(NotificationService service) {
-        service.deliver(user, event, null, null, "task.created", "<b>Assigned</b>", "<p>A task was assigned.</p>");
+        service.deliver(user, event, null, null, "task.created", " Assigned ", "Change List<String> to a < b & c > d");
     }
 
-    @Test void onlyNewRowsArePushedAndCountedAndContentIsPlainText() {
+    @Test void onlyNewRowsArePushedAndCountedAndContentIsKeptAsTyped() {
         when(repository.insert(eq(user), any())).thenReturn(true, false);
         var service = service(metrics);
         deliver(service); deliver(service);
         var payload = ArgumentCaptor.forClass(NotificationResponse.class);
         verify(messaging).convertAndSendToUser(eq(user.toString()), eq("/queue/notifications"), payload.capture());
         assertThat(payload.getValue().title()).isEqualTo("Assigned");
-        assertThat(payload.getValue().content()).isEqualTo("A task was assigned.");
+        assertThat(payload.getValue().content()).isEqualTo("Change List<String> to a < b & c > d");
         assertThat(metrics.get("devflow.notification.delivered").counter().count()).isEqualTo(1);
     }
 
@@ -93,7 +93,7 @@ class NotificationServiceTest {
 
     @Test void invalidSystemTextIsRejectedBeforePersistence() {
         var service = service(metrics);
-        assertThatThrownBy(() -> service.sendToUser(user, "<b> </b>", "body")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.sendToUser(user, "  ", "body")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.sendToUser(user, "a".repeat(256), "body")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.sendToUser(user, "title", "a".repeat(4001))).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository, messaging);

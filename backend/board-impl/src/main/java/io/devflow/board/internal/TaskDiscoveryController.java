@@ -40,13 +40,14 @@ public class TaskDiscoveryController {
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "dueFrom", required = false) String dueFrom,
             @RequestParam(name = "dueTo", required = false) String dueTo,
+            @RequestParam(name = "timeZone", required = false) String timeZone,
             @RequestParam(name = "sort", required = false, defaultValue = "dueDate") String sort,
             @RequestParam(name = "direction", required = false, defaultValue = "asc") String direction,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore().cachePrivate())
-                .body(discoveryService.myTasks(workspaceId, priority, status, dueFrom, dueTo, sort, direction,
-                        page, size));
+                .body(discoveryService.myTasks(workspaceId, priority, status, dueFrom, dueTo, timeZone, sort,
+                        direction, page, size));
     }
 }

@@ -310,7 +310,7 @@ describe('TaskChecklistSection', () => {
     expect(onProgressChange).toHaveBeenLastCalledWith(0, 1);
   });
 
-  it('closes inline editor when canEdit flips false, respects IME composing on Enter, and stops Escape propagation', async () => {
+  it('hides the inline editor while read-only and keeps its draft, respects IME composing on Enter, and stops Escape propagation', async () => {
     const request = mockAuth(async () => [makeItem('item-1', 'Tiếng Việt', 0, false)]);
     const parentKeyDown = vi.fn();
 
@@ -343,11 +343,13 @@ describe('TaskChecklistSection', () => {
     expect(container?.querySelector('input[aria-label="Sửa nội dung mục kiểm tra"]')).toBeNull();
     expect(parentKeyDown).not.toHaveBeenCalled();
 
-    // Re-open inline editor, then flip canEdit -> false mid-edit -> editor locks/closes immediately
+    // Re-open inline editor, then flip canEdit -> false mid-edit -> editor hides immediately
     await act(async () => {
       container?.querySelector<HTMLButtonElement>('button[aria-label="Sửa Tiếng Việt"]')?.click();
     });
-    expect(container?.querySelector('input[aria-label="Sửa nội dung mục kiểm tra"]')).not.toBeNull();
+    const reopened = container?.querySelector<HTMLInputElement>('input[aria-label="Sửa nội dung mục kiểm tra"]');
+    expect(reopened).not.toBeNull();
+    await act(async () => { if (reopened) setNativeValue(reopened, 'Đang sửa dở'); });
 
     await act(async () => {
       root?.render(
@@ -358,6 +360,17 @@ describe('TaskChecklistSection', () => {
     });
     await settle();
     expect(container?.querySelector('input[aria-label="Sửa nội dung mục kiểm tra"]')).toBeNull();
+
+    // Write access returns, e.g. after the task save or a reconnect: the typed text is still there.
+    await act(async () => {
+      root?.render(
+        <div onKeyDown={parentKeyDown}>
+          <TaskChecklistSection taskId="task-1" canEdit />
+        </div>,
+      );
+    });
+    expect(container?.querySelector<HTMLInputElement>('input[aria-label="Sửa nội dung mục kiểm tra"]')?.value)
+      .toBe('Đang sửa dở');
   });
 
   it('aborts in-flight checklist mutation on unmount and does not invoke onProgressChange afterwards', async () => {

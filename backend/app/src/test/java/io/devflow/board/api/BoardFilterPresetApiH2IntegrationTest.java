@@ -78,17 +78,17 @@ class BoardFilterPresetApiH2IntegrationTest {
     }
 
     @Test
-    void supportsUserAndBoardScopesPrivateVisibilityAliasRouteSanitizationAndDeletion() throws Exception {
+    void supportsUserAndBoardScopesPrivateVisibilityAliasRouteNameNormalizationAndDeletion() throws Exception {
         UUID labelId = UUID.randomUUID();
         double createSuccessBefore = presetMetric("create", "user", "success");
         double deleteSuccessBefore = presetMetric("delete", "user", "success");
 
-        // Member A saves a USER preset with HTML markup that gets sanitized.
+        // Member A saves a USER preset whose name is kept as typed, apart from extra spaces.
         MvcResult userAResult = mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
                         .header("Authorization", bearer(memberAId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
-                                "name", "  <b>My</b> <script>alert(1)</script> Urgent  ",
+                                "name", "  My   <Urgent> & R&D  ",
                                 "scope", "USER",
                                 "criteria", Map.of(
                                         "text", "  checkout  ",
@@ -100,7 +100,7 @@ class BoardFilterPresetApiH2IntegrationTest {
                                         "blockedOnly", true)))))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
-                .andExpect(jsonPath("$.name").value("My Urgent"))
+                .andExpect(jsonPath("$.name").value("My <Urgent> & R&D"))
                 .andExpect(jsonPath("$.scope").value("USER"))
                 .andExpect(jsonPath("$.ownerUserId").value(memberAId.toString()))
                 .andExpect(jsonPath("$.criteria.text").value("checkout"))
@@ -119,7 +119,7 @@ class BoardFilterPresetApiH2IntegrationTest {
                         .header("Authorization", bearer(memberBId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
-                                "name", "My Urgent",
+                                "name", "My <Urgent> & R&D",
                                 "scope", "USER",
                                 "criteria", Map.of("assigneeId", memberBId.toString())))))
                 .andExpect(status().isCreated())
@@ -176,7 +176,7 @@ class BoardFilterPresetApiH2IntegrationTest {
                 "SELECT changed_fields FROM board_audit_events WHERE resource_id = ?", String.class, boardId);
         assertThat(auditFields).isNotEmpty();
         assertThat(auditFields).allSatisfy(fields -> {
-            assertThat(fields).doesNotContain("My Urgent");
+            assertThat(fields).doesNotContain("My <Urgent> & R&D");
             assertThat(fields).doesNotContain("checkout");
             assertThat(fields).doesNotContain("Release Triage");
         });
@@ -227,7 +227,7 @@ class BoardFilterPresetApiH2IntegrationTest {
         mvc.perform(post("/api/v1/boards/{boardId}/filter-presets", boardId)
                         .header("Authorization", bearer(memberAId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"<b></b>\",\"scope\":\"USER\",\"criteria\":{}}"))
+                        .content("{\"name\":\" \u200B \",\"scope\":\"USER\",\"criteria\":{}}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("FILTER_PRESET_NAME_REQUIRED"));
 

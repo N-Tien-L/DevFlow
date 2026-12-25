@@ -7,7 +7,7 @@ Enables workspace members to address collaborators in task comments and receive 
 ## Requirements
 
 ### Requirement: Comment mentions are bounded and workspace-scoped
-Creating a comment SHALL accept at most 10 distinct mentioned user IDs, and every ID SHALL identify a current member of the task's workspace. The saved comment SHALL retain enough mention metadata to render the selected mentions without changing the sanitized plain-text content.
+Creating a comment SHALL accept at most 10 distinct mentioned user IDs, and every ID SHALL identify a current member of the task's workspace. The saved comment SHALL retain enough mention metadata to render the selected mentions without changing the plain-text content.
 
 #### Scenario: Comment names current workspace members
 - **WHEN** a member creates a comment with one or more valid mention selections
@@ -26,7 +26,7 @@ The comment response SHALL include each selected mention's user ID and a validat
 
 #### Scenario: Comment is rendered with a highlighted mention
 - **WHEN** the client displays a saved comment with valid mention ranges
-- **THEN** it highlights only those ranges as mentions and renders all other content as sanitized plain text
+- **THEN** it highlights only those ranges as mentions and renders all other content as escaped plain text
 
 #### Scenario: Mention range is invalid
 - **WHEN** a submitted mention range is out of bounds, overlaps another range, or does not identify a valid `@` token in the comment

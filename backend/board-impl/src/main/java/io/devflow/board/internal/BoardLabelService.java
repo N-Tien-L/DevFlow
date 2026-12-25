@@ -24,11 +24,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 /**
  * Board-scoped label catalog and idempotent task assignment use cases (T-053).
@@ -323,8 +320,8 @@ public class BoardLabelService {
         if (value == null) {
             throw BoardApiException.badRequest("LABEL_NAME_REQUIRED", "name is required.");
         }
-        String cleaned = Jsoup.clean(value, Safelist.none()).strip();
-        if (!StringUtils.hasText(cleaned)) {
+        String cleaned = PlainText.singleLine(value);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("LABEL_NAME_REQUIRED", "name must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_NAME_CODE_POINTS) {

@@ -40,14 +40,14 @@ Default board and column views SHALL omit archived cards from rows and counts. M
 - **THEN** the existing non-empty column conflict still applies
 
 ### Requirement: Only a comment author can edit its content
-`PATCH /api/v1/tasks/{taskId}/comments/{commentId}` SHALL require current workspace membership, the original author and the comment's current ETag in `If-Match`. A successful edit SHALL return sanitized text, a new version and a server-generated `editedAt`. Comments SHALL preserve creation order and display an edited marker.
+`PATCH /api/v1/tasks/{taskId}/comments/{commentId}` SHALL require current workspace membership, the original author and the comment's current ETag in `If-Match`. A successful edit SHALL return the plain text as typed, a new version and a server-generated `editedAt`. Comments SHALL preserve creation order and display an edited marker.
 
 #### Scenario: An author edits a comment
 - **WHEN** an author provides valid changed content and the current version
 - **THEN** the response returns 200 with the updated text, edit timestamp and ETag
 
 #### Scenario: Moderator edit, invalid content or stale version
-- **WHEN** a different workspace member attempts an edit, the author submits empty sanitized content, or concurrent changes make the author's version stale
+- **WHEN** a different workspace member attempts an edit, the author submits content without visible text, or concurrent changes make the author's version stale
 - **THEN** the API returns 403, 400 or 412 respectively and leaves the stored content unchanged
 - **AND** the author can reload the current comment and recover their draft
 

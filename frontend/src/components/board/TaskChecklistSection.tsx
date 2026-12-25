@@ -108,14 +108,6 @@ export function TaskChecklistSection({
     };
   }, [taskId]);
 
-  // Close any open inline editor if write access is revoked (e.g., board archived or offline).
-  useEffect(() => {
-    if (!canEdit) {
-      setEditingId(null);
-      setEditDraft('');
-    }
-  }, [canEdit]);
-
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -400,6 +392,7 @@ export function TaskChecklistSection({
       {items.length > 0 && (
         <ul className="mt-3 space-y-1.5" aria-label="Các mục kiểm tra">
           {items.map((item, index) => {
+            // The editor hides while read-only and returns with its draft, e.g. after a save or a connection loss.
             const isEditing = canEdit && editingId === item.id;
             const isBusy = busyId === item.id;
             return (

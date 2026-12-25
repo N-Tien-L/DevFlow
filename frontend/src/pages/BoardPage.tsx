@@ -2134,6 +2134,11 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
 
   const isAssignedToMeActive = Boolean(user?.id && assigneeFilter === user.id);
 
+  // A background sync or a short reconnect must not lock the open task: disabling a focused input drops
+  // what the user is typing. Task saves carry If-Match, so a stale save is rejected instead of overwriting.
+  const taskDetailEditable = Boolean(board && !board.archived)
+    && (connectionStatus === 'connected' || connectionStatus === 'reconnecting');
+
   // Unified contextual sync bar — only displayed when action or attention is needed
   const showUnifiedStatusBar = Boolean(
     board && (
@@ -3028,7 +3033,7 @@ export default function BoardPage({ initialView = 'kanban' }: { initialView?: Bo
                   key={`${board.id}:${selectedTaskId}`}
                   taskId={selectedTaskId}
                   workspaceId={board.workspaceId}
-                  canEdit={!board.archived && !pending && !syncBlocked && connectionStatus === 'connected'}
+                  canEdit={taskDetailEditable}
                   boardTasks={boardTasksForLinks}
                   detailRefreshVersion={taskDetailRefreshVersion}
                   commentsRefreshVersion={commentsRefreshVersion}
