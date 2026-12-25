@@ -87,6 +87,7 @@ graph TD
         UIDS["user_identities"]
         UEMAILS["user_identity_emails"]
         OFLOWS["oauth_flows"]
+        OMCOMP["oauth_mobile_completions"]
         DEL_AUDIT["account_deletion_audit"]
     end
 
@@ -370,6 +371,26 @@ In-flight GitHub authorization requests. Single use and live for 10 minutes. Onl
 
 - **Indexes:** `idx_oauth_flows_expires_at` on `(expires_at)`; partial `idx_oauth_flows_user_id` on `(user_id) WHERE user_id IS NOT NULL` for the cascade from `users`.
 - **Retention:** the nightly auth cleanup job deletes flows that have expired or been consumed.
+- **Mobile flows:** `client_type = 'MOBILE'` rows carry the app's PKCE challenge, deep link and state, and allow the intents `LOGIN`, `LINK` and `REAUTH` (`ck_oauth_flows_mobile_fields`, V50).
+
+---
+
+#### Table `oauth_mobile_completions` *(V50, M-022)*
+GitHub identities proven by a mobile `LINK` or `REAUTH` callback and waiting for the app that started the flow to confirm them. Rows live 60 seconds, are deleted on use, and are purged by the nightly auth cleanup job.
+
+| Column Name | Data Type | Attributes | Description & Constraints |
+|---|---|---|---|
+| `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Row ID |
+| `user_id` | `UUID` | FK, NOT NULL | User who started the flow; references `users(id)` ON DELETE CASCADE |
+| `intent` | `VARCHAR(16)` | NOT NULL | `LINK` or `REAUTH` (`ck_oauth_mobile_completions_intent`) |
+| `completion_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 of the one-time code joined with the PKCE challenge |
+| `provider_user_id` | `BIGINT` | NOT NULL | GitHub's numeric user id |
+| `provider_login` / `avatar_url` | `VARCHAR` | login NOT NULL | GitHub profile to store when linking |
+| `verified_emails` | `TEXT` | NOT NULL | GitHub's verified emails to store when linking |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Creation + 60 seconds |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | Audit timestamps |
+
+- **Indexes:** `idx_oauth_mobile_completions_expires_at` on `(expires_at)`, `idx_oauth_mobile_completions_user_id` on `(user_id)`.
 
 ---
 
@@ -603,6 +624,7 @@ VCS repositories linked to a workspace.
 | `name` | `VARCHAR(255)` | NOT NULL | Display repository name |
 | `repository_url` | `VARCHAR(2048)` | NOT NULL | Canonical provider URL; ingestion validates host and rejects embedded credentials |
 | `webhook_secret_ref`| `VARCHAR(255)`| NOT NULL | Opaque reference to deployment-managed key material, never the plaintext HMAC key |
+| `disconnected_at` | `TIMESTAMPTZ` | NULL | Set when an OWNER disconnects the repository (V51). `ck_repositories_secret_source` requires every stored secret to be NULL then; the row stays so its commits, pull requests and CI runs do too |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Creation timestamp |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL, DEFAULT `CURRENT_TIMESTAMP` | Last updated timestamp |
 
@@ -1005,6 +1027,8 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 | `V24` | `V24__pull_request_head_sha.sql` | GitCI | `pull_requests.head_sha`, `pull_requests.head_sha_updated_at` |
 | `V27` | `V27__task_comment_mentions.sql` | Board | `task_comment_mentions` (comment FK cascade, unique comment/user ranges) |
 | `V45` | `V45__refresh_tokens.sql` | Auth | `refresh_tokens` (single-use refresh-token rotation, family revocation, daily expiry purge) |
+| `V50` | `V50__auth_mobile_oauth_link_reauth.sql` | Auth | Mobile `LINK`/`REAUTH` flows, `oauth_mobile_completions` |
+| `V51` | `V51__gitci_repository_disconnect.sql` | GitCI | `repositories.disconnected_at`, relaxed `ck_repositories_secret_source` |
 
 ---
 
@@ -1012,9 +1036,9 @@ All migrations live in `backend/app/src/main/resources/db/migration/` and are im
 
 | Module | Applied Migrations | Owned Tables | Count |
 |---|---|---|---|
-| **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens` | 11 |
+| **Auth** | `V1`, `V7`, `V8`, `V9`, `V10`, `V12`, `V21`, `V45`, `V50` | `users`, `workspaces`, `workspace_members`, `verification_tokens`, `workspace_invitations`, `personal_access_tokens`, `user_identities`, `user_identity_emails`, `oauth_flows`, `account_deletion_audit`, `refresh_tokens`, `oauth_mobile_completions` | 12 |
 | **Board** | `V2`, `V3`, `V4`, `V5`, `V12`, `V15`, `V18`, `V27` | `boards`, `columns`, `tasks`, `task_comments`, `task_comment_mentions`, `task_tags`, `task_tag_mappings`, `board_audit_events`, `board_account_cleanup_jobs`, `board_task_key_counters`, `board_git_event_receipts` | 11 |
-| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
+| **Git & CI** | `V6`, `V13`, `V16`, `V17`, `V18`, `V19`, `V22`, `V24`, `V51` | `repositories`, `git_commits`, `pull_requests`, `ci_pipelines`, `ci_failures`, `github_webhook_receipts`, `git_commit_task_links`, `git_pull_request_task_links`, `git_domain_event_outbox`, `ci_log_fetch_jobs`, `ci_failure_event_outbox` | 11 |
 | **AI** | `V14`, `V20`, `V23` | `ai_ci_summaries`, `ai_task_completions`, `ai_deadline_risk_flags` | 3 |
 | **Notification** | `V11` | `notifications` | 1 |
 | **Total** | **V1–V27 and V45** | **Tables listed above** | **37** |
