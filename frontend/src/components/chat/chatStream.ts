@@ -14,7 +14,7 @@ export interface PendingStream {
 export type StreamUpdate =
   | { kind: 'ignore' }
   | { kind: 'text'; text: string; done: boolean }
-  | { kind: 'proposal'; content: string; proposals: ProposedTask[] }
+  | { kind: 'proposal'; content: string; proposals: ProposedTask[]; done: boolean }
   | { kind: 'cancelled' }
   | { kind: 'error'; code: string | undefined; message: string };
 
@@ -68,6 +68,17 @@ function proposalsFrom(frame: ChatFrame): ProposedTask[] {
   }));
 }
 
+/** Takes the buffered text that is now in order, and tells whether every frame announced by END was applied. */
+function drain(stream: PendingStream): { text: string; done: boolean } {
+  let text = '';
+  while (stream.buffered.has(stream.nextSeq)) {
+    text += stream.buffered.get(stream.nextSeq);
+    stream.buffered.delete(stream.nextSeq);
+    stream.nextSeq += 1;
+  }
+  return { text, done: stream.endSeq !== null && stream.nextSeq >= stream.endSeq };
+}
+
 /**
  * Applies one frame to the pending stream, reordering chunks by `seq` (the server preserves order per
  * session, but a gap must never garble the answer). Mutates `stream`.
@@ -79,18 +90,14 @@ export function applyFrame(stream: PendingStream | null, frame: ChatFrame): Stre
     case 'CHUNK': {
       if (frame.seq < stream.nextSeq || stream.buffered.has(frame.seq)) return { kind: 'ignore' };
       stream.buffered.set(frame.seq, frame.content);
-      let text = '';
-      while (stream.buffered.has(stream.nextSeq)) {
-        text += stream.buffered.get(stream.nextSeq);
-        stream.buffered.delete(stream.nextSeq);
-        stream.nextSeq += 1;
-      }
-      const done = stream.endSeq !== null && stream.nextSeq >= stream.endSeq;
+      const { text, done } = drain(stream);
       return text || done ? { kind: 'text', text, done } : { kind: 'ignore' };
     }
-    case 'TASK_PROPOSAL':
+    case 'TASK_PROPOSAL': {
       stream.nextSeq = Math.max(stream.nextSeq, frame.seq + 1);
-      return { kind: 'proposal', content: frame.content, proposals: proposalsFrom(frame) };
+      const { text, done } = drain(stream);
+      return { kind: 'proposal', content: frame.content + text, proposals: proposalsFrom(frame), done };
+    }
     case 'END':
       if (frame.seq < 0) return { kind: 'cancelled' };
       stream.endSeq = frame.seq;

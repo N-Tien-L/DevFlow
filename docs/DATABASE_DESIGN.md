@@ -470,7 +470,7 @@ Discussion threads on individual tasks.
 ---
 
 #### Table `task_comment_mentions`
-Validated mention references for a task comment (T-056). Ranges index the sanitized comment content in UTF-16 units; user ids stay soft references to Auth.
+Validated mention references for a task comment (T-056). Ranges index the stored comment content in UTF-16 units; user ids stay soft references to Auth.
 
 | Column Name | Data Type | Attributes | Description & Constraints |
 |---|---|---|---|

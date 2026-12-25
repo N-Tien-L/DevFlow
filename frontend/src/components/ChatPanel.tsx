@@ -108,6 +108,7 @@ export default function ChatPanel() {
         break;
       case 'proposal':
         patchMessage(pending.messageId, { content: update.content, proposals: update.proposals });
+        if (update.done) finish({ status: 'done' });
         break;
       case 'cancelled':
         finish({ status: 'cancelled' });

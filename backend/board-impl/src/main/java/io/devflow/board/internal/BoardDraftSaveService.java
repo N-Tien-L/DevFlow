@@ -36,9 +36,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -449,8 +446,8 @@ public class BoardDraftSaveService {
         if (raw == null) {
             throw BoardApiException.badRequest("VALIDATION_ERROR", fieldLabel + " is required.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("VALIDATION_ERROR", fieldLabel + " must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > maxCodePoints) {
@@ -464,8 +461,8 @@ public class BoardDraftSaveService {
         if (raw == null) {
             return null;
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.multiLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             return null;
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_TASK_DESCRIPTION_CODE_POINTS) {
@@ -474,14 +471,6 @@ public class BoardDraftSaveService {
                     "task description must not exceed " + MAX_TASK_DESCRIPTION_CODE_POINTS + " characters.");
         }
         return cleaned;
-    }
-
-    private static boolean hasVisibleText(String cleaned) {
-        return Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point)
-                        && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point)
-                        && Character.getType(point) != Character.FORMAT);
     }
 
     private static BoardApiException idempotencyConflict() {

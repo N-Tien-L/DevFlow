@@ -42,10 +42,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -75,8 +71,6 @@ public class BoardCustomFieldService {
     private static final Pattern STRICT_ISO_DATE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final DateTimeFormatter STRICT_DATE_FORMATTER =
             DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
-    private static final Document.OutputSettings PRESERVE_NEWLINES =
-            new Document.OutputSettings().prettyPrint(false);
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
 
     private final BoardCustomFieldRepository fieldRepository;
@@ -669,8 +663,8 @@ public class BoardCustomFieldService {
             throw BoardApiException.badRequest("CUSTOM_FIELD_NAME_REQUIRED",
                     "Custom field name must not contain control characters.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("CUSTOM_FIELD_NAME_REQUIRED",
                     "Custom field name must contain visible text.");
         }
@@ -704,8 +698,8 @@ public class BoardCustomFieldService {
                 throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_OPTIONS",
                         "SELECT custom field options must not contain control characters.");
             }
-            String option = Jsoup.clean(rawOption, Safelist.none()).strip();
-            if (!hasVisibleText(option)) {
+            String option = PlainText.singleLine(rawOption);
+            if (!PlainText.hasVisibleText(option)) {
                 throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_OPTIONS",
                         "SELECT custom field options must contain visible text.");
             }
@@ -730,9 +724,8 @@ public class BoardCustomFieldService {
             throw BoardApiException.badRequest("INVALID_CUSTOM_FIELD_VALUE",
                     "Text custom field value must not contain control characters.");
         }
-        String normalizedNewlines = raw.replace("\r\n", "\n").replace('\r', '\n');
-        String cleaned = Jsoup.clean(normalizedNewlines, "", Safelist.none(), PRESERVE_NEWLINES).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.multiLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             return null;
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_TEXT_VALUE_CODE_POINTS) {
@@ -740,15 +733,6 @@ public class BoardCustomFieldService {
                     "Text custom field value exceeds 500 characters.");
         }
         return cleaned;
-    }
-
-    private static boolean hasVisibleText(String cleaned) {
-        if (cleaned == null || cleaned.isEmpty()) {
-            return false;
-        }
-        return Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
     }
 
     private BoardEntity requireAccessibleBoard(UUID boardId, UUID actorId) {

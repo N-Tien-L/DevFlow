@@ -17,7 +17,7 @@ class TaskDiscoveryTransactionTest {
                 "search", UUID.class, String.class, int.class, int.class));
         assertDiscoveryTransaction(TaskDiscoveryService.class.getMethod(
                 "myTasks", UUID.class, String.class, String.class, String.class, String.class, String.class,
-                String.class, int.class, int.class));
+                String.class, String.class, int.class, int.class));
     }
 
     private static void assertDiscoveryTransaction(Method method) {

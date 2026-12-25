@@ -194,8 +194,9 @@ public class NotificationService implements NotificationApi {
         }
     }
 
+    /** Stored as typed: every channel treats it as text (React, push) or escapes it on output (e-mail). */
     private static String plainText(String value, int maxLength) {
-        String cleaned = Objects.requireNonNull(value).replaceAll("<[^>]*>", "").trim();
+        String cleaned = Objects.requireNonNull(value).trim();
         if (cleaned.isBlank() || cleaned.length() > maxLength) {
             throw new IllegalArgumentException("Invalid notification text");
         }

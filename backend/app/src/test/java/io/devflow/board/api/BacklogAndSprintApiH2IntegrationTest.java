@@ -189,12 +189,12 @@ class BacklogAndSprintApiH2IntegrationTest {
         UUID taskOpen2 = createTask(todoCol, "Open Chore", 8, memberId);
 
         // Create Sprint 1 & Sprint 2.
-        UUID sprint1 = createSprint(boardId, "<b>Sprint 1</b>", "Deliver auth & backlog",
+        UUID sprint1 = createSprint(boardId, "Sprint 1", "Deliver auth & backlog",
                 "2026-12-01", "2026-12-14", memberId);
         UUID sprint2 = createSprint(boardId, "Sprint 2", "Next milestone",
                 "2026-12-15", "2026-12-28", memberId);
 
-        // Sanitized name and valid patch.
+        // Valid patch.
         mockMvc.perform(patch("/api/v1/sprints/{sprintId}", sprint1)
                         .header("Authorization", bearer(memberId))
                         .contentType(MediaType.APPLICATION_JSON)

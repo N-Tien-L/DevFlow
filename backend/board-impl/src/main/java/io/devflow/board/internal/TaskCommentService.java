@@ -32,9 +32,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -229,10 +226,8 @@ public class TaskCommentService {
         if (raw == null) {
             throw BoardApiException.badRequest("COMMENT_REQUIRED", "Comment content is required.");
         }
-        String content = Jsoup.clean(raw, Safelist.none()).strip();
-        boolean hasVisibleText = Parser.unescapeEntities(content, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
+        String content = PlainText.multiLine(raw);
+        boolean hasVisibleText = PlainText.hasVisibleText(content);
         if (!hasVisibleText) {
             throw BoardApiException.badRequest("COMMENT_REQUIRED", "Comment content must contain visible text.");
         }

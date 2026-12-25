@@ -15,7 +15,6 @@ dependencies {
     implementation("org.springframework.security:spring-security-core")
     implementation("org.springframework:spring-messaging")
     implementation("org.springframework:spring-websocket")
-    implementation("org.jsoup:jsoup:1.23.2")
     implementation("com.bucket4j:bucket4j-core:8.10.1")
     implementation("io.micrometer:micrometer-core")
     implementation("io.github.resilience4j:resilience4j-spring-boot3:2.2.0")

@@ -11,14 +11,14 @@ Workspace `ADMIN` and `OWNER` roles SHALL create, update, and delete up to 20 cu
 
 #### Scenario: Admin defines Text, Number, Select, and Date fields on an active board
 - **WHEN** a workspace admin creates four custom fields (`TEXT`, `NUMBER`, `SELECT` with options, and `DATE`) and lists board custom fields
-- **THEN** all four definitions persist in order, sanitize names/options, and are visible to every board member
+- **THEN** all four definitions persist in order, keep names/options as typed, and are visible to every board member
 
 #### Scenario: Non-admin write, duplicate name, empty select options, cap, or foreign board is rejected
 - **WHEN** a regular `MEMBER` mutates definitions, an admin creates a duplicate name, omits `SELECT` options, exceeds 20 fields, targets an archived board, or accesses a foreign workspace
 - **THEN** the API returns safe RFC 7807 `ProblemDetail` (`403`, `400`, `409`, or generic `404`) without mutating definitions
 
 ### Requirement: Task custom field values are strictly validated against field definitions
-Board members SHALL read and update task custom field values via `GET` and `PUT /api/v1/tasks/{taskId}/custom-fields`. The backend SHALL enforce exact type matching (`TEXT` max 500 sanitized chars, finite `NUMBER`, configured `SELECT` option, ISO `DATE` year `1..9999`), enforce `required` fields on non-null validation, reject foreign field IDs, and emit STOMP `CARD_UPDATED` frames.
+Board members SHALL read and update task custom field values via `GET` and `PUT /api/v1/tasks/{taskId}/custom-fields`. The backend SHALL enforce exact type matching (`TEXT` max 500 chars, stored as typed, finite `NUMBER`, configured `SELECT` option, ISO `DATE` year `1..9999`), enforce `required` fields on non-null validation, reject foreign field IDs, and emit STOMP `CARD_UPDATED` frames.
 
 #### Scenario: Updating valid typed custom field values persists and reloads cleanly
 - **WHEN** a member saves valid `TEXT`, `NUMBER`, `SELECT`, and `DATE` values on an active task and reloads task detail

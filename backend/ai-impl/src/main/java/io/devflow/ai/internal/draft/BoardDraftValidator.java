@@ -94,7 +94,7 @@ final class BoardDraftValidator {
                 throw new AiMalformedOutputException("null column");
             }
             String name = requireSingleLine(column.name(), MAX_NAME_LENGTH, "column name");
-            String dedupKey = boardEquivalentNormalized(name).toLowerCase(Locale.ROOT);
+            String dedupKey = name.toLowerCase(Locale.ROOT);
             if (!seenNames.add(dedupKey)) {
                 throw new AiMalformedOutputException("duplicate column name");
             }
@@ -136,9 +136,7 @@ final class BoardDraftValidator {
 
     private static String requireSingleLine(String value, int maxLength, String field) {
         String cleaned = AiTextSanitizer.sanitizeSingleLine(value);
-        String boardForm = boardEquivalentNormalized(cleaned);
-        if (cleaned.isEmpty() || cleaned.length() > maxLength
-                || boardForm.codePointCount(0, boardForm.length()) > maxLength) {
+        if (cleaned.isEmpty() || cleaned.length() > maxLength) {
             throw new AiMalformedOutputException(field + " length outside 1-" + maxLength);
         }
         return cleaned;
@@ -152,25 +150,9 @@ final class BoardDraftValidator {
         if (cleaned.isEmpty()) {
             return null;
         }
-        String boardForm = boardEquivalentNormalized(cleaned);
-        if (cleaned.length() > maxLength || boardForm.codePointCount(0, boardForm.length()) > maxLength) {
+        if (cleaned.length() > maxLength) {
             throw new AiMalformedOutputException(field + " length outside 0-" + maxLength);
         }
         return cleaned;
-    }
-
-    /**
-     * Mirrors Board's {@code Jsoup.clean(value, Safelist.none())} entity normalization on tag-stripped text so
-     * values like {@code "A & B"} and {@code "A &amp; B"} cannot diverge on deduplication or length caps on save.
-     */
-    private static String boardEquivalentNormalized(String cleaned) {
-        String collapsed = cleaned
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">");
-        return collapsed
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;");
     }
 }

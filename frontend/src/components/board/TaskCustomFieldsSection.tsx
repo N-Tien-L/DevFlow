@@ -18,6 +18,8 @@ export interface TaskCustomFieldsSectionProps {
   taskId: string;
   canEdit: boolean;
   refreshVersion?: number;
+  /** Reports unsaved drafts so the owner can warn before discarding them. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function toDraftString(entry: TaskCustomFieldEntry): string {
@@ -153,6 +155,7 @@ export function TaskCustomFieldsSection({
   taskId,
   canEdit,
   refreshVersion = 0,
+  onDirtyChange,
 }: TaskCustomFieldsSectionProps) {
   const { request } = useAuth();
   const mountedRef = useRef(true);
@@ -253,6 +256,12 @@ export function TaskCustomFieldsSection({
   ), [drafts, fields]);
 
   const isDirty = dirtyEntries.length > 0;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const handleSave = async () => {
     if (!canEdit || !isDirty || savingRef.current) return;

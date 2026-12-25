@@ -48,8 +48,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -57,7 +55,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 /** Task lifecycle and ordering rules; all writes use the Board lock protocol from T-012. */
 @Service
@@ -739,8 +736,8 @@ public class TaskManagementService {
         if (value == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " is required.");
         }
-        String cleaned = Jsoup.clean(value, Safelist.none()).strip();
-        if (!StringUtils.hasText(cleaned)) {
+        String cleaned = PlainText.singleLine(value);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", field + " must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > maxCodePoints) {
