@@ -1,0 +1,197 @@
+package io.devflow.split.route;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.split.contract.route.RestrictedRoutePolicy;
+import io.devflow.split.contract.route.RouteDecision;
+import io.devflow.split.contract.route.RouteDecisionReason;
+import io.devflow.split.contract.route.RouteMatchRequest;
+import io.devflow.split.contract.route.RouteTransport;
+import io.devflow.split.contract.route.ServiceOwner;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.http.MediaType;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * Default-deny HTTP filter enforcing {@link RestrictedRoutePolicy} before any controller or handler runs.
+ * Denials short-circuit with RFC 7807 {@code application/problem+json} and zero internal data leaks.
+ */
+public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
+
+    private static final String PROBLEM_TYPE_PREFIX = "https://devflow.io/problems/";
+    private static final int DEFAULT_MANAGEMENT_PORT = 8081;
+
+    private final RestrictedRoutePolicy policy;
+    private final boolean directOwnerCall;
+    private final ServiceOwner targetOwner;
+    private final int managementPort;
+    private final ObjectMapper objectMapper;
+
+    public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy) {
+        this(policy, false, null, DEFAULT_MANAGEMENT_PORT, new ObjectMapper());
+    }
+
+    public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy,
+                                            boolean directOwnerCall,
+                                            ServiceOwner targetOwner,
+                                            int managementPort) {
+        this(policy, directOwnerCall, targetOwner, managementPort, new ObjectMapper());
+    }
+
+    public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy,
+                                            boolean directOwnerCall,
+                                            ServiceOwner targetOwner,
+                                            int managementPort,
+                                            ObjectMapper objectMapper) {
+        this.policy = Objects.requireNonNull(policy, "policy must not be null");
+        if (directOwnerCall && targetOwner == null) {
+            throw new IllegalArgumentException("targetOwner is required when directOwnerCall is true");
+        }
+        this.directOwnerCall = directOwnerCall;
+        this.targetOwner = targetOwner;
+        this.managementPort = managementPort;
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        if (managementPort <= 0 || request.getLocalPort() != managementPort) {
+            return false;
+        }
+        String method = request.getMethod();
+        if (method == null || (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method))) {
+            return false;
+        }
+        String rawPath = extractRawPath(request);
+        return "/actuator/health".equals(rawPath) || rawPath.startsWith("/actuator/health/");
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+        String method = request.getMethod();
+        if (method == null || method.isBlank()) {
+            writeProblemDetail(response, RouteDecision.deny(
+                    403,
+                    RouteDecision.CODE_AMBIGUOUS_REQUEST_PATH,
+                    RouteDecisionReason.DENIED_AMBIGUOUS_ENCODING,
+                    null));
+            return;
+        }
+
+        String rawPath = extractRawPath(request);
+        Map<String, String> headers = extractHeaders(request);
+        RouteMatchRequest matchRequest = new RouteMatchRequest(
+                method,
+                rawPath,
+                request.getQueryString(),
+                headers,
+                RouteTransport.REST,
+                directOwnerCall,
+                targetOwner);
+
+        RouteDecision decision = policy.evaluate(matchRequest);
+        if (!decision.allowed()) {
+            writeProblemDetail(response, decision);
+            return;
+        }
+        filterChain.doFilter(request, response);
+    }
+
+    private void writeProblemDetail(HttpServletResponse response, RouteDecision decision) throws IOException {
+        String problemCode = decision.problemCode();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", PROBLEM_TYPE_PREFIX + problemCode.toLowerCase(Locale.ROOT).replace('_', '-'));
+        body.put("title", titleFor(decision.reason()));
+        body.put("status", decision.httpStatus());
+        body.put("code", problemCode);
+        body.put("detail", detailFor(decision.reason()));
+
+        response.resetBuffer();
+        response.setStatus(decision.httpStatus());
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        objectMapper.writeValue(response.getOutputStream(), body);
+        response.flushBuffer();
+    }
+
+    private static String extractRawPath(HttpServletRequest request) {
+        String rawUri = request.getRequestURI();
+        if (rawUri == null) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && rawUri.startsWith(contextPath)) {
+            String stripped = rawUri.substring(contextPath.length());
+            return stripped.isEmpty() ? "/" : stripped;
+        }
+        return rawUri;
+    }
+
+    private static Map<String, String> extractHeaders(HttpServletRequest request) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        Enumeration<String> names = request.getHeaderNames();
+        if (names == null) {
+            return headers;
+        }
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            if (name == null) {
+                continue;
+            }
+            Enumeration<String> values = request.getHeaders(name);
+            if (values != null && values.hasMoreElements()) {
+                headers.put(name, String.join(",", Collections.list(values)));
+            } else {
+                String single = request.getHeader(name);
+                if (single != null) {
+                    headers.put(name, single);
+                }
+            }
+        }
+        return headers;
+    }
+
+    private static String titleFor(RouteDecisionReason reason) {
+        return switch (reason) {
+            case DENIED_CLOSED_ROUTE, DENIED_OPTIONAL_CLOSED -> "Route closed";
+            case DENIED_UNCLASSIFIED_ROUTE, DENIED_DIRECT_OWNER_MISMATCH -> "Route not found";
+            case DENIED_AMBIGUOUS_ENCODING -> "Ambiguous request path";
+            case DENIED_METHOD_OVERRIDE -> "Method override forbidden";
+            case DENIED_FORGED_INTERNAL_HEADER -> "Forbidden identity header";
+            case DENIED_WRONG_TRANSPORT_CREDENTIAL -> "Credential transport mismatch";
+            default -> "Request denied";
+        };
+    }
+
+    private static String detailFor(RouteDecisionReason reason) {
+        return switch (reason) {
+            case DENIED_CLOSED_ROUTE, DENIED_OPTIONAL_CLOSED ->
+                    "The requested route is not enabled on this deployment.";
+            case DENIED_UNCLASSIFIED_ROUTE, DENIED_DIRECT_OWNER_MISMATCH ->
+                    "The requested route does not exist on this service.";
+            case DENIED_AMBIGUOUS_ENCODING ->
+                    "The request path contains disallowed or ambiguous encoding.";
+            case DENIED_METHOD_OVERRIDE ->
+                    "HTTP method override headers and query parameters are forbidden.";
+            case DENIED_FORGED_INTERNAL_HEADER ->
+                    "Untrusted internal identity headers are not accepted.";
+            case DENIED_WRONG_TRANSPORT_CREDENTIAL ->
+                    "The provided credential is not valid for this transport.";
+            default -> "The request was denied by route policy.";
+        };
+    }
+}

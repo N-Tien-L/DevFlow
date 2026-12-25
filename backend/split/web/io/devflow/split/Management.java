@@ -1,6 +1,15 @@
 package io.devflow.split;
 
+import io.devflow.split.contract.route.RestrictedRoutePolicy;
+import io.devflow.split.contract.route.ServiceOwner;
+import io.devflow.split.route.DefaultRestrictedRoutePolicy;
+import io.devflow.split.route.RestrictedRouteEnforcementFilter;
+import jakarta.servlet.DispatcherType;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.function.BooleanSupplier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.actuate.autoconfigure.availability.AvailabilityProbesAutoConfiguration;
@@ -19,7 +28,9 @@ import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
 
 /** Import only HTTP and health infrastructure. Domain components stay closed. */
 @SpringBootConfiguration
@@ -33,6 +44,7 @@ import org.springframework.context.annotation.Bean;
 public class Management {
     static void start(BooleanSupplier ready, Runnable close) {
         var app = new SpringApplication(Management.class);
+        app.setDefaultProperties(Map.of("spring.task.scheduling.enabled", "false"));
         app.addInitializers(ctx -> {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);
@@ -43,6 +55,29 @@ public class Management {
                 "--management.endpoints.web.exposure.include=health",
                 "--management.endpoint.health.probes.enabled=true",
                 "--management.endpoint.health.group.readiness.include=readinessState,owner");
+    }
+
+    @Bean
+    RestrictedRoutePolicy restrictedRoutePolicy() {
+        return ServiceLoader.load(RestrictedRoutePolicy.class)
+                .findFirst()
+                .orElseGet(DefaultRestrictedRoutePolicy::new);
+    }
+
+    @Bean
+    FilterRegistrationBean<RestrictedRouteEnforcementFilter> restrictedRouteEnforcementFilter(
+            RestrictedRoutePolicy policy,
+            @Value("${management.server.port:8081}") int managementPort,
+            @Value("${devflow.split.owner:}") String ownerWireName) {
+        boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
+        ServiceOwner targetOwner = directOwnerCall ? ServiceOwner.fromWireName(ownerWireName) : null;
+        var registration = new FilterRegistrationBean<>(
+                new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort));
+        registration.setName("restrictedRouteEnforcementFilter");
+        registration.addUrlPatterns("/*");
+        registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
     }
 
     @Bean
