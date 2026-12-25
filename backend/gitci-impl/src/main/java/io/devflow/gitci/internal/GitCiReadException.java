@@ -43,6 +43,11 @@ final class GitCiReadException extends RuntimeException {
                 "Workspace OWNER or ADMIN role is required for Git outbox operations.", null);
     }
 
+    static GitCiReadException workspaceOwnerRequired() {
+        return new GitCiReadException(HttpStatus.FORBIDDEN, "WORKSPACE_OWNER_REQUIRED",
+                "Workspace OWNER role is required to test or disconnect a repository.", null);
+    }
+
     static GitCiReadException taskNotFound() {
         return new GitCiReadException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND",
                 "The requested task does not exist or is not accessible.", null);

@@ -1,5 +1,6 @@
 package io.devflow.auth.internal.oauth;
 
+import io.devflow.auth.api.MobileOAuthAuthorizeRequest;
 import io.devflow.auth.api.SignInMethodsResponse;
 import io.devflow.auth.internal.entity.IdentityProvider;
 import io.devflow.auth.internal.entity.OAuthIntent;
@@ -73,12 +74,26 @@ public class GitHubIdentityService {
     /** @throws ConflictException {@code GITHUB_ALREADY_LINKED} */
     @Transactional
     public OAuthFlowService.StartedFlow startLink(UUID userId) {
+        return flowService.start(OAuthIntent.LINK, requireLinkable(userId));
+    }
+
+    /** Native mobile LINK or REAUTH (M-022): the same preconditions as the web flows, bound to PKCE, no cookie. */
+    @Transactional
+    public OAuthFlowService.StartedFlow startMobile(UUID userId, MobileOAuthAuthorizeRequest request) {
+        return switch (request.intent()) {
+            case LINK -> flowService.startMobile(request, OAuthIntent.LINK, requireLinkable(userId));
+            case REAUTH -> flowService.startMobile(request, OAuthIntent.REAUTH, requireReauthenticable(userId));
+            case LOGIN -> throw new IllegalArgumentException("LOGIN flows have no signed-in user");
+        };
+    }
+
+    private UserEntity requireLinkable(UUID userId) {
         UserEntity user = loadUser(userId);
         if (identityRepository.findByUserIdAndProvider(userId, IdentityProvider.GITHUB).isPresent()) {
             metrics.oauth("link", "already_linked");
             throw new ConflictException(OAuthFailure.ALREADY_LINKED, "A GitHub account is already linked.");
         }
-        return flowService.start(OAuthIntent.LINK, user);
+        return user;
     }
 
     /**
@@ -90,6 +105,10 @@ public class GitHubIdentityService {
      */
     @Transactional
     public OAuthFlowService.StartedFlow startReauth(UUID userId) {
+        return flowService.start(OAuthIntent.REAUTH, requireReauthenticable(userId));
+    }
+
+    private UserEntity requireReauthenticable(UUID userId) {
         UserEntity user = loadUser(userId);
         if (identityRepository.findByUserIdAndProvider(userId, IdentityProvider.GITHUB).isEmpty()) {
             throw notLinked();
@@ -97,7 +116,7 @@ public class GitHubIdentityService {
         if (user.getPasswordHash() != null) {
             throw new ConflictException(PASSWORD_REAUTH_REQUIRED, "Confirm with your password instead.");
         }
-        return flowService.start(OAuthIntent.REAUTH, user);
+        return user;
     }
 
     /**

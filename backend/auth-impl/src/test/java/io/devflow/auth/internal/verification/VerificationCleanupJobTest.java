@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
+import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
 import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
@@ -26,15 +27,17 @@ class VerificationCleanupJobTest {
         OAuthFlowRepository flows = mock(OAuthFlowRepository.class);
         AuthMetrics metrics = mock(AuthMetrics.class);
         when(flows.deleteStaleFlows(any())).thenReturn(3);
+        OAuthMobileCompletionRepository completions = mock(OAuthMobileCompletionRepository.class);
+        when(completions.deleteExpired(now)).thenReturn(2);
         VerificationCleanupJob job = new VerificationCleanupJob(
                 mock(VerificationTokenRepository.class), mock(UserRepository.class),
                 mock(WorkspaceInvitationRepository.class), mock(PersonalAccessTokenRepository.class),
                 new VerificationProperties(), new WorkspaceProperties(), new PersonalAccessTokenProperties(),
-                flows, metrics, Clock.fixed(now, ZoneOffset.UTC));
+                flows, completions, metrics, Clock.fixed(now, ZoneOffset.UTC));
 
         job.purge();
 
         verify(flows).deleteStaleFlows(now);
-        verify(metrics).purged("oauth_flow", 3);
+        verify(metrics).purged("oauth_flow", 5);
     }
 }

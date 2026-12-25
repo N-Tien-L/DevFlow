@@ -38,7 +38,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         register(registry, RateLimitProperties.SESSION_LIST_IP, "/api/v1/auth/me/sessions");
         register(registry, RateLimitProperties.SESSION_REVOKE_IP, "/api/v1/auth/me/sessions/{sessionId}");
         register(registry, RateLimitProperties.OAUTH_EXCHANGE, "/api/v1/auth/oauth/exchange",
-                "/api/v1/auth/oauth/mobile/exchange");
+                "/api/v1/auth/oauth/mobile/exchange", "/api/v1/auth/oauth/mobile/complete");
         register(registry, RateLimitProperties.LOGOUT, "/api/v1/auth/logout");
         register(registry, RateLimitProperties.INVITATION_PREVIEW, "/api/v1/auth/invitations/preview");
     }

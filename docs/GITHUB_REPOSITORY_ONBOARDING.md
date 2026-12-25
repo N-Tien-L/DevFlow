@@ -60,13 +60,16 @@ and the secret is returned exactly once.
 
 ## API
 
-All routes require a JWT for a workspace OWNER or ADMIN and are rate limited per user.
+All routes require a JWT for a workspace OWNER or ADMIN and are rate limited per user. Checking and
+disconnecting (M-022) need OWNER; an ADMIN gets `403 WORKSPACE_OWNER_REQUIRED`.
 
 | Method | Route | Result |
 |---|---|---|
 | `POST` | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | `201` with `repository` and one-time `webhookSecret`. Body: `{"repository":"owner/name","boardId":"<uuid>"}`. |
 | `GET` | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Secret-free list with `status`, `lastDeliveryAt`, `recentFailureCount`, and the exact `callbackUrl`. |
 | `POST` | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | New one-time secret plus `previousSecretValidUntil`. |
+| `POST` | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | OWNER. First problem to fix, or `READY`. Does not call GitHub. |
+| `DELETE` | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | OWNER. `204`; see [Disconnecting](#disconnecting). |
 
 Status values: `PENDING` (no signed ping yet), `VERIFIED`, `DEGRADED` (verified with recent
 processing failures), `VERIFIED_LEGACY` (property-backed binding).
@@ -94,6 +97,20 @@ Rotate from the UI or API. The new secret works immediately; the previous one st
 `previousSecretValidUntil` (exactly 24 hours). Update the GitHub webhook during that window.
 After the window only the current secret verifies deliveries, and failed attempts are not
 reported as connection failures unless their signature was valid.
+
+## Checking a connection
+
+DevFlow has no GitHub permission to request a delivery, so `POST .../test` reports what the server can
+prove: `RECEIVER_DISABLED`, `CALLBACK_URL_MISSING`, `SECRET_UNREADABLE`, `WAITING_FOR_PING`,
+`LAST_DELIVERY_FAILED` or `READY`. To trigger a real delivery, use **Recent Deliveries → Redeliver**
+on the webhook page in GitHub, then check again.
+
+## Disconnecting
+
+Disconnecting erases both stored secrets, refuses later deliveries with `401` and stops pending CI log
+downloads. Commits, pull requests and CI runs already shown on tasks stay. DevFlow cannot remove the
+webhook from GitHub: delete it there too. Registering the same repository again in the same workspace
+brings its history back with a new secret and needs a new signed ping. Another workspace starts empty.
 
 ## Health and privacy
 

@@ -1,6 +1,7 @@
 package io.devflow.gitci.internal;
 
 import io.devflow.gitci.api.CreatedGitHubRepositoryResponse;
+import io.devflow.gitci.api.GitHubRepositoryConnectionCheckResponse;
 import io.devflow.gitci.api.GitHubRepositoryConnectionListResponse;
 import io.devflow.gitci.api.RegisterGitHubRepositoryRequest;
 import io.devflow.gitci.api.RotatedGitHubRepositorySecretResponse;
@@ -9,6 +10,7 @@ import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,5 +55,22 @@ class GitHubRepositoryOnboardingController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(rotated);
+    }
+
+    @PostMapping("/{repositoryId}/test")
+    ResponseEntity<GitHubRepositoryConnectionCheckResponse> test(
+            @PathVariable("workspaceId") UUID workspaceId,
+            @PathVariable("repositoryId") UUID repositoryId) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(service.check(workspaceId, repositoryId));
+    }
+
+    @DeleteMapping("/{repositoryId}")
+    ResponseEntity<Void> disconnect(
+            @PathVariable("workspaceId") UUID workspaceId,
+            @PathVariable("repositoryId") UUID repositoryId) {
+        service.disconnect(workspaceId, repositoryId);
+        return ResponseEntity.noContent().build();
     }
 }

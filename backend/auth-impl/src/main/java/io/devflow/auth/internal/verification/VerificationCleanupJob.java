@@ -3,6 +3,7 @@ package io.devflow.auth.internal.verification;
 import io.devflow.auth.internal.entity.UserStatus;
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
+import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
 import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
@@ -34,6 +35,7 @@ public class VerificationCleanupJob {
     private final WorkspaceProperties workspaceProperties;
     private final PersonalAccessTokenProperties accessTokenProperties;
     private final OAuthFlowRepository oauthFlowRepository;
+    private final OAuthMobileCompletionRepository mobileCompletionRepository;
     private final AuthMetrics metrics;
     private final Clock clock;
 
@@ -46,6 +48,7 @@ public class VerificationCleanupJob {
             WorkspaceProperties workspaceProperties,
             PersonalAccessTokenProperties accessTokenProperties,
             OAuthFlowRepository oauthFlowRepository,
+            OAuthMobileCompletionRepository mobileCompletionRepository,
             AuthMetrics metrics,
             Clock clock) {
         this.tokenRepository = tokenRepository;
@@ -56,6 +59,7 @@ public class VerificationCleanupJob {
         this.workspaceProperties = workspaceProperties;
         this.accessTokenProperties = accessTokenProperties;
         this.oauthFlowRepository = oauthFlowRepository;
+        this.mobileCompletionRepository = mobileCompletionRepository;
         this.metrics = metrics;
         this.clock = clock;
     }
@@ -71,7 +75,7 @@ public class VerificationCleanupJob {
                 now.minus(workspaceProperties.getInvitationRetention()));
         int accessTokens = accessTokenRepository.deleteStaleTokens(now.minus(accessTokenProperties.getRetention()));
         // OAuth flows live 10 minutes and are useless once expired or consumed: nothing to keep them for.
-        int oauthFlows = oauthFlowRepository.deleteStaleFlows(now);
+        int oauthFlows = oauthFlowRepository.deleteStaleFlows(now) + mobileCompletionRepository.deleteExpired(now);
 
         metrics.purged("verification_token", tokens);
         metrics.purged("unverified_user", users);

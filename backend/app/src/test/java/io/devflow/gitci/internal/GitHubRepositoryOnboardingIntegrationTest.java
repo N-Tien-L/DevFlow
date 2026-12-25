@@ -2,6 +2,7 @@ package io.devflow.gitci.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -377,6 +378,126 @@ class GitHubRepositoryOnboardingIntegrationTest extends SharedPostgresDatabase {
                 Timestamp.class, id)).isNull();
         assertThat(jdbc.queryForObject("SELECT webhook_secret_ciphertext FROM repositories WHERE id = ?",
                 String.class, id)).isNotNull();
+    }
+
+    @Test
+    void onlyTheOwnerCanTestOrDisconnectAConnection() throws Exception {
+        String repositoryId = register("Owner/Only");
+        for (UUID caller : new UUID[] {admin, member}) {
+            mvc.perform(post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/test", workspace, repositoryId)
+                            .header("Authorization", bearer(caller)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("WORKSPACE_OWNER_REQUIRED"));
+            mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId)
+                            .header("Authorization", bearer(caller)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("WORKSPACE_OWNER_REQUIRED"));
+        }
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId)
+                        .header("Authorization", bearer(outsider)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_NOT_FOUND"));
+        // The owner of another workspace cannot reach this repository through their own workspace.
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", foreignWorkspace, repositoryId)
+                        .header("Authorization", bearer(outsider)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("REPOSITORY_NOT_FOUND"));
+        mvc.perform(post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/test", foreignWorkspace, repositoryId)
+                        .header("Authorization", bearer(outsider)))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId))
+                .andExpect(status().isUnauthorized());
+        assertThat(currentSecret(repositoryId)).isNotBlank();
+    }
+
+    @Test
+    void testReportsTheFirstProblemToFix() throws Exception {
+        String repositoryId = register("Check/Repo");
+        String secret = currentSecret(repositoryId);
+        assertCheck(repositoryId, "WAITING_FOR_PING", false);
+
+        String ping = pingBody("31337", "Check/Repo");
+        assertThat(sendWebhook(repositoryId, ping, sign(ping, secret), "check-ping", "ping")).isEqualTo(200);
+        MvcResult ready = assertCheck(repositoryId, "READY", true);
+        assertThat(ready.getResponse().getContentAsString()).doesNotContain(secret).doesNotContain("v1:1:");
+        assertThat(json.readTree(ready.getResponse().getContentAsString()).path("lastDeliveryEvent").asText())
+                .isEqualTo("ping");
+
+        String badPush = "{\"repository\":{\"id\":31337}}";
+        assertThat(sendWebhook(repositoryId, badPush, sign(badPush, secret), "check-bad", "push")).isEqualTo(400);
+        assertCheck(repositoryId, "LAST_DELIVERY_FAILED", false);
+
+        jdbc.update("UPDATE repositories SET webhook_secret_ciphertext = 'v1:1:broken' WHERE id = ?",
+                UUID.fromString(repositoryId));
+        assertCheck(repositoryId, "SECRET_UNREADABLE", false);
+    }
+
+    @Test
+    void disconnectErasesSecretsRefusesDeliveriesAndKeepsHistoryForReconnection() throws Exception {
+        String repositoryId = register("Leaving/Repo");
+        UUID id = UUID.fromString(repositoryId);
+        String secret = currentSecret(repositoryId);
+        String ping = pingBody("606060", "Leaving/Repo");
+        assertThat(sendWebhook(repositoryId, ping, sign(ping, secret), "leave-1", "ping")).isEqualTo(200);
+        jdbc.update("INSERT INTO git_commits(repository_id, sha, message, committed_at) VALUES (?, ?, 'kept', now())",
+                id, "a".repeat(40));
+
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT webhook_secret_ciphertext FROM repositories WHERE id = ?",
+                String.class, id)).isNull();
+        assertThat(sendWebhook(repositoryId, ping, sign(ping, secret), "leave-2", "ping")).isEqualTo(401);
+        mvc.perform(get("/api/v1/gitci/workspaces/{ws}/repositories", workspace)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(jsonPath("$.repositories.length()").value(0));
+        for (var gone : new org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder[] {
+                delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId),
+                post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/test", workspace, repositoryId),
+                post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/rotate-secret", workspace, repositoryId)}) {
+            mvc.perform(gone.header("Authorization", bearer(owner)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("REPOSITORY_NOT_FOUND"));
+        }
+
+        assertThat(register("leaving/repo")).as("the same workspace reuses the row").isEqualTo(repositoryId);
+        String fresh = currentSecret(repositoryId);
+        assertThat(fresh).isNotEqualTo(secret);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_commits WHERE repository_id = ?", Integer.class, id))
+                .isEqualTo(1);
+        assertCheck(repositoryId, "WAITING_FOR_PING", false);
+        String again = pingBody("606060", "leaving/repo");
+        assertThat(sendWebhook(repositoryId, again, sign(again, secret), "leave-3", "ping")).isEqualTo(401);
+        assertThat(sendWebhook(repositoryId, again, sign(again, fresh), "leave-4", "ping")).isEqualTo(200);
+        assertCheck(repositoryId, "READY", true);
+    }
+
+    @Test
+    void aDisconnectedRepositoryCanBeConnectedByAnotherWorkspace() throws Exception {
+        String repositoryId = register("Moving/Repo");
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isNoContent());
+
+        MvcResult moved = mvc.perform(post("/api/v1/gitci/workspaces/{ws}/repositories", foreignWorkspace)
+                        .header("Authorization", bearer(outsider))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"repository\":\"Moving/Repo\",\"boardId\":\"" + foreignBoard + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        assertThat(json.readTree(moved.getResponse().getContentAsString()).path("repository").path("id").asText())
+                .as("history never follows a repository into another workspace").isNotEqualTo(repositoryId);
+    }
+
+    private MvcResult assertCheck(String repositoryId, String result, boolean healthy) throws Exception {
+        return mvc.perform(post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/test", workspace, repositoryId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(jsonPath("$.result").value(result))
+                .andExpect(jsonPath("$.healthy").value(healthy))
+                .andReturn();
     }
 
     private String register(String repository) throws Exception {

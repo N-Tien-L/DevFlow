@@ -19,7 +19,8 @@ public class AuthMetrics {
     }
 
     /**
-     * GitHub sign-in. Mobile intents include mobile_authorize, mobile_login and mobile_exchange.
+     * GitHub sign-in. Mobile intents include mobile_authorize, mobile_login, mobile_link, mobile_reauth (whose
+     * callback outcome is {@code authorized}), mobile_exchange and mobile_complete.
      * {@code intent}: login | link | reauth | unlink | mfa_enrollment; {@code outcome}: signed_in | created |
      * linked | reauthenticated | link_required | email_unverified | email_domain_rejected | state_invalid |
      * cancelled | provider_unavailable | identity_in_use | already_linked | reauthentication_failed |

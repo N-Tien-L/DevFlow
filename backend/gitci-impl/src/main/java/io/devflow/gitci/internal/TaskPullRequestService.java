@@ -57,8 +57,11 @@ class TaskPullRequestService {
         return access.readForTask("task_pull_request_checks", workspaceId, taskId, () -> {
             RepositoryPullRequest target = access.inReadOnlyTx(() -> {
                 jdbc.execute("SET LOCAL statement_timeout = '3s'");
+                // Hiding the GitHub id of a disconnected repository makes the reader answer NOT_CONFIGURED
+                // without calling GitHub; the links DevFlow already stored stay readable.
                 return jdbc.query("""
-                        SELECT pr.pr_number, repo.id, repo.remote_repo_id, repo.repository_url
+                        SELECT pr.pr_number, repo.id, repo.repository_url,
+                               CASE WHEN repo.disconnected_at IS NULL THEN repo.remote_repo_id END AS remote_repo_id
                         """ + SCOPED_LINKS + " AND pr.id = ?", (rs, index) -> new RepositoryPullRequest(
                         rs.getObject("id", UUID.class), rs.getString("remote_repo_id"),
                         rs.getString("repository_url"), rs.getInt("pr_number")), workspaceId, taskId, prId)

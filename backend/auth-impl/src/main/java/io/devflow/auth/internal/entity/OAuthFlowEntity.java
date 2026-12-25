@@ -97,15 +97,20 @@ public class OAuthFlowEntity extends BaseEntity {
         this.clientType = OAuthClientType.WEB;
     }
 
-    /** Creates a native mobile LOGIN flow bound to a client PKCE S256 challenge and allowlisted redirect URI. */
-    public static OAuthFlowEntity mobile(String stateHash, String bindingHash, String codeVerifier, Instant expiresAt,
+    /**
+     * Creates a native mobile flow bound to a client PKCE S256 challenge and allowlisted redirect URI.
+     *
+     * @param user null for LOGIN, the signed-in user for LINK and REAUTH
+     */
+    public static OAuthFlowEntity mobile(String stateHash, String bindingHash, OAuthIntent intent, UserEntity user,
+                                         String codeVerifier, Instant expiresAt,
                                          String pkceCodeChallenge, String mobileRedirectUri, String clientState) {
         if (pkceCodeChallenge == null || pkceCodeChallenge.isBlank()
                 || mobileRedirectUri == null || mobileRedirectUri.isBlank()
                 || clientState == null || clientState.isBlank()) {
             throw new IllegalArgumentException("MOBILE flows require PKCE challenge, redirect URI and client state");
         }
-        OAuthFlowEntity flow = new OAuthFlowEntity(stateHash, bindingHash, OAuthIntent.LOGIN, null,
+        OAuthFlowEntity flow = new OAuthFlowEntity(stateHash, bindingHash, intent, user,
                 codeVerifier, expiresAt);
         flow.clientType = OAuthClientType.MOBILE;
         flow.pkceCodeChallenge = pkceCodeChallenge;
