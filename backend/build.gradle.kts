@@ -61,6 +61,7 @@ configure(deployables) {
     apply(plugin = "org.springframework.boot")
     extensions.configure<SourceSetContainer> {
         named("main") {
+            java.srcDir(rootProject.file("split/contract"))
             java.srcDir(rootProject.file("split/web"))
             if (project.name != "gateway") java.srcDir(rootProject.file("split/database"))
         }
@@ -69,6 +70,7 @@ configure(deployables) {
         "implementation"(platform("org.springframework.boot:spring-boot-dependencies:3.4.5"))
         "implementation"("org.springframework.boot:spring-boot-starter-web")
         "implementation"("org.springframework.boot:spring-boot-starter-actuator")
+        "testImplementation"("org.springframework.boot:spring-boot-starter-test")
         if (project.name != "gateway") {
             val owner = project.name.removePrefix("service-")
             "implementation"(project(":common"))
