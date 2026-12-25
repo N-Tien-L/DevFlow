@@ -258,7 +258,7 @@ class GitCiWriteFenceTest {
         GitHubRepositoryOnboardingService service = new GitHubRepositoryOnboardingService(
                 jdbc, new NoOpTransactionManager(), authApi, boardApi, new GitCiReadRateLimiter(100, 60),
                 new RepositorySecretCipher(secretProperties), onboardingProperties, new SimpleMeterRegistry(),
-                fence(mode));
+                fence(mode), new GitHubWebhookProperties());
 
         assertThatThrownBy(() -> service.register(WORKSPACE, new RegisterGitHubRepositoryRequest("acme/app", BOARD)))
                 .isInstanceOf(WorkspaceWriteDeniedException.class);
@@ -266,6 +266,11 @@ class GitCiWriteFenceTest {
         assertThat(jdbc.updates).isEmpty();
 
         assertThatThrownBy(() -> service.rotate(WORKSPACE, UUID.randomUUID()))
+                .isInstanceOf(WorkspaceWriteDeniedException.class);
+        assertThat(jdbc.queries).isEmpty();
+        assertThat(jdbc.updates).isEmpty();
+
+        assertThatThrownBy(() -> service.disconnect(WORKSPACE, UUID.randomUUID()))
                 .isInstanceOf(WorkspaceWriteDeniedException.class);
         assertThat(jdbc.queries).isEmpty();
         assertThat(jdbc.updates).isEmpty();

@@ -32,6 +32,11 @@ final class GitHubWebhookSignatureVerifier {
         return matches;
     }
 
+    /** The {@code X-Hub-Signature-256} value GitHub would send for this body and secret. */
+    String signatureOf(byte[] body, String secret) {
+        return "sha256=" + HexFormat.of().formatHex(sign(body, secret));
+    }
+
     private byte[] sign(byte[] body, String secret) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
