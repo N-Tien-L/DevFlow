@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change t-069-pr-4-inbox-mute-ui. Update Purpose after archive.
+Let users filter inbox notifications and manage mute settings with accessible controls while keeping duplicate realtime events out of the inbox.
 
 ## Requirements
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change t-069-pr-3-task-detail-ui. Update Purpose after archive.
+Help users review task labels, see who is present on the board, and return to their previous position when closing task details.
 
 ## Requirements
 

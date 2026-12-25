@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change t-069-pr-5-ai-ci-panels-ui. Update Purpose after archive.
+Help users review AI board drafts and triage CI failures with safely rendered content, consistent visual cues, and predictable keyboard focus.
 
 ## Requirements
 
