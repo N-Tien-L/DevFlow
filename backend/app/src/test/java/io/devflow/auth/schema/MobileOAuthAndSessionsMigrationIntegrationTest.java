@@ -105,24 +105,55 @@ class MobileOAuthAndSessionsMigrationIntegrationTest extends SharedPostgresDatab
                         + "'devflow://oauth/github/callback', 'client-state-123456')",
                 "d".repeat(64), "b".repeat(64), "y".repeat(43));
 
-        // MOBILE row must have all three mobile fields and intent=LOGIN.
+        // MOBILE LINK row names its user (V50); MFA enrollment stays browser-only.
+        jdbc.update("INSERT INTO " + schema + ".oauth_flows(state_hash, binding_hash, intent, user_id, code_verifier, "
+                        + "expires_at, client_type, pkce_code_challenge, mobile_redirect_uri, client_state) "
+                        + "VALUES (?, ?, 'LINK', ?, 'v', now() + interval '10 minutes', 'MOBILE', ?, "
+                        + "'devflow://oauth/github/callback', 'client-state-123456')",
+                "9".repeat(64), "b".repeat(64), user, "y".repeat(43));
+
+        // MOBILE row must have all three mobile fields and a supported intent.
         assertThatThrownBy(() -> jdbc.update("INSERT INTO " + schema + ".oauth_flows(state_hash, binding_hash, intent, "
                         + "code_verifier, expires_at, client_type, pkce_code_challenge, mobile_redirect_uri) "
                         + "VALUES (?, ?, 'LOGIN', 'v', now() + interval '10 minutes', 'MOBILE', ?, "
                         + "'devflow://oauth/github/callback')",
                 "e".repeat(64), "b".repeat(64), "y".repeat(43)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        UUID family = UUID.randomUUID();
+        jdbc.update("INSERT INTO " + schema + ".auth_session_families(id,user_id,family_started_at) VALUES (?,?,now())",
+                family, user);
         assertThatThrownBy(() -> jdbc.update("INSERT INTO " + schema + ".oauth_flows(state_hash, binding_hash, intent, "
-                        + "user_id, code_verifier, expires_at, client_type, pkce_code_challenge, mobile_redirect_uri, client_state) "
-                        + "VALUES (?, ?, 'LINK', ?, 'v', now() + interval '10 minutes', 'MOBILE', ?, "
+                        + "user_id, code_verifier, expires_at, family_id, session_token_version, client_type, "
+                        + "pkce_code_challenge, mobile_redirect_uri, client_state) "
+                        + "VALUES (?, ?, 'MFA_ENROLLMENT', ?, 'v', now() + interval '10 minutes', ?, 0, 'MOBILE', ?, "
                         + "'devflow://oauth/github/callback', 'client-state-123456')",
-                "f".repeat(64), "b".repeat(64), user, "y".repeat(43)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                "f".repeat(64), "b".repeat(64), user, family, "y".repeat(43)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_oauth_flows_mobile_fields");
         assertThatThrownBy(() -> jdbc.update("INSERT INTO " + schema + ".oauth_flows(state_hash, binding_hash, intent, "
                         + "code_verifier, expires_at, client_type) "
                         + "VALUES (?, ?, 'LOGIN', 'v', now() + interval '10 minutes', 'DESKTOP')",
                 "1".repeat(64), "b".repeat(64)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void mobileCompletionsAcceptOnlyLinkAndReauthAndDisappearWithTheirUser() {
+        migrateAll();
+        String insert = "INSERT INTO " + schema + ".oauth_mobile_completions(user_id, intent, completion_hash, "
+                + "provider_user_id, provider_login, verified_emails, expires_at) "
+                + "VALUES (?, ?, ?, 42, 'octocat', '', now() + interval '1 minute')";
+
+        jdbc.update(insert, user, "LINK", "5".repeat(64));
+        jdbc.update(insert, user, "REAUTH", "6".repeat(64));
+        assertThatThrownBy(() -> jdbc.update(insert, user, "LOGIN", "7".repeat(64)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, user, "LINK", "5".repeat(64)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbc.update("DELETE FROM " + schema + ".users WHERE id = ?", user);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM " + schema + ".oauth_mobile_completions", Long.class))
+                .isZero();
     }
 
     @Test
