@@ -14,7 +14,7 @@ def compose(*cmd):
 
 
 owners = {"auth": (19, 23, 65, 1, 4, 1), "board": (29, 35, 106, 3, 6, 2),
-          "gitci": (15, 16, 61, 0, 4, 2), "ai": (3, 0, 7, 0, 3, 2),
+          "gitci": (15, 16, 61, 0, 4, 3), "ai": (3, 0, 7, 0, 3, 2),
           "notification": (11, 5, 42, 0, 3, 2)}
 expected_transport_tables = {
     "auth": [],
@@ -26,6 +26,7 @@ expected_transport_tables = {
     "gitci": sorted([
         "split_transport_deliveries", "split_transport_sequences",
         "split_transport_quarantine", "split_transport_replay_audit", "split_fixture_idempotency",
+        "split_ci_task_failed_intents",
     ]),
     "ai": sorted([
         "split_transport_outbox", "split_transport_deliveries", "split_transport_sequences",
