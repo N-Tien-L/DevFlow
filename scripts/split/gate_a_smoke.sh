@@ -111,6 +111,16 @@ assert_service_deny auth 404 GET /api/v1/tasks/me
 enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/v1/boards/%2fhealth')
 [[ "$enc_status" == "400" || "$enc_status" == "403" ]]
 
+# Positive gateway -> owner forwarding and /ws STOMP origin enforcement:
+ai_body=$(stack exec -T gateway curl -fsS --max-time 5 'http://localhost:8080/api/v1/ai/health')
+[[ "$ai_body" == *'"service":"ai"'* ]]
+prov_body=$(stack exec -T gateway curl -fsS --max-time 5 'http://localhost:8080/api/v1/auth/providers')
+[[ "$prov_body" == *'"registrationOpen":false'* ]]
+ws_null_status=$(stack exec -T gateway curl -sS --max-time 5 -H 'Origin: null' -o /dev/null -w '%{http_code}' 'http://localhost:8080/ws')
+[[ "$ws_null_status" == "403" ]]
+ws_noupgrade_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/ws')
+[[ "$ws_noupgrade_status" == "426" ]]
+
 echo "[5/5] Verifying independent Board restart preserves other 5 PIDs & all 6 readiness probes..."
 other_pids() {
     for app in auth gitci ai notification gateway; do

@@ -1,5 +1,7 @@
 package io.devflow.split.notification;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -15,20 +17,18 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
  * T-085 D4 Task 6.3: Durable Notification consumer for Board outbox events.
  *
- * <p>In one local transaction records transport receipt, cursor, notification_receipts, and
- * notifications inbox rows after rechecking workspace membership and current assignment list.
- * Supports stop()/start() to prove outbox retention and idempotent replay across restarts.
+ * <p>Validates typed JSON payloads strictly (quarantining malformed payloads), leaves unsupported
+ * event types pending (never committing receipts for unhandled types), and performs all scoped
+ * Auth/Board reads BEFORE opening the local JDBC write transaction.
  */
 public final class NotificationSplitConsumer {
 
-    private static final Pattern ASSIGNEE_ID_PATTERN = Pattern.compile("\"assigneeId\"\\s*:\\s*\"([0-9a-fA-F-]+)\"");
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final DataSource notificationDataSource;
     private final JdbcSplitTransportStore transportStore;
@@ -60,34 +60,67 @@ public final class NotificationSplitConsumer {
     }
 
     /**
-     * Consumes one Board envelope if the consumer is running; returns null when stopped (unconsumed).
+     * Consumes one supported Board envelope if running.
+     * - Returns {@code null} when stopped or for unsupported event types (leaves delivery pending, no receipt committed).
+     * - Quarantines malformed payloads (returns {@link ConsumerDeliveryOutcome#QUARANTINED}, no receipt committed).
+     * - Performs scoped cross-service reads BEFORE opening the local JDBC write transaction.
      */
     public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {
         if (!running.get()) {
             return null;
         }
+        String type = envelope.eventType();
+        if (!"task.assigned".equals(type) && !"task.created".equals(type)) {
+            // Leave unsupported event types unconsumed / pending; never silently commit receipts
+            return null;
+        }
+
+        // 1. Parse and validate typed payload BEFORE transaction
+        JsonNode payload;
+        try {
+            payload = MAPPER.readTree(envelope.payloadJson());
+        } catch (Exception ex) {
+            transportStore.quarantine("notification", envelope, "MALFORMED_JSON_PAYLOAD", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+        if (payload == null || !payload.isObject()) {
+            transportStore.quarantine("notification", envelope, "INVALID_PAYLOAD_OBJECT", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+
+        UUID payloadTaskId = parseUuid(payload.path("taskId").asText(null));
+        if (payloadTaskId == null || !payloadTaskId.equals(envelope.aggregateId())) {
+            transportStore.quarantine("notification", envelope, "INVALID_OR_MISMATCHED_TASK_ID", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+
+        // 2. Perform all scoped cross-service reads BEFORE opening the local write transaction
+        Set<UUID> precomputedEligibleRecipients = new LinkedHashSet<>();
+        if ("task.assigned".equals(type)) {
+            UUID addedAssignee = parseUuid(payload.path("assigneeId").asText(null));
+            if (addedAssignee == null) {
+                transportStore.quarantine("notification", envelope, "MISSING_OR_INVALID_ASSIGNEE_ID", 1, now);
+                return ConsumerDeliveryOutcome.QUARANTINED;
+            }
+            List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(
+                    envelope.workspaceId(), envelope.aggregateId());
+            if (currentAssignees != null
+                    && currentAssignees.contains(addedAssignee)
+                    && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), addedAssignee)) {
+                precomputedEligibleRecipients.add(addedAssignee);
+            }
+        }
+
+        // 3. Single local transaction: receipt + cursor + notification_receipts + notifications (ZERO network calls inside)
         return transportStore.consumeInTransaction("notification", envelope, now, (conn, env) -> {
             if ("task.assigned".equals(env.eventType())) {
-                handleTaskAssigned(conn, env, now);
+                persistTaskAssignedInbox(conn, env, precomputedEligibleRecipients, now);
             }
         });
     }
 
-    private void handleTaskAssigned(Connection conn, SplitEventEnvelope env, Instant now) throws SQLException {
-        Matcher m = ASSIGNEE_ID_PATTERN.matcher(env.payloadJson());
-        if (!m.find()) {
-            return;
-        }
-        UUID addedAssignee = UUID.fromString(m.group(1));
-
-        // Design Appendix A: recheck membership in current ordered assignment list & ignore removed assignees
-        List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(env.workspaceId(), env.aggregateId());
-        Set<UUID> eligibleRecipients = new LinkedHashSet<>();
-        if (currentAssignees.contains(addedAssignee)
-                && scopedReadGateway.isWorkspaceMember(env.workspaceId(), addedAssignee)) {
-            eligibleRecipients.add(addedAssignee);
-        }
-
+    private static void persistTaskAssignedInbox(
+            Connection conn, SplitEventEnvelope env, Set<UUID> eligibleRecipients, Instant now) throws SQLException {
         for (UUID recipientId : eligibleRecipients) {
             try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO notification_receipts (event_id, recipient_id, received_at)
@@ -97,8 +130,7 @@ public final class NotificationSplitConsumer {
                 ps.setObject(1, env.eventId());
                 ps.setObject(2, recipientId);
                 ps.setTimestamp(3, Timestamp.from(now));
-                int inserted = ps.executeUpdate();
-                if (inserted == 0) {
+                if (ps.executeUpdate() == 0) {
                     continue;
                 }
             }
@@ -117,6 +149,17 @@ public final class NotificationSplitConsumer {
                 ps.setTimestamp(8, Timestamp.from(now));
                 ps.executeUpdate();
             }
+        }
+    }
+
+    private static UUID parseUuid(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
         }
     }
 

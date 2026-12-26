@@ -83,10 +83,20 @@ class BoardAtomicOutboxServiceTest {
                     workspaceId, created.resourceId(), actorId, assigneeId, 0, UUID.randomUUID(), now.plusSeconds(1));
             assertEquals(1, assigned.envelopes().size());
 
-            // 3. task.status_changed (ai + notification)
+            // 3. task.status_changed (ai + notification) with optimistic version check + foreign/stale denial
             var moved = svc.moveTaskStatusWithOutbox(
-                    workspaceId, created.resourceId(), doneCol, actorId, "DONE", UUID.randomUUID(), now.plusSeconds(2));
+                    workspaceId, created.resourceId(), doneCol, created.version(), actorId, "DONE",
+                    UUID.randomUUID(), now.plusSeconds(2));
             assertEquals(2, moved.envelopes().size());
+            assertEquals(created.version() + 1, moved.version());
+
+            // Stale version and foreign workspace must be refused with zero extra outbox rows
+            org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class, () ->
+                    svc.moveTaskStatusWithOutbox(workspaceId, created.resourceId(), todoCol, created.version(),
+                            actorId, "TODO", UUID.randomUUID(), now.plusSeconds(2)));
+            org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class, () ->
+                    svc.moveTaskStatusWithOutbox(UUID.randomUUID(), created.resourceId(), todoCol, moved.version(),
+                            actorId, "TODO", UUID.randomUUID(), now.plusSeconds(2)));
 
             // 4. task.commented (notification; MUST NOT leak comment body)
             var commented = svc.commentOnTaskWithOutbox(

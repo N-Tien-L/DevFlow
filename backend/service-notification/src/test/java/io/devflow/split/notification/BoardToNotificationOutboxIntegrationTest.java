@@ -173,19 +173,33 @@ class BoardToNotificationOutboxIntegrationTest {
             assertNull(consumer.consume(assignedEnv, now.plusSeconds(3)));
             assertEquals(0L, consumer.countAllNotifications());
 
-            // 2. Restart Notification and deliver pending notification deliveries in sequence order
+            // 2. Restart Notification and deliver pending notification deliveries in sequence order (attempt-fenced)
             consumer.start();
             assertTrue(consumer.isRunning());
 
-            List<SplitEventEnvelope> pendingNotif = boardStore.claimPendingDeliveries(
+            List<JdbcSplitTransportStore.ClaimedDelivery> pendingNotif = boardStore.claimPendingDeliveryAttempts(
                     "dispatcher-1", now.plusSeconds(5), Duration.ofSeconds(30), "notification");
             assertEquals(3, pendingNotif.size());
 
-            for (SplitEventEnvelope env : pendingNotif) {
-                ConsumerDeliveryOutcome outcome = consumer.consume(env, now.plusSeconds(6));
+            for (JdbcSplitTransportStore.ClaimedDelivery claim : pendingNotif) {
+                ConsumerDeliveryOutcome outcome = consumer.consume(claim.envelope(), now.plusSeconds(6));
                 assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED, outcome);
-                boardStore.markDestinationConfirmed(env.eventId(), "notification", now.plusSeconds(6));
+                assertTrue(boardStore.markDestinationConfirmed(claim, now.plusSeconds(6)));
             }
+
+            // Malformed task.assigned payload must be quarantined without committing a receipt
+            SplitEventEnvelope malformed = new SplitEventEnvelope(
+                    UUID.randomUUID(), "task.assigned", 1, now.plusSeconds(7),
+                    UUID.randomUUID(), UUID.randomUUID(), workspaceId, taskId,
+                    "board", "notification", 99L, "{\"taskId\":\"" + taskId + "\"}");
+            assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(malformed, now.plusSeconds(7)));
+
+            // Unsupported event type must remain unconsumed (null) without committing a receipt
+            SplitEventEnvelope unsupported = new SplitEventEnvelope(
+                    UUID.randomUUID(), "task.commented", 1, now.plusSeconds(8),
+                    UUID.randomUUID(), UUID.randomUUID(), workspaceId, taskId,
+                    "board", "notification", 100L, "{\"taskId\":\"" + taskId + "\"}");
+            assertNull(consumer.consume(unsupported, now.plusSeconds(8)));
 
             // 3. Replay the exact task.assigned event TWICE -> both suppressed, still 1 visible inbox item
             assertEquals(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED,

@@ -31,13 +31,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * - Mandatory per-destination confirms (unroutable, nack, timeout leave destination PENDING)
  * - Lease acquisition and expired lease reclamation
  * - Consumer single-tx receipt dedup, cursor check, gap parking + ordered drain
- * - 5-attempt exponential backoff retry and quarantine for poison/exhausted records
- * - Operator-authenticated replay with audit preserving eventId, scope, and sequence
+ * - 5-attempt exponential backoff retry and quarantine with redacted poison payloads
+ * - Operator-authenticated replay requiring provisioned operator token (no hardcoded default secret)
  */
 public class DefaultSplitTransportEngine implements SplitTransportEngine {
 
     public static final int MAX_TRANSIENT_ATTEMPTS = 5;
-    private static final String DEFAULT_OPERATOR_TOKEN = "valid-operator-token";
+    public static final String REDACTED_POISON_PAYLOAD = "{\"redacted\":true,\"reason\":\"FORBIDDEN_PAYLOAD_REDACTED\"}";
 
     private record SequenceKey(String producer, UUID workspaceId, UUID aggregateId, String destination) {
     }
@@ -116,13 +116,13 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
     private final AtomicLong replaysDenied = new AtomicLong();
 
     public DefaultSplitTransportEngine() {
-        this(DEFAULT_OPERATOR_TOKEN);
+        this(System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
     }
 
     public DefaultSplitTransportEngine(String expectedOperatorToken) {
-        this.expectedOperatorToken = expectedOperatorToken == null || expectedOperatorToken.isBlank()
-                ? DEFAULT_OPERATOR_TOKEN
-                : expectedOperatorToken;
+        this.expectedOperatorToken = (expectedOperatorToken == null || expectedOperatorToken.isBlank())
+                ? null
+                : expectedOperatorToken.trim();
     }
 
     @Override
@@ -240,11 +240,12 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
             boolean crashBeforeAck) {
         ReceiptKey receiptKey = new ReceiptKey(consumer, envelope.eventId());
 
-        // Validate ACL, schema version, and redaction policy -> poison/invalid goes straight to quarantine
+        // Validate ACL, schema version, and redaction policy -> poison/invalid goes straight to quarantine (REDACTED)
         if (!TransportBrokerAcl.isConsumeAuthorized(consumer, envelope)
                 || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
                 || envelope.containsForbiddenPayloadContent()) {
-            quarantine.put(receiptKey, new QuarantineRecord(envelope, "INVALID_OR_POISON_ENVELOPE", 1, now));
+            SplitEventEnvelope safeEnvelope = sanitizeForQuarantine(envelope);
+            quarantine.put(receiptKey, new QuarantineRecord(safeEnvelope, "INVALID_OR_POISON_ENVELOPE", 1, now));
             quarantinedCount.incrementAndGet();
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
@@ -302,6 +303,16 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
         return ConsumerDeliveryOutcome.COMMITTED_AND_ACKED;
     }
 
+    private static SplitEventEnvelope sanitizeForQuarantine(SplitEventEnvelope env) {
+        if (!env.containsForbiddenPayloadContent()) {
+            return env;
+        }
+        return new SplitEventEnvelope(
+                env.eventId(), env.eventType(), env.schemaVersion(), env.occurredAt(),
+                env.correlationId(), env.causationId(), env.workspaceId(), env.aggregateId(),
+                env.producer(), env.destination(), env.sequenceNumber(), REDACTED_POISON_PAYLOAD);
+    }
+
     private void commitOne(String consumer, StreamKey streamKey, SplitEventEnvelope envelope) {
         receipts.add(new ReceiptKey(consumer, envelope.eventId()));
         if (envelope.sequenceNumber() > 0) {
@@ -313,6 +324,10 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
 
     @Override
     public synchronized ReplayResult replay(String consumer, UUID eventId, ReplayAuthorization auth, Instant now) {
+        if (expectedOperatorToken == null) {
+            replaysDenied.incrementAndGet();
+            return ReplayResult.denied(403, "OPERATOR_REPLAY_NOT_CONFIGURED", eventId);
+        }
         if (auth == null || !auth.isComplete()) {
             replaysDenied.incrementAndGet();
             return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
@@ -327,12 +342,25 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
             replaysDenied.incrementAndGet();
             return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
         }
+        if (!consumer.equals(record.envelope.destination())) {
+            replaysDenied.incrementAndGet();
+            return ReplayResult.denied(403, "DESTINATION_SCOPE_MISMATCH", eventId);
+        }
         transientAttempts.remove(key);
         ConsumerDeliveryOutcome outcome = deliverToConsumer(consumer, record.envelope, now, false, false);
+        replayAuditLog.add(auth.operatorId() + "|" + consumer + "|" + eventId + "|" + outcome + "|" + auth.correlationId());
+        if (outcome == ConsumerDeliveryOutcome.QUARANTINED) {
+            replaysDenied.incrementAndGet();
+            return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
+        }
         record.replayed = true;
         replaysAuthorized.incrementAndGet();
-        replayAuditLog.add(auth.operatorId() + "|" + consumer + "|" + eventId + "|" + outcome + "|" + auth.correlationId());
         return ReplayResult.accepted(record.envelope.eventId(), record.envelope.sequenceNumber());
+    }
+
+    public synchronized String quarantinedPayload(String consumer, UUID eventId) {
+        QuarantineRecord record = quarantine.get(new ReceiptKey(consumer, eventId));
+        return record == null ? null : record.envelope.payloadJson();
     }
 
     private static boolean constantTimeEquals(String a, String b) {

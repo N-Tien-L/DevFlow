@@ -2,8 +2,10 @@ package io.devflow.split.board;
 
 import io.devflow.split.contract.board.BoardActionOutcome;
 import io.devflow.split.contract.board.BoardTransactionPhase;
+import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,11 +35,13 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate writeTx;
+    private final JdbcSplitTransportStore transportStore;
 
     public BoardSplitJdbcStore(DataSource dataSource) {
         Objects.requireNonNull(dataSource, "dataSource must not be null");
         this.jdbc = new JdbcTemplate(dataSource);
         this.writeTx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        this.transportStore = new JdbcSplitTransportStore(dataSource, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
     }
 
     public void createBoard(UUID boardId, UUID workspaceId, String name) {
@@ -128,6 +133,23 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
                             taskId, orderedAssignees.get(i), i
                     );
                 }
+
+                // Unified atomic outbox enqueue in the exact same Board write transaction (T-085 6.3)
+                UUID corrId = UUID.randomUUID();
+                Instant now = Instant.now();
+                String createdPayload = "{\"taskId\":\"" + taskId
+                        + "\",\"boardId\":\"" + boardId
+                        + "\",\"columnId\":\"" + columnId + "\"}";
+                jdbc.execute((ConnectionCallback<Void>) conn -> {
+                    transportStore.enqueueInTransaction(
+                            conn, "board", "task.created", workspaceId, taskId, corrId, corrId, createdPayload, now);
+                    for (UUID assignee : orderedAssignees) {
+                        String assignedPayload = "{\"taskId\":\"" + taskId + "\",\"assigneeId\":\"" + assignee + "\"}";
+                        transportStore.enqueueInTransaction(
+                                conn, "board", "task.assigned", workspaceId, taskId, corrId, corrId, assignedPayload, now);
+                    }
+                    return null;
+                });
 
                 networkViolation[0] = guard.networkCallAttempted();
                 committed[0] = true;
@@ -272,6 +294,19 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
                     return new BoardActionOutcome(false, 409, CODE_OPTIMISTIC_CONFLICT, taskId,
                             found.get(0).version, observedPhases, networkViolation[0]);
                 }
+
+                // Unified atomic outbox enqueue in the exact same Board move transaction (T-085 6.3)
+                UUID corrId = UUID.randomUUID();
+                Instant now = Instant.now();
+                String movedPayload = "{\"taskId\":\"" + taskId
+                        + "\",\"boardId\":\"" + boardId
+                        + "\",\"targetColumnId\":\"" + targetColumnId
+                        + "\",\"version\":" + (expectedVersion + 1) + "}";
+                jdbc.execute((ConnectionCallback<Void>) conn -> {
+                    transportStore.enqueueInTransaction(
+                            conn, "board", "task.status_changed", workspaceId, taskId, corrId, corrId, movedPayload, now);
+                    return null;
+                });
 
                 committed[0] = true;
                 return null;

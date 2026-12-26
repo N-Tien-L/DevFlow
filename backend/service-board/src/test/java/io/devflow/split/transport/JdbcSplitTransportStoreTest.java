@@ -68,21 +68,27 @@ class JdbcSplitTransportStoreTest {
             assertEquals(1L, firstBatch.getFirst().sequenceNumber());
             assertEquals(2L, secondBatch.getFirst().sequenceNumber());
 
-            // 2. Claim & lease expiry reclaim
-            var claimed = store.claimPendingDeliveries("w1", now, Duration.ofSeconds(30), "notification");
+            // 2. Claim & lease expiry reclaim + attempt fencing (stale worker cannot confirm after expiry)
+            var claimed = store.claimPendingDeliveryAttempts("w1", now, Duration.ofSeconds(30), "notification");
             assertEquals(2, claimed.size());
-            assertTrue(store.claimPendingDeliveries("w2", now.plusSeconds(5), Duration.ofSeconds(30), "notification").isEmpty());
-            var reclaimed = store.claimPendingDeliveries("w2", now.plusSeconds(35), Duration.ofSeconds(30), "notification");
+            assertTrue(store.claimPendingDeliveryAttempts("w2", now.plusSeconds(5), Duration.ofSeconds(30), "notification").isEmpty());
+            var reclaimed = store.claimPendingDeliveryAttempts("w2", now.plusSeconds(35), Duration.ofSeconds(30), "notification");
             assertEquals(2, reclaimed.size());
 
-            // 3. Confirming only notification leaves ai PENDING and parent INCOMPLETE
+            // Stale w1 attempt must be fenced out
+            assertFalse(store.markDestinationConfirmed(claimed.getFirst(), now.plusSeconds(36)),
+                    "Stale worker attempt must be rejected after lease expiry");
+
+            // 3. Confirming only notification via live w2 attempt leaves ai PENDING and parent INCOMPLETE
             UUID event1Id = firstBatch.getFirst().eventId();
-            store.markDestinationConfirmed(event1Id, "notification", now.plusSeconds(36));
+            assertTrue(store.markDestinationConfirmed(reclaimed.getFirst(), now.plusSeconds(36)));
             assertFalse(store.isOutboxComplete(event1Id));
             assertEquals(List.of("ai"), store.pendingDestinations(event1Id));
 
-            // Confirming ai completes parent
-            store.markDestinationConfirmed(event1Id, "ai", now.plusSeconds(37));
+            // Confirming ai via live attempt completes parent
+            var aiClaims = store.claimPendingDeliveryAttempts("w2", now.plusSeconds(36), Duration.ofSeconds(30), "ai");
+            assertEquals(2, aiClaims.size());
+            assertTrue(store.markDestinationConfirmed(aiClaims.getFirst(), now.plusSeconds(37)));
             assertTrue(store.isOutboxComplete(event1Id));
             assertTrue(store.pendingDestinations(event1Id).isEmpty());
 

@@ -13,6 +13,34 @@ import org.flywaydb.core.api.callback.Event;
 
 /** One fixed owner per executable. Migration jobs exit without starting HTTP. */
 final class Database {
+    static HikariDataSource openRuntimeDataSource(String owner, int pool) throws Exception {
+        String role = owner + "_runtime";
+        var config = new HikariConfig();
+        if (!setting("DB_NAME", "devflow_" + owner).equals("devflow_" + owner)) {
+            throw new IllegalStateException("Invalid database identity");
+        }
+        String host = setting("DB_HOST", "postgres");
+        String tls = setting("DB_SSLMODE", "disable");
+        if (!host.matches("[a-zA-Z0-9.-]+") || !tls.matches("disable|verify-full")) {
+            throw new IllegalArgumentException("Invalid database host or SSL mode");
+        }
+        int port = positiveSetting("DB_PORT", 5432, 65535);
+        config.setJdbcUrl("jdbc:postgresql://" + host + ":" + port + "/devflow_" + owner);
+        config.addDataSourceProperty("sslmode", tls);
+        if (tls.equals("verify-full")) {
+            config.addDataSourceProperty("sslrootcert", setting("DB_SSLROOTCERT", "/run/secrets/db_ca"));
+        }
+        config.addDataSourceProperty("connectTimeout", "4");
+        config.addDataSourceProperty("socketTimeout", "30");
+        config.addDataSourceProperty("logServerErrorDetail", "false");
+        config.setUsername(role);
+        config.setPassword(Files.readString(Path.of(setting("DB_PASSWORD_FILE", "/run/secrets/db_password"))).strip());
+        config.setMaximumPoolSize(pool);
+        config.setMinimumIdle(1);
+        config.setConnectionTimeout(4000);
+        return new HikariDataSource(config);
+    }
+
     static void launch(String owner, int pool, String[] args) throws Exception {
         boolean migrate = args.length == 1 && args[0].equals("migrate");
         if (args.length != 0 && !migrate) throw new IllegalArgumentException("Unexpected command");

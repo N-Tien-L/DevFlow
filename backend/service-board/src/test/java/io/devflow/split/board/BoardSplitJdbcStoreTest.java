@@ -46,9 +46,10 @@ class BoardSplitJdbcStoreTest {
         POSTGRES.start();
         dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         jdbc = new JdbcTemplate(dataSource);
+        jdbc.execute("CREATE SCHEMA IF NOT EXISTS history");
         jdbc.execute("CREATE EXTENSION pgcrypto");
         jdbc.execute("CREATE EXTENSION pg_trgm");
-        Flyway.configure().dataSource(dataSource).defaultSchema("history").load().migrate();
+        Flyway.configure().dataSource(dataSource).schemas("history").defaultSchema("public").load().migrate();
     }
 
     @AfterAll

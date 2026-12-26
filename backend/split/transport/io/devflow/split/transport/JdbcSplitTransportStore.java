@@ -21,15 +21,33 @@ import javax.sql.DataSource;
 
 /**
  * PostgreSQL 17 JDBC persistence for local split transport tables (V55–V58, design.md §3–§4).
+ *
+ * <p>Implements:
+ * - Attempt-fenced destination confirms (stale workers cannot confirm after lease expiry)
+ * - Serialized parent completion via {@code SELECT ... FOR UPDATE} on {@code split_transport_outbox}
+ * - Stream cursor initialization + row locking before sequence checks (prevents seq-2 park race)
+ * - Redacted poison payloads in quarantine and atomic replay audit of actual outcomes
  */
 public final class JdbcSplitTransportStore {
+
+    public static final String REDACTED_POISON_PAYLOAD = "{\"redacted\":true,\"reason\":\"FORBIDDEN_PAYLOAD_REDACTED\"}";
+
+    public record ClaimedDelivery(
+            UUID deliveryId,
+            String leaseOwner,
+            int attemptCount,
+            Instant leaseExpiresAt,
+            SplitEventEnvelope envelope) {
+    }
 
     private final DataSource dataSource;
     private final String expectedOperatorToken;
 
     public JdbcSplitTransportStore(DataSource dataSource, String expectedOperatorToken) {
         this.dataSource = dataSource;
-        this.expectedOperatorToken = expectedOperatorToken;
+        this.expectedOperatorToken = (expectedOperatorToken == null || expectedOperatorToken.isBlank())
+                ? null
+                : expectedOperatorToken.trim();
     }
 
     /**
@@ -49,26 +67,6 @@ public final class JdbcSplitTransportStore {
         EventClassification classification = TransportBrokerAcl.requirePublishAuthorized(producer, eventType);
         UUID eventId = UUID.randomUUID();
         List<SplitEventEnvelope> envelopes = new ArrayList<>();
-
-        try (PreparedStatement ps = conn.prepareStatement("""
-                INSERT INTO split_transport_outbox (
-                    event_id, event_type, schema_version, occurred_at,
-                    correlation_id, causation_id, workspace_id, aggregate_id,
-                    producer, payload_json, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, 'PENDING')
-                """)) {
-            ps.setObject(1, eventId);
-            ps.setString(2, classification.wireName());
-            ps.setInt(3, SplitEventEnvelope.CURRENT_SCHEMA_VERSION);
-            ps.setTimestamp(4, Timestamp.from(occurredAt));
-            ps.setObject(5, correlationId);
-            ps.setObject(6, causationId);
-            ps.setObject(7, workspaceId);
-            ps.setObject(8, aggregateId);
-            ps.setString(9, producer);
-            ps.setString(10, payloadJson);
-            ps.executeUpdate();
-        }
 
         for (String destination : classification.destinations()) {
             long seq = classification.isDurableBrokerEvent()
@@ -90,17 +88,40 @@ public final class JdbcSplitTransportStore {
             if (envelope.containsForbiddenPayloadContent()) {
                 throw new IllegalArgumentException("Forbidden payload content: " + envelope.redactedSummary());
             }
+            envelopes.add(envelope);
+        }
+
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_outbox (
+                    event_id, event_type, schema_version, occurred_at,
+                    correlation_id, causation_id, workspace_id, aggregate_id,
+                    producer, payload_json, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, 'PENDING')
+                """)) {
+            ps.setObject(1, eventId);
+            ps.setString(2, classification.wireName());
+            ps.setInt(3, SplitEventEnvelope.CURRENT_SCHEMA_VERSION);
+            ps.setTimestamp(4, Timestamp.from(occurredAt));
+            ps.setObject(5, correlationId);
+            ps.setObject(6, causationId);
+            ps.setObject(7, workspaceId);
+            ps.setObject(8, aggregateId);
+            ps.setString(9, producer);
+            ps.setString(10, payloadJson);
+            ps.executeUpdate();
+        }
+
+        for (SplitEventEnvelope envelope : envelopes) {
             try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO split_transport_deliveries (
                         event_id, destination, sequence_number, status
                     ) VALUES (?, ?, ?, 'PENDING')
                     """)) {
                 ps.setObject(1, eventId);
-                ps.setString(2, destination);
-                ps.setLong(3, seq);
+                ps.setString(2, envelope.destination());
+                ps.setLong(3, envelope.sequenceNumber());
                 ps.executeUpdate();
             }
-            envelopes.add(envelope);
         }
         return List.copyOf(envelopes);
     }
@@ -127,16 +148,17 @@ public final class JdbcSplitTransportStore {
     }
 
     /**
-     * Claims pending deliveries whose lease is null or expired at {@code now}.
+     * Claims pending deliveries with attempt fencing metadata.
      */
-    public List<SplitEventEnvelope> claimPendingDeliveries(
+    public List<ClaimedDelivery> claimPendingDeliveryAttempts(
             String workerId, Instant now, Duration leaseDuration, String destinationFilter) throws SQLException {
-        List<SplitEventEnvelope> claimed = new ArrayList<>();
+        List<ClaimedDelivery> claimed = new ArrayList<>();
+        Instant expiresAt = now.plus(leaseDuration);
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
                 String sql = """
-                        SELECT d.id, o.event_id, o.event_type, o.schema_version, o.occurred_at,
+                        SELECT d.id, d.attempt_count, o.event_id, o.event_type, o.schema_version, o.occurred_at,
                                o.correlation_id, o.causation_id, o.workspace_id, o.aggregate_id,
                                o.producer, d.destination, d.sequence_number, o.payload_json::text
                         FROM split_transport_deliveries d
@@ -147,40 +169,41 @@ public final class JdbcSplitTransportStore {
                         ORDER BY d.sequence_number ASC, d.created_at ASC
                         FOR UPDATE OF d SKIP LOCKED
                         """;
-                List<UUID> deliveryIds = new ArrayList<>();
                 try (PreparedStatement ps = conn.prepareStatement(sql)) {
                     ps.setTimestamp(1, Timestamp.from(now));
                     ps.setString(2, destinationFilter);
                     ps.setString(3, destinationFilter);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
-                            deliveryIds.add(rs.getObject(1, UUID.class));
-                            claimed.add(new SplitEventEnvelope(
-                                    rs.getObject(2, UUID.class),
-                                    rs.getString(3),
-                                    rs.getInt(4),
-                                    rs.getTimestamp(5).toInstant(),
-                                    rs.getObject(6, UUID.class),
+                            UUID deliveryId = rs.getObject(1, UUID.class);
+                            int nextAttempt = rs.getInt(2) + 1;
+                            SplitEventEnvelope env = new SplitEventEnvelope(
+                                    rs.getObject(3, UUID.class),
+                                    rs.getString(4),
+                                    rs.getInt(5),
+                                    rs.getTimestamp(6).toInstant(),
                                     rs.getObject(7, UUID.class),
                                     rs.getObject(8, UUID.class),
                                     rs.getObject(9, UUID.class),
-                                    rs.getString(10),
+                                    rs.getObject(10, UUID.class),
                                     rs.getString(11),
-                                    rs.getLong(12),
-                                    rs.getString(13)));
+                                    rs.getString(12),
+                                    rs.getLong(13),
+                                    rs.getString(14));
+                            claimed.add(new ClaimedDelivery(deliveryId, workerId, nextAttempt, expiresAt, env));
                         }
                     }
                 }
-                Instant expiresAt = now.plus(leaseDuration);
                 try (PreparedStatement upd = conn.prepareStatement("""
                         UPDATE split_transport_deliveries
-                        SET lease_owner = ?, lease_expires_at = ?, attempt_count = attempt_count + 1
+                        SET lease_owner = ?, lease_expires_at = ?, attempt_count = ?
                         WHERE id = ?
                         """)) {
-                    for (UUID id : deliveryIds) {
-                        upd.setString(1, workerId);
-                        upd.setTimestamp(2, Timestamp.from(expiresAt));
-                        upd.setObject(3, id);
+                    for (ClaimedDelivery item : claimed) {
+                        upd.setString(1, item.leaseOwner());
+                        upd.setTimestamp(2, Timestamp.from(item.leaseExpiresAt()));
+                        upd.setInt(3, item.attemptCount());
+                        upd.setObject(4, item.deliveryId());
                         upd.addBatch();
                     }
                     upd.executeBatch();
@@ -195,22 +218,49 @@ public final class JdbcSplitTransportStore {
     }
 
     /**
-     * Marks a single destination CONFIRMED and marks parent outbox COMPLETE only when all destinations are CONFIRMED.
+     * Marks a single destination CONFIRMED only if the caller still holds the live lease and attempt fence.
+     * Serializes parent completion via {@code FOR UPDATE} on {@code split_transport_outbox}.
+     *
+     * @return true if this live attempt confirmed the delivery; false if fenced out (stale lease/attempt)
      */
-    public void markDestinationConfirmed(UUID eventId, String destination, Instant now) throws SQLException {
+    public boolean markDestinationConfirmed(ClaimedDelivery claim, Instant now) throws SQLException {
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                // Lock parent outbox first to serialize concurrent last-destination confirms cleanly
+                try (PreparedStatement lockParent = conn.prepareStatement(
+                        "SELECT status FROM split_transport_outbox WHERE event_id = ? FOR UPDATE")) {
+                    lockParent.setObject(1, claim.envelope().eventId());
+                    try (ResultSet rs = lockParent.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return false;
+                        }
+                    }
+                }
+
+                int updated;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE split_transport_deliveries
                         SET status = 'CONFIRMED', confirmed_at = ?, last_error = NULL
-                        WHERE event_id = ? AND destination = ?
+                        WHERE id = ?
+                          AND status = 'PENDING'
+                          AND lease_owner = ?
+                          AND attempt_count = ?
+                          AND lease_expires_at > ?
                         """)) {
                     ps.setTimestamp(1, Timestamp.from(now));
-                    ps.setObject(2, eventId);
-                    ps.setString(3, destination);
-                    ps.executeUpdate();
+                    ps.setObject(2, claim.deliveryId());
+                    ps.setString(3, claim.leaseOwner());
+                    ps.setInt(4, claim.attemptCount());
+                    ps.setTimestamp(5, Timestamp.from(now));
+                    updated = ps.executeUpdate();
                 }
+                if (updated != 1) {
+                    conn.rollback();
+                    return false;
+                }
+
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE split_transport_outbox
                         SET status = 'COMPLETE', completed_at = ?
@@ -221,11 +271,12 @@ public final class JdbcSplitTransportStore {
                           )
                         """)) {
                     ps.setTimestamp(1, Timestamp.from(now));
-                    ps.setObject(2, eventId);
-                    ps.setObject(3, eventId);
+                    ps.setObject(2, claim.envelope().eventId());
+                    ps.setObject(3, claim.envelope().eventId());
                     ps.executeUpdate();
                 }
                 conn.commit();
+                return true;
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -271,14 +322,14 @@ public final class JdbcSplitTransportStore {
         }
     }
 
-    /**
-     * Consumer-side single-transaction receipt + cursor + gap parking/draining + effect callback.
-     */
     @FunctionalInterface
     public interface EffectHandler {
         void apply(Connection conn, SplitEventEnvelope envelope) throws SQLException;
     }
 
+    /**
+     * Consumer-side single-transaction receipt + initialized/locked cursor + gap parking/draining + effect callback.
+     */
     public ConsumerDeliveryOutcome consumeInTransaction(
             String consumer,
             SplitEventEnvelope envelope,
@@ -294,13 +345,15 @@ public final class JdbcSplitTransportStore {
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                // Initialize stream cursor row if absent, then lock it FOR UPDATE to serialize seq-1 vs seq-2
+                long cursor = initAndLockCursor(conn, consumer, envelope.producer(),
+                        envelope.workspaceId(), envelope.aggregateId(), now);
+
                 if (hasReceipt(conn, consumer, envelope.eventId())) {
                     conn.rollback();
                     return ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED;
                 }
 
-                long cursor = readCursorForUpdate(conn, consumer, envelope.producer(),
-                        envelope.workspaceId(), envelope.aggregateId());
                 if (envelope.sequenceNumber() > 0 && envelope.sequenceNumber() <= cursor) {
                     conn.rollback();
                     return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
@@ -314,7 +367,7 @@ public final class JdbcSplitTransportStore {
 
                 applyAndAdvance(conn, consumer, envelope, now, effectHandler);
 
-                // Drain contiguous parked envelopes in order
+                // Drain contiguous parked envelopes in order while holding the cursor lock
                 long nextSeq = envelope.sequenceNumber() + 1;
                 while (true) {
                     SplitEventEnvelope parkedEnv = popParked(conn, consumer, envelope.producer(),
@@ -359,25 +412,29 @@ public final class JdbcSplitTransportStore {
         }
         if (envelope.sequenceNumber() > 0) {
             try (PreparedStatement ps = conn.prepareStatement("""
-                    INSERT INTO split_transport_cursors (
-                        consumer, producer, workspace_id, aggregate_id, last_sequence, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (consumer, producer, workspace_id, aggregate_id)
-                    DO UPDATE SET last_sequence = EXCLUDED.last_sequence, updated_at = EXCLUDED.updated_at
+                    UPDATE split_transport_cursors
+                    SET last_sequence = ?, updated_at = ?
+                    WHERE consumer = ? AND producer = ? AND workspace_id = ? AND aggregate_id = ?
                     """)) {
-                ps.setString(1, consumer);
-                ps.setString(2, envelope.producer());
-                ps.setObject(3, envelope.workspaceId());
-                ps.setObject(4, envelope.aggregateId());
-                ps.setLong(5, envelope.sequenceNumber());
-                ps.setTimestamp(6, Timestamp.from(now));
+                ps.setLong(1, envelope.sequenceNumber());
+                ps.setTimestamp(2, Timestamp.from(now));
+                ps.setString(3, consumer);
+                ps.setString(4, envelope.producer());
+                ps.setObject(5, envelope.workspaceId());
+                ps.setObject(6, envelope.aggregateId());
                 ps.executeUpdate();
             }
         }
     }
 
+    /**
+     * Persists a quarantined envelope with poison payload redaction (never stores forbidden content verbatim).
+     */
     public void quarantine(String consumer, SplitEventEnvelope envelope, String reason, int attempts, Instant now)
             throws SQLException {
+        String safePayload = envelope.containsForbiddenPayloadContent()
+                ? REDACTED_POISON_PAYLOAD
+                : envelope.payloadJson();
         try (Connection conn = dataSource.getConnection();
                 PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO split_transport_quarantine (
@@ -386,7 +443,8 @@ public final class JdbcSplitTransportStore {
                             occurred_at, payload_json, reason, attempts, quarantined_at
                         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
                         ON CONFLICT (consumer, event_id) DO UPDATE
-                        SET reason = EXCLUDED.reason, attempts = EXCLUDED.attempts, quarantined_at = EXCLUDED.quarantined_at
+                        SET reason = EXCLUDED.reason, attempts = EXCLUDED.attempts,
+                            payload_json = EXCLUDED.payload_json, quarantined_at = EXCLUDED.quarantined_at
                         """)) {
             ps.setString(1, consumer);
             ps.setObject(2, envelope.eventId());
@@ -399,7 +457,7 @@ public final class JdbcSplitTransportStore {
             ps.setObject(9, envelope.causationId());
             ps.setInt(10, envelope.schemaVersion());
             ps.setTimestamp(11, Timestamp.from(envelope.occurredAt()));
-            ps.setString(12, envelope.payloadJson());
+            ps.setString(12, safePayload);
             ps.setString(13, reason);
             ps.setInt(14, attempts);
             ps.setTimestamp(15, Timestamp.from(now));
@@ -407,9 +465,16 @@ public final class JdbcSplitTransportStore {
         }
     }
 
+    /**
+     * Operator-authenticated replay with atomic audit of the actual outcome.
+     * Refuses replay if no operator token is provisioned or if the replayed envelope re-quarantines.
+     */
     public ReplayResult replayFromQuarantine(
             String consumer, UUID eventId, ReplayAuthorization auth, Instant now, EffectHandler effectHandler)
             throws SQLException {
+        if (expectedOperatorToken == null) {
+            return ReplayResult.denied(403, "OPERATOR_REPLAY_NOT_CONFIGURED", eventId);
+        }
         if (auth == null || !auth.isComplete()) {
             return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
         }
@@ -425,28 +490,47 @@ public final class JdbcSplitTransportStore {
             return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
         }
         ConsumerDeliveryOutcome outcome = consumeInTransaction(consumer, env, now, effectHandler);
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement ps = conn.prepareStatement("""
+        if (outcome == ConsumerDeliveryOutcome.QUARANTINED) {
+            recordReplayAudit(consumer, eventId, auth, "REQUARANTINED_422");
+            return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
+        }
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE split_transport_quarantine SET replayed_at = ?
                         WHERE consumer = ? AND event_id = ?
                         """)) {
-            ps.setTimestamp(1, Timestamp.from(now));
-            ps.setString(2, consumer);
-            ps.setObject(3, eventId);
-            ps.executeUpdate();
+                    ps.setTimestamp(1, Timestamp.from(now));
+                    ps.setString(2, consumer);
+                    ps.setObject(3, eventId);
+                    ps.executeUpdate();
+                }
+                insertReplayAudit(conn, consumer, eventId, auth, "REPLAYED_" + outcome.name());
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
         }
-        recordReplayAudit(consumer, eventId, auth, "REPLAYED_" + outcome.name());
         return ReplayResult.accepted(env.eventId(), env.sequenceNumber());
     }
 
     private void recordReplayAudit(String consumer, UUID eventId, ReplayAuthorization auth, String outcome)
             throws SQLException {
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO split_transport_replay_audit (
-                            consumer, event_id, operator_id, reason, correlation_id, outcome, requested_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """)) {
+        try (Connection conn = dataSource.getConnection()) {
+            insertReplayAudit(conn, consumer, eventId, auth, outcome);
+        }
+    }
+
+    private static void insertReplayAudit(
+            Connection conn, String consumer, UUID eventId, ReplayAuthorization auth, String outcome)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_replay_audit (
+                    consumer, event_id, operator_id, reason, correlation_id, outcome, requested_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)) {
             ps.setString(1, consumer);
             ps.setObject(2, eventId);
             ps.setString(3, auth.operatorId());
@@ -500,20 +584,34 @@ public final class JdbcSplitTransportStore {
         }
     }
 
-    private static long readCursorForUpdate(
-            Connection conn, String consumer, String producer, UUID workspaceId, UUID aggregateId)
+    private static long initAndLockCursor(
+            Connection conn, String consumer, String producer, UUID workspaceId, UUID aggregateId, Instant now)
             throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("""
+        try (PreparedStatement init = conn.prepareStatement("""
+                INSERT INTO split_transport_cursors (
+                    consumer, producer, workspace_id, aggregate_id, last_sequence, updated_at
+                ) VALUES (?, ?, ?, ?, 0, ?)
+                ON CONFLICT (consumer, producer, workspace_id, aggregate_id) DO NOTHING
+                """)) {
+            init.setString(1, consumer);
+            init.setString(2, producer);
+            init.setObject(3, workspaceId);
+            init.setObject(4, aggregateId);
+            init.setTimestamp(5, Timestamp.from(now));
+            init.executeUpdate();
+        }
+        try (PreparedStatement lock = conn.prepareStatement("""
                 SELECT last_sequence FROM split_transport_cursors
                 WHERE consumer = ? AND producer = ? AND workspace_id = ? AND aggregate_id = ?
                 FOR UPDATE
                 """)) {
-            ps.setString(1, consumer);
-            ps.setString(2, producer);
-            ps.setObject(3, workspaceId);
-            ps.setObject(4, aggregateId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getLong(1) : 0L;
+            lock.setString(1, consumer);
+            lock.setString(2, producer);
+            lock.setObject(3, workspaceId);
+            lock.setObject(4, aggregateId);
+            try (ResultSet rs = lock.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
             }
         }
     }

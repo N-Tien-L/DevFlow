@@ -76,6 +76,15 @@ public final class BoardOfflineFixtureCommand {
             try {
                 UUID existing = findIdempotencyId(conn, env, ver, "board:workspaceA");
                 if (existing != null) {
+                    try (PreparedStatement check = conn.prepareStatement(
+                            "SELECT workspace_id FROM boards WHERE id = ?")) {
+                        check.setObject(1, existing);
+                        try (ResultSet rs = check.executeQuery()) {
+                            if (!rs.next() || !workspaceId.equals(rs.getObject(1, UUID.class))) {
+                                throw new IllegalStateException("Fixture ownership conflict detected on board " + existing);
+                            }
+                        }
+                    }
                     conn.commit();
                     return existing;
                 }

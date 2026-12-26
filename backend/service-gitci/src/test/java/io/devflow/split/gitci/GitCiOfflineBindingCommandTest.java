@@ -89,9 +89,17 @@ class GitCiOfflineBindingCommandTest {
                     ResultSet rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 String cipher = rs.getString(1);
-                assertTrue(cipher.startsWith("v1:"));
+                assertTrue(cipher.startsWith("v1:1:"));
                 assertFalse(cipher.contains(secret), "Plaintext webhook secret must never be stored");
+                assertEquals(secret, GitCiOfflineBindingCommand.decryptCanonicalEnvelope(first.repositoryId(), cipher, key));
+                assertThrows(IllegalStateException.class, () ->
+                        GitCiOfflineBindingCommand.decryptCanonicalEnvelope(UUID.randomUUID(), cipher, key));
             }
+
+            // Ownership drift on rerun must fail closed
+            assertThrows(IllegalStateException.class, () -> cmd.execute(
+                    validReq, UUID.randomUUID(), boardId, "998877", "demo/repo",
+                    "https://github.com/demo/repo", secret, key));
 
             // Enable signed ingestion ONLY after zero-side-effect verification passes
             assertThrows(IllegalStateException.class, () -> cmd.enableSignedIngestionAfterVerification(false));

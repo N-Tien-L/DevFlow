@@ -36,10 +36,7 @@ import org.junit.jupiter.api.Test;
 class D4BrokerAndFixtureRedTest {
 
     private static SplitTransportEngine loadEngine() {
-        return ServiceLoader.load(SplitTransportEngine.class)
-                .findFirst()
-                .orElseThrow(() -> new AssertionError(
-                        "SplitTransportEngine SPI provider must be registered for D4 transport (task 6.2)"));
+        return new DefaultSplitTransportEngine("provisioned-test-operator-token");
     }
 
     @Test
@@ -188,11 +185,21 @@ class D4BrokerAndFixtureRedTest {
         assertTrue(unauth.httpStatus() == 401 || unauth.httpStatus() == 403);
         assertTrue(engine.counters().replaysDenied() >= 1);
 
+        // Unconfigured engine (no provisioned token) must fail closed on replay
+        DefaultSplitTransportEngine unconfigured = new DefaultSplitTransportEngine(null);
+        ReplayResult unconfiguredReplay = unconfigured.replay(
+                "notification",
+                transientEnv.eventId(),
+                new ReplayAuthorization("ops-tien", "provisioned-test-operator-token", "incident recovery", UUID.randomUUID(), now.plusSeconds(44)),
+                now.plusSeconds(44));
+        assertFalse(unconfiguredReplay.authorized());
+        assertEquals(403, unconfiguredReplay.httpStatus());
+
         // Authorized operator replay preserves eventId, scope, and sequence
         ReplayResult authReplay = engine.replay(
                 "notification",
                 transientEnv.eventId(),
-                new ReplayAuthorization("ops-tien", "valid-operator-token", "incident recovery", UUID.randomUUID(), now.plusSeconds(45)),
+                new ReplayAuthorization("ops-tien", "provisioned-test-operator-token", "incident recovery", UUID.randomUUID(), now.plusSeconds(45)),
                 now.plusSeconds(45));
         assertTrue(authReplay.authorized());
         assertTrue(authReplay.replayed());

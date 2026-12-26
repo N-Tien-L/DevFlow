@@ -2,6 +2,7 @@ package io.devflow.split.gitci;
 
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.sql.Connection;
@@ -18,11 +19,17 @@ import javax.sql.DataSource;
 /**
  * T-085 D4 Task 6.4: Offline owner-local fixture command for verified GitCI repository binding.
  *
- * <p>Verifies board and remote repository IDs, encrypts the matching webhook secret with AES-256-GCM,
- * keeps signed webhook ingestion OFF until explicit post-verification enablement, and produces zero
- * imported git/CI data or outbox rows.
+ * <p>Uses the canonical {@code RepositorySecretCipher} envelope format:
+ * {@code v1:<keyVersion>:<base64url-nopad(12-byte-nonce || ciphertext+16-byte-tag)>} with
+ * {@code repositoryId} UTF-8 bytes as GCM AAD, verifies stored ownership on rerun, and keeps
+ * signed webhook ingestion OFF until explicit post-verification enablement.
  */
 public final class GitCiOfflineBindingCommand {
+
+    private static final int NONCE_BYTES = 12;
+    private static final int TAG_BITS = 128;
+    private static final int KEY_VERSION = 1;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final DataSource gitciDataSource;
     private volatile boolean signedIngestionEnabled = false;
@@ -62,7 +69,8 @@ public final class GitCiOfflineBindingCommand {
         String env = request.environment().name();
         String ver = request.fixtureVersion();
         String op = request.operatorId();
-        String logicalKey = "repo:" + remoteRepoId.trim();
+        String trimmedRemote = remoteRepoId.trim();
+        String logicalKey = "repo:" + trimmedRemote;
 
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
@@ -77,32 +85,35 @@ public final class GitCiOfflineBindingCommand {
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
                             UUID existingId = rs.getObject(1, UUID.class);
+                            verifyStoredOwnership(conn, existingId, workspaceId, boardId, trimmedRemote);
                             conn.commit();
                             return new GitCiBindingResult(
-                                    existingId, workspaceId, boardId, remoteRepoId.trim(), signedIngestionEnabled);
+                                    existingId, workspaceId, boardId, trimmedRemote, signedIngestionEnabled);
                         }
                     }
                 }
 
-                String ciphertext = encryptSecret(plaintextWebhookSecret, aes256Key);
-                UUID repositoryId;
+                UUID repositoryId = UUID.randomUUID();
+                String ciphertext = encryptCanonicalEnvelope(repositoryId, plaintextWebhookSecret, aes256Key);
+                if (!plaintextWebhookSecret.equals(decryptCanonicalEnvelope(repositoryId, ciphertext, aes256Key))) {
+                    throw new IllegalStateException("Canonical webhook secret round-trip verification failed");
+                }
+
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO repositories (
-                            workspace_id, provider, remote_repo_id, name, repository_url,
+                            id, workspace_id, provider, remote_repo_id, name, repository_url,
                             board_id, webhook_secret_ciphertext, webhook_secret_key_version
-                        ) VALUES (?, 'GITHUB', ?, ?, ?, ?, ?, 1)
-                        RETURNING id
+                        ) VALUES (?, ?, 'GITHUB', ?, ?, ?, ?, ?, ?)
                         """)) {
-                    ps.setObject(1, workspaceId);
-                    ps.setString(2, remoteRepoId.trim());
-                    ps.setString(3, repoName.trim());
-                    ps.setString(4, repoUrl.trim());
-                    ps.setObject(5, boardId);
-                    ps.setString(6, ciphertext);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        rs.next();
-                        repositoryId = rs.getObject(1, UUID.class);
-                    }
+                    ps.setObject(1, repositoryId);
+                    ps.setObject(2, workspaceId);
+                    ps.setString(3, trimmedRemote);
+                    ps.setString(4, repoName.trim());
+                    ps.setString(5, repoUrl.trim());
+                    ps.setObject(6, boardId);
+                    ps.setString(7, ciphertext);
+                    ps.setInt(8, KEY_VERSION);
+                    ps.executeUpdate();
                 }
 
                 try (PreparedStatement ps = conn.prepareStatement("""
@@ -114,17 +125,40 @@ public final class GitCiOfflineBindingCommand {
                     ps.setString(2, ver);
                     ps.setString(3, logicalKey);
                     ps.setObject(4, repositoryId);
-                    ps.setString(5, remoteRepoId.trim());
+                    ps.setString(5, trimmedRemote);
                     ps.setString(6, op);
                     ps.executeUpdate();
                 }
 
                 conn.commit();
                 return new GitCiBindingResult(
-                        repositoryId, workspaceId, boardId, remoteRepoId.trim(), signedIngestionEnabled);
+                        repositoryId, workspaceId, boardId, trimmedRemote, signedIngestionEnabled);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
+            }
+        }
+    }
+
+    private static void verifyStoredOwnership(
+            Connection conn, UUID repositoryId, UUID expectedWorkspaceId, UUID expectedBoardId, String expectedRemoteId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT workspace_id, board_id, remote_repo_id FROM repositories WHERE id = ?
+                """)) {
+            ps.setObject(1, repositoryId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("Fixture drift: stored repository missing for " + repositoryId);
+                }
+                UUID storedWs = rs.getObject(1, UUID.class);
+                UUID storedBoard = rs.getObject(2, UUID.class);
+                String storedRemote = rs.getString(3);
+                if (!expectedWorkspaceId.equals(storedWs)
+                        || !expectedBoardId.equals(storedBoard)
+                        || !expectedRemoteId.equals(storedRemote)) {
+                    throw new IllegalStateException("Fixture ownership conflict detected on repository " + repositoryId);
+                }
             }
         }
     }
@@ -133,9 +167,6 @@ public final class GitCiOfflineBindingCommand {
         return signedIngestionEnabled;
     }
 
-    /**
-     * Enables signed webhook ingestion ONLY after all zero-side-effect fixture verification checks pass.
-     */
     public void enableSignedIngestionAfterVerification(boolean zeroSideEffectsVerified) {
         if (!zeroSideEffectsVerified) {
             throw new IllegalStateException("Cannot enable signed ingestion before fixture verification passes");
@@ -143,16 +174,46 @@ public final class GitCiOfflineBindingCommand {
         this.signedIngestionEnabled = true;
     }
 
-    private static String encryptSecret(String plaintext, byte[] key) {
+    /**
+     * Canonical {@code RepositorySecretCipher} format:
+     * {@code v1:<keyVersion>:<base64url-nopad(nonce || ciphertext+tag)>} with {@code repositoryId} as GCM AAD.
+     */
+    public static String encryptCanonicalEnvelope(UUID repositoryId, String plaintext, byte[] key) {
         try {
-            byte[] iv = new byte[12];
-            new SecureRandom().nextBytes(iv);
+            byte[] nonce = new byte[NONCE_BYTES];
+            RANDOM.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
-            byte[] encrypted = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-            return "v1:" + Base64.getEncoder().encodeToString(iv) + ":" + Base64.getEncoder().encodeToString(encrypted);
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, nonce));
+            cipher.updateAAD(repositoryId.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] sealed = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+            ByteBuffer envelope = ByteBuffer.allocate(nonce.length + sealed.length);
+            envelope.put(nonce).put(sealed);
+            return "v1:" + KEY_VERSION + ":" + Base64.getUrlEncoder().withoutPadding().encodeToString(envelope.array());
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to encrypt webhook secret", ex);
+            throw new IllegalStateException("Failed to encrypt canonical repository webhook secret", ex);
+        }
+    }
+
+    public static String decryptCanonicalEnvelope(UUID repositoryId, String envelope, byte[] key) {
+        try {
+            String[] parts = envelope.split(":", 3);
+            if (parts.length != 3 || !"v1".equals(parts[0]) || Integer.parseInt(parts[1]) != KEY_VERSION) {
+                throw new IllegalArgumentException("Unsupported secret envelope version");
+            }
+            byte[] raw = Base64.getUrlDecoder().decode(parts[2]);
+            if (!Base64.getUrlEncoder().withoutPadding().encodeToString(raw).equals(parts[2])) {
+                throw new IllegalArgumentException("Non-canonical base64url encoding");
+            }
+            byte[] nonce = new byte[NONCE_BYTES];
+            System.arraycopy(raw, 0, nonce, 0, NONCE_BYTES);
+            byte[] sealed = new byte[raw.length - NONCE_BYTES];
+            System.arraycopy(raw, NONCE_BYTES, sealed, 0, sealed.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(TAG_BITS, nonce));
+            cipher.updateAAD(repositoryId.toString().getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(sealed), StandardCharsets.UTF_8);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Failed to decrypt canonical repository webhook secret", ex);
         }
     }
 

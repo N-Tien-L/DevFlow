@@ -93,6 +93,11 @@ public class Management {
         return () -> ready.getAsBoolean() ? Health.up().build() : Health.down().build();
     }
 
+    @Bean
+    SplitRuntimeEndpoints splitRuntimeEndpoints(Environment env, RestrictedRoutePolicy policy) {
+        return new SplitRuntimeEndpoints(env.getProperty("devflow.split.owner", ""), policy);
+    }
+
     @Bean(destroyMethod = "close")
     AutoCloseable resourceCleanup(Runnable onShutdown) {
         return onShutdown::run;

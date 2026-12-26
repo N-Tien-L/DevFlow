@@ -13,9 +13,30 @@ def compose(*cmd):
     return run("docker", "compose", "-f", "compose.split.yml", *cmd)
 
 
-owners = {"auth": (19, 23, 65, 1, 4, 0), "board": (29, 35, 106, 3, 6, 9),
-          "gitci": (15, 16, 61, 0, 4, 5), "ai": (3, 0, 7, 0, 3, 8),
-          "notification": (11, 5, 42, 0, 3, 6)}
+owners = {"auth": (19, 23, 65, 1, 4, 1), "board": (29, 35, 106, 3, 6, 2),
+          "gitci": (15, 16, 61, 0, 4, 2), "ai": (3, 0, 7, 0, 3, 2),
+          "notification": (11, 5, 42, 0, 3, 2)}
+expected_transport_tables = {
+    "auth": [],
+    "board": sorted([
+        "split_transport_outbox", "split_transport_deliveries", "split_transport_sequences",
+        "split_transport_receipts", "split_transport_cursors", "split_transport_parked",
+        "split_transport_quarantine", "split_transport_replay_audit", "split_fixture_idempotency",
+    ]),
+    "gitci": sorted([
+        "split_transport_deliveries", "split_transport_sequences",
+        "split_transport_quarantine", "split_transport_replay_audit", "split_fixture_idempotency",
+    ]),
+    "ai": sorted([
+        "split_transport_outbox", "split_transport_deliveries", "split_transport_sequences",
+        "split_transport_receipts", "split_transport_cursors", "split_transport_parked",
+        "split_transport_quarantine", "split_transport_replay_audit",
+    ]),
+    "notification": sorted([
+        "split_transport_receipts", "split_transport_cursors", "split_transport_parked",
+        "split_transport_quarantine", "split_transport_replay_audit", "split_fixture_idempotency",
+    ]),
+}
 for service in ('rabbitmq', 'redis'):
     if run('docker', 'inspect', '-f', '{{.State.Health.Status}}', compose('ps', '-q', service)) != 'healthy':
         raise RuntimeError(service)
@@ -66,19 +87,24 @@ for name in [*owners, "gateway"]:
                (SELECT count(*) FROM history.flyway_schema_history WHERE success AND type='SQL'),
                (SELECT count(*) FROM pg_extension WHERE extname='vector'),
                (SELECT count(*) FROM pg_tables WHERE schemaname='history' AND tablename <> 'flyway_schema_history'),
-               (SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'split_%');
+               (SELECT COALESCE(string_agg(tablename, ',' ORDER BY tablename), '')
+                FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'split_%');
         """
     values = compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "devflow_" + name,
                      "-XAt", "-v", "ON_ERROR_STOP=1", "-c", sql)
-    tables, keys, indexes, triggers, connections, history, vector, stray, transport = map(int, values.split("|"))
+    parts = values.split("|")
+    tables, keys, indexes, triggers, connections, history, vector, stray = map(int, parts[:8])
+    actual_transport = [t for t in parts[8].split(",") if t]
     print(name, values, flush=True)
     expected = owners[name]
     if stray or f"Runtime pool limit {expected[4]}" not in run("docker", "logs", container):
         raise RuntimeError(f"{name} misplaced domain objects or incorrect pool limit")
     if vector != int(name == 'gitci' and 'pgvector' in os.getenv('SPLIT_POSTGRES', '')):
         raise RuntimeError(f"{name} unexpected vector installation")
-    if (tables, keys, indexes - vector, triggers) != expected[:4] or transport != expected[5] or not (
-            1 <= connections <= expected[4] and history >= 1):
-        raise RuntimeError(f"{name} catalog or connection mismatch")
+    if actual_transport != expected_transport_tables[name]:
+        raise RuntimeError(f"{name} transport tables mismatch: got {actual_transport}, expected {expected_transport_tables[name]}")
+    if (tables, keys, indexes - vector, triggers) != expected[:4] or history != expected[5] or not (
+            1 <= connections <= expected[4]):
+        raise RuntimeError(f"{name} catalog, migration count, or connection mismatch")
 if len(pids) != 6 or len(images) != 6:
     raise RuntimeError("Expected six independent processes and images")

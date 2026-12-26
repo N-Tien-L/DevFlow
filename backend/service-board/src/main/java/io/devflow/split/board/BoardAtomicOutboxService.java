@@ -13,12 +13,8 @@ import javax.sql.DataSource;
 
 /**
  * T-085 D4 Task 6.3: Moves all five Board TaskEventPublisher producers into the same atomic
- * PostgreSQL transaction as the Board domain write:
- * 1. task.created (destinations: ai, notification)
- * 2. task.assigned (destination: notification)
- * 3. task.status_changed (destinations: ai, notification)
- * 4. task.commented (destination: notification — mentions only, no raw comment content)
- * 5. task.watcher_subscribed (destination: notification — subscribed watcher only)
+ * PostgreSQL transaction as the Board domain write, enforcing workspace, board, column, and
+ * optimistic-version ownership checks before any mutation or outbox enqueue.
  */
 public final class BoardAtomicOutboxService {
 
@@ -30,7 +26,7 @@ public final class BoardAtomicOutboxService {
         this.transportStore = transportStore;
     }
 
-    public record WriteWithEvents(UUID resourceId, List<SplitEventEnvelope> envelopes) {
+    public record WriteWithEvents(UUID resourceId, long version, List<SplitEventEnvelope> envelopes) {
     }
 
     public WriteWithEvents createTaskWithOutbox(
@@ -44,11 +40,13 @@ public final class BoardAtomicOutboxService {
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                requireColumnOwnedByWorkspace(conn, columnId, workspaceId);
                 UUID taskId;
+                long version;
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO tasks (column_id, title, "position", assignee_id)
-                        VALUES (?, ?, 0, ?)
-                        RETURNING id
+                        INSERT INTO tasks (column_id, title, "position", assignee_id, version, is_archived)
+                        VALUES (?, ?, 0, ?, 1, false)
+                        RETURNING id, version
                         """)) {
                     ps.setObject(1, columnId);
                     ps.setString(2, title);
@@ -56,6 +54,7 @@ public final class BoardAtomicOutboxService {
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
                         taskId = rs.getObject(1, UUID.class);
+                        version = rs.getLong(2);
                     }
                 }
                 for (int i = 0; i < orderedAssigneeIds.size(); i++) {
@@ -76,7 +75,7 @@ public final class BoardAtomicOutboxService {
                         conn, "board", "task.created", workspaceId, taskId,
                         correlationId, correlationId, payload, now);
                 conn.commit();
-                return new WriteWithEvents(taskId, envelopes);
+                return new WriteWithEvents(taskId, version, envelopes);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -95,6 +94,7 @@ public final class BoardAtomicOutboxService {
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                long version = requireTaskOwnedByWorkspace(conn, taskId, workspaceId).version();
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO task_assignees (task_id, user_id, position)
                         VALUES (?, ?, ?)
@@ -112,7 +112,7 @@ public final class BoardAtomicOutboxService {
                         conn, "board", "task.assigned", workspaceId, taskId,
                         correlationId, correlationId, payload, now);
                 conn.commit();
-                return new WriteWithEvents(taskId, envelopes);
+                return new WriteWithEvents(taskId, version, envelopes);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -124,6 +124,7 @@ public final class BoardAtomicOutboxService {
             UUID workspaceId,
             UUID taskId,
             UUID targetColumnId,
+            long expectedVersion,
             UUID actorId,
             String toStatus,
             UUID correlationId,
@@ -131,15 +132,29 @@ public final class BoardAtomicOutboxService {
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                TaskOwnership task = requireTaskOwnedByWorkspace(conn, taskId, workspaceId);
+                UUID targetBoardId = requireColumnOwnedByWorkspace(conn, targetColumnId, workspaceId);
+                if (!task.boardId().equals(targetBoardId)) {
+                    throw new SQLException("Cross-board task move denied");
+                }
+                if (task.version() != expectedVersion) {
+                    throw new SQLException("Optimistic lock conflict: expected version "
+                            + expectedVersion + " but found " + task.version());
+                }
+                long nextVersion;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE tasks SET column_id = ?, version = version + 1
-                        WHERE id = ?
+                        WHERE id = ? AND version = ? AND is_archived = false
+                        RETURNING version
                         """)) {
                     ps.setObject(1, targetColumnId);
                     ps.setObject(2, taskId);
-                    int updated = ps.executeUpdate();
-                    if (updated != 1) {
-                        throw new SQLException("Task not found for move: " + taskId);
+                    ps.setLong(3, expectedVersion);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            throw new SQLException("Optimistic lock conflict or missing task: " + taskId);
+                        }
+                        nextVersion = rs.getLong(1);
                     }
                 }
                 String payload = "{\"taskId\":\"" + taskId
@@ -149,7 +164,7 @@ public final class BoardAtomicOutboxService {
                         conn, "board", "task.status_changed", workspaceId, taskId,
                         correlationId, correlationId, payload, now);
                 conn.commit();
-                return new WriteWithEvents(taskId, envelopes);
+                return new WriteWithEvents(taskId, nextVersion, envelopes);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -168,6 +183,7 @@ public final class BoardAtomicOutboxService {
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                long version = requireTaskOwnedByWorkspace(conn, taskId, workspaceId).version();
                 UUID commentId;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO task_comments (task_id, author_id, content)
@@ -182,7 +198,6 @@ public final class BoardAtomicOutboxService {
                         commentId = rs.getObject(1, UUID.class);
                     }
                 }
-                // Appendix C: Scope mentions without exposing comment content
                 String mentionsJson = mentionedUserIds.stream()
                         .map(id -> "\"" + id + "\"")
                         .collect(java.util.stream.Collectors.joining(",", "[", "]"));
@@ -194,7 +209,7 @@ public final class BoardAtomicOutboxService {
                         conn, "board", "task.commented", workspaceId, taskId,
                         correlationId, correlationId, payload, now);
                 conn.commit();
-                return new WriteWithEvents(commentId, envelopes);
+                return new WriteWithEvents(commentId, version, envelopes);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -211,6 +226,7 @@ public final class BoardAtomicOutboxService {
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                long version = requireTaskOwnedByWorkspace(conn, taskId, workspaceId).version();
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO task_watchers (task_id, user_id)
                         VALUES (?, ?)
@@ -220,17 +236,59 @@ public final class BoardAtomicOutboxService {
                     ps.setObject(2, watcherId);
                     ps.executeUpdate();
                 }
-                // Appendix C: Do not expose other watchers
                 String payload = "{\"taskId\":\"" + taskId
                         + "\",\"watcherId\":\"" + watcherId + "\"}";
                 List<SplitEventEnvelope> envelopes = transportStore.enqueueInTransaction(
                         conn, "board", "task.watcher_subscribed", workspaceId, taskId,
                         correlationId, correlationId, payload, now);
                 conn.commit();
-                return new WriteWithEvents(taskId, envelopes);
+                return new WriteWithEvents(taskId, version, envelopes);
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
+            }
+        }
+    }
+
+    private record TaskOwnership(UUID boardId, long version) {
+    }
+
+    private static TaskOwnership requireTaskOwnedByWorkspace(Connection conn, UUID taskId, UUID workspaceId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT b.id, t.version
+                FROM public.tasks t
+                JOIN public.columns c ON c.id = t.column_id
+                JOIN public.boards b ON b.id = c.board_id
+                WHERE t.id = ? AND b.workspace_id = ? AND b.is_archived = false AND t.is_archived = false
+                FOR UPDATE OF t
+                """)) {
+            ps.setObject(1, taskId);
+            ps.setObject(2, workspaceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("Task not found or foreign workspace denied: " + taskId);
+                }
+                return new TaskOwnership(rs.getObject(1, UUID.class), rs.getLong(2));
+            }
+        }
+    }
+
+    private static UUID requireColumnOwnedByWorkspace(Connection conn, UUID columnId, UUID workspaceId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT b.id
+                FROM public.columns c
+                JOIN public.boards b ON b.id = c.board_id
+                WHERE c.id = ? AND b.workspace_id = ? AND b.is_archived = false
+                """)) {
+            ps.setObject(1, columnId);
+            ps.setObject(2, workspaceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("Column not found or foreign workspace denied: " + columnId);
+                }
+                return rs.getObject(1, UUID.class);
             }
         }
     }

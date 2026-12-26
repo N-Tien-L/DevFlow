@@ -94,6 +94,19 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
 
         String rawPath = extractRawPath(request);
         Map<String, String> headers = extractHeaders(request);
+
+        // /ws STOMP WebSocket transport is governed separately from REST Appendix D (design.md §5)
+        if (!directOwnerCall && "/ws".equals(rawPath)) {
+            String origin = request.getHeader("Origin");
+            if (origin != null && (origin.isBlank() || "null".equalsIgnoreCase(origin.trim()))) {
+                writeProblemDetail(response, RouteDecision.deny(
+                        403, "WS_ORIGIN_DENIED", RouteDecisionReason.DENIED_CLOSED_ROUTE, null));
+                return;
+            }
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         RouteMatchRequest matchRequest = new RouteMatchRequest(
                 method,
                 rawPath,
