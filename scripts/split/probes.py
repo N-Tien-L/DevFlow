@@ -13,9 +13,9 @@ def compose(*cmd):
     return run("docker", "compose", "-f", "compose.split.yml", *cmd)
 
 
-owners = {"auth": (19, 23, 65, 1, 4), "board": (29, 35, 106, 3, 6),
-          "gitci": (15, 16, 61, 0, 4), "ai": (3, 0, 7, 0, 3),
-          "notification": (11, 5, 42, 0, 3)}
+owners = {"auth": (19, 23, 65, 1, 4, 0), "board": (29, 35, 106, 3, 6, 9),
+          "gitci": (15, 16, 61, 0, 4, 5), "ai": (3, 0, 7, 0, 3, 8),
+          "notification": (11, 5, 42, 0, 3, 6)}
 for service in ('rabbitmq', 'redis'):
     if run('docker', 'inspect', '-f', '{{.State.Health.Status}}', compose('ps', '-q', service)) != 'healthy':
         raise RuntimeError(service)
@@ -57,26 +57,27 @@ for name in [*owners, "gateway"]:
     if name == 'gateway':
         continue
     sql = f"""
-        SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public'),
-               (SELECT count(*) FROM pg_constraint WHERE contype='f'),
-               (SELECT count(*) FROM pg_indexes WHERE schemaname='public'),
+        SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'split_%'),
+               (SELECT count(*) FROM pg_constraint WHERE contype='f' AND conrelid::regclass::text NOT LIKE 'split_%'),
+               (SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND tablename NOT LIKE 'split_%'),
                (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal),
                (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
                 AND usename='{name}_runtime'),
                (SELECT count(*) FROM history.flyway_schema_history WHERE success AND type='SQL'),
                (SELECT count(*) FROM pg_extension WHERE extname='vector'),
-               (SELECT count(*) FROM pg_tables WHERE schemaname='history' AND tablename <> 'flyway_schema_history');
+               (SELECT count(*) FROM pg_tables WHERE schemaname='history' AND tablename <> 'flyway_schema_history'),
+               (SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'split_%');
         """
     values = compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "devflow_" + name,
                      "-XAt", "-v", "ON_ERROR_STOP=1", "-c", sql)
-    tables, keys, indexes, triggers, connections, history, vector, stray = map(int, values.split("|"))
+    tables, keys, indexes, triggers, connections, history, vector, stray, transport = map(int, values.split("|"))
     print(name, values, flush=True)
     expected = owners[name]
     if stray or f"Runtime pool limit {expected[4]}" not in run("docker", "logs", container):
         raise RuntimeError(f"{name} misplaced domain objects or incorrect pool limit")
     if vector != int(name == 'gitci' and 'pgvector' in os.getenv('SPLIT_POSTGRES', '')):
         raise RuntimeError(f"{name} unexpected vector installation")
-    if (tables, keys, indexes - vector, triggers) != expected[:4] or not (
+    if (tables, keys, indexes - vector, triggers) != expected[:4] or transport != expected[5] or not (
             1 <= connections <= expected[4] and history >= 1):
         raise RuntimeError(f"{name} catalog or connection mismatch")
 if len(pids) != 6 or len(images) != 6:

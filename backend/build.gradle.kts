@@ -63,7 +63,10 @@ configure(deployables) {
         named("main") {
             java.srcDir(rootProject.file("split/contract"))
             java.srcDir(rootProject.file("split/web"))
-            if (project.name != "gateway") java.srcDir(rootProject.file("split/database"))
+            if (project.name != "gateway") {
+                java.srcDir(rootProject.file("split/database"))
+                java.srcDir(rootProject.file("split/transport"))
+            }
         }
     }
     dependencies {

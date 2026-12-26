@@ -1,0 +1,581 @@
+package io.devflow.split.transport;
+
+import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
+import io.devflow.split.contract.transport.EventClassification;
+import io.devflow.split.contract.transport.ReplayAuthorization;
+import io.devflow.split.contract.transport.ReplayResult;
+import io.devflow.split.contract.transport.SplitEventEnvelope;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+
+/**
+ * PostgreSQL 17 JDBC persistence for local split transport tables (V55–V58, design.md §3–§4).
+ */
+public final class JdbcSplitTransportStore {
+
+    private final DataSource dataSource;
+    private final String expectedOperatorToken;
+
+    public JdbcSplitTransportStore(DataSource dataSource, String expectedOperatorToken) {
+        this.dataSource = dataSource;
+        this.expectedOperatorToken = expectedOperatorToken;
+    }
+
+    /**
+     * Atomically writes outbox parent, monotonic sequence per destination, and per-destination PENDING rows
+     * using the caller's existing SQL transaction connection.
+     */
+    public List<SplitEventEnvelope> enqueueInTransaction(
+            Connection conn,
+            String producer,
+            String eventType,
+            UUID workspaceId,
+            UUID aggregateId,
+            UUID correlationId,
+            UUID causationId,
+            String payloadJson,
+            Instant occurredAt) throws SQLException {
+        EventClassification classification = TransportBrokerAcl.requirePublishAuthorized(producer, eventType);
+        UUID eventId = UUID.randomUUID();
+        List<SplitEventEnvelope> envelopes = new ArrayList<>();
+
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_outbox (
+                    event_id, event_type, schema_version, occurred_at,
+                    correlation_id, causation_id, workspace_id, aggregate_id,
+                    producer, payload_json, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, 'PENDING')
+                """)) {
+            ps.setObject(1, eventId);
+            ps.setString(2, classification.wireName());
+            ps.setInt(3, SplitEventEnvelope.CURRENT_SCHEMA_VERSION);
+            ps.setTimestamp(4, Timestamp.from(occurredAt));
+            ps.setObject(5, correlationId);
+            ps.setObject(6, causationId);
+            ps.setObject(7, workspaceId);
+            ps.setObject(8, aggregateId);
+            ps.setString(9, producer);
+            ps.setString(10, payloadJson);
+            ps.executeUpdate();
+        }
+
+        for (String destination : classification.destinations()) {
+            long seq = classification.isDurableBrokerEvent()
+                    ? nextSequence(conn, producer, workspaceId, aggregateId, destination)
+                    : 0L;
+            SplitEventEnvelope envelope = new SplitEventEnvelope(
+                    eventId,
+                    classification.wireName(),
+                    SplitEventEnvelope.CURRENT_SCHEMA_VERSION,
+                    occurredAt,
+                    correlationId,
+                    causationId,
+                    workspaceId,
+                    aggregateId,
+                    producer,
+                    destination,
+                    seq,
+                    payloadJson);
+            if (envelope.containsForbiddenPayloadContent()) {
+                throw new IllegalArgumentException("Forbidden payload content: " + envelope.redactedSummary());
+            }
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO split_transport_deliveries (
+                        event_id, destination, sequence_number, status
+                    ) VALUES (?, ?, ?, 'PENDING')
+                    """)) {
+                ps.setObject(1, eventId);
+                ps.setString(2, destination);
+                ps.setLong(3, seq);
+                ps.executeUpdate();
+            }
+            envelopes.add(envelope);
+        }
+        return List.copyOf(envelopes);
+    }
+
+    private static long nextSequence(
+            Connection conn, String producer, UUID workspaceId, UUID aggregateId, String destination)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_sequences (producer, workspace_id, aggregate_id, destination, last_sequence)
+                VALUES (?, ?, ?, ?, 1)
+                ON CONFLICT (producer, workspace_id, aggregate_id, destination)
+                DO UPDATE SET last_sequence = split_transport_sequences.last_sequence + 1
+                RETURNING last_sequence
+                """)) {
+            ps.setString(1, producer);
+            ps.setObject(2, workspaceId);
+            ps.setObject(3, aggregateId);
+            ps.setString(4, destination);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    /**
+     * Claims pending deliveries whose lease is null or expired at {@code now}.
+     */
+    public List<SplitEventEnvelope> claimPendingDeliveries(
+            String workerId, Instant now, Duration leaseDuration, String destinationFilter) throws SQLException {
+        List<SplitEventEnvelope> claimed = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                String sql = """
+                        SELECT d.id, o.event_id, o.event_type, o.schema_version, o.occurred_at,
+                               o.correlation_id, o.causation_id, o.workspace_id, o.aggregate_id,
+                               o.producer, d.destination, d.sequence_number, o.payload_json::text
+                        FROM split_transport_deliveries d
+                        JOIN split_transport_outbox o ON o.event_id = d.event_id
+                        WHERE d.status = 'PENDING'
+                          AND (d.lease_expires_at IS NULL OR d.lease_expires_at <= ?)
+                          AND (? IS NULL OR d.destination = ?)
+                        ORDER BY d.sequence_number ASC, d.created_at ASC
+                        FOR UPDATE OF d SKIP LOCKED
+                        """;
+                List<UUID> deliveryIds = new ArrayList<>();
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    ps.setTimestamp(1, Timestamp.from(now));
+                    ps.setString(2, destinationFilter);
+                    ps.setString(3, destinationFilter);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) {
+                            deliveryIds.add(rs.getObject(1, UUID.class));
+                            claimed.add(new SplitEventEnvelope(
+                                    rs.getObject(2, UUID.class),
+                                    rs.getString(3),
+                                    rs.getInt(4),
+                                    rs.getTimestamp(5).toInstant(),
+                                    rs.getObject(6, UUID.class),
+                                    rs.getObject(7, UUID.class),
+                                    rs.getObject(8, UUID.class),
+                                    rs.getObject(9, UUID.class),
+                                    rs.getString(10),
+                                    rs.getString(11),
+                                    rs.getLong(12),
+                                    rs.getString(13)));
+                        }
+                    }
+                }
+                Instant expiresAt = now.plus(leaseDuration);
+                try (PreparedStatement upd = conn.prepareStatement("""
+                        UPDATE split_transport_deliveries
+                        SET lease_owner = ?, lease_expires_at = ?, attempt_count = attempt_count + 1
+                        WHERE id = ?
+                        """)) {
+                    for (UUID id : deliveryIds) {
+                        upd.setString(1, workerId);
+                        upd.setTimestamp(2, Timestamp.from(expiresAt));
+                        upd.setObject(3, id);
+                        upd.addBatch();
+                    }
+                    upd.executeBatch();
+                }
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+        return claimed;
+    }
+
+    /**
+     * Marks a single destination CONFIRMED and marks parent outbox COMPLETE only when all destinations are CONFIRMED.
+     */
+    public void markDestinationConfirmed(UUID eventId, String destination, Instant now) throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE split_transport_deliveries
+                        SET status = 'CONFIRMED', confirmed_at = ?, last_error = NULL
+                        WHERE event_id = ? AND destination = ?
+                        """)) {
+                    ps.setTimestamp(1, Timestamp.from(now));
+                    ps.setObject(2, eventId);
+                    ps.setString(3, destination);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE split_transport_outbox
+                        SET status = 'COMPLETE', completed_at = ?
+                        WHERE event_id = ?
+                          AND NOT EXISTS (
+                              SELECT 1 FROM split_transport_deliveries
+                              WHERE event_id = ? AND status <> 'CONFIRMED'
+                          )
+                        """)) {
+                    ps.setTimestamp(1, Timestamp.from(now));
+                    ps.setObject(2, eventId);
+                    ps.setObject(3, eventId);
+                    ps.executeUpdate();
+                }
+                conn.commit();
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public boolean isOutboxComplete(UUID eventId) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT status FROM split_transport_outbox WHERE event_id = ?")) {
+            ps.setObject(1, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && "COMPLETE".equals(rs.getString(1));
+            }
+        }
+    }
+
+    public List<String> pendingDestinations(UUID eventId) throws SQLException {
+        List<String> pending = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        SELECT destination FROM split_transport_deliveries
+                        WHERE event_id = ? AND status <> 'CONFIRMED'
+                        ORDER BY destination ASC
+                        """)) {
+            ps.setObject(1, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    pending.add(rs.getString(1));
+                }
+            }
+        }
+        return pending;
+    }
+
+    public long countOutboxRows() throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM split_transport_outbox");
+                ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            return rs.getLong(1);
+        }
+    }
+
+    /**
+     * Consumer-side single-transaction receipt + cursor + gap parking/draining + effect callback.
+     */
+    @FunctionalInterface
+    public interface EffectHandler {
+        void apply(Connection conn, SplitEventEnvelope envelope) throws SQLException;
+    }
+
+    public ConsumerDeliveryOutcome consumeInTransaction(
+            String consumer,
+            SplitEventEnvelope envelope,
+            Instant now,
+            EffectHandler effectHandler) throws SQLException {
+        if (!TransportBrokerAcl.isConsumeAuthorized(consumer, envelope)
+                || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
+                || envelope.containsForbiddenPayloadContent()) {
+            quarantine(consumer, envelope, "INVALID_OR_POISON_ENVELOPE", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                if (hasReceipt(conn, consumer, envelope.eventId())) {
+                    conn.rollback();
+                    return ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED;
+                }
+
+                long cursor = readCursorForUpdate(conn, consumer, envelope.producer(),
+                        envelope.workspaceId(), envelope.aggregateId());
+                if (envelope.sequenceNumber() > 0 && envelope.sequenceNumber() <= cursor) {
+                    conn.rollback();
+                    return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
+                }
+
+                if (envelope.sequenceNumber() > cursor + 1) {
+                    parkMessage(conn, consumer, envelope, now);
+                    conn.commit();
+                    return ConsumerDeliveryOutcome.GAP_PARKED;
+                }
+
+                applyAndAdvance(conn, consumer, envelope, now, effectHandler);
+
+                // Drain contiguous parked envelopes in order
+                long nextSeq = envelope.sequenceNumber() + 1;
+                while (true) {
+                    SplitEventEnvelope parkedEnv = popParked(conn, consumer, envelope.producer(),
+                            envelope.workspaceId(), envelope.aggregateId(), nextSeq);
+                    if (parkedEnv == null) {
+                        break;
+                    }
+                    if (!hasReceipt(conn, consumer, parkedEnv.eventId())) {
+                        applyAndAdvance(conn, consumer, parkedEnv, now, effectHandler);
+                    }
+                    nextSeq++;
+                }
+
+                conn.commit();
+                return ConsumerDeliveryOutcome.COMMITTED_AND_ACKED;
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    private void applyAndAdvance(
+            Connection conn, String consumer, SplitEventEnvelope envelope, Instant now, EffectHandler handler)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_receipts (
+                    consumer, event_id, event_type, workspace_id, aggregate_id, sequence_number, processed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, envelope.eventId());
+            ps.setString(3, envelope.eventType());
+            ps.setObject(4, envelope.workspaceId());
+            ps.setObject(5, envelope.aggregateId());
+            ps.setLong(6, envelope.sequenceNumber());
+            ps.setTimestamp(7, Timestamp.from(now));
+            ps.executeUpdate();
+        }
+        if (handler != null) {
+            handler.apply(conn, envelope);
+        }
+        if (envelope.sequenceNumber() > 0) {
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO split_transport_cursors (
+                        consumer, producer, workspace_id, aggregate_id, last_sequence, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (consumer, producer, workspace_id, aggregate_id)
+                    DO UPDATE SET last_sequence = EXCLUDED.last_sequence, updated_at = EXCLUDED.updated_at
+                    """)) {
+                ps.setString(1, consumer);
+                ps.setString(2, envelope.producer());
+                ps.setObject(3, envelope.workspaceId());
+                ps.setObject(4, envelope.aggregateId());
+                ps.setLong(5, envelope.sequenceNumber());
+                ps.setTimestamp(6, Timestamp.from(now));
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    public void quarantine(String consumer, SplitEventEnvelope envelope, String reason, int attempts, Instant now)
+            throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO split_transport_quarantine (
+                            consumer, event_id, event_type, workspace_id, aggregate_id, producer,
+                            sequence_number, correlation_id, causation_id, schema_version,
+                            occurred_at, payload_json, reason, attempts, quarantined_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
+                        ON CONFLICT (consumer, event_id) DO UPDATE
+                        SET reason = EXCLUDED.reason, attempts = EXCLUDED.attempts, quarantined_at = EXCLUDED.quarantined_at
+                        """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, envelope.eventId());
+            ps.setString(3, envelope.eventType());
+            ps.setObject(4, envelope.workspaceId());
+            ps.setObject(5, envelope.aggregateId());
+            ps.setString(6, envelope.producer());
+            ps.setLong(7, envelope.sequenceNumber());
+            ps.setObject(8, envelope.correlationId());
+            ps.setObject(9, envelope.causationId());
+            ps.setInt(10, envelope.schemaVersion());
+            ps.setTimestamp(11, Timestamp.from(envelope.occurredAt()));
+            ps.setString(12, envelope.payloadJson());
+            ps.setString(13, reason);
+            ps.setInt(14, attempts);
+            ps.setTimestamp(15, Timestamp.from(now));
+            ps.executeUpdate();
+        }
+    }
+
+    public ReplayResult replayFromQuarantine(
+            String consumer, UUID eventId, ReplayAuthorization auth, Instant now, EffectHandler effectHandler)
+            throws SQLException {
+        if (auth == null || !auth.isComplete()) {
+            return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
+        }
+        if (!MessageDigest.isEqual(
+                expectedOperatorToken.getBytes(StandardCharsets.UTF_8),
+                auth.operatorToken().getBytes(StandardCharsets.UTF_8))) {
+            recordReplayAudit(consumer, eventId, auth, "DENIED_403");
+            return ReplayResult.denied(403, "INVALID_OPERATOR_TOKEN", eventId);
+        }
+        SplitEventEnvelope env = loadQuarantined(consumer, eventId);
+        if (env == null) {
+            recordReplayAudit(consumer, eventId, auth, "NOT_FOUND_404");
+            return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
+        }
+        ConsumerDeliveryOutcome outcome = consumeInTransaction(consumer, env, now, effectHandler);
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE split_transport_quarantine SET replayed_at = ?
+                        WHERE consumer = ? AND event_id = ?
+                        """)) {
+            ps.setTimestamp(1, Timestamp.from(now));
+            ps.setString(2, consumer);
+            ps.setObject(3, eventId);
+            ps.executeUpdate();
+        }
+        recordReplayAudit(consumer, eventId, auth, "REPLAYED_" + outcome.name());
+        return ReplayResult.accepted(env.eventId(), env.sequenceNumber());
+    }
+
+    private void recordReplayAudit(String consumer, UUID eventId, ReplayAuthorization auth, String outcome)
+            throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO split_transport_replay_audit (
+                            consumer, event_id, operator_id, reason, correlation_id, outcome, requested_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, eventId);
+            ps.setString(3, auth.operatorId());
+            ps.setString(4, auth.reason());
+            ps.setObject(5, auth.correlationId());
+            ps.setString(6, outcome);
+            ps.setTimestamp(7, Timestamp.from(auth.requestedAt()));
+            ps.executeUpdate();
+        }
+    }
+
+    private SplitEventEnvelope loadQuarantined(String consumer, UUID eventId) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        SELECT event_id, event_type, schema_version, occurred_at, correlation_id, causation_id,
+                               workspace_id, aggregate_id, producer, sequence_number, payload_json::text
+                        FROM split_transport_quarantine
+                        WHERE consumer = ? AND event_id = ?
+                        """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new SplitEventEnvelope(
+                        rs.getObject(1, UUID.class),
+                        rs.getString(2),
+                        rs.getInt(3),
+                        rs.getTimestamp(4).toInstant(),
+                        rs.getObject(5, UUID.class),
+                        rs.getObject(6, UUID.class),
+                        rs.getObject(7, UUID.class),
+                        rs.getObject(8, UUID.class),
+                        rs.getString(9),
+                        consumer,
+                        rs.getLong(10),
+                        rs.getString(11));
+            }
+        }
+    }
+
+    private static boolean hasReceipt(Connection conn, String consumer, UUID eventId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM split_transport_receipts WHERE consumer = ? AND event_id = ?")) {
+            ps.setString(1, consumer);
+            ps.setObject(2, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static long readCursorForUpdate(
+            Connection conn, String consumer, String producer, UUID workspaceId, UUID aggregateId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT last_sequence FROM split_transport_cursors
+                WHERE consumer = ? AND producer = ? AND workspace_id = ? AND aggregate_id = ?
+                FOR UPDATE
+                """)) {
+            ps.setString(1, consumer);
+            ps.setString(2, producer);
+            ps.setObject(3, workspaceId);
+            ps.setObject(4, aggregateId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        }
+    }
+
+    private static void parkMessage(Connection conn, String consumer, SplitEventEnvelope env, Instant now)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO split_transport_parked (
+                    consumer, producer, workspace_id, aggregate_id, sequence_number,
+                    event_id, event_type, schema_version, occurred_at,
+                    correlation_id, causation_id, payload_json, parked_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+                ON CONFLICT (consumer, producer, workspace_id, aggregate_id, sequence_number) DO NOTHING
+                """)) {
+            ps.setString(1, consumer);
+            ps.setString(2, env.producer());
+            ps.setObject(3, env.workspaceId());
+            ps.setObject(4, env.aggregateId());
+            ps.setLong(5, env.sequenceNumber());
+            ps.setObject(6, env.eventId());
+            ps.setString(7, env.eventType());
+            ps.setInt(8, env.schemaVersion());
+            ps.setTimestamp(9, Timestamp.from(env.occurredAt()));
+            ps.setObject(10, env.correlationId());
+            ps.setObject(11, env.causationId());
+            ps.setString(12, env.payloadJson());
+            ps.setTimestamp(13, Timestamp.from(now));
+            ps.executeUpdate();
+        }
+    }
+
+    private static SplitEventEnvelope popParked(
+            Connection conn, String consumer, String producer, UUID workspaceId, UUID aggregateId, long seq)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                DELETE FROM split_transport_parked
+                WHERE consumer = ? AND producer = ? AND workspace_id = ? AND aggregate_id = ? AND sequence_number = ?
+                RETURNING event_id, event_type, schema_version, occurred_at, correlation_id, causation_id, payload_json::text
+                """)) {
+            ps.setString(1, consumer);
+            ps.setString(2, producer);
+            ps.setObject(3, workspaceId);
+            ps.setObject(4, aggregateId);
+            ps.setLong(5, seq);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new SplitEventEnvelope(
+                        rs.getObject(1, UUID.class),
+                        rs.getString(2),
+                        rs.getInt(3),
+                        rs.getTimestamp(4).toInstant(),
+                        rs.getObject(5, UUID.class),
+                        rs.getObject(6, UUID.class),
+                        workspaceId,
+                        aggregateId,
+                        producer,
+                        consumer,
+                        seq,
+                        rs.getString(7));
+            }
+        }
+    }
+}
