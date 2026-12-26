@@ -50,6 +50,12 @@ tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
 val ciAppShard = providers.gradleProperty("ciAppShard")
 val ciAppPlan = providers.gradleProperty("ciAppPlan")
 
+// Compile the split policy in the comparison harness tests without loading any split deployable.
+tasks.named<JavaCompile>("compileTestJava") {
+    source(rootProject.fileTree("split/contract") { include("io/devflow/split/contract/route/*.java") })
+    source(rootProject.fileTree("split/web") { include("io/devflow/split/route/*.java") })
+}
+
 tasks.named<Test>("test") {
     // :app:test caches up to 32 Spring Boot integration contexts; Gradle's 512m default heap OOMs on CI.
     maxHeapSize = "1536m"

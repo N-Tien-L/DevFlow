@@ -4,8 +4,11 @@ import io.devflow.split.board.BoardOfflineFixtureCommand;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 public final class BoardApplication {
     public static void main(String[] args) throws Exception {
@@ -13,7 +16,25 @@ public final class BoardApplication {
             runFixture(args);
             return;
         }
-        Database.launch("board", 6, args);
+        Database.launch("board", 6, args, (data, beans) -> {
+            var jdbc = new JdbcTemplate(data);
+            jdbc.setQueryTimeout(2);
+            SplitRuntimeEndpoints.BoardReader boards = workspaceId -> {
+                try {
+                    return Optional.of(jdbc.query("""
+                            SELECT id, workspace_id, name, description, is_archived, created_at, updated_at
+                            FROM public.boards WHERE workspace_id = ? AND NOT is_archived ORDER BY created_at, id
+                            """, (row, index) -> new SplitRuntimeEndpoints.BoardItem(
+                                    row.getObject("id", UUID.class), row.getObject("workspace_id", UUID.class),
+                                    row.getString("name"), row.getString("description"), row.getBoolean("is_archived"),
+                                    row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant()),
+                            workspaceId));
+                } catch (DataAccessException unavailable) {
+                    return Optional.empty();
+                }
+            };
+            beans.registerSingleton("workspaceBoards", boards);
+        });
     }
 
     private static void runFixture(String[] args) throws Exception {

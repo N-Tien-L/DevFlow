@@ -5,11 +5,13 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.function.BiConsumer;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.callback.BaseCallback;
 import org.flywaydb.core.api.callback.Context;
 import org.flywaydb.core.api.callback.Event;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
 /** One fixed owner per executable. Migration jobs exit without starting HTTP. */
 final class Database {
@@ -42,6 +44,11 @@ final class Database {
     }
 
     static void launch(String owner, int pool, String[] args) throws Exception {
+        launch(owner, pool, args, (data, beans) -> {});
+    }
+
+    static void launch(String owner, int pool, String[] args,
+            BiConsumer<DataSource, SingletonBeanRegistry> configure) throws Exception {
         boolean migrate = args.length == 1 && args[0].equals("migrate");
         if (args.length != 0 && !migrate) throw new IllegalArgumentException("Unexpected command");
         String role = owner + (migrate ? "_migration" : "_runtime");
@@ -82,7 +89,8 @@ final class Database {
             flyway.validate();
             if (flyway.info().current() == null) throw new IllegalStateException("Missing owned history");
             org.slf4j.LoggerFactory.getLogger(Database.class).info("Runtime pool limit {}", data.getMaximumPoolSize());
-            Management.start(owner, () -> ready(data, owner, role), data::close);
+            Management.start(owner, () -> ready(data, owner, role), data::close,
+                    beans -> configure.accept(data, beans));
         } catch (RuntimeException failure) {
             data.close();
             throw failure;

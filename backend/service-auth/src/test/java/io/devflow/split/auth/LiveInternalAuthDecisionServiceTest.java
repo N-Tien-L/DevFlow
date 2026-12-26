@@ -15,11 +15,16 @@ import io.devflow.split.contract.auth.InternalCallerOperation;
 import io.devflow.split.contract.auth.SplitJwtVerificationResult;
 import io.devflow.split.contract.auth.SplitJwtVerifier;
 import io.devflow.split.contract.route.RouteTransport;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -33,6 +38,31 @@ class LiveInternalAuthDecisionServiceTest {
     private final SplitAuthJdbcSessionVerifier state = mock(SplitAuthJdbcSessionVerifier.class);
     private final BooleanSupplier redis = mock(BooleanSupplier.class);
     private final LiveInternalAuthDecisionService decisions = new LiveInternalAuthDecisionService(jwt, state, redis, CLOCK);
+
+    @Test
+    void liveRedisProbeRequiresAResponseAndRedisLossFailsClosed() throws Exception {
+        var loopback = InetAddress.getLoopbackAddress();
+        BooleanSupplier probe;
+        try (var redis = new ServerSocket(0, 1, loopback);
+             var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            redis.setSoTimeout(1_000);
+            probe = LiveInternalAuthDecisionService.redisProbe(loopback.getHostAddress(), redis.getLocalPort());
+            var response = executor.submit(() -> {
+                try (var client = redis.accept()) {
+                    client.setSoTimeout(1_000);
+                    byte[] command = client.getInputStream().readNBytes(14);
+                    client.getOutputStream().write("+PONG\r\n".getBytes(StandardCharsets.US_ASCII));
+                    return new String(command, StandardCharsets.US_ASCII);
+                }
+            });
+            assertThat(probe.getAsBoolean()).isTrue();
+            assertThat(response.get(1, TimeUnit.SECONDS)).isEqualTo("*1\r\n$4\r\nPING\r\n");
+        }
+        var runtime = new LiveInternalAuthDecisionService(jwt, state, probe, CLOCK);
+        assertThat(runtime.evaluate(request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, "jwt")).httpStatus())
+                .isEqualTo(503);
+        verifyNoInteractions(jwt, state);
+    }
 
     @Test
     void expiredDeadlinePrecedesAllowlistReplayAndDependencies() {

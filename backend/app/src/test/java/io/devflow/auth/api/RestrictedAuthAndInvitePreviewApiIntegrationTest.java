@@ -22,12 +22,11 @@ import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
+import io.devflow.split.contract.route.ServiceOwner;
+import io.devflow.split.route.DefaultRestrictedRoutePolicy;
+import io.devflow.split.route.RestrictedRouteEnforcementFilter;
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -42,12 +41,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -56,7 +52,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -82,30 +79,6 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
     private static final String MOBILE_REDIRECT = "devflow://oauth/github/callback";
     private static final String PASSWORD = "StrongP4ssword!";
     private static final AtomicInteger IP_SEQ = new AtomicInteger(1);
-
-    @TestConfiguration
-    static class RestrictedInvitePreviewDenyConfig {
-        @Bean
-        @Order(Ordered.HIGHEST_PRECEDENCE)
-        OncePerRequestFilter restrictedInvitePreviewDenyFilter() {
-            return new OncePerRequestFilter() {
-                @Override
-                protected void doFilterInternal(
-                        HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-                        throws ServletException, IOException {
-                    if ("/api/v1/auth/invitations/preview".equals(request.getRequestURI())) {
-                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                        response.setContentType("application/problem+json");
-                        response.getWriter().write(
-                                "{\"type\":\"about:blank\",\"title\":\"Forbidden\",\"status\":403,"
-                                        + "\"code\":\"ROUTE_CLOSED\",\"detail\":\"Route is closed in restricted profile\"}");
-                        return;
-                    }
-                    filterChain.doFilter(request, response);
-                }
-            };
-        }
-    }
 
     @MockitoBean
     private GitHubOAuthClient gitHub;
@@ -217,7 +190,9 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
     }
 
     @Test
-    void restrictedInvitePreviewIsDeniedWithoutLeakingPiiOrConsumingToken() throws Exception {
+    void restrictedInvitePreviewIsDeniedWithoutLeakingPiiOrConsumingToken(
+            @Autowired WebApplicationContext app,
+            @Autowired @Qualifier("springSecurityFilterChain") Filter security) throws Exception {
         UserEntity owner = saveActiveUser("r-prev-" + UUID.randomUUID() + "@devflow.io", PASSWORD, "Owner");
         String ownerAccess = login(owner.getEmail(), PASSWORD).path("accessToken").asText();
         MvcResult wsRes = withIp(post("/api/v1/auth/workspaces")
@@ -235,8 +210,12 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
                 UUID.randomUUID(), workspaceId, "secret-invitee@devflow.io", sha256(rawToken), owner.getId(),
                 Timestamp.from(now.plusSeconds(3600)), Timestamp.from(now), Timestamp.from(now));
 
-        MvcResult denied = withIp(get("/api/v1/auth/invitations/preview").param("token", rawToken))
+        var restrictedAuth = MockMvcBuilders.webAppContextSetup(app).addFilters(
+                new RestrictedRouteEnforcementFilter(new DefaultRestrictedRoutePolicy(), true, ServiceOwner.AUTH, 8081),
+                security).build();
+        MvcResult denied = restrictedAuth.perform(get("/api/v1/auth/invitations/preview").param("token", rawToken))
                 .andExpect(status().isForbidden())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(jsonPath("$.code").value("ROUTE_CLOSED"))
                 .andReturn();
         assertThat(denied.getResponse().getContentAsString())

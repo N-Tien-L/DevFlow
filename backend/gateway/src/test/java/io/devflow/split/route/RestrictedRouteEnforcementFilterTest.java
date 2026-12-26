@@ -13,7 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import io.devflow.split.Management;
+import io.devflow.split.SplitRuntimeEndpoints;
 import io.devflow.split.contract.route.AppendixDRouteMatrix;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.RouteDecision;
@@ -22,12 +24,29 @@ import io.devflow.split.contract.route.RouteDisposition;
 import io.devflow.split.contract.route.RouteEntry;
 import io.devflow.split.contract.route.RouteMatchRequest;
 import io.devflow.split.contract.route.ServiceOwner;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.Ordered;
@@ -42,6 +61,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
  * Filter, RFC 7807 ProblemDetail, MockMvc, management wiring, and CI guard tests for
@@ -373,6 +393,150 @@ class RestrictedRouteEnforcementFilterTest {
             assertEquals(Ordered.HIGHEST_PRECEDENCE, bean.getOrder());
             assertTrue(bean.getUrlPatterns().contains("/*"));
         }
+    }
+
+    @Test
+    void discoversRuntimeMappingsAndUsesRealGatewayFilterForForwarding() throws Exception {
+        var upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var received = new AtomicReference<List<String>>();
+        upstream.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                var headers = exchange.getRequestHeaders();
+                received.set(List.of(exchange.getRequestMethod(), exchange.getRequestURI().getRawQuery(),
+                        headers.getFirst("Authorization"), headers.getFirst("Content-Type"),
+                        headers.getFirst("X-DevFlow-Correlation-Id"),
+                        String.valueOf(headers.getFirst("X-DevFlow-Untrusted")),
+                        new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                byte[] response = "{\"updated\":true}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        upstream.start();
+        try (var gateway = runGateway("--devflow.split.auth-url=http://127.0.0.1:" + upstream.getAddress().getPort())) {
+            var mappings = gateway.getBean("requestMappingHandlerMapping", RequestMappingHandlerMapping.class);
+            var handlers = mappings.getHandlerMethods().entrySet().stream()
+                    .filter(mapping -> mapping.getValue().getBeanType() == SplitRuntimeEndpoints.class).toList();
+            assertFalse(handlers.isEmpty());
+            var websocket = new AtomicInteger();
+            for (var mapping : handlers) {
+                var info = mapping.getKey();
+                assertFalse(info.getMethodsCondition().getMethods().isEmpty(), info.toString());
+                for (var method : info.getMethodsCondition().getMethods()) {
+                    for (String path : info.getPatternValues()) {
+                        if ("/ws".equals(path)) {
+                            assertEquals("GET", method.name());
+                            websocket.incrementAndGet();
+                            continue;
+                        }
+                        assertEquals(1, AppendixDRouteMatrix.ENTRIES.stream().filter(entry ->
+                                entry.method().equals(method.name()) && entry.pathTemplate().equals(path)
+                                        && entry.disposition() == RouteDisposition.REQUIRED).count(), info.toString());
+                    }
+                }
+            }
+            assertEquals(1, websocket.get());
+
+            try (HttpClient client = HttpClient.newHttpClient()) {
+                var uri = URI.create("http://127.0.0.1:" + gateway.getWebServer().getPort() + "/api/v1/auth/me");
+                var patch = HttpRequest.newBuilder(URI.create(uri + "?return=profile%20data"))
+                        .header("Authorization", "Bearer test")
+                        .header("Content-Type", "application/json")
+                        .header("X-DevFlow-Correlation-Id", "correlation-1")
+                        .header("X-DevFlow-Untrusted", "must not reach owner")
+                        .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"name\":\"DevFlow\"}"))
+                        .build();
+                var response = client.send(patch, HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, response.statusCode());
+                assertEquals("application/json", response.headers().firstValue("Content-Type").orElseThrow());
+                assertEquals("{\"updated\":true}", response.body());
+                assertEquals(List.of("PATCH", "return=profile%20data", "Bearer test", "application/json",
+                        "correlation-1", "null", "{\"name\":\"DevFlow\"}"), received.get());
+
+                var closed = client.send(HttpRequest.newBuilder(uri.resolve("/api/v1/auth/invitations/preview?token=test"))
+                        .GET().build(), HttpResponse.BodyHandlers.ofString());
+                assertEquals(404, closed.statusCode());
+                assertEquals("ROUTE_CLOSED", MAPPER.readTree(closed.body()).path("code").asText());
+            }
+        } finally {
+            upstream.stop(0);
+        }
+    }
+
+    @Test
+    void upgradesOnlyApprovedOriginsAndAuthenticatesTheStompConnectFrameLive() throws Exception {
+        var auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var authCalls = new AtomicInteger();
+        var sessionStatus = new AtomicInteger(200);
+        auth.createContext("/api/v1/auth/me", exchange -> {
+            try (exchange) {
+                authCalls.incrementAndGet();
+                int status = "Bearer valid-access-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                        ? sessionStatus.get() : 401;
+                exchange.sendResponseHeaders(status, -1);
+            }
+        });
+        auth.start();
+        try (var gateway = runGateway("--devflow.split.auth-url=http://127.0.0.1:" + auth.getAddress().getPort(),
+                     "--DEVFLOW_ALLOWED_ORIGINS=https://approved.devflow.test");
+             var client = HttpClient.newHttpClient()) {
+            var uri = URI.create("ws://127.0.0.1:" + gateway.getWebServer().getPort() + "/ws");
+            for (String origin : List.of("https://evil.example", "null", "", "https://app.devflow.local")) {
+                try {
+                    stompConnect(client, uri, origin, "Bearer valid-access-token");
+                    throw new AssertionError("Unexpected upgrade for Origin " + origin);
+                } catch (ExecutionException denied) {
+                    var handshake = (WebSocketHandshakeException) denied.getCause();
+                    assertEquals(403, handshake.getResponse().statusCode());
+                }
+            }
+            assertTrue(stompConnect(client, uri, null, null).contains("status:401"));
+            assertTrue(stompConnect(client, uri, null, "Bearer dfp_example").contains("status:401"));
+            assertEquals(0, authCalls.get());
+            assertTrue(stompConnect(client, uri, null, "Bearer forged").contains("status:401"));
+            assertTrue(stompConnect(client, uri, "https://approved.devflow.test", "Bearer valid-access-token")
+                    .startsWith("CONNECTED\n"));
+            sessionStatus.set(401);
+            assertTrue(stompConnect(client, uri, null, "Bearer valid-access-token").contains("status:401"));
+            assertEquals(3, authCalls.get());
+        } finally {
+            auth.stop(0);
+        }
+    }
+
+    private static String stompConnect(HttpClient client, URI uri, String origin, String authorization) throws Exception {
+        var builder = client.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(3)).subprotocols("v12.stomp");
+        if (origin != null) {
+            builder.header("Origin", origin);
+        }
+        var reply = new CompletableFuture<String>();
+        var socket = builder.buildAsync(uri, new WebSocket.Listener() {
+            @Override
+            public java.util.concurrent.CompletionStage<?> onText(WebSocket socket, CharSequence text, boolean last) {
+                reply.complete(text.toString());
+                return null;
+            }
+        }).get(5, TimeUnit.SECONDS);
+        try {
+            String bearer = authorization == null ? "" : "Authorization:" + authorization + "\n";
+            socket.sendText("CONNECT\naccept-version:1.2\nhost:devflow\n" + bearer + "\n\0", true)
+                    .get(5, TimeUnit.SECONDS);
+            return reply.get(5, TimeUnit.SECONDS);
+        } finally {
+            socket.abort();
+        }
+    }
+
+    private static ServletWebServerApplicationContext runGateway(String... properties) {
+        var app = new SpringApplication(Management.class);
+        app.setDefaultProperties(Map.of("server.port", "0", "management.server.port", "-1",
+                "spring.main.banner-mode", "off"));
+        app.addInitializers(context -> {
+            context.getBeanFactory().registerSingleton("ready", (BooleanSupplier) () -> true);
+            context.getBeanFactory().registerSingleton("onShutdown", (Runnable) () -> {});
+        });
+        return (ServletWebServerApplicationContext) app.run(properties);
     }
 
     private static void assertNoLeaks(String body, String... forbiddenFragments) {

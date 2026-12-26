@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.split.auth.LiveInternalAuthDecisionService;
 import io.devflow.split.fixture.AuthBootstrapCli;
 import java.util.Arrays;
 
@@ -12,6 +13,7 @@ public final class AuthApplication {
             }
             return;
         }
-        Database.launch("auth", 4, args);
+        Database.launch("auth", 4, args, (data, beans) -> beans.registerSingleton(
+                "liveAuthDecisions", LiveInternalAuthDecisionService.forRuntime(data)));
     }
 }

@@ -19,7 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -36,6 +38,8 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     private final ServiceOwner targetOwner;
     private final int managementPort;
     private final ObjectMapper objectMapper;
+    private final OwnerProxy proxy;
+    private final BiPredicate<Boolean, String> acceptsOrigin;
 
     public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy) {
         this(policy, false, null, DEFAULT_MANAGEMENT_PORT, new ObjectMapper());
@@ -53,6 +57,18 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                                             ServiceOwner targetOwner,
                                             int managementPort,
                                             ObjectMapper objectMapper) {
+        this(policy, directOwnerCall, targetOwner, managementPort, objectMapper, null, null);
+    }
+
+    public RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy, boolean directOwnerCall,
+                                            ServiceOwner targetOwner, int managementPort,
+                                            OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin) {
+        this(policy, directOwnerCall, targetOwner, managementPort, new ObjectMapper(), proxy, acceptsOrigin);
+    }
+
+    private RestrictedRouteEnforcementFilter(RestrictedRoutePolicy policy, boolean directOwnerCall,
+                                             ServiceOwner targetOwner, int managementPort, ObjectMapper objectMapper,
+                                             OwnerProxy proxy, BiPredicate<Boolean, String> acceptsOrigin) {
         this.policy = Objects.requireNonNull(policy, "policy must not be null");
         if (directOwnerCall && targetOwner == null) {
             throw new IllegalArgumentException("targetOwner is required when directOwnerCall is true");
@@ -61,6 +77,8 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
         this.targetOwner = targetOwner;
         this.managementPort = managementPort;
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.proxy = proxy;
+        this.acceptsOrigin = acceptsOrigin;
     }
 
     @Override
@@ -95,10 +113,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
         String rawPath = extractRawPath(request);
         Map<String, String> headers = extractHeaders(request);
 
-        // /ws STOMP WebSocket transport is governed separately from REST Appendix D (design.md §5)
-        if (!directOwnerCall && "/ws".equals(rawPath)) {
-            String origin = request.getHeader("Origin");
-            if (origin != null && (origin.isBlank() || "null".equalsIgnoreCase(origin.trim()))) {
+        if (!directOwnerCall && acceptsOrigin != null && "GET".equals(method) && "/ws".equals(rawPath)) {
+            var origins = Collections.list(request.getHeaders("Origin"));
+            if (origins.size() > 1 || !acceptsOrigin.test(!origins.isEmpty(), request.getHeader("Origin"))) {
                 writeProblemDetail(response, RouteDecision.deny(
                         403, "WS_ORIGIN_DENIED", RouteDecisionReason.DENIED_CLOSED_ROUTE, null));
                 return;
@@ -121,7 +138,22 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             writeProblemDetail(response, decision);
             return;
         }
+        ServiceOwner owner = decision.matchedEntry().owner();
+        if (!directOwnerCall && proxy != null && (owner == ServiceOwner.AUTH || owner == ServiceOwner.BOARD)) {
+            writeProxyResponse(response, proxy.forward(owner, rawPath, request));
+            return;
+        }
         filterChain.doFilter(request, response);
+    }
+
+    private void writeProxyResponse(HttpServletResponse response, ResponseEntity<?> upstream) throws IOException {
+        response.setStatus(upstream.getStatusCode().value());
+        upstream.getHeaders().forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
+        if (upstream.getBody() instanceof byte[] body) {
+            response.getOutputStream().write(body);
+        } else if (upstream.getBody() != null) {
+            objectMapper.writeValue(response.getOutputStream(), upstream.getBody());
+        }
     }
 
     private void writeProblemDetail(HttpServletResponse response, RouteDecision decision) throws IOException {
@@ -208,5 +240,10 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
                     "The provided credential is not valid for this transport.";
             default -> "The request was denied by route policy.";
         };
+    }
+
+    @FunctionalInterface
+    public interface OwnerProxy {
+        ResponseEntity<?> forward(ServiceOwner owner, String path, HttpServletRequest request);
     }
 }
