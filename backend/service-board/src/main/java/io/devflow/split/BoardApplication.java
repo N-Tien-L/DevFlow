@@ -1,6 +1,7 @@
 package io.devflow.split;
 
 import io.devflow.split.board.BoardOfflineFixtureCommand;
+import io.devflow.split.board.BoardOutboxRelayCli;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
@@ -14,6 +15,12 @@ public final class BoardApplication {
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && "fixture".equals(args[0])) {
             runFixture(args);
+            return;
+        }
+        if (args.length > 0 && "relay".equals(args[0])) {
+            try (var ds = Database.openRuntimeDataSource("board", 2)) {
+                BoardOutboxRelayCli.run(ds);
+            }
             return;
         }
         Database.launch("board", 6, args, (data, beans) -> {
