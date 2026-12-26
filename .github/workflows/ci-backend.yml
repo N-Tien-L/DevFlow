@@ -41,8 +41,8 @@ jobs:
       - name: Check shard
         id: gradle
         run: |
-          start=$SECONDS
-          trap 'echo "seconds=$((SECONDS - start))" >> "$GITHUB_OUTPUT"' EXIT
+          SECONDS=0
+          trap 'echo "seconds=$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           cd backend
           case "$SHARD" in
             modules)

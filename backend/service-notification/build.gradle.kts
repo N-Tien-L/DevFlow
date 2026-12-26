@@ -1,0 +1,11 @@
+dependencies {
+    implementation(project(":auth-api"))
+    implementation(project(":board-api"))
+    testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
+    testImplementation("org.testcontainers:postgresql")
+}
+
+tasks.test {
+    inputs.files(rootProject.fileTree(".") { include("service-notification/src/main/resources/db/migration/*.sql") })
+    inputs.files(rootProject.fileTree(".") { include("service-board/src/main/resources/db/migration/*.sql") })
+}

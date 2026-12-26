@@ -3,10 +3,10 @@
 ## Context
 
 See `proposal.md` for motivation and the approved decision log for scope. Baseline is
-`origin/develop` `065ccdf` (M-003 merged): 48 migrations V1–V48, 76 tables (Auth 19, Board 28,
-GitCI 15, AI 3, Notification 11), 84 FKs (78 local + 6 Notification-to-Auth user cascades),
-280 indexes, 4 user triggers, 194 HTTP mappings, 23 event types, 10 directed module API dependency
-edges with two cycles (Auth ↔ Board, GitCI ↔ AI), and 355 backend test files (140 under `app`).
+`origin/develop` `f8c7b41c` (UI integration merged): 49 migrations V1–V49, 77 tables (Auth 19, Board 29,
+GitCI 15, AI 3, Notification 11), 85 FKs (79 local + 6 Notification-to-Auth user cascades),
+281 indexes without vector, 4 user triggers, 194 HTTP mappings, 23 event types, 10 directed module API dependency
+edges with two cycles (Auth ↔ Board, GitCI ↔ AI), and 357 backend test files (141 under `app`).
 Current runtime is one Spring Boot process (`app` imports all five `*-impl` modules), one
 PostgreSQL database, in-process Spring events, in-memory STOMP simple broker, and
 `frontend/nginx.conf` listening on port 80 and proxying to `backend:8080`.
@@ -81,9 +81,9 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   per database. Runtime role gets CONNECT on own DB, schema usage and DML/sequence grants only.
   Revoke public CONNECT and cross-database/foreign-table access. Separate admin provisioning runs
   offline.
-- Preserve V1–V48 byte-for-byte on `origin/develop`. Create five isolated Flyway locations and
-  histories, each with a reviewed owned baseline representing its final owned schema at `065ccdf`
-  (partition V12, V18, V39 and V43 by owner, review V11 Notification, V15 Board,
+- Preserve V1–V49 byte-for-byte on `origin/develop`. Create five isolated Flyway locations and
+  histories, each with a reviewed owned baseline representing its final owned schema at `f8c7b41c`
+  (partition V12, V18, V39 and V43 by owner, review V11 Notification, V15/V49 Board,
   V46/V47 Auth and V48 Notification individually, retain V15 and V46 trigger functions). Disable `baseline-on-migrate` for fresh databases. Do not mark empty schemas migrated.
   Allocate the **next free number** globally across the legacy and five new locations for
   each baseline and subsequent script. Recheck the merge base and current `origin/develop`
@@ -350,7 +350,14 @@ See [tasks](tasks.md) for dated stops. General production is separately gated.
   before promotion and use the last verified isolated flow or a labeled recording
   if mandatory evidence is missing.
 
-## Appendix A. Existing reads at `065ccdf`
+## Appendix A. Existing reads at `f8c7b41c`
+
+Delta from the planning snapshot at `065ccdf`: preserve ordered Board
+`assigneeIds` on task projections. AI My Tasks must include secondary assignees.
+Notification must recheck membership in the current assignment list, fan out to
+distinct recipients and ignore removed assignees. The assignment publisher emits
+one event per added user. No event type or controller mapping was added. Include
+secondary assignment, removal and replay in the later consumer tests.
 
 Static scan of 34 production files, 61 sites, 19 operations, 29 caller-operation
 rows and 10 directed pairs. This is a migration inventory. Default deny closed, deferred
@@ -392,22 +399,24 @@ Confirm runtime coverage against traces and the assembled classpath.
 
 ## Appendix B. Owned catalog
 
-PostgreSQL 17 rehearsal from V1–V48, counting constraint-backed indexes too.
+PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.
 Six cross-owner FKs excluded from local counts. Extra transport and Flyway metadata
 are outside this baseline. The rehearsal used test owner roles and catalog comparisons.
-Runtime grants, Flyway starts, trigger effects, vector fallback and restore need new tests.
+Board owns the ordered assignment table, composite key, task cascade and user
+index. The existing monolith migration retains its own backfill. Split databases
+start empty. The optional GitCI HNSW index adds one to the plain catalog.
 
 | Owner | Tables | Local FKs | Indexes | User triggers |
 |---|---:|---:|---:|---:|
 | auth | 19 | 23 | 65 | 1 |
-| board | 28 | 34 | 104 | 3 |
-| gitci | 15 | 16 | 62 | 0 |
+| board | 29 | 35 | 106 | 3 |
+| gitci | 15 | 16 | 61 | 0 |
 | ai | 3 | 0 | 7 | 0 |
 | notification | 11 | 5 | 42 | 0 |
-| Total | 76 | 78 | 280 | 4 |
+| Total | 77 | 79 | 281 | 4 |
 
 - **auth** — `account_deletion_audit`, `auth_mfa_challenges`, `auth_mfa_enrollments`, `auth_mfa_factors`, `auth_mfa_recovery_codes`, `auth_mfa_verification_attempts`, `auth_session_families`, `oauth_flows`, `personal_access_tokens`, `refresh_tokens`, `user_identities`, `user_identity_emails`, `users`, `verification_tokens`, `workspace_erasure_receipts`, `workspace_invitations`, `workspace_members`, `workspace_security_audit_events`, `workspaces`
-- **board** — `attachment_deletion_outbox`, `board_account_cleanup_jobs`, `board_audit_events`, `board_automation_executions`, `board_automation_rules`, `board_custom_fields`, `board_draft_save_receipts`, `board_filter_presets`, `board_git_event_receipts`, `board_recurring_task_runs`, `board_recurring_tasks`, `board_task_key_counters`, `board_task_templates`, `boards`, `columns`, `sprints`, `task_attachments`, `task_checklist_items`, `task_comment_mentions`, `task_comment_reactions`, `task_comments`, `task_custom_field_values`, `task_links`, `task_status_transitions`, `task_tag_mappings`, `task_tags`, `task_watchers`, `tasks`
+- **board** — `attachment_deletion_outbox`, `board_account_cleanup_jobs`, `board_audit_events`, `board_automation_executions`, `board_automation_rules`, `board_custom_fields`, `board_draft_save_receipts`, `board_filter_presets`, `board_git_event_receipts`, `board_recurring_task_runs`, `board_recurring_tasks`, `board_task_key_counters`, `board_task_templates`, `boards`, `columns`, `sprints`, `task_assignees`, `task_attachments`, `task_checklist_items`, `task_comment_mentions`, `task_comment_reactions`, `task_comments`, `task_custom_field_values`, `task_links`, `task_status_transitions`, `task_tag_mappings`, `task_tags`, `task_watchers`, `tasks`
 - **gitci** — `ci_failed_task_links`, `ci_failure_cluster_jobs`, `ci_failure_clusters`, `ci_failure_event_outbox`, `ci_failures`, `ci_log_fetch_jobs`, `ci_pipelines`, `git_commit_task_links`, `git_commits`, `git_domain_event_outbox`, `git_pull_request_task_links`, `github_webhook_delivery_attempts`, `github_webhook_receipts`, `pull_requests`, `repositories`
 - **ai** — `ai_ci_summaries`, `ai_deadline_risk_flags`, `ai_task_completions`
 - **notification** — `chat_webhook_deliveries`, `chat_webhook_destination_events`, `chat_webhook_destinations`, `notification_channels`, `notification_device_tokens`, `notification_digest_runs`, `notification_email_outbox`, `notification_mutes`, `notification_preferences`, `notification_receipts`, `notifications`
@@ -447,7 +456,7 @@ For optional features require all corresponding consumers before opening the pro
 
 ## Appendix D. Restricted HTTP matrix v1
 
-The 194 controller mappings at `065ccdf` include the 12 M-003 additions. **Required**
+The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
 **Optional** stays closed until separately verified and included in the signed release

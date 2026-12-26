@@ -6,11 +6,11 @@ This rule enforces the modular monolith boundaries documented in `docs/ARCHITECT
 
 ## 1. Core Principles
 
-DevFlow is organized as a **Modular Monolith**. It runs as a single deployable application (`app`) while enforcing strict isolation between business modules:
+DevFlow retains the modular monolith as an isolated comparison harness during the T-085 split.
 
 - **Modules:** `auth`, `board`, `gitci`, `ai`, `notification`
 - **Shared Kernel:** `common`
-- **Runner:** `app`
+- **Runners:** comparison `app`, five `service-*` owners and `gateway`
 
 The primary goal of this architecture is to keep domain boundaries clean so that services could easily be extracted into standalone microservices in the future if scale demands it, without rewriting core business logic.
 
@@ -25,7 +25,14 @@ The Gradle build strictly checks these dependency rules:
 | `:common` | None | Any module |
 | `:<module>-api` | `:common` only | Any `-impl`, other `-api`, `:app` |
 | `:<module>-impl` | `:common`, its own `:<module>-api`, other modules' `:<module>-api` | **ANY other module's `-impl`** |
-| `:app` | All `-api` and `-impl` projects | None |
+| `:app` | All domain APIs and implementations | Split databases and deployables |
+| `:service-X` | `:common`, own implementation and approved APIs | Other implementations and runners |
+| `:gateway` | Transport, security and management infrastructure | Project dependencies, persistence libraries and migrations |
+
+Check compile and runtime classpaths. Shared sources under `backend/split/` may
+not import domain code. Only the owner entry point may reference its own implementation.
+The in-process patterns below apply inside a process. Follow T-085 design sections
+2 and 4 across processes.
 
 > [!WARNING]
 > Adding an `implementation(project(":<module>-impl"))` dependency into another module's `build.gradle.kts` will cause `./gradlew :verifyModuleBoundaries` and `./gradlew check` to immediately FAIL the build.

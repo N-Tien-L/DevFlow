@@ -16,6 +16,8 @@ public class GitHubOAuthProperties {
 
     private boolean enabled = false;
 
+    private boolean restrictedPrebindingOnly = false;
+
     private String clientId = "";
 
     /** Never sent to the browser or logged. */
@@ -51,6 +53,14 @@ public class GitHubOAuthProperties {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isRestrictedPrebindingOnly() {
+        return restrictedPrebindingOnly;
+    }
+
+    public void setRestrictedPrebindingOnly(boolean restrictedPrebindingOnly) {
+        this.restrictedPrebindingOnly = restrictedPrebindingOnly;
     }
 
     public String getClientId() {
