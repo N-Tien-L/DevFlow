@@ -1,0 +1,276 @@
+package io.devflow.split.board;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
+import io.devflow.split.contract.transport.SplitEventEnvelope;
+import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.TransportBrokerAcl;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.UUID;
+import javax.sql.DataSource;
+
+/**
+ * T-085 D5 Task 7.1/7.2: Durable Board consumer for GitCI events ({@code git.commit_linked},
+ * {@code git.pr_opened}, {@code git.pr_merged}) delivered via RabbitMQ.
+ *
+ * <p>Enforces:
+ * - {@link TransportBrokerAcl} producer/destination/schema validation
+ * - Idempotency via {@code split_transport_receipts} AND {@code board_git_event_receipts}
+ * - Forward-only Git transitions (TODO -> IN_PROGRESS -> IN_REVIEW -> DONE)
+ * - Stale PR guard (never regress DONE -> IN_REVIEW on stale {@code git.pr_opened})
+ * - Manual status override guard (never regress when {@code last_manual_status_changed_at >= occurredAt})
+ * - Archived task/board guard and strict workspace isolation
+ * - Atomic emission of {@code task.status_changed} into Board's outbox in the same transaction
+ */
+public final class BoardGitEventConsumer {
+
+    private static final String CONSUMER = "board";
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    private final DataSource boardDataSource;
+    private final JdbcSplitTransportStore transportStore;
+
+    public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore) {
+        this.boardDataSource = boardDataSource;
+        this.transportStore = transportStore;
+    }
+
+    public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {
+        String type = envelope.eventType();
+        if (!"git.commit_linked".equals(type) && !"git.pr_opened".equals(type) && !"git.pr_merged".equals(type)) {
+            return null;
+        }
+        if (!TransportBrokerAcl.isConsumeAuthorized(CONSUMER, envelope)
+                || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
+                || envelope.containsForbiddenPayloadContent()) {
+            return transportStore.consumeInTransaction(CONSUMER, envelope, now, null);
+        }
+
+        ParsedGitPayload parsed;
+        try {
+            parsed = parsePayload(envelope);
+        } catch (IllegalArgumentException ex) {
+            transportStore.quarantine(CONSUMER, envelope, ex.getMessage(), 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+
+        return transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
+            ParsedGitPayload p = parsePayload(env);
+            applyGitTransition(conn, env, p, now);
+        });
+    }
+
+    private void applyGitTransition(
+            Connection conn, SplitEventEnvelope env, ParsedGitPayload payload, Instant now) throws SQLException {
+        String targetCategory = switch (env.eventType()) {
+            case "git.commit_linked" -> "IN_PROGRESS";
+            case "git.pr_opened" -> "IN_REVIEW";
+            case "git.pr_merged" -> "DONE";
+            default -> throw new IllegalArgumentException("Unsupported git event: " + env.eventType());
+        };
+        int targetRank = statusRank(targetCategory);
+
+        // Lock task row + read current column, board, archive state, and manual override timestamp
+        UUID currentColumnId = null;
+        String currentCategory = null;
+        UUID boardId = null;
+        boolean taskArchived = false;
+        boolean boardArchived = false;
+        Instant lastManualChangedAt = null;
+        UUID keyWorkspaceId = null;
+
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT t.column_id, c.status_category, c.board_id, t.is_archived, b.is_archived,
+                       t.last_manual_status_changed_at, t.key_workspace_id
+                FROM tasks t
+                JOIN columns c ON c.id = t.column_id
+                JOIN boards b ON b.id = c.board_id
+                WHERE t.id = ?
+                FOR UPDATE OF t
+                """)) {
+            ps.setObject(1, payload.taskId());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    currentColumnId = rs.getObject(1, UUID.class);
+                    currentCategory = rs.getString(2);
+                    boardId = rs.getObject(3, UUID.class);
+                    taskArchived = rs.getBoolean(4);
+                    boardArchived = rs.getBoolean(5);
+                    Timestamp manualTs = rs.getTimestamp(6);
+                    lastManualChangedAt = manualTs == null ? null : manualTs.toInstant();
+                    keyWorkspaceId = rs.getObject(7, UUID.class);
+                }
+            }
+        }
+
+        // Cross-workspace or missing task -> NOOP (never mutate another tenant's task!)
+        if (currentColumnId == null || !env.workspaceId().equals(keyWorkspaceId)) {
+            return;
+        }
+
+        String outcome;
+        UUID destinationColumnId = null;
+
+        if (taskArchived || boardArchived) {
+            outcome = "ARCHIVED";
+        } else if (lastManualChangedAt != null && !env.occurredAt().isAfter(lastManualChangedAt)) {
+            // Manual status override guard: never regress a manually overridden status
+            outcome = "STALE_MANUAL";
+        } else if (statusRank(currentCategory) >= targetRank) {
+            // Forward-only guard: e.g. already IN_PROGRESS on 2nd push, or DONE on stale git.pr_opened
+            outcome = "NOOP";
+        } else {
+            // Locate unique target column on this board
+            try (PreparedStatement ps = conn.prepareStatement("""
+                    SELECT id FROM columns WHERE board_id = ? AND status_category = ? ORDER BY "position" ASC
+                    """)) {
+                ps.setObject(1, boardId);
+                ps.setString(2, targetCategory);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        destinationColumnId = rs.getObject(1, UUID.class);
+                        if (rs.next()) {
+                            destinationColumnId = null;
+                            outcome = "SKIPPED_TARGET_AMBIGUOUS";
+                        } else {
+                            outcome = "APPLIED";
+                        }
+                    } else {
+                        outcome = "SKIPPED_TARGET_MISSING";
+                    }
+                }
+            }
+        }
+
+        // Idempotent receipt in board_git_event_receipts
+        int receiptInserted;
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO board_git_event_receipts (
+                    event_id, task_id, repository_id, workspace_id, event_type,
+                    fingerprint, outcome, received_at, processed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (event_id) DO NOTHING
+                """)) {
+            ps.setObject(1, env.eventId());
+            ps.setObject(2, payload.taskId());
+            ps.setObject(3, payload.repositoryId());
+            ps.setObject(4, env.workspaceId());
+            ps.setString(5, env.eventType());
+            ps.setString(6, sha256Hex(env.eventId() + ":" + env.eventType() + ":" + payload.taskId()));
+            ps.setString(7, outcome);
+            ps.setTimestamp(8, Timestamp.from(env.occurredAt()));
+            ps.setTimestamp(9, Timestamp.from(now));
+            receiptInserted = ps.executeUpdate();
+        }
+        if (receiptInserted == 0 || !"APPLIED".equals(outcome) || destinationColumnId == null) {
+            return;
+        }
+
+        // Apply task move + increment optimistic lock version
+        try (PreparedStatement ps = conn.prepareStatement("""
+                UPDATE tasks
+                SET column_id = ?, version = version + 1, updated_at = ?
+                WHERE id = ?
+                """)) {
+            ps.setObject(1, destinationColumnId);
+            ps.setTimestamp(2, Timestamp.from(now));
+            ps.setObject(3, payload.taskId());
+            ps.executeUpdate();
+        }
+
+        // Record GIT board_audit_events row
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO board_audit_events (
+                    actor_id, action, resource_type, resource_id, workspace_id, correlation_id,
+                    changed_fields, source_column_id, destination_column_id, cause, source_event_id,
+                    created_at, updated_at
+                ) VALUES (NULL, 'MOVE', 'TASK', ?, ?, ?, 'columnId', ?, ?, 'GIT', ?, ?, ?)
+                """)) {
+            ps.setObject(1, payload.taskId());
+            ps.setObject(2, env.workspaceId());
+            ps.setObject(3, env.correlationId());
+            ps.setObject(4, currentColumnId);
+            ps.setObject(5, destinationColumnId);
+            ps.setObject(6, env.eventId());
+            ps.setTimestamp(7, Timestamp.from(now));
+            ps.setTimestamp(8, Timestamp.from(now));
+            ps.executeUpdate();
+        }
+
+        // Atomically enqueue task.status_changed into Board's outbox (ai + notification)
+        String statusPayload = "{\"taskId\":\"" + payload.taskId()
+                + "\",\"boardId\":\"" + boardId
+                + "\",\"sourceColumnId\":\"" + currentColumnId
+                + "\",\"destinationColumnId\":\"" + destinationColumnId
+                + "\",\"cause\":\"GIT\"}";
+        transportStore.enqueueInTransaction(
+                conn, "board", "task.status_changed", env.workspaceId(), payload.taskId(),
+                env.correlationId(), env.eventId(), statusPayload, now);
+    }
+
+    private static int statusRank(String statusCategory) {
+        if (statusCategory == null) {
+            return 0;
+        }
+        return switch (statusCategory) {
+            case "TODO" -> 1;
+            case "IN_PROGRESS" -> 2;
+            case "IN_REVIEW" -> 3;
+            case "DONE" -> 4;
+            default -> 0;
+        };
+    }
+
+    private record ParsedGitPayload(UUID taskId, UUID repositoryId) {
+    }
+
+    private static ParsedGitPayload parsePayload(SplitEventEnvelope envelope) {
+        JsonNode node;
+        try {
+            node = MAPPER.readTree(envelope.payloadJson());
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("MALFORMED_JSON_PAYLOAD");
+        }
+        if (node == null || !node.isObject()) {
+            throw new IllegalArgumentException("INVALID_PAYLOAD_OBJECT");
+        }
+        UUID taskId = parseUuid(node.path("taskId").asText(null));
+        UUID repoId = parseUuid(node.path("repositoryId").asText(null));
+        if (taskId == null || !taskId.equals(envelope.aggregateId()) || repoId == null) {
+            throw new IllegalArgumentException("INVALID_OR_MISMATCHED_GIT_PAYLOAD");
+        }
+        return new ParsedGitPayload(taskId, repoId);
+    }
+
+    private static UUID parseUuid(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static String sha256Hex(String value) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+}

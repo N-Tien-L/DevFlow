@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -17,8 +18,10 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
@@ -64,8 +67,12 @@ public final class NotificationSplitConsumer {
         return running.get();
     }
 
+    private static final Set<String> SUPPORTED_EVENT_TYPES = Set.of(
+            "task.assigned", "task.created", "task.status_changed",
+            "git.pr_opened", "git.pr_merged", "ci.task_failed");
+
     /**
-     * Consumes one supported Board envelope if running.
+     * Consumes one supported Board or GitCI envelope if running.
      * - Returns {@code null} when stopped or for unsupported event types (leaves delivery pending, no receipt committed).
      * - Quarantines malformed payloads (returns {@link ConsumerDeliveryOutcome#QUARANTINED}, no receipt committed).
      * - Performs scoped cross-service reads BEFORE opening the local JDBC write transaction.
@@ -75,7 +82,7 @@ public final class NotificationSplitConsumer {
             return null;
         }
         String type = envelope.eventType();
-        if (!"task.assigned".equals(type) && !"task.created".equals(type)) {
+        if (!SUPPORTED_EVENT_TYPES.contains(type)) {
             // Leave unsupported event types unconsumed / pending; never silently commit receipts
             return null;
         }
@@ -85,32 +92,37 @@ public final class NotificationSplitConsumer {
             return transportStore.consumeInTransaction(CONSUMER, envelope, now, null);
         }
 
-        UUID addedAssignee;
+        ValidatedNotificationPayload validated;
         try {
-            addedAssignee = validatedAssignee(envelope);
+            validated = validatePayload(envelope);
         } catch (IllegalArgumentException ex) {
             transportStore.quarantine(CONSUMER, envelope, ex.getMessage(), 1, now);
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
 
-        Map<SplitEventEnvelope, UUID> eligibleRecipients = new HashMap<>();
-        eligibleRecipients.put(envelope, resolveRecipient(envelope, addedAssignee));
+        Map<SplitEventEnvelope, List<UUID>> eligibleRecipients = new HashMap<>();
+        eligibleRecipients.put(envelope, resolveRecipients(envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
-            eligibleRecipients.put(parked, resolveRecipient(parked, validatedAssignee(parked)));
+            eligibleRecipients.put(parked, resolveRecipients(parked, validatePayload(parked)));
         }
         return transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
             if (!eligibleRecipients.containsKey(env)) {
                 // A concurrent delivery parked this event after preflight. Roll back and retry with a fresh view.
                 throw new SQLTransientException("Parked notification envelope changed during recipient preflight");
             }
-            UUID recipient = eligibleRecipients.get(env);
-            if (recipient != null) {
-                persistTaskAssignedInbox(conn, env, recipient, now);
+            List<UUID> recipients = eligibleRecipients.get(env);
+            if (recipients != null) {
+                for (UUID recipient : recipients) {
+                    persistInboxItem(conn, env, recipient, now);
+                }
             }
         });
     }
 
-    private static UUID validatedAssignee(SplitEventEnvelope envelope) {
+    private record ValidatedNotificationPayload(UUID taskId, UUID explicitAssigneeId) {
+    }
+
+    private static ValidatedNotificationPayload validatePayload(SplitEventEnvelope envelope) {
         JsonNode payload;
         try {
             payload = MAPPER.readTree(envelope.payloadJson());
@@ -125,30 +137,61 @@ public final class NotificationSplitConsumer {
         if (payloadTaskId == null || !payloadTaskId.equals(envelope.aggregateId())) {
             throw new IllegalArgumentException("INVALID_OR_MISMATCHED_TASK_ID");
         }
-        if ("task.created".equals(envelope.eventType())) {
-            return null;
+        String type = envelope.eventType();
+        if ("task.created".equals(type)) {
+            return new ValidatedNotificationPayload(payloadTaskId, null);
         }
-        if (!"task.assigned".equals(envelope.eventType())) {
-            throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
+        if ("task.assigned".equals(type)) {
+            UUID assignee = parseUuid(payload.path("assigneeId").asText(null));
+            if (assignee == null) {
+                throw new IllegalArgumentException("MISSING_OR_INVALID_ASSIGNEE_ID");
+            }
+            return new ValidatedNotificationPayload(payloadTaskId, assignee);
         }
-        UUID assignee = parseUuid(payload.path("assigneeId").asText(null));
-        if (assignee == null) {
-            throw new IllegalArgumentException("MISSING_OR_INVALID_ASSIGNEE_ID");
+        if ("ci.task_failed".equals(type)) {
+            UUID pipelineId = parseUuid(payload.path("pipelineId").asText(null));
+            if (pipelineId == null || !CiTaskFailedEvent.idFor(pipelineId, payloadTaskId).equals(envelope.eventId())) {
+                throw new IllegalArgumentException("INVALID_CI_TASK_FAILED_EVENT_ID");
+            }
+            return new ValidatedNotificationPayload(payloadTaskId, null);
         }
-        return assignee;
+        if ("task.status_changed".equals(type) || "git.pr_opened".equals(type) || "git.pr_merged".equals(type)) {
+            return new ValidatedNotificationPayload(payloadTaskId, null);
+        }
+        throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
     }
 
-    private UUID resolveRecipient(SplitEventEnvelope envelope, UUID assignee) {
-        if (assignee == null) {
-            return null;
+    private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
+            throws SQLTransientException {
+        if ("task.created".equals(envelope.eventType())) {
+            return List.of();
         }
         List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(
-                envelope.workspaceId(), envelope.aggregateId());
-        return currentAssignees != null && currentAssignees.contains(assignee)
-                && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), assignee) ? assignee : null;
+                envelope.workspaceId(), validated.taskId());
+        if (currentAssignees == null) {
+            throw new SQLTransientException("Notification assignee lookup returned no result");
+        }
+        if (currentAssignees.isEmpty()) {
+            return List.of();
+        }
+        if ("task.assigned".equals(envelope.eventType())) {
+            UUID assignee = validated.explicitAssigneeId();
+            if (assignee != null && currentAssignees.contains(assignee)
+                    && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), assignee)) {
+                return List.of(assignee);
+            }
+            return List.of();
+        }
+        Set<UUID> eligible = new LinkedHashSet<>();
+        for (UUID candidate : currentAssignees) {
+            if (candidate != null && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), candidate)) {
+                eligible.add(candidate);
+            }
+        }
+        return List.copyOf(eligible);
     }
 
-    private static void persistTaskAssignedInbox(
+    private static void persistInboxItem(
             Connection conn, SplitEventEnvelope env, UUID recipientId, Instant now) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notification_receipts (event_id, recipient_id, received_at)
@@ -162,6 +205,37 @@ public final class NotificationSplitConsumer {
                 return;
             }
         }
+        String type;
+        String title;
+        String content;
+        switch (env.eventType()) {
+            case "task.assigned" -> {
+                type = "TASK_ASSIGNED";
+                title = "Task assigned";
+                content = "You were assigned to a task.";
+            }
+            case "task.status_changed" -> {
+                type = "task.status_changed";
+                title = "Task status changed";
+                content = "A linked task moved to a new column.";
+            }
+            case "git.pr_opened" -> {
+                type = "git.pr_opened";
+                title = "Pull request opened";
+                content = "A pull request linked to your task was opened.";
+            }
+            case "git.pr_merged" -> {
+                type = "git.pr_merged";
+                title = "Pull request merged";
+                content = "A pull request linked to your task was merged.";
+            }
+            case "ci.task_failed" -> {
+                type = "ci.task_failed";
+                title = "CI pipeline failed";
+                content = "A CI run failed for a commit linked to your task.";
+            }
+            default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
+        }
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notifications (
                     event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at
@@ -170,9 +244,9 @@ public final class NotificationSplitConsumer {
             ps.setObject(1, env.eventId());
             ps.setObject(2, recipientId);
             ps.setObject(3, env.workspaceId());
-            ps.setString(4, "TASK_ASSIGNED");
-            ps.setString(5, "Task assigned");
-            ps.setString(6, "You were assigned to a task.");
+            ps.setString(4, type);
+            ps.setString(5, title);
+            ps.setString(6, content);
             ps.setObject(7, env.aggregateId());
             ps.setTimestamp(8, Timestamp.from(now));
             ps.executeUpdate();
