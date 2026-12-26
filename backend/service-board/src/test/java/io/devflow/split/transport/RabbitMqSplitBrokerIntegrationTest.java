@@ -3,13 +3,21 @@ package io.devflow.split.transport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.rabbitmq.client.ConnectionFactory;
 
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import java.sql.Connection;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -116,6 +124,57 @@ class RabbitMqSplitBrokerIntegrationTest {
                 });
                 assertEquals(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED, redelivered);
                 assertEquals(1, effectCount.get(), "Effect must execute exactly once across crash-before-ACK redelivery");
+
+                // The real relay claims from JDBC and confirms the RabbitMQ delivery.
+                SplitEventEnvelope assigned;
+                try (Connection c = ds.getConnection()) {
+                    c.setAutoCommit(false);
+                    assigned = store.enqueueInTransaction(c, "board", "task.assigned", workspaceId, taskId,
+                            UUID.randomUUID(), UUID.randomUUID(), "{}", now.plusSeconds(22)).getFirst();
+                    c.commit();
+                }
+                var worker = new RabbitMqOutboxRelayWorker(store, broker, Clock.fixed(now.plusSeconds(23), ZoneOffset.UTC));
+                assertTrue(worker.relayOne());
+                assertTrue(store.isOutboxComplete(assigned.eventId()));
+                assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED,
+                        broker.consumeOne("notification", env -> ConsumerDeliveryOutcome.COMMITTED_AND_ACKED));
+
+                broker.unbindDestinationQueue("notification");
+                SplitEventEnvelope undeliverable;
+                try (Connection c = ds.getConnection()) {
+                    c.setAutoCommit(false);
+                    undeliverable = store.enqueueInTransaction(c, "board", "task.assigned", workspaceId, taskId,
+                            UUID.randomUUID(), UUID.randomUUID(), "{}", now.plusSeconds(30)).getFirst();
+                    c.commit();
+                }
+                for (long offset : List.of(30L, 31L, 33L, 37L, 45L)) {
+                    var retry = new RabbitMqOutboxRelayWorker(store, broker, Clock.fixed(now.plusSeconds(offset), ZoneOffset.UTC));
+                    assertTrue(retry.relayOne());
+                }
+                assertFalse(new RabbitMqOutboxRelayWorker(store, broker, Clock.fixed(now.plusSeconds(90), ZoneOffset.UTC)).relayOne());
+                assertFalse(store.isOutboxComplete(undeliverable.eventId()));
+
+                // Bypass the producer-side ACL to exercise the broker's consumer-side quarantine.
+                var factory = new ConnectionFactory();
+                factory.setHost(rabbit.getHost());
+                factory.setPort(rabbit.getAmqpPort());
+                factory.setUsername(rabbit.getAdminUsername());
+                factory.setPassword(rabbit.getAdminPassword());
+                try (var connection = factory.newConnection(); var channel = connection.createChannel()) {
+                    var wrongDestination = envelopes.stream().filter(env -> env.destination().equals("ai")).findFirst().orElseThrow();
+                    byte[] body = new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsBytes(wrongDestination);
+                    channel.confirmSelect();
+                    channel.basicPublish("", RabbitMqSplitBroker.queueName("notification"), null, body);
+                    assertTrue(channel.waitForConfirms(5000));
+                    assertEquals(ConsumerDeliveryOutcome.QUARANTINED, broker.consumeOne("notification", env -> {
+                        throw new AssertionError("Denied envelope reached the handler");
+                    }));
+                    var quarantined = channel.basicGet("devflow.split.dlq.notification", false);
+                    assertNotNull(quarantined);
+                    assertEquals(wrongDestination.eventId().toString(), quarantined.getProps().getMessageId());
+                    assertEquals(2, quarantined.getProps().getDeliveryMode());
+                    assertNull(channel.basicGet(RabbitMqSplitBroker.queueName("notification"), true));
+                }
             }
         }
     }

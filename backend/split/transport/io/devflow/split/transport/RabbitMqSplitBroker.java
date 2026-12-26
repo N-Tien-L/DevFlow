@@ -1,5 +1,6 @@
 package io.devflow.split.transport;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.rabbitmq.client.AMQP;
@@ -31,8 +32,10 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
     public static final String EXCHANGE_NAME = "devflow.split.events";
     public static final String QUEUE_PREFIX = "devflow.split.q.";
     public static final String ROUTING_PREFIX = "dest.";
+    private static final String DEAD_LETTER_QUEUE_PREFIX = "devflow.split.dlq.";
 
-    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
+    private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new JavaTimeModule())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final Connection connection;
     private final long confirmTimeoutMs;
@@ -50,6 +53,13 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
         this.confirmTimeoutMs = confirmTimeoutMs;
         try (Channel ch = connection.createChannel()) {
             ch.exchangeDeclare(EXCHANGE_NAME, BuiltinExchangeType.DIRECT, true);
+        } catch (IOException | TimeoutException | RuntimeException ex) {
+            try {
+                connection.close();
+            } catch (IOException closeError) {
+                ex.addSuppressed(closeError);
+            }
+            throw ex;
         }
     }
 
@@ -81,10 +91,6 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
             return BrokerPublishStatus.ACL_DENIED;
         }
         try (Channel ch = connection.createChannel()) {
-            ch.confirmSelect();
-            AtomicBoolean returned = new AtomicBoolean(false);
-            ch.addReturnListener(returnMessage -> returned.set(true));
-
             byte[] body = MAPPER.writeValueAsBytes(envelope);
             AMQP.BasicProperties props = new AMQP.BasicProperties.Builder()
                     .contentType("application/json")
@@ -100,17 +106,29 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
                             "sequenceNumber", envelope.sequenceNumber()))
                     .build();
 
-            ch.basicPublish(EXCHANGE_NAME, routingKey(envelope.destination()), true, props, body);
-            boolean acked = ch.waitForConfirms(confirmTimeoutMs);
-            if (returned.get()) {
-                return BrokerPublishStatus.UNROUTABLE_RETURNED;
-            }
-            return acked ? BrokerPublishStatus.CONFIRMED : BrokerPublishStatus.NACKED;
+            return publishConfirmed(ch, EXCHANGE_NAME, routingKey(envelope.destination()), props, body);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return BrokerPublishStatus.NACKED;
         } catch (TimeoutException ex) {
             return BrokerPublishStatus.CONFIRM_TIMEOUT;
         } catch (Exception ex) {
             return BrokerPublishStatus.NACKED;
         }
+    }
+
+    private BrokerPublishStatus publishConfirmed(
+            Channel ch, String exchange, String key, AMQP.BasicProperties props, byte[] body)
+            throws IOException, InterruptedException, TimeoutException {
+        ch.confirmSelect();
+        AtomicBoolean returned = new AtomicBoolean(false);
+        ch.addReturnListener(returnMessage -> returned.set(true));
+        ch.basicPublish(exchange, key, true, props, body);
+        boolean acked = ch.waitForConfirms(confirmTimeoutMs);
+        if (returned.get()) {
+            return BrokerPublishStatus.UNROUTABLE_RETURNED;
+        }
+        return acked ? BrokerPublishStatus.CONFIRMED : BrokerPublishStatus.NACKED;
     }
 
     /**
@@ -127,10 +145,21 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
                 return null;
             }
             long deliveryTag = response.getEnvelope().getDeliveryTag();
-            SplitEventEnvelope envelope = MAPPER.readValue(response.getBody(), SplitEventEnvelope.class);
+            SplitEventEnvelope envelope;
+            try {
+                envelope = MAPPER.readValue(response.getBody(), SplitEventEnvelope.class);
+            } catch (IOException ex) {
+                return quarantineDelivery(ch, deliveryTag, consumer, null, "INVALID_ENVELOPE");
+            }
+            if (envelope == null) {
+                return quarantineDelivery(ch, deliveryTag, consumer, null, "INVALID_ENVELOPE");
+            }
             if (!TransportBrokerAcl.isConsumeAuthorized(consumer, envelope)) {
-                ch.basicNack(deliveryTag, false, false);
-                return ConsumerDeliveryOutcome.QUARANTINED;
+                return quarantineDelivery(ch, deliveryTag, consumer, envelope, "ACL_DENIED");
+            }
+            if (envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
+                    || envelope.containsForbiddenPayloadContent()) {
+                return quarantineDelivery(ch, deliveryTag, consumer, envelope, "INVALID_OR_POISON_ENVELOPE");
             }
             ConsumerDeliveryOutcome outcome = handler.apply(envelope);
             if (outcome == null
@@ -142,6 +171,30 @@ public final class RabbitMqSplitBroker implements AutoCloseable {
             }
             return outcome;
         }
+    }
+
+    private ConsumerDeliveryOutcome quarantineDelivery(
+            Channel consumerChannel, long deliveryTag, String consumer, SplitEventEnvelope envelope, String reason)
+            throws IOException, TimeoutException {
+        String queue = DEAD_LETTER_QUEUE_PREFIX + consumer;
+        byte[] marker = MAPPER.writeValueAsBytes(Map.of("reason", reason, "redacted", true));
+        AMQP.BasicProperties props = new AMQP.BasicProperties.Builder()
+                .contentType("application/json")
+                .deliveryMode(2)
+                .messageId(envelope == null ? null : envelope.eventId().toString())
+                .correlationId(envelope == null ? null : envelope.correlationId().toString())
+                .build();
+        try (Channel publisher = connection.createChannel()) {
+            publisher.queueDeclare(queue, true, false, false, Map.of());
+            if (publishConfirmed(publisher, "", queue, props, marker) != BrokerPublishStatus.CONFIRMED) {
+                throw new IOException("Split transport dead-letter publish was not confirmed");
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Split transport dead-letter publish interrupted", ex);
+        }
+        consumerChannel.basicNack(deliveryTag, false, false);
+        return ConsumerDeliveryOutcome.QUARANTINED;
     }
 
     public static String queueName(String destination) {

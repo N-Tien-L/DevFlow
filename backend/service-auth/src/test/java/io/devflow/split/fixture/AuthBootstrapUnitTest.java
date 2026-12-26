@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.devflow.split.contract.fixture.FixtureEnvironment;
@@ -15,11 +16,32 @@ import io.devflow.split.contract.fixture.FixtureRunStatus;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AuthBootstrapUnitTest {
+
+    @Test
+    void nonLocalFixtureRequiresDistinctConfiguredGitHubIds() {
+        for (FixtureEnvironment environment : List.of(FixtureEnvironment.STAGING_ISOLATED, FixtureEnvironment.RESTRICTED_DEMO)) {
+            var request = new FixtureRunRequest(environment, "unit-target", Set.of("unit-target"),
+                    "v1", FixtureInvocationMode.OFFLINE_OPERATOR_CLI, false, "operator", null);
+            assertThrows(IllegalArgumentException.class,
+                    () -> AuthBootstrapPlan.forRequest(request, Map.of()));
+            assertThrows(IllegalArgumentException.class,
+                    () -> AuthBootstrapPlan.forRequest(request, Map.of("FIXTURE_GITHUB_OWNER_ID", "1",
+                            "FIXTURE_GITHUB_MEMBER_ID", "")));
+            assertThrows(IllegalArgumentException.class,
+                    () -> AuthBootstrapPlan.forRequest(request, Map.of("FIXTURE_GITHUB_OWNER_ID", "1",
+                            "FIXTURE_GITHUB_MEMBER_ID", "1")));
+            var plan = AuthBootstrapPlan.forRequest(request, Map.of("FIXTURE_GITHUB_OWNER_ID", "123456",
+                    "FIXTURE_GITHUB_MEMBER_ID", "987654"));
+            assertEquals(123456L, plan.ownerGitHubId());
+            assertEquals(987654L, plan.memberGitHubId());
+        }
+    }
 
     @Test
     void givenBlankVersionOrOperator_whenValidatingGuard_thenRefusedFailClosed() {

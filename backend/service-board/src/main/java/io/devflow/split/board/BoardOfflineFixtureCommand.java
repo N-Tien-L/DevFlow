@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -100,7 +101,7 @@ public final class BoardOfflineFixtureCommand {
                 recordIdempotency(conn, env, ver, "board:workspaceA", boardId, null, op);
                 conn.commit();
                 return boardId;
-            } catch (SQLException ex) {
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
@@ -115,6 +116,16 @@ public final class BoardOfflineFixtureCommand {
             try {
                 UUID existing = findIdempotencyId(conn, env, ver, logicalKey);
                 if (existing != null) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT 1 FROM columns WHERE id = ? AND board_id = ? FOR SHARE")) {
+                        ps.setObject(1, existing);
+                        ps.setObject(2, boardId);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (!rs.next()) {
+                                throw new IllegalStateException("Fixture ownership conflict detected on column " + existing);
+                            }
+                        }
+                    }
                     conn.commit();
                     return existing;
                 }
@@ -135,7 +146,7 @@ public final class BoardOfflineFixtureCommand {
                 recordIdempotency(conn, env, ver, logicalKey, colId, name, op);
                 conn.commit();
                 return colId;
-            } catch (SQLException ex) {
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
@@ -148,15 +159,24 @@ public final class BoardOfflineFixtureCommand {
             conn.setAutoCommit(false);
             try {
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        SELECT resource_id, resource_key FROM split_fixture_idempotency
-                        WHERE environment = ? AND fixture_version = ? AND logical_key = 'task:seed-1'
+                        SELECT i.resource_id, i.resource_key, t.task_number
+                        FROM split_fixture_idempotency i
+                        LEFT JOIN tasks t ON t.id = i.resource_id AND t.column_id = ?
+                        WHERE i.environment = ? AND i.fixture_version = ? AND i.logical_key = 'task:seed-1'
                         """)) {
-                    ps.setString(1, env);
-                    ps.setString(2, ver);
+                    ps.setObject(1, todoColId);
+                    ps.setString(2, env);
+                    ps.setString(3, ver);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
+                            UUID existing = rs.getObject(1, UUID.class);
+                            String recordedKey = rs.getString(2);
+                            int taskNumber = rs.getInt(3);
+                            if (rs.wasNull() || !taskKey(taskNumber).equals(recordedKey)) {
+                                throw new IllegalStateException("Fixture ownership or task key conflict detected on task " + existing);
+                            }
                             conn.commit();
-                            return new TaskCreated(rs.getObject(1, UUID.class), rs.getString(2));
+                            return new TaskCreated(existing, recordedKey);
                         }
                     }
                 }
@@ -183,15 +203,19 @@ public final class BoardOfflineFixtureCommand {
                     ps.setObject(2, assigneeId);
                     ps.executeUpdate();
                 }
-                String key = String.format("T-%03d", taskNumber);
+                String key = taskKey(taskNumber);
                 recordIdempotency(conn, env, ver, "task:seed-1", taskId, key, op);
                 conn.commit();
                 return new TaskCreated(taskId, key);
-            } catch (SQLException ex) {
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
         }
+    }
+
+    private static String taskKey(int taskNumber) {
+        return String.format(Locale.ROOT, "T-%03d", taskNumber);
     }
 
     private static UUID findIdempotencyId(Connection conn, String env, String ver, String key) throws SQLException {

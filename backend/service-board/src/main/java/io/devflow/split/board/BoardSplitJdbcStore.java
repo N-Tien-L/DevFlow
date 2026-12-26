@@ -1,5 +1,6 @@
 package io.devflow.split.board;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.split.contract.board.BoardActionOutcome;
 import io.devflow.split.contract.board.BoardTransactionPhase;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -32,16 +33,23 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
 
     public static final String CODE_NOT_FOUND = "RESOURCE_NOT_FOUND";
     public static final String CODE_OPTIMISTIC_CONFLICT = "OPTIMISTIC_CONFLICT";
+    public static final String CODE_ASSIGNEE_NOT_MEMBER = "ASSIGNEE_NOT_WORKSPACE_MEMBER";
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate writeTx;
     private final JdbcSplitTransportStore transportStore;
+    private final AuthApi authApi;
 
     public BoardSplitJdbcStore(DataSource dataSource) {
+        this(dataSource, null);
+    }
+
+    public BoardSplitJdbcStore(DataSource dataSource, AuthApi authApi) {
         Objects.requireNonNull(dataSource, "dataSource must not be null");
         this.jdbc = new JdbcTemplate(dataSource);
         this.writeTx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         this.transportStore = new JdbcSplitTransportStore(dataSource, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
+        this.authApi = authApi;
     }
 
     public void createBoard(UUID boardId, UUID workspaceId, String name) {
@@ -78,6 +86,9 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
             List<BoardTransactionPhase> observedPhases
     ) {
         List<UUID> orderedAssignees = distinctNonNull(assigneeIds);
+        if (!assigneesAreWorkspaceMembers(authApi, workspaceId, orderedAssignees)) {
+            return new BoardActionOutcome(false, 403, CODE_ASSIGNEE_NOT_MEMBER, null, 0L, observedPhases, false);
+        }
         UUID taskId = UUID.randomUUID();
         boolean[] networkViolation = {false};
         boolean[] committed = {false};
@@ -391,7 +402,12 @@ public final class BoardSplitJdbcStore implements BoardOperationStore {
         );
     }
 
-    private static List<UUID> distinctNonNull(List<UUID> assigneeIds) {
+    static boolean assigneesAreWorkspaceMembers(AuthApi authApi, UUID workspaceId, List<UUID> assigneeIds) {
+        return assigneeIds.stream().allMatch(assignee -> authApi != null
+                && authApi.isWorkspaceMember(assignee, workspaceId));
+    }
+
+    static List<UUID> distinctNonNull(List<UUID> assigneeIds) {
         if (assigneeIds == null || assigneeIds.isEmpty()) {
             return List.of();
         }

@@ -85,7 +85,8 @@ public final class GitCiOfflineBindingCommand {
                     try (ResultSet rs = ps.executeQuery()) {
                         if (rs.next()) {
                             UUID existingId = rs.getObject(1, UUID.class);
-                            verifyStoredOwnership(conn, existingId, workspaceId, boardId, trimmedRemote);
+                            verifyStoredBinding(conn, existingId, workspaceId, boardId, trimmedRemote,
+                                    plaintextWebhookSecret, aes256Key);
                             conn.commit();
                             return new GitCiBindingResult(
                                     existingId, workspaceId, boardId, trimmedRemote, signedIngestionEnabled);
@@ -133,18 +134,20 @@ public final class GitCiOfflineBindingCommand {
                 conn.commit();
                 return new GitCiBindingResult(
                         repositoryId, workspaceId, boardId, trimmedRemote, signedIngestionEnabled);
-            } catch (SQLException ex) {
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
         }
     }
 
-    private static void verifyStoredOwnership(
-            Connection conn, UUID repositoryId, UUID expectedWorkspaceId, UUID expectedBoardId, String expectedRemoteId)
+    private static void verifyStoredBinding(
+            Connection conn, UUID repositoryId, UUID expectedWorkspaceId, UUID expectedBoardId,
+            String expectedRemoteId, String expectedSecret, byte[] key)
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
-                SELECT workspace_id, board_id, remote_repo_id FROM repositories WHERE id = ?
+                SELECT workspace_id, board_id, remote_repo_id, webhook_secret_ciphertext
+                FROM repositories WHERE id = ? FOR SHARE
                 """)) {
             ps.setObject(1, repositoryId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -158,6 +161,15 @@ public final class GitCiOfflineBindingCommand {
                         || !expectedBoardId.equals(storedBoard)
                         || !expectedRemoteId.equals(storedRemote)) {
                     throw new IllegalStateException("Fixture ownership conflict detected on repository " + repositoryId);
+                }
+                String decrypted;
+                try {
+                    decrypted = decryptCanonicalEnvelope(repositoryId, rs.getString(4), key);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    throw new IllegalStateException("Fixture webhook secret cannot be verified for repository " + repositoryId);
+                }
+                if (!expectedSecret.equals(decrypted)) {
+                    throw new IllegalStateException("Fixture webhook secret drift detected on repository " + repositoryId);
                 }
             }
         }

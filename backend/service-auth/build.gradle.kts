@@ -5,6 +5,8 @@ dependencies {
 }
 
 tasks.test {
+    environment("FIXTURE_GITHUB_OWNER_ID", "910004921001")
+    environment("FIXTURE_GITHUB_MEMBER_ID", "910004921002")
     inputs.files(rootProject.fileTree(".") { include("service-*/src/main/resources/db/migration/*.sql") })
     inputs.file(rootProject.file("../scripts/split/provision.sh"))
 }

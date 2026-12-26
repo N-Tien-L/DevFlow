@@ -1,5 +1,8 @@
 package io.devflow.split.transport;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.EventClassification;
@@ -37,7 +40,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public class DefaultSplitTransportEngine implements SplitTransportEngine {
 
     public static final int MAX_TRANSIENT_ATTEMPTS = 5;
-    public static final String REDACTED_POISON_PAYLOAD = "{\"redacted\":true,\"reason\":\"FORBIDDEN_PAYLOAD_REDACTED\"}";
+    public static final String REDACTED_POISON_PAYLOAD = JdbcSplitTransportStore.REDACTED_POISON_PAYLOAD;
+    private static final ObjectMapper MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private record SequenceKey(String producer, UUID workspaceId, UUID aggregateId, String destination) {
     }
@@ -245,7 +249,7 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
                 || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
                 || envelope.containsForbiddenPayloadContent()) {
             SplitEventEnvelope safeEnvelope = sanitizeForQuarantine(envelope);
-            quarantine.put(receiptKey, new QuarantineRecord(safeEnvelope, "INVALID_OR_POISON_ENVELOPE", 1, now));
+            quarantine.putIfAbsent(receiptKey, new QuarantineRecord(safeEnvelope, "INVALID_OR_POISON_ENVELOPE", 1, now));
             quarantinedCount.incrementAndGet();
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
@@ -268,7 +272,7 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
             int attempt = transientAttempts.getOrDefault(receiptKey, 0) + 1;
             transientAttempts.put(receiptKey, attempt);
             if (attempt >= MAX_TRANSIENT_ATTEMPTS) {
-                quarantine.put(receiptKey, new QuarantineRecord(envelope, "TRANSIENT_RETRIES_EXHAUSTED", attempt, now));
+                quarantine.putIfAbsent(receiptKey, new QuarantineRecord(envelope, "TRANSIENT_RETRIES_EXHAUSTED", attempt, now));
                 quarantinedCount.incrementAndGet();
                 return ConsumerDeliveryOutcome.QUARANTINED;
             }
@@ -346,6 +350,16 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
             replaysDenied.incrementAndGet();
             return ReplayResult.denied(403, "DESTINATION_SCOPE_MISMATCH", eventId);
         }
+        if (isRedacted(record.envelope.payloadJson())) {
+            replaysDenied.incrementAndGet();
+            return ReplayResult.denied(422, "REPLAY_REDACTED_BLOCKED", eventId);
+        }
+        StreamKey stream = new StreamKey(consumer, record.envelope.producer(),
+                record.envelope.workspaceId(), record.envelope.aggregateId());
+        if (record.envelope.sequenceNumber() > cursors.getOrDefault(stream, 0L) + 1) {
+            replaysDenied.incrementAndGet();
+            return ReplayResult.denied(409, "REPLAY_SEQUENCE_GAP", eventId);
+        }
         transientAttempts.remove(key);
         ConsumerDeliveryOutcome outcome = deliverToConsumer(consumer, record.envelope, now, false, false);
         replayAuditLog.add(auth.operatorId() + "|" + consumer + "|" + eventId + "|" + outcome + "|" + auth.correlationId());
@@ -356,6 +370,14 @@ public class DefaultSplitTransportEngine implements SplitTransportEngine {
         record.replayed = true;
         replaysAuthorized.incrementAndGet();
         return ReplayResult.accepted(record.envelope.eventId(), record.envelope.sequenceNumber());
+    }
+
+    private static boolean isRedacted(String payload) {
+        try {
+            return MAPPER.readTree(REDACTED_POISON_PAYLOAD).equals(MAPPER.readTree(payload));
+        } catch (JsonProcessingException ex) {
+            return false;
+        }
     }
 
     public synchronized String quarantinedPayload(String consumer, UUID eventId) {

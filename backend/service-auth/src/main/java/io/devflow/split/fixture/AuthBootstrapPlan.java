@@ -90,6 +90,10 @@ public record AuthBootstrapPlan(
     private static final HexFormat HEX = HexFormat.of();
 
     public static AuthBootstrapPlan forRequest(FixtureRunRequest request) {
+        return forRequest(request, System.getenv());
+    }
+
+    static AuthBootstrapPlan forRequest(FixtureRunRequest request, Map<String, String> environment) {
         String envSlug = request.environment().name().toLowerCase(Locale.ROOT);
         String target = request.targetIdentifier();
         String versionKey = request.fixtureVersion().toLowerCase(Locale.ROOT);
@@ -118,9 +122,18 @@ public record AuthBootstrapPlan(
         UUID workspaceBAuditRowId = deriveUuid("audit:" + versionScope + ":" + STEP_WORKSPACE_B);
         UUID operatorAuditId = deriveUuid("operator:" + operatorId);
 
-        long ownerGitHubId = deriveSyntheticGitHubId("gh:" + targetScope + ":owner");
-        long memberGitHubId = deriveSyntheticGitHubId("gh:" + targetScope + ":member");
+        String configuredOwnerId = environment.get("FIXTURE_GITHUB_OWNER_ID");
+        String configuredMemberId = environment.get("FIXTURE_GITHUB_MEMBER_ID");
+        boolean localDefaults = request.environment() == FixtureEnvironment.LOCAL_ISOLATED
+                && configuredOwnerId == null && configuredMemberId == null;
+        long ownerGitHubId = localDefaults ? deriveSyntheticGitHubId("gh:" + targetScope + ":owner")
+                : requireGitHubId(configuredOwnerId, "FIXTURE_GITHUB_OWNER_ID");
+        long memberGitHubId = localDefaults ? deriveSyntheticGitHubId("gh:" + targetScope + ":member")
+                : requireGitHubId(configuredMemberId, "FIXTURE_GITHUB_MEMBER_ID");
         if (memberGitHubId == ownerGitHubId) {
+            if (!localDefaults) {
+                throw new IllegalArgumentException("Fixture GitHub provider IDs must be distinct");
+            }
             memberGitHubId = SYNTHETIC_GITHUB_ID_BASE + ((memberGitHubId - SYNTHETIC_GITHUB_ID_BASE + 1) % SYNTHETIC_GITHUB_ID_SPAN);
         }
 
@@ -165,6 +178,17 @@ public record AuthBootstrapPlan(
                 versionDigest,
                 operatorDigest
         );
+    }
+
+    private static long requireGitHubId(String value, String setting) {
+        try {
+            if (value != null && value.strip().matches("[1-9][0-9]*")) {
+                return Long.parseLong(value.strip());
+            }
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(setting + " must be a positive GitHub provider ID");
+        }
+        throw new IllegalArgumentException(setting + " must be a positive GitHub provider ID");
     }
 
     public FixtureParticipantManifest toManifest() {

@@ -1,5 +1,6 @@
 package io.devflow.split.board;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.sql.Connection;
@@ -7,6 +8,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -20,10 +22,16 @@ public final class BoardAtomicOutboxService {
 
     private final DataSource boardDataSource;
     private final JdbcSplitTransportStore transportStore;
+    private final AuthApi authApi;
 
     public BoardAtomicOutboxService(DataSource boardDataSource, JdbcSplitTransportStore transportStore) {
+        this(boardDataSource, transportStore, null);
+    }
+
+    public BoardAtomicOutboxService(DataSource boardDataSource, JdbcSplitTransportStore transportStore, AuthApi authApi) {
         this.boardDataSource = boardDataSource;
         this.transportStore = transportStore;
+        this.authApi = authApi;
     }
 
     public record WriteWithEvents(UUID resourceId, long version, List<SplitEventEnvelope> envelopes) {
@@ -37,6 +45,8 @@ public final class BoardAtomicOutboxService {
             List<UUID> orderedAssigneeIds,
             UUID correlationId,
             Instant now) throws SQLException {
+        List<UUID> assignees = BoardSplitJdbcStore.distinctNonNull(orderedAssigneeIds);
+        requireWorkspaceMembers(workspaceId, assignees);
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -50,20 +60,20 @@ public final class BoardAtomicOutboxService {
                         """)) {
                     ps.setObject(1, columnId);
                     ps.setString(2, title);
-                    ps.setObject(3, orderedAssigneeIds.isEmpty() ? null : orderedAssigneeIds.getFirst());
+                    ps.setObject(3, assignees.isEmpty() ? null : assignees.getFirst());
                     try (ResultSet rs = ps.executeQuery()) {
                         rs.next();
                         taskId = rs.getObject(1, UUID.class);
                         version = rs.getLong(2);
                     }
                 }
-                for (int i = 0; i < orderedAssigneeIds.size(); i++) {
+                for (int i = 0; i < assignees.size(); i++) {
                     try (PreparedStatement ps = conn.prepareStatement("""
                             INSERT INTO task_assignees (task_id, user_id, position)
                             VALUES (?, ?, ?)
                             """)) {
                         ps.setObject(1, taskId);
-                        ps.setObject(2, orderedAssigneeIds.get(i));
+                        ps.setObject(2, assignees.get(i));
                         ps.setInt(3, i);
                         ps.executeUpdate();
                     }
@@ -71,11 +81,14 @@ public final class BoardAtomicOutboxService {
                 String payload = "{\"taskId\":\"" + taskId
                         + "\",\"actorId\":\"" + actorId
                         + "\",\"title\":\"" + escapeJson(title) + "\"}";
-                List<SplitEventEnvelope> envelopes = transportStore.enqueueInTransaction(
+                List<SplitEventEnvelope> envelopes = new ArrayList<>(transportStore.enqueueInTransaction(
                         conn, "board", "task.created", workspaceId, taskId,
-                        correlationId, correlationId, payload, now);
+                        correlationId, correlationId, payload, now));
+                for (UUID assigneeId : assignees) {
+                    envelopes.addAll(enqueueAssigned(conn, workspaceId, taskId, actorId, assigneeId, correlationId, now));
+                }
                 conn.commit();
-                return new WriteWithEvents(taskId, version, envelopes);
+                return new WriteWithEvents(taskId, version, List.copyOf(envelopes));
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
@@ -91,6 +104,7 @@ public final class BoardAtomicOutboxService {
             int position,
             UUID correlationId,
             Instant now) throws SQLException {
+        requireWorkspaceMembers(workspaceId, List.of(addedAssigneeId));
         try (Connection conn = boardDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -98,19 +112,18 @@ public final class BoardAtomicOutboxService {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO task_assignees (task_id, user_id, position)
                         VALUES (?, ?, ?)
-                        ON CONFLICT (task_id, user_id) DO UPDATE SET position = EXCLUDED.position
+                        ON CONFLICT (task_id, user_id) DO NOTHING
                         """)) {
                     ps.setObject(1, taskId);
                     ps.setObject(2, addedAssigneeId);
                     ps.setInt(3, position);
-                    ps.executeUpdate();
+                    if (ps.executeUpdate() == 0) {
+                        conn.commit();
+                        return new WriteWithEvents(taskId, version, List.of());
+                    }
                 }
-                String payload = "{\"taskId\":\"" + taskId
-                        + "\",\"actorId\":\"" + actorId
-                        + "\",\"assigneeId\":\"" + addedAssigneeId + "\"}";
-                List<SplitEventEnvelope> envelopes = transportStore.enqueueInTransaction(
-                        conn, "board", "task.assigned", workspaceId, taskId,
-                        correlationId, correlationId, payload, now);
+                List<SplitEventEnvelope> envelopes = enqueueAssigned(
+                        conn, workspaceId, taskId, actorId, addedAssigneeId, correlationId, now);
                 conn.commit();
                 return new WriteWithEvents(taskId, version, envelopes);
             } catch (SQLException ex) {
@@ -118,6 +131,22 @@ public final class BoardAtomicOutboxService {
                 throw ex;
             }
         }
+    }
+
+    private void requireWorkspaceMembers(UUID workspaceId, List<UUID> assigneeIds) throws SQLException {
+        if (!BoardSplitJdbcStore.assigneesAreWorkspaceMembers(authApi, workspaceId, assigneeIds)) {
+            throw new SQLException(BoardSplitJdbcStore.CODE_ASSIGNEE_NOT_MEMBER);
+        }
+    }
+
+    private List<SplitEventEnvelope> enqueueAssigned(
+            Connection conn, UUID workspaceId, UUID taskId, UUID actorId, UUID assigneeId,
+            UUID correlationId, Instant now) throws SQLException {
+        String payload = "{\"taskId\":\"" + taskId
+                + "\",\"actorId\":\"" + actorId
+                + "\",\"assigneeId\":\"" + assigneeId + "\"}";
+        return transportStore.enqueueInTransaction(
+                conn, "board", "task.assigned", workspaceId, taskId, correlationId, correlationId, payload, now);
     }
 
     public WriteWithEvents moveTaskStatusWithOutbox(

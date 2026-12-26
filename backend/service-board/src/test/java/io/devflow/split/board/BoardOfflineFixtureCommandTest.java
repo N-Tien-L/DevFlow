@@ -84,6 +84,19 @@ class BoardOfflineFixtureCommandTest {
             assertEquals(1L, count(ds, "task_assignees"));
             assertEquals(0L, count(ds, "split_transport_outbox"));
             assertEquals(0L, count(ds, "split_transport_deliveries"));
+
+            var jdbc = new org.springframework.jdbc.core.JdbcTemplate(ds);
+            jdbc.update("UPDATE split_fixture_idempotency SET resource_key = 'T-099' WHERE resource_id = ?", first.taskId());
+            assertThrows(IllegalStateException.class, () -> cmd.execute(fullReq, workspaceId, memberId));
+            jdbc.update("UPDATE split_fixture_idempotency SET resource_key = ? WHERE resource_id = ?",
+                    first.taskKey(), first.taskId());
+            jdbc.update("UPDATE tasks SET column_id = (SELECT id FROM columns WHERE board_id = ? AND name = 'DONE') WHERE id = ?",
+                    first.boardId(), first.taskId());
+            var movedTask = assertThrows(IllegalStateException.class, () -> cmd.execute(fullReq, workspaceId, memberId));
+            assertTrue(movedTask.getMessage().contains("task"));
+            jdbc.update("DELETE FROM columns WHERE board_id = ? AND name = 'IN_PROGRESS'", first.boardId());
+            var missingColumn = assertThrows(IllegalStateException.class, () -> cmd.execute(fullReq, workspaceId, memberId));
+            assertTrue(missingColumn.getMessage().contains("column"));
         }
     }
 

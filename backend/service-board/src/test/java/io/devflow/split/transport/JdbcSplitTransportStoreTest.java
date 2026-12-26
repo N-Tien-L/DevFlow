@@ -2,6 +2,7 @@ package io.devflow.split.transport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.flywaydb.core.Flyway;
@@ -10,12 +11,14 @@ import io.devflow.split.contract.transport.ReplayAuthorization;
 import io.devflow.split.contract.transport.ReplayResult;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -126,6 +129,49 @@ class JdbcSplitTransportStoreTest {
                     now.plusSeconds(42), (c, e) -> applied.add(e.sequenceNumber()));
             assertFalse(denied.authorized());
             assertEquals(403, denied.httpStatus());
+
+            var jdbc = new JdbcTemplate(ds);
+            var auth = new ReplayAuthorization("ops-tien", "ops-secret-token", "recovery", UUID.randomUUID(), now);
+            for (var invalid : List.of(
+                    new SplitEventEnvelope(UUID.randomUUID(), "task.assigned", 1, now, UUID.randomUUID(),
+                            UUID.randomUUID(), workspaceId, taskId, "board", "ai", 3, "{}"),
+                    new SplitEventEnvelope(UUID.randomUUID(), "task.assigned", 1, now, UUID.randomUUID(),
+                            UUID.randomUUID(), workspaceId, taskId, "board", "notification", 3, "{\"secret\":\"hidden\"}"),
+                    new SplitEventEnvelope(UUID.randomUUID(), "task.assigned", 1, now, UUID.randomUUID(),
+                            UUID.randomUUID(), workspaceId, taskId, "board", "notification", 3, "{"))) {
+                store.quarantine("notification", invalid, "TEST", 1, now);
+                String expected = invalid.destination().equals("ai") ? "DESTINATION_SCOPE_MISMATCH"
+                        : invalid.containsForbiddenPayloadContent() ? "REPLAY_REDACTED_BLOCKED" : "REPLAY_MALFORMED_BLOCKED";
+                assertEquals(expected, store.replayFromQuarantine("notification", invalid.eventId(), auth,
+                        now, (c, e) -> { throw new AssertionError("Blocked replay reached effect"); }).reason());
+                assertEquals(invalid.destination(), jdbc.queryForObject(
+                        "SELECT destination FROM split_transport_quarantine WHERE event_id = ?", String.class, invalid.eventId()));
+                if (expected.equals("REPLAY_MALFORMED_BLOCKED")) {
+                    assertTrue(jdbc.queryForObject("""
+                            SELECT payload_json = '{"malformedJson":true,"reason":"INVALID_JSON_SYNTAX"}'::jsonb
+                            FROM split_transport_quarantine WHERE event_id = ?
+                            """, Boolean.class, invalid.eventId()));
+                }
+            }
+
+            jdbc.execute("CREATE TABLE replay_test_effect (event_id uuid PRIMARY KEY)");
+            jdbc.execute("""
+                    ALTER TABLE split_transport_replay_audit ADD CONSTRAINT reject_replayed_outcome
+                    CHECK (outcome NOT LIKE 'REPLAYED_%')
+                    """);
+            assertThrows(SQLException.class, () -> store.replayFromQuarantine("notification", notif3.eventId(), auth,
+                    now, (c, e) -> {
+                        try (var ps = c.prepareStatement("INSERT INTO replay_test_effect VALUES (?)")) {
+                            ps.setObject(1, e.eventId());
+                            ps.executeUpdate();
+                        }
+                    }));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM replay_test_effect", Integer.class));
+            assertEquals(0, jdbc.queryForObject(
+                    "SELECT count(*) FROM split_transport_receipts WHERE event_id = ?", Integer.class, notif3.eventId()));
+            assertTrue(jdbc.queryForObject("SELECT replayed_at IS NULL FROM split_transport_quarantine WHERE event_id = ?",
+                    Boolean.class, notif3.eventId()));
+            jdbc.execute("ALTER TABLE split_transport_replay_audit DROP CONSTRAINT reject_replayed_outcome");
 
             ReplayResult ok = store.replayFromQuarantine(
                     "notification", notif3.eventId(),

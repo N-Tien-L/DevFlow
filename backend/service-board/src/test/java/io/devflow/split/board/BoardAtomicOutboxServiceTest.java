@@ -3,11 +3,16 @@ package io.devflow.split.board;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -37,6 +42,8 @@ class BoardAtomicOutboxServiceTest {
             UUID workspaceId = UUID.randomUUID();
             UUID actorId = UUID.randomUUID();
             UUID assigneeId = UUID.randomUUID();
+            UUID secondAssigneeId = UUID.randomUUID();
+            UUID nonMemberId = UUID.randomUUID();
             UUID watcherId = UUID.randomUUID();
             UUID otherWatcherId = UUID.randomUUID();
             UUID boardId;
@@ -70,18 +77,32 @@ class BoardAtomicOutboxServiceTest {
             }
 
             var store = new JdbcSplitTransportStore(ds, "ops-token");
-            var svc = new BoardAtomicOutboxService(ds, store);
+            AuthApi authApi = mock(AuthApi.class);
+            when(authApi.isWorkspaceMember(assigneeId, workspaceId)).thenReturn(true);
+            when(authApi.isWorkspaceMember(secondAssigneeId, workspaceId)).thenReturn(true);
+            var svc = new BoardAtomicOutboxService(ds, store, authApi);
             Instant now = Instant.parse("2026-12-26T06:40:00Z");
 
-            // 1. task.created (ai + notification)
+            assertThrows(SQLException.class, () -> svc.createTaskWithOutbox(
+                    workspaceId, todoCol, "Rejected", actorId, List.of(assigneeId, nonMemberId), UUID.randomUUID(), now));
+            assertEquals(0L, store.countOutboxRows());
+
+            // 1. task.created (ai + notification) and task.assigned (notification)
             var created = svc.createTaskWithOutbox(
                     workspaceId, todoCol, "Task 1", actorId, List.of(assigneeId), UUID.randomUUID(), now);
-            assertEquals(2, created.envelopes().size());
+            assertEquals(3, created.envelopes().size());
+            assertEquals("task.assigned", created.envelopes().getLast().eventType());
+            assertTrue(created.envelopes().getLast().payloadJson().contains(assigneeId.toString()));
 
             // 2. task.assigned (notification)
             var assigned = svc.assignTaskWithOutbox(
-                    workspaceId, created.resourceId(), actorId, assigneeId, 0, UUID.randomUUID(), now.plusSeconds(1));
+                    workspaceId, created.resourceId(), actorId, secondAssigneeId, 1, UUID.randomUUID(), now.plusSeconds(1));
             assertEquals(1, assigned.envelopes().size());
+            var duplicate = svc.assignTaskWithOutbox(
+                    workspaceId, created.resourceId(), actorId, assigneeId, 3, UUID.randomUUID(), now.plusSeconds(1));
+            assertTrue(duplicate.envelopes().isEmpty());
+            assertThrows(SQLException.class, () -> svc.assignTaskWithOutbox(workspaceId, created.resourceId(),
+                    actorId, nonMemberId, 2, UUID.randomUUID(), now.plusSeconds(1)));
 
             // 3. task.status_changed (ai + notification) with optimistic version check + foreign/stale denial
             var moved = svc.moveTaskStatusWithOutbox(
@@ -112,7 +133,7 @@ class BoardAtomicOutboxServiceTest {
             assertTrue(watched.envelopes().getFirst().payloadJson().contains(watcherId.toString()));
             assertFalse(watched.envelopes().getFirst().payloadJson().contains(otherWatcherId.toString()));
 
-            assertEquals(5L, store.countOutboxRows());
+            assertEquals(6L, store.countOutboxRows());
         }
     }
 }

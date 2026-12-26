@@ -31,6 +31,7 @@ import javax.sql.DataSource;
 public final class JdbcSplitTransportStore {
 
     public static final String REDACTED_POISON_PAYLOAD = "{\"redacted\":true,\"reason\":\"FORBIDDEN_PAYLOAD_REDACTED\"}";
+    private static final String MALFORMED_JSON_PAYLOAD = "{\"malformedJson\":true,\"reason\":\"INVALID_JSON_SYNTAX\"}";
 
     public record ClaimedDelivery(
             UUID deliveryId,
@@ -152,6 +153,11 @@ public final class JdbcSplitTransportStore {
      */
     public List<ClaimedDelivery> claimPendingDeliveryAttempts(
             String workerId, Instant now, Duration leaseDuration, String destinationFilter) throws SQLException {
+        return claimPendingDeliveryAttempts(workerId, now, leaseDuration, destinationFilter, Integer.MAX_VALUE);
+    }
+
+    List<ClaimedDelivery> claimPendingDeliveryAttempts(
+            String workerId, Instant now, Duration leaseDuration, String destinationFilter, int limit) throws SQLException {
         List<ClaimedDelivery> claimed = new ArrayList<>();
         Instant expiresAt = now.plus(leaseDuration);
         try (Connection conn = dataSource.getConnection()) {
@@ -165,14 +171,16 @@ public final class JdbcSplitTransportStore {
                         JOIN split_transport_outbox o ON o.event_id = d.event_id
                         WHERE d.status = 'PENDING'
                           AND (d.lease_expires_at IS NULL OR d.lease_expires_at <= ?)
-                          AND (? IS NULL OR d.destination = ?)
+                          AND (CAST(? AS text) IS NULL OR d.destination = ?)
                         ORDER BY d.sequence_number ASC, d.created_at ASC
                         FOR UPDATE OF d SKIP LOCKED
+                        LIMIT ?
                         """;
                 try (PreparedStatement ps = conn.prepareStatement(sql)) {
                     ps.setTimestamp(1, Timestamp.from(now));
                     ps.setString(2, destinationFilter);
                     ps.setString(3, destinationFilter);
+                    ps.setInt(4, limit);
                     try (ResultSet rs = ps.executeQuery()) {
                         while (rs.next()) {
                             UUID deliveryId = rs.getObject(1, UUID.class);
@@ -215,6 +223,57 @@ public final class JdbcSplitTransportStore {
             }
         }
         return claimed;
+    }
+
+    boolean recordPublishFailure(
+            ClaimedDelivery claim, String reason, Instant now, Instant retryAt) throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        SELECT event_id FROM split_transport_outbox WHERE event_id = ? FOR UPDATE
+                        """)) {
+                    ps.setObject(1, claim.envelope().eventId());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return false;
+                        }
+                    }
+                }
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        UPDATE split_transport_deliveries
+                        SET status = ?, last_error = ?, lease_owner = NULL, lease_expires_at = ?
+                        WHERE id = ? AND status = 'PENDING' AND lease_owner = ?
+                              AND attempt_count = ? AND lease_expires_at > ?
+                        """)) {
+                    ps.setString(1, retryAt == null ? "QUARANTINED" : "PENDING");
+                    ps.setString(2, reason);
+                    ps.setTimestamp(3, retryAt == null ? null : Timestamp.from(retryAt));
+                    ps.setObject(4, claim.deliveryId());
+                    ps.setString(5, claim.leaseOwner());
+                    ps.setInt(6, claim.attemptCount());
+                    ps.setTimestamp(7, Timestamp.from(now));
+                    if (ps.executeUpdate() != 1) {
+                        conn.rollback();
+                        return false;
+                    }
+                }
+                if (retryAt == null) {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            UPDATE split_transport_outbox SET status = 'FAILED' WHERE event_id = ?
+                            """)) {
+                        ps.setObject(1, claim.envelope().eventId());
+                        ps.executeUpdate();
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
     }
 
     /**
@@ -335,59 +394,58 @@ public final class JdbcSplitTransportStore {
             SplitEventEnvelope envelope,
             Instant now,
             EffectHandler effectHandler) throws SQLException {
-        if (!TransportBrokerAcl.isConsumeAuthorized(consumer, envelope)
-                || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
-                || envelope.containsForbiddenPayloadContent()) {
-            quarantine(consumer, envelope, "INVALID_OR_POISON_ENVELOPE", 1, now);
-            return ConsumerDeliveryOutcome.QUARANTINED;
-        }
-
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                // Initialize stream cursor row if absent, then lock it FOR UPDATE to serialize seq-1 vs seq-2
-                long cursor = initAndLockCursor(conn, consumer, envelope.producer(),
-                        envelope.workspaceId(), envelope.aggregateId(), now);
-
-                if (hasReceipt(conn, consumer, envelope.eventId())) {
-                    conn.rollback();
-                    return ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED;
-                }
-
-                if (envelope.sequenceNumber() > 0 && envelope.sequenceNumber() <= cursor) {
-                    conn.rollback();
-                    return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
-                }
-
-                if (envelope.sequenceNumber() > cursor + 1) {
-                    parkMessage(conn, consumer, envelope, now);
-                    conn.commit();
-                    return ConsumerDeliveryOutcome.GAP_PARKED;
-                }
-
-                applyAndAdvance(conn, consumer, envelope, now, effectHandler);
-
-                // Drain contiguous parked envelopes in order while holding the cursor lock
-                long nextSeq = envelope.sequenceNumber() + 1;
-                while (true) {
-                    SplitEventEnvelope parkedEnv = popParked(conn, consumer, envelope.producer(),
-                            envelope.workspaceId(), envelope.aggregateId(), nextSeq);
-                    if (parkedEnv == null) {
-                        break;
-                    }
-                    if (!hasReceipt(conn, consumer, parkedEnv.eventId())) {
-                        applyAndAdvance(conn, consumer, parkedEnv, now, effectHandler);
-                    }
-                    nextSeq++;
-                }
-
+                ConsumerDeliveryOutcome outcome = consume(conn, consumer, envelope, now, effectHandler, true);
                 conn.commit();
-                return ConsumerDeliveryOutcome.COMMITTED_AND_ACKED;
-            } catch (SQLException ex) {
+                return outcome;
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
         }
+    }
+
+    private ConsumerDeliveryOutcome consume(
+            Connection conn, String consumer, SplitEventEnvelope envelope, Instant now,
+            EffectHandler effectHandler, boolean parkOnGap) throws SQLException {
+        if (!TransportBrokerAcl.isConsumeAuthorized(consumer, envelope)
+                || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
+                || envelope.containsForbiddenPayloadContent()) {
+            quarantine(conn, consumer, envelope, "INVALID_OR_POISON_ENVELOPE", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
+        }
+
+        long cursor = initAndLockCursor(conn, consumer, envelope.producer(),
+                envelope.workspaceId(), envelope.aggregateId(), now);
+        if (hasReceipt(conn, consumer, envelope.eventId())) {
+            return ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED;
+        }
+        if (envelope.sequenceNumber() > 0 && envelope.sequenceNumber() <= cursor) {
+            return ConsumerDeliveryOutcome.STALE_SUPPRESSED;
+        }
+        if (envelope.sequenceNumber() > cursor + 1) {
+            if (parkOnGap) {
+                parkMessage(conn, consumer, envelope, now);
+            }
+            return ConsumerDeliveryOutcome.GAP_PARKED;
+        }
+
+        applyAndAdvance(conn, consumer, envelope, now, effectHandler);
+        if (envelope.sequenceNumber() > 0) {
+            for (long nextSeq = envelope.sequenceNumber() + 1; ; nextSeq++) {
+                SplitEventEnvelope parkedEnv = popParked(conn, consumer, envelope.producer(),
+                        envelope.workspaceId(), envelope.aggregateId(), nextSeq);
+                if (parkedEnv == null) {
+                    break;
+                }
+                if (!hasReceipt(conn, consumer, parkedEnv.eventId())) {
+                    applyAndAdvance(conn, consumer, parkedEnv, now, effectHandler);
+                }
+            }
+        }
+        return ConsumerDeliveryOutcome.COMMITTED_AND_ACKED;
     }
 
     private void applyAndAdvance(
@@ -432,35 +490,45 @@ public final class JdbcSplitTransportStore {
      */
     public void quarantine(String consumer, SplitEventEnvelope envelope, String reason, int attempts, Instant now)
             throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            quarantine(conn, consumer, envelope, reason, attempts, now);
+        }
+    }
+
+    private static void quarantine(
+            Connection conn, String consumer, SplitEventEnvelope envelope, String reason, int attempts, Instant now)
+            throws SQLException {
         String safePayload = envelope.containsForbiddenPayloadContent()
                 ? REDACTED_POISON_PAYLOAD
                 : envelope.payloadJson();
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement ps = conn.prepareStatement("""
+        try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO split_transport_quarantine (
-                            consumer, event_id, event_type, workspace_id, aggregate_id, producer,
+                            consumer, destination, event_id, event_type, workspace_id, aggregate_id, producer,
                             sequence_number, correlation_id, causation_id, schema_version,
                             occurred_at, payload_json, reason, attempts, quarantined_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
-                        ON CONFLICT (consumer, event_id) DO UPDATE
-                        SET reason = EXCLUDED.reason, attempts = EXCLUDED.attempts,
-                            payload_json = EXCLUDED.payload_json, quarantined_at = EXCLUDED.quarantined_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                            (CASE WHEN pg_input_is_valid(?, 'jsonb') THEN CAST(? AS text) ELSE CAST(? AS text) END)::jsonb,
+                            ?, ?, ?)
+                        ON CONFLICT (consumer, event_id) DO NOTHING
                         """)) {
             ps.setString(1, consumer);
-            ps.setObject(2, envelope.eventId());
-            ps.setString(3, envelope.eventType());
-            ps.setObject(4, envelope.workspaceId());
-            ps.setObject(5, envelope.aggregateId());
-            ps.setString(6, envelope.producer());
-            ps.setLong(7, envelope.sequenceNumber());
-            ps.setObject(8, envelope.correlationId());
-            ps.setObject(9, envelope.causationId());
-            ps.setInt(10, envelope.schemaVersion());
-            ps.setTimestamp(11, Timestamp.from(envelope.occurredAt()));
-            ps.setString(12, safePayload);
-            ps.setString(13, reason);
-            ps.setInt(14, attempts);
-            ps.setTimestamp(15, Timestamp.from(now));
+            ps.setString(2, envelope.destination());
+            ps.setObject(3, envelope.eventId());
+            ps.setString(4, envelope.eventType());
+            ps.setObject(5, envelope.workspaceId());
+            ps.setObject(6, envelope.aggregateId());
+            ps.setString(7, envelope.producer());
+            ps.setLong(8, envelope.sequenceNumber());
+            ps.setObject(9, envelope.correlationId());
+            ps.setObject(10, envelope.causationId());
+            ps.setInt(11, envelope.schemaVersion());
+            ps.setTimestamp(12, Timestamp.from(envelope.occurredAt()));
+            ps.setString(13, safePayload);
+            ps.setString(14, safePayload);
+            ps.setString(15, MALFORMED_JSON_PAYLOAD);
+            ps.setString(16, reason);
+            ps.setInt(17, attempts);
+            ps.setTimestamp(18, Timestamp.from(now));
             ps.executeUpdate();
         }
     }
@@ -484,35 +552,56 @@ public final class JdbcSplitTransportStore {
             recordReplayAudit(consumer, eventId, auth, "DENIED_403");
             return ReplayResult.denied(403, "INVALID_OPERATOR_TOKEN", eventId);
         }
-        SplitEventEnvelope env = loadQuarantined(consumer, eventId);
-        if (env == null) {
-            recordReplayAudit(consumer, eventId, auth, "NOT_FOUND_404");
-            return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
-        }
-        ConsumerDeliveryOutcome outcome = consumeInTransaction(consumer, env, now, effectHandler);
-        if (outcome == ConsumerDeliveryOutcome.QUARANTINED) {
-            recordReplayAudit(consumer, eventId, auth, "REQUARANTINED_422");
-            return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
-        }
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        UPDATE split_transport_quarantine SET replayed_at = ?
-                        WHERE consumer = ? AND event_id = ?
-                        """)) {
-                    ps.setTimestamp(1, Timestamp.from(now));
-                    ps.setString(2, consumer);
-                    ps.setObject(3, eventId);
-                    ps.executeUpdate();
-                }
-                insertReplayAudit(conn, consumer, eventId, auth, "REPLAYED_" + outcome.name());
+                ReplayResult result = replay(conn, consumer, eventId, auth, now, effectHandler);
                 conn.commit();
-            } catch (SQLException ex) {
+                return result;
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }
         }
+    }
+
+    private ReplayResult replay(
+            Connection conn, String consumer, UUID eventId, ReplayAuthorization auth, Instant now,
+            EffectHandler effectHandler) throws SQLException {
+        QuarantinedEnvelope record = loadQuarantined(conn, consumer, eventId);
+        if (record == null) {
+            insertReplayAudit(conn, consumer, eventId, auth, "NOT_FOUND_404");
+            return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
+        }
+        SplitEventEnvelope env = record.envelope();
+        if (!consumer.equals(env.destination())) {
+            insertReplayAudit(conn, consumer, eventId, auth, "DESTINATION_SCOPE_MISMATCH");
+            return ReplayResult.denied(403, "DESTINATION_SCOPE_MISMATCH", eventId);
+        }
+        if (record.redacted() || record.malformed()) {
+            String reason = record.redacted() ? "REPLAY_REDACTED_BLOCKED" : "REPLAY_MALFORMED_BLOCKED";
+            insertReplayAudit(conn, consumer, eventId, auth, reason);
+            return ReplayResult.denied(422, reason, eventId);
+        }
+        ConsumerDeliveryOutcome outcome = consume(conn, consumer, env, now, effectHandler, false);
+        if (outcome == ConsumerDeliveryOutcome.QUARANTINED) {
+            insertReplayAudit(conn, consumer, eventId, auth, "REQUARANTINED_422");
+            return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
+        }
+        if (outcome == ConsumerDeliveryOutcome.GAP_PARKED) {
+            insertReplayAudit(conn, consumer, eventId, auth, "REPLAY_SEQUENCE_GAP");
+            return ReplayResult.denied(409, "REPLAY_SEQUENCE_GAP", eventId);
+        }
+        try (PreparedStatement ps = conn.prepareStatement("""
+                UPDATE split_transport_quarantine SET replayed_at = ?
+                WHERE consumer = ? AND event_id = ?
+                """)) {
+            ps.setTimestamp(1, Timestamp.from(now));
+            ps.setString(2, consumer);
+            ps.setObject(3, eventId);
+            ps.executeUpdate();
+        }
+        insertReplayAudit(conn, consumer, eventId, auth, "REPLAYED_" + outcome.name());
         return ReplayResult.accepted(env.eventId(), env.sequenceNumber());
     }
 
@@ -542,21 +631,28 @@ public final class JdbcSplitTransportStore {
         }
     }
 
-    private SplitEventEnvelope loadQuarantined(String consumer, UUID eventId) throws SQLException {
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement ps = conn.prepareStatement("""
+    private record QuarantinedEnvelope(SplitEventEnvelope envelope, boolean redacted, boolean malformed) {
+    }
+
+    private static QuarantinedEnvelope loadQuarantined(Connection conn, String consumer, UUID eventId)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
                         SELECT event_id, event_type, schema_version, occurred_at, correlation_id, causation_id,
-                               workspace_id, aggregate_id, producer, sequence_number, payload_json::text
+                               workspace_id, aggregate_id, producer, destination, sequence_number, payload_json::text,
+                               payload_json = ?::jsonb, payload_json = ?::jsonb
                         FROM split_transport_quarantine
                         WHERE consumer = ? AND event_id = ?
+                        FOR UPDATE
                         """)) {
-            ps.setString(1, consumer);
-            ps.setObject(2, eventId);
+            ps.setString(1, REDACTED_POISON_PAYLOAD);
+            ps.setString(2, MALFORMED_JSON_PAYLOAD);
+            ps.setString(3, consumer);
+            ps.setObject(4, eventId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return null;
                 }
-                return new SplitEventEnvelope(
+                SplitEventEnvelope envelope = new SplitEventEnvelope(
                         rs.getObject(1, UUID.class),
                         rs.getString(2),
                         rs.getInt(3),
@@ -566,9 +662,10 @@ public final class JdbcSplitTransportStore {
                         rs.getObject(7, UUID.class),
                         rs.getObject(8, UUID.class),
                         rs.getString(9),
-                        consumer,
-                        rs.getLong(10),
-                        rs.getString(11));
+                        rs.getString(10),
+                        rs.getLong(11),
+                        rs.getString(12));
+                return new QuarantinedEnvelope(envelope, rs.getBoolean(13), rs.getBoolean(14));
             }
         }
     }
@@ -643,6 +740,35 @@ public final class JdbcSplitTransportStore {
         }
     }
 
+    /** Read a candidate drain without holding cursor locks during consumer preflight. */
+    public List<SplitEventEnvelope> previewParkedAfter(String consumer, SplitEventEnvelope envelope) throws SQLException {
+        if (envelope.sequenceNumber() == 0) {
+            return List.of();
+        }
+        List<SplitEventEnvelope> parked = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("""
+                        SELECT event_id, event_type, schema_version, occurred_at, correlation_id, causation_id,
+                               payload_json::text, sequence_number
+                        FROM split_transport_parked
+                        WHERE consumer = ? AND producer = ? AND workspace_id = ? AND aggregate_id = ?
+                              AND sequence_number > ?
+                        ORDER BY sequence_number
+                        """)) {
+            ps.setString(1, consumer);
+            ps.setString(2, envelope.producer());
+            ps.setObject(3, envelope.workspaceId());
+            ps.setObject(4, envelope.aggregateId());
+            ps.setLong(5, envelope.sequenceNumber());
+            try (ResultSet rs = ps.executeQuery()) {
+                for (long seq = envelope.sequenceNumber() + 1; rs.next() && rs.getLong(8) == seq; seq++) {
+                    parked.add(readParked(rs, consumer, envelope.producer(), envelope.workspaceId(), envelope.aggregateId(), seq));
+                }
+            }
+        }
+        return List.copyOf(parked);
+    }
+
     private static SplitEventEnvelope popParked(
             Connection conn, String consumer, String producer, UUID workspaceId, UUID aggregateId, long seq)
             throws SQLException {
@@ -660,20 +786,26 @@ public final class JdbcSplitTransportStore {
                 if (!rs.next()) {
                     return null;
                 }
-                return new SplitEventEnvelope(
-                        rs.getObject(1, UUID.class),
-                        rs.getString(2),
-                        rs.getInt(3),
-                        rs.getTimestamp(4).toInstant(),
-                        rs.getObject(5, UUID.class),
-                        rs.getObject(6, UUID.class),
-                        workspaceId,
-                        aggregateId,
-                        producer,
-                        consumer,
-                        seq,
-                        rs.getString(7));
+                return readParked(rs, consumer, producer, workspaceId, aggregateId, seq);
             }
         }
+    }
+
+    private static SplitEventEnvelope readParked(
+            ResultSet rs, String consumer, String producer, UUID workspaceId, UUID aggregateId, long seq)
+            throws SQLException {
+        return new SplitEventEnvelope(
+                rs.getObject(1, UUID.class),
+                rs.getString(2),
+                rs.getInt(3),
+                rs.getTimestamp(4).toInstant(),
+                rs.getObject(5, UUID.class),
+                rs.getObject(6, UUID.class),
+                workspaceId,
+                aggregateId,
+                producer,
+                consumer,
+                seq,
+                rs.getString(7));
     }
 }

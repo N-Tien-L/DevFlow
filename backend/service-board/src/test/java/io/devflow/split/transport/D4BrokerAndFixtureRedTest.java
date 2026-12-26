@@ -163,6 +163,10 @@ class D4BrokerAndFixtureRedTest {
 
         ConsumerDeliveryOutcome poisonOutcome = engine.deliverToConsumer("notification", poison, now, false, false);
         assertEquals(ConsumerDeliveryOutcome.QUARANTINED, poisonOutcome);
+        ReplayResult poisonReplay = engine.replay("notification", poison.eventId(),
+                new ReplayAuthorization("ops", "provisioned-test-operator-token", "recovery", UUID.randomUUID(), now), now);
+        assertEquals(422, poisonReplay.httpStatus());
+        assertEquals("REPLAY_REDACTED_BLOCKED", poisonReplay.reason());
 
         // Transient failure retries 5 attempts then quarantines
         SplitEventEnvelope transientEnv = engine.enqueueOutbox(

@@ -41,6 +41,7 @@ CREATE TABLE split_transport_parked (
 CREATE TABLE split_transport_quarantine (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     consumer        TEXT        NOT NULL,
+    destination     TEXT        NOT NULL,
     event_id        UUID        NOT NULL,
     event_type      TEXT        NOT NULL,
     workspace_id    UUID        NOT NULL,

@@ -101,6 +101,13 @@ class GitCiOfflineBindingCommandTest {
                     validReq, UUID.randomUUID(), boardId, "998877", "demo/repo",
                     "https://github.com/demo/repo", secret, key));
 
+            assertThrows(IllegalStateException.class, () -> cmd.execute(
+                    validReq, workspaceId, boardId, "998877", "demo/repo",
+                    "https://github.com/demo/repo", "different-webhook-secret", key));
+            assertThrows(IllegalStateException.class, () -> cmd.execute(
+                    validReq, workspaceId, boardId, "998877", "demo/repo",
+                    "https://github.com/demo/repo", secret, new byte[32]));
+
             // Enable signed ingestion ONLY after zero-side-effect verification passes
             assertThrows(IllegalStateException.class, () -> cmd.enableSignedIngestionAfterVerification(false));
             cmd.enableSignedIngestionAfterVerification(true);

@@ -173,7 +173,7 @@ class BoardToNotificationOutboxIntegrationTest {
             assertNull(consumer.consume(assignedEnv, now.plusSeconds(3)));
             assertEquals(0L, consumer.countAllNotifications());
 
-            // 2. Restart Notification and deliver pending notification deliveries in sequence order (attempt-fenced)
+            // Deliver assignments ahead of task.created so both are preflighted again during the gap drain.
             consumer.start();
             assertTrue(consumer.isRunning());
 
@@ -181,9 +181,10 @@ class BoardToNotificationOutboxIntegrationTest {
                     "dispatcher-1", now.plusSeconds(5), Duration.ofSeconds(30), "notification");
             assertEquals(3, pendingNotif.size());
 
-            for (JdbcSplitTransportStore.ClaimedDelivery claim : pendingNotif) {
+            for (JdbcSplitTransportStore.ClaimedDelivery claim : pendingNotif.reversed()) {
                 ConsumerDeliveryOutcome outcome = consumer.consume(claim.envelope(), now.plusSeconds(6));
-                assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED, outcome);
+                assertEquals(claim.envelope().sequenceNumber() == 1
+                        ? ConsumerDeliveryOutcome.COMMITTED_AND_ACKED : ConsumerDeliveryOutcome.GAP_PARKED, outcome);
                 assertTrue(boardStore.markDestinationConfirmed(claim, now.plusSeconds(6)));
             }
 
@@ -209,6 +210,8 @@ class BoardToNotificationOutboxIntegrationTest {
 
             var memberInbox = consumer.listInboxForRecipient(workspaceId, memberId);
             assertEquals(1, memberInbox.size(), "Must have exactly one visible inbox item after replay x2");
+            assertEquals(assignedEnv.eventId(), memberInbox.getFirst().eventId());
+            assertEquals(memberId, memberInbox.getFirst().recipientId());
             assertEquals("TASK_ASSIGNED", memberInbox.getFirst().type());
             assertEquals(taskId, memberInbox.getFirst().referenceId());
             assertEquals(1L, consumer.countAllReceipts());

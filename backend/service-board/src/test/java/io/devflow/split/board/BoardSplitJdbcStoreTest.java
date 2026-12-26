@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.devflow.auth.api.AuthApi;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.board.BoardActionOutcome;
 import io.devflow.split.contract.board.BoardTransactionPhase;
@@ -34,6 +37,7 @@ class BoardSplitJdbcStoreTest {
     private static JdbcTemplate jdbc;
 
     private BoardSplitJdbcStore store;
+    private AuthApi authApi;
     private SplitBoardOperationService service;
     private UUID workspaceA;
     private UUID workspaceB;
@@ -59,7 +63,8 @@ class BoardSplitJdbcStoreTest {
 
     @BeforeEach
     void setUp() {
-        store = new BoardSplitJdbcStore(dataSource);
+        authApi = mock(AuthApi.class);
+        store = new BoardSplitJdbcStore(dataSource, authApi);
         service = new SplitBoardOperationService(store, new DefaultRestrictedRoutePolicy());
         workspaceA = UUID.randomUUID();
         workspaceB = UUID.randomUUID();
@@ -76,8 +81,16 @@ class BoardSplitJdbcStoreTest {
     void twoMemberCreateListMovePersistsInPostgresWithTaskKeyCounterAndOrderedAssignees() {
         UUID ownerId = UUID.randomUUID();
         UUID memberId = UUID.randomUUID();
+        when(authApi.isWorkspaceMember(ownerId, workspaceA)).thenReturn(true);
+        when(authApi.isWorkspaceMember(memberId, workspaceA)).thenReturn(true);
         AuthDecisionResponse owner = allow(workspaceA, ownerId);
         AuthDecisionResponse member = allow(workspaceA, memberId);
+
+        BoardActionOutcome rejected = service.createTask(
+                owner, NOW, workspaceA, boardA, todoCol, "Invalid assignee", List.of(UUID.randomUUID()));
+        assertEquals(BoardSplitJdbcStore.CODE_ASSIGNEE_NOT_MEMBER, rejected.problemCode());
+        assertEquals(0, store.countTasksInBoard(boardA));
+        assertEquals(List.of(BoardTransactionPhase.PREFLIGHT_AUTH), rejected.observedPhases());
 
         BoardActionOutcome created = service.createTask(
                 owner, NOW, workspaceA, boardA, todoCol, "JDBC split task", List.of(memberId, ownerId, memberId));
