@@ -56,9 +56,9 @@ authorization, durability, restore and five service/database boundaries througho
 
 ## 7. D5 — Signed GitCI flow
 
-- [ ] 7.1 Port `GitBoardNotificationFlowIntegrationTest` and `CiWorkflowWebhookHttpIntegrationTest` to real HTTP and broker paths. Cover raw bytes, wrong repo, tampering, duplicate ID, stale PR, manual override and late task links.
-- [ ] 7.2 Implement GitCI scoped reference reads, receipt, both existing outbox relays and durable per-task failure intents. Verify a signed push with the captured key moves the task once and provider outage cannot block webhook acknowledgement.
-- [ ] 7.3 Verify GitCI-local cluster recovery without AI embeddings. Validate consumer permissions, no cross-workspace links and no synchronous dependency cycle.
+- [x] 7.1 Port `GitBoardNotificationFlowIntegrationTest` and `CiWorkflowWebhookHttpIntegrationTest` to real HTTP and broker paths. Cover raw bytes, wrong repo, tampering, duplicate ID, stale PR, manual override and late task links.
+- [x] 7.2 Implement GitCI scoped reference reads, receipt, both existing outbox relays and durable per-task failure intents. Verify a signed push with the captured key moves the task once and provider outage cannot block webhook acknowledgement.
+- [x] 7.3 Verify GitCI-local cluster recovery without AI embeddings. Validate consumer permissions, no cross-workspace links and no synchronous dependency cycle.
 
 ## 8. D6 — Gate B, summary and mobile inbox
 
