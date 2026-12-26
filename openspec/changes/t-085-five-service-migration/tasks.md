@@ -49,10 +49,10 @@ authorization, durability, restore and five service/database boundaries througho
 
 ## 6. D4 — First durable consumer and complete seed
 
-- [ ] 6.1 Fail broker tests for missing one required binding, nack, lost confirm, crash before ACK, lease expiry, gap, poison record and unauthorized replay. Simulate interrupted fixture runs after each local commit. Fail on duplicate data, suppression via a client flag or any seed-triggered business event.
-- [ ] 6.2 Add local transport tables separately from Appendix B. Implement design §4 envelope, ACLs, destination confirms, sequence, retry, quarantine and replay. Verify all 23 classifications, redaction and counters.
-- [ ] 6.3 Move five Board producers to atomic outbox. Implement Notification scoped reads, inbox and receipts. In a separate normal-write test, stop Notification, assign a task, restart and replay twice. Verify one visible item and retained pending deliveries for absent consumers.
-- [ ] 6.4 Use offline owner commands for Board, verified GitCI binding and Notification preferences. Keep repository webhooks off. Run twice on fresh stacks with Notification up and down. After restart and drain verify stable IDs and parsed key, no imported data, fake tokens, business outbox rows, broker messages, AI jobs, delivery receipts or notifications. Enable signed ingestion only after verification.
+- [x] 6.1 Fail broker tests for missing one required binding, nack, lost confirm, crash before ACK, lease expiry, gap, poison record and unauthorized replay. Simulate interrupted fixture runs after each local commit. Fail on duplicate data, suppression via a client flag or any seed-triggered business event.
+- [x] 6.2 Add local transport tables separately from Appendix B. Implement design §4 envelope, ACLs, destination confirms, sequence, retry, quarantine and replay. Verify all 23 classifications, redaction and counters.
+- [x] 6.3 Move five Board producers to atomic outbox. Implement Notification scoped reads, inbox and receipts. In a separate normal-write test, stop Notification, assign a task, restart and replay twice. Verify one visible item and retained pending deliveries for absent consumers.
+- [x] 6.4 Use offline owner commands for Board, verified GitCI binding and Notification preferences. Keep repository webhooks off. Run twice on fresh stacks with Notification up and down. After restart and drain verify stable IDs and parsed key, no imported data, fake tokens, business outbox rows, broker messages, AI jobs, delivery receipts or notifications. Enable signed ingestion only after verification.
 
 ## 7. D5 — Signed GitCI flow
 
