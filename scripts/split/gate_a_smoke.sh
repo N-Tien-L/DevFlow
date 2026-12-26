@@ -35,8 +35,12 @@ broker_pass=$(openssl rand -hex 32)
 printf 'default_user = devflow\ndefault_pass = %s\n' "$broker_pass" > "$SPLIT_SECRETS/broker"
 printf '%s\n' "$broker_pass" > "$SPLIT_SECRETS/broker_password"
 printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
+openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
 openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
+openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
+mkdir "$SPLIT_SECRETS/logs"
 chmod 0444 "$SPLIT_SECRETS"/*
+chmod 0755 "$SPLIT_SECRETS/logs"
 
 # An ephemeral Ed25519 key and session are confined to this isolated Compose project.
 openssl genpkey -algorithm ED25519 -outform DER -out "$SPLIT_SECRETS/smoke-private.der"
@@ -45,6 +49,10 @@ openssl pkey -inform DER -in "$SPLIT_SECRETS/smoke-private.der" -pubout -outform
 chmod 0444 "$SPLIT_SECRETS"/smoke-*.der
 printf '%s\n' \
     'services:' \
+    '  gitci:' \
+    '    volumes:' \
+    '      - ${SPLIT_SECRETS}/smoke-webhook:/run/secrets/smoke-webhook:ro' \
+    '      - ${SPLIT_SECRETS}/logs:/run/ci-logs:ro' \
     '  auth:' \
     '    environment:' \
     '      DEVFLOW_SPLIT_JWT_KEY_ID: gate-a-smoke' \
@@ -111,7 +119,7 @@ assert_service_deny() {
             -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
     fi
     content_type=$(tail -n 1 "$body_file")
-    status=$(tail -n 2 "$body_file" | head -n 1)
+    status=$(tail -n 2 "$body_file" | sed -n '1p')
     if [[ "$status" != "$expected_code" || "$content_type" != *"application/problem+json"* ]]; then
         echo "FAIL $service $method $path: got HTTP $status ($content_type), expected $expected_code problem+json" >&2
         cat "$body_file" >&2
@@ -173,8 +181,8 @@ auth_sql -q -c "
     VALUES (gen_random_uuid(), '$session_id', '$user_id', now() + interval '10 minutes', $token_version, now());
     COMMIT;"
 board_sql -q -c "INSERT INTO public.boards (id, workspace_id, name) VALUES ('$board_id', '$workspace_id', 'Gate A smoke')"
-todo_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'TODO', 0, 'TODO') RETURNING id" | head -n 1)
-inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'IN_PROGRESS', 1, 'IN_PROGRESS') RETURNING id" | head -n 1)
+todo_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'TODO', 0, 'TODO') RETURNING id" | sed -n '1p')
+inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'IN_PROGRESS', 1, 'IN_PROGRESS') RETURNING id" | sed -n '1p')
 
 base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 iat=$(date +%s)
@@ -214,6 +222,11 @@ created_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
     -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"Gate A live task\",\"assigneeIds\":[\"$user_id\"]}" \
     "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
 task_id=$(printf '%s' "$created_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
+git_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"D5 signed task\",\"assigneeIds\":[\"$user_id\"]}" \
+    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
+git_task=$(printf '%s' "$git_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
 moved_json=$(stack exec -T gateway curl -fsS --max-time 5 -X PATCH \
     -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
     -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$inprog_col_id\",\"expectedVersion\":1}" \
@@ -261,4 +274,5 @@ stack restart board
 python3 scripts/split/probes.py
 [[ "$(other_pids)" == "$before_pids" ]]
 
+source scripts/split/gitci_smoke.sh
 echo "GATE A LOCAL MULTI-PROCESS SMOKE: PASS"

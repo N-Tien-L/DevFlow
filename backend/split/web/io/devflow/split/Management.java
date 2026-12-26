@@ -67,7 +67,25 @@ public class Management {
         app.addInitializers(ctx -> {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);
-            configure.accept(ctx.getBeanFactory());
+            var registry = ctx.getBeanFactory();
+            configure.accept(registry);
+            var resources = java.util.List.of("signedWebhook", "gitJobs", "gitRelay", "gitEvents",
+                    "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads");
+            // registerSingleton does not infer destruction callbacks for prebuilt resources.
+            ctx.addApplicationListener(event -> {
+                if (event instanceof org.springframework.context.event.ContextClosedEvent closed
+                        && closed.getApplicationContext() == ctx) {
+                    for (String name : resources) {
+                        if (registry.getSingleton(name) instanceof AutoCloseable resource) {
+                            try {
+                                resource.close();
+                            } catch (Exception failure) {
+                                org.slf4j.LoggerFactory.getLogger(Management.class).warn("Failed to close {}", name);
+                            }
+                        }
+                    }
+                }
+            });
         });
         app.run("--server.port=8080", "--management.server.port=8081",
                 "--server.shutdown=graceful", "--spring.lifecycle.timeout-per-shutdown-phase=15s",

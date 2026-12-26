@@ -62,7 +62,7 @@ authorization, durability, restore and five service/database boundaries througho
 
 ### D5.1 — Live GitCI runtime (separate PR, required before closing D5)
 
-- [ ] 7.4 Wire the internal webhook, scoped Auth and Board reads, log fetch and relay workers, and real Board and Notification consumers. Keep public webhooks closed. On the isolated Compose stack, send a signed push with the captured Board key, replay the delivery and prove one task transition, one audit entry and one inbox item per eligible recipient. Exercise broker and Board recovery, AI unavailability and failed recipient lookups.
+- [x] 7.4 Wire the internal webhook, scoped Auth and Board reads, log fetch and relay workers, and real Board and Notification consumers. Keep public webhooks closed. On the isolated Compose stack, send a signed push with the captured Board key, replay the delivery and prove one task transition, one audit entry and one inbox item per eligible recipient. Exercise broker and Board recovery, AI unavailability and failed recipient lookups.
 
 ## 8. D6 — Gate B, summary and mobile inbox
 

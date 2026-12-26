@@ -195,8 +195,15 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: service-gitci}
     mem_limit: 512m
+    environment:
+      SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      SPLIT_GITCI_KEY_FILE: /run/secrets/gitci_key
     secrets:
       - {source: gitci_runtime, target: db_password}
+      - broker_password
+      - internal_hmac
+      - gitci_key
     depends_on:
       migrate-gitci: {condition: service_completed_successfully}
 
@@ -241,7 +248,6 @@ services:
       SPLIT_BROKER_USER: devflow
       SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
-      SPLIT_NOTIFICATION_LOCAL_REHEARSAL: "true"
     secrets:
       - {source: notification_runtime, target: db_password}
       - broker_password
@@ -269,3 +275,4 @@ secrets:
   ai_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/ai_migration"}
   notification_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/notification_runtime"}
   notification_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/notification_migration"}
+  gitci_key: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/gitci_key"}

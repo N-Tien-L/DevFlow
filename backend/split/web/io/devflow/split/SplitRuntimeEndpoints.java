@@ -336,7 +336,7 @@ public final class SplitRuntimeEndpoints {
         }
     }
 
-    private static byte[] loadInternalHmacKey() {
+    static byte[] loadInternalHmacKey() {
         String path = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
         if (path == null || path.isBlank()) {
             return null;
@@ -349,7 +349,7 @@ public final class SplitRuntimeEndpoints {
         }
     }
 
-    private static String hmac(byte[] key, String message) {
+    static String hmac(byte[] key, String message) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));

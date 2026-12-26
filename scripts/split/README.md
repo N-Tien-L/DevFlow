@@ -13,9 +13,27 @@ For a single plain PostgreSQL run after `./gradlew :splitBootJars` in
 `backend/`, run `scripts/split/rehearse.sh` from the root. Each run creates a
 unique project, a private temporary directory for random secrets, internal
 networks and a new volume. The script deliberately corrupts its own test
-cluster at the end and removes the project. Never reuse that volume. No
-business endpoint or host port is enabled. RabbitMQ and Redis run for
-infrastructure checks only. The web and mobile clients cannot log in yet.
+cluster at the end and removes the project. Never reuse that volume. No host port is published. RabbitMQ carries durable task and GitCI events.
+
+## Signed GitCI smoke
+
+After building the six archives, run `scripts/split/gate_a_smoke.sh`. It sources
+`gitci_smoke.sh` inside the same disposable project. The script creates a second
+task through the gateway, captures its Board key, signs a push, stops the broker
+and AI, and checks recovery across Board and Auth outages. Replaying the same
+delivery must leave one Git move, one audit record and one status inbox item.
+A signed failed workflow then exercises log ingestion and a distinct CI inbox item.
+
+The GitCI webhook listens only on container loopback port 8082. Do not forward
+it through the public gateway. Auth and Board serve signed internal reads on
+port 8083. The isolated stack shares a short-lived internal signing key. It
+does not establish production per-service identities. Keep the GitCI AES key
+separate from the HMAC key and use it for both binding and worker startup.
+
+The log provider is an isolated read-only fixture mounted by the smoke script
+at `/run/ci-logs/<repository UUID>/<run>-<attempt>-<sha>`. A missing file
+uses the worker's provider-failure retry path. This exercise makes no live
+GitHub API calls and does not verify external delivery or AI summaries.
 
 ## What the checks cover
 

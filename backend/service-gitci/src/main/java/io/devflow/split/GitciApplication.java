@@ -16,7 +16,7 @@ public final class GitciApplication {
             runFixture(args);
             return;
         }
-        Database.launch("gitci", 4, args);
+        Database.launch("gitci", 4, args, GitCiRuntime::start);
     }
 
     private static void runFixture(String[] args) throws Exception {
