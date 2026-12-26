@@ -10,9 +10,15 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 
 /**
@@ -30,12 +36,30 @@ public final class GitCiLogFetchAndOutboxWorker {
     private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
     private static final Duration EXCERPT_TTL = Duration.ofHours(24);
 
-    private static final Pattern BEARER = Pattern.compile("(?i)\\bbearer[^\\S\\n]++[^\\s,;'\"\\])]++");
-    private static final Pattern AUTH_HEADER = Pattern.compile("(?im)\\b(?:authorization|cookie)[^\\S\\n]*+:[^\\n]*+");
-    private static final Pattern API_KEYS = Pattern.compile(
-            "(?i)\\b(?:github_pat_[a-z0-9_]++|gh[pousr]_[a-z0-9_]{8,}+|glpat-[a-z0-9_-]{8,}+|sk-[a-z0-9_-]{10,}+|AKIA[0-9A-Z]{12,}+)\\b");
+    private static final String REDACTED = "[REDACTED]";
+    // Keep text redaction in sync with the monolith's CiLogSanitizer.
+    private static final Pattern ANSI = Pattern.compile(
+            "\u001b(?:\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)|\\[[0-?]*+[ -/]*+[@-~]|[@-_])");
+    private static final Pattern CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}&&[^\\n\\t]]");
+    private static final Pattern AUTH_HEADER = Pattern.compile(
+            "(?im)\\b(?:authorization|proxy-authorization|cookie|set-cookie)[^\\S\\n]*+:[^\\n]*+(?:\\n[ \\t]+[^\\n]*+)*");
+    private static final Pattern AUTH_SCHEME = Pattern.compile("(?i)\\bbearer[^\\S\\n]++[^\\s,;'\"\\])]++"
+            + "|\\bbasic +[A-Za-z0-9._~+/=-]{8,}+");
+    private static final Pattern TOKEN = Pattern.compile("(?i)\\b(?:github_pat_[a-z0-9_-]++|gh[pousr]_[a-z0-9_]{8,}+"
+            + "|glpat-[a-z0-9_-]{8,}+|sk[-_][a-z0-9_-]{10,}+|(?:xox[bpars]-|hf_|AKIA|ASIA)[a-z0-9_-]{12,}+)"
+            + "|\\beyJ[a-z0-9_-]{8,}+\\.eyJ[a-z0-9_-]{8,}+\\.[a-z0-9_-]{8,}+");
     private static final Pattern PRIVATE_KEY = Pattern.compile(
-            "(?is)-----BEGIN[ \\t]+[A-Z0-9_-]*[ \\t]*PRIVATE[ \\t]+KEY-----.*?(?:-----END[ \\t]+[A-Z0-9_-]*[ \\t]*PRIVATE[ \\t]+KEY-----|\\z)");
+            "(?is)-----BEGIN[ \\t]+[A-Z0-9_ -]{0,40}PRIVATE[ \\t]+KEY-----.*?"
+                    + "(?:-----END[ \\t]+[A-Z0-9_ -]{0,40}PRIVATE[ \\t]+KEY-----|\\z)");
+    private static final Pattern ASSIGNMENT = Pattern.compile(
+            "(?i)\\b[a-z0-9_.-]{0,64}(?:token|password|passwd|secret|api[_-]?key|credential|private[_-]?key)"
+                    + "[a-z0-9_.-]{0,32}[\"']?[^\\S\\n]*+[:=][^\\S\\n]*+"
+                    + "(?:\"[^\"\\n]*+\"?|'[^'\\n]*+'?|[^\\s,;]+)");
+    private static final Pattern URL = Pattern.compile("(?i)\\b[a-z][a-z0-9+.-]{0,15}://[^\\s<>\"']++");
+    private static final Pattern EMAIL = Pattern.compile("(?i)\\b[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\\.[a-z]{2,24}\\b");
+    private static final Pattern LABELED_PII = Pattern.compile(
+            "(?im)\\b(?:phone(?:_number)?|social[_ -]?security(?:[_ -]?number)?|ssn|home[_ -]?address)"
+                    + "[\"']?[^\\S\\n]*+[:=][^\\n]*");
 
     @FunctionalInterface
     public interface GitCiLogFetcher {
@@ -46,10 +70,23 @@ public final class GitCiLogFetchAndOutboxWorker {
 
     private final DataSource gitciDataSource;
     private final GitCiLogFetcher logFetcher;
+    private final byte[] bindingEncryptionKey;
 
-    public GitCiLogFetchAndOutboxWorker(DataSource gitciDataSource, GitCiLogFetcher logFetcher) {
+    /** Compatibility for package-local fixtures. Applies pattern redaction without binding credentials. */
+    GitCiLogFetchAndOutboxWorker(DataSource gitciDataSource, GitCiLogFetcher logFetcher) {
         this.gitciDataSource = gitciDataSource;
         this.logFetcher = logFetcher;
+        this.bindingEncryptionKey = null;
+    }
+
+    public GitCiLogFetchAndOutboxWorker(
+            DataSource gitciDataSource, GitCiLogFetcher logFetcher, byte[] bindingEncryptionKey) {
+        if (bindingEncryptionKey == null || bindingEncryptionKey.length != 32) {
+            throw new IllegalArgumentException("32-byte AES-256 encryption key is required");
+        }
+        this.gitciDataSource = gitciDataSource;
+        this.logFetcher = logFetcher;
+        this.bindingEncryptionKey = bindingEncryptionKey.clone();
     }
 
     private record ClaimedJob(
@@ -63,7 +100,9 @@ public final class GitCiLogFetchAndOutboxWorker {
             int runAttempt,
             String commitSha,
             UUID claimToken,
-            int attempts) {
+            int attempts,
+            String currentSecretEnvelope,
+            String previousSecretEnvelope) {
     }
 
     /**
@@ -80,6 +119,14 @@ public final class GitCiLogFetchAndOutboxWorker {
             return false;
         }
 
+        List<Pattern> bindingSecrets;
+        try {
+            bindingSecrets = bindingSecretPatterns(job);
+        } catch (IllegalStateException redactionUnavailable) {
+            recordJobFailure(job, now, "REDACTION_UNAVAILABLE");
+            return true;
+        }
+
         // External provider I/O strictly OUTSIDE any database transaction
         String rawLog;
         try {
@@ -93,10 +140,12 @@ public final class GitCiLogFetchAndOutboxWorker {
             return true;
         }
 
-        String sanitized = sanitizeAndBound(rawLog);
+        String redacted = redact(rawLog, bindingSecrets);
+        String sanitized = boundExcerpt(redacted);
         byte[] utf8 = sanitized.getBytes(StandardCharsets.UTF_8);
         String digest = sha256Hex(utf8);
-        boolean truncated = rawLog.getBytes(StandardCharsets.UTF_8).length > MAX_EXCERPT_BYTES;
+        boolean truncated = sanitized.length() < redacted.length()
+                || rawLog.getBytes(StandardCharsets.UTF_8).length > MAX_EXCERPT_BYTES;
         UUID eventId = UUID.randomUUID();
         UUID correlationId = UUID.randomUUID();
         Instant expiresAt = now.plus(EXCERPT_TTL);
@@ -198,7 +247,8 @@ public final class GitCiLogFetchAndOutboxWorker {
                 ClaimedJob found = null;
                 try (PreparedStatement ps = conn.prepareStatement("""
                         SELECT j.pipeline_id, j.failure_id, p.repository_id, r.workspace_id,
-                               r.remote_repo_id, r.name, p.pipeline_id, p.run_attempt, p.commit_sha, j.attempts
+                               r.remote_repo_id, r.name, p.pipeline_id, p.run_attempt, p.commit_sha, j.attempts,
+                               r.webhook_secret_ciphertext, r.previous_webhook_secret_ciphertext
                         FROM ci_log_fetch_jobs j
                         JOIN ci_pipelines p ON p.id = j.pipeline_id
                         JOIN repositories r ON r.id = p.repository_id
@@ -223,7 +273,9 @@ public final class GitCiLogFetchAndOutboxWorker {
                                     rs.getInt(8),
                                     rs.getString(9),
                                     claimToken,
-                                    rs.getInt(10) + 1);
+                                    rs.getInt(10) + 1,
+                                    rs.getString(11),
+                                    rs.getString(12));
                         }
                     }
                 }
@@ -289,14 +341,63 @@ public final class GitCiLogFetchAndOutboxWorker {
         }
     }
 
+    private List<Pattern> bindingSecretPatterns(ClaimedJob job) {
+        if (bindingEncryptionKey == null) {
+            return List.of();
+        }
+        if (job.currentSecretEnvelope() == null) {
+            throw new IllegalStateException("Managed binding secret is required for log redaction");
+        }
+        return Stream.of(job.currentSecretEnvelope(), job.previousSecretEnvelope())
+                .filter(Objects::nonNull)
+                .map(envelope -> GitCiOfflineBindingCommand.decryptCanonicalEnvelope(
+                        job.repositoryId(), envelope, bindingEncryptionKey))
+                .map(GitCiLogFetchAndOutboxWorker::normalizeLogText)
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .distinct()
+                .map(credential -> {
+                    if (credential.isBlank()) {
+                        throw new IllegalStateException("Binding secret is unavailable for log redaction");
+                    }
+                    String wrappedCredential = credential.codePoints().mapToObj(c -> Pattern.quote(Character.toString(c)))
+                            .collect(Collectors.joining("[\\n\\t]{0,2}"));
+                    return Pattern.compile(wrappedCredential);
+                })
+                .toList();
+    }
+
     public static String sanitizeAndBound(String raw) {
-        String s = PRIVATE_KEY.matcher(raw).replaceAll("[REDACTED]");
-        s = AUTH_HEADER.matcher(s).replaceAll("[REDACTED]");
-        s = BEARER.matcher(s).replaceAll("[REDACTED]");
-        s = API_KEYS.matcher(s).replaceAll("[REDACTED]");
-        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+        return boundExcerpt(redact(raw, List.of()));
+    }
+
+    private static String normalizeLogText(String raw) {
+        String clean = ANSI.matcher(raw).replaceAll("");
+        return CONTROLS.matcher(clean.replace("\r\n", "\n").replace('\r', '\n')).replaceAll("");
+    }
+
+    private static String redact(String raw, List<Pattern> bindingSecrets) {
+        String clean = normalizeLogText(raw);
+        for (Pattern credential : bindingSecrets) {
+            clean = credential.matcher(clean).replaceAll(REDACTED);
+        }
+        clean = PRIVATE_KEY.matcher(clean).replaceAll(REDACTED);
+        clean = AUTH_HEADER.matcher(clean).replaceAll(REDACTED);
+        clean = AUTH_SCHEME.matcher(clean).replaceAll(REDACTED);
+        clean = TOKEN.matcher(clean).replaceAll(REDACTED);
+        clean = ASSIGNMENT.matcher(clean).replaceAll(REDACTED);
+        clean = LABELED_PII.matcher(clean).replaceAll(REDACTED);
+        clean = URL.matcher(clean).replaceAll(match -> {
+            String url = match.group();
+            return url.indexOf('@') >= 0 || url.indexOf('?') >= 0 || url.indexOf('#') >= 0
+                    ? "[REDACTED URL]" : Matcher.quoteReplacement(url);
+        });
+        return EMAIL.matcher(clean).replaceAll(REDACTED);
+    }
+
+    private static String boundExcerpt(String redacted) {
+        byte[] bytes = redacted.getBytes(StandardCharsets.UTF_8);
         if (bytes.length <= MAX_EXCERPT_BYTES) {
-            return s;
+            return redacted;
         }
         int end = MAX_EXCERPT_BYTES;
         while (end > 0 && (bytes[end] & 0xC0) == 0x80) {

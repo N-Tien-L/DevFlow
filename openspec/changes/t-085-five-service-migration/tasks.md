@@ -57,8 +57,12 @@ authorization, durability, restore and five service/database boundaries througho
 ## 7. D5 — Signed GitCI flow
 
 - [x] 7.1 Port `GitBoardNotificationFlowIntegrationTest` and `CiWorkflowWebhookHttpIntegrationTest` to real HTTP and broker paths. Cover raw bytes, wrong repo, tampering, duplicate ID, stale PR, manual override and late task links.
-- [x] 7.2 Implement GitCI scoped reference reads, receipt, both existing outbox relays and durable per-task failure intents. Verify a signed push with the captured key moves the task once and provider outage cannot block webhook acknowledgement.
+- [x] 7.2 Implement GitCI scoped reference reads, receipt, both existing outbox relays and durable per-task failure intents. Verify signed push publication and webhook acknowledgement during provider outage. Track the live Board transition in 7.4.
 - [x] 7.3 Verify GitCI-local cluster recovery without AI embeddings. Validate consumer permissions, no cross-workspace links and no synchronous dependency cycle.
+
+### D5.1 — Live GitCI runtime (separate PR, required before closing D5)
+
+- [ ] 7.4 Wire the internal webhook, scoped Auth and Board reads, log fetch and relay workers, and real Board and Notification consumers. Keep public webhooks closed. On the isolated Compose stack, send a signed push with the captured Board key, replay the delivery and prove one task transition, one audit entry and one inbox item per eligible recipient. Exercise broker and Board recovery, AI unavailability and failed recipient lookups.
 
 ## 8. D6 — Gate B, summary and mobile inbox
 

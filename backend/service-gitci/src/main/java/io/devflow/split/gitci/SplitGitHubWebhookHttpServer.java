@@ -49,7 +49,15 @@ public final class SplitGitHubWebhookHttpServer implements AutoCloseable {
             String deliveryId = exchange.getRequestHeaders().getFirst("X-GitHub-Delivery");
             String signature256 = exchange.getRequestHeaders().getFirst("X-Hub-Signature-256");
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-            byte[] rawBody = exchange.getRequestBody().readAllBytes();
+            int maxBodyBytes = GitHubRawWebhookVerifier.DEFAULT_MAX_BODY_BYTES;
+            var requestBody = exchange.getRequestBody();
+            byte[] rawBody = requestBody.readNBytes(maxBodyBytes);
+            // Read the sentinel directly so an oversized chunk needs no following chunk header.
+            if (rawBody.length == maxBodyBytes && requestBody.read() != -1) {
+                exchange.getResponseHeaders().set("Connection", "close");
+                writeProblem(exchange, 413, "WEBHOOK_TOO_LARGE", "Webhook payload exceeds maximum size");
+                return;
+            }
 
             var outcome = service.handleWebhook(
                     repositoryId, eventName, deliveryId, signature256, contentType, rawBody, clock.instant());

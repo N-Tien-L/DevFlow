@@ -161,13 +161,17 @@ public final class NotificationSplitConsumer {
         throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
     }
 
-    private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated) {
+    private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
+            throws SQLTransientException {
         if ("task.created".equals(envelope.eventType())) {
             return List.of();
         }
         List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(
                 envelope.workspaceId(), validated.taskId());
-        if (currentAssignees == null || currentAssignees.isEmpty()) {
+        if (currentAssignees == null) {
+            throw new SQLTransientException("Notification assignee lookup returned no result");
+        }
+        if (currentAssignees.isEmpty()) {
             return List.of();
         }
         if ("task.assigned".equals(envelope.eventType())) {

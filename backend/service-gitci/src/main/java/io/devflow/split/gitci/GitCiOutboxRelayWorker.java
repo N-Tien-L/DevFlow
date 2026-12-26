@@ -336,19 +336,7 @@ public final class GitCiOutboxRelayWorker {
                     }
                 }
 
-                long remainingPending;
-                try (PreparedStatement ps = conn.prepareStatement("""
-                        SELECT count(*) FROM split_transport_deliveries
-                        WHERE event_id = ? AND status <> 'CONFIRMED'
-                        """)) {
-                    ps.setObject(1, claim.parentId());
-                    try (ResultSet rs = ps.executeQuery()) {
-                        rs.next();
-                        remainingPending = rs.getLong(1);
-                    }
-                }
-
-                updateParentStatus(conn, claim, remainingPending == 0 ? "PUBLISHED" : "PENDING", now);
+                refreshParentStatus(conn, claim, now);
                 conn.commit();
             } catch (SQLException ex) {
                 conn.rollback();
@@ -373,15 +361,54 @@ public final class GitCiOutboxRelayWorker {
                     ps.setObject(4, claim.deliveryId());
                     ps.setString(5, workerId);
                     ps.setInt(6, claim.attemptCount());
-                    ps.executeUpdate();
+                    if (ps.executeUpdate() == 0) {
+                        conn.rollback();
+                        return;
+                    }
                 }
-                updateParentStatus(conn, claim, retryAt == null ? "FAILED" : "PENDING", now);
+                refreshParentStatus(conn, claim, now);
                 conn.commit();
             } catch (SQLException ex) {
                 conn.rollback();
                 throw ex;
             }
         }
+    }
+
+    private static void refreshParentStatus(Connection conn, ClaimedGitCiDelivery claim, Instant now)
+            throws SQLException {
+        String lockSql = switch (claim.sourceTable()) {
+            case GIT_DOMAIN_OUTBOX -> "SELECT id FROM git_domain_event_outbox WHERE id = ? FOR UPDATE";
+            case CI_FAILURE_OUTBOX -> "SELECT id FROM ci_failure_event_outbox WHERE id = ? FOR UPDATE";
+            case CI_TASK_FAILED_INTENT -> "SELECT event_id FROM split_ci_task_failed_intents WHERE event_id = ? FOR UPDATE";
+        };
+        // Follow claimNextDelivery's lock order: delivery first, then parent.
+        try (PreparedStatement ps = conn.prepareStatement(lockSql)) {
+            ps.setObject(1, claim.parentId());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return;
+                }
+            }
+        }
+
+        // Read in a separate statement so concurrent confirms committed while waiting for the lock are visible.
+        String targetStatus;
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT CASE
+                    WHEN bool_or(status = 'QUARANTINED') THEN 'FAILED'
+                    WHEN bool_and(status = 'CONFIRMED') THEN 'PUBLISHED'
+                    ELSE 'PENDING'
+                END
+                FROM split_transport_deliveries WHERE event_id = ?
+                """)) {
+            ps.setObject(1, claim.parentId());
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                targetStatus = rs.getString(1);
+            }
+        }
+        updateParentStatus(conn, claim, targetStatus, now);
     }
 
     private static void updateParentStatus(Connection conn, ClaimedGitCiDelivery claim, String targetStatus, Instant now)

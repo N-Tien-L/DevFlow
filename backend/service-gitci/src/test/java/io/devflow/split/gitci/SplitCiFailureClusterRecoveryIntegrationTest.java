@@ -24,8 +24,11 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordingFile;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -39,7 +42,7 @@ class SplitCiFailureClusterRecoveryIntegrationTest {
     private static final Instant BASE = Instant.parse("2026-12-26T13:00:00Z");
 
     @Test
-    void localClusterRecoveryWorksWithoutVectorOrAiRecoversExpiredLeasesAndEnforcesWorkspaceIsolation()
+    void localClusterRecoveryWorksWithoutVectorOrAiRecoversExpiredLeasesAndEnforcesWorkspaceIsolation(@TempDir Path tempDir)
             throws Exception {
         try (var pg = new PostgreSQLContainer<>("postgres:17-alpine")
                 .withUsername("postgres").withDatabaseName("devflow_gitci")) {
@@ -85,39 +88,56 @@ class SplitCiFailureClusterRecoveryIntegrationTest {
                     "2026-12-26T13:06:00Z Bearer github_pat_secret_3 java.lang.NullPointerException at io.devflow.BoardService.move(BoardService.java:42) req=" + UUID.randomUUID() + " 10.0.0.3:8080",
                     false, BASE.minusSeconds(10));
 
-            // 1. Recover first failure in Repo A -> creates SEED cluster
-            var assignA1 = recovery.recoverOne(BASE);
-            assertNotNull(assignA1);
-            assertEquals(failureA1, assignA1.failureId());
-            assertEquals("SEED", assignA1.matchMethod());
-            assertTrue(assignA1.createdNewCluster());
+            // Observe synchronous I/O during recovery only. AI is absent and only JDBC should write.
+            Path dump = tempDir.resolve("recovery.jfr");
+            try (var recording = new Recording()) {
+                recording.enable("jdk.SocketWrite").withoutThreshold();
+                recording.start();
+                // 1. Recover first failure in Repo A -> creates SEED cluster
+                var assignA1 = recovery.recoverOne(BASE);
+                assertNotNull(assignA1);
+                assertEquals(failureA1, assignA1.failureId());
+                assertEquals("SEED", assignA1.matchMethod());
+                assertTrue(assignA1.createdNewCluster());
 
-            // 2. Recover second failure in Repo A (expired PROCESSING lease!) -> joins SAME cluster via STACK_HASH!
-            var assignA2 = recovery.recoverOne(BASE.plusSeconds(1));
-            assertNotNull(assignA2);
-            assertEquals(failureA2, assignA2.failureId());
-            assertEquals("STACK_HASH", assignA2.matchMethod());
-            assertFalse(assignA2.createdNewCluster());
-            assertEquals(assignA1.clusterId(), assignA2.clusterId(),
-                    "Deterministic stack-hash fallback must group matching failures in same repo");
-            assertEquals(assignA1.normalizedHash(), assignA2.normalizedHash());
+                // 2. Recover second failure in Repo A (expired PROCESSING lease!) -> joins SAME cluster via STACK_HASH!
+                var assignA2 = recovery.recoverOne(BASE.plusSeconds(1));
+                assertNotNull(assignA2);
+                assertEquals(failureA2, assignA2.failureId());
+                assertEquals("STACK_HASH", assignA2.matchMethod());
+                assertFalse(assignA2.createdNewCluster());
+                assertEquals(assignA1.clusterId(), assignA2.clusterId(),
+                        "Deterministic stack-hash fallback must group matching failures in same repo");
+                assertEquals(assignA1.normalizedHash(), assignA2.normalizedHash());
 
-            // 3. Recover identical failure in Repo B (Workspace B) -> MUST create separate cluster (NO cross-workspace link!)
-            var assignB1 = recovery.recoverOne(BASE.plusSeconds(2));
-            assertNotNull(assignB1);
-            assertEquals(failureB1, assignB1.failureId());
-            assertEquals("SEED", assignB1.matchMethod());
-            assertTrue(assignB1.createdNewCluster());
-            assertNotEquals(assignA1.clusterId(), assignB1.clusterId(),
-                    "Identical stack trace in Workspace B must NEVER link to Workspace A cluster");
+                // 3. Recover identical failure in Repo B (Workspace B) -> MUST create separate cluster (NO cross-workspace link!)
+                var assignB1 = recovery.recoverOne(BASE.plusSeconds(2));
+                assertNotNull(assignB1);
+                assertEquals(failureB1, assignB1.failureId());
+                assertEquals("SEED", assignB1.matchMethod());
+                assertTrue(assignB1.createdNewCluster());
+                assertNotEquals(assignA1.clusterId(), assignB1.clusterId(),
+                        "Identical stack trace in Workspace B must NEVER link to Workspace A cluster");
 
-            // No more pending jobs
-            assertNull(recovery.recoverOne(BASE.plusSeconds(3)));
+                // No more pending jobs
+                assertNull(recovery.recoverOne(BASE.plusSeconds(3)));
 
-            // Verify member counts and ASSIGNED job statuses
-            assertEquals(2, memberCount(ds, assignA1.clusterId()));
-            assertEquals(1, memberCount(ds, assignB1.clusterId()));
-            assertEquals(3L, countAssignedJobs(ds));
+                recording.stop();
+                // Verify member counts and ASSIGNED job statuses
+                assertEquals(2, memberCount(ds, assignA1.clusterId()));
+                assertEquals(1, memberCount(ds, assignB1.clusterId()));
+                assertEquals(3L, countAssignedJobs(ds));
+
+                recording.dump(dump);
+            }
+            long caller = Thread.currentThread().threadId();
+            var ports = RecordingFile.readAllEvents(dump).stream()
+                    .filter(e -> e.getEventType().getName().equals("jdk.SocketWrite"))
+                    .filter(e -> e.getThread().getJavaThreadId() == caller)
+                    .map(e -> e.getInt("port"))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(Set.of(pg.getFirstMappedPort()), ports,
+                    "Expected JDBC writes and no other synchronous socket writes during local recovery");
         }
     }
 
@@ -153,16 +173,16 @@ class SplitCiFailureClusterRecoveryIntegrationTest {
         assertThrows(IllegalStateException.class,
                 () -> TransportBrokerAcl.requirePublishAuthorized("notification", "ci.failure_detected"));
 
-        // 5. Verify zero synchronous GitCI <-> AI dependency in service-gitci split sources & build.gradle.kts
+        // 5. Check direct AI dependency declarations and imports in GitCI, including nested packages
         String buildFile = Files.readString(Path.of("build.gradle.kts"));
         assertFalse(buildFile.contains("ai-api"), "service-gitci must not declare direct dependency on :ai-api");
         assertFalse(buildFile.contains("service-ai"), "service-gitci must not depend on :service-ai");
 
         Path splitGitciDir = Path.of("src/main/java/io/devflow/split/gitci");
-        try (var stream = Files.list(splitGitciDir)) {
+        try (var stream = Files.walk(splitGitciDir)) {
             for (Path javaFile : stream.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(javaFile);
-                assertFalse(source.contains("io.devflow.ai."),
+                assertFalse(source.contains("io.devflow.ai.") || source.contains("io.devflow.split.ai."),
                         "Split GitCI source " + javaFile.getFileName() + " must not import AI APIs synchronously");
             }
         }

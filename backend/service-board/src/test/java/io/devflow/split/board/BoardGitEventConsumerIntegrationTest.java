@@ -137,6 +137,18 @@ class BoardGitEventConsumerIntegrationTest {
                 assertEquals(0L, taskVersion(ds, taskManual));
                 assertEquals("STALE_MANUAL", receiptOutcome(ds, manualBlockedId));
 
+                // A tie belongs to the manual edit, even for an otherwise valid forward transition.
+                UUID tiedId = UUID.randomUUID();
+                var tied = new SplitEventEnvelope(tiedId, "git.commit_linked", 1, BASE.plusSeconds(60),
+                        UUID.randomUUID(), UUID.randomUUID(), wsA, taskManual,
+                        "gitci", "board", 2L, olderGitEvent.payloadJson());
+                assertEquals(BrokerPublishStatus.CONFIRMED, broker.publishMandatory(tied));
+                assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED,
+                        broker.consumeOne("board", env -> consumeUnchecked(consumer, env, BASE.plusSeconds(62))));
+                assertEquals("STALE_MANUAL", receiptOutcome(ds, tiedId));
+                assertEquals(todoCol, taskColumn(ds, taskManual));
+                assertEquals(0L, taskVersion(ds, taskManual));
+
                 // 5. Cross-workspace event targeting taskManual with wrong workspaceId -> zero mutation
                 SplitEventEnvelope wrongWs = new SplitEventEnvelope(
                         UUID.randomUUID(), "git.pr_merged", 1, BASE.plusSeconds(120),

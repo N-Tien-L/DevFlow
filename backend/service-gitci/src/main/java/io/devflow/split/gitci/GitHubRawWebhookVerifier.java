@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import javax.sql.DataSource;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 
 /**
  * T-085 D5 Task 7.1/7.2: Raw-bytes GitHub webhook HMAC-SHA256 verifier using the canonical
@@ -88,8 +90,9 @@ public final class GitHubRawWebhookVerifier {
             String contentType,
             byte[] rawBody,
             Instant now) throws SQLException {
-        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/json")) {
-            return VerificationResult.fail(415, "WEBHOOK_UNSUPPORTED_MEDIA", "Content-Type must be application/json");
+        if (!isJsonMediaType(contentType)) {
+            return VerificationResult.fail(415, "WEBHOOK_UNSUPPORTED_MEDIA",
+                    "Content-Type must be application/json with an optional UTF-8 charset");
         }
         if (rawBody == null || rawBody.length == 0) {
             return VerificationResult.fail(400, "WEBHOOK_INVALID_PAYLOAD", "Webhook body is required");
@@ -133,7 +136,8 @@ public final class GitHubRawWebhookVerifier {
         }
 
         JsonNode repoIdNode = payload.path("repository").path("id");
-        if (!repoIdNode.isIntegralNumber() || !String.valueOf(repoIdNode.asLong()).equals(repo.remoteRepoId())) {
+        if (!repoIdNode.isIntegralNumber() || !repoIdNode.canConvertToLong() || repoIdNode.longValue() <= 0
+                || !Long.toString(repoIdNode.longValue()).equals(repo.remoteRepoId())) {
             return VerificationResult.fail(401, "WEBHOOK_UNAUTHORIZED", "Webhook repository mismatch");
         }
 
@@ -143,6 +147,19 @@ public final class GitHubRawWebhookVerifier {
                         repo.remoteRepoId(), repo.repoName()),
                 payload,
                 sha256Hex(rawBody));
+    }
+
+    private static boolean isJsonMediaType(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        try {
+            MediaType type = MediaType.parseMediaType(contentType);
+            return "application".equals(type.getType()) && "json".equals(type.getSubtype())
+                    && (type.getCharset() == null || StandardCharsets.UTF_8.equals(type.getCharset()));
+        } catch (InvalidMediaTypeException ex) {
+            return false;
+        }
     }
 
     private boolean matchesSecret(UUID repositoryId, String ciphertext, byte[] rawBody, String signatureHeader) {

@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,7 +33,7 @@ import javax.sql.DataSource;
  * - Atomic writes to {@code git_commits}, {@code pull_requests}, {@code ci_pipelines},
  *   {@code ci_failures}, {@code ci_log_fetch_jobs}, {@code git_domain_event_outbox},
  *   {@code split_ci_task_failed_intents} (including late task links!), and {@code split_transport_deliveries}
- * - Stale PR protection (never regress MERGED -> OPEN)
+ * - Stale PR protection before metadata, links, or outbox writes
  * - Zero external provider calls on the webhook HTTP request path
  */
 public final class SplitGitHubWebhookService {
@@ -97,17 +98,25 @@ public final class SplitGitHubWebhookService {
         JsonNode payload = verified.payload();
         String normalizedEvent = eventName.trim().toLowerCase(Locale.ROOT);
 
-        return switch (normalizedEvent) {
-            case "push" -> handlePush(repo, deliveryId, verified.payloadSha256(), payload, now);
-            case "pull_request" -> handlePullRequest(repo, deliveryId, verified.payloadSha256(), payload, now);
-            case "workflow_run" -> handleWorkflowRun(repo, deliveryId, verified.payloadSha256(), payload, now);
-            default -> {
-                if (tryRecordSimpleReceipt(repo.repositoryId(), deliveryId, verified.payloadSha256(), normalizedEvent, now)) {
-                    yield WebhookOutcome.accepted();
+        try {
+            return switch (normalizedEvent) {
+                case "push" -> handlePush(repo, deliveryId, verified.payloadSha256(), payload, now);
+                case "pull_request" -> handlePullRequest(repo, deliveryId, verified.payloadSha256(), payload, now);
+                case "workflow_run" -> handleWorkflowRun(repo, deliveryId, verified.payloadSha256(), payload, now);
+                default -> {
+                    if (tryRecordSimpleReceipt(repo.repositoryId(), deliveryId, verified.payloadSha256(), normalizedEvent, now)) {
+                        yield WebhookOutcome.accepted();
+                    }
+                    yield WebhookOutcome.duplicate();
                 }
-                yield WebhookOutcome.duplicate();
+            };
+        } catch (SQLException ex) {
+            // A PostgreSQL lock timeout rolls back the receipt and permits redelivery.
+            if ("55P03".equals(ex.getSQLState())) {
+                return WebhookOutcome.error(503, "WEBHOOK_UNAVAILABLE", "Webhook processing is temporarily unavailable");
             }
-        };
+            throw ex;
+        }
     }
 
     private WebhookOutcome handlePush(
@@ -155,8 +164,10 @@ public final class SplitGitHubWebhookService {
                         repo.workspaceId(), repo.boardId(), List.copyOf(allKeys));
 
         try (Connection conn = gitciDataSource.getConnection()) {
+            conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
+                lockRepositoryForWrite(conn, repo.repositoryId());
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "push", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
@@ -190,7 +201,7 @@ public final class SplitGitHubWebhookService {
                                     "git.commit_linked", commit.sha(), repo.repoName(),
                                     null, commit.authorName(), null, commit.committedAt());
                             // Late task link: if a FAILED CI pipeline already exists for this SHA, emit durable ci.task_failed intent!
-                            enqueueLateCiTaskFailedIntents(conn, repo, commit.sha(), taskId, correlationId, now);
+                            enqueueLateCiTaskFailedIntents(conn, repo, commit.sha(), List.of(taskId), correlationId);
                         }
                     }
                     syncCommitSingleTaskMirror(conn, commitId);
@@ -227,7 +238,8 @@ public final class SplitGitHubWebhookService {
         String prUrl = pr.path("html_url").asText("https://github.com/" + repo.repoName() + "/pull/" + prNumber);
         boolean merged = pr.path("merged").asBoolean(false);
         String state = pr.path("state").asText("open").trim().toLowerCase(Locale.ROOT);
-        Instant providerUpdatedAt = parseInstant(pr.path("updated_at").asText(null), now);
+        Instant providerUpdatedAt = parseInstant(pr.path("updated_at").asText(null), null);
+        Instant occurredAt = providerUpdatedAt == null ? now : providerUpdatedAt;
 
         String incomingStatus = merged ? "MERGED" : ("closed".equals(state) ? "CLOSED" : "OPEN");
 
@@ -253,20 +265,25 @@ public final class SplitGitHubWebhookService {
         }
 
         try (Connection conn = gitciDataSource.getConnection()) {
+            conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
+                lockRepositoryForWrite(conn, repo.repositoryId());
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "pull_request", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
                 }
 
-                String existingStatus = findExistingPrStatus(conn, repo.repositoryId(), prNumber);
-                boolean staleAfterMerge = "MERGED".equals(existingStatus) && !"MERGED".equals(incomingStatus);
-                String effectiveStatus = staleAfterMerge ? "MERGED" : incomingStatus;
+                PullRequestState previous = findExistingPr(conn, repo.repositoryId(), prNumber);
+                if (previous != null && previous.shouldIgnore(incomingStatus, providerUpdatedAt)) {
+                    completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "pull_request", now);
+                    conn.commit();
+                    return WebhookOutcome.accepted();
+                }
 
-                UUID prId = upsertPullRequest(
+                PersistedPullRequest persisted = upsertPullRequest(
                         conn, repo.repositoryId(), prNumber, title, sourceBranch, targetBranch,
-                        effectiveStatus, prUrl, providerUpdatedAt, headSha);
+                        incomingStatus, prUrl, providerUpdatedAt, headSha, occurredAt);
 
                 Map<UUID, String> taskSources = new LinkedHashMap<>();
                 for (String k : titleKeys) {
@@ -282,20 +299,22 @@ public final class SplitGitHubWebhookService {
                     }
                 }
 
-                UUID correlationId = UUID.randomUUID();
                 for (var entry : taskSources.entrySet()) {
-                    insertPrTaskLink(conn, prId, entry.getKey(), entry.getValue());
-                    if (headSha != null) {
-                        enqueueLateCiTaskFailedIntents(conn, repo, headSha, entry.getKey(), correlationId, now);
-                    }
+                    insertPrTaskLink(conn, persisted.id(), entry.getKey(), entry.getValue());
                 }
-                syncPrSingleTaskMirror(conn, prId);
+                if (persisted.headSha() != null) {
+                    boolean headChanged = previous != null && !persisted.headSha().equals(previous.headSha());
+                    Collection<UUID> affectedTasks = headChanged
+                            ? findPullRequestTasks(conn, persisted.id()) : taskSources.keySet();
+                    enqueueLateCiTaskFailedIntents(conn, repo, persisted.headSha(), affectedTasks, UUID.randomUUID());
+                }
+                syncPrSingleTaskMirror(conn, persisted.id());
 
-                // Emit transition events ONLY for opened (if not stale after merge) or closed+merged
                 String outboxEventType = null;
-                if (!staleAfterMerge && "opened".equals(action)) {
+                if (previous == null && "opened".equals(action)) {
                     outboxEventType = "git.pr_opened";
-                } else if ("closed".equals(action) && merged) {
+                } else if ("closed".equals(action) && merged
+                        && (previous == null || !"MERGED".equals(previous.status()))) {
                     outboxEventType = "git.pr_merged";
                 }
 
@@ -304,7 +323,7 @@ public final class SplitGitHubWebhookService {
                         enqueueGitDomainOutbox(
                                 conn, repo.repositoryId(), repo.workspaceId(), taskId,
                                 outboxEventType, "pr:" + prNumber, repo.repoName(),
-                                prUrl, null, actorGithubId, providerUpdatedAt);
+                                prUrl, null, actorGithubId, occurredAt);
                     }
                 }
 
@@ -351,8 +370,10 @@ public final class SplitGitHubWebhookService {
         Instant startedAt = parseInstant(wr.path("run_started_at").asText(null), null);
 
         try (Connection conn = gitciDataSource.getConnection()) {
+            conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
+                lockRepositoryForWrite(conn, repo.repositoryId());
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "workflow_run", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
@@ -473,9 +494,11 @@ public final class SplitGitHubWebhookService {
             Connection conn,
             GitHubRawWebhookVerifier.VerifiedRepository repo,
             String commitSha,
-            UUID taskId,
-            UUID correlationId,
-            Instant now) throws SQLException {
+            Collection<UUID> taskIds,
+            UUID correlationId) throws SQLException {
+        if (taskIds.isEmpty()) {
+            return;
+        }
         List<FailedPipelineRef> failedPipelines = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT id, pipeline_id, run_attempt, COALESCE(provider_updated_at, created_at)
@@ -495,11 +518,13 @@ public final class SplitGitHubWebhookService {
                 }
             }
         }
-        for (FailedPipelineRef fp : failedPipelines) {
-            persistCiTaskFailedIntent(
-                    conn, fp.pipelineId(), taskId, repo.repositoryId(), repo.workspaceId(),
-                    fp.providerRunId(), fp.runAttempt(), repo.repoName(), commitSha,
-                    correlationId, fp.pipelineId(), fp.occurredAt());
+        for (UUID taskId : taskIds) {
+            for (FailedPipelineRef fp : failedPipelines) {
+                persistCiTaskFailedIntent(
+                        conn, fp.pipelineId(), taskId, repo.repositoryId(), repo.workspaceId(),
+                        fp.providerRunId(), fp.runAttempt(), repo.repoName(), commitSha,
+                        correlationId, fp.pipelineId(), fp.occurredAt());
+            }
         }
     }
 
@@ -678,6 +703,22 @@ public final class SplitGitHubWebhookService {
                 && (repo.boardId() == null || repo.boardId().equals(ref.boardId()));
     }
 
+    private static void lockRepositoryForWrite(Connection conn, UUID repositoryId) throws SQLException {
+        // Serialize before receipts and link discovery so the next writer sees the committed pipeline or links.
+        // A repository row also gives overlapping multi-commit pushes one consistent lock order.
+        try (var statement = conn.createStatement()) {
+            statement.execute("SET LOCAL lock_timeout = '2s'");
+        }
+        try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM repositories WHERE id = ? FOR NO KEY UPDATE")) {
+            ps.setObject(1, repositoryId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SQLException("Webhook repository disappeared before processing");
+                }
+            }
+        }
+    }
+
     private boolean tryRecordSimpleReceipt(
             UUID repositoryId, String deliveryId, String payloadSha256, String eventName, Instant now)
             throws SQLException {
@@ -795,21 +836,40 @@ public final class SplitGitHubWebhookService {
         }
     }
 
-    private static String findExistingPrStatus(Connection conn, UUID repositoryId, int prNumber) throws SQLException {
+    private record PullRequestState(String status, Instant providerUpdatedAt, String headSha) {
+        boolean shouldIgnore(String incomingStatus, Instant incomingUpdatedAt) {
+            return incomingUpdatedAt == null
+                    || ("MERGED".equals(status) && !"MERGED".equals(incomingStatus))
+                    || (providerUpdatedAt != null && incomingUpdatedAt.isBefore(providerUpdatedAt));
+        }
+    }
+
+    private static PullRequestState findExistingPr(Connection conn, UUID repositoryId, int prNumber)
+            throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
-                SELECT status FROM pull_requests WHERE repository_id = ? AND pr_number = ? FOR UPDATE
+                SELECT status, provider_updated_at, head_sha FROM pull_requests
+                WHERE repository_id = ? AND pr_number = ? FOR UPDATE
                 """)) {
             ps.setObject(1, repositoryId);
             ps.setInt(2, prNumber);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? rs.getString(1) : null;
+                if (!rs.next()) {
+                    return null;
+                }
+                Timestamp providerUpdatedAt = rs.getTimestamp(2);
+                return new PullRequestState(rs.getString(1),
+                        providerUpdatedAt == null ? null : providerUpdatedAt.toInstant(), rs.getString(3));
             }
         }
     }
 
-    private static UUID upsertPullRequest(
+    private record PersistedPullRequest(UUID id, String headSha) {
+    }
+
+    private static PersistedPullRequest upsertPullRequest(
             Connection conn, UUID repositoryId, int prNumber, String title, String sourceBranch,
-            String targetBranch, String status, String prUrl, Instant providerUpdatedAt, String headSha)
+            String targetBranch, String status, String prUrl, Instant providerUpdatedAt, String headSha,
+            Instant occurredAt)
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO pull_requests (
@@ -820,19 +880,17 @@ public final class SplitGitHubWebhookService {
                     title = EXCLUDED.title,
                     source_branch = EXCLUDED.source_branch,
                     target_branch = EXCLUDED.target_branch,
-                    status = CASE
-                        WHEN pull_requests.status = 'MERGED' THEN 'MERGED'
-                        ELSE EXCLUDED.status
-                    END,
+                    status = EXCLUDED.status,
                     pr_url = EXCLUDED.pr_url,
                     provider_updated_at = COALESCE(EXCLUDED.provider_updated_at, pull_requests.provider_updated_at),
                     head_sha = COALESCE(EXCLUDED.head_sha, pull_requests.head_sha),
                     head_sha_updated_at = CASE
-                        WHEN EXCLUDED.head_sha IS NOT NULL THEN EXCLUDED.head_sha_updated_at
-                        ELSE pull_requests.head_sha_updated_at
+                        WHEN EXCLUDED.head_sha IS NULL THEN pull_requests.head_sha_updated_at
+                        WHEN pull_requests.head_sha IS DISTINCT FROM EXCLUDED.head_sha THEN EXCLUDED.head_sha_updated_at
+                        ELSE COALESCE(pull_requests.head_sha_updated_at, EXCLUDED.head_sha_updated_at)
                     END,
                     updated_at = CURRENT_TIMESTAMP
-                RETURNING id
+                RETURNING id, head_sha
                 """)) {
             ps.setObject(1, repositoryId);
             ps.setInt(2, prNumber);
@@ -843,10 +901,10 @@ public final class SplitGitHubWebhookService {
             ps.setString(7, truncate(prUrl, 512));
             ps.setTimestamp(8, providerUpdatedAt == null ? null : Timestamp.from(providerUpdatedAt));
             ps.setString(9, headSha);
-            ps.setTimestamp(10, headSha == null ? null : Timestamp.from(providerUpdatedAt));
+            ps.setTimestamp(10, headSha == null ? null : Timestamp.from(occurredAt));
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
-                return rs.getObject(1, UUID.class);
+                return new PersistedPullRequest(rs.getObject(1, UUID.class), rs.getString(2));
             }
         }
     }
@@ -863,6 +921,21 @@ public final class SplitGitHubWebhookService {
             ps.setString(3, sourceKind);
             ps.executeUpdate();
         }
+    }
+
+    private static List<UUID> findPullRequestTasks(Connection conn, UUID prId) throws SQLException {
+        var tasks = new ArrayList<UUID>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT task_id FROM git_pull_request_task_links WHERE pull_request_id = ? ORDER BY task_id
+                """)) {
+            ps.setObject(1, prId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    tasks.add(rs.getObject(1, UUID.class));
+                }
+            }
+        }
+        return tasks;
     }
 
     private static void syncPrSingleTaskMirror(Connection conn, UUID prId) throws SQLException {
