@@ -35,15 +35,15 @@ authorization, durability, restore and five service/database boundaries througho
 
 ## 4. D3 — Restricted profile and bootstrap before exposure
 
-- [ ] 4.1 Generate positive and negative tests for all 194 rows in Appendix D including literal precedence, method aliases, overlapping workspace paths, direct owner calls and internal bypass. Add interrupted seed, conflicting owner and production-refusal cases.
-- [ ] 4.2 Enforce default deny in gateway and services. Test closed operations as authorized users and check no grants, leaked data, mutations or outgoing effects. Keep unsupported jobs disabled. Fail CI on unclassified routes.
-- [ ] 4.3 Build the protected fixture runner and Auth bootstrap from design §6. Verify two verified members, outsider, two workspaces, prebound provider IDs and safe repeat with signup closed.
+- [x] 4.1 Generate positive and negative tests for all 194 rows in Appendix D including literal precedence, method aliases, overlapping workspace paths, direct owner calls and internal bypass. Add interrupted seed, conflicting owner and production-refusal cases.
+- [x] 4.2 Enforce default deny in gateway and services. Test closed operations as authorized users and check no grants, leaked data, mutations or outgoing effects. Keep unsupported jobs disabled. Fail CI on unclassified routes.
+- [x] 4.3 Build the protected fixture runner and Auth bootstrap from design §6. Verify two verified members, outsider, two workspaces, prebound provider IDs and safe repeat with signup closed.
 
 ## 5. D3 — Gate A, Auth and Board through TLS
 
 - [ ] 5.1 Fail contract tests for unauthorized pairs, payloads, timeout, stale decision, forged identity, IDOR and dependency outages. Fail closed on an untrusted TLS chain, missing prerequisites or a credential on the wrong transport. Fail H2 and Vitest tests for OAuth provisioning, PKCE/channel replay, MFA bypass, stale sid, PAT confusion, refresh and revoke-others. Port `MobileOAuthPkceApiIntegrationTest` and `ProfileSessionsAndInvitePreviewApiIntegrationTest` with restricted preview denial.
-- [ ] 5.2 Implement private caller verification, split signing and Auth decisions. Test key rotation and reject unknown keys. Verify account and family revocation without stale grants, failure of required Redis checks, rate limits and Turnstile. Enforce prebinding before web or mobile sign-in mutates identity.
-- [ ] 5.3 Wire Board reads and writes through scoped adapters. Test two-member create/list/move, optimistic conflict, outsider denial and no network waits inside write transactions. Keep Auth independent of Board.
+- [x] 5.2 Implement private caller verification, split signing and Auth decisions. Test key rotation and reject unknown keys. Verify account and family revocation without stale grants, failure of required Redis checks, rate limits and Turnstile. Enforce prebinding before web or mobile sign-in mutates identity.
+- [x] 5.3 Wire Board reads and writes through scoped adapters. Test two-member create/list/move, optimistic conflict, outsider denial and no network waits inside write transactions. Keep Auth independent of Board.
 - [ ] 5.4 Configure Nginx TLS, exact OAuth/webhook forwarding, gateway and authenticated WSS handshake. Test native absent Origin, denied browser origins and missing STOMP credentials. Check PAT rejection on REST and STOMP, and JWT rejection on MCP in the isolated enabled-profile tests. Start process CI and staging smoke with gateway URL, private health and bootstrap instead of registration.
 - [ ] 5.5 Gate A requires six probes, live Auth/Board round trip, mobile-trusted HTTPS and WSS, forged/revoked/outsider rejection and independent Board restart. Capture hostname, chain, callback registration and physical device HTTPS and STOMP CONNECT results on the temporary edge. No certificate overrides. On slip stop expansion and resolve these checks first.
 
