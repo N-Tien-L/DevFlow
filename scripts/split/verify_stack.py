@@ -22,10 +22,20 @@ for name, service in services.items():
         raise ValueError('Migration must be independent of offline provisioning')
     if name in owners or name.startswith('migrate-') or name == 'gateway':
         secrets = [s['source'] for s in service.get('secrets', [])]
-        expected = [] if name == 'gateway' else [
-            name.replace('migrate-', '') + ('_migration' if name.startswith('migrate-') else '_runtime')]
+        if name == 'gateway':
+            expected = ['internal_hmac']
+        elif name.startswith('migrate-'):
+            expected = [name.replace('migrate-', '') + '_migration']
+        elif name == 'auth':
+            expected = ['auth_runtime', 'cache', 'internal_hmac']
+        elif name == 'board':
+            expected = ['board_runtime', 'broker_password', 'internal_hmac']
+        elif name == 'notification':
+            expected = ['notification_runtime', 'broker_password', 'internal_hmac']
+        else:
+            expected = [name + '_runtime']
         if secrets != expected:
-            raise ValueError(f'Unexpected secrets for {name}')
+            raise ValueError(f'Unexpected secrets for {name}: got {secrets}, expected {expected}')
         if name in owners and service['depends_on']['migrate-' + name]['condition'] != 'service_completed_successfully':
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:

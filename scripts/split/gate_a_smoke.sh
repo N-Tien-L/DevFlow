@@ -31,8 +31,11 @@ trap cleanup EXIT
 for secret in admin {auth,board,gitci,ai,notification}_{runtime,migration}; do
     openssl rand -hex 32 > "$SPLIT_SECRETS/$secret"
 done
-printf 'default_user = devflow\ndefault_pass = %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/broker"
+broker_pass=$(openssl rand -hex 32)
+printf 'default_user = devflow\ndefault_pass = %s\n' "$broker_pass" > "$SPLIT_SECRETS/broker"
+printf '%s\n' "$broker_pass" > "$SPLIT_SECRETS/broker_password"
 printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
+openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
 chmod 0444 "$SPLIT_SECRETS"/*
 
 # An ephemeral Ed25519 key and session are confined to this isolated Compose project.
@@ -170,6 +173,8 @@ auth_sql -q -c "
     VALUES (gen_random_uuid(), '$session_id', '$user_id', now() + interval '10 minutes', $token_version, now());
     COMMIT;"
 board_sql -q -c "INSERT INTO public.boards (id, workspace_id, name) VALUES ('$board_id', '$workspace_id', 'Gate A smoke')"
+todo_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'TODO', 0, 'TODO') RETURNING id" | head -n 1)
+inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'IN_PROGRESS', 1, 'IN_PROGRESS') RETURNING id" | head -n 1)
 
 base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 iat=$(date +%s)
@@ -200,7 +205,47 @@ assert_service_deny gateway 403 GET "/api/v1/workspaces/$foreign_workspace/board
 for path in /api/v1/auth/me "$boards_path"; do
     assert_service_deny gateway 401 GET "$path" "Authorization: Bearer $forged" AUTH_INVALID_TOKEN
 done
+
+# End-to-end live Board create/move + RabbitMQ relay -> Notification inbox across Notification stop/restart
+notif_sql() { stack exec -T postgres psql -U postgres -d devflow_notification -XAt -v ON_ERROR_STOP=1 "$@"; }
+stack stop notification >/dev/null
+created_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"Gate A live task\",\"assigneeIds\":[\"$user_id\"]}" \
+    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
+task_id=$(printf '%s' "$created_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
+moved_json=$(stack exec -T gateway curl -fsS --max-time 5 -X PATCH \
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$inprog_col_id\",\"expectedVersion\":1}" \
+    "http://localhost:8080/api/v1/tasks/$task_id/move")
+printf '%s' "$moved_json" | python3 -c 'import json, sys; assert json.load(sys.stdin)["version"] == 2'
+stale_code=$(stack exec -T gateway curl -sS --max-time 5 -X PATCH -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$todo_col_id\",\"expectedVersion\":1}" \
+    "http://localhost:8080/api/v1/tasks/$task_id/move")
+[[ "$stale_code" == "409" ]]
+
+stack start notification >/dev/null
+delivered=0
+for _ in $(seq 1 30); do
+    cnt=$(notif_sql -c "SELECT count(*) FROM public.notifications WHERE recipient_id='$user_id' AND reference_id='$task_id' AND type='TASK_ASSIGNED'")
+    if [[ "$cnt" == "1" ]]; then
+        delivered=1
+        break
+    fi
+    sleep 1
+done
+[[ "$delivered" == "1" ]]
+
+# Live STOMP CONNECT over WebSocket /ws: valid JWT -> CONNECTED, revoked JWT -> ERROR
+stomp_connect_check() {
+    local token=$1 expected_frame=$2
+    stack exec -T gateway java -jar /opt/devflow/boot.jar stomp-probe "$token" "$expected_frame"
+}
+stomp_connect_check "$access" "CONNECTED"
+
 auth_sql -q -c "UPDATE public.refresh_tokens SET revoked_at=now() WHERE family_id='$session_id'"
+stomp_connect_check "$access" "ERROR"
 for path in /api/v1/auth/me "$boards_path"; do
     assert_service_deny gateway 401 GET "$path" "Authorization: Bearer $access" AUTH_SESSION_REVOKED
 done

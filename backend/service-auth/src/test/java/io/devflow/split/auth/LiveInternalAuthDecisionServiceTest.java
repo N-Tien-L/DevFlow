@@ -160,6 +160,43 @@ class LiveInternalAuthDecisionServiceTest {
         verifyNoInteractions(state);
     }
 
+    @Test
+    void redisProbeRejectsNoauthAndRequiresAuthenticatedPong(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        // 1. Server replies -NOAUTH -> probe MUST fail closed (false)
+        try (var server = new java.net.ServerSocket(0)) {
+            Thread responder = Thread.ofVirtual().start(() -> {
+                try (var client = server.accept()) {
+                    client.getInputStream().read(new byte[64]);
+                    client.getOutputStream().write("-NOAUTH Authentication required.\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                } catch (Exception ignored) {
+                }
+            });
+            assertThat(LiveInternalAuthDecisionService.redisProbe("127.0.0.1", server.getLocalPort()).getAsBoolean()).isFalse();
+            responder.join(1000);
+        }
+
+        // 2. Server expects AUTH + PING and replies +OK\r\n+PONG\r\n -> probe succeeds (true)
+        java.nio.file.Path secretFile = dir.resolve("cache");
+        java.nio.file.Files.writeString(secretFile, "requirepass supersecret\n");
+        try (var server = new java.net.ServerSocket(0)) {
+            Thread responder = Thread.ofVirtual().start(() -> {
+                try (var client = server.accept()) {
+                    byte[] buf = new byte[256];
+                    int read = client.getInputStream().read(buf);
+                    String req = new String(buf, 0, Math.max(0, read), java.nio.charset.StandardCharsets.UTF_8);
+                    if (req.contains("AUTH") && req.contains("supersecret") && req.contains("PING")) {
+                        client.getOutputStream().write("+OK\r\n+PONG\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    } else {
+                        client.getOutputStream().write("-WRONGPASS\r\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+            assertThat(LiveInternalAuthDecisionService.redisProbe("127.0.0.1", server.getLocalPort(), secretFile.toString()).getAsBoolean()).isTrue();
+            responder.join(1000);
+        }
+    }
+
     private static void assertUnavailable(AuthDecisionResponse result) {
         assertThat(result.status()).isEqualTo(UNAVAILABLE_DEPENDENCY);
         assertThat(result.httpStatus()).isEqualTo(503);

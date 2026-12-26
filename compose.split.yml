@@ -112,6 +112,10 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: gateway}
     mem_limit: 448m
+    environment:
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+    secrets:
+      - internal_hmac
     depends_on:
       auth: {condition: service_healthy}
       board: {condition: service_healthy}
@@ -134,10 +138,18 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: service-auth}
     mem_limit: 512m
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD_FILE: /run/secrets/cache
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - {source: auth_runtime, target: db_password}
+      - cache
+      - internal_hmac
     depends_on:
       migrate-auth: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
 
   migrate-board:
     <<: *job
@@ -154,10 +166,19 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: service-board}
     mem_limit: 640m
+    environment:
+      SPLIT_BROKER_HOST: rabbitmq
+      SPLIT_BROKER_PORT: "5672"
+      SPLIT_BROKER_USER: devflow
+      SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - {source: board_runtime, target: db_password}
+      - broker_password
+      - internal_hmac
     depends_on:
       migrate-board: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
 
   migrate-gitci:
     <<: *job
@@ -214,10 +235,20 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: service-notification}
     mem_limit: 448m
+    environment:
+      SPLIT_BROKER_HOST: rabbitmq
+      SPLIT_BROKER_PORT: "5672"
+      SPLIT_BROKER_USER: devflow
+      SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      SPLIT_NOTIFICATION_LOCAL_REHEARSAL: "true"
     secrets:
       - {source: notification_runtime, target: db_password}
+      - broker_password
+      - internal_hmac
     depends_on:
       migrate-notification: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
 
 volumes:
   pgdata:
@@ -225,7 +256,9 @@ volumes:
 secrets:
   admin: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/admin"}
   broker: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/broker"}
+  broker_password: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/broker_password"}
   cache: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/cache"}
+  internal_hmac: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/internal_hmac"}
   auth_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_runtime"}
   auth_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_migration"}
   board_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/board_runtime"}

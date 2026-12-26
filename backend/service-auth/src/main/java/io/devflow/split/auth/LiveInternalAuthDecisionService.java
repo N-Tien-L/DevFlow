@@ -60,7 +60,8 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         var sessions = new SplitAuthJdbcSessionVerifier(dataSource,
                 Duration.parse(System.getenv().getOrDefault("JWT_REFRESH_REUSE_GRACE", "PT30S")), Set.of());
         return new LiveInternalAuthDecisionService(runtimeJwt(clock), sessions, redisProbe(
-                System.getenv().getOrDefault("REDIS_HOST", "redis"), redisPort()), clock);
+                System.getenv().getOrDefault("REDIS_HOST", "redis"), redisPort(),
+                System.getenv("REDIS_PASSWORD_FILE")), clock);
     }
 
     private static SplitJwtVerifier runtimeJwt(Clock clock) {
@@ -85,7 +86,7 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
 
     private static BooleanSupplier localRedisProbe() {
         String host = System.getenv("REDIS_HOST");
-        return host == null ? () -> true : redisProbe(host, redisPort());
+        return host == null ? () -> true : redisProbe(host, redisPort(), System.getenv("REDIS_PASSWORD_FILE"));
     }
 
     private static int redisPort() {
@@ -93,6 +94,10 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
     }
 
     static BooleanSupplier redisProbe(String host, int port) {
+        return redisProbe(host, port, null);
+    }
+
+    static BooleanSupplier redisProbe(String host, int port, String passwordFile) {
         if (host.isBlank() || port < 1 || port > 65535) {
             throw new IllegalArgumentException("Invalid Redis host or port");
         }
@@ -100,14 +105,33 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
             try (var socket = new Socket()) {
                 socket.connect(new InetSocketAddress(host, port), 300);
                 socket.setSoTimeout(300);
+                String password = readRedisPassword(passwordFile);
+                if (password != null) {
+                    byte[] passBytes = password.getBytes(StandardCharsets.UTF_8);
+                    String authCmd = "*2\r\n$4\r\nAUTH\r\n$" + passBytes.length + "\r\n" + password
+                            + "\r\n*1\r\n$4\r\nPING\r\n";
+                    socket.getOutputStream().write(authCmd.getBytes(StandardCharsets.UTF_8));
+                    String reply = new String(socket.getInputStream().readNBytes(12), StandardCharsets.US_ASCII);
+                    return "+OK\r\n+PONG\r\n".equals(reply);
+                }
                 socket.getOutputStream().write("*1\r\n$4\r\nPING\r\n".getBytes(StandardCharsets.US_ASCII));
                 String reply = new String(socket.getInputStream().readNBytes(7), StandardCharsets.US_ASCII);
-                // A password-protected instance can establish health without exposing its secret to Auth.
-                return "+PONG\r\n".equals(reply) || "-NOAUTH".equals(reply);
+                return "+PONG\r\n".equals(reply);
             } catch (IOException unavailable) {
                 return false;
             }
         };
+    }
+
+    private static String readRedisPassword(String passwordFile) throws IOException {
+        if (passwordFile == null || passwordFile.isBlank()) {
+            return null;
+        }
+        String raw = Files.readString(Path.of(passwordFile)).strip();
+        if (raw.startsWith("requirepass ")) {
+            raw = raw.substring("requirepass ".length()).strip();
+        }
+        return raw.isEmpty() ? null : raw;
     }
 
     /** The required Redis probe is supplied by the private runtime wiring. */

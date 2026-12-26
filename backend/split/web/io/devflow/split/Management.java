@@ -114,9 +114,11 @@ public class Management {
     SplitRuntimeEndpoints splitRuntimeEndpoints(Environment env,
             ObjectProvider<InternalAuthDecisionService> auth,
             ObjectProvider<SplitRuntimeEndpoints.BoardReader> board,
+            ObjectProvider<SplitRuntimeEndpoints.BoardWriter> boardWriter,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime) {
         return new SplitRuntimeEndpoints(env.getProperty("devflow.split.owner", ""),
-                auth.getIfAvailable(), board.getIfAvailable(), realtime.getIfAvailable(),
+                auth.getIfAvailable(), board.getIfAvailable(), boardWriter.getIfAvailable(),
+                realtime.getIfAvailable(),
                 env.getProperty("devflow.split.auth-url", "http://auth:8080"),
                 env.getProperty("devflow.split.board-url", "http://board:8080"));
     }
