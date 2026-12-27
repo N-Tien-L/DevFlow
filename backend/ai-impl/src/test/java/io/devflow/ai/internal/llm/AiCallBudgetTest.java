@@ -1,10 +1,14 @@
 package io.devflow.ai.internal.llm;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +46,22 @@ class AiCallBudgetTest {
             assertThat(AiCallBudget.permitsRetryAfter(
                     new UncheckedIOException(new HttpTimeoutException("no answer")))).isFalse();
             assertThatThrownBy(AiCallBudget::acquire).isInstanceOf(AiCallBudget.Exhausted.class);
+        }
+    }
+
+    @Test
+    void onlyAFailureThatProvesNothingIsRunningAllowsAnotherCall() {
+        for (var failure : List.of(new UncheckedIOException(new ConnectException("refused")),
+                new IllegalStateException("HTTP 503"))) {
+            try (var budget = AiCallBudget.open(2, Instant.now().plusSeconds(60), CALL)) {
+                assertThat(AiCallBudget.permitsRetryAfter(failure)).as(failure.toString()).isTrue();
+            }
+        }
+        // A read timeout after the headers closes the stream and says no more than this.
+        for (var failure : List.of(new UncheckedIOException(new IOException("closed")), new CancellationException())) {
+            try (var budget = AiCallBudget.open(2, Instant.now().plusSeconds(60), CALL)) {
+                assertThat(AiCallBudget.permitsRetryAfter(failure)).as(failure.toString()).isFalse();
+            }
         }
     }
 

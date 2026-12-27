@@ -1,10 +1,11 @@
 package io.devflow.ai.internal.llm;
 
+import java.io.IOException;
+import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
-import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CancellationException;
 
 /**
  * The provider calls one request may pay for, across the transport retry, output repair and the structured
@@ -60,22 +61,24 @@ public final class AiCallBudget implements AutoCloseable {
     }
 
     /**
-     * Whether another call may follow this failure. A request that timed out may already be paid for and may
-     * still be running, so it ends the budget. A connect timeout sent nothing.
+     * Whether another call may follow this failure. Only a connection that never opened and an error status
+     * prove that nothing is running or paid for. A read timeout can look like any broken connection: after the
+     * headers it is a plain {@code IOException: closed}. So every other transport failure ends the budget.
      */
     static boolean permitsRetryAfter(Throwable failure) {
         AiCallBudget budget = CURRENT.get();
         if (budget == null) {
             return true;
         }
-        for (Throwable cause = failure; cause != null && cause != cause.getCause(); cause = cause.getCause()) {
-            if (cause instanceof HttpConnectTimeoutException) {
-                break;
-            }
-            if (cause instanceof HttpTimeoutException || cause instanceof SocketTimeoutException) {
-                budget.calls = 0;
-                break;
-            }
+        boolean broken = false;
+        boolean connected = true;
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 20; depth++, cause = cause.getCause()) {
+            broken |= cause instanceof IOException || cause instanceof CancellationException;
+            connected &= !(cause instanceof HttpConnectTimeoutException || cause instanceof ConnectException);
+        }
+        if (broken && connected) {
+            budget.calls = 0;
         }
         return budget.calls > 0 && !Instant.now().isAfter(budget.latestStart);
     }

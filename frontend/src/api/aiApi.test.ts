@@ -52,9 +52,9 @@ describe('aiApi', () => {
 
     await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345' })).resolves.toEqual(suggestedFixPayload);
 
-    expect(AI_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(AI_REQUEST_TIMEOUT_MS).toBe(65_000);
     expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/suggested-fix');
-    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 30_000 });
+    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000 });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ pipelineId: '12345' });
   });
 
@@ -64,7 +64,7 @@ describe('aiApi', () => {
     await expect(requestAiChecklist(request, 'task-1')).resolves.toEqual(checklistPayload);
 
     expect(calls[0].path).toBe('/api/v1/ai/tasks/task-1/checklist');
-    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 30_000 });
+    expect(calls[0].init).toMatchObject({ method: 'POST', timeoutMs: 65_000 });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
   });
 

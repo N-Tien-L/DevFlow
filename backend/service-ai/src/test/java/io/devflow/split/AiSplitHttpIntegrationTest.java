@@ -74,6 +74,9 @@ class AiSplitHttpIntegrationTest {
 
     private final List<ServletWebServerApplicationContext> contexts = new ArrayList<>();
 
+    /** Not a status: headers and the start of a body, then silence. */
+    private static final int STALLED_BODY = -1;
+
     private record Answer(int status, String content, int delayMs) {}
 
     private record Stack(ServletWebServerApplicationContext owner, ServletWebServerApplicationContext gateway) {}
@@ -197,19 +200,24 @@ class AiSplitHttpIntegrationTest {
     void sessionAndMembershipAreCheckedAgainBeforeTheAnswerLeaves() throws Exception {
         var stack = stack(temp.resolve("provider.key"));
         record Change(java.util.function.Consumer<UUID> apply, int status) {}
-        for (var change : List.of(new Change(REVOKED::add, 401), new Change(REMOVED::add, 403),
-                new Change(user -> AUTH_UP.set(false), 503))) {
-            AUTH_UP.set(true);
-            UUID user = UUID.randomUUID();
-            answer(200, draftJson("Unreleased-board"), 0);
-            duringCall = () -> change.apply().accept(user);
+        record Content(String path, String json) {}
+        String refusal = JSON.writeValueAsString(Map.of("plannable", false, "unplannableReason", "Unreleased-board"));
+        for (var content : List.of(new Content(DRAFTS, draftJson("Unreleased-board")), new Content(DRAFTS, refusal),
+                new Content(BREAKDOWN, breakdownJson().replace("First", "Unreleased-board")))) {
+            for (var change : List.of(new Change(REVOKED::add, 401), new Change(REMOVED::add, 403),
+                    new Change(user -> AUTH_UP.set(false), 503))) {
+                AUTH_UP.set(true);
+                UUID user = UUID.randomUUID();
+                answer(200, content.json(), 0);
+                duringCall = () -> change.apply().accept(user);
 
-            var response = send(stack, DRAFTS, user, body(WORKSPACE, "A brief"));
+                var response = send(stack, content.path(), user, body(WORKSPACE, "A brief"));
 
-            assertThat(response.statusCode()).as(response.body()).isEqualTo(change.status());
-            assertThat(response.body()).doesNotContain("Unreleased-board");
+                assertThat(response.statusCode()).as(content + " " + response.body()).isEqualTo(change.status());
+                assertThat(response.body()).doesNotContain("Unreleased-board");
+            }
         }
-        assertThat(PROVIDER_CALLS).hasValue(3);
+        assertThat(PROVIDER_CALLS).hasValue(9);
     }
 
     @Test
@@ -249,6 +257,38 @@ class AiSplitHttpIntegrationTest {
         assertThat(response.headers().firstValue("Retry-After")).isPresent();
         Thread.sleep(1000);
         assertThat(PROVIDER_CALLS).hasValue(1);
+
+        // The provider starts its answer and stalls. That is a timeout too, and the call may be paid for.
+        answer(STALLED_BODY, "", 2500);
+        response = send(stack, DRAFTS, UUID.randomUUID(), body(WORKSPACE, "A brief"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
+        assertThat(JSON.readTree(response.body()).path("code").asText()).isEqualTo("AI_PROVIDER_UNAVAILABLE");
+        Thread.sleep(1000);
+        assertThat(PROVIDER_CALLS).hasValue(2);
+    }
+
+    @Test
+    void onlyAReadableKeyFileSelectsTheProvider(CapturedOutput output) throws Exception {
+        Files.writeString(temp.resolve("two-lines.key"), "canary-one\ncanary-two\n");
+        Files.createDirectories(temp.resolve("unreadable.key"));
+        for (String keyFile : List.of("two-lines.key", "unreadable.key", "absent.key")) {
+            var stack = stack(temp.resolve(keyFile), "--devflow.ai.gemini.api-key=canary-property");
+            var draft = send(stack, DRAFTS, UUID.randomUUID(), body(WORKSPACE, "A todo app"));
+            assertThat(draft.statusCode()).as(draft.body()).isEqualTo(200);
+            assertThat(draft.body()).contains("offline mode");
+        }
+        assertThat(PROVIDER_CALLS).hasValue(0);
+        assertThat(output.getAll()).contains("does not hold a single key", "cannot be read").doesNotContain("canary-");
+    }
+
+    @Test
+    void anOversizedRequestStopsAtTheGateway() throws Exception {
+        var stack = stack(temp.resolve("empty.key"));
+        String padded = body(WORKSPACE, "A brief") + " ".repeat(64 * 1024);
+        assertThat(send(stack, DRAFTS, UUID.randomUUID(), padded).statusCode()).isEqualTo(413);
+        // The longest text that the API accepts, four bytes for each character.
+        String longest = "\ud83d\ude80".repeat(2000);
+        assertThat(send(stack, DRAFTS, UUID.randomUUID(), body(WORKSPACE, longest)).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -425,6 +465,14 @@ class AiSplitHttpIntegrationTest {
             }
             if (answer == null) answer = new Answer(500, "", 0);
             duringCall.run();
+            if (answer.status() == STALLED_BODY) {
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, 1000);
+                exchange.getResponseBody().write("{\"id\":".getBytes(StandardCharsets.UTF_8));
+                exchange.getResponseBody().flush();
+                pause(answer.delayMs());
+                return;
+            }
             pause(answer.delayMs());
             if (answer.status() != 200) {
                 respond(exchange, answer.status(), Map.of("error", Map.of("message", "stub failure")));
