@@ -1,11 +1,15 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.devflow.board.internal.BoardApiException;
+import io.devflow.board.internal.TaskCommentService;
+import io.devflow.common.security.AuthenticatedActor;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -16,14 +20,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -34,6 +42,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 class BoardSplitHttpIntegrationTest {
@@ -46,10 +59,13 @@ class BoardSplitHttpIntegrationTest {
     private static final UUID USER = UUID.randomUUID();
     private static final UUID MEMBER = UUID.randomUUID();
     private static final UUID FOREIGN_USER = UUID.randomUUID();
+    private static final UUID OUTSIDER = UUID.randomUUID();
     private static final UUID BOARD = UUID.randomUUID();
     private static final byte[] KEY = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
     private static final AtomicBoolean ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean(false);
+    private static final AtomicReference<String> MEMBER_ROLE = new AtomicReference<>("MEMBER");
+    private static final AtomicBoolean INCOMPLETE_NAMES = new AtomicBoolean(false);
     private static final AtomicInteger FAILED_HINTS = new AtomicInteger();
 
     @TempDir static Path temp;
@@ -95,6 +111,249 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
+    void labelCatalogAndAssignmentsKeepTheMonolithContract() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String board = createBoard("Label catalog", actor);
+        String column = createColumn(board + "/columns", "Label queue", "TODO");
+        UUID task = createTask(column, "Label card");
+        String taskPath = "/api/v1/tasks/" + task;
+        String catalog = board + "/labels";
+        var response = call(gateway, "POST", catalog, actor,
+                "{\"name\":\"  Backend  \",\"color\":\"#4f46e5\"}", null, 201);
+        var label = json(response);
+        String id = label.path("id").asText();
+        String labelPath = catalog + "/" + id;
+        assertThat(response.headers().firstValue("Location")).contains(labelPath);
+        assertThat(label.path("boardId").asText()).isEqualTo(board.substring(board.lastIndexOf('/') + 1));
+        assertThat(label.path("name").asText()).isEqualTo("Backend");
+        assertThat(label.path("color").asText()).isEqualTo("#4F46E5");
+        var labels = json(call(gateway, "GET", catalog, actor, null, null, 200));
+        assertThat(labels).hasSize(1);
+        assertThat(labels.get(0).path("id").asText()).isEqualTo(id);
+        assertCode("POST", catalog, actor, "{\"name\":\"backend\",\"color\":\"#654321\"}",
+                null, 409, "LABEL_NAME_TAKEN");
+        assertCode("POST", catalog, actor, "{\"name\":\"   \",\"color\":\"#123456\"}",
+                null, 400, "VALIDATION_FAILED");
+        call(gateway, "POST", catalog, actor, "{\"name\":\"Bad color\",\"color\":\"blue\"}", null, 400);
+        var changed = json(call(gateway, "PATCH", labelPath, actor,
+                "{\"name\":\"API\",\"color\":\"#00aa00\"}", null, 200));
+        assertThat(changed.path("name").asText()).isEqualTo("API");
+        assertThat(changed.path("color").asText()).isEqualTo("#00AA00");
+
+        String otherCatalog = createBoard("Other label catalog", actor) + "/labels";
+        String otherLabel = json(call(gateway, "POST", otherCatalog, actor,
+                "{\"name\":\"Other\",\"color\":\"#654321\"}", null, 201)).path("id").asText();
+        assertCode("PUT", taskPath + "/labels/" + otherLabel, actor, null, null, 404, "RESOURCE_NOT_FOUND");
+        String assignment = taskPath + "/labels/" + id;
+        for (int attempt = 0; attempt < 2; attempt++) call(gateway, "PUT", assignment, actor, null, null, 204);
+        assertThat(count("SELECT count(*) FROM task_tag_mappings WHERE task_id=?", task)).isEqualTo(1);
+        for (String path : List.of(taskPath, "/api/v1/columns/" + column + "/tasks")) {
+            var view = json(call(gateway, "GET", path, actor, null, null, 200));
+            var card = view.has("items") ? view.path("items").get(0) : view;
+            assertThat(card.path("labels").get(0).path("id").asText()).isEqualTo(id);
+        }
+        for (int attempt = 0; attempt < 2; attempt++) call(gateway, "DELETE", assignment, actor, null, null, 204);
+        assertThat(json(call(gateway, "GET", taskPath, actor, null, null, 200)).path("labels")).isEmpty();
+        call(gateway, "PUT", assignment, actor, null, null, 204);
+        call(gateway, "DELETE", labelPath, actor, null, null, 204);
+        assertThat(count("SELECT count(*) FROM task_tag_mappings WHERE task_id=?", task)).isZero();
+    }
+
+    @Test
+    void labelsKeepTheirCapsAndArchivedGuards() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String board = createBoard("Label limits", actor);
+        UUID boardId = UUID.fromString(board.substring(board.lastIndexOf('/') + 1));
+        String column = createColumn(board + "/columns", "Label limit queue", "TODO");
+        UUID task = createTask(column, "Label limit card");
+        for (int index = 0; index < 50; index++) {
+            UUID tag = jdbc.queryForObject("""
+                    INSERT INTO task_tags (board_id, name, color) VALUES (?, ?, '#123456') RETURNING id
+                    """, UUID.class, boardId, "Capped label " + index);
+            if (index < 10) {
+                jdbc.update("INSERT INTO task_tag_mappings (task_id, tag_id) VALUES (?, ?)", task, tag);
+            }
+        }
+        UUID eleventh = jdbc.queryForObject("SELECT id FROM task_tags WHERE board_id=? AND name='Capped label 10'",
+                UUID.class, boardId);
+        String catalog = board + "/labels";
+        String assignment = "/api/v1/tasks/" + task + "/labels/" + eleventh;
+        String body = "{\"name\":\"Extra\",\"color\":\"#654321\"}";
+        assertCode("POST", catalog, actor, body, null, 409, "LABEL_LIMIT_REACHED");
+        assertCode("PUT", assignment, actor, null, null, 409, "TASK_LABEL_LIMIT_REACHED");
+        assertThat(count("SELECT count(*) FROM task_tag_mappings WHERE task_id=?", task)).isEqualTo(10);
+        jdbc.update("UPDATE tasks SET is_archived=true, archived_at=now(), archived_by=? WHERE id=?", actor, task);
+        assertCode("PUT", assignment, actor, null, null, 409, "TASK_ARCHIVED");
+        assertCode("DELETE", assignment, actor, null, null, 409, "TASK_ARCHIVED");
+        jdbc.update("UPDATE boards SET is_archived=true WHERE id=?", boardId);
+        assertThat(json(call(gateway, "GET", catalog, actor, null, null, 200))).hasSize(50);
+        assertCode("POST", catalog, actor, body, null, 409, "BOARD_ARCHIVED");
+        assertCode("PUT", assignment, actor, null, null, 409, "BOARD_ARCHIVED");
+    }
+
+    @Test
+    void taskLinksAreDirectionalAndRejectCyclesDuplicatesAndOtherBoards() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String board = createBoard("Task links", actor);
+        String todo = createColumn(board + "/columns", "Link queue", "TODO");
+        String doing = createColumn(board + "/columns", "Link work", "IN_PROGRESS");
+        UUID blocker = createTask(todo, "Blocker");
+        UUID blocked = createTask(doing, "Blocked");
+        UUID tail = createTask(doing, "Third");
+        String other = createColumn(createBoard("Other link board", actor) + "/columns", "Other queue", "TODO");
+        UUID otherTask = createTask(other, "Same workspace, other board");
+        String from = "/api/v1/tasks/" + blocker + "/links";
+        String to = "/api/v1/tasks/" + blocked + "/links";
+        String end = "/api/v1/tasks/" + tail + "/links";
+        assertCode("POST", from, actor, linkBody("BLOCKS", blocker), null, 400, "TASK_SELF_LINK");
+        assertCode("POST", from, actor, linkBody("BLOCKS", otherTask), null, 404, "RESOURCE_NOT_FOUND");
+
+        var created = call(gateway, "POST", from, actor, linkBody("BLOCKS", blocked), null, 201);
+        var link = json(created);
+        String id = link.path("id").asText();
+        assertThat(created.headers().firstValue("Location")).contains(from + "/" + id);
+        assertThat(link.path("blockerTaskId").asText()).isEqualTo(blocker.toString());
+        assertThat(link.path("blockedTaskId").asText()).isEqualTo(blocked.toString());
+        assertThat(link.path("direction").asText()).isEqualTo("BLOCKS");
+        assertThat(link.path("target").path("taskId").asText()).isEqualTo(blocked.toString());
+
+        var outgoing = json(call(gateway, "GET", from, actor, null, null, 200));
+        assertThat(outgoing.path("blocked").asBoolean()).isFalse();
+        assertThat(outgoing.path("blocks").get(0).path("linkId").asText()).isEqualTo(id);
+        assertThat(outgoing.path("blocks").get(0).path("taskId").asText()).isEqualTo(blocked.toString());
+        var incoming = json(call(gateway, "GET", to, actor, null, null, 200));
+        assertThat(incoming.path("blocked").asBoolean()).isTrue();
+        assertThat(incoming.path("blockedByCount").asInt()).isEqualTo(1);
+        assertThat(incoming.path("blockedBy").get(0).path("taskId").asText()).isEqualTo(blocker.toString());
+        assertCode("POST", to, actor, linkBody("BLOCKED_BY", blocker), null, 409, "TASK_LINK_ALREADY_EXISTS");
+        assertCode("POST", to, actor, linkBody("BLOCKS", blocker), null, 422, "TASK_DEPENDENCY_CYCLE");
+        call(gateway, "POST", end, actor, linkBody("BLOCKED_BY", blocked), null, 201);
+        assertCode("POST", end, actor, linkBody("BLOCKS", blocker), null, 422, "TASK_DEPENDENCY_CYCLE");
+        assertCode("DELETE", end + "/" + id, actor, null, null, 404, "RESOURCE_NOT_FOUND");
+        call(gateway, "DELETE", to + "/" + id, actor, null, null, 204);
+        assertCode("DELETE", to + "/" + id, actor, null, null, 404, "RESOURCE_NOT_FOUND");
+        assertThat(json(call(gateway, "GET", from, actor, null, null, 200)).path("blocks")).isEmpty();
+        assertThat(json(call(gateway, "GET", to, actor, null, null, 200)).path("blockedBy")).isEmpty();
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=? AND action='LINK_CREATED'",
+                blocker)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=? AND action='LINK_DELETED'",
+                blocked)).isEqualTo(1);
+    }
+
+    @Test
+    void taskArchiveKeepsStrongTagsIdempotencyAndStablePages() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String board = createBoard("Task archive", actor);
+        String column = createColumn(board + "/columns", "Archive queue", "TODO");
+        UUID first = createTask(column, "Archive first");
+        UUID second = createTask(column, "Archive second");
+        String task = "/api/v1/tasks/" + first;
+        String archive = task + "/archive";
+        String drawer = board + "/tasks/archived";
+        String original = taskTag(task);
+        assertCode("PUT", archive, actor, null, null, 428, "PRECONDITION_REQUIRED");
+        assertCode("PUT", archive, actor, null, "*", 400, "INVALID_IF_MATCH");
+        assertCode("PUT", archive, actor, null, "\"task-" + first + "-v99\"", 412, "TASK_CHANGED");
+        var archived = call(gateway, "PUT", archive, actor, null, original, 200);
+        assertThat(json(archived).path("archived").asBoolean()).isTrue();
+        String archivedTag = archived.headers().firstValue("ETag").orElseThrow();
+        assertThat(call(gateway, "PUT", archive, actor, null, original, 200).headers().firstValue("ETag"))
+                .contains(archivedTag);
+        assertThat(json(call(gateway, "GET", task, actor, null, null, 200)).path("archived").asBoolean()).isTrue();
+        String secondPath = "/api/v1/tasks/" + second;
+        String secondTag = call(gateway, "PUT", secondPath + "/archive", actor, null, taskTag(secondPath), 200)
+                .headers().firstValue("ETag").orElseThrow();
+        jdbc.update("UPDATE tasks SET archived_at=TIMESTAMP '2026-12-12 00:00:00' WHERE column_id=?",
+                UUID.fromString(column));
+        var order = List.of(first.toString(), second.toString()).stream().sorted().toList();
+        for (int page = 0; page < 2; page++) {
+            var result = json(call(gateway, "GET", drawer + "?page=" + page + "&size=1", actor, null, null, 200));
+            assertThat(result.path("items").get(0).path("id").asText()).isEqualTo(order.get(page));
+            assertThat(result.path("totalPages").asInt()).isEqualTo(2);
+            assertThat(result.path("restoreAllowed").asBoolean()).isTrue();
+        }
+        assertCode("GET", drawer + "?page=101&size=100", actor, null, null, 400, "INVALID_PAGE");
+        assertThat(json(call(gateway, "GET", "/api/v1/columns/" + column + "/tasks", actor, null, null, 200))
+                .path("totalElements").asInt()).isZero();
+
+        call(gateway, "PATCH", board, actor, "{\"archived\":true}", null, 200);
+        assertThat(json(call(gateway, "GET", drawer, actor, null, null, 200))
+                .path("restoreAllowed").asBoolean()).isFalse();
+        assertCode("DELETE", archive, actor, null, archivedTag, 409, "BOARD_ARCHIVED");
+        call(gateway, "PATCH", board, actor, "{\"archived\":false}", null, 200);
+        assertCode("DELETE", archive, actor, null, original, 412, "TASK_CHANGED");
+        call(gateway, "DELETE", secondPath + "/archive", actor, null, secondTag, 200);
+        var restored = call(gateway, "DELETE", archive, actor, null, archivedTag, 200);
+        assertThat(json(restored).path("archived").asBoolean()).isFalse();
+        assertThat(json(restored).path("position").asInt()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT position FROM tasks WHERE id=?", Integer.class, second)).isZero();
+        assertThat(call(gateway, "DELETE", archive, actor, null, archivedTag, 200).headers().firstValue("ETag"))
+                .isEqualTo(restored.headers().firstValue("ETag"));
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=? AND action='ARCHIVE'",
+                first)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=? AND action='RESTORE'",
+                first)).isEqualTo(1);
+    }
+
+    @Test
+    void openedRoutesRequireSessionAndAccessAndWriteNothingWhenAuthIsDown() throws Exception {
+        UUID actor = UUID.randomUUID();
+        String board = createBoard("W2A access cases", actor);
+        UUID boardId = UUID.fromString(board.substring(board.lastIndexOf('/') + 1));
+        UUID taskId = createTask(createColumn(board + "/columns", "Access queue", "TODO"), "Access case");
+        String task = "/api/v1/tasks/" + taskId;
+        String labelId = UUID.randomUUID().toString();
+        String tag = taskTag(task);
+        record Request(String method, String path, String body, String ifMatch) {}
+        var routes = List.of(
+                new Request("GET", board + "/labels", null, null),
+                new Request("POST", board + "/labels", "{\"name\":\"Denied\",\"color\":\"#123456\"}", null),
+                new Request("PATCH", board + "/labels/" + labelId, "{\"name\":\"Denied\"}", null),
+                new Request("DELETE", board + "/labels/" + labelId, null, null),
+                new Request("PUT", task + "/labels/" + labelId, null, null),
+                new Request("DELETE", task + "/labels/" + labelId, null, null),
+                new Request("GET", task + "/links", null, null),
+                new Request("POST", task + "/links", linkBody("BLOCKS", UUID.randomUUID()), null),
+                new Request("DELETE", task + "/links/" + UUID.randomUUID(), null, null),
+                new Request("GET", board + "/tasks/archived", null, null),
+                new Request("PUT", task + "/archive", null, tag),
+                new Request("DELETE", task + "/archive", null, tag));
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", taskId);
+        for (var route : routes) {
+            call(gateway, route.method(), route.path(), null, route.body(), route.ifMatch(), 401);
+            for (UUID deniedActor : List.of(OUTSIDER, FOREIGN_USER)) {
+                assertCode(route.method(), route.path(), deniedActor, route.body(), route.ifMatch(), 404, "RESOURCE_NOT_FOUND");
+            }
+        }
+        ACCESS_AVAILABLE.set(false);
+        try {
+            for (var route : routes) {
+                call(gateway, route.method(), route.path(), actor, route.body(), route.ifMatch(), 503);
+            }
+        } finally {
+            ACCESS_AVAILABLE.set(true);
+        }
+        assertThat(count("SELECT count(*) FROM task_tags WHERE board_id=?", boardId)).isZero();
+        assertThat(count("SELECT count(*) FROM task_links WHERE board_id=?", boardId)).isZero();
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", taskId)).isEqualTo(audits);
+        assertThat(taskTag(task)).isEqualTo(tag);
+    }
+
+    private static String linkBody(String direction, UUID target) {
+        return "{\"direction\":\"%s\",\"targetTaskId\":\"%s\"}".formatted(direction, target);
+    }
+
+    private static String taskTag(String path) throws Exception {
+        return call(gateway, "GET", path, MEMBER, null, null, 200).headers().firstValue("ETag").orElseThrow();
+    }
+
+    private static void assertCode(String method, String path, UUID actor, String body, String ifMatch,
+            int status, String code) throws Exception {
+        assertThat(json(call(gateway, method, path, actor, body, ifMatch, status)).path("code").asText())
+                .isEqualTo(code);
+    }
+
+    @Test
     void returnsOnlyVerifiedPresenceAndMasksForeignWorkspace() throws Exception {
         String path = "/api/v1/boards/" + BOARD + "/presence";
         JsonNode snapshot = json(call(gateway, "GET", path, MEMBER, null, null, 200));
@@ -107,6 +366,117 @@ class BoardSplitHttpIntegrationTest {
         JsonNode absent = json(call(gateway, "GET", "/api/v1/boards/" + UUID.randomUUID() + "/presence",
                 FOREIGN_USER, null, null, 404));
         assertThat(foreign.path("code").asText()).isNotEmpty().isEqualTo(absent.path("code").asText());
+    }
+
+    @Test
+    void commentModerationUsesTheLiveRoleOnEveryPreflight() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Moderation role", "TODO");
+        UUID task = createTask(column, "Moderation role");
+        UUID first = insertComment(task);
+        UUID second = insertComment(task);
+        try {
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, first))
+                    .matches(failure -> failure.code().equals("COMMENT_ACCESS_DENIED"));
+            MEMBER_ROLE.set("ADMIN");
+            moderate(task, first);
+            assertThat(count("SELECT count(*) FROM task_comments WHERE id=?", first)).isZero();
+
+            MEMBER_ROLE.set("MEMBER");
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, second))
+                    .matches(failure -> failure.code().equals("COMMENT_ACCESS_DENIED"));
+            MEMBER_ROLE.set("UNKNOWN");
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, second))
+                    .matches(failure -> failure.status().value() == 503);
+            assertThat(count("SELECT count(*) FROM task_comments WHERE id=?", second)).isEqualTo(1);
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+        }
+    }
+
+    @Test
+    void workspacePathsResolveSprintsAndAttachmentsBeforeLocalWork() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Resource scope", "TODO");
+        UUID task = createTask(column, "Attachment scope");
+        UUID sprint = jdbc.queryForObject("INSERT INTO sprints (board_id, name) VALUES (?, 'Scope') RETURNING id",
+                UUID.class, BOARD);
+        UUID attachment = jdbc.queryForObject("""
+                INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename,
+                    content_type, byte_size, status, uploader_id)
+                VALUES (?, ?, ?, 'report.csv', 'text/csv', 12, 'READY', ?) RETURNING id
+                """, UUID.class, task, WORKSPACE, "scope/" + task, MEMBER);
+
+        for (var resource : Map.of("sprintId", sprint, "id", attachment).entrySet()) {
+            var variables = Map.of(resource.getKey(), resource.getValue().toString());
+            withPreflight(MEMBER, variables, access -> assertThat(access.isWorkspaceMember(MEMBER, WORKSPACE)).isTrue());
+            assertThatExceptionOfType(BoardApiException.class)
+                    .isThrownBy(() -> withPreflight(FOREIGN_USER, variables, access -> {}))
+                    .matches(failure -> failure.status().value() == 404);
+        }
+    }
+
+    @Test
+    void boardNamesAreScopedAndRequireACompleteAnswer() {
+        var variables = Map.of("boardId", BOARD.toString());
+        withPreflight(MEMBER, variables, access -> {
+            var names = access.findUsers(List.of(MEMBER, FOREIGN_USER));
+            assertThat(names).containsOnlyKeys(MEMBER);
+            assertThat(names.get(MEMBER).displayName()).isEqualTo("Board Member");
+            assertThat(names.get(MEMBER).email()).isNull();
+            assertThat(access.findUser(FOREIGN_USER)).isEmpty();
+
+            // Auth answers at most 100 IDs at once, so the last one needs a second request.
+            var many = new ArrayList<>(Stream.generate(UUID::randomUUID).limit(100).toList());
+            many.add(MEMBER);
+            assertThat(access.findUsers(many)).containsOnlyKeys(MEMBER);
+        });
+
+        INCOMPLETE_NAMES.set(true);
+        try {
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() ->
+                    withPreflight(MEMBER, variables, access -> access.findUsers(List.of(MEMBER, FOREIGN_USER))))
+                    .matches(failure -> failure.status().value() == 503);
+        } finally {
+            INCOMPLETE_NAMES.set(false);
+        }
+    }
+
+    private static UUID insertComment(UUID task) {
+        return jdbc.queryForObject("""
+                INSERT INTO task_comments (task_id, author_id, content) VALUES (?, ?, 'Moderate me') RETURNING id
+                """, UUID.class, task, USER);
+    }
+
+    private static void moderate(UUID task, UUID comment) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                (AuthenticatedActor) () -> MEMBER, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            withPreflight(MEMBER, Map.of("taskId", task.toString()), access ->
+                    owner.getBean(TaskCommentService.class).delete(task, comment, "\"comment-" + comment + "-v0\""));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static void withPreflight(UUID actor, Map<String, String> variables,
+            java.util.function.Consumer<BoardOwnerAccess> action) {
+        var request = new MockHttpServletRequest("GET", "/");
+        request.addHeader("Authorization", "Bearer " + actor);
+        request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, variables);
+        if (variables.containsKey("id")) {
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/v1/attachments/{id}/download");
+        }
+        request.setAttribute(BoardOwnerAccess.SESSION,
+                new SplitRuntimeEndpoints.OwnerDecision(actor, Instant.now().plusSeconds(2), null, 200, null));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            var access = owner.getBean(BoardOwnerAccess.class);
+            access.preflight(new Object[0]);
+            action.accept(access);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     @Test
@@ -340,6 +710,17 @@ class BoardSplitHttpIntegrationTest {
                 """.formatted(name, category), null, 201)).path("id").asText();
     }
 
+    private static String createBoard(String name, UUID actor) throws Exception {
+        var request = JSON.writeValueAsString(Map.of("workspaceId", WORKSPACE, "name", name));
+        return "/api/v1/boards/" + json(call(gateway, "POST", "/api/v1/boards", actor, request, null, 201))
+                .path("id").asText();
+    }
+
+    private static UUID createTask(String column, String title) throws Exception {
+        return UUID.fromString(json(call(gateway, "POST", "/api/v1/columns/" + column + "/tasks", MEMBER,
+                JSON.writeValueAsString(Map.of("title", title)), null, 201)).path("id").asText());
+    }
+
     private static long count(String sql, UUID id) {
         return jdbc.queryForObject(sql, Long.class, id);
     }
@@ -351,8 +732,8 @@ class BoardSplitHttpIntegrationTest {
     private static HttpResponse<String> call(ServletWebServerApplicationContext server, String method,
             String path, UUID actor, String body, String ifMatch, int expected) throws Exception {
         var request = HttpRequest.newBuilder(URI.create(base(server) + path))
-                .header("Authorization", "Bearer " + actor)
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (actor != null) request.header("Authorization", "Bearer " + actor);
         if (body != null) request.header("Content-Type", "application/json");
         if (ifMatch != null) request.header("If-Match", ifMatch);
         var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -411,19 +792,30 @@ class BoardSplitHttpIntegrationTest {
                     respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
                     return;
                 }
-                if (!membership.toString().equals(fields[4])) {
+                if (actor.equals(OUTSIDER) || !membership.toString().equals(fields[4])) {
                     respond(exchange, 403, Map.of("code", "FORBIDDEN"));
+                    return;
+                }
+                if ("names".equals(fields[5])) {
+                    var names = new LinkedHashMap<String, String>();
+                    for (String id : fields[6].split(",")) {
+                        if (id.equals(MEMBER.toString())) names.put(id, "Board Member");
+                        else if (!INCOMPLETE_NAMES.get()) names.put(id, null);
+                    }
+                    respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires, "names", names));
                     return;
                 }
                 Object decision = "members".equals(fields[5])
                         ? Map.of("actorUserId", actor, "expiresAt", expires, "members",
                                 Arrays.stream(fields[6].split(",")).collect(Collectors.toMap(id -> id,
                                         id -> id.equals(USER.toString()) || id.equals(MEMBER.toString()))))
-                        : Map.of("actorUserId", actor, "expiresAt", expires, "role", actor.equals(USER) ? "OWNER" : "MEMBER");
+                        : Map.of("actorUserId", actor, "expiresAt", expires, "role",
+                                actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get());
                 respond(exchange, 200, decision);
             } else if ("/internal/auth/me/workspaces".equals(path)) {
                 respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires,
-                        "workspaces", List.of(Map.of("id", membership, "name", "Development"))));
+                        "workspaces", List.of(Map.of("id", membership, "name", "Development",
+                                "role", actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get()))));
             } else {
                 respond(exchange, 200, Map.of("id", actor, "actorUserId", actor, "expiresAt", expires));
             }

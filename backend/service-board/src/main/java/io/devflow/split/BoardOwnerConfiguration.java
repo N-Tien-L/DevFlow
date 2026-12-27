@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.internal.BoardAnalyticsController;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardController;
+import io.devflow.board.internal.BoardLabelController;
 import io.devflow.board.internal.BoardPresenceController;
 import io.devflow.board.internal.BoardRestConfiguration;
 import io.devflow.board.internal.ColumnController;
 import io.devflow.board.internal.TaskController;
 import io.devflow.board.internal.TaskDiscoveryController;
+import io.devflow.board.internal.TaskLinkController;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.FilterChain;
@@ -45,7 +47,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class BoardOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(
             BoardController.class, ColumnController.class, TaskController.class,
-            TaskDiscoveryController.class, BoardAnalyticsController.class, BoardPresenceController.class);
+            TaskDiscoveryController.class, BoardAnalyticsController.class, BoardPresenceController.class,
+            BoardLabelController.class, TaskLinkController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
