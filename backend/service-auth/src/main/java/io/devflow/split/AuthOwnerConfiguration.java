@@ -54,7 +54,9 @@ class AuthOwnerConfiguration {
     private static final String MOBILE_AUTHORIZE = AUTH + "/oauth/mobile/authorize";
     private static final Set<String> PUBLIC_PATHS = Set.of(AUTH + "/login", AUTH + "/refresh", AUTH + "/logout",
             AUTH + "/providers", AUTH + "/oauth/github/authorize", AUTH + "/oauth/github/callback",
-            AUTH + "/oauth/exchange", AUTH + "/oauth/mobile/exchange", AUTH + "/mfa/challenge/verify");
+            AUTH + "/oauth/exchange", AUTH + "/oauth/mobile/exchange", AUTH + "/mfa/challenge/verify",
+            AUTH + "/register", AUTH + "/verify-email", AUTH + "/resend-verification",
+            AUTH + "/forgot-password", AUTH + "/reset-password");
     private static final String AUTH_UNAVAILABLE = "AUTHENTICATION_UNAVAILABLE";
 
     @Bean
