@@ -196,11 +196,23 @@ public class NotificationService implements NotificationApi {
 
     /** Stored as typed: every channel treats it as text (React, push) or escapes it on output (e-mail). */
     private static String plainText(String value, int maxLength) {
-        String cleaned = Objects.requireNonNull(value).trim();
-        if (cleaned.isBlank() || cleaned.length() > maxLength) {
+        String lineFeeds = Objects.requireNonNull(value).replace("\r\n", "\n").replace('\r', '\n');
+        StringBuilder text = new StringBuilder(lineFeeds.length());
+        lineFeeds.codePoints()
+                .filter(point -> (!Character.isISOControl(point) || point == '\n' || point == '\t')
+                        && Character.getType(point) != Character.FORMAT)
+                .forEach(text::appendCodePoint);
+        String cleaned = text.toString().strip();
+        if (!hasVisibleText(cleaned) || cleaned.length() > maxLength) {
             throw new IllegalArgumentException("Invalid notification text");
         }
         return cleaned;
+    }
+
+    private static boolean hasVisibleText(String text) {
+        return text.codePoints()
+                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
+                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
     }
 
     private void recordMetric(String name, String type) {

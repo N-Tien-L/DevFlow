@@ -94,9 +94,21 @@ class NotificationServiceTest {
     @Test void invalidSystemTextIsRejectedBeforePersistence() {
         var service = service(metrics);
         assertThatThrownBy(() -> service.sendToUser(user, "  ", "body")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.sendToUser(user, " \u00A0\u2003\u200B\u2060\u0000\n", "body"))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.sendToUser(user, "a".repeat(256), "body")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.sendToUser(user, "title", "a".repeat(4001))).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository, messaging);
+    }
+
+    @Test void controlAndInvisibleFormatCharactersAreStrippedWhileVisibleTextSurvives() {
+        when(repository.insert(eq(user), any())).thenReturn(true);
+        var service = service(metrics);
+        service.sendToUser(user, "  Re\u00ADlease\u200B\u0000\u0007 ", "  one\r\n\ttwo\u2060\u0000\u0007  ");
+        var payload = ArgumentCaptor.forClass(NotificationResponse.class);
+        verify(messaging).convertAndSendToUser(eq(user.toString()), eq("/queue/notifications"), payload.capture());
+        assertThat(payload.getValue().title()).isEqualTo("Release");
+        assertThat(payload.getValue().content()).isEqualTo("one\n\ttwo");
     }
 
     @ParameterizedTest

@@ -23,7 +23,7 @@ Lets a user find active cards across a workspace and view their own assignments 
 - **THEN** neither the result rows nor the result count includes that card
 
 ### Requirement: My Tasks returns the caller’s assignments
-`GET /api/v1/tasks/me` SHALL derive the assignee from authentication and list the caller’s active assignments on active boards in workspaces they can access. It SHALL support optional workspace, priority, status and due-date range filters and ordering by due date, priority or status. Absent filters SHALL include all statuses, with due date ascending by default. The due-date range SHALL cover whole calendar days in the optional `timeZone` (IANA name), or UTC when it is absent; an unknown zone SHALL return 400. The web client SHALL send the browser's zone, the same one it displays due dates in.
+`GET /api/v1/tasks/me` SHALL derive the assignee from authentication and list the caller’s active assignments on active boards in workspaces they can access. It SHALL support optional workspace, priority, status and due-date range filters and ordering by due date, priority or status. Absent filters SHALL include all statuses, with due date ascending by default.
 
 #### Scenario: An assignment view spans accessible workspaces
 - **WHEN** a user with assignments in multiple workspaces requests My Tasks
@@ -39,9 +39,16 @@ Lets a user find active cards across a workspace and view their own assignments 
 - **WHEN** the caller provides a calendar date range, priority and status
 - **THEN** the result satisfies all filters and omits undated tasks
 
+### Requirement: My Tasks due-date filters use the caller’s time zone
+`GET /api/v1/tasks/me` SHALL interpret due-date range filters as whole calendar days in the optional `timeZone` (IANA name), defaulting to UTC when absent, and SHALL return 400 for an unknown zone. The web client SHALL send the browser's zone, matching displayed due dates.
+
 #### Scenario: Due dates near local midnight
 - **WHEN** a user in Asia/Ho_Chi_Minh filters a single day and has a task due at 00:30 local time that day
 - **THEN** the task is included, and a task due at 00:00 the next local day is not
+
+#### Scenario: Unknown time zone is rejected
+- **WHEN** a caller passes an unrecognized `timeZone` value to `GET /api/v1/tasks/me`
+- **THEN** the API returns 400 `INVALID_TIME_ZONE`
 
 ### Requirement: Discovery endpoints enforce request budgets
 Both endpoints SHALL require authentication and return pagination metadata for authorized results. Page size SHALL be 1–50 with default 20 and offset SHALL be at most 10,000. Invalid controls SHALL return 400, abuse SHALL return 429 with Retry-After, and storage timeouts SHALL return safe 503 responses.
