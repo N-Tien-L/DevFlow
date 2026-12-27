@@ -342,7 +342,8 @@ class GitCiSplitHttpIntegrationTest {
         @Override
         public AuthDecisionResponse evaluate(AuthDecisionRequest request) {
             Instant now = Instant.now();
-            if (SESSION_REVOKED.get()) {
+            // Revoked after the gateway checked the session, so only the owner can notice.
+            if (SESSION_REVOKED.get() && !"gateway".equals(request.callerService())) {
                 return AuthDecisionResponse.deny(AuthDecisionStatus.DENY_REVOKED, 401,
                         AuthDecisionResponse.CODE_SESSION_REVOKED, now);
             }

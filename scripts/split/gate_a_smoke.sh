@@ -175,21 +175,22 @@ IFS='|' read -r user_id user_email workspace_id foreign_workspace < <(auth_sql -
                       WHERE x.user_id = u.id AND x.workspace_id = outsider.id)
     ORDER BY u.id, m.workspace_id, outsider.id LIMIT 1;")
 [[ -n "$user_id" && -n "$workspace_id" && -n "$foreign_workspace" ]]
-board_id=$(board_sql -c 'SELECT gen_random_uuid()')
-board_sql -q -c "INSERT INTO public.boards (id, workspace_id, name) VALUES ('$board_id', '$workspace_id', 'Gate A smoke')"
-todo_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'TODO', 0, 'TODO') RETURNING id" | sed -n '1p')
-inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'IN_PROGRESS', 1, 'IN_PROGRESS') RETURNING id" | sed -n '1p')
-
-# Sign in for real. The bootstrap creates no passwords, so give this disposable user one.
+# A colleague creates the work, because nobody is told about their own assignment.
+IFS='|' read -r creator_id creator_email < <(auth_sql -c "
+    SELECT id, email FROM public.users WHERE status='ACTIVE' AND id <> '$user_id' ORDER BY id LIMIT 1")
+auth_sql -q -c "INSERT INTO public.workspace_members (workspace_id, user_id, role)
+    VALUES ('$workspace_id', '$creator_id', 'MEMBER') ON CONFLICT DO NOTHING"
+# Sign in for real. The bootstrap creates no passwords, so give these disposable users one.
 password=$(openssl rand -hex 16)
 password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 -c "
     CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
-auth_sql -q -c "UPDATE public.users SET password_hash='$password_hash' WHERE id='$user_id'"
+auth_sql -q -c "UPDATE public.users SET password_hash='$password_hash' WHERE id IN ('$user_id', '$creator_id')"
 auth_post() {
     stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
         -d "$2" "http://localhost:8080/api/v1/auth$1"
 }
 token() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+creator_access=$(auth_post /login "{\"email\":\"$creator_email\",\"password\":\"$password\"}" | token accessToken)
 signed_in=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
 signed_in=$(auth_post /refresh "{\"refreshToken\":\"$(token refreshToken <<<"$signed_in")\"}")
 access=$(token accessToken <<<"$signed_in")
@@ -202,6 +203,17 @@ boards_path="/api/v1/workspaces/$workspace_id/boards"
 gateway_get() {
     stack exec -T gateway curl -fsS --max-time 5 -H "Authorization: Bearer $access" "http://localhost:8080$1"
 }
+creator_call() {
+    local method=$1 path=$2 data=$3
+    shift 3
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$method" -H "Authorization: Bearer $creator_access" \
+        -H 'Content-Type: application/json' -d "$data" "$@" "http://localhost:8080/api/v1$path"
+}
+field() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+board_id=$(creator_call POST /boards "{\"workspaceId\":\"$workspace_id\",\"name\":\"Gate A smoke\"}" | field id)
+new_column() { creator_call POST "/boards/$board_id/columns" "{\"name\":\"$1\",\"statusCategory\":\"$2\"}" | field id; }
+todo_col_id=$(new_column 'Smoke to do' TODO)
+inprog_col_id=$(new_column 'Smoke in progress' IN_PROGRESS)
 gateway_get /api/v1/auth/me | python3 -c 'import json, sys; assert json.load(sys.stdin)["id"] == sys.argv[1]' "$user_id"
 gateway_get "$boards_path" | python3 -c 'import json, sys
 board, workspace = sys.argv[1:]
@@ -215,26 +227,23 @@ done
 # End-to-end live Board create/move + RabbitMQ relay -> Notification inbox across Notification stop/restart
 notif_sql() { stack exec -T postgres psql -U postgres -d devflow_notification -XAt -v ON_ERROR_STOP=1 "$@"; }
 stack stop notification >/dev/null
-created_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
-    -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"Gate A live task\",\"assigneeIds\":[\"$user_id\"]}" \
-    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
-task_id=$(printf '%s' "$created_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
-git_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
-    -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"D5 signed task\",\"assigneeIds\":[\"$user_id\"]}" \
-    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
-git_task=$(printf '%s' "$git_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
-moved_json=$(stack exec -T gateway curl -fsS --max-time 5 -X PATCH \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
-    -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$inprog_col_id\",\"expectedVersion\":1}" \
-    "http://localhost:8080/api/v1/tasks/$task_id/move")
-printf '%s' "$moved_json" | python3 -c 'import json, sys; assert json.load(sys.stdin)["version"] == 2'
+new_task() {
+    creator_call POST "/columns/$todo_col_id/tasks" "{\"title\":\"$1\",\"assigneeIds\":[\"$user_id\"]}"
+}
+task_id=$(new_task 'Gate A live task' | field id)
+git_json=$(new_task 'D5 signed task')
+git_task=$(field id <<<"$git_json")
+git_version=$(field version <<<"$git_json")
+task_etag=$(stack exec -T gateway curl -fsS --max-time 5 -o /dev/null -D - -H "Authorization: Bearer $access" \
+    "http://localhost:8080/api/v1/tasks/$task_id" | tr -d '\r' | awk 'tolower($1) == "etag:" {print $2}')
+[[ -n "$task_etag" ]]
+moved_column=$(creator_call PATCH "/tasks/$task_id/move" "{\"columnId\":\"$inprog_col_id\",\"position\":0}" | field columnId)
+[[ "$moved_column" == "$inprog_col_id" ]]
+# An edit based on the state before the move is refused.
 stale_code=$(stack exec -T gateway curl -sS --max-time 5 -X PATCH -o /dev/null -w '%{http_code}' \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
-    -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$todo_col_id\",\"expectedVersion\":1}" \
-    "http://localhost:8080/api/v1/tasks/$task_id/move")
-[[ "$stale_code" == "409" ]]
+    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -H "If-Match: $task_etag" \
+    -d '{"storyPoints":3}' "http://localhost:8080/api/v1/tasks/$task_id")
+[[ "$stale_code" == "412" ]]
 
 stack start notification >/dev/null
 delivered=0

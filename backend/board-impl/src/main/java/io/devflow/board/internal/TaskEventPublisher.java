@@ -59,6 +59,7 @@ public class TaskEventPublisher {
         UUID correlationId = BoardRequestContext.correlationId();
         var occurredAt = java.time.Instant.now();
         for (UUID assigneeId : assignees) {
+            if (assigneeId.equals(actorId)) continue;
             outbox.accept(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
                     assigneeId, actorId, correlationId, occurredAt));
         }

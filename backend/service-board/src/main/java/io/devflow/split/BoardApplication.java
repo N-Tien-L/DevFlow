@@ -71,7 +71,6 @@ public final class BoardApplication {
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
         beans.registerSingleton("boardDataSource", data);
-        beans.registerSingleton("ownerRestRoutes", new Object());
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(BoardOwnerConfiguration.class);
     }
 

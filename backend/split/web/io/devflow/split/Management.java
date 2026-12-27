@@ -35,7 +35,6 @@ import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagem
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.availability.ApplicationAvailabilityAutoConfiguration;
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
@@ -68,8 +67,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
         MetricsEndpointAutoConfiguration.class, ManagementContextAutoConfiguration.class, ServletManagementContextAutoConfiguration.class})
 public class Management {
     private static final String OWNER_PROPERTY = "devflow.split.owner";
-    /** An owner that registers a singleton with this name serves its own public routes. */
-    static final String OWNER_REST_ROUTES = "ownerRestRoutes";
 
     static void start(BooleanSupplier ready, Runnable close) {
         start("", ready, close);
@@ -205,12 +202,9 @@ public class Management {
     SplitRuntimeEndpoints splitRuntimeEndpoints(Environment env,
             ObjectProvider<InternalAuthDecisionService> auth,
             ObjectProvider<MembershipReads> memberships,
-            ObjectProvider<SplitRuntimeEndpoints.BoardReader> board,
-            ObjectProvider<SplitRuntimeEndpoints.BoardWriter> boardWriter,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime) {
         return new SplitRuntimeEndpoints(env.getProperty(OWNER_PROPERTY, ""),
-                auth.getIfAvailable(), memberships.getIfAvailable(), board.getIfAvailable(), boardWriter.getIfAvailable(),
-                realtime.getIfAvailable(),
+                auth.getIfAvailable(), memberships.getIfAvailable(), realtime.getIfAvailable(),
                 env.getProperty("devflow.split.auth-url", "http://auth:8080"),
                 env.getProperty("devflow.split.board-url", "http://board:8080"),
                 env.getProperty("devflow.split.notification-url", "http://notification:8080"),
@@ -223,13 +217,6 @@ public class Management {
     @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
     OwnerRoutes.AuthDecisions authDecisionRoutes(SplitRuntimeEndpoints endpoints) {
         return new OwnerRoutes.AuthDecisions(endpoints);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "board")
-    @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
-    OwnerRoutes.InterimBoard interimBoardRoutes(SplitRuntimeEndpoints endpoints) {
-        return new OwnerRoutes.InterimBoard(endpoints);
     }
 
     @Bean(destroyMethod = "close")

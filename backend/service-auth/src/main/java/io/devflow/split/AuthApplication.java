@@ -37,7 +37,6 @@ public final class AuthApplication {
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
-        beans.registerSingleton(Management.OWNER_REST_ROUTES, true);
         beans.registerSingleton("authDataSource", data);
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(AuthOwnerConfiguration.class);
     }

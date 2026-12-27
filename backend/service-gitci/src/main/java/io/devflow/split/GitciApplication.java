@@ -29,7 +29,6 @@ public final class GitciApplication {
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
         beans.registerSingleton("gitCiDataSource", data);
-        beans.registerSingleton(Management.OWNER_REST_ROUTES, new Object());
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(GitCiOwnerConfiguration.class);
     }
 

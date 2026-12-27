@@ -33,6 +33,7 @@ import org.springframework.boot.web.servlet.context.ServletWebServerApplicationC
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 class BoardSplitHttpIntegrationTest {
@@ -170,6 +171,12 @@ class BoardSplitHttpIntegrationTest {
                 WHERE e.aggregate_id=? AND e.event_type='task.assigned' AND d.destination='notification'
                 ORDER BY d.sequence_number
                 """, String.class, taskId)).containsExactly(MEMBER.toString(), USER.toString());
+
+        String own = json(call(gateway, "POST", tasks, USER, """
+                {"title":"Assigned to myself","assigneeIds":["%s"]}
+                """.formatted(USER), null, 201)).path("id").asText();
+        assertThat(jdbc.queryForList("SELECT event_type FROM split_transport_outbox WHERE aggregate_id=?", String.class,
+                UUID.fromString(own))).as("creators are not told about their own assignment").containsOnly("task.created");
 
         assertThat(json(call(gateway, "GET", "/api/v1/workspaces/" + WORKSPACE + "/tasks/search?q=regression",
                 MEMBER, null, null, 200)).toString()).contains(task);
@@ -318,15 +325,15 @@ class BoardSplitHttpIntegrationTest {
         try (exchange) {
             var headers = exchange.getRequestHeaders();
             String path = exchange.getRequestURI().getRawPath();
-            String caller = headers.getFirst("X-Split-Caller");
-            String time = headers.getFirst("X-Split-Ts");
-            String deadline = headers.getFirst("X-Split-Deadline");
-            String signed = caller + "|GET|" + path + "|" + time + (deadline == null ? "" : "|" + deadline);
-            if (!SplitRuntimeEndpoints.hmac(KEY, signed).equals(headers.getFirst("X-Split-Sig"))) {
+            String caller = headers.getFirst(RequestSignature.CALLER);
+            var received = new MockHttpServletRequest("GET", path);
+            headers.forEach((name, values) -> values.forEach(value -> received.addHeader(name, value)));
+            if (!RequestSignature.verify(KEY, caller, received)) {
                 respond(exchange, 403, Map.of("code", "FORGED_INTERNAL_CALLER"));
                 return;
             }
-            if (SESSION_REVOKED.get()) {
+            // Revoked after the gateway checked the session, so only the owner can notice.
+            if (SESSION_REVOKED.get() && !"gateway".equals(caller)) {
                 respond(exchange, 401, Map.of("code", "SESSION_REVOKED"));
                 return;
             }

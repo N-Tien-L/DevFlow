@@ -126,7 +126,7 @@ class BoardOwnerConfiguration {
         };
         var registration = new FilterRegistrationBean<OncePerRequestFilter>(authentication);
         registration.addUrlPatterns("/api/v1/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
 }

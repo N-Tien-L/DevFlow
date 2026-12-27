@@ -8,7 +8,6 @@ import io.devflow.split.contract.auth.CredentialKind;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.auth.InternalCallerOperation;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
-import io.devflow.split.contract.board.BoardActionOutcome;
 import io.devflow.split.contract.route.RouteTransport;
 import io.devflow.split.contract.route.ServiceOwner;
 import io.devflow.split.route.RestrictedRouteEnforcementFilter;
@@ -31,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -73,8 +71,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private final String owner;
     private final InternalAuthDecisionService auth;
     private final MembershipReads memberships;
-    private final BoardReader board;
-    private final BoardWriter boardWriter;
     private final GatewayRealtime realtime;
     private final URI authUrl;
     private final URI boardUrl;
@@ -86,26 +82,18 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             .version(HttpClient.Version.HTTP_1_1)
             .build();
 
-    public SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, BoardReader board,
-                                 GatewayRealtime realtime, String authUrl, String boardUrl) {
-        this(owner, auth, board, null, realtime, authUrl, boardUrl);
-    }
-
-    public SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, BoardReader board,
-                                 BoardWriter boardWriter, GatewayRealtime realtime, String authUrl, String boardUrl) {
-        this(owner, auth, null, board, boardWriter, realtime, authUrl, boardUrl, "http://notification:8080",
+    public SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, GatewayRealtime realtime,
+                                 String authUrl, String boardUrl) {
+        this(owner, auth, null, realtime, authUrl, boardUrl, "http://notification:8080",
                 "http://gitci:8080",
                 loadInternalHmacKey());
     }
 
-    SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships, BoardReader board,
-                          BoardWriter boardWriter, GatewayRealtime realtime, String authUrl, String boardUrl,
-                          String notificationUrl, String gitciUrl, byte[] internalHmacKey) {
+    SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships,
+                          GatewayRealtime realtime, String authUrl, String boardUrl, String notificationUrl, String gitciUrl, byte[] internalHmacKey) {
         this.owner = owner == null ? "" : owner;
         this.auth = auth;
         this.memberships = memberships;
-        this.board = board;
-        this.boardWriter = boardWriter;
         this.realtime = realtime;
         this.authUrl = URI.create(authUrl);
         this.boardUrl = URI.create(boardUrl);
@@ -181,70 +169,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         body.put("actorUserId", decision.actorUserId());
         body.put("expiresAt", decision.expiresAt().toString());
         return body;
-    }
-
-    ResponseEntity<?> workspaceBoards(UUID workspaceId, HttpServletRequest request) {
-        if (board == null) {
-            return problem(503, "BOARD_DEPENDENCY_UNAVAILABLE");
-        }
-        var access = boardAccess(workspaceId, request);
-        if (access.status() != 200) {
-            return problem(access.status(), access.code());
-        }
-        Optional<List<BoardItem>> boards = board.list(workspaceId);
-        return boards.isPresent()
-                ? ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(boards.get())
-                : problem(503, "BOARD_DEPENDENCY_UNAVAILABLE");
-    }
-
-    ResponseEntity<?> createTask(
-            UUID columnId,
-            CreateTaskPayload body,
-            HttpServletRequest request) {
-        if (boardWriter == null) {
-            return problem(503, "BOARD_DEPENDENCY_UNAVAILABLE");
-        }
-        if (body == null || body.workspaceId() == null || body.boardId() == null
-                || body.title() == null || body.title().isBlank()) {
-            return problem(400, "VALIDATION_FAILED");
-        }
-        var access = boardAccess(body.workspaceId(), request);
-        if (access.status() != 200) {
-            return problem(access.status(), access.code());
-        }
-        List<UUID> assignees = body.assigneeIds() == null ? List.of() : body.assigneeIds();
-        BoardActionOutcome outcome = boardWriter.createTask(
-                body.workspaceId(), body.boardId(), columnId, body.title().trim(), assignees, access.actorUserId());
-        if (!outcome.succeeded()) {
-            return problem(outcome.httpStatus(), outcome.problemCode() == null ? "BOARD_ERROR" : outcome.problemCode());
-        }
-        return ResponseEntity.status(201)
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(Map.of("id", outcome.resourceId(), "version", outcome.version()));
-    }
-
-    ResponseEntity<?> moveTask(
-            UUID taskId,
-            MoveTaskPayload body,
-            HttpServletRequest request) {
-        if (boardWriter == null) {
-            return problem(503, "BOARD_DEPENDENCY_UNAVAILABLE");
-        }
-        if (body == null || body.workspaceId() == null || body.targetColumnId() == null || body.expectedVersion() < 1) {
-            return problem(400, "VALIDATION_FAILED");
-        }
-        var access = boardAccess(body.workspaceId(), request);
-        if (access.status() != 200) {
-            return problem(access.status(), access.code());
-        }
-        BoardActionOutcome outcome = boardWriter.moveTask(
-                body.workspaceId(), taskId, body.targetColumnId(), body.expectedVersion());
-        if (!outcome.succeeded()) {
-            return problem(outcome.httpStatus(), outcome.problemCode() == null ? "BOARD_ERROR" : outcome.problemCode());
-        }
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(Map.of("id", outcome.resourceId(), "version", outcome.version()));
     }
 
     @GetMapping("/ws")
@@ -332,21 +256,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                 to.header(name, values.nextElement());
             }
         }
-    }
-
-    /** One live decision within the gateway's deadline. Its actor and expiry bind the write that follows. */
-    private OwnerDecision boardAccess(UUID workspaceId, HttpServletRequest request) {
-        Instant deadline = Instant.now().plus(PROXY_BUDGET);
-        if (internalHmacKey != null) {
-            var gateway = verifyGateway(request, deadline);
-            if (gateway.status() != 200) {
-                return gateway;
-            }
-            deadline = gateway.expiresAt();
-        }
-        var access = checkWorkspaceAccess(request, workspaceId, deadline);
-        return access.status() != 200 || Instant.now().isBefore(access.expiresAt())
-                ? access : OwnerDecision.unavailable();
     }
 
     static String accessPath(UUID workspaceId) {
@@ -666,25 +575,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(Map.of("type", "about:blank", "status", status, "code", code));
     }
-
-    public record CreateTaskPayload(UUID workspaceId, UUID boardId, String title, List<UUID> assigneeIds) {}
-
-    public record MoveTaskPayload(UUID workspaceId, UUID targetColumnId, long expectedVersion) {}
-
-    @FunctionalInterface
-    public interface BoardReader {
-        Optional<List<BoardItem>> list(UUID workspaceId);
-    }
-
-    public interface BoardWriter {
-        BoardActionOutcome createTask(
-                UUID workspaceId, UUID boardId, UUID columnId, String title, List<UUID> assigneeIds, UUID verifiedActorId);
-
-        BoardActionOutcome moveTask(UUID workspaceId, UUID taskId, UUID targetColumnId, long expectedVersion);
-    }
-
-    public record BoardItem(UUID id, UUID workspaceId, String name, String description,
-                            boolean archived, Instant createdAt, Instant updatedAt) {}
 
     public interface GatewayRealtime {
         boolean acceptsOrigin(boolean present, String origin);
