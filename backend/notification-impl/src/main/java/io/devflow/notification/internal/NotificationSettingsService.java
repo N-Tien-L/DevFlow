@@ -148,6 +148,16 @@ class NotificationSettingsService {
         return preferences.listMutes(user, workspaceId);
     }
 
+    /** Leaves out workspaces the user can no longer access, like the inbox does. */
+    List<NotificationMuteEntry> listMutesWithPreflight(UUID user, UUID workspaceId, TransactionTemplate transaction) {
+        var entries = transaction.execute(status -> preferences.listMutes(user, workspaceId));
+        var accessible = new HashSet<UUID>();
+        entries.stream().map(NotificationMuteEntry::workspaceId).distinct()
+                .filter(workspace -> dependency(() -> auth.isWorkspaceMember(user, workspace)))
+                .forEach(accessible::add);
+        return entries.stream().filter(entry -> accessible.contains(entry.workspaceId())).toList();
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MuteStatus muteStatus(UUID user, MuteTarget target) {
         return readMuteStatus(user, target, authorize(user, target));

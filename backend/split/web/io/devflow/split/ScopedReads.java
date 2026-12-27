@@ -152,7 +152,6 @@ final class ScopedReads {
                 String signature = hmac(key, owner + path);
                 try {
                     if (!"GET".equals(exchange.getRequestMethod()) || p.length < 6
-                            || path.length() > ("task-contexts".equals(p[4]) ? 4000 : 1500)
                             || !matches(signature, exchange.getRequestHeaders().getFirst("X-Read"))
                             || !p[3].matches("[0-9]{10}")
                             || Math.abs(Instant.now().getEpochSecond() - Long.parseLong(p[3])) > 10
@@ -160,7 +159,8 @@ final class ScopedReads {
                         writeProblem(exchange, 403, "Forbidden");
                         return;
                     }
-                    if (exchange.getRequestURI().getRawQuery() != null || !validArguments(p)) {
+                    if (exchange.getRequestURI().getRawQuery() != null
+                            || path.length() > ("task-contexts".equals(p[4]) ? 4000 : 1500) || !validArguments(p)) {
                         writeProblem(exchange, 400, "Bad Request");
                         return;
                     }

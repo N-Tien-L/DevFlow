@@ -16,8 +16,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -54,13 +56,16 @@ public class NotificationRestConfiguration {
         Instant require(UUID user, UUID workspace);
     }
 
-    /** Throws when the current request may no longer commit. Work outside a request is not limited. */
+    /** Throws when the current request may no longer commit or answer. Work outside a request is not limited. */
     @FunctionalInterface
     public interface CommitDeadline {
         void requireOpen();
     }
 
-    /** The gateway has already answered 503 once the decision expires, so a late write must not commit. */
+    /**
+     * Once the decision expires the gateway has already answered 503. A late write must not commit and a late
+     * read must not return data. Pending changes are flushed first, because a flush can wait for row locks.
+     */
     @Bean
     JpaTransactionManager transactionManager(EntityManagerFactory entities, CommitDeadline deadline) {
         var manager = new JpaTransactionManager(entities) {
@@ -75,9 +80,18 @@ public class NotificationRestConfiguration {
 
             @Override
             protected void prepareForCommit(DefaultTransactionStatus status) {
-                if (status.isNewTransaction() && !status.isReadOnly()) {
-                    deadline.requireOpen();
+                if (!status.isNewTransaction()) {
+                    return;
                 }
+                var session = EntityManagerFactoryUtils.getTransactionalEntityManager(entities);
+                if (session != null && !status.isReadOnly()) {
+                    try {
+                        session.flush();
+                    } catch (RuntimeException failure) {
+                        throw DataAccessUtils.translateIfNecessary(failure, getJpaDialect());
+                    }
+                }
+                deadline.requireOpen();
             }
         };
         manager.setDefaultTimeout(TRANSACTION_SECONDS);
@@ -129,7 +143,7 @@ public class NotificationRestConfiguration {
             NotificationPushProperties properties, PlatformTransactionManager transactionManager, Clock clock,
             JdbcTemplate jdbc) {
         return new NotificationDeviceService(repository, properties, transactionManager, clock,
-                token -> jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", row -> { }, token));
+                key -> jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", row -> { }, key));
     }
 
     @Bean
@@ -148,6 +162,7 @@ public class NotificationRestConfiguration {
         var writeTransaction = new TransactionTemplate(transactionManager);
         return new NotificationSettingsController(settings,
                 user -> { throw new NotificationException(404, "Notification digest preview is closed."); }, limiter,
+                (user, workspace) -> settings.listMutesWithPreflight(user, workspace, readTransaction),
                 (user, target) -> settings.muteStatusWithPreflight(user, target, readTransaction),
                 (user, target, muted) -> settings.muteWithPreflight(
                         user, target, muted, writeTransaction, writeAccess::require));

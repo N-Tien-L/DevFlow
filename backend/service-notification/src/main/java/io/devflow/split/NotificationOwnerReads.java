@@ -11,6 +11,7 @@ import io.devflow.board.api.TaskSummary;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -60,15 +61,22 @@ final class NotificationOwnerReads {
             }
             String ids = taskIds.stream().map(UUID::toString).sorted().collect(Collectors.joining(","));
             var contexts = new HashMap<UUID, TaskContext>();
+            var answered = new HashSet<UUID>();
             for (String line : read("task-contexts", ids).lines().toList()) {
                 String[] fields = line.split(":", -1);
                 if (fields.length != 2) {
                     throw new IllegalStateException("Invalid task context response");
                 }
                 UUID task = UUID.fromString(fields[0]);
-                if (!taskIds.contains(task) || contexts.putIfAbsent(task, context(fields[1], false)) != null) {
+                if (!taskIds.contains(task) || !answered.add(task)) {
                     throw new IllegalStateException("Unexpected task context");
                 }
+                if (!"-".equals(fields[1])) {
+                    contexts.put(task, context(fields[1], false));
+                }
+            }
+            if (answered.size() != taskIds.size()) {
+                throw new IllegalStateException("Incomplete task context response");
             }
             return Map.copyOf(contexts);
         }

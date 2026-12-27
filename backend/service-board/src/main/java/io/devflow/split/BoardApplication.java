@@ -97,13 +97,16 @@ public final class BoardApplication {
             beans.registerSingleton("boardWriter", writer);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
-            if (internalSecretFile != null && !internalSecretFile.isBlank()) {
+            String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
+            boolean brokerConfigured = brokerPassFile != null && !brokerPassFile.isBlank()
+                    && Files.isReadable(Path.of(brokerPassFile));
+            // With a broker the private reads are mandatory: without the internal key this stops the startup.
+            if (brokerConfigured || (internalSecretFile != null && !internalSecretFile.isBlank())) {
                 beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p)));
             }
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
-            String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
-            if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
+            if (brokerConfigured) {
                 var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
                 var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore);
                 beans.registerSingleton("gitEvents",
@@ -144,13 +147,16 @@ public final class BoardApplication {
             case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
             case "task-contexts" -> String.join("\n", jdbc.queryForList(
-                    // Attribution only: an archived task still belongs to its board.
+                    // Attribution only: an archived task still belongs to its board. Every requested ID gets
+                    // an answer, so the caller can tell a missing task from an incomplete reply.
                     """
-                    SELECT t.id::text || ':' || b.id::text
-                    FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
-                    WHERE b.workspace_id=? AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id
+                    SELECT requested.id::text || ':' || coalesce(found.board_id::text, '-')
+                    FROM (SELECT DISTINCT unnest(string_to_array(?, ',')::uuid[]) AS id) requested
+                    LEFT JOIN (SELECT t.id, b.id AS board_id FROM tasks t JOIN columns c ON c.id=t.column_id
+                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=?) found ON found.id=requested.id
+                    ORDER BY requested.id
                     """,
-                    String.class, workspace, p[6]));
+                    String.class, p[6], workspace));
             case "refs" -> {
                 yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
                         + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",

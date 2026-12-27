@@ -60,6 +60,11 @@ public class NotificationRepository {
         return jdbc.queryForList("SELECT DISTINCT workspace_id FROM notifications "
                 + "WHERE recipient_id = ? AND workspace_id IS NOT NULL", UUID.class, recipientId);
     }
+    /** Empty when the item is not the recipient's; an item without a workspace yields a null element. */
+    List<UUID> workspaceOf(UUID recipientId, UUID id) {
+        return jdbc.queryForList("SELECT workspace_id FROM notifications WHERE recipient_id = ? AND id = ?",
+                UUID.class, recipientId, id);
+    }
     List<NotificationResponse> listAccessible(UUID recipientId, String workspaces, int page, int size) {
         return jdbc.query("SELECT * FROM notifications WHERE recipient_id = ?" + ACCESSIBLE
                 + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",

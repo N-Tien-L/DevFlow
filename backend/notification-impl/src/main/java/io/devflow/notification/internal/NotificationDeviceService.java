@@ -37,7 +37,10 @@ public class NotificationDeviceService {
         this(repository, properties, transactionManager, clock, token -> { });
     }
 
-    /** The split owner serializes registrations of one token, so two users cannot both stay active. */
+    /**
+     * The split owner serializes registrations of one token, so two users cannot both stay active, and of
+     * one user, so that the device cap holds. The token always comes first, which rules out a deadlock.
+     */
     NotificationDeviceService(NotificationDeviceTokenRepository repository, NotificationPushProperties properties,
             PlatformTransactionManager transactionManager, Clock clock, Consumer<String> registrationLock) {
         this.registrationLock = registrationLock;
@@ -59,6 +62,7 @@ public class NotificationDeviceService {
         Instant now = clock.instant();
 
         registrationLock.accept(token);
+        registrationLock.accept("user:" + userId);
         // Prevent cross-account push leaks when a physical device switches signed-in users.
         repository.revokeOtherUsersByToken(token, userId, now);
 

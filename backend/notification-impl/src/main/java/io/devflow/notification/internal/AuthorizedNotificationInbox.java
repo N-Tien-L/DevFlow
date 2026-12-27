@@ -4,7 +4,10 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.notification.api.NotificationPage;
 import io.devflow.notification.api.NotificationResponse;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,7 +47,7 @@ final class AuthorizedNotificationInbox implements NotificationInbox {
 
     @Override
     public NotificationResponse markRead(UUID userId, UUID id) {
-        String workspaces = accessibleWorkspaces(userId);
+        String workspaces = accessibleWorkspace(userId, id);
         return write.execute(status -> {
             repository.markReadAccessible(userId, workspaces, id, Instant.now());
             return repository.findAccessible(userId, workspaces, id)
@@ -60,7 +63,7 @@ final class AuthorizedNotificationInbox implements NotificationInbox {
 
     @Override
     public void delete(UUID userId, UUID id) {
-        String workspaces = accessibleWorkspaces(userId);
+        String workspaces = accessibleWorkspace(userId, id);
         write.executeWithoutResult(status -> {
             if (repository.deleteAccessible(userId, workspaces, id) == 0) {
                 throw new NotificationException(404, "NOTIFICATION_NOT_FOUND", "Notification not found.");
@@ -69,8 +72,17 @@ final class AuthorizedNotificationInbox implements NotificationInbox {
     }
 
     private String accessibleWorkspaces(UUID userId) {
+        return accessible(userId, () -> repository.workspacesOf(userId));
+    }
+
+    /** A single item needs only the grant for its own workspace. */
+    private String accessibleWorkspace(UUID userId, UUID id) {
+        return accessible(userId, () -> repository.workspaceOf(userId, id));
+    }
+
+    private String accessible(UUID userId, Supplier<List<UUID>> workspaces) {
         try {
-            return repository.workspacesOf(userId).stream()
+            return workspaces.get().stream().filter(Objects::nonNull)
                     .filter(workspace -> auth.isWorkspaceMember(userId, workspace))
                     .map(UUID::toString).collect(Collectors.joining(","));
         } catch (org.springframework.dao.DataAccessException | NotificationException known) {

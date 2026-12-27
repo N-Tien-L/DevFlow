@@ -40,22 +40,25 @@ public class NotificationSettingsController {
     private final NotificationSettingsService settings;
     private final Function<UUID, NotificationDigestPreview> preview;
     private final NotificationRateLimiter limiter;
+    private final BiFunction<UUID, UUID, List<NotificationMuteEntry>> muteList;
     private final BiFunction<UUID, MuteTarget, NotificationSettingsService.MuteStatus> muteQuery;
     private final MuteMutation muteMutation;
 
     @org.springframework.beans.factory.annotation.Autowired
     public NotificationSettingsController(NotificationSettingsService settings, NotificationDigests digests,
             NotificationRateLimiter limiter) {
-        this(settings, digests::preview, limiter, settings::muteStatus, settings::mute);
+        this(settings, digests::preview, limiter, settings::listMutes, settings::muteStatus, settings::mute);
     }
 
     NotificationSettingsController(NotificationSettingsService settings,
             Function<UUID, NotificationDigestPreview> preview, NotificationRateLimiter limiter,
+            BiFunction<UUID, UUID, List<NotificationMuteEntry>> muteList,
             BiFunction<UUID, MuteTarget, NotificationSettingsService.MuteStatus> muteQuery,
             MuteMutation muteMutation) {
         this.settings = settings;
         this.preview = preview;
         this.limiter = limiter;
+        this.muteList = muteList;
         this.muteQuery = muteQuery;
         this.muteMutation = muteMutation;
     }
@@ -95,7 +98,7 @@ public class NotificationSettingsController {
     public ResponseEntity<List<NotificationMuteEntry>> mutes(Authentication authentication,
             @RequestParam(required = false) UUID workspaceId) {
         UUID user = userId(authentication, Quota.GENERAL);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.listMutes(user, workspaceId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(muteList.apply(user, workspaceId));
     }
 
     @GetMapping("/mute")
