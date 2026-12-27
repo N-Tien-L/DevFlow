@@ -169,7 +169,7 @@ class AuthOwnerConfiguration {
             }
         });
         registration.addUrlPatterns(AUTH, AUTH + "/*", "/api/v1/workspaces/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
 

@@ -516,7 +516,8 @@ class AuthSplitHttpIntegrationTest {
             String path = AUTH + route.substring(route.indexOf(' ') + 1);
             var http = request(owner, method, path, access, empty,
                     signed("gateway", method, path, access, empty, Instant.now().plusSeconds(5)));
-            assertEquals(404, http.statusCode(), "owner accepted " + route);
+            assertEquals(403, http.statusCode(), "owner accepted " + route);
+            assertEquals("ROUTE_CLOSED", JSON.readTree(http.body()).path("code").asText(), route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
         for (Class<?> disabled : List.of(RegistrationService.class, WorkspaceInvitationService.class,
