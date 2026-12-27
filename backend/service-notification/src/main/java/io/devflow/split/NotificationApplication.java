@@ -13,6 +13,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 
 public final class NotificationApplication {
     public static void main(String[] args) throws Exception {
@@ -21,6 +25,7 @@ public final class NotificationApplication {
             return;
         }
         Database.launch("notification", 3, args, (data, beans) -> {
+            registerRest(data, beans);
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
                 var reads = new ScopedReads("notification");
@@ -38,6 +43,11 @@ public final class NotificationApplication {
                         BrokerLoop.consume("notification", Management.meters(beans), store, consumer::consume));
             }
         });
+    }
+
+    static void registerRest(DataSource data, SingletonBeanRegistry beans) {
+        beans.registerSingleton("notificationDataSource", data);
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(NotificationOwnerConfiguration.class);
     }
 
     private static void runFixture(String[] args) throws Exception {

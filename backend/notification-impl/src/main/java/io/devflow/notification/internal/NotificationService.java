@@ -82,6 +82,9 @@ public class NotificationService implements NotificationApi {
 
     /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
     void deliver(TaskAlert alert, DeliveryRoute route) {
+        if (eligibility == null) {
+            throw new IllegalStateException("Task delivery is disabled in the inbox REST runtime");
+        }
         NotificationResponse inserted = deliveryTransaction.execute(status -> {
             if (alert.workspace() != null) {
                 writeFence.require(alert.workspace());

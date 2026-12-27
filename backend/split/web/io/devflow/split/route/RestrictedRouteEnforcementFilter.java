@@ -141,7 +141,15 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             return;
         }
         ServiceOwner owner = decision.matchedEntry().owner();
-        if (!directOwnerCall && proxy != null && (owner == ServiceOwner.AUTH || owner == ServiceOwner.BOARD)) {
+        if (!directOwnerCall && owner == ServiceOwner.NOTIFICATION && headers.keySet().stream()
+                .map(name -> name.toLowerCase(Locale.ROOT))
+                .anyMatch(name -> name.equals("x-split-caller") || name.equals("x-split-ts") || name.equals("x-split-sig"))) {
+            writeProblemDetail(response, RouteDecision.deny(403, RouteDecision.CODE_FORGED_IDENTITY_HEADER,
+                    RouteDecisionReason.DENIED_FORGED_INTERNAL_HEADER, null));
+            return;
+        }
+        if (!directOwnerCall && proxy != null && (owner == ServiceOwner.AUTH || owner == ServiceOwner.BOARD
+                || owner == ServiceOwner.NOTIFICATION)) {
             writeProxyResponse(response, proxy.forward(owner, rawPath, request));
             return;
         }

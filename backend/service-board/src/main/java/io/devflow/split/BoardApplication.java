@@ -96,32 +96,13 @@ public final class BoardApplication {
             beans.registerSingleton("workspaceBoards", boards);
             beans.registerSingleton("boardWriter", writer);
 
+            if (System.getenv("SPLIT_INTERNAL_SECRET_FILE") != null) {
+                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p)));
+            }
+
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
-                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> {
-                    UUID workspace = UUID.fromString(p[5]);
-                    UUID id = UUID.fromString(p[6]);
-                    String active = """
-                            FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
-                            WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
-                            """;
-                    return switch (p[4]) {
-                        case "board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
-                                Boolean.class, workspace, id).toString();
-                        case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
-                                Boolean.class, workspace, id).toString();
-                        case "refs" -> {
-                            yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
-                                    + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",
-                                    String.class, workspace, id, p[7].replace("T-", "")));
-                        }
-                        case "assignees" -> String.join("\n", jdbc.queryForList("""
-                                SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
-                                """ + active + " AND t.id=?) ORDER BY position", String.class, workspace, id));
-                        default -> throw new IllegalArgumentException();
-                    };
-                }));
                 var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
                 var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore);
                 beans.registerSingleton("gitEvents",
@@ -146,6 +127,36 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", (AutoCloseable) relayThread::interrupt);
             }
         });
+    }
+
+    static String scopedRead(JdbcTemplate jdbc, String[] p) {
+        UUID workspace = UUID.fromString(p[5]);
+        String active = """
+                FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
+                """;
+        return switch (p[4]) {
+            case "board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
+                    Boolean.class, workspace, UUID.fromString(p[6])).toString();
+            case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
+                    Boolean.class, workspace, UUID.fromString(p[6])).toString();
+            case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
+                    String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
+            case "task-contexts" -> String.join("\n", jdbc.queryForList(
+                    "SELECT t.id::text || ':' || b.id::text " + active
+                            + " AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id",
+                    String.class, workspace, p[6]));
+            case "refs" -> {
+                yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
+                        + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",
+                        String.class, workspace, UUID.fromString(p[6]), p[7].replace("T-", "")));
+            }
+            case "assignees" -> String.join("\n", jdbc.queryForList("""
+                    SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?) ORDER BY position",
+                    String.class, workspace, UUID.fromString(p[6])));
+            default -> throw new IllegalArgumentException();
+        };
     }
 
     private static void runFixture(String[] args) throws Exception {

@@ -18,19 +18,24 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class NotificationSettingsService {
     private final NotificationPreferenceStore preferences;
     private final NotificationEmailStore outbox;
     private final AuthApi auth;
-    private final BoardApi board;
+    private final Function<UUID, BoardApi> boardInWorkspace;
     private final NotificationWorkspaceWriteFence writeFence;
     private final Clock clock;
 
@@ -43,10 +48,16 @@ class NotificationSettingsService {
     @org.springframework.beans.factory.annotation.Autowired
     NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             AuthApi auth, BoardApi board, Clock clock, NotificationWorkspaceWriteFence writeFence) {
+        this(preferences, outbox, auth, workspace -> board, clock, writeFence);
+    }
+
+    NotificationSettingsService(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            AuthApi auth, Function<UUID, BoardApi> boardInWorkspace, Clock clock,
+            NotificationWorkspaceWriteFence writeFence) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.auth = auth;
-        this.board = board;
+        this.boardInWorkspace = boardInWorkspace;
         this.writeFence = writeFence;
         this.clock = clock;
     }
@@ -139,7 +150,15 @@ class NotificationSettingsService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MuteStatus muteStatus(UUID user, MuteTarget target) {
+        return readMuteStatus(user, target, authorize(user, target));
+    }
+
+    MuteStatus muteStatusWithPreflight(UUID user, MuteTarget target, TransactionTemplate transaction) {
         UUID boardId = authorize(user, target);
+        return transaction.execute(status -> readMuteStatus(user, target, boardId));
+    }
+
+    private MuteStatus readMuteStatus(UUID user, MuteTarget target, UUID boardId) {
         boolean muted = preferences.muted(user, target);
         boolean workspaceMuted = target.scope() != Scope.WORKSPACE
                 && preferences.muted(user, new MuteTarget(target.workspaceId(), Scope.WORKSPACE, target.workspaceId()));
@@ -155,6 +174,56 @@ class NotificationSettingsService {
         authorize(user, target);
         preferences.lock(user);
         authorize(user, target);
+        applyMute(user, target, muted, page -> affectedByBoardMute(target, page));
+    }
+
+    /** The split owner checks remote state before acquiring the local settings lock. */
+    void muteWithPreflight(UUID user, MuteTarget target, boolean muted, TransactionTemplate transaction,
+                           BiFunction<UUID, UUID, Instant> checkWriteAccess) {
+        boolean boardMute = muted && target.scope() == Scope.BOARD;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            authorize(user, target);
+            var pending = new ArrayList<UUID>();
+            var affected = new HashSet<UUID>();
+            if (boardMute) {
+                visitPendingTasks(user, target.workspaceId(), page -> {
+                    pending.addAll(page);
+                    affected.addAll(affectedByBoardMute(target, page));
+                });
+            }
+            Instant expiresAt = checkWriteAccess.apply(user, target.workspaceId());
+            if (expiresAt == null) {
+                throw new NotificationWorkspaceWriteDeniedException();
+            }
+            boolean committed = Boolean.TRUE.equals(transaction.execute(status -> {
+                requireFreshWriteDecision(expiresAt);
+                preferences.lock(user);
+                if (boardMute) {
+                    var current = new ArrayList<UUID>();
+                    visitPendingTasks(user, target.workspaceId(), current::addAll);
+                    if (!current.equals(pending)) {
+                        status.setRollbackOnly();
+                        return false;
+                    }
+                }
+                requireFreshWriteDecision(expiresAt);
+                applyMute(user, target, muted, page -> page.stream().filter(affected::contains).toList());
+                return true;
+            }));
+            if (committed) {
+                return;
+            }
+        }
+        throw new NotificationException(409, "Notification mute targets changed. Retry the request.");
+    }
+
+    private static void requireFreshWriteDecision(Instant expiresAt) {
+        if (!Instant.now().isBefore(expiresAt)) {
+            throw new NotificationException(503, "Notification dependencies are unavailable.", 5L);
+        }
+    }
+
+    private void applyMute(UUID user, MuteTarget target, boolean muted, Function<List<UUID>, List<UUID>> affected) {
         Instant now = clock.instant();
         preferences.setMuted(user, target, muted, now);
         if (!muted) {
@@ -164,23 +233,27 @@ class NotificationSettingsService {
             outbox.cancelTask(user, target.workspaceId(), target.targetId(), now);
             return;
         }
+        visitPendingTasks(user, target.workspaceId(), page -> outbox.cancelTasks(user, target.workspaceId(),
+                target.scope() == Scope.WORKSPACE ? page : affected.apply(page), now));
+    }
+
+    private void visitPendingTasks(UUID user, UUID workspace, java.util.function.Consumer<List<UUID>> visit) {
         UUID cursor = null;
         while (true) {
-            var page = outbox.pendingTasks(user, target.workspaceId(), cursor);
+            var page = outbox.pendingTasks(user, workspace, cursor);
             if (page.isEmpty()) return;
-            if (target.scope() == Scope.WORKSPACE) {
-                outbox.cancelTasks(user, target.workspaceId(), page, now);
-            } else {
-                var contexts = dependency(() -> board.findTaskContexts(Set.copyOf(page)));
-                var affected = page.stream().filter(task -> {
-                    var context = contexts.get(task);
-                    return context == null || !target.workspaceId().equals(context.workspaceId())
-                            || target.targetId().equals(context.boardId());
-                }).toList();
-                outbox.cancelTasks(user, target.workspaceId(), affected, now);
-            }
+            visit.accept(page);
             cursor = page.getLast();
         }
+    }
+
+    private List<UUID> affectedByBoardMute(MuteTarget target, List<UUID> page) {
+        var contexts = dependency(() -> boardInWorkspace.apply(target.workspaceId()).findTaskContexts(Set.copyOf(page)));
+        return page.stream().filter(task -> {
+            var context = contexts.get(task);
+            return context == null || !target.workspaceId().equals(context.workspaceId())
+                    || target.targetId().equals(context.boardId());
+        }).toList();
     }
 
     private UUID authorize(UUID user, MuteTarget target) {
@@ -193,6 +266,7 @@ class NotificationSettingsService {
         if (target.scope() == Scope.WORKSPACE) {
             return null;
         }
+        BoardApi board = boardInWorkspace.apply(target.workspaceId());
         if (target.scope() == Scope.BOARD) {
             return dependency(() -> board.findBoard(target.targetId()))
                     .filter(summary -> target.workspaceId().equals(summary.workspaceId()) && !summary.archived())
