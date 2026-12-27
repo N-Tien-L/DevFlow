@@ -16,6 +16,7 @@ import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceInvitationEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
+import io.devflow.auth.internal.entity.WorkspaceSecurityAuditEventEntity;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.exception.GlobalExceptionHandler;
 import io.devflow.auth.internal.mfa.MfaRestConfiguration;
@@ -32,6 +33,7 @@ import io.devflow.auth.internal.oauth.OAuthGrantService;
 import io.devflow.auth.internal.passwordreset.PasswordResetEmailListener;
 import io.devflow.auth.internal.passwordreset.PasswordResetEmailSender;
 import io.devflow.auth.internal.passwordreset.PasswordResetProperties;
+import io.devflow.auth.internal.pat.PersonalAccessTokenCodec;
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
 import io.devflow.auth.internal.repository.MfaFactorRepository;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
@@ -44,6 +46,7 @@ import io.devflow.auth.internal.repository.VerificationTokenRepository;
 import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
+import io.devflow.auth.internal.repository.WorkspaceSecurityAuditEventRepository;
 import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
@@ -60,9 +63,16 @@ import io.devflow.auth.internal.verification.VerificationEmailListener;
 import io.devflow.auth.internal.verification.VerificationEmailSender;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import io.devflow.auth.internal.workspace.InvitationEmailListener;
+import io.devflow.auth.internal.workspace.InvitationEmailSender;
+import io.devflow.auth.internal.workspace.WorkspaceAccessService;
+import io.devflow.auth.internal.workspace.WorkspaceAuditWriter;
+import io.devflow.auth.internal.workspace.WorkspaceLifecycleLock;
 import io.devflow.auth.internal.workspace.WorkspaceProperties;
+import io.devflow.auth.internal.workspace.WorkspaceSettingsController;
 import io.devflow.auth.internal.workspace.WorkspaceSettingsReadController;
 import io.devflow.auth.internal.workspace.WorkspaceSettingsReader;
+import io.devflow.auth.internal.workspace.WorkspaceSettingsService;
 import io.devflow.common.config.JpaAuditingConfig;
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration;
 import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration;
@@ -103,7 +113,7 @@ import org.springframework.web.client.RestClient;
 @Import({AuthController.class, AuthService.class, AuthMetrics.class, BrowserSessionController.class,
         BrowserSessionService.class, PasswordChangeService.class, WorkspaceSettingsReadController.class,
         WorkspaceSettingsReader.class, GitHubOAuthController.class, GitHubOAuthCallbackService.class,
-        GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
+        GitHubIdentityMutationController.class, GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
         OAuthFlowService.class, OAuthGrantService.class, MobileOAuthCompletionService.class,
         MfaRestConfiguration.class, JpaAuditingConfig.class, RateLimiterService.class, WebMvcConfig.class, GlobalExceptionHandler.class,
         TurnstileService.class, VerificationTokenGenerator.class, RefreshTokenCleanupJob.class,
@@ -112,23 +122,26 @@ import org.springframework.web.client.RestClient;
         AuthMailConfiguration.class, AuthMailExecutor.class,
         VerificationEmailSender.class, VerificationEmailListener.class,
         ExistingAccountEmailSender.class, ExistingAccountEmailListener.class,
-        PasswordResetEmailSender.class, PasswordResetEmailListener.class, VerificationCleanupJob.class})
+        PasswordResetEmailSender.class, PasswordResetEmailListener.class, VerificationCleanupJob.class,
+        // Also maps the closed member and ownership routes. The owner filter refuses them.
+        WorkspaceController.class, WorkspaceService.class, WorkspaceInvitationService.class,
+        WorkspaceSettingsController.class, WorkspaceSettingsService.class, WorkspaceAccessService.class,
+        WorkspaceLifecycleLock.class, WorkspaceAuditWriter.class,
+        InvitationEmailSender.class, InvitationEmailListener.class,
+        PersonalAccessTokenController.class, PersonalAccessTokenService.class, PersonalAccessTokenCodec.class})
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,
         CircuitBreakerAutoConfiguration.class, RetryAutoConfiguration.class})
 @EnableConfigurationProperties({JwtProperties.class, RateLimitProperties.class, AuthProfileProperties.class,
         TurnstileProperties.class, VerificationProperties.class, GitHubOAuthProperties.class,
         MobileOAuthProperties.class, PasswordResetProperties.class, EmailDomainProperties.class,
-        // Retention periods for the cleanup job. Their endpoints are closed.
         WorkspaceProperties.class, PersonalAccessTokenProperties.class})
 @EnableJpaRepositories(basePackageClasses = UserRepository.class,
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 UserRepository.class, UserIdentityRepository.class, WorkspaceRepository.class,
                 WorkspaceMemberRepository.class, RefreshTokenRepository.class, VerificationTokenRepository.class,
                 OAuthFlowRepository.class, OAuthMobileCompletionRepository.class, MfaFactorRepository.class,
-                // Password changes revoke any previously issued PATs.
                 PersonalAccessTokenRepository.class,
-                // Read by the cleanup job only.
-                WorkspaceInvitationRepository.class
+                WorkspaceInvitationRepository.class, WorkspaceSecurityAuditEventRepository.class
         }))
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableScheduling
@@ -186,7 +199,7 @@ public class AuthRestConfiguration {
                 UserEntity.class, UserIdentityEntity.class, WorkspaceEntity.class, WorkspaceMemberEntity.class,
                 RefreshTokenEntity.class, PersonalAccessTokenEntity.class, VerificationTokenEntity.class,
                 OAuthFlowEntity.class, OAuthMobileCompletionEntity.class, MfaFactorEntity.class,
-                WorkspaceInvitationEntity.class
+                WorkspaceInvitationEntity.class, WorkspaceSecurityAuditEventEntity.class
         }).map(Class::getName).toArray(String[]::new));
     }
 
@@ -222,14 +235,13 @@ public class AuthRestConfiguration {
 
     @Bean
     GitHubSignInService githubSignInService(UserRepository users, UserIdentityRepository identities,
-                                           OAuthGrantService grants, Clock clock, GitHubOAuthProperties oauth,
-                                           MobileOAuthProperties mobile) {
+                                           EmailDomainValidator emails, OAuthGrantService grants, Clock clock,
+                                           GitHubOAuthProperties oauth, MobileOAuthProperties mobile) {
         if (!List.of("devflow://oauth/github/callback").equals(mobile.getAllowedRedirectUris())) {
             throw new IllegalStateException("Split Auth requires the registered DevFlow mobile OAuth redirect");
         }
-        oauth.setRestrictedPrebindingOnly(true);
-        // Sign-up is open for email and password only. GitHub sign-in stays limited to prebound identities, so it
-        // never provisions a user and needs no email validation.
-        return new GitHubSignInService(users, identities, null, grants, clock, oauth);
+        // The web link follows the monolith. The mobile link keeps the stricter rule it has had in the split.
+        mobile.setLinkRequiresAccountEmail(true);
+        return new GitHubSignInService(users, identities, emails, grants, clock, oauth);
     }
 }

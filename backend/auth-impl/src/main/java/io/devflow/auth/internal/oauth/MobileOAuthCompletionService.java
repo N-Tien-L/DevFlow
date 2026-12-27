@@ -39,6 +39,7 @@ public class MobileOAuthCompletionService {
     private final OAuthFlowService flows;
     private final VerificationTokenGenerator generator;
     private final GitHubOAuthProperties properties;
+    private final MobileOAuthProperties mobileProperties;
     private final AuthMetrics metrics;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -46,7 +47,8 @@ public class MobileOAuthCompletionService {
     public MobileOAuthCompletionService(OAuthMobileCompletionRepository completions, UserRepository userRepository,
                                         GitHubSignInService signInService, BrowserSessionService sessions,
                                         OAuthFlowService flows, VerificationTokenGenerator generator,
-                                        GitHubOAuthProperties properties, AuthMetrics metrics, Clock clock,
+                                        GitHubOAuthProperties properties, MobileOAuthProperties mobileProperties,
+                                        AuthMetrics metrics, Clock clock,
                                         PlatformTransactionManager transactionManager) {
         this.completions = completions;
         this.userRepository = userRepository;
@@ -55,6 +57,7 @@ public class MobileOAuthCompletionService {
         this.flows = flows;
         this.generator = generator;
         this.properties = properties;
+        this.mobileProperties = mobileProperties;
         this.metrics = metrics;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -109,7 +112,7 @@ public class MobileOAuthCompletionService {
     private void link(UserPrincipal session, GitHubProfile profile) {
         try {
             whileLive(session, () -> {
-                signInService.link(session.getId(), profile);
+                signInService.link(session.getId(), profile, mobileProperties.isLinkRequiresAccountEmail());
                 return null;
             });
         } catch (DataIntegrityViolationException race) {
