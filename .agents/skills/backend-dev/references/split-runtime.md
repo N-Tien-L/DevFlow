@@ -167,3 +167,22 @@ Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.ref
 `.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at every
 sender, `.presence.viewers` and `.presence.rejected` at Board, and
 `devflow.split.gitci.activity.dropped` at GitCI.
+
+## GitHub webhook
+
+`POST /api/v1/gitci/webhook/github` is the only write without a session. The edge
+limits it to 5 requests per second and address, with a burst of 50. The gateway skips
+the session check for this exact path only. It forwards the raw body (at most 1 MiB),
+`Content-Type` and three GitHub headers, which its own signature covers. GitCI accepts
+the request from the gateway only, then `GitHubWebhookEndpoint` applies the monolith's
+quotas and `SplitGitHubWebhookService` checks GitHub's signature before it parses
+anything. The receiver answers 503 while `GITCI_PUBLIC_BASE_URL` is empty.
+
+A delivery ID or a body that was stored before gets 204 without a second effect. A known
+delivery ID with other bytes gets 409. After a rotation the previous secret stays valid
+for 24 hours, and a second rotation ends the older one at once. Only a signed ping sets
+the GitHub ID of a new or reconnected repository. A failed Board or Auth read is a 503
+with nothing stored, and the same delivery can be sent again.
+
+`GitCiRestConfiguration` lists the two cleanup jobs of GitCI: receipts after 7 days, and
+delivery attempts after 30 days together with expired previous secrets.

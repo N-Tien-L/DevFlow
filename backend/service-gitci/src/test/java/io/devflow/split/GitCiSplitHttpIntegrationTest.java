@@ -6,6 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -14,6 +17,7 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
+import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.gitci.GitCiLogFetchAndOutboxWorker;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
@@ -33,6 +37,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -40,19 +46,31 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.config.CronTask;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+@ExtendWith(OutputCaptureExtension.class)
 class GitCiSplitHttpIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -79,11 +97,15 @@ class GitCiSplitHttpIntegrationTest {
     /** Roles that Auth changed after the seed; an empty value is a removed member. */
     private static final Map<UUID, Optional<String>> CHANGED_ROLES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final AtomicInteger GITHUB_CALLS = new AtomicInteger();
+    private static final String HOOK = "/api/v1/gitci/webhook/github";
+    private static final GitCiScopedReadGateway BOARD_SERVICE = mock(GitCiScopedReadGateway.class);
 
     @TempDir static Path temp;
     private static JdbcTemplate jdbc;
     private static DriverManagerDataSource runtime;
     private static HttpServer boardReads;
+    private static List<String> ownerArgs;
+    private static List<String> gatewayArgs;
     private static ServletWebServerApplicationContext auth;
     private static ServletWebServerApplicationContext owner;
     private static ServletWebServerApplicationContext gateway;
@@ -119,12 +141,26 @@ class GitCiSplitHttpIntegrationTest {
         String key = "--devflow.split.internal-secret-file=" + keyFile;
         auth = start("auth", Map.of("authDecisions", new Decisions(), "membershipReads", new Memberships()), key);
         String authUrl = "--devflow.split.auth-url=" + base(auth);
-        owner = start("gitci", Map.of("signedWebhook", new Object(),
-                "testGitHubPullRequestReader", SplitGitHubChecksStub.reader(LINKED_REPO, GITHUB_CALLS)), authUrl, key,
-                "--devflow.split.gitci-key-file=" + repositoryKey,
-                "--devflow.split.board-reads-url=http://127.0.0.1:" + boardReads.getAddress().getPort(),
-                "--GITCI_PUBLIC_BASE_URL=" + CALLBACK_ORIGIN);
-        gateway = start("", Map.of(), authUrl, key, "--devflow.split.gitci-url=" + base(owner));
+        ownerArgs = List.of(authUrl, key, "--devflow.split.gitci-key-file=" + repositoryKey,
+                "--devflow.split.board-reads-url=http://127.0.0.1:" + boardReads.getAddress().getPort());
+        gatewayArgs = List.of(authUrl, key);
+        owner = startOwner("--GITCI_PUBLIC_BASE_URL=" + CALLBACK_ORIGIN);
+        gateway = startGateway(owner);
+    }
+
+    private static ServletWebServerApplicationContext startOwner(String... more) throws Exception {
+        var args = new ArrayList<>(ownerArgs);
+        args.addAll(List.of(more));
+        return start("gitci", Map.of("signedWebhookService", new SplitGitHubWebhookService(runtime,
+                        new GitHubRawWebhookVerifier(runtime, REPOSITORY_KEY), BOARD_SERVICE),
+                "testGitHubPullRequestReader", SplitGitHubChecksStub.reader(LINKED_REPO, GITHUB_CALLS)),
+                args.toArray(String[]::new));
+    }
+
+    private static ServletWebServerApplicationContext startGateway(ServletWebServerApplicationContext target) {
+        var args = new ArrayList<>(gatewayArgs);
+        args.add("--devflow.split.gitci-url=" + base(target));
+        return start("", Map.of(), args.toArray(String[]::new));
     }
 
     @AfterAll
@@ -135,6 +171,13 @@ class GitCiSplitHttpIntegrationTest {
         if (boardReads != null) boardReads.stop(0);
         HTTP.close();
         POSTGRES.close();
+    }
+
+    @AfterEach
+    void sendWaitingEvents() throws Exception {
+        var broker = mock(RabbitMqSplitBroker.class);
+        when(broker.publishMandatory(any())).thenReturn(BrokerPublishStatus.CONFIRMED);
+        new GitCiOutboxRelayWorker(runtime, broker).relayPending(Instant.now().plusSeconds(3600), 100);
     }
 
     @Test
@@ -161,7 +204,7 @@ class GitCiSplitHttpIntegrationTest {
         call(gateway, "DELETE", path, MEMBER, null, 403, "WORKSPACE_OWNER_REQUIRED");
         int priorCalls = GITHUB_CALLS.get();
         var diagnosis = JSON.readTree(call(gateway, "POST", path + "/test", OWNER_USER, null, 200, null).body());
-        assertThat(diagnosis.path("result").asText()).isEqualTo("RECEIVER_DISABLED");
+        assertThat(diagnosis.path("result").asText()).isEqualTo("WAITING_FOR_PING");
         assertThat(GITHUB_CALLS.get()).isEqualTo(priorCalls);
 
         UUID pending = addPendingCommitDelivery(id);
@@ -352,11 +395,10 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
-    void rejectsPublicWebhookClosedRoutesAndWritesWithUnavailableOrRevokedAuth() throws Exception {
-        String hook = "/api/v1/gitci/webhook/github";
-        call(gateway, "POST", hook, OWNER_USER, "{}", 404, null);
-        call(owner, "POST", hook, OWNER_USER, "{}", 403, "ROUTE_CLOSED");
-        call(owner, "POST", REPOSITORIES + "/" + LINKED_REPO + "/rotate-secret", OWNER_USER, null, 403, "ROUTE_CLOSED");
+    void rejectsUnsignedCallersClosedRoutesAndWritesWithUnavailableOrRevokedAuth() throws Exception {
+        call(owner, "POST", HOOK, OWNER_USER, "{}", 403, "FORGED_INTERNAL_CALLER");
+        call(owner, "POST", "/api/v1/gitci/webhooks/git", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
+        call(owner, "POST", "/api/v1/gitci/webhooks/ci", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
         call(owner, "POST", "/api/v1/gitci/failures/cluster", OWNER_USER, "{}", 403, "ROUTE_CLOSED");
 
         try {
@@ -371,6 +413,455 @@ class GitCiSplitHttpIntegrationTest {
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM repositories WHERE name='acme/auth-failure'",
                 Long.class)).isZero();
+    }
+
+    @Test
+    void onlyTheRepositorySecretOpensTheWebhookAndEveryRefusalLooksTheSame() throws Exception {
+        var repo = connect("acme/signed");
+        byte[] push = push(901, "main", "0".repeat(39) + "1", "No task here");
+        String signature = sign(push, repo.secret());
+        byte[] changed = push.clone();
+        changed[changed.length - 3] ^= 1;
+
+        var refusals = new ArrayList<HttpResponse<String>>();
+        refusals.add(deliver(repo.id(), "push", "changed-byte", signature, changed));
+        refusals.add(deliver(repo.id(), "push", "wrong-secret", sign(push, "another-secret"), push));
+        refusals.add(deliver(UUID.randomUUID(), "push", "unknown-repo", signature, push));
+        refusals.add(deliver(repo.id(), "push", "no-signature", null, push));
+        refusals.add(deliver(repo.id(), "push", "sha1", "sha1=" + "0".repeat(40), push));
+        byte[] notJson = "{".getBytes(StandardCharsets.UTF_8);
+        // Neither the content nor the other headers are judged before the sender is known.
+        refusals.add(deliver(repo.id(), "push", "not-json", "sha256=" + "0".repeat(64), notJson));
+        refusals.add(deliver(repo.id(), "Bad Event", "bad delivery", "sha256=" + "0".repeat(64), push));
+        // Signed with the right secret, but the body names a repository that is not connected here.
+        byte[] other = push(902, "main", "0".repeat(39) + "1", "No task here");
+        call(gateway, "DELETE", REPOSITORIES + "/" + connect("acme/gone").id(), OWNER_USER, null, 204, null);
+        UUID gone = jdbc.queryForObject("SELECT id FROM repositories WHERE name='acme/gone'", UUID.class);
+        refusals.add(deliver(gone, "push", "disconnected", signature, push));
+        for (var refusal : refusals) {
+            assertThat(refusal.statusCode()).isEqualTo(401);
+            assertThat(refusal.body()).isEqualTo(refusals.getFirst().body());
+            assertThat(JSON.readTree(refusal.body()).path("code").asText()).isEqualTo("WEBHOOK_UNAUTHORIZED");
+        }
+        assertStored(repo.id(), 0, 0);
+
+        jdbc.update("UPDATE repositories SET remote_repo_id='901' WHERE id=?", repo.id());
+        assertThat(deliver(repo.id(), "push", "other-repo", sign(other, repo.secret()), other).statusCode()).isEqualTo(401);
+        assertThat(deliver(repo.id(), "push", "bad-json", sign(notJson, repo.secret()), notJson).statusCode()).isEqualTo(400);
+        assertStored(repo.id(), 0, 2);
+        assertThat(deliver(repo.id(), "push", "accepted", signature, push).statusCode()).isEqualTo(204);
+        assertStored(repo.id(), 1, 3);
+    }
+
+    @Test
+    void refusesOtherSelectorsAndMediaTypes() throws Exception {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        for (String query : List.of("", "?repositoryId=", "?repositoryId=1-1-1-1-1", "?repositoryId=x",
+                "?repositoryId=" + LINKED_REPO + "&repositoryId=" + LINKED_REPO, "?repositoryId=" + LINKED_REPO + "&a=b")) {
+            var refused = HTTP.send(webhook(gateway, query, body).header("Content-Type", "application/json").build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(refused.statusCode()).as(query).isEqualTo(400);
+            assertThat(refused.body()).contains("WEBHOOK_INVALID_SELECTOR");
+        }
+        for (String media : List.of("application/x-www-form-urlencoded", "text/plain", "application/json;charset=latin1")) {
+            var refused = HTTP.send(webhook(gateway, "?repositoryId=" + LINKED_REPO, body).header("Content-Type", media)
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(refused.statusCode()).as(media).isEqualTo(415);
+        }
+    }
+
+    @Test
+    void aRepeatedDeliveryOrARedeliveredBodyHasNoSecondEffect() throws Exception {
+        var repo = connected("acme/redelivery", 911);
+        UUID task = UUID.randomUUID();
+        boardKnows("T-021", task);
+        byte[] push = push(911, "main", "a".repeat(40), "T-021 First");
+        String signature = sign(push, repo.secret());
+        assertThat(deliver(repo.id(), "push", "first", signature, push).statusCode()).isEqualTo(204);
+        assertThat(deliver(repo.id(), "push", "first", signature, push).statusCode()).isEqualTo(204);
+        // GitHub's "Redeliver" may send the same bytes under a new delivery ID.
+        assertThat(deliver(repo.id(), "push", "second", signature, push).statusCode()).isEqualTo(204);
+        assertStored(repo.id(), 1, 2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_domain_event_outbox WHERE repository_id=?",
+                Long.class, repo.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_commits WHERE repository_id=?",
+                Long.class, repo.id())).isEqualTo(1);
+
+        byte[] different = push(911, "main", "b".repeat(40), "Another body");
+        var conflict = deliver(repo.id(), "push", "first", sign(different, repo.secret()), different);
+        assertThat(conflict.statusCode()).isEqualTo(409);
+        assertThat(conflict.body()).contains("WEBHOOK_DELIVERY_CONFLICT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_commits WHERE repository_id=?",
+                Long.class, repo.id())).isEqualTo(1);
+
+        byte[] parallel = push(911, "main", "c".repeat(40), "T-021 Parallel");
+        String parallelSignature = sign(parallel, repo.secret());
+        var answers = IntStream.range(0, 6).mapToObj(i -> CompletableFuture.supplyAsync(() ->
+                deliverUnchecked(repo.id(), "push", "parallel-" + i, parallelSignature, parallel))).toList();
+        assertThat(answers.stream().map(CompletableFuture::join)).containsOnly(204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM git_domain_event_outbox WHERE repository_id=?",
+                Long.class, repo.id())).isEqualTo(2);
+    }
+
+    @Test
+    void aSignedPingStoresTheGitHubIdOfANewAndOfAReconnectedRepository() throws Exception {
+        var repo = connect("acme/pinged");
+        byte[] push = push(921, "main", "d".repeat(40), "Too early");
+        assertThat(deliver(repo.id(), "push", "early", sign(push, repo.secret()), push).statusCode()).isEqualTo(401);
+        byte[] foreign = ping(921, "someone/else");
+        assertThat(deliver(repo.id(), "ping", "foreign", sign(foreign, repo.secret()), foreign).statusCode()).isEqualTo(401);
+        byte[] empty = "{\"repository\":{\"id\":921,\"full_name\":\"acme/pinged\"}}".getBytes(StandardCharsets.UTF_8);
+        assertThat(deliver(repo.id(), "ping", "empty", sign(empty, repo.secret()), empty).statusCode()).isEqualTo(400);
+        assertThat(remoteId(repo.id())).isNull();
+        assertThat(connection(repo.id()).path("status").asText()).isEqualTo("PENDING");
+
+        byte[] ping = ping(921, "Acme/Pinged");
+        assertThat(deliver(repo.id(), "ping", "unsigned", sign(ping, "another-secret"), ping).statusCode()).isEqualTo(401);
+        assertThat(remoteId(repo.id())).isNull();
+        var answer = deliver(repo.id(), "ping", "ping-1", sign(ping, repo.secret()), ping);
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(answer.body()).path("status").asText()).isEqualTo("ok");
+        assertThat(remoteId(repo.id())).isEqualTo("921");
+        assertThat(connection(repo.id()).path("verified").asBoolean()).isTrue();
+        assertThat(test(gateway, repo.id())).isEqualTo("READY");
+        assertThat(deliver(repo.id(), "ping", "ping-2", sign(ping, repo.secret()), ping).statusCode()).isEqualTo(204);
+
+        call(gateway, "DELETE", REPOSITORIES + "/" + repo.id(), OWNER_USER, null, 204, null);
+        var again = connect("acme/pinged");
+        assertThat(again.id()).isEqualTo(repo.id());
+        assertThat(test(gateway, repo.id())).isEqualTo("WAITING_FOR_PING");
+        assertThat(deliver(repo.id(), "ping", "old", sign(ping, repo.secret()), ping).statusCode()).isEqualTo(401);
+        assertThat(remoteId(repo.id())).isNull();
+        // The same GitHub hook sends the same ping body again, only signed with the new secret.
+        assertThat(deliver(repo.id(), "ping", "ping-3", sign(ping, again.secret()), ping).statusCode()).isEqualTo(200);
+        assertThat(remoteId(repo.id())).isEqualTo("921");
+        assertThat(test(gateway, repo.id())).isEqualTo("READY");
+    }
+
+    @Test
+    void rotationShowsTheNewSecretOnceAndTheOldOneEndsWithItsGracePeriod() throws Exception {
+        var repo = connected("acme/rotated", 931);
+        String path = REPOSITORIES + "/" + repo.id() + "/rotate-secret";
+        call(gateway, "POST", path, MEMBER, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+        call(gateway, "POST", path, FOREIGN_USER, null, 404, "WORKSPACE_NOT_FOUND");
+        call(gateway, "POST", API + FOREIGN_WORKSPACE + "/repositories/" + repo.id() + "/rotate-secret", FOREIGN_USER,
+                null, 404, "REPOSITORY_NOT_FOUND");
+        call(gateway, "POST", REPOSITORIES + "/" + UUID.randomUUID() + "/rotate-secret", ADMIN, null, 404,
+                "REPOSITORY_NOT_FOUND");
+        assertThat(previousValidUntil(repo.id())).isNull();
+
+        var log = new ListAppender<ILoggingEvent>();
+        log.start();
+        var root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        root.addAppender(log);
+        String second;
+        String third;
+        try {
+            var response = call(gateway, "POST", path, ADMIN, null, 200, null);
+            assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+            second = JSON.readTree(response.body()).path("webhookSecret").asText();
+            assertThat(second).matches("[A-Za-z0-9_-]{43}").isNotEqualTo(repo.secret());
+            assertThat(previousValidUntil(repo.id())).isBetween(Instant.now().plusSeconds(23 * 3600 + 3000),
+                    Instant.now().plusSeconds(24 * 3600));
+            assertThat(call(gateway, "GET", REPOSITORIES, OWNER_USER, null, 200, null).body())
+                    .doesNotContain(second).doesNotContain(repo.secret()).doesNotContain("v1:1:");
+
+            assertAccepted(repo, second, 201, "new secret");
+            assertAccepted(repo, repo.secret(), 202, "old secret inside its 24 hours");
+            jdbc.update("UPDATE repositories SET previous_secret_valid_until=now() - interval '1 second' WHERE id=?", repo.id());
+            assertRefused(repo, repo.secret(), 203, "old secret after its 24 hours");
+            assertAccepted(repo, second, 204, "new secret");
+
+            // Only one older secret is kept, so a second rotation ends the first one at once.
+            third = JSON.readTree(call(gateway, "POST", path, OWNER_USER, null, 200, null).body())
+                    .path("webhookSecret").asText();
+            assertRefused(repo, repo.secret(), 205, "secret before last");
+            assertAccepted(repo, second, 206, "previous secret");
+            assertAccepted(repo, third, 207, "current secret");
+        } finally {
+            root.detachAppender(log);
+        }
+        var logged = log.list.stream().map(event -> event.getFormattedMessage() + event.getMDCPropertyMap()
+                + (event.getThrowableProxy() == null ? "" : event.getThrowableProxy().getMessage())).toList();
+        assertThat(logged).anyMatch(line -> line.contains("AUDIT gitci.repository.rotate"));
+        for (String secret : List.of(repo.secret(), second, third)) {
+            assertThat(logged).noneMatch(line -> line.contains(secret));
+        }
+    }
+
+    @Test
+    void aRotationDuringADeliveryDoesNotLoseIt() throws Exception {
+        var repo = connected("acme/rotate-race", 941);
+        when(BOARD_SERVICE.resolveTaskReferences(WORKSPACE, BOARD, List.of("T-041"))).thenAnswer(first -> {
+            call(gateway, "POST", REPOSITORIES + "/" + repo.id() + "/rotate-secret", OWNER_USER, null, 200, null);
+            return Map.of();
+        }).thenReturn(Map.of());
+        byte[] push = push(941, "main", "e".repeat(40), "T-041 Racing");
+        assertThat(deliver(repo.id(), "push", "racing", sign(push, repo.secret()), push).statusCode()).isEqualTo(204);
+        assertStored(repo.id(), 1, 1);
+    }
+
+    @Test
+    void withoutAPublicAddressTheReceiverIsReportedAndKeptClosed() throws Exception {
+        var repo = connected("acme/no-address", 951);
+        byte[] push = push(951, "main", "f".repeat(40), "No address");
+        try (var closedOwner = startOwner("--GITCI_PUBLIC_BASE_URL="); var closedGateway = startGateway(closedOwner)) {
+            assertThat(test(closedGateway, repo.id())).isEqualTo("RECEIVER_DISABLED");
+            var refused = HTTP.send(webhook(closedGateway, "?repositoryId=" + repo.id(), push)
+                    .header("Content-Type", "application/json").header("X-GitHub-Event", "push")
+                    .header("X-GitHub-Delivery", "closed").header("X-Hub-Signature-256", sign(push, repo.secret()))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(refused.statusCode()).isEqualTo(503);
+            assertThat(refused.body()).contains("WEBHOOK_UNAVAILABLE");
+        }
+        assertStored(repo.id(), 0, 0);
+        assertThat(test(gateway, repo.id())).isEqualTo("READY");
+    }
+
+    @Test
+    void aFloodOfUnsignedDeliveriesIsSlowedDown() throws Exception {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        try (var floodedOwner = startOwner("--GITCI_PUBLIC_BASE_URL=" + CALLBACK_ORIGIN);
+                var floodedGateway = startGateway(floodedOwner)) {
+            var request = webhook(floodedGateway, "?repositoryId=" + LINKED_REPO, body)
+                    .header("Content-Type", "application/json").build();
+            var answers = IntStream.range(0, 200).parallel().mapToObj(i -> {
+                try {
+                    return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+                } catch (Exception failed) {
+                    throw new IllegalStateException(failed);
+                }
+            }).toList();
+            assertThat(answers).extracting(HttpResponse::statusCode).contains(401, 429).doesNotContain(500);
+            var slowed = answers.stream().filter(answer -> answer.statusCode() == 429).findFirst().orElseThrow();
+            assertThat(slowed.headers().firstValue("Retry-After")).contains("5");
+            assertThat(slowed.body()).contains("WEBHOOK_RATE_LIMITED");
+        }
+    }
+
+    @Test
+    void oneRepositoryCannotUseTheWholeReceiver() throws Exception {
+        var repo = connected("acme/busy", 991);
+        byte[] push = push(991, "main", "3".repeat(40), "Busy");
+        var asked = new ArrayList<UUID>();
+        var service = new SplitGitHubWebhookService(runtime, new GitHubRawWebhookVerifier(runtime, REPOSITORY_KEY),
+                BOARD_SERVICE, (workspace, tasks) -> { }, id -> !asked.add(id));
+        assertThat(service.handleWebhook(repo.id(), "push", "unsigned", sign(push, "another-secret"), "application/json",
+                push, Instant.now()).httpStatus()).isEqualTo(401);
+        assertThat(asked).isEmpty();
+        assertThat(service.handleWebhook(repo.id(), "push", "busy", sign(push, repo.secret()), "application/json",
+                push, Instant.now()).httpStatus()).isEqualTo(429);
+        assertThat(asked).containsExactly(repo.id());
+        assertStored(repo.id(), 0, 0);
+        // The service that the runtime builds has the quota of the monolith: 60 at once.
+        var wired = GitCiRuntime.webhookService(runtime, REPOSITORY_KEY, BOARD_SERVICE, (workspace, tasks) -> { });
+        var statuses = new ArrayList<Integer>();
+        for (int i = 0; i < 100; i++) {
+            statuses.add(wired.handleWebhook(repo.id(), "push", "wired", sign(push, repo.secret()), "application/json",
+                    push, Instant.now()).httpStatus());
+        }
+        assertThat(statuses.subList(0, 60)).containsOnly(204);
+        assertThat(statuses).contains(429);
+    }
+
+    @Test
+    void aVeryLongCommitMessageIsCutAndThePushIsKept() throws Exception {
+        var repo = connected("acme/wordy", 993);
+        // The limit of the column falls inside a character of three bytes.
+        byte[] push = push(993, "main", "5".repeat(40), "ab" + "\u1ec7".repeat(30_000));
+        assertThat(deliver(repo.id(), "push", "wordy", sign(push, repo.secret()), push).statusCode()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("SELECT message FROM git_commits WHERE repository_id=?", String.class, repo.id()))
+                .isEqualTo("ab" + "\u1ec7".repeat(21_844));
+    }
+
+    @Test
+    void acceptsBodiesUpToOneMebibyte() throws Exception {
+        var repo = connected("acme/large", 992);
+        byte[] push = push(992, "main", "4".repeat(40), "Large");
+        byte[] largest = Arrays.copyOf(push, 1 << 20);
+        Arrays.fill(largest, push.length, largest.length, (byte) ' ');
+        assertThat(deliver(repo.id(), "push", "largest", sign(largest, repo.secret()), largest).statusCode()).isEqualTo(204);
+        byte[] tooLarge = Arrays.copyOf(largest, largest.length + 1);
+        tooLarge[largest.length] = ' ';
+        assertThat(deliver(repo.id(), "push", "too-large", sign(tooLarge, repo.secret()), tooLarge).statusCode()).isEqualTo(413);
+        assertStored(repo.id(), 1, 1);
+    }
+
+    @Test
+    void withTheBrokerDownADeliveryIsAcceptedAndItsEventLeavesLater() throws Exception {
+        var repo = connected("acme/broker-down", 961);
+        UUID task = UUID.randomUUID();
+        boardKnows("T-061", task);
+        byte[] push = push(961, "main", "1".repeat(40), "T-061 Broker down");
+        assertThat(deliver(repo.id(), "push", "broker-down", sign(push, repo.secret()), push).statusCode()).isEqualTo(204);
+        String status = "SELECT status FROM git_domain_event_outbox WHERE repository_id=?";
+
+        var broker = mock(RabbitMqSplitBroker.class);
+        when(broker.publishMandatory(any())).thenReturn(BrokerPublishStatus.NACKED);
+        var relay = new GitCiOutboxRelayWorker(runtime, broker);
+        Instant now = Instant.now();
+        while (relay.relayOne(now)) { }
+        assertThat(jdbc.queryForObject(status, String.class, repo.id())).isEqualTo("PENDING");
+
+        when(broker.publishMandatory(any())).thenReturn(BrokerPublishStatus.CONFIRMED);
+        while (relay.relayOne(now.plusSeconds(60))) { }
+        assertThat(jdbc.queryForObject(status, String.class, repo.id())).isEqualTo("PUBLISHED");
+    }
+
+    @Test
+    void withoutBoardNothingIsStoredAndTheSameDeliveryWorksLater(CapturedOutput output) throws Exception {
+        var repo = connected("acme/board-down", 971);
+        when(BOARD_SERVICE.resolveTaskReferences(WORKSPACE, BOARD, List.of("T-071")))
+                .thenThrow(new IllegalStateException("Owner read unavailable"));
+        byte[] push = push(971, "main", "2".repeat(40), "T-071 Board down");
+        var refused = deliver(repo.id(), "push", "board-down", sign(push, repo.secret()), push);
+        assertThat(refused.statusCode()).isEqualTo(503);
+        assertThat(refused.headers().firstValue("Retry-After")).contains("5");
+        assertThat(UUID.fromString(refused.headers().firstValue(SplitAuthHeaders.HEADER_CORRELATION_ID).orElseThrow()))
+                .isNotNull();
+        assertThat(output.getOut()).contains("GitHub webhook unavailable repositoryId=" + repo.id());
+        assertStored(repo.id(), 0, 1);
+        assertThat(connection(repo.id()).path("status").asText()).isEqualTo("DEGRADED");
+        assertThat(connection(repo.id()).path("recentFailureCount").asInt()).isEqualTo(1);
+
+        Mockito.doReturn(Map.of()).when(BOARD_SERVICE).resolveTaskReferences(WORKSPACE, BOARD, List.of("T-071"));
+        assertThat(deliver(repo.id(), "push", "board-down", sign(push, repo.secret()), push).statusCode()).isEqualTo(204);
+        assertStored(repo.id(), 1, 1);
+        assertThat(connection(repo.id()).path("status").asText()).isEqualTo("VERIFIED");
+    }
+
+    @Test
+    void onlyTheTwoCleanupJobsAreScheduledAndTheyKeepWhatIsCurrent() throws Exception {
+        var jobs = owner.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks();
+        assertThat(jobs).extracting(Object::toString).containsExactlyInAnyOrder(
+                "io.devflow.gitci.internal.GitHubWebhookReceiptCleanup.clean",
+                "io.devflow.gitci.internal.GitHubDeliveryAttemptCleanup.clean");
+        assertThat(jobs).extracting(job -> ((CronTask) job.getTask()).getExpression())
+                .containsExactlyInAnyOrder("0 0 4 * * *", "0 30 4 * * *");
+        assertThat(owner.getBean(ThreadPoolTaskScheduler.class).getScheduledThreadPoolExecutor().getCorePoolSize())
+                .isEqualTo(1);
+
+        var repo = connected("acme/cleanup", 981);
+        var expired = connected("acme/cleanup-expired", 982);
+        for (int days : List.of(6, 8, 29, 31)) {
+            jdbc.update("INSERT INTO github_webhook_receipts (repository_id, delivery_id, payload_sha256, event_name, status,"
+                    + " completed_at, created_at) VALUES (?, ?, ?, 'push', 'COMPLETED', now(), now() - make_interval(days => ?))",
+                    repo.id(), "age-" + days, String.format("%064d", days), days);
+            jdbc.update("INSERT INTO github_webhook_delivery_attempts (repository_id, delivery_id, event_name, outcome,"
+                    + " occurred_at) VALUES (?, ?, 'push', 'PROCESSED', now() - make_interval(days => ?))",
+                    repo.id(), "age-" + days, days);
+        }
+        for (var rotated : List.of(repo, expired)) {
+            call(gateway, "POST", REPOSITORIES + "/" + rotated.id() + "/rotate-secret", OWNER_USER, null, 200, null);
+        }
+        jdbc.update("UPDATE repositories SET previous_secret_valid_until=now() - interval '1 second' WHERE id=?", expired.id());
+
+        jobs.forEach(job -> job.getTask().getRunnable().run());
+        assertThat(jdbc.queryForList("SELECT delivery_id FROM github_webhook_receipts WHERE repository_id=?",
+                String.class, repo.id())).containsExactly("age-6");
+        assertThat(jdbc.queryForList("SELECT delivery_id FROM github_webhook_delivery_attempts WHERE repository_id=?",
+                String.class, repo.id())).containsExactlyInAnyOrder("age-6", "age-8", "age-29");
+        String previous = "SELECT previous_webhook_secret_ciphertext IS NOT NULL FROM repositories WHERE id=?";
+        assertThat(jdbc.queryForObject(previous, Boolean.class, repo.id())).isTrue();
+        assertThat(jdbc.queryForObject(previous, Boolean.class, expired.id())).isFalse();
+    }
+
+    private record Connected(UUID id, String secret, int remoteId) { }
+
+    private static Connected connect(String name) throws Exception {
+        var created = JSON.readTree(call(gateway, "POST", REPOSITORIES, OWNER_USER, register(name), 201, null).body());
+        return new Connected(UUID.fromString(created.path("repository").path("id").asText()),
+                created.path("webhookSecret").asText(), 0);
+    }
+
+    private static Connected connected(String name, int remoteId) throws Exception {
+        var repo = connect(name);
+        jdbc.update("UPDATE repositories SET remote_repo_id=? WHERE id=?", Integer.toString(remoteId), repo.id());
+        return new Connected(repo.id(), repo.secret(), remoteId);
+    }
+
+    private static void boardKnows(String key, UUID task) {
+        when(BOARD_SERVICE.resolveTaskReferences(WORKSPACE, BOARD, List.of(key))).thenReturn(
+                Map.of(key, new GitCiScopedReadGateway.ResolvedTaskRef(task, BOARD, WORKSPACE, key, false)));
+    }
+
+    private static void assertAccepted(Connected repo, String secret, int number, String reason) throws Exception {
+        byte[] push = push(repo.remoteId(), "main", String.format("%040d", number), "Rotation " + number);
+        assertThat(deliver(repo.id(), "push", "rotation-" + number, sign(push, secret), push).statusCode())
+                .as(reason).isEqualTo(204);
+    }
+
+    private static void assertRefused(Connected repo, String secret, int number, String reason) throws Exception {
+        byte[] push = push(repo.remoteId(), "main", String.format("%040d", number), "Rotation " + number);
+        assertThat(deliver(repo.id(), "push", "rotation-" + number, sign(push, secret), push).statusCode())
+                .as(reason).isEqualTo(401);
+    }
+
+    private static void assertStored(UUID repository, int receipts, int attempts) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github_webhook_receipts WHERE repository_id=?",
+                Integer.class, repository)).as("receipts").isEqualTo(receipts);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github_webhook_delivery_attempts WHERE repository_id=?",
+                Integer.class, repository)).as("attempts").isEqualTo(attempts);
+    }
+
+    private static String remoteId(UUID repository) {
+        return jdbc.queryForObject("SELECT remote_repo_id FROM repositories WHERE id=?", String.class, repository);
+    }
+
+    private static Instant previousValidUntil(UUID repository) {
+        var until = jdbc.queryForObject("SELECT previous_secret_valid_until FROM repositories WHERE id=?",
+                java.sql.Timestamp.class, repository);
+        return until == null ? null : until.toInstant();
+    }
+
+    private static JsonNode connection(UUID repository) throws Exception {
+        for (var item : JSON.readTree(call(gateway, "GET", REPOSITORIES, OWNER_USER, null, 200, null).body())
+                .path("repositories")) {
+            if (repository.toString().equals(item.path("id").asText())) return item;
+        }
+        throw new AssertionError("Repository is not listed");
+    }
+
+    private static String test(ServletWebServerApplicationContext server, UUID repository) throws Exception {
+        return JSON.readTree(call(server, "POST", REPOSITORIES + "/" + repository + "/test", OWNER_USER, null, 200, null)
+                .body()).path("result").asText();
+    }
+
+    private static String sign(byte[] body, String secret) {
+        return GitHubRawWebhookVerifier.signHmacSha256(body, secret);
+    }
+
+    private static byte[] push(int remoteId, String branch, String sha, String message) {
+        return """
+                {"repository":{"id":%d},"ref":"refs/heads/%s","after":"%s","commits":[{"id":"%s","message":"%s"}]}
+                """.formatted(remoteId, branch, sha, sha, message).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] ping(int remoteId, String name) {
+        return """
+                {"zen":"Keep it simple.","hook_id":77,"repository":{"id":%d,"full_name":"%s"}}
+                """.formatted(remoteId, name).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static HttpRequest.Builder webhook(ServletWebServerApplicationContext server, String query, byte[] body) {
+        return HttpRequest.newBuilder(URI.create(base(server) + HOOK + query))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+    }
+
+    private static HttpResponse<String> deliver(UUID repository, String event, String delivery, String signature,
+            byte[] body) throws IOException, InterruptedException {
+        var request = webhook(gateway, "?repositoryId=" + repository, body).header("Content-Type", "application/json")
+                .header("X-GitHub-Event", event).header("X-GitHub-Delivery", delivery);
+        if (signature != null) request.header("X-Hub-Signature-256", signature);
+        return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static int deliverUnchecked(UUID repository, String event, String delivery, String signature, byte[] body) {
+        try {
+            return deliver(repository, event, delivery, signature, body).statusCode();
+        } catch (IOException | InterruptedException failed) {
+            throw new IllegalStateException(failed);
+        }
     }
 
     @Test

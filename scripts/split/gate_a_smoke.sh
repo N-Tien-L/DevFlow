@@ -16,6 +16,8 @@ export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_
 export DEVFLOW_INBOX_PORT=18026 DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=19000
 export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
+# Opens the webhook receiver. The address exists on this machine only.
+export GITCI_PUBLIC_BASE_URL="$origin"
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
 helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
