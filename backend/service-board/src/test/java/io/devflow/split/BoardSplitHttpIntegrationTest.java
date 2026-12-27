@@ -1126,7 +1126,14 @@ class BoardSplitHttpIntegrationTest {
                 if (racing.body() != null) request.header("Content-Type", "application/json");
                 return HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
             }).toList();
-            Thread.sleep(300);
+            long end = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1500);
+            int waiting = 0;
+            while (waiting < 2 && System.nanoTime() < end) {
+                waiting = jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'"
+                        + " AND datname=current_database()", Integer.class);
+                Thread.sleep(10);
+            }
+            assertThat(waiting).as("requests that wait for the board lock").isEqualTo(2);
             assertThat(pending).noneMatch(java.util.concurrent.CompletableFuture::isDone);
             lock.rollback();
             return List.of(pending.get(0).get(), pending.get(1).get());
