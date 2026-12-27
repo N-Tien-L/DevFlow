@@ -76,9 +76,12 @@ services:
   rabbitmq:
     <<: *hardened
     user: rabbitmq
+    # The node name (rabbit@rabbitmq) keys the on-disk store, so it must survive container recreation.
+    hostname: rabbitmq
     image: rabbitmq:4-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
     networks: [data]
     mem_limit: 512m
+    volumes: [rabbitdata:/var/lib/rabbitmq]
     secrets:
       - {source: broker, target: /etc/rabbitmq/conf.d/90-user.conf}
     environment:
@@ -263,6 +266,7 @@ services:
 
 volumes:
   pgdata:
+  rabbitdata:
 
 secrets:
   admin: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/admin"}
