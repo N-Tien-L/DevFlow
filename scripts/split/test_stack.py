@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = '/nonexistent'
 
 
-def verify(config, **env):
-    return subprocess.run([sys.executable, Path(__file__).with_name('verify_stack.py')],
+def verify(config, *args, **env):
+    return subprocess.run([sys.executable, Path(__file__).with_name('verify_stack.py'), *args],
                           env={**os.environ, 'SPLIT_SECRETS': SECRETS, **env},
                           input=json.dumps(config), text=True, capture_output=True)
 
@@ -229,6 +229,111 @@ class DeployPolicyTests(unittest.TestCase):
                 run = verify(config)
                 self.assertIn('Unreviewed setting', run.stderr)
                 self.assertNotIn(value, run.stderr)
+
+
+class WebPolicyTests(unittest.TestCase):
+    """The web overlay opens one loopback port and one way out. Nothing else may change."""
+
+    @classmethod
+    def setUpClass(cls):
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', '-f', 'compose.split.web.yml', '--profile', 'provision',
+             'config', '--format', 'json'],
+            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            text=True, capture_output=True, check=True)
+        cls.config = json.loads(rendered.stdout)
+
+    def changed(self, change):
+        config = copy.deepcopy(self.config)
+        change(config)
+        return config
+
+    def reject(self, expected, change):
+        run = verify(self.changed(change), '--web')
+        self.assertNotEqual(run.returncode, 0, expected)
+        self.assertIn(expected, run.stderr)
+
+    def service(self, expected, name, **changes):
+        with self.subTest(service=name, changes=changes):
+            self.reject(expected, lambda config: config['services'][name].update(changes))
+
+    def test_committed_overlay_passes_only_in_web_mode(self):
+        run = verify(self.config, '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotEqual(verify(self.config).returncode, 0)
+
+    def test_web_mode_needs_the_web_service(self):
+        self.reject('Missing split service', lambda config: config['services'].pop('web'))
+
+    def test_only_web_publishes_and_only_on_loopback(self):
+        port = {'mode': 'ingress', 'target': 443, 'published': '8443', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
+        for change in ({'host_ip': '0.0.0.0'}, {'host_ip': '192.168.1.5'}, {'target': 80}, {'protocol': 'udp'}):
+            self.service('Unexpected exposure', 'web', ports=[{**port, **change}])
+        self.service('Unexpected exposure', 'web', ports=[{k: v for k, v in port.items() if k != 'host_ip'}])
+        self.service('Unexpected exposure', 'web', ports=[port, {**port, 'published': '8444'}])
+        for name in ('gateway', 'auth', 'postgres', 'rabbitmq'):
+            self.service('Unexpected exposure', name, ports=[port])
+
+    def test_only_reviewed_services_join_the_open_networks(self):
+        for name in self.config['services']:
+            for network in ('edge', 'egress'):
+                if (name, network) in (('web', 'edge'), ('auth', 'egress')):
+                    continue
+                networks = {**self.config['services'][name]['networks'], network: None}
+                self.service('network', name, networks=networks)
+        self.service('network', 'web', networks={**self.config['services']['web']['networks'], 'data': None})
+
+    def test_open_networks_are_exactly_edge_and_egress(self):
+        for name in ('apps', 'data'):
+            self.reject('must be internal', lambda config: config['networks'][name].update(internal=False))
+        self.reject('must be internal', lambda config: config['networks'].update(other={'name': 'x', 'ipam': {}}))
+        self.reject('Unreviewed network', lambda config: config['networks']['egress'].update(external=True))
+        self.reject('Unreviewed network', lambda config: config['networks']['edge'].update(driver_opts={}))
+
+    def test_web_container_stays_hardened(self):
+        self.service('hardening', 'web', cap_drop=[])
+        self.service('hardening', 'web', security_opt=[])
+        self.service('container policy', 'web', cap_add=['NET_BIND_SERVICE'])
+        self.service('container policy', 'web', privileged=True)
+        self.service('read-only', 'web', read_only=False)
+        self.service('user', 'web', user='root')
+        self.service('memory cap', 'web', mem_limit=str(1024 ** 3))
+        self.service('Unsafe mount', 'web', volumes=[
+            {'type': 'bind', 'source': '/etc', 'target': '/etc/nginx/templates', 'read_only': True}])
+
+    def test_gateway_believes_only_the_web_address(self):
+        environment = self.config['services']['gateway']['environment']
+        for value in ('', r'10\.213\.85\.11'):
+            self.service('trusted proxy', 'gateway', environment={**environment, 'DEVFLOW_SPLIT_TRUSTED_PROXIES': value})
+
+    def test_one_public_origin_everywhere(self):
+        for name, key in (('gateway', 'DEVFLOW_ALLOWED_ORIGINS'), ('auth', 'FRONTEND_BASE_URL')):
+            environment = self.config['services'][name]['environment']
+            self.service('public origin', name, environment={**environment, key: 'https://other.example'})
+        environment = self.config['services']['gateway']['environment']
+        for value in ('*', 'http://devflow.localhost', 'https://a.example,https://b.example'):
+            self.service('Unreviewed setting', 'gateway', environment={**environment, 'DEVFLOW_ALLOWED_ORIGINS': value})
+
+    def test_published_turnstile_test_key_never_leaves_localhost(self):
+        def hosted(config):
+            config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
+            config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = 'https://app.devflow.example:8443'
+            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = 'https://app.devflow.example:8443'
+        self.reject('Turnstile test key', hosted)
+
+    def test_bot_check_stays_on_while_auth_reaches_the_internet(self):
+        def smoke(config):
+            config['name'] = 'split-gate-a-0123abcd'
+            config['services']['auth']['environment']['TURNSTILE_ENABLED'] = 'false'
+            for name, volume in config['volumes'].items():
+                volume['name'] = f"{config['name']}_{name}"
+        self.reject('Unreviewed setting: auth TURNSTILE_ENABLED', smoke)
+
+        def isolated(config):
+            smoke(config)
+            del config['services']['auth']['networks']['egress']
+        run = verify(self.changed(isolated), '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 class StackTests(unittest.TestCase):
