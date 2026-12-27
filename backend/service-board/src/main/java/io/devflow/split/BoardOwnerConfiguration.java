@@ -1,5 +1,7 @@
 package io.devflow.split;
 
+import io.devflow.board.internal.TaskAttachmentController;
+import io.devflow.board.internal.TaskAttachmentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.internal.BacklogController;
 import io.devflow.board.internal.BoardAnalyticsController;
@@ -67,7 +69,8 @@ class BoardOwnerConfiguration {
             SprintController.class, BacklogController.class, BoardScheduleController.class,
             BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
             TaskCommentReactionController.class, TaskWatcherController.class,
-            BoardAutomationController.class, BoardBulkActionController.class);
+            BoardAutomationController.class, BoardBulkActionController.class,
+            TaskAttachmentController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,
@@ -101,10 +104,13 @@ class BoardOwnerConfiguration {
 
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    static StaticMethodMatcherPointcutAdvisor boardPreflight(ObjectProvider<BoardOwnerAccess> accesses) {
+    static StaticMethodMatcherPointcutAdvisor boardPreflight(ObjectProvider<BoardOwnerAccess> accesses,
+            ObjectProvider<TaskAttachmentService> attachments) {
         MethodInterceptor authorize = invocation -> {
             BoardOwnerAccess access = accesses.getObject();
             access.preflight(invocation.getArguments());
+            // Only a member gets this far, so the answer about storage says nothing about another workspace.
+            if (invocation.getThis() instanceof TaskAttachmentController) attachments.getObject().requireStorage();
             Object response;
             try {
                 response = invocation.proceed();

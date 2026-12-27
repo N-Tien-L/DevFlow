@@ -2109,6 +2109,38 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
+    void aRemovedOrLoweredMemberLosesTheirRightsOnTheNextRequest() throws Exception {
+        UUID member = MEMBER;
+        var fixture = featureBoard("Leaver", WORKSPACE, member);
+        String fields = fixture.boardPath() + "/custom-fields";
+        String next = "{\"title\":\"Changed by a leaver\"}";
+        try {
+            MEMBER_ROLE.set("ADMIN");
+            featureCall("POST", fields, member, Map.of("name", "As admin", "fieldType", "TEXT"), 201);
+            MEMBER_ROLE.set("MEMBER");
+            rejectFeature("POST", fields, member, Map.of("name", "As member", "fieldType", "TEXT"),
+                    403, "CUSTOM_FIELD_FORBIDDEN");
+            featureCall("GET", fixture.boardPath(), member, null, 200);
+            String tag = call(gateway, "GET", fixture.taskPath(), member, null, null, 200).headers()
+                    .firstValue("ETag").orElseThrow();
+
+            REMOVED_MEMBER.set(member.toString());
+            for (String path : List.of(fixture.boardPath(), fixture.boardPath() + "/presence", fixture.taskPath(),
+                    fixture.boardPath() + "/export/csv", fixture.boardPath() + "/export/pdf", fields)) {
+                rejectFeature("GET", path, member, null, 404, "RESOURCE_NOT_FOUND");
+            }
+            call(gateway, "PATCH", fixture.taskPath(), member, next, tag, 404);
+            rejectFeature("POST", fixture.columnTasks(), member, Map.of("title", "By a leaver"),
+                    404, "RESOURCE_NOT_FOUND");
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+            REMOVED_MEMBER.set(null);
+        }
+        assertThat(count("SELECT count(*) FROM board_custom_fields WHERE board_id=?", fixture.boardId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=? AND title LIKE '%leaver%'", fixture.columnId())).isZero();
+    }
+
+    @Test
     void workspacePathsResolveSprintsAndAttachmentsBeforeLocalWork() throws Exception {
         String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Resource scope", "TODO");
         UUID task = createTask(column, "Attachment scope");
@@ -2211,7 +2243,7 @@ class BoardSplitHttpIntegrationTest {
         call(gateway, "GET", columnPath, USER, null, null, 200);
         call(gateway, "PATCH", columnPath, MEMBER, "{\"name\":\"Prepared\"}", null, 200);
         call(gateway, "PATCH", columnPath + "/reorder", MEMBER, "{\"position\":1}", null, 200);
-        assertThat(json(call(gateway, "GET", "/api/v1/workspaces/" + WORKSPACE + "/boards",
+        assertThat(json(call(gateway, "GET", "/api/v1/workspaces/" + WORKSPACE + "/boards?size=100",
                 MEMBER, null, null, 200)).toString()).contains(board);
 
         String tasks = columnPath + "/tasks";
@@ -2707,13 +2739,14 @@ class BoardSplitHttpIntegrationTest {
     void deniesClosedAndOptionalRoutesAtOwner() throws Exception {
         assertThat(json(call(owner, "DELETE", "/api/v1/boards/" + BOARD, USER, null, null, 403))
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
-                null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
+        // Attachment routes are served since W2B.4. Deleting a task, which would remove them, is not.
+        assertThat(json(call(owner, "DELETE", "/api/v1/tasks/" + UUID.randomUUID(), USER, null, null, 403))
+                .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         // from-draft is served since W2B.3, so its service is now present.
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);
         // The rule and bulk routes are served since W2B.2, BoardAutomationSplitIntegrationTest covers them.
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationService.class)).hasSize(1);
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AttachmentDeletionWorker.class)).isEmpty();
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AccountCleanupProcessor.class)).isEmpty();
     }
 
     @Test

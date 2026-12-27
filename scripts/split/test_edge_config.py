@@ -48,15 +48,39 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn('Referrer-Policy "no-referrer"', self.conf)
         self.assertIn('X-Content-Type-Options "nosniff"', self.conf)
 
+    def test_storage_gets_signed_requests_and_reviewed_headers_only(self):
+        storage = self.conf[self.conf.index("listen 9000;"):]
+        block = storage[storage.index("location ^~ /devflow-attachments/"):storage.index("location / {")]
+        self.assertIn("proxy_pass_request_headers off;", block)
+        self.assertEqual(set(re.findall(r"proxy_set_header (\S+)", block)),
+                         {"Host", "Content-Type", "Range", "Origin", "Access-Control-Request-Method",
+                          "Access-Control-Request-Headers"})
+        self.assertIn("if ($storage_request = refused) {\n            return 403;", block)
+        self.assertIn("return 404;", storage[storage.index("location / {"):])
+        self.assertEqual(self.conf.count("http://minio:9000"), 1)
+        self.assertIn("log_format edge", self.conf)
+        self.assertIn("access_log /var/log/nginx/access.log edge;", self.conf[self.conf.index("# Attachment storage"):])
+
+    def test_policy_allows_the_storage_origin_for_uploads_and_previews_only(self):
+        [policy] = re.findall(r'add_header Content-Security-Policy "([^"]+)"', self.conf)
+        directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
+        self.assertEqual(directives["connect-src"], "'self' ${DEVFLOW_STORAGE_ORIGIN}")
+        self.assertEqual(directives["img-src"],
+                         "'self' data: blob: https://avatars.githubusercontent.com ${DEVFLOW_STORAGE_ORIGIN}")
+        self.assertEqual(self.conf.count("DEVFLOW_STORAGE_ORIGIN"), 2)
+        for directive in ("default-src", "script-src", "frame-src"):
+            self.assertNotIn("STORAGE", directives[directive])
+
     def test_logs_never_hold_a_query_string(self):
         """Verification, reset and invitation links carry their secret in the query."""
         [log_format] = re.findall(r"log_format edge (.+?);", self.conf, re.S)
         for variable in ("$request ", "$request\"", "$request_uri", "$args", "$query_string", "$http_referer"):
             self.assertNotIn(variable, log_format)
         self.assertIn("$request_path", log_format)
-        self.assertEqual(["/var/log/nginx/access.log edge", "off"], re.findall(r"access_log (.+?);", self.conf))
+        self.assertEqual(["/var/log/nginx/access.log edge", "off", "/var/log/nginx/access.log edge"],
+                         re.findall(r"access_log (.+?);", self.conf))
         # Lower levels quote the whole request line, for example when the gateway is down.
-        self.assertEqual(["/var/log/nginx/error.log crit"], re.findall(r"error_log (.+?);", self.conf))
+        self.assertEqual(["/var/log/nginx/error.log crit"] * 2, re.findall(r"error_log (.+?);", self.conf))
 
     def test_exact_oauth_and_webhook_before_generic_api(self):
         oauth_idx = self.conf.index("location = /api/v1/auth/oauth/github/callback")
@@ -103,7 +127,7 @@ class EdgeTlsConfigTests(unittest.TestCase):
         # A literal upstream is resolved once at startup and breaks when the gateway container is replaced.
         self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", self.conf)
         self.assertIn("set $gateway http://gateway:8080;", self.conf)
-        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 4)
+        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 4 + ["$storage"])
 
     def test_content_security_policy_allows_only_self_and_turnstile(self):
         policies = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', self.conf)
@@ -113,7 +137,8 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertEqual(rules["default-src"], ["'self'"])
         self.assertEqual(rules["script-src"], ["'self'", turnstile])
         self.assertEqual(rules["frame-src"], [turnstile])
-        self.assertEqual(rules["connect-src"], ["'self'"])
+        # Uploads go straight to attachment storage, the one other origin.
+        self.assertEqual(rules["connect-src"], ["'self'", "${DEVFLOW_STORAGE_ORIGIN}"])
         for closed in ("object-src", "frame-ancestors"):
             self.assertEqual(rules[closed], ["'none'"])
         for own in ("base-uri", "form-action"):

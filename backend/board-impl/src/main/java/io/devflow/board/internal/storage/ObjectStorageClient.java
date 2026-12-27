@@ -12,6 +12,13 @@ import java.util.Map;
  */
 public interface ObjectStorageClient {
 
+    /**
+     * Throws {@link ObjectStorageException} when storage cannot be used now. Signing a URL needs no call to
+     * storage, so split Board asks this first to refuse an attachment route before anything is written.
+     */
+    default void requireAvailable() {
+    }
+
     PresignedUpload presignPut(String objectKey, String contentType, long byteSize, Duration ttl);
 
     ObjectHeaderRead headAndReadHeader(String objectKey, int maxHeaderBytes);

@@ -70,7 +70,7 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   lock/check local versions in the transaction and restart preflight on conflict. Never
   wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
   before effects. No claim of global serialization against concurrent revocation.
-  Keep membership changes closed until W3 proves that removal and role changes apply to the
+  W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
 - Auth never calls Board for login or membership. Its only Board call is the signed
@@ -298,6 +298,33 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
+- Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
+  line, on a network that only Board and web join. Web publishes it on a second loopback port and
+  passes signed requests for the one bucket with six reviewed headers. MinIO itself is unpublished,
+  because no open-source release fixes CVE-2026-40344 and CVE-2026-41145: whoever has seen one signed
+  URL could write any object with forged headers. The local monolith Compose file still publishes the
+  same MinIO on loopback and keeps that risk. Its console is off, and
+  Board and MinIO read one generated key pair from secret files. The browser uses signed URLs for
+  `http://storage.localhost:9000`, a host name apart from the application: an uploaded file cannot
+  run as the application, and the application's HSTS header does not force this port to HTTPS. The
+  edge policy allows that origin in `connect-src` and `img-src`, and MinIO allows CORS from the web
+  origin only. A public host needs TLS storage (for example R2); `verify_stack.py` refuses it until
+  then. Board starts without storage and attachment routes then answer 503 with nothing written.
+  Readiness does not depend on storage.
+- Signing a URL needs no call to storage, so split Board first asks storage for the bucket, after the
+  membership check and outside any transaction. All five routes, list and delete included, answer 503
+  while that fails; the monolith still lists and deletes then. The two jobs run on a two-thread
+  scheduler: only deletion calls storage and it never overlaps itself, so a slow storage delays no
+  recurring task. A confirm whose copy outlives the request can neither commit nor clean up, so the
+  expired-upload sweep, and a confirm after the expiry, now remove the permanent key as well as the
+  staging key, 60 seconds later so that no copy is still running. Deleting a task
+  stays closed until W6, so its attachment cascade is not reachable in the split yet.
+- The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
+  stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must
+  accept the web overlay (`verify_stack.py --web`); (2) `backup` must archive the `miniodata`
+  volume while Board is stopped and add it to the manifest; (3) `restore` must fill an empty
+  `miniodata` volume before Board starts; (4) `reconcile` must report ready `task_attachments`
+  rows without an object. Until then, back up that volume by hand before relying on attachments.
 - Pin image digests and config. Quiesce ingress, writers and dispatchers. Inventory
   in-flight work, broker positions and retained outbox records. Encrypt the consistent
   five-DB, config and object recovery set off-host. Restore with outbound disabled.
@@ -528,7 +555,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 158 required, 11 optional and 28 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 166 required, 6 optional and 25 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -546,7 +573,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
 | auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
-| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | GET | `/api/v1/audit-logs` | Closed |
 | auth | GET | `/api/v1/audit-logs/export` | Closed |
@@ -564,7 +591,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
 | auth | GET | `/api/v1/workspaces/{workspaceId}/settings` | Required |
 | auth | PATCH | `/api/v1/auth/me` | Required |
-| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
+| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Required |
 | auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | POST | `/api/v1/auth/change-password` | Required |
 | auth | POST | `/api/v1/auth/forgot-password` | Required |
@@ -591,8 +618,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
-| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
-| board | DELETE | `/api/v1/attachments/{id}` | Optional |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
+| board | DELETE | `/api/v1/attachments/{id}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
 | board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
@@ -611,7 +638,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Required |
-| board | GET | `/api/v1/attachments/{id}/download` | Optional |
+| board | GET | `/api/v1/attachments/{id}/download` | Required |
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
 | board | GET | `/api/v1/boards/{boardId}/activity` | Required |
@@ -642,7 +669,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/tasks/me` | Required |
 | board | GET | `/api/v1/tasks/{taskId}` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/activity` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/attachments` | Optional |
+| board | GET | `/api/v1/tasks/{taskId}/attachments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
@@ -680,8 +707,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/sprints/{sprintId}/complete` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/start` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/tasks` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
-| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
+| board | POST | `/api/v1/tasks/{taskId}/attachments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Required |

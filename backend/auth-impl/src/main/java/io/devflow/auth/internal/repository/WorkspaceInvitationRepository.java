@@ -51,6 +51,9 @@ public interface WorkspaceInvitationRepository extends JpaRepository<WorkspaceIn
             + "AND i.status = io.devflow.auth.internal.entity.InvitationStatus.PENDING")
     int markRevoked(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId, @Param("now") Instant now);
 
+    List<WorkspaceInvitationEntity> findAllByWorkspaceIdAndInvitedByAndStatus(
+            UUID workspaceId, UUID invitedBy, InvitationStatus status);
+
     /** Covers invitations deleted by address and author/acceptor references cleared by the user FK. */
     @Query("""
             SELECT DISTINCT i.workspace.id FROM WorkspaceInvitationEntity i

@@ -49,7 +49,13 @@ class ExpoPushDispatcher {
     }
 
     record PushRequest(java.util.UUID recipientId, NotificationResponse notification, java.util.UUID boardId,
-            Category category, RiskDeadlineFlaggedEvent.Severity severity) {
+            Category category, RiskDeadlineFlaggedEvent.Severity severity,
+            java.util.function.BooleanSupplier mayReceive) {
+        PushRequest(java.util.UUID recipientId, NotificationResponse notification, java.util.UUID boardId,
+                Category category, RiskDeadlineFlaggedEvent.Severity severity) {
+            this(recipientId, notification, boardId, category, severity, () -> true);
+        }
+
         PushRequest(java.util.UUID recipientId, NotificationResponse notification,
                 Category category, RiskDeadlineFlaggedEvent.Severity severity) {
             this(recipientId, notification, null, category, severity);
@@ -187,6 +193,10 @@ class ExpoPushDispatcher {
 
         List<String> tokens = devices.findActiveTokens(recipientId);
         if (tokens.isEmpty()) {
+            return;
+        }
+        if (!request.mayReceive().getAsBoolean()) {
+            recordMetric("suppressed_access");
             return;
         }
         if (decision == Decision.DELIVER_CRITICAL_BYPASS) {

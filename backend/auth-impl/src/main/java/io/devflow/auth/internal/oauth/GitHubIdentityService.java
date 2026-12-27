@@ -75,24 +75,30 @@ public class GitHubIdentityService {
 
     /** @throws ConflictException {@code GITHUB_ALREADY_LINKED} */
     @Transactional
-    public OAuthFlowService.StartedFlow startLink(UUID userId) {
-        return flowService.start(OAuthIntent.LINK, requireLinkable(userId));
+    public OAuthFlowService.StartedFlow startLink(UserPrincipal session) {
+        requireNamedSession(session);
+        return flowService.startForSession(OAuthIntent.LINK, requireLinkable(session.getId()), session);
     }
 
     /** Native mobile LINK or REAUTH (M-022): the same preconditions as the web flows, bound to PKCE, no cookie. */
     @Transactional
     public OAuthFlowService.StartedFlow startMobile(UserPrincipal session, MobileOAuthAuthorizeRequest request) {
         UUID userId = session.getId();
-        if (session.getSessionId() == null) {
-            throw new ConflictException("SESSION_REFRESH_REQUIRED",
-                    "Refresh your sign-in before linking or confirming a GitHub account.");
-        }
+        requireNamedSession(session);
         return switch (request.intent()) {
             case LINK -> flowService.startMobile(request, OAuthIntent.LINK, requireLinkable(userId), session);
             case REAUTH -> flowService.startMobile(request, OAuthIntent.REAUTH,
                     requireReauthenticable(userId), session);
             case LOGIN -> throw new IllegalArgumentException("LOGIN flows have no signed-in user");
         };
+    }
+
+    /** An access token from before sessions had IDs cannot say which session must still be live at the end. */
+    private static void requireNamedSession(UserPrincipal session) {
+        if (session.getSessionId() == null) {
+            throw new ConflictException("SESSION_REFRESH_REQUIRED",
+                    "Refresh your sign-in before linking or confirming a GitHub account.");
+        }
     }
 
     private UserEntity requireLinkable(UUID userId) {
@@ -112,8 +118,9 @@ public class GitHubIdentityService {
      * @throws ConflictException    {@code PASSWORD_REAUTH_REQUIRED}
      */
     @Transactional
-    public OAuthFlowService.StartedFlow startReauth(UUID userId) {
-        return flowService.start(OAuthIntent.REAUTH, requireReauthenticable(userId));
+    public OAuthFlowService.StartedFlow startReauth(UserPrincipal session) {
+        requireNamedSession(session);
+        return flowService.startForSession(OAuthIntent.REAUTH, requireReauthenticable(session.getId()), session);
     }
 
     private UserEntity requireReauthenticable(UUID userId) {

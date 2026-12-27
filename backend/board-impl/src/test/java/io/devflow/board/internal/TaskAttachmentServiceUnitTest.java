@@ -241,7 +241,8 @@ class TaskAttachmentServiceUnitTest {
         service.compensateCopiedPermanentObjectIfNotReady(attachmentId, taskId, permanentKey, workspaceId);
 
         verify(attachmentRepo).deleteIfPending(attachmentId);
-        verify(deletionWorker).enqueueObject(eq(permanentKey), eq(workspaceId), eq(fixedNow));
+        verify(deletionWorker).enqueueObject(eq(permanentKey), eq(workspaceId),
+                eq(fixedNow.plus(AttachmentDeletionWorker.LATE_COPY_GRACE)));
         verify(deletionWorker).enqueueObject(
                 eq(stagingKey),
                 eq(workspaceId),

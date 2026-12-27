@@ -6,6 +6,11 @@ import java.time.Duration;
 public final class DisabledObjectStorageClient implements ObjectStorageClient {
 
     @Override
+    public void requireAvailable() {
+        throw new ObjectStorageUnavailableException("Attachment object storage is disabled.");
+    }
+
+    @Override
     public PresignedUpload presignPut(String objectKey, String contentType, long byteSize, Duration ttl) {
         S3ObjectStorageClient.assertNotInTransaction();
         throw new ObjectStorageUnavailableException("Attachment object storage is disabled.");
