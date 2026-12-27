@@ -5,8 +5,10 @@ import io.devflow.split.board.BoardOutboxRelayCli;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -30,6 +32,8 @@ public final class BoardApplication {
         Database.launch("board", 6, args, (data, beans) -> {
             var jdbc = new JdbcTemplate(data);
             jdbc.setQueryTimeout(2);
+            var realtime = realtime(jdbc, Management.meters(beans));
+            beans.registerSingleton("realtimeRelay", realtime);
             registerRest(data, beans);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
@@ -38,13 +42,15 @@ public final class BoardApplication {
                     && Files.isReadable(Path.of(brokerPassFile));
             // With a broker the private reads are mandatory: without the internal key this stops the startup.
             if (brokerConfigured || (internalSecretFile != null && !internalSecretFile.isBlank())) {
-                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p)));
+                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p),
+                        realtime::register));
             }
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             if (brokerConfigured) {
                 var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
-                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore);
+                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore,
+                        realtime::publish);
                 beans.registerSingleton("gitEvents",
                         BrokerLoop.consume("board", Management.meters(beans), transportStore, consumer::consume));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
@@ -67,6 +73,16 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", BrokerLoop.stopping(relayThread));
             }
         });
+    }
+
+    private static BoardRealtimeRelay realtime(JdbcTemplate jdbc, MeterRegistry meters) {
+        return new BoardRealtimeRelay(new RealtimeRelay("board", meters), SplitRuntimeEndpoints.loadInternalHmacKey(),
+                (workspace, board) -> boardInWorkspace(jdbc, workspace, board), meters, Clock.systemUTC());
+    }
+
+    static boolean boardInWorkspace(JdbcTemplate jdbc, UUID workspace, UUID board) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM boards WHERE id=? AND workspace_id=?)", Boolean.class, board, workspace));
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
@@ -102,6 +118,12 @@ public final class BoardApplication {
                     ORDER BY requested.id
                     """,
                     String.class, p[6], workspace));
+            // Where each task is now, archived or not, for a hint that names its column. Missing tasks are left out.
+            case "task-columns" -> String.join("\n", jdbc.queryForList("""
+                    SELECT t.id::text || ':' || b.id::text || ':' || c.id::text
+                    FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                    WHERE b.workspace_id=? AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id
+                    """, String.class, workspace, p[6]));
             case "refs" -> {
                 yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
                         + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",

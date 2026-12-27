@@ -147,10 +147,12 @@ public class GitHubSignInService {
     /**
      * LINK: attaches the GitHub account to the signed-in user who started the flow.
      *
-     * @throws OAuthFailure {@code GITHUB_ALREADY_LINKED}, {@code GITHUB_IDENTITY_IN_USE}
+     * @param requireAccountEmail also refuse a GitHub account without the user's email among its verified ones
+     * @throws OAuthFailure {@code GITHUB_ALREADY_LINKED}, {@code GITHUB_IDENTITY_IN_USE},
+     *                      {@code GITHUB_EMAIL_UNVERIFIED}
      */
     @Transactional(noRollbackFor = OAuthFailure.class)
-    public void link(UUID userId, GitHubProfile profile) {
+    public void link(UUID userId, GitHubProfile profile, boolean requireAccountEmail) {
         Instant now = clock.instant();
         UserEntity user = userRepository.findByIdForUpdate(userId).orElseThrow(OAuthFailure::stateInvalid);
 
@@ -169,8 +171,8 @@ public class GitHubSignInService {
             throw new OAuthFailure(OAuthFailure.ALREADY_LINKED, "already_linked");
         }
 
-        // Without open sign-up, a stolen session must not be able to add a stranger's GitHub account as a login.
-        if (properties.isRestrictedPrebindingOnly()
+        // Mobile links in the split only: a stolen session must not add a stranger's GitHub account as a login.
+        if ((requireAccountEmail || properties.isRestrictedPrebindingOnly())
                 && !profile.verifiedEmails().contains(InputSanitizer.normalizeEmail(user.getEmail()))) {
             throw new OAuthFailure(OAuthFailure.EMAIL_UNVERIFIED, "email_unverified");
         }

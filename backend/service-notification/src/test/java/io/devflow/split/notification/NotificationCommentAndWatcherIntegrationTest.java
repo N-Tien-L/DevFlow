@@ -219,6 +219,17 @@ class NotificationCommentAndWatcherIntegrationTest {
         assertThat(types(watcher)).containsExactly("task.status_changed");
     }
 
+    /** What Board sends for a task made by a schedule or a template. */
+    @Test
+    void anAssigneeOfANewTaskWhoWatchesItHearsOnce() throws Exception {
+        owners.watchers = List.of(assignee, watcher);
+        consumer.consume(event("task.created", "board", 1, Map.of("taskId", task)), NOW);
+        consumer.consume(event("task.assigned", "board", 2, Map.of("taskId", task, "assigneeId", assignee)), NOW);
+        assertThat(types(assignee)).containsExactly("TASK_ASSIGNED");
+        assertThat(count("notifications")).isEqualTo(1);
+        assertThat(pushed).hasSize(1);
+    }
+
     @Test
     void aWatcherAddedBySomeoneElseIsToldAndASelfSubscriptionIsSilent() throws Exception {
         consumer.consume(subscribed(1, watcher, watcher), NOW);

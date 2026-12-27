@@ -108,6 +108,12 @@ public final class BoardApiException extends RuntimeException {
         return conflict("BOARD_ARCHIVED", "Restore the board before changing its tasks.");
     }
 
+    public static BoardApiException exportTooLarge() {
+        return new BoardApiException(HttpStatus.PAYLOAD_TOO_LARGE, "EXPORT_TOO_LARGE",
+                "This board holds too much text to export. Archive some tasks or shorten long values and try again.",
+                null);
+    }
+
     public static BoardApiException unavailable() {
         return new BoardApiException(HttpStatus.SERVICE_UNAVAILABLE, "PERMISSION_CHECK_UNAVAILABLE",
                 "Workspace access could not be verified. Please try again.", null);

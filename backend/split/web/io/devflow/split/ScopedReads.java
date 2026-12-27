@@ -15,7 +15,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import static io.devflow.split.SplitRuntimeEndpoints.hmac;
@@ -56,14 +60,18 @@ final class ScopedReads {
         String signature = hmac(key, owner + path);
         var request = HttpRequest.newBuilder(URI.create(readOrigin.apply(owner) + path))
                 .timeout(timeout).header("X-Read", signature).build();
+        // The request timeout ends with the headers, so the whole answer gets its own.
+        var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            var response = exchange.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             if (response.statusCode() == 200 && matches(hmac(key, signature + response.body()),
                     response.headers().firstValue("X-Result").orElse(""))) return response.body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-        } catch (java.io.IOException ignored) {
+        } catch (ExecutionException | TimeoutException ignored) {
             // A failed lookup must never become an empty decision.
+        } finally {
+            exchange.cancel(true);
         }
         throw new IllegalStateException("Owner read unavailable");
     }
@@ -84,7 +92,7 @@ final class ScopedReads {
     private static boolean isAllowedRead(String owner, String caller, String read) {
         return switch (owner) {
             case "auth" -> switch (read) {
-                case "member" -> "gitci".equals(caller) || "notification".equals(caller);
+                case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
@@ -95,7 +103,7 @@ final class ScopedReads {
                 // The only thing Auth may ask: whether a board can be the default of a workspace.
                 case "default-board" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
-                case "task", "task-visible", "refs" -> "gitci".equals(caller);
+                case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts" ->
                         "notification".equals(caller);
                 default -> false;
@@ -114,7 +122,7 @@ final class ScopedReads {
                 return false;
             }
         }
-        if ("task-contexts".equals(path[4])) {
+        if (isTaskList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()
                     && TASK_CONTEXT_IDS.matcher(path[6]).matches();
         }
@@ -127,6 +135,10 @@ final class ScopedReads {
                 && (!excerpt || UUID_PATH.matcher(path[7]).matches());
     }
 
+    private static boolean isTaskList(String read) {
+        return "task-contexts".equals(read) || "task-columns".equals(read);
+    }
+
     private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {
         byte[] body = """
                 {"type":"about:blank","title":"%s","status":%d}
@@ -137,11 +149,17 @@ final class ScopedReads {
     }
 
     static AutoCloseable serve(String owner, Function<String[], String> reader) {
+        return serve(owner, reader, server -> {});
+    }
+
+    /** {@code others} may add contexts to the same private port. */
+    static AutoCloseable serve(String owner, Function<String[], String> reader, Consumer<HttpServer> others) {
         byte[] key = Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
         try {
             var server = HttpServer.create(new InetSocketAddress(8083), 32);
             server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             registerHandler(server, owner, key, reader);
+            others.accept(server);
             server.start();
             return () -> server.stop(0);
         } catch (java.io.IOException ex) {
@@ -165,7 +183,7 @@ final class ScopedReads {
                         return;
                     }
                     if (exchange.getRequestURI().getRawQuery() != null
-                            || path.length() > ("task-contexts".equals(p[4]) ? 4000 : 1500) || !validArguments(p)) {
+                            || path.length() > (isTaskList(p[4]) ? 4000 : 1500) || !validArguments(p)) {
                         writeProblem(exchange, 400, "Bad Request");
                         return;
                     }

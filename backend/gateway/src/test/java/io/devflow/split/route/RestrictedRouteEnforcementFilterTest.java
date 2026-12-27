@@ -33,6 +33,8 @@ import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
@@ -469,12 +471,23 @@ class RestrictedRouteEnforcementFilterTest {
         var auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var authCalls = new AtomicInteger();
         var sessionStatus = new AtomicInteger(200);
+        String claims = "{\"exp\":" + Instant.now().plusSeconds(300).getEpochSecond() + "}";
+        String bearer = "Bearer e30." + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test";
+        UUID actor = UUID.randomUUID();
         auth.createContext("/internal/auth/session", exchange -> {
             try (exchange) {
                 authCalls.incrementAndGet();
-                int status = "Bearer valid-access-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                int status = bearer.equals(exchange.getRequestHeaders().getFirst("Authorization"))
                         ? sessionStatus.get() : 401;
-                exchange.sendResponseHeaders(status, -1);
+                if (status == 200) {
+                    byte[] decision = new ObjectMapper().writeValueAsBytes(Map.of("actorUserId", actor.toString(),
+                            "expiresAt", Instant.now().plusSeconds(2).toString()));
+                    exchange.sendResponseHeaders(status, decision.length);
+                    exchange.getResponseBody().write(decision);
+                } else {
+                    exchange.sendResponseHeaders(status, -1);
+                }
             }
         });
         auth.start();
@@ -484,7 +497,7 @@ class RestrictedRouteEnforcementFilterTest {
             var uri = URI.create("ws://127.0.0.1:" + gateway.getWebServer().getPort() + "/ws");
             for (String origin : List.of("https://evil.example", "null", "", "https://app.devflow.local")) {
                 try {
-                    stompConnect(client, uri, origin, "Bearer valid-access-token");
+                    stompConnect(client, uri, origin, bearer);
                     throw new AssertionError("Unexpected upgrade for Origin " + origin);
                 } catch (ExecutionException denied) {
                     var handshake = (WebSocketHandshakeException) denied.getCause();
@@ -495,10 +508,10 @@ class RestrictedRouteEnforcementFilterTest {
             assertTrue(stompConnect(client, uri, null, "Bearer dfp_example").contains("status:401"));
             assertEquals(0, authCalls.get());
             assertTrue(stompConnect(client, uri, null, "Bearer forged").contains("status:401"));
-            assertTrue(stompConnect(client, uri, "https://approved.devflow.test", "Bearer valid-access-token")
+            assertTrue(stompConnect(client, uri, "https://approved.devflow.test", bearer)
                     .startsWith("CONNECTED\n"));
             sessionStatus.set(401);
-            assertTrue(stompConnect(client, uri, null, "Bearer valid-access-token").contains("status:401"));
+            assertTrue(stompConnect(client, uri, null, bearer).contains("status:401"));
             assertEquals(3, authCalls.get());
         } finally {
             auth.stop(0);

@@ -13,6 +13,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.devflow.auth.internal.AccountDeletionService;
 import io.devflow.auth.internal.antiabuse.MxLookup;
+import io.devflow.auth.internal.security.PersonalAccessTokenAuthenticationFilter;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
@@ -21,6 +22,9 @@ import io.devflow.auth.internal.workspace.WorkspaceAuditService;
 import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
 import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
 import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
+import io.devflow.split.contract.route.AppendixDRouteMatrix;
+import io.devflow.split.contract.route.RouteDisposition;
+import io.devflow.split.contract.route.ServiceOwner;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -112,6 +116,9 @@ class AuthSplitHttpIntegrationTest {
     private static final Map<String, String> GITHUB_CHALLENGES = new ConcurrentHashMap<>();
     private static final Map<Long, String> GITHUB_EMAILS = new ConcurrentHashMap<>(Map.of(
             PREBOUND_GITHUB, OAUTH_EMAIL, 9083422L, "split-link@example.test"));
+    private static final java.util.Set<Long> GITHUB_UNVERIFIED = ConcurrentHashMap.newKeySet();
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_GITHUB =
+            new java.util.concurrent.atomic.AtomicLong(9_100_000);
     private static final Map<String, String> CLIENT_STATES = new ConcurrentHashMap<>();
     private static final AtomicReference<String> VERIFIED_ADDRESS = new AtomicReference<>();
 
@@ -536,6 +543,25 @@ class AuthSplitHttpIntegrationTest {
                 claims.path("tv").asInt(), UUID.fromString(claims.path("sid").asText()));
     }
 
+    /** The gateway repeats this decision for open sockets, so every change here also ends a quiet socket. */
+    @Test
+    void unlinkingGitHubAndANewTokenVersionEndTheLiveSession() throws Exception {
+        var session = login();
+        UUID caller = session(session).getId();
+        jdbc.update("DELETE FROM user_identities WHERE user_id = ? AND provider = 'GITHUB'", caller);
+        jdbc.update("""
+                INSERT INTO user_identities(user_id, provider, provider_user_id, linked_at)
+                VALUES (?, 'GITHUB', '9083499', CURRENT_TIMESTAMP)
+                """, caller);
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+        owner.getBean(io.devflow.auth.internal.oauth.GitHubIdentityService.class).unlink(caller);
+        assertEquals("AUTH_SESSION_REVOKED", refusal(session.access()));
+
+        var next = login();
+        jdbc.update("UPDATE users SET token_version = token_version + 1 WHERE id = ?", caller);
+        assertEquals("AUTH_SESSION_REVOKED", refusal(next.access()));
+    }
+
     @Test
     void refusedTokensKeepTheirReasonThroughTheGateway() throws Exception {
         var session = login();
@@ -556,48 +582,6 @@ class AuthSplitHttpIntegrationTest {
         var answer = request(gateway, "GET", AUTH + "/me", access, null);
         assertEquals(401, answer.statusCode());
         return JSON.readTree(answer.body()).path("code").asText();
-    }
-
-    @Test
-    void callbackDoesNotApplyAnOutstandingWebLink() throws Exception {
-        String state = newOpaqueCode();
-        String binding = newOpaqueCode();
-        String legacyCode = UUID.randomUUID().toString();
-        long newIdentity = 9083424;
-        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(state.getBytes(StandardCharsets.US_ASCII)));
-        String bindingDigest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(binding.getBytes(StandardCharsets.US_ASCII)));
-        jdbc.update("""
-                INSERT INTO oauth_flows(state_hash, binding_hash, intent, user_id, code_verifier, expires_at)
-                SELECT ?, ?, 'LINK', id, ?, now() + interval '5 minutes' FROM users WHERE email = ?
-                """, digest, bindingDigest, newOpaqueCode(), EMAIL);
-        GITHUB_CODES.put(legacyCode, newIdentity);
-        try {
-            var callback = request(gateway, "GET",
-                    AUTH + "/oauth/github/callback?state=" + state + "&code=" + legacyCode, null, null,
-                    Map.of("Cookie", "devflow_oauth_binding=" + binding));
-            assertEquals(302, callback.statusCode());
-            assertEquals("OAUTH_STATE_INVALID", field(URI.create(location(callback)).getRawQuery(), "error"));
-            assertTrue(GITHUB_CODES.containsKey(legacyCode), "closed legacy flow contacted the provider");
-            assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083424'"));
-        } finally {
-            GITHUB_CODES.remove(legacyCode);
-        }
-    }
-
-    @Test
-    void unboundGitHubIdentityDoesNotProvisionAnAccountOrIssueASession() throws Exception {
-        int users = count("SELECT count(*) FROM users");
-        int sessions = count("SELECT count(*) FROM auth_session_families");
-        var web = request(gateway, "POST", AUTH + "/oauth/github/authorize", null, null);
-        String binding = cookie(web, "devflow_oauth_binding", "SameSite=Lax", "/api/v1/auth/oauth/github");
-        assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(
-                callback(web, 9083423, Map.of("Cookie", binding)))).getRawQuery(), "error"));
-        var mobile = callback(mobileStart("LOGIN", newVerifier(), null), 9083423, Map.of());
-        assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(mobile)).getRawQuery(), "error"));
-        assertEquals(users, count("SELECT count(*) FROM users"));
-        assertEquals(sessions, count("SELECT count(*) FROM auth_session_families"));
     }
 
     @Test
@@ -972,7 +956,7 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
-    void aVerifiedRegistrationDoesNotOpenGitHubSignIn() throws Exception {
+    void aVerifiedRegistrationIsNotLinkedByItsEmail() throws Exception {
         long identity = 9083430;
         String email = "github-" + identity + "@example.test";
         assertEquals(201, register(gateway, email, Map.of()).statusCode());
@@ -981,15 +965,13 @@ class AuthSplitHttpIntegrationTest {
         int sessions = count("SELECT count(*) FROM auth_session_families");
         var web = request(gateway, "POST", AUTH + "/oauth/github/authorize", null, null);
         String binding = cookie(web, "devflow_oauth_binding", "SameSite=Lax", "/api/v1/auth/oauth/github");
-        for (long github : new long[]{identity, 9083431}) {
-            var mobile = callback(mobileStart("LOGIN", newVerifier(), null), github, Map.of());
-            assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(mobile)).getRawQuery(), "error"));
-        }
+        var mobile = callback(mobileStart("LOGIN", newVerifier(), null), identity, Map.of());
+        assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(mobile)).getRawQuery(), "error"));
         assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(
                 callback(web, identity, Map.of("Cookie", binding)))).getRawQuery(), "error"));
         assertEquals(users, count("SELECT count(*) FROM users"));
         assertEquals(sessions, count("SELECT count(*) FROM auth_session_families"));
-        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id IN ('9083430','9083431')"));
+        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id = '9083430'"));
     }
 
     @Test
@@ -1364,6 +1346,11 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(0, OPEN_TRANSACTIONS.get(), "Board was called inside a database transaction");
     }
 
+    private static double unansweredBoardReads() {
+        return owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.auth.default_board.unavailable").count();
+    }
+
     @Test
     void aBoardOutageHidesTheDefaultBoardAndNothingElse() throws Exception {
         var owner = person();
@@ -1375,7 +1362,9 @@ class AuthSplitHttpIntegrationTest {
 
         for (var outage : List.of(BoardState.FAILING, BoardState.HANGING)) {
             BOARD_STATE.set(outage);
+            double before = unansweredBoardReads();
             assertTrue(settings(owner, space).path("defaultBoardId").isNull(), outage.name());
+            assertEquals(before + 1, unansweredBoardReads(), "an outage must be counted");
             var unsaved = patchSettings(owner, space, Map.of("name", "Half", "defaultBoardId", board.toString()));
             refused(unsaved, 503, "BOARD_UNAVAILABLE");
             var stored = jdbc.queryForMap("SELECT name, default_board_id FROM workspaces WHERE id = ?",
@@ -1387,10 +1376,8 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("Team " + outage, JSON.readTree(renamed.body()).path("name").asText());
         }
 
+        // The default board stays stored, so a route that checks it would be seen here.
         BOARD_READS.clear();
-        var clear = new HashMap<String, String>();
-        clear.put("defaultBoardId", null);
-        assertEquals(200, patchSettings(owner, space, clear).statusCode());
         clearRateLimits();
         var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
         assertEquals(200, request(gateway, "POST", AUTH + "/refresh", null,
@@ -1405,6 +1392,10 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, accept(guest, token).statusCode());
         createWorkspace(guest, "During the outage");
         assertEquals(List.of(), BOARD_READS, "a route other than workspace settings called Board");
+        var clear = new HashMap<String, String>();
+        clear.put("defaultBoardId", null);
+        assertEquals(200, patchSettings(owner, space, clear).statusCode());
+        assertEquals(List.of(), BOARD_READS, "removing the default board needs no answer from Board");
     }
 
     @Test
@@ -1433,6 +1424,432 @@ class AuthSplitHttpIntegrationTest {
         Thread.sleep(300);
         assertEquals(0, SMTP.to(newcomer).size(), "an invitation that was not saved was emailed");
         assertEquals(200, accept(guest, token).statusCode());
+    }
+
+    // --- Access tokens and GitHub accounts (slice W3.4) ---
+
+    @Test
+    void anAccessTokenIsShownOnceAndManagedOnlyByItsOwner(CapturedOutput output) throws Exception {
+        var owner = person();
+        var other = person();
+        String tokens = AUTH + "/tokens";
+        for (String route : List.of("POST " + tokens, "GET " + tokens, "DELETE " + tokens + "/" + UUID.randomUUID())) {
+            String[] call = route.split(" ");
+            assertEquals(401, request(gateway, call[0], call[1], null, "POST".equals(call[0])
+                    ? Map.of("name", "anonymous") : null).statusCode(), route);
+        }
+        for (var invalid : List.of(Map.of("name", " "), Map.of("name", "<b></b>"), Map.of("name", "x".repeat(101)),
+                Map.of("name", "ok", "expiresInDays", "0"), Map.of("name", "ok", "expiresInDays", "366"))) {
+            assertEquals(400, request(gateway, "POST", tokens, owner.access(), invalid).statusCode());
+        }
+        assertEquals(0, accessTokens(owner, "true"));
+
+        var created = request(gateway, "POST", tokens, owner.access(),
+                Map.of("name", " Cursor <b>laptop</b> ", "expiresInDays", "30"));
+        assertEquals(201, created.statusCode());
+        assertEquals("no-store", created.headers().firstValue("Cache-Control").orElse(""));
+        var body = JSON.readTree(created.body());
+        String raw = body.path("token").asText();
+        String id = body.path("id").asText();
+        assertTrue(raw.matches("dfp_[0-9a-f]{12}[A-Za-z0-9_-]{43}"), "unexpected token format");
+        assertEquals("Cursor laptop", body.path("name").asText());
+        var row = jdbc.queryForMap("SELECT * FROM personal_access_tokens WHERE id = ?", UUID.fromString(id));
+        assertEquals(sha256(raw), row.get("token_hash"));
+        assertTrue(row.values().stream().noneMatch(value -> value != null && value.toString().contains(raw)));
+
+        var listed = request(gateway, "GET", tokens, owner.access(), null);
+        assertEquals(200, listed.statusCode());
+        assertEquals(1, JSON.readTree(listed.body()).size());
+        assertEquals(raw.substring(0, 16), JSON.readTree(listed.body()).get(0).path("tokenPrefix").asText());
+        assertFalse(listed.body().contains(raw) || listed.body().contains(sha256(raw)), "the list reveals the token");
+
+        assertEquals("[]", request(gateway, "GET", tokens, other.access(), null).body());
+        refused(request(gateway, "DELETE", tokens + "/" + id, other.access(), null), 404, "ACCESS_TOKEN_NOT_FOUND");
+        assertEquals(1, accessTokens(owner, "revoked_at IS NULL"));
+        assertEquals(204, request(gateway, "DELETE", tokens + "/" + id, owner.access(), null).statusCode());
+        refused(request(gateway, "DELETE", tokens + "/" + id, owner.access(), null), 404, "ACCESS_TOKEN_NOT_FOUND");
+        assertEquals("[]", request(gateway, "GET", tokens, owner.access(), null).body());
+        assertFalse(output.getAll().contains(raw), "an access token appeared in logs");
+    }
+
+    @Test
+    void aLiveAccessTokenOpensNoRestRouteAndNoSocket() throws Exception {
+        var owner = person();
+        String space = createWorkspace(owner, "Token Team").path("id").asText();
+        String raw = accessToken(owner, "cli");
+        int families = count("SELECT count(*) FROM auth_session_families");
+        // Public routes read no bearer at all. Every other open Auth route must refuse the token.
+        var open = List.of("/login", "/refresh", "/logout", "/providers", "/oauth/github/authorize",
+                "/oauth/github/callback", "/oauth/exchange", "/oauth/mobile/exchange", "/mfa/challenge/verify",
+                "/register", "/verify-email", "/resend-verification", "/forgot-password", "/reset-password",
+                "/invitations/preview");
+        int checked = 0;
+        for (var route : AppendixDRouteMatrix.ENTRIES) {
+            if (route.owner() != ServiceOwner.AUTH || route.disposition() != RouteDisposition.REQUIRED
+                    || open.contains(route.pathTemplate().replaceFirst("^" + AUTH, ""))) {
+                continue;
+            }
+            String path = route.pathTemplate().replace("{workspaceId}", space)
+                    .replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
+            var body = "GET".equals(route.method()) ? null : Map.of("intent", "LINK", "codeChallengeMethod", "S256",
+                    "codeChallenge", s256(newVerifier()), "redirectUri", MOBILE_REDIRECT, "state", "a".repeat(24));
+            assertEquals(401, request(gateway, route.method(), path, raw, body).statusCode(),
+                    route.method() + " " + path);
+            checked++;
+        }
+        assertTrue(checked >= 25, "only " + checked + " routes were checked");
+        // Board, GitCI and Notification ask for access on every request, the gateway for each STOMP CONNECT.
+        for (String caller : List.of("gateway", "board", "gitci", "notification")) {
+            for (String path : List.of("/internal/auth/session", "/internal/auth/workspaces/" + space + "/access")) {
+                assertEquals(401, request(AuthSplitHttpIntegrationTest.owner, "GET", path, raw, null,
+                        signed(caller, "GET", path, raw, null, null)).statusCode(), caller + " " + path);
+            }
+        }
+        assertEquals(1, accessTokens(owner, "revoked_at IS NULL AND last_used_at IS NULL"));
+        assertEquals(families, count("SELECT count(*) FROM auth_session_families"));
+    }
+
+    @Test
+    void accessTokensKeepTheirQuotaAndTheirCreationLimit() throws Exception {
+        var owner = person();
+        String tokens = AUTH + "/tokens";
+        for (String state : List.of("now() + interval '1 day', NULL", "NULL, now()", "now() - interval '1 day', NULL")) {
+            // Nine live tokens. Revoked and expired ones do not count.
+            jdbc.update("""
+                    INSERT INTO personal_access_tokens(user_id, name, token_prefix, token_hash, created_at, expires_at,
+                        revoked_at)
+                    SELECT ?, 'seed', 'dfp_' || substr(md5(gen_random_uuid()::text), 1, 12),
+                        encode(sha256(gen_random_uuid()::text::bytea), 'hex'), now() - interval '2 days', %s
+                    FROM generate_series(1, 9)
+                    """.formatted(state), owner.id());
+        }
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 2; i++) {
+            requests.add(HTTP.sendAsync(httpRequest(gateway, "POST", tokens, owner.access(), Map.of("name", "last"),
+                    Map.of()), HttpResponse.BodyHandlers.ofString()));
+        }
+        assertEquals(List.of(201, 409),
+                requests.stream().map(CompletableFuture::join).map(HttpResponse::statusCode).sorted().toList());
+        for (int i = 3; i <= 10; i++) {
+            refused(request(gateway, "POST", tokens, owner.access(), Map.of("name", "more")), 409, "TOKEN_LIMIT_REACHED");
+        }
+        refused(request(gateway, "POST", tokens, owner.access(), Map.of("name", "more")), 429, "RATE_LIMIT_EXCEEDED");
+        assertEquals(10, accessTokens(owner, "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())"));
+    }
+
+    @Test
+    void aFirstGitHubSignInCreatesOneAccountThatTheIdentityKeeps() throws Exception {
+        long web = githubAccount("new-" + newEmail());
+        var session = webSignIn(web);
+        String email = GITHUB_EMAILS.get(web);
+        var me = JSON.readTree(request(gateway, "GET", AUTH + "/me", session.access(), null).body());
+        assertEquals(email, me.path("email").asText());
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + email
+                + "' AND status = 'ACTIVE' AND password_hash IS NULL AND email_verified_at IS NOT NULL"));
+        assertEquals(1, identities(web));
+
+        // The identity, not the address, finds the account again. Losing every verified address changes nothing.
+        GITHUB_EMAILS.put(web, newEmail());
+        var again = webSignIn(web);
+        assertEquals(me.path("id"), JSON.readTree(request(gateway, "GET", AUTH + "/me", again.access(), null).body())
+                .path("id"));
+        GITHUB_UNVERIFIED.add(web);
+        webSignIn(web);
+        assertEquals(1, count("SELECT count(*) FROM users WHERE id = '" + me.path("id").asText() + "' AND email = '"
+                + email + "'"));
+
+        clearRateLimits();
+        long mobile = githubAccount(newEmail());
+        String verifier = newVerifier();
+        String code = mobileCode(callback(mobileStart("LOGIN", verifier, null), mobile, Map.of()));
+        credentials(request(gateway, "POST", AUTH + "/oauth/mobile/exchange", null, proof(code, verifier)));
+        assertEquals(1, identities(mobile));
+
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "GitHub was called inside a database transaction");
+
+        long raced = githubAccount(newEmail());
+        var first = startWeb("/oauth/github/authorize", null);
+        var second = startWeb("/oauth/github/authorize", null);
+        var results = List.of(first, second).stream().map(start -> CompletableFuture.supplyAsync(() -> {
+            try {
+                return location(callback(start, raced, bindingOf(start)));
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        })).toList();
+        for (var result : results) {
+            assertTrue(result.join().startsWith("https://split.example.test/oauth/github/callback#code="));
+        }
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + GITHUB_EMAILS.get(raced) + "'"));
+    }
+
+    @Test
+    void anUnverifiedOrDisposableGitHubEmailCreatesNothingAndAKnownOneIsNeverTakenOver() throws Exception {
+        var known = person();
+        String pending = newEmail();
+        assertEquals(201, register(gateway, pending, Map.of()).statusCode());
+        String token = verificationToken(pending, 1);
+        int users = count("SELECT count(*) FROM users");
+        int families = count("SELECT count(*) FROM auth_session_families");
+
+        long unverified = githubAccount(newEmail());
+        GITHUB_UNVERIFIED.add(unverified);
+        long disposable = githubAccount("someone-" + UUID.randomUUID() + "@mailinator.com");
+        long collides = githubAccount(newEmail() + "," + known.email());
+        // Only the primary address may replace a sign-up that nobody confirmed.
+        long secondary = githubAccount(known.email() + "," + pending);
+        var expected = Map.of(unverified, "GITHUB_EMAIL_UNVERIFIED", disposable, "EMAIL_DOMAIN_REJECTED",
+                collides, "GITHUB_ACCOUNT_LINK_REQUIRED", secondary, "GITHUB_ACCOUNT_LINK_REQUIRED");
+        for (var attempt : expected.entrySet()) {
+            clearRateLimits();
+            var web = startWeb("/oauth/github/authorize", null);
+            assertEquals("https://split.example.test/login?error=" + attempt.getValue(),
+                    location(callback(web, attempt.getKey(), bindingOf(web))));
+            var mobile = callback(mobileStart("LOGIN", newVerifier(), null), attempt.getKey(), Map.of());
+            assertEquals(attempt.getValue(), field(URI.create(location(mobile)).getRawQuery(), "error"));
+            assertEquals(0, identities(attempt.getKey()));
+        }
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(families, count("SELECT count(*) FROM auth_session_families"));
+
+        // GitHub proved the mailbox, so the never-verified sign-up gives way, with its link and its password.
+        UUID replaced = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", UUID.class, pending);
+        webSignIn(githubAccount(pending));
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(0, count("SELECT count(*) FROM users WHERE id = '" + replaced + "'"));
+        assertEquals(0, count("SELECT count(*) FROM verification_tokens WHERE user_id = '" + replaced + "'"));
+        refused(verifyEmail(token, newPassword()), 400, "VERIFICATION_TOKEN_INVALID");
+        assertEquals(401, request(gateway, "POST", AUTH + "/login", null, signIn(pending, NEW_PASSWORD)).statusCode());
+
+        // A secondary address proves nothing about the sign-up that uses it.
+        String untouched = newEmail();
+        assertEquals(201, register(gateway, untouched, Map.of()).statusCode());
+        String confirmation = verificationToken(untouched, 1);
+        webSignIn(githubAccount(newEmail() + "," + untouched));
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + untouched + "' AND email_verified_at IS NULL"));
+        assertEquals(200, verifyEmail(confirmation, newPassword()).statusCode());
+    }
+
+    @Test
+    void theWebLinkNeedsItsOwnStateAndCookieOnceAndNeverRedirectsElsewhere(CapturedOutput output) throws Exception {
+        var owner = person();
+        var other = person();
+        assertEquals(401, request(gateway, "POST", AUTH + "/oauth/github/link", null, null).statusCode());
+        long github = githubAccount("work-" + newEmail());
+        var start = startWeb("/oauth/github/link", owner);
+        var foreign = startWeb("/oauth/github/link", other);
+        String authorizeUrl = JSON.readTree(start.body()).path("authorizationUrl").asText();
+        assertEquals("https://split.example.test/api/v1/auth/oauth/github/callback",
+                authorization(start, "redirect_uri"));
+
+        String page = "https://split.example.test/account?";
+        String invalid = page + "error=OAUTH_STATE_INVALID";
+        // Without the cookie, or with the cookie of another browser, the state is spent and nothing is linked.
+        assertEquals(invalid, location(callback(startWeb("/oauth/github/link", owner), github, Map.of())));
+        assertEquals(invalid, location(callback(startWeb("/oauth/github/link", owner), github, bindingOf(foreign))));
+        String expired = authorization(foreign, "state");
+        jdbc.update("UPDATE oauth_flows SET expires_at = now() - interval '1 minute' WHERE state_hash = ?",
+                sha256(expired));
+        assertEquals(invalid, location(callback(foreign, github, bindingOf(foreign))));
+        assertEquals(0, identities(github));
+
+        // Parameters that name another target are ignored.
+        String state = authorization(start, "state");
+        String code = providerCode(start, github);
+        String target = "&redirect_uri=https%3A%2F%2Fevil.example&redirectUri=%2F%2Fevil.example&returnTo=%2F%2Fevil.example";
+        String callback = AUTH + "/oauth/github/callback?state=" + state + "&code=" + code + target;
+        var linked = request(gateway, "GET", callback, null, null, bindingOf(start));
+        assertEquals(page + "linked=github", location(linked));
+        assertEquals("no-referrer", linked.headers().firstValue("Referrer-Policy").orElse(""));
+        assertTrue(linked.headers().allValues("Set-Cookie").stream()
+                .anyMatch(cookie -> cookie.startsWith("devflow_oauth_binding=;")), "the binding cookie stays");
+        assertEquals(1, identities(github));
+        var methods = JSON.readTree(request(gateway, "GET", AUTH + "/me/sign-in-methods", owner.access(), null).body());
+        assertTrue(methods.path("hasPassword").asBoolean());
+        assertEquals("split-user", methods.path("github").path("login").asText());
+
+        // The same callback again reaches neither GitHub nor the account.
+        GITHUB_CODES.put(code, githubAccount(newEmail()));
+        // The state is gone, so Auth no longer knows that this was a link.
+        assertTrue(location(request(gateway, "GET", callback, null, null, bindingOf(start)))
+                .startsWith("https://split.example.test/"));
+        assertTrue(GITHUB_CODES.containsKey(code), "a replayed state reached GitHub");
+        GITHUB_CODES.remove(code);
+
+        refused(request(gateway, "POST", AUTH + "/oauth/github/link", owner.access(), null), 409, "GITHUB_ALREADY_LINKED");
+        clearRateLimits();
+        var taken = startWeb("/oauth/github/link", other);
+        assertEquals(page + "error=GITHUB_IDENTITY_IN_USE", location(callback(taken, github, bindingOf(taken))));
+        var cancelled = startWeb("/oauth/github/link", other);
+        assertEquals(page + "error=OAUTH_CANCELLED", location(request(gateway, "GET", AUTH
+                + "/oauth/github/callback?error=access_denied&state=" + authorization(cancelled, "state"), null, null,
+                bindingOf(cancelled))));
+        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE user_id = '" + other.id() + "'"));
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "GitHub was called inside a database transaction");
+        assertEquals(List.of(), SMTP.to(owner.email()), "the monolith sends no message for a link");
+        for (String secret : List.of(state, code, authorizeUrl, bindingOf(start).get("Cookie").split("=", 2)[1])) {
+            assertFalse(output.getAll().contains(secret), "an OAuth credential appeared in logs");
+        }
+    }
+
+    @Test
+    void aMobileLinkStillNeedsTheAccountEmailWhileTheWebLinkFollowsTheMonolith() throws Exception {
+        var person = person();
+        long github = githubAccount("unrelated-" + newEmail());
+        String verifier = newVerifier();
+        String code = mobileCode(callback(mobileStart("LINK", verifier, person.access()), github, Map.of()));
+        refused(request(gateway, "POST", AUTH + "/oauth/mobile/complete", person.access(), proof(code, verifier)),
+                400, "GITHUB_EMAIL_UNVERIFIED");
+        assertEquals(0, identities(github));
+
+        linkGitHub(person, github);
+        assertEquals(1, identities(github));
+        // A verified GitHub address now counts as the invited one.
+        var host = person();
+        String space = createWorkspace(host, "GitHub Team").path("id").asText();
+        String work = GITHUB_EMAILS.get(github);
+        invite(host, space, work, "MEMBER");
+        assertEquals(200, accept(person, invitationToken(work, 1)).statusCode());
+    }
+
+    @Test
+    void unlinkingEndsEverySessionTokenAndHandoffOfThatAccountOnly(CapturedOutput output) throws Exception {
+        var owner = person();
+        var other = person();
+        refused(request(gateway, "DELETE", AUTH + "/identities/github", owner.access(), null), 404, "GITHUB_NOT_LINKED");
+        assertEquals(401, request(gateway, "DELETE", AUTH + "/identities/github", null, null).statusCode());
+        long github = githubAccount(newEmail());
+        linkGitHub(owner, github);
+        linkGitHub(other, githubAccount(newEmail()));
+        accessToken(owner, "cli");
+        accessToken(other, "cli");
+        var signedIn = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
+        var login = startWeb("/oauth/github/authorize", null);
+        var pending = callback(login, github, bindingOf(login));
+        String handoff = field(URI.create(location(pending)).getRawFragment(), "code");
+
+        var calls = List.of(owner.access(), signedIn.access()).stream().map(access -> CompletableFuture.supplyAsync(() -> {
+            try {
+                return request(gateway, "DELETE", AUTH + "/identities/github", access, null).statusCode();
+            } catch (Exception failure) {
+                throw new IllegalStateException(failure);
+            }
+        })).toList();
+        var statuses = calls.stream().map(CompletableFuture::join).sorted().toList();
+        assertEquals(204, statuses.getFirst());
+        // The loser either waited for the row or came after its session had ended.
+        assertTrue(List.of(401, 404).contains(statuses.getLast()), "statuses " + statuses);
+
+        assertEquals(0, identities(github));
+        assertEquals(0, accessTokens(owner, "revoked_at IS NULL"));
+        for (String access : List.of(owner.access(), signedIn.access())) {
+            assertEquals(401, request(gateway, "GET", AUTH + "/me", access, null).statusCode());
+            assertEquals(401, internalSession(access).statusCode());
+        }
+        assertEquals(401, request(gateway, "POST", AUTH + "/refresh", null,
+                Map.of("refreshToken", signedIn.refresh())).statusCode());
+        refused(request(gateway, "POST", AUTH + "/oauth/exchange", null, Map.of("code", handoff), Map.of("Cookie",
+                cookie(pending, "devflow_oauth_handoff", "SameSite=Strict", "/api/v1/auth/oauth/exchange"))),
+                400, "OAUTH_HANDOFF_INVALID");
+        credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
+
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", other.access(), null).statusCode());
+        assertEquals(1, accessTokens(other, "revoked_at IS NULL"));
+        assertEquals(1, count("SELECT count(*) FROM user_identities WHERE user_id = '" + other.id() + "'"));
+        assertEquals(List.of(), SMTP.to(owner.email()), "the monolith sends no message for an unlink");
+        assertTrue(output.getAll().contains("User " + owner.id() + " unlinked their GitHub account"));
+    }
+
+    @Test
+    void theLastSignInMethodCannotBeUnlinkedUntilAPasswordExists() throws Exception {
+        String email = newEmail();
+        long github = githubAccount(email);
+        var session = webSignIn(github);
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 2; i++) {
+            requests.add(HTTP.sendAsync(httpRequest(gateway, "DELETE", AUTH + "/identities/github", session.access(), null,
+                    Map.of()), HttpResponse.BodyHandlers.ofString()));
+        }
+        for (var answer : requests) refused(answer.join(), 409, "LAST_SIGN_IN_METHOD");
+        assertEquals(1, identities(github));
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+
+        String password = newPassword();
+        assertEquals(200, resetPassword(resetToken(email, 1), password).statusCode());
+        assertEquals(1, identities(github), "setting a password removed the link");
+        var withPassword = credentials(request(gateway, "POST", AUTH + "/login", null, signIn(email, password)));
+        assertEquals(204, request(gateway, "DELETE", AUTH + "/identities/github", withPassword.access(), null).statusCode());
+        assertEquals(0, identities(github));
+        credentials(request(gateway, "POST", AUTH + "/login", null, signIn(email, password)));
+    }
+
+    @Test
+    void withoutGitHubSettingsTheProviderIsOffAndItsRoutesAreMissing() throws Exception {
+        var args = java.util.Arrays.stream(authArguments).filter(arg -> !arg.startsWith("--devflow.oauth.github."))
+                .toArray(String[]::new);
+        String access = person().access();
+        try (var plain = start("auth", args)) {
+            String providers = AUTH + "/providers";
+            var listed = request(plain, "GET", providers, null, null,
+                    signed("gateway", "GET", providers, null, null, Instant.now().plusSeconds(2)));
+            assertEquals(200, listed.statusCode());
+            assertFalse(JSON.readTree(listed.body()).path("github").path("enabled").asBoolean());
+            var body = Map.of("code", "abc", "codeVerifier", newVerifier(), "codeChallengeMethod", "S256",
+                    "codeChallenge", s256(newVerifier()), "redirectUri", MOBILE_REDIRECT, "state", "a".repeat(24));
+            for (String route : List.of("POST /oauth/github/authorize", "POST /oauth/github/link",
+                    "POST /oauth/github/reauth", "GET /oauth/github/callback?code=c&state=s", "POST /oauth/exchange",
+                    "POST /oauth/mobile/authorize", "POST /oauth/mobile/exchange", "POST /oauth/mobile/complete")) {
+                String[] call = route.split(" ");
+                var sent = "GET".equals(call[0]) ? null : body;
+                assertEquals(404, request(plain, call[0], AUTH + call[1], access, sent, signed("gateway", call[0],
+                        AUTH + call[1], access, sent, Instant.now().plusSeconds(5))).statusCode(), route);
+            }
+        }
+    }
+
+    private static int accessTokens(Person person, String condition) {
+        return count("SELECT count(*) FROM personal_access_tokens WHERE user_id = '" + person.id() + "' AND " + condition);
+    }
+
+    private static String accessToken(Person person, String name) throws Exception {
+        var created = request(gateway, "POST", AUTH + "/tokens", person.access(), Map.of("name", name));
+        assertEquals(201, created.statusCode());
+        return JSON.readTree(created.body()).path("token").asText();
+    }
+
+    private static int identities(long github) {
+        return count("SELECT count(*) FROM user_identities WHERE provider_user_id = '" + github + "'");
+    }
+
+    /** A new GitHub account with these verified addresses, the first one primary. */
+    private static long githubAccount(String emails) {
+        long id = NEXT_GITHUB.incrementAndGet();
+        GITHUB_EMAILS.put(id, emails);
+        return id;
+    }
+
+    private static HttpResponse<String> startWeb(String route, Person person) throws Exception {
+        var start = request(gateway, "POST", AUTH + route, person == null ? null : person.access(), null);
+        assertEquals(200, start.statusCode());
+        return start;
+    }
+
+    private static Map<String, String> bindingOf(HttpResponse<String> start) {
+        return Map.of("Cookie", cookie(start, "devflow_oauth_binding", "SameSite=Lax", "/api/v1/auth/oauth/github"));
+    }
+
+    private static void linkGitHub(Person person, long github) throws Exception {
+        var start = startWeb("/oauth/github/link", person);
+        assertEquals("https://split.example.test/account?linked=github",
+                location(callback(start, github, bindingOf(start))));
+    }
+
+    private static Credentials webSignIn(long github) throws Exception {
+        var start = startWeb("/oauth/github/authorize", null);
+        var done = callback(start, github, bindingOf(start));
+        String code = field(URI.create(location(done)).getRawFragment(), "code");
+        return credentials(request(gateway, "POST", AUTH + "/oauth/exchange", null, Map.of("code", code),
+                Map.of("Cookie", cookie(done, "devflow_oauth_handoff", "SameSite=Strict", "/api/v1/auth/oauth/exchange"))));
     }
 
     private enum BoardState { UP, FAILING, HANGING }
@@ -1653,8 +2070,7 @@ class AuthSplitHttpIntegrationTest {
         clearRateLimits();
         Map<String, String> empty = Map.of();
         String member = AUTH + "/workspaces/" + workspace + "/members/" + UUID.randomUUID();
-        for (String route : List.of("DELETE " + AUTH + "/me", "POST " + AUTH + "/tokens", "GET " + AUTH + "/tokens",
-                "POST " + AUTH + "/oauth/github/link", "DELETE " + AUTH + "/identities/github",
+        for (String route : List.of("DELETE " + AUTH + "/me",
                 "POST " + AUTH + "/workspaces/" + workspace + "/transfer-ownership",
                 "PATCH " + member + "/role", "DELETE " + member,
                 "DELETE /api/v1/workspaces/" + workspace, "GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export")) {
@@ -1670,7 +2086,7 @@ class AuthSplitHttpIntegrationTest {
                 WorkspaceAuditController.class, WorkspaceAuditService.class, AccountDeletionService.class,
                 Class.forName("io.devflow.auth.internal.AccountDeletionController"),
                 WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
-                Class.forName("io.devflow.auth.internal.GitHubIdentityMutationController"))) {
+                PersonalAccessTokenAuthenticationFilter.class)) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
         }
         int before = count("SELECT count(*) FROM auth_session_families");
@@ -1720,12 +2136,15 @@ class AuthSplitHttpIntegrationTest {
                 "POST " + AUTH + space + "/invitations", "GET " + AUTH + space + "/invitations",
                 "DELETE " + AUTH + space + "/invitations/" + UUID.randomUUID(),
                 "GET " + AUTH + "/invitations/preview?token=" + newOpaqueCode(),
-                "POST " + AUTH + "/invitations/accept")) {
+                "POST " + AUTH + "/invitations/accept", "POST " + AUTH + "/tokens", "GET " + AUTH + "/tokens",
+                "DELETE " + AUTH + "/tokens/" + UUID.randomUUID(), "POST " + AUTH + "/oauth/github/link",
+                "DELETE " + AUTH + "/identities/github")) {
             String[] call = route.split(" ");
             assertEquals(503, request(gateway, call[0], call[1], session.access(), "GET".equals(call[0]) ? null
                     : Map.of("name", "Lost", "email", newEmail(), "token", newOpaqueCode())).statusCode(), route);
         }
         assertEquals(0, count("SELECT count(*) FROM workspaces WHERE name = 'Lost'"));
+        assertEquals(0, count("SELECT count(*) FROM personal_access_tokens WHERE name = 'Lost'"));
         assertEquals(users, count("SELECT count(*) FROM users"));
         assertEquals(tokens, count("SELECT count(*) FROM verification_tokens WHERE used_at IS NULL"));
         assertEquals(503, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)).statusCode());
@@ -1888,10 +2307,7 @@ class AuthSplitHttpIntegrationTest {
     private static HttpResponse<String> callback(HttpResponse<String> start, long githubId,
             Map<String, String> headers) throws Exception {
         String state = authorization(start, "state");
-        String providerCode = UUID.randomUUID().toString();
-        assertEquals("S256", authorization(start, "code_challenge_method"));
-        GITHUB_CHALLENGES.put(providerCode, authorization(start, "code_challenge"));
-        GITHUB_CODES.put(providerCode, githubId);
+        String providerCode = providerCode(start, githubId);
         var answer = request(gateway, "GET", AUTH + "/oauth/github/callback?state=" + state + "&code=" + providerCode,
                 null, null, headers);
         assertEquals(302, answer.statusCode());
@@ -1900,6 +2316,14 @@ class AuthSplitHttpIntegrationTest {
             assertEquals(CLIENT_STATES.get(state), field(URI.create(location(answer)).getRawQuery(), "state"));
         }
         return answer;
+    }
+
+    private static String providerCode(HttpResponse<String> start, long githubId) throws Exception {
+        String providerCode = UUID.randomUUID().toString();
+        assertEquals("S256", authorization(start, "code_challenge_method"));
+        GITHUB_CHALLENGES.put(providerCode, authorization(start, "code_challenge"));
+        GITHUB_CODES.put(providerCode, githubId);
+        return providerCode;
     }
 
     private static String authorization(HttpResponse<String> start, String name) throws Exception {
@@ -1956,9 +2380,11 @@ class AuthSplitHttpIntegrationTest {
         });
         provider.createContext("/user/emails", exchange -> {
             Long identity = GITHUB_TOKENS.remove(exchange.getRequestHeaders().getFirst("Authorization"));
-            json(exchange, identity == null ? List.of() : List.of(Map.of(
-                    "email", GITHUB_EMAILS.getOrDefault(identity, "github-" + identity + "@example.test"),
-                    "primary", true, "verified", true)));
+            recordOpenTransactions();
+            String[] emails = identity == null ? new String[0]
+                    : GITHUB_EMAILS.getOrDefault(identity, "github-" + identity + "@example.test").split(",");
+            json(exchange, java.util.Arrays.stream(emails).map(email -> Map.of("email", email,
+                    "primary", email.equals(emails[0]), "verified", !GITHUB_UNVERIFIED.contains(identity))).toList());
         });
         provider.createContext("/siteverify", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);

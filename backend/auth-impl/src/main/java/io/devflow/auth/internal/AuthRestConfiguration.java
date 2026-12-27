@@ -33,6 +33,7 @@ import io.devflow.auth.internal.oauth.OAuthGrantService;
 import io.devflow.auth.internal.passwordreset.PasswordResetEmailListener;
 import io.devflow.auth.internal.passwordreset.PasswordResetEmailSender;
 import io.devflow.auth.internal.passwordreset.PasswordResetProperties;
+import io.devflow.auth.internal.pat.PersonalAccessTokenCodec;
 import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
 import io.devflow.auth.internal.repository.MfaFactorRepository;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
@@ -112,7 +113,7 @@ import org.springframework.web.client.RestClient;
 @Import({AuthController.class, AuthService.class, AuthMetrics.class, BrowserSessionController.class,
         BrowserSessionService.class, PasswordChangeService.class, WorkspaceSettingsReadController.class,
         WorkspaceSettingsReader.class, GitHubOAuthController.class, GitHubOAuthCallbackService.class,
-        GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
+        GitHubIdentityMutationController.class, GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
         OAuthFlowService.class, OAuthGrantService.class, MobileOAuthCompletionService.class,
         MfaRestConfiguration.class, JpaAuditingConfig.class, RateLimiterService.class, WebMvcConfig.class, GlobalExceptionHandler.class,
         TurnstileService.class, VerificationTokenGenerator.class, RefreshTokenCleanupJob.class,
@@ -126,21 +127,19 @@ import org.springframework.web.client.RestClient;
         WorkspaceController.class, WorkspaceService.class, WorkspaceInvitationService.class,
         WorkspaceSettingsController.class, WorkspaceSettingsService.class, WorkspaceAccessService.class,
         WorkspaceLifecycleLock.class, WorkspaceAuditWriter.class,
-        InvitationEmailSender.class, InvitationEmailListener.class})
+        InvitationEmailSender.class, InvitationEmailListener.class,
+        PersonalAccessTokenController.class, PersonalAccessTokenService.class, PersonalAccessTokenCodec.class})
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,
         CircuitBreakerAutoConfiguration.class, RetryAutoConfiguration.class})
 @EnableConfigurationProperties({JwtProperties.class, RateLimitProperties.class, AuthProfileProperties.class,
         TurnstileProperties.class, VerificationProperties.class, GitHubOAuthProperties.class,
         MobileOAuthProperties.class, PasswordResetProperties.class, EmailDomainProperties.class,
-        WorkspaceProperties.class,
-        // Retention period for the cleanup job. The token endpoints are closed.
-        PersonalAccessTokenProperties.class})
+        WorkspaceProperties.class, PersonalAccessTokenProperties.class})
 @EnableJpaRepositories(basePackageClasses = UserRepository.class,
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 UserRepository.class, UserIdentityRepository.class, WorkspaceRepository.class,
                 WorkspaceMemberRepository.class, RefreshTokenRepository.class, VerificationTokenRepository.class,
                 OAuthFlowRepository.class, OAuthMobileCompletionRepository.class, MfaFactorRepository.class,
-                // Password changes revoke any previously issued PATs.
                 PersonalAccessTokenRepository.class,
                 WorkspaceInvitationRepository.class, WorkspaceSecurityAuditEventRepository.class
         }))
@@ -236,14 +235,13 @@ public class AuthRestConfiguration {
 
     @Bean
     GitHubSignInService githubSignInService(UserRepository users, UserIdentityRepository identities,
-                                           OAuthGrantService grants, Clock clock, GitHubOAuthProperties oauth,
-                                           MobileOAuthProperties mobile) {
+                                           EmailDomainValidator emails, OAuthGrantService grants, Clock clock,
+                                           GitHubOAuthProperties oauth, MobileOAuthProperties mobile) {
         if (!List.of("devflow://oauth/github/callback").equals(mobile.getAllowedRedirectUris())) {
             throw new IllegalStateException("Split Auth requires the registered DevFlow mobile OAuth redirect");
         }
-        oauth.setRestrictedPrebindingOnly(true);
-        // Sign-up is open for email and password only. GitHub sign-in stays limited to prebound identities, so it
-        // never provisions a user and needs no email validation.
-        return new GitHubSignInService(users, identities, null, grants, clock, oauth);
+        // The web link follows the monolith. The mobile link keeps the stricter rule it has had in the split.
+        mobile.setLinkRequiresAccountEmail(true);
+        return new GitHubSignInService(users, identities, emails, grants, clock, oauth);
     }
 }

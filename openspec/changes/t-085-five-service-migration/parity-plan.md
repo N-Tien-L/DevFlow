@@ -50,7 +50,7 @@ Paths are relative to `backend/` unless they start with another top-level folder
 | F15 | GitHub sign-in is fixed to prebound identities and has no email validator, so W3 must change both together | `auth-impl/src/main/java/io/devflow/auth/internal/AuthRestConfiguration.java:201` |
 | F16 | Changing a password is open, but the notice email has no listener in the split Auth list | `auth-impl/src/main/java/io/devflow/auth/internal/PasswordChangeService.java:144`, `auth-impl/src/main/java/io/devflow/auth/internal/AuthRestConfiguration.java:85` |
 | F17 | Board does not enable scheduling, so none of its jobs run | `board-impl/src/main/java/io/devflow/board/internal/BoardSchedulingConfiguration.java:8` |
-| F18 | Alerts go to assignees only. Watchers and mentioned users are not looked up | `service-notification/src/main/java/io/devflow/split/notification/NotificationSplitConsumer.java:256` |
+| F18 | Fixed by W2B.1: alerts went to assignees only. Watchers and mentioned users are now looked up, and nobody is alerted about their own action | `service-notification/src/main/java/io/devflow/split/notification/NotificationSplitConsumer.java`, `resolveRecipients` |
 
 ### Where documents and code differ
 
@@ -113,8 +113,8 @@ already Required.
 | `task.references_resolve_requested`, `task.workspace_check_requested` | Signed reads `refs` and `task` | Done |
 | `ci.failure_log_read_requested` | Signed read `excerpt`, for events only | User-requested reads: W4.2 |
 | `task.created`, `task.status_changed` | Notification handles both. AI quarantines | W4.4 |
-| `task.assigned`, `git.commit_linked`, `git.pr_opened`, `git.pr_merged`, `ci.task_failed`, `ci.failure_detected`, `ci.failure_summarized` | Work today | Watchers: W2B.1 |
-| `task.commented`, `task.watcher_subscribed` | No producer, no handler | W2B.1 |
+| `task.assigned`, `git.commit_linked`, `git.pr_opened`, `git.pr_merged`, `ci.task_failed`, `ci.failure_detected`, `ci.failure_summarized` | Work today, also for watchers of the task | Done |
+| `task.commented`, `task.watcher_subscribed` | Board sends IDs only. Notification reads the excerpt from Board | Done in W2B.1 |
 | `git.task_activity_changed` | No producer | W1.3, as a relay hint |
 | `ci.failure_recorded` | Replaced by a local recovery loop | Done, reads in W5.2 |
 | `risk.deadline_flagged` | Blocked | W5.6 |
@@ -231,7 +231,7 @@ the outbox accepts.
 | Beans | `BoardCustomFieldController`, `BoardCustomFieldService`, `BoardCustomFieldAndExportMetrics`, `BoardFilterPresetController`, `BoardFilterPresetService`, `BoardListAndBulkMetrics`, `BoardTaskTemplateController`, `BoardTaskTemplateService`, `TaskChecklistController`, `TaskChecklistService`, `TaskChecklistMetrics`, `BoardAutomationEngine`, `BoardAutomationMetrics` |
 | Files | `BoardRestConfiguration`, `BoardOwnerAccess` (assignee of "from template"), `BoardOwnerConfiguration` |
 | Calls | Board to Auth: role, assignee membership |
-| Extra tests | A task made from a template emits one `task.created`, no `task.assigned`, as in the monolith. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
+| Extra tests | A task made from a template emits one `task.created`, and one `task.assigned` for an assignee other than the author, because split Notification does not alert on `task.created`. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
 | Screens | Custom fields modal, saved filters bar, create from template, checklist section |
 | Risk | Templates and checklists require the automation engine as a constructor argument. It is harmless without rules, and rules stay closed until W2B.2. Rerun the task move tests |
 

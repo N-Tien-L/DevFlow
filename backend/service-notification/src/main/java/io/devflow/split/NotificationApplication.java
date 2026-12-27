@@ -41,6 +41,8 @@ public final class NotificationApplication {
         Database.launch("notification", 3, args, (data, beans) -> {
             registerRest(data, beans);
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
+            // Management closes it after the consumer. It never blocks or fails the caller.
+            beans.registerSingleton("realtimeRelay", new RealtimeRelay("notification", Management.meters(beans)));
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
                 new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(InboxEvents.class);
             }
@@ -51,11 +53,17 @@ public final class NotificationApplication {
     static class InboxEvents {
         @Bean(destroyMethod = "")
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
-                MeterRegistry meters) {
+                RealtimeRelay relay, MeterRegistry meters) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-            var consumer = new NotificationSplitConsumer(data, store, scopedGateway(reads), delivery::push);
+            var consumer = consumer(data, store, scopedGateway(reads), relay, delivery::push);
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
+    }
+
+    static NotificationSplitConsumer consumer(DataSource data, JdbcSplitTransportStore store,
+            NotificationScopedReadGateway reads, RealtimeRelay relay, NotificationSplitConsumer.AlertPush phone) {
+        return new NotificationSplitConsumer(data, store, reads, phone,
+                (recipient, stored) -> relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, stored));
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {

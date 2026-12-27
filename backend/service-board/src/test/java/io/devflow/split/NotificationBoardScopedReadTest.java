@@ -67,6 +67,10 @@ class NotificationBoardScopedReadTest {
                 assertEquals("false", gitCiReads.get("board", visibility + foreign));
                 assertEquals("false", gitCiReads.get("board", visibility + UUID.randomUUID()));
                 assertEquals(403, status(origin, key, "notification", visibility + task));
+                assertEquals(java.util.Set.of(task + ":" + board + ":" + column, archived + ":" + board + ":" + column),
+                        java.util.Set.copyOf(gitCiReads.get("board", "task-columns/" + workspace + "/" + task + ","
+                                + archived + "," + foreign + "," + UUID.randomUUID()).lines().toList()));
+                assertEquals(403, status(origin, key, "notification", "task-columns/" + workspace + "/" + task));
 
                 var ids = new ArrayList<>(List.of(task, foreign, archived));
                 while (ids.size() < 100) ids.add(UUID.randomUUID());

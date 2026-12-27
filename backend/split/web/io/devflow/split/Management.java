@@ -88,7 +88,7 @@ public class Management {
             configure.accept(registry);
             var resources = java.util.List.of("signedWebhook", "gitJobs", "gitRelay", "gitEvents",
                     "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads", "gitCiExcerptReads",
-                    "aiCiEvents", "aiSummaryJobs", "aiSummaryRelay", "splitMeters");
+                    "aiCiEvents", "aiSummaryJobs", "aiSummaryRelay", "realtimeRelay", "splitMeters");
             // registerSingleton does not infer destruction callbacks for prebuilt resources.
             ctx.addApplicationListener(event -> {
                 if (event instanceof org.springframework.context.event.ContextClosedEvent closed

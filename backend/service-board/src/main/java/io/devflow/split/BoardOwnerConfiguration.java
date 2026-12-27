@@ -6,9 +6,12 @@ import io.devflow.board.internal.BoardAnalyticsController;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardController;
 import io.devflow.board.internal.BoardCustomFieldController;
+import io.devflow.board.internal.BoardExportController;
 import io.devflow.board.internal.BoardFilterPresetController;
 import io.devflow.board.internal.BoardLabelController;
 import io.devflow.board.internal.BoardPresenceController;
+import io.devflow.board.internal.BoardRecurringTaskController;
+import io.devflow.board.internal.BoardReportsController;
 import io.devflow.board.internal.BoardRestConfiguration;
 import io.devflow.board.internal.BoardScheduleController;
 import io.devflow.board.internal.BoardTaskTemplateController;
@@ -52,7 +55,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-@Import(BoardRestConfiguration.class)
+@Import({BoardRestConfiguration.class, BoardJobs.class})
 class BoardOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(
             BoardController.class, ColumnController.class, TaskController.class,
@@ -60,11 +63,16 @@ class BoardOwnerConfiguration {
             BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
+            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
             TaskCommentReactionController.class, TaskWatcherController.class);
 
     @Bean
-    BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
-        return new BoardOwnerAccess(endpoints, jdbc);
+    BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,
+            ObjectProvider<BoardRealtimeRelay> realtime) {
+        return new BoardOwnerAccess(endpoints, jdbc, board -> {
+            var relay = realtime.getIfAvailable();
+            return relay == null ? List.of() : relay.viewers(board);
+        });
     }
 
     @Bean
@@ -101,7 +109,10 @@ class BoardOwnerConfiguration {
                 throw BoardApiException.preconditionFailed();
             }
             var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-            if ("GET".equals(request.getMethod())) access.requireOpen();
+            if ("GET".equals(request.getMethod())) {
+                access.release();
+                access.requireOpen();
+            }
             return response;
         };
         return new StaticMethodMatcherPointcutAdvisor(authorize) {
@@ -109,6 +120,15 @@ class BoardOwnerConfiguration {
                 return CONTROLLERS.contains(targetClass) && method.getDeclaringClass().equals(targetClass);
             }
         };
+    }
+
+    @Bean
+    FilterRegistrationBean<BoardExportPermit> boardExportPermit(SplitRuntimeEndpoints endpoints, ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<>(new BoardExportPermit(request -> endpoints.verifySession(request,
+                Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS)), mapper));
+        registration.addUrlPatterns("/api/v1/boards/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);
+        return registration;
     }
 
     @Bean

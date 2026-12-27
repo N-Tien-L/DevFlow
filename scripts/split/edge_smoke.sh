@@ -81,10 +81,10 @@ mail_token=$(mailed_token reset-password)
 public_post reset-password 200 <<<"{\"token\":\"$mail_token\",\"newPassword\":\"$second_password\"}"
 [[ "$(newcomer_me)" == 401 ]]
 public_post login 401 <<<"{\"email\":\"$newcomer\",\"password\":\"$first_password\"}"
-public_post login 200 <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}"
+# This is the fifth sign-in from this address, and the limit refuses a sixth within a minute.
+newcomer_access=$(edge_login <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}" | token accessToken)
 
 # The first user invites the newcomer into a new workspace. Board, GitCI and Notification let the member in at once.
-newcomer_access=$(edge_login <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}" | token accessToken)
 edge_as() {  # access token, method, path below /api/v1; a body may come on standard input
     curl -sS --max-time 10 --cacert "$SPLIT_SECRETS/tls_fullchain" \
         --resolve "$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT:127.0.0.1" -X "$2" -H "Origin: $origin" \
@@ -92,7 +92,7 @@ edge_as() {  # access token, method, path below /api/v1; a body may come on stan
 }
 status_as() { edge_as "$@" -o /dev/null -w '%{http_code}'; }
 shared=$(edge_as "$edge_access" POST /auth/workspaces -d '{"name":"Edge smoke"}' | token id)
-[[ "$(status_as "$newcomer_access" GET "/workspaces/$shared/boards")" == 404 ]]
+[[ "$(status_as "$newcomer_access" GET "/workspaces/$shared/boards")" == 403 ]]
 [[ "$(status_as "$edge_access" POST "/auth/workspaces/$shared/invitations" \
     -d "{\"email\":\"$newcomer\",\"role\":\"MEMBER\"}")" == 201 ]]
 invitation=$(mailed_token invitations/accept)
@@ -100,10 +100,38 @@ preview=$(edge "$origin/api/v1/auth/invitations/preview?token=$invitation")
 [[ "$preview" == *'"workspaceName":"Edge smoke"'* && "$preview" != *@* && "$preview" != *"$shared"* ]]
 [[ "$(status_as "$edge_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 40[0-9] ]]
 [[ "$(status_as "$newcomer_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 200 ]]
-for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/repositories" /notifications; do
+for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" /notifications; do
     [[ "$(status_as "$newcomer_access" GET "$path")" == 200 ]] ||
         { echo "FAIL a new member cannot read $path" >&2; exit 1; }
 done
+# A personal access token is for MCP only, so no REST route and no service accepts it.
+access_token=$(edge_as "$edge_access" POST /auth/tokens -d '{"name":"smoke","expiresInDays":1}' | token token)
+[[ "$access_token" == dfp_* && "$(edge_as "$edge_access" GET /auth/tokens)" != *"$access_token"* ]]
+for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" \
+    /notifications; do
+    [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
+done
+# A comment that mentions the newcomer, who also watches the task, reaches their inbox once through the real broker.
+newcomer_id=$(edge_as "$newcomer_access" GET /auth/me | token id)
+talk_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Comments\"}" | token id)
+talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"name":"To do","statusCategory":"TODO"}' | token id)
+talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
+[[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
+[[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d "{\"content\":\"@new look <b>here</b>\",
+    \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
+comment_alerts() {  # access token; prints type and content of each item about the task
+    edge_as "$1" GET '/notifications?size=100' | python3 -c 'import json, sys
+for item in json.load(sys.stdin)["items"]:
+    if item["referenceId"] == sys.argv[1]: print(item["type"], item["content"])' "$talk_task"
+}
+for i in {1..20}; do
+    alerts=$(comment_alerts "$newcomer_access")
+    [[ -z "$alerts" ]] || break
+    sleep 1
+done
+[[ "$alerts" == 'task.comment_mentioned You were mentioned in a comment on T-'*': @new look <b>here</b>' &&
+    "$alerts" != *$'\n'* && -z "$(comment_alerts "$edge_access")" ]] ||
+    { echo "FAIL comment alert: ${alerts:-none}" >&2; exit 1; }
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
@@ -146,3 +174,26 @@ docker rm -f "$first_client" "$second_client" >/dev/null
 [[ "$first_codes" == "401 "*"429 " && "$second_codes" == "401 " ]] ||
     { echo "FAIL login limit per client address: $first_codes/ $second_codes" >&2; exit 1; }
 echo "Web edge, TLS, headers, WebSocket origin and client addresses: PASS"
+
+# Two signed-in people on one board, through the edge: a card hint, one inbox item, and a socket that ends with its session.
+# This address has used its five sign-ins, so the creator keeps the token from above. The assignee signs in inside the
+# gateway container, which is another address with its own limit.
+assignee=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
+probe_context="$SPLIT_SECRETS/realtime-probe.json"
+(
+    umask 077
+    REALTIME_TOKENS="$edge_access $(token accessToken <<<"$assignee") $(token refreshToken <<<"$assignee")" \
+        python3 -c 'import json, os, sys
+api, workspace, board, column, assignee = sys.argv[1:]
+creator_token, assignee_token, refresh_token = os.environ["REALTIME_TOKENS"].split()
+json.dump({"api": api, "connectTo": "127.0.0.1", "chat": False, "workspaceId": workspace, "boardId": board,
+           "columnId": column, "bUserId": assignee, "aToken": creator_token, "bToken": assignee_token,
+           "bRefreshToken": refresh_token}, sys.stdout)' \
+        "$origin" "$workspace_id" "$board_id" "$(new_column 'Smoke realtime' TODO)" "$user_id" > "$probe_context"
+)
+# Node.js 20 has the WebSocket client only behind this flag.
+node_flags=()
+[[ "$(node -p 'typeof WebSocket')" == function ]] || node_flags=(--experimental-websocket)
+NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" node "${node_flags[@]}" scripts/smoke/realtime-probe.mjs "$probe_context"
+rm -f "$probe_context"
+echo "Card hint, inbox item and the end of a session over the WebSocket: PASS"
