@@ -222,8 +222,13 @@ services:
       dockerfile: Dockerfile.split
       args: {MODULE: service-ai}
     mem_limit: 640m
+    environment:
+      SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
+      SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - {source: ai_runtime, target: db_password}
+      - broker_password
+      - internal_hmac
     depends_on:
       migrate-ai: {condition: service_completed_successfully}
 

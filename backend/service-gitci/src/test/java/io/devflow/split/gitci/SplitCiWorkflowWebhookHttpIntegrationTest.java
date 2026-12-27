@@ -2,6 +2,7 @@ package io.devflow.split.gitci;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,6 +19,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Clock;
@@ -237,6 +239,60 @@ class SplitCiWorkflowWebhookHttpIntegrationTest {
                         "Must preserve deterministic CiTaskFailedEvent.idFor(pipelineId, taskId)");
                 assertEquals(taskA1, ciTaskFailed.aggregateId());
                 assertEquals(wsId, ciTaskFailed.workspaceId());
+
+                // The same provider run can fail again with a different internal pipeline UUID.
+                Instant rerunTime = BASE_TIME.plusSeconds(30);
+                assertEquals(204, postSigned(http, server.webhookUrl(repoId), "workflow_run",
+                        workflowRunPayload(77001L, "completed", 5003L, 2, SHA_LATE, "main", "failure", rerunTime))
+                        .statusCode());
+                assertTrue(logWorker.runOne(rerunTime));
+                relay.relayPending(rerunTime.plusSeconds(1), 10);
+                assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED,
+                        broker.consumeOne("ai", envelope -> {
+                            aiEnvelopes.add(envelope);
+                            return ConsumerDeliveryOutcome.COMMITTED_AND_ACKED;
+                        }));
+
+                var firstAttempt = aiEnvelopes.getFirst();
+                var secondAttempt = aiEnvelopes.getLast();
+                assertEquals(2, aiEnvelopes.size());
+                assertEquals("ci.failure_detected", secondAttempt.eventType());
+                assertEquals(wsId, firstAttempt.workspaceId());
+                assertEquals(wsId, secondAttempt.workspaceId());
+                assertEquals(failedPipelineId, firstAttempt.aggregateId());
+                assertNotEquals(failedPipelineId, secondAttempt.aggregateId());
+                var firstPayload = JSON.readTree(firstAttempt.payloadJson());
+                var secondPayload = JSON.readTree(secondAttempt.payloadJson());
+                assertEquals(firstPayload.path("providerRunId"), secondPayload.path("providerRunId"));
+                assertEquals(1, firstPayload.path("runAttempt").asInt());
+                assertEquals(2, secondPayload.path("runAttempt").asInt());
+                assertEquals(secondAttempt.aggregateId().toString(), secondPayload.path("pipelineId").asText());
+                assertNotEquals(firstPayload.path("rawLogReference"), secondPayload.path("rawLogReference"));
+                assertFalse(secondAttempt.payloadJson().contains(CANARY_TOKEN));
+                assertFalse(secondPayload.has("rawLogSnippet"));
+                assertEquals(BASE_TIME.plusSeconds(10 + 86400), excerptExpiry(ds, firstAttempt.aggregateId()));
+                assertEquals(rerunTime.plusSeconds(86400), excerptExpiry(ds, secondAttempt.aggregateId()));
+
+                var reader = new GitCiScopedExcerptReader(ds);
+                UUID secondFailureId = UUID.fromString(secondPayload.path("failureId").asText());
+                Instant expires = rerunTime.plusSeconds(86400);
+                assertTrue(reader.read(wsId, secondAttempt.aggregateId(), secondFailureId, expires.minusSeconds(1))
+                        .orElseThrow().content().contains("AssertionFailedError"));
+                assertTrue(reader.read(wsId, secondAttempt.aggregateId(), secondFailureId, expires).isEmpty());
+                assertTrue(reader.read(UUID.randomUUID(), secondAttempt.aggregateId(), secondFailureId, rerunTime)
+                        .isEmpty());
+                assertTrue(reader.read(wsId, firstAttempt.aggregateId(), secondFailureId, rerunTime).isEmpty());
+            }
+        }
+    }
+
+    private static Instant excerptExpiry(DataSource dataSource, UUID pipelineId) throws SQLException {
+        try (var connection = dataSource.getConnection();
+                var query = connection.prepareStatement("SELECT log_expires_at FROM ci_failures WHERE pipeline_id = ?")) {
+            query.setObject(1, pipelineId);
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next(), "Expected an excerpt for the internal pipeline");
+                return rows.getTimestamp(1).toInstant();
             }
         }
     }
