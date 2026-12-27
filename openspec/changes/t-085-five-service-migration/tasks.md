@@ -107,9 +107,9 @@ Each wave starts with failing gateway tests for its routes and ends with the App
 `.agents/skills/backend-dev/references/split-runtime.md`. Slices W1.1 to W5.6 are defined in
 `parity-plan.md`. Tick a parent only when all its subtasks are done or recorded as cut.
 
-- [ ] 14.1 Write the detailed parity plan: slices with files, tests, dependencies and estimates, the session split, the feature freeze date and the cut order. Get owner approval before coding.
+- [x] 14.1 Write the detailed parity plan: slices with files, tests, dependencies and estimates, the session split, the feature freeze date and the cut order. Get owner approval before coding.
 - [ ] 14.2 W1: serve the web UI from the split stack and complete STOMP subscribe, board hints, presence and inbox push. Prove two-browser updates, access loss and reconnect refetch.
-  - [ ] 14.2.1 W1.1: Web edge, `compose.split.web.yml`, demo stack script and smoke through the edge.
+  - [x] 14.2.1 W1.1: Web edge, `compose.split.web.yml`, demo stack script and smoke through the edge.
   - [ ] 14.2.2 W1.2: STOMP subscribe, unsubscribe, heartbeat and the signed relay.
   - [ ] 14.2.3 W1.3: Board hints, presence and Git activity hints.
   - [ ] 14.2.4 W1.4: Inbox push, eviction on lost access and the two-browser proof.

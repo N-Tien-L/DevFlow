@@ -15,6 +15,37 @@ unique project, a private temporary directory for random secrets, internal
 networks and a new volume. The script deliberately corrupts its own test
 cluster at the end and removes the project. Never reuse that volume. No host port is published. RabbitMQ carries durable task and GitCI events.
 
+## Demo stack with the web UI
+
+`compose.split.web.yml` adds the web app, TLS and Auth's way out to Turnstile on
+top of the private stack. `demo.sh` runs both as the project `devflow-demo`:
+
+```sh
+scripts/split/demo.sh build   # compile the services in the JDK 21 container
+scripts/split/demo.sh up      # https://devflow.localhost:8443
+scripts/split/demo.sh seed    # three users, two workspaces, one board
+scripts/split/demo.sh stop    # keeps all data
+```
+
+- Credentials, the certificate and the generated passwords live in
+  `~/.local/state/devflow-demo/secrets`, which only you can enter. Losing them
+  while the database volume exists locks the services out, so `up` refuses then.
+- The certificate is self-signed for `devflow.localhost`. Accept it once in the
+  browser, or import `tls_fullchain` into the profile used for the demo.
+- Only `web` publishes a port, on loopback. It cannot open connections to the
+  internet. Only `auth` joins the `egress` network. `verify_stack.py --web`
+  refuses anything else, and refuses the base stack with any of it.
+- The bot check uses Cloudflare's published test keys, which let everybody
+  through. `verify_stack.py` refuses them for any host outside `.localhost`.
+  For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
+- CI failure summaries come from the labelled deterministic fixture, not from a model.
+- `apps` uses the range `10.213.85.0/24`, because the gateway believes
+  `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
+  172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
+  set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
+- The recovery commands below refuse this overlay, because they check the stack
+  without `--web`. They work on the private stack only.
+
 ## Signed GitCI smoke
 
 After building the six archives, run `scripts/split/gate_a_smoke.sh`. It sources
@@ -76,7 +107,7 @@ password. The `broker` file contains RabbitMQ configuration with default_user
 and default_pass. The `cache` file contains a Redis requirepass directive.
 See `rehearse.sh` and `auth_secrets.sh` for the exact formats. Never commit these files.
 
-Both Compose networks are internal, so Auth cannot reach Turnstile or GitHub yet,
+Without the web overlay both networks are internal, so Auth cannot reach Turnstile or GitHub,
 GitCI cannot reach GitHub and Notification cannot reach Expo. A password login
 therefore fails outside the smoke check until a hosted stack gets a reviewed way
 out for these three services.

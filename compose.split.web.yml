@@ -1,0 +1,72 @@
+# Web edge for the split stack. Use it on top of compose.split.yml, normally through scripts/split/demo.sh.
+# It publishes one TLS port on loopback and lets Auth reach Turnstile. Everything else stays private.
+networks:
+  apps:
+    # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
+    ipam:
+      config:
+        - subnet: ${DEVFLOW_APPS_PREFIX:-10.213.85}.0/24
+          ip_range: ${DEVFLOW_APPS_PREFIX:-10.213.85}.128/25
+  edge:
+    # Without masquerading the web container answers its published port but cannot open connections to the internet.
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
+  egress: {}
+
+services:
+  web:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    image: ${COMPOSE_PROJECT_NAME}-web:local
+    build:
+      context: frontend
+      dockerfile: Dockerfile.split
+      # Public site key. The default is Cloudflare's published test key, which verify_stack.py refuses on a real host.
+      args: {VITE_TURNSTILE_SITE_KEY: "${DEVFLOW_TURNSTILE_SITE_KEY:-1x00000000000000000000AA}"}
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /etc/nginx/conf.d:size=1m,uid=101,gid=101,mode=0700
+      - /var/cache/nginx:size=16m,uid=101,gid=101,mode=0700
+      - /run:size=1m,uid=101,gid=101,mode=0755
+      - /tmp:size=8m
+    mem_limit: 64m
+    networks:
+      apps: {ipv4_address: "${DEVFLOW_APPS_PREFIX:-10.213.85}.10"}
+      edge: {}
+    ports: ["127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"]
+    environment:
+      DEVFLOW_EDGE_HOST: ${DEVFLOW_EDGE_HOST:-devflow.localhost}
+    volumes: [./deploy/split/nginx-tls.conf:/etc/nginx/templates/default.conf.template:ro]
+    secrets:
+      - {source: tls_fullchain, target: tls_fullchain.pem}
+      - {source: tls_privkey, target: tls_privkey.pem}
+    healthcheck:
+      test: [CMD, curl, -fsSk, --max-time, '4', -o, /dev/null, https://localhost/]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    depends_on:
+      gateway: {condition: service_healthy}
+
+  gateway:
+    environment:
+      DEVFLOW_ALLOWED_ORIGINS: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
+      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-10\.213\.85\.10}
+
+  auth:
+    networks: [apps, data, egress]
+    environment:
+      FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
+
+  ai:
+    environment:
+      # A labelled, repeatable summary until a real provider is connected.
+      SPLIT_AI_DETERMINISTIC_FIXTURE: ${SPLIT_AI_DETERMINISTIC_FIXTURE:-false}
+
+secrets:
+  tls_fullchain: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_fullchain"}
+  tls_privkey: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_privkey"}
