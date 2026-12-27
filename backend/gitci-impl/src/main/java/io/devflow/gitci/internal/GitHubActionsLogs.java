@@ -35,11 +35,15 @@ public final class GitHubActionsLogs implements AutoCloseable {
         private final String code;
         private final String finalStatus;
         private final long delaySeconds;
+        private final boolean notFound;
+        private final boolean asked;
 
         Unavailable(GitHubActionsReadClient.FetchFailure failure) {
             super(failure.code, null, false, false);
             code = failure.code;
             delaySeconds = failure.delay;
+            notFound = failure.kind == GitHubActionsReadClient.Kind.NOT_FOUND;
+            asked = failure.kind != GitHubActionsReadClient.Kind.CIRCUIT_OPEN;
             finalStatus = switch (failure.kind) {
                 case DENIED -> "PERMISSION_DENIED";
                 case UNAVAILABLE -> "UNAVAILABLE";
@@ -50,7 +54,12 @@ public final class GitHubActionsLogs implements AutoCloseable {
         public String code() { return code; }
         /** The log status when another attempt cannot help, otherwise null. */
         public String finalStatus() { return finalStatus; }
-        public long delaySeconds() { return delaySeconds; }
+        /** The wait after the given attempt, as in the monolith. */
+        public long delaySeconds(int attempts) { return Math.max(delaySeconds, CiLogFetchWorker.backoff(attempts)); }
+        /** GitHub may still be writing the log, so only the third such answer is final. */
+        public boolean notFound() { return notFound; }
+        /** False when no request was made, so the attempt does not count. */
+        public boolean asked() { return asked; }
     }
 
     GitHubActionsLogs(GitHubActionsProperties properties, GitHubActionsReadClient client) {

@@ -34,7 +34,7 @@ class GitCiRetentionJobs {
     @Scheduled(cron = "${devflow.gitci.outbox.cleanup-cron:0 15 4 * * *}", zone = "UTC")
     void cleanOutbox() {
         run("outbox", () -> {
-            outbox.clean();
+            outbox.cleanPublished();
             // An event and its deliveries are written together, so a delivery without its event is a leftover.
             int removed = BATCH;
             for (int batch = 0; batch < MAX_BATCHES && removed == BATCH; batch++) {

@@ -1,6 +1,7 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
@@ -941,8 +942,9 @@ class GitCiSplitHttpIntegrationTest {
                 .filter(job -> job.toString().contains("GitCiRetentionJobs"))
                 .forEach(job -> job.getTask().getRunnable().run());
 
-        for (UUID removed : List.of(sentOld, failedOld)) assertThat(stored(removed)).isEqualTo("0|0");
-        for (UUID kept : List.of(sentRecent, failedRecent, waiting, running)) assertThat(stored(kept)).isEqualTo("1|1");
+        assertThat(stored(sentOld)).isEqualTo("0|0");
+        // Later events of the same task wait for a failed one until somebody requeues it.
+        for (UUID kept : List.of(sentRecent, failedOld, failedRecent, waiting, running)) assertThat(stored(kept)).isEqualTo("1|1");
         assertThat(logState(done)).isEqualTo("EXPIRED|true");
         assertThat(logState(unsent)).as("its event has not left yet").isEqualTo("READY|false");
         assertThat(logState(current)).isEqualTo("READY|false");
@@ -962,7 +964,7 @@ class GitCiSplitHttpIntegrationTest {
         var gone = connected("acme/logs-gone", 8997);
         var leaving = connected("acme/logs-leaving", 8998);
         var local = connected("acme/logs-local", 8999);
-        String token = "github_pat_" + "canary1".repeat(6);
+        String token = "canary1".repeat(6);
         Path tokens = Files.writeString(temp.resolve("github-tokens"), Stream.of(covered, gone, leaving)
                 .map(repo -> repo.id() + " " + repo.remoteId() + " " + token).collect(Collectors.joining("\n")));
         try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
@@ -1017,6 +1019,62 @@ class GitCiSplitHttpIntegrationTest {
                     """, String.class, denied)).isEqualTo("PERMISSION_DENIED|ACTIONS_READ_DENIED|FAILED|1");
             assertThat(worker.runOne(Instant.now().plusSeconds(3600))).isFalse();
         }
+    }
+
+    @Test
+    void countsOnlyRequestsThatGitHubAnsweredAndWaitsAsLongAsTheMonolith() throws Exception {
+        var repo = connected("acme/logs-retry", 9010);
+        Path tokens = Files.writeString(temp.resolve("retry-tokens"), repo.id() + " 9010 " + "canary2".repeat(6));
+        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
+            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
+                    (id, remote, run, attempt, sha) -> "error: local"), REPOSITORY_KEY);
+            github.on("/repos/acme/logs-retry/actions/runs/9101/attempts/1", exchange -> exchange.sendResponseHeaders(404, -1));
+            UUID missing = addLogJob(repo.id(), "9101", Instant.now().minusSeconds(86_400));
+            Instant now = Instant.now();
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                assertThat(worker.runOne(now)).isTrue();
+                assertThat(jobState(missing)).isEqualTo(attempt < 3
+                        ? "RETRY_WAIT|PENDING|" + attempt + "|" + attempt : "UNAVAILABLE|FAILED|3|3");
+                assertThat(worker.runOne(now.plusSeconds(4))).as("too early").isFalse();
+                now = now.plusSeconds(400);
+            }
+
+            github.on("/repos/acme/logs-retry/actions/runs/9102/attempts/1", exchange -> exchange.sendResponseHeaders(502, -1));
+            UUID outage = addLogJob(repo.id(), "9102", Instant.now().minusSeconds(86_400));
+            for (int attempt = 0; attempt < 12; attempt++) {
+                assertThat(worker.runOne(now)).isTrue();
+                now = now.plusSeconds(400);
+            }
+            // The breaker opened. The attempts without a request were given back.
+            assertThat(jdbc.queryForObject("SELECT log_error_code FROM ci_failures WHERE id=?", String.class, outage))
+                    .contains("CIRCUIT");
+            assertThat(jobState(outage)).startsWith("RETRY_WAIT|PENDING|").endsWith("|0");
+            jdbc.update("DELETE FROM ci_log_fetch_jobs WHERE failure_id=?", outage);
+        }
+    }
+
+    @Test
+    void onlyTheSettingLetsGitCiReadFromGitHub() throws Exception {
+        GitCiLogFetchAndOutboxWorker.GitCiLogFetcher files = (repo, remote, run, attempt, sha) -> "error: local";
+        for (String unset : new String[] {null, "", " "}) {
+            var beans = new org.springframework.beans.factory.support.DefaultSingletonBeanRegistry();
+            assertThat(GitCiRuntime.logSource(unset, files, beans)).isSameAs(files);
+            assertThat(beans.getSingletonCount()).isZero();
+        }
+        var beans = new org.springframework.beans.factory.support.DefaultSingletonBeanRegistry();
+        Path tokens = Files.writeString(temp.resolve("switch-tokens"), UUID.randomUUID() + " 1 " + "canary3".repeat(6));
+        assertThat(GitCiRuntime.logSource(tokens.toString(), files, beans)).isInstanceOf(GitHubLogSource.class);
+        assertThat(beans.getSingletonNames()).containsExactly("gitHubActionsLogs");
+        ((AutoCloseable) beans.getSingleton("gitHubActionsLogs")).close();
+        assertThatThrownBy(() -> GitCiRuntime.logSource(temp.resolve("absent").toString(), files, beans))
+                .isInstanceOf(Exception.class);
+    }
+
+    private static String jobState(UUID failure) {
+        return jdbc.queryForObject("""
+                SELECT f.log_status || '|' || j.status || '|' || j.attempts || '|' || j.not_found_attempts
+                FROM ci_failures f JOIN ci_log_fetch_jobs j ON j.failure_id=f.id WHERE f.id=?
+                """, String.class, failure);
     }
 
     private record Connected(UUID id, String secret, int remoteId) { }

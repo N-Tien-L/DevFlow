@@ -16,6 +16,15 @@ import org.springframework.beans.factory.config.SingletonBeanRegistry;
 final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
 
+    /** Without a token file only the local files are read, and there is no client for GitHub. */
+    static GitCiLogFetchAndOutboxWorker.GitCiLogFetcher logSource(String tokens,
+            GitCiLogFetchAndOutboxWorker.GitCiLogFetcher localFiles, SingletonBeanRegistry beans) throws IOException {
+        if (tokens == null || tokens.isBlank()) return localFiles;
+        var github = GitHubActionsLogs.load(Path.of(tokens));
+        beans.registerSingleton("gitHubActionsLogs", github);
+        return new GitHubLogSource(github, localFiles);
+    }
+
     static void start(DataSource data, SingletonBeanRegistry beans) {
         byte[] key = GitciApplication.loadRepositoryKey(System.getenv("SPLIT_GITCI_KEY_FILE"));
         if (key == null) return;
@@ -51,12 +60,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     return new String(raw, java.nio.charset.StandardCharsets.UTF_8);
                 }
             };
-            String tokens = System.getenv("SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE");
-            if (tokens != null && !tokens.isBlank()) {
-                var github = GitHubActionsLogs.load(Path.of(tokens));
-                beans.registerSingleton("gitHubActionsLogs", github);
-                source = new GitHubLogSource(github, source);
-            }
+            source = logSource(System.getenv("SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE"), source, beans);
             var logs = new GitCiLogFetchAndOutboxWorker(data, source, key);
             var clusters = new SplitCiFailureClusterRecoveryService(data);
             var localJobErrors = meters.counter("devflow.split.gitci.jobs.errors");

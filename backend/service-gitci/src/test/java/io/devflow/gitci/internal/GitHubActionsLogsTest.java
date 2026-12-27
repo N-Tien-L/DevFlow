@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
 /** The real client over TLS against {@link StubGitHub}. Nothing here leaves loopback. */
 class GitHubActionsLogsTest {
     private static final UUID REPO = UUID.randomUUID();
-    private static final String TOKEN = "github_pat_" + "canary0".repeat(6);
+    /** No known prefix: only the exact value can hide it. */
+    private static final String TOKEN = "canary0".repeat(6);
     private static final String LOGS = "/repos/acme/app/actions/runs/77/attempts/1/logs";
     private static final String ARCHIVE = "/archive/77?sig=signed-canary";
     private static final GitHubActionsLogs.Run RUN = new GitHubActionsLogs.Run(REPO, "42",
@@ -115,6 +116,7 @@ class GitHubActionsLogsTest {
         refusedArchive(Map.of("build/1_Test.txt", text(2 * 1024 * 1024 + 1)));
         var large = new HashMap<String, byte[]>();
         for (int i = 0; i < 17; i++) large.put("build/" + i + "_step.txt", text(2 * 1024 * 1024 - i));
+        assertThat(StubGitHub.zip(large).length).isLessThan(8 * 1024 * 1024);
         refusedArchive(large);
         refusedArchive(Map.of("build/nested.zip", StubGitHub.zip(StubGitHub.log("error"))), "ARCHIVE_UNSAFE");
         refusedArchive(Map.of("../escape.txt", "error".getBytes(StandardCharsets.UTF_8)), "ARCHIVE_UNSAFE");
@@ -179,7 +181,8 @@ class GitHubActionsLogsTest {
     private static byte[] text(int size) {
         var random = new Random(size);
         byte[] text = new byte[size];
-        for (int i = 0; i < size; i++) text[i] = (byte) ('a' + random.nextInt(26));
+        // Shrinks about seven times: less than the ratio limit, and 34 MB fit into the archive limit.
+        for (int i = 0; i < size; i++) text[i] = (byte) ('a' + random.nextInt(2));
         return text;
     }
 

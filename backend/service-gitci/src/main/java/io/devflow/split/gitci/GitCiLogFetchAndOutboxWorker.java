@@ -36,6 +36,7 @@ public final class GitCiLogFetchAndOutboxWorker {
 
     public static final int MAX_EXCERPT_BYTES = 16_384;
     private static final int MAX_ATTEMPTS = 8;
+    private static final int MAX_NOT_FOUND = 3;
     private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
     private static final Duration EXCERPT_TTL = Duration.ofHours(24);
 
@@ -111,7 +112,8 @@ public final class GitCiLogFetchAndOutboxWorker {
             UUID claimToken,
             int attempts,
             String currentSecretEnvelope,
-            String previousSecretEnvelope) {
+            String previousSecretEnvelope,
+            int notFoundAttempts) {
     }
 
     /**
@@ -146,7 +148,9 @@ public final class GitCiLogFetchAndOutboxWorker {
                 throw new IllegalStateException("PROVIDER_EMPTY_LOG");
             }
         } catch (GitHubActionsLogs.Unavailable refused) {
-            recordJobFailure(job, now, refused.code(), refused.finalStatus(), refused.delaySeconds());
+            boolean gone = refused.notFound() && job.notFoundAttempts() + 1 >= MAX_NOT_FOUND;
+            recordJobFailure(job, now, refused.code(), gone ? "UNAVAILABLE" : refused.finalStatus(),
+                    refused.delaySeconds(job.attempts()), refused.notFound(), refused.asked());
             return true;
         } catch (Exception providerFailure) {
             recordJobFailure(job, now, "PROVIDER_UNAVAILABLE");
@@ -272,7 +276,7 @@ public final class GitCiLogFetchAndOutboxWorker {
                         SELECT j.pipeline_id, j.failure_id, p.repository_id, r.workspace_id,
                                r.remote_repo_id, r.name, p.pipeline_id, p.run_attempt, p.commit_sha, j.attempts,
                                r.webhook_secret_ciphertext, r.previous_webhook_secret_ciphertext,
-                               r.repository_url
+                               r.repository_url, j.not_found_attempts
                         FROM ci_log_fetch_jobs j
                         JOIN ci_pipelines p ON p.id = j.pipeline_id
                         JOIN repositories r ON r.id = p.repository_id
@@ -301,7 +305,8 @@ public final class GitCiLogFetchAndOutboxWorker {
                                     claimToken,
                                     rs.getInt(10) + 1,
                                     rs.getString(11),
-                                    rs.getString(12));
+                                    rs.getString(12),
+                                    rs.getInt(14));
                         }
                     }
                 }
@@ -371,13 +376,13 @@ public final class GitCiLogFetchAndOutboxWorker {
     }
 
     private void recordJobFailure(ClaimedJob job, Instant now, String errorCode) throws SQLException {
-        recordJobFailure(job, now, errorCode, null, 0);
+        recordJobFailure(job, now, errorCode, null, 0, false, true);
     }
 
-    /** A {@code finalStatus} ends the job at once. */
-    private void recordJobFailure(ClaimedJob job, Instant now, String errorCode, String finalStatus, long delaySeconds)
-            throws SQLException {
-        boolean exhausted = finalStatus != null || job.attempts() >= MAX_ATTEMPTS;
+    /** A {@code finalStatus} ends the job at once. An attempt that is not {@code counted} is given back. */
+    private void recordJobFailure(ClaimedJob job, Instant now, String errorCode, String finalStatus, long delaySeconds,
+            boolean notFound, boolean counted) throws SQLException {
+        boolean exhausted = finalStatus != null || counted && job.attempts() >= MAX_ATTEMPTS;
         Instant nextAttempt = now.plusSeconds(Math.max(delaySeconds, Math.min(300, 1L << Math.min(job.attempts(), 8))));
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
@@ -389,14 +394,17 @@ public final class GitCiLogFetchAndOutboxWorker {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE ci_log_fetch_jobs
                         SET status = ?, claim_token = NULL, lease_until = NULL,
-                            next_attempt_at = ?, error_code = ?
+                            next_attempt_at = ?, error_code = ?,
+                            not_found_attempts = not_found_attempts + ?, attempts = attempts - ?
                         WHERE pipeline_id = ? AND claim_token = ?
                         """)) {
                     ps.setString(1, exhausted ? "FAILED" : "PENDING");
                     ps.setTimestamp(2, Timestamp.from(nextAttempt));
                     ps.setString(3, errorCode);
-                    ps.setObject(4, job.pipelineId());
-                    ps.setObject(5, job.claimToken());
+                    ps.setInt(4, notFound ? 1 : 0);
+                    ps.setInt(5, counted ? 0 : 1);
+                    ps.setObject(6, job.pipelineId());
+                    ps.setObject(7, job.claimToken());
                     ps.executeUpdate();
                 }
                 try (PreparedStatement ps = conn.prepareStatement("""

@@ -52,6 +52,8 @@ public class GitDomainEventOutbox implements GitOutboxRequeue {
     private final int publishedRetentionDays;
     private final int failedAlertAfterDays;
     private final int failedRetentionDays;
+    /** Longer than any outbox lives. */
+    private static final int KEPT_DAYS = 36_500;
 
     public record Entry(UUID id, UUID taskId, String type, String key, String repo, String url,
                         String author, Instant occurredAt, UUID token, int attempts, UUID repositoryId, UUID workspaceId,
@@ -377,10 +379,18 @@ public class GitDomainEventOutbox implements GitOutboxRequeue {
      * 3) Purges FAILED rows older than {@code failedRetentionDays}.
      */
     public CleanupSummary cleanWithSummary() {
-        return java.util.Objects.requireNonNull(transactions.execute(ignored -> cleanWithSummaryInTransaction()));
+        return java.util.Objects.requireNonNull(transactions.execute(ignored -> cleanWithSummaryInTransaction(true)));
     }
 
-    private CleanupSummary cleanWithSummaryInTransaction() {
+    /**
+     * Like {@link #clean()}, but FAILED rows stay and raise the alert until somebody requeues them. In the split stack
+     * consumers wait for the sequence number of a failed event, and every later event of its task waits behind it.
+     */
+    void cleanPublished() {
+        transactions.executeWithoutResult(ignored -> cleanWithSummaryInTransaction(false));
+    }
+
+    private CleanupSummary cleanWithSummaryInTransaction(boolean purgeFailed) {
         var workspaces = jdbc.queryForList("""
                 SELECT DISTINCT workspace_id FROM git_domain_event_outbox
                 WHERE (status='PUBLISHED' AND published_at < CURRENT_TIMESTAMP - (? * INTERVAL '1 day'))
@@ -402,12 +412,15 @@ public class GitDomainEventOutbox implements GitOutboxRequeue {
                 WHERE status='FAILED'
                   AND created_at <= CURRENT_TIMESTAMP - (? * INTERVAL '1 day')
                   AND created_at >= CURRENT_TIMESTAMP - (? * INTERVAL '1 day')
-                """, Integer.class, failedAlertAfterDays, failedRetentionDays);
+                """, Integer.class, failedAlertAfterDays, purgeFailed ? failedRetentionDays : KEPT_DAYS);
         int failedAlerted = alertCountRaw == null ? 0 : alertCountRaw;
         if (failedAlerted > 0) {
             metric("all", "failed_alert", failedAlerted);
             log.warn("Git outbox retention alert: aged FAILED events pending ops review count={} alertAfterDays={} retentionDays={}",
-                    failedAlerted, failedAlertAfterDays, failedRetentionDays);
+                    failedAlerted, failedAlertAfterDays, purgeFailed ? failedRetentionDays : "none");
+        }
+        if (!purgeFailed) {
+            return new CleanupSummary(publishedPurged, failedAlerted, 0);
         }
 
         List<String> purgedFailedTypes = jdbc.queryForList("""
