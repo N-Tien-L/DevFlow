@@ -11,6 +11,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -41,12 +42,17 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
 
     GatewayRelayReceiver(StompSessions sessions, Environment env) {
         this.sessions = sessions;
-        boolean gateway = env.getProperty("devflow.split.owner", "").isBlank();
-        key = gateway ? SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
-                System.getenv("SPLIT_INTERNAL_SECRET_FILE"))) : null;
+        key = gatewayKey(env);
         // A gateway on an ephemeral public port gets an ephemeral private one, so two can share a host.
         boolean ephemeral = env.getProperty("server.port", Integer.class, 8080) == 0;
         port = env.getProperty("devflow.split.relay-port", Integer.class, ephemeral ? 0 : 8083);
+    }
+
+    /** Null when the process is an owner or has no key. Both the relay and presence are off then. */
+    static byte[] gatewayKey(Environment env) {
+        boolean gateway = env.getProperty("devflow.split.owner", "").isBlank();
+        return gateway ? SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
+                System.getenv("SPLIT_INTERNAL_SECRET_FILE"))) : null;
     }
 
     @Override
@@ -86,7 +92,7 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
         if (!batches.tryAcquire()) return 503;
         try (var body = RequestSignature.readBody(request, MAX_BYTES)) {
             if (body.status() != 200) return body.status();
-            Instant deadline = deadline(request);
+            Instant deadline = RealtimeRelayBatch.deadline(name -> Collections.list(request.getHeaders(name)));
             if (deadline == null || !RequestSignature.verify(key, caller, RequestSignature.withBody(request, body.bytes()))) {
                 return 403;
             }
@@ -98,23 +104,6 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
             return 400;
         } finally {
             batches.release();
-        }
-    }
-
-    private static Instant deadline(HttpServletRequest request) {
-        String expiry = RequestSignature.single(request, RequestSignature.DEADLINE);
-        String timestamp = RequestSignature.single(request, RequestSignature.TIME);
-        if (expiry == null || timestamp == null) return null;
-        Instant now = Instant.now();
-        try {
-            Instant until = Instant.parse(expiry);
-            long signedAt = Long.parseLong(timestamp);
-            long second = now.getEpochSecond();
-            return signedAt >= second - SIGNATURE_SECONDS && signedAt <= second + SIGNATURE_SECONDS
-                    && until.isAfter(now) && !until.isAfter(now.plusSeconds(SIGNATURE_SECONDS))
-                    && until.isBefore(Instant.ofEpochSecond(signedAt + SIGNATURE_SECONDS + 1)) ? until : null;
-        } catch (java.time.DateTimeException | NumberFormatException invalid) {
-            return null;
         }
     }
 

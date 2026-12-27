@@ -27,14 +27,28 @@ public record RealtimeTarget(String destination, UUID boardId, UUID recipientUse
         return board == null ? null : new RealtimeTarget(BOARDS + board + (presence ? PRESENCE : ""), board, null);
     }
 
+    public static RealtimeTarget board(UUID boardId) {
+        return new RealtimeTarget(BOARDS + boardId, boardId, null);
+    }
+
+    public static RealtimeTarget presence(UUID boardId) {
+        return new RealtimeTarget(BOARDS + boardId + PRESENCE, boardId, null);
+    }
+
     public static UUID exactUuid(String value) {
         return value != null && UUID_TEXT.matcher(value).matches() ? UUID.fromString(value) : null;
+    }
+
+    public boolean presence() {
+        return boardId != null && destination.endsWith(PRESENCE);
     }
 
     boolean allows(String caller) {
         return switch (caller) {
             case "board" -> boardId != null;
-            case "gitci" -> boardId != null && !destination.endsWith(PRESENCE);
+            case "gitci" -> boardId != null && !presence();
+            // The gateway reports viewers to Board. It is not a caller of its own relay.
+            case "gateway" -> presence();
             case "notification", "ai" -> recipientUserId != null;
             default -> false;
         };

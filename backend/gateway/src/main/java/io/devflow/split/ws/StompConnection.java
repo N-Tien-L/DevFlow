@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.RealtimeTarget;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeAccess;
+import io.devflow.split.SplitRuntimeEndpoints.RealtimeBoard;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeSession;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.contract.route.RouteTransport;
@@ -215,7 +216,8 @@ public final class StompConnection extends Endpoint {
             refuse(decision.status() == 401 || decision.status() == 403 ? 403 : 503);
             return;
         }
-        int status = boardStatus(target, actor, decision.validUntil());
+        RealtimeBoard board = board(target, actor, decision.validUntil());
+        int status = board.status();
         synchronized (this) {
             if (ending || closed) return;
             if (status != 200 || !Instant.now().isBefore(decision.validUntil())) {
@@ -266,7 +268,7 @@ public final class StompConnection extends Endpoint {
             closeNow(decision.status() == 401 || decision.status() == 403 ? EXPIRED : UNAVAILABLE);
             return;
         }
-        int accessStatus = boardStatus(target, actor, decision.validUntil());
+        int accessStatus = board(target, actor, decision.validUntil()).status();
         if (accessStatus != 200 || !Instant.now().isBefore(decision.validUntil())) {
             sessions.dropped(selected.size() * messages.size());
             closeNow(accessStatus == 401 || accessStatus == 403 || accessStatus == 404 ? EXPIRED : UNAVAILABLE);
@@ -314,11 +316,15 @@ public final class StompConnection extends Endpoint {
         return new RealtimeSession(503, null, null);
     }
 
-    private int boardStatus(RealtimeTarget target, Actor actor, Instant until) {
+    private RealtimeBoard board(RealtimeTarget target, Actor actor, Instant until) {
+        if (target.boardId() == null) return new RealtimeBoard(200, null);
         try {
-            return target.boardId() == null ? 200 : access.readBoard(actor.authorization(), target.boardId(), until);
+            var board = access.readBoard(actor.authorization(), target.boardId(), until);
+            // Presence needs the workspace that Board verified. Without it the answer is incomplete.
+            boolean complete = board != null && (!target.presence() || board.status() != 200 || board.workspaceId() != null);
+            return complete ? board : RealtimeBoard.denied(503);
         } catch (RuntimeException unavailable) {
-            return 503;
+            return RealtimeBoard.denied(503);
         }
     }
 

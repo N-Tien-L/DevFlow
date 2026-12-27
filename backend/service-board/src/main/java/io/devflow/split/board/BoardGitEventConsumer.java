@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -18,6 +19,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 
 /**
@@ -41,10 +43,18 @@ public final class BoardGitEventConsumer {
 
     private final DataSource boardDataSource;
     private final JdbcSplitTransportStore transportStore;
+    private final Consumer<BoardMutationMessage> hints;
 
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore) {
+        this(boardDataSource, transportStore, hint -> {});
+    }
+
+    /** {@code hints} receives one live-view hint for every event that this consumer accepted, after its commit. */
+    public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore,
+            Consumer<BoardMutationMessage> hints) {
         this.boardDataSource = boardDataSource;
         this.transportStore = transportStore;
+        this.hints = hints;
     }
 
     public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {

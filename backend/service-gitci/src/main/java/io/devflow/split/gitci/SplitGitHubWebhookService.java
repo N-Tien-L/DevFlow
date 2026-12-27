@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
@@ -45,6 +46,7 @@ public final class SplitGitHubWebhookService {
     private final DataSource gitciDataSource;
     private final GitHubRawWebhookVerifier verifier;
     private final GitCiScopedReadGateway scopedReadGateway;
+    private final BiConsumer<UUID, Set<UUID>> activity;
     private volatile boolean signedIngestionEnabled = true;
 
     public record WebhookOutcome(int httpStatus, String problemCode, String detail, boolean duplicateDelivery) {
@@ -65,6 +67,19 @@ public final class SplitGitHubWebhookService {
             DataSource gitciDataSource,
             GitHubRawWebhookVerifier verifier,
             GitCiScopedReadGateway scopedReadGateway) {
+        this(gitciDataSource, verifier, scopedReadGateway, (workspaceId, taskIds) -> {});
+    }
+
+    /**
+     * {@code activity} receives the workspace and the tasks whose pull request or CI badge changed, after the commit.
+     * Changes that also create a Git event for Board are left out, because Board sends the hint for those.
+     */
+    public SplitGitHubWebhookService(
+            DataSource gitciDataSource,
+            GitHubRawWebhookVerifier verifier,
+            GitCiScopedReadGateway scopedReadGateway,
+            BiConsumer<UUID, Set<UUID>> activity) {
+        this.activity = activity;
         this.gitciDataSource = gitciDataSource;
         this.verifier = verifier;
         this.scopedReadGateway = scopedReadGateway;

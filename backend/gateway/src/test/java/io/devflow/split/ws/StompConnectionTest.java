@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import io.devflow.split.RealtimeTarget;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeAccess;
+import io.devflow.split.SplitRuntimeEndpoints.RealtimeBoard;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeSession;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.websocket.CloseReason;
@@ -46,8 +47,8 @@ class StompConnectionTest {
                 }
 
                 @Override
-                public int readBoard(String authorization, UUID boardId, Instant deadline) {
-                    return 200;
+                public RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline) {
+                    return new RealtimeBoard(200, UUID.randomUUID());
                 }
             };
             var policy = new GatewayStompHandshakePolicy(Set.of(), false);

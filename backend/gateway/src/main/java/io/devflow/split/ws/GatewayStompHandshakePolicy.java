@@ -1,8 +1,10 @@
 package io.devflow.split.ws;
 
+import io.devflow.split.GatewayPresence;
 import io.devflow.split.GatewayRelayReceiver;
 import io.devflow.split.SplitRuntimeEndpoints.GatewayRealtime;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeAccess;
+import io.devflow.split.SplitRuntimeEndpoints.RealtimeBoard;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeSession;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.devflow.split.contract.auth.CredentialKind;
@@ -44,7 +46,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-@Import(GatewayRelayReceiver.class)
+@Import({GatewayRelayReceiver.class, GatewayPresence.class})
 public final class GatewayStompHandshakePolicy implements GatewayRealtime {
 
     public static final String CODE_ORIGIN_FORBIDDEN = "WS_ORIGIN_DENIED";
@@ -124,8 +126,8 @@ public final class GatewayStompHandshakePolicy implements GatewayRealtime {
             }
 
             @Override
-            public int readBoard(String authorization, UUID boardId, Instant deadline) {
-                return 503;
+            public RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline) {
+                return RealtimeBoard.denied(503);
             }
         });
     }

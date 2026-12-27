@@ -68,17 +68,24 @@ final class RequestSignature {
     }
 
     static boolean verify(byte[] key, String expectedCaller, HttpServletRequest request) {
-        String caller = single(request, CALLER);
-        String time = single(request, TIME);
-        String signature = single(request, SIGNATURE);
-        if (caller == null || !caller.equals(expectedCaller) || time == null || signature == null
-                || repeated(request, DEADLINE) || repeated(request, CLIENT_ADDRESS)) {
-            return false;
-        }
         byte[] body = (byte[]) request.getAttribute(BODY);
         if (body == null && (request.getContentLengthLong() > 0
                 || request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null)) {
             return false; // Nothing buffered this body, so it cannot be checked.
+        }
+        return verify(key, expectedCaller, request.getMethod(),
+                target(request.getRequestURI(), request.getQueryString()),
+                name -> Collections.list(request.getHeaders(name)), body == null ? new byte[0] : body);
+    }
+
+    static boolean verify(byte[] key, String expectedCaller, String method, String target,
+            Function<String, List<String>> headers, byte[] body) {
+        String caller = single(headers, CALLER);
+        String time = single(headers, TIME);
+        String signature = single(headers, SIGNATURE);
+        if (caller == null || !caller.equals(expectedCaller) || time == null || signature == null
+                || headers.apply(DEADLINE).size() > 1 || headers.apply(CLIENT_ADDRESS).size() > 1) {
+            return false;
         }
         try {
             if (Math.abs(Instant.now().getEpochSecond() - Long.parseLong(time)) > MAX_CLOCK_SKEW_SECONDS) {
@@ -89,10 +96,8 @@ final class RequestSignature {
         }
         String expected;
         try {
-            expected = SplitRuntimeEndpoints.hmac(key, text(caller, request.getMethod(),
-                    target(request.getRequestURI(), request.getQueryString()), time, single(request, DEADLINE),
-                    single(request, CLIENT_ADDRESS), name -> Collections.list(request.getHeaders(name)),
-                    body == null ? new byte[0] : body));
+            expected = SplitRuntimeEndpoints.hmac(key, text(caller, method, target, time,
+                    single(headers, DEADLINE), single(headers, CLIENT_ADDRESS), headers, body));
         } catch (IllegalArgumentException unsupportedHeader) {
             return false;
         }
@@ -197,16 +202,12 @@ final class RequestSignature {
     }
 
     static String single(HttpServletRequest request, String name) {
-        var values = request.getHeaders(name);
-        if (!values.hasMoreElements()) {
-            return null;
-        }
-        String value = values.nextElement();
-        return values.hasMoreElements() ? null : value;
+        return single(header -> Collections.list(request.getHeaders(header)), name);
     }
 
-    private static boolean repeated(HttpServletRequest request, String name) {
-        return request.getHeader(name) != null && single(request, name) == null;
+    static String single(Function<String, List<String>> headers, String name) {
+        var values = headers.apply(name);
+        return values.size() == 1 ? values.getFirst() : null;
     }
 
     private static MessageDigest sha256() {
