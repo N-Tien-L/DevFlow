@@ -16,11 +16,11 @@ Each owner SHALL use one PostgreSQL 17 database with distinct runtime and migrat
 - **THEN** every attempt fails with no change
 
 ### Requirement: Reproducible isolated histories
-The release SHALL preserve V1–V48 byte-for-byte, initialize five independent Flyway histories without automatic baselining and match design Appendix B before transport additions.
+The release SHALL preserve V1–V49 byte-for-byte, initialize five independent Flyway histories without automatic baselining and match design Appendix B before transport additions.
 
 #### Scenario: Fresh starts and restart
 - **WHEN** the five empty databases are provisioned twice independently and each installation is restarted
-- **THEN** both produce the same 76 domain tables, 78 local FKs, 280 domain indexes and four user triggers with validated histories and no duplicate effects
+- **THEN** both produce the same 77 domain tables, 79 local FKs, 281 domain indexes (282 with vector) and four user triggers with validated histories and no duplicate effects
 
 #### Scenario: Trigger behavior
 - **WHEN** Board key allocation and Auth session operations exercise the V15 and V46 triggers

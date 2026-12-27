@@ -24,7 +24,7 @@ implementation tasks open and does not authorize deployment or archive the chang
 - Split startup into five business applications and one gateway. Keep the monolith as
   an isolated comparison harness. Retain public module interfaces and add scoped,
   authenticated service adapters.
-- Build five reviewed Flyway baselines from immutable V1–V48. Use fresh PostgreSQL
+- Build five reviewed Flyway baselines from immutable V1–V49. Use fresh PostgreSQL
   databases and distinct runtime and migration roles. Retain Notification user IDs as
   soft references and defer cleanup until deletion protocols exist.
 - Classify all 23 existing event types. Move critical Board, AI and GitCI publications
@@ -92,7 +92,7 @@ See [design](design.md) for the pinned inventory, contracts and restricted matri
   `frontend/nginx.conf` during implementation.
 - **Modules** — Keep API and implementation boundaries across the five domains,
   `common` and the new gateway. No foreign implementation imports.
-- **Data** — Preserve 48 migrations and separate 76 owned domain tables from new
+- **Data** — Preserve 49 migrations and separate 77 owned domain tables from new
   transport metadata. Remove six cross-owner cascades. Provision pgcrypto everywhere,
   pg_trgm on Board and optional vector on GitCI.
 - **Clients** — Verify the SPA and Expo against the proposed 194-row matrix, OAuth
@@ -100,6 +100,6 @@ See [design](design.md) for the pinned inventory, contracts and restricted matri
 - **Operations** — Update CI path filters, shards, migration guards, process tests,
   `scripts/smoke/`, `docs/SMOKE_TEST_PLAN.md`, `docs/ARCHITECTURE.md`, T-043/T-044/T-045
   evidence, deployment diagram and reports.
-- **Tests** — Retain the reference suite of 355 backend `*Test.java` files (140 under
+- **Tests** — Retain the reference suite of 357 backend `*Test.java` files (141 under
   `backend/app/src/test`). Add service boundary, isolation, gateway, transport,
   restricted release and mobile tests.

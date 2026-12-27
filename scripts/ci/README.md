@@ -18,7 +18,9 @@ PR title and body edits leave in-flight runs alone and receive a non-required
 metadata check. Base changes run full CI against the new base. Pushes each get
 their own concurrency group.
 
-Backend selection requires four successful jobs with inventory proof. Modules
+Backend selection requires the split rehearsal and four successful jobs with
+inventory proof. The [split check](../split/README.md) must produce its own
+proof after both isolated stacks pass. Modules
 runs root and non-app checks, including module boundaries. App H2/general runs
 app checks with PostgreSQL classes excluded. App PostgreSQL A covers auth, board
 and cross-module integration. PostgreSQL B covers AI, configuration, GitCI,
