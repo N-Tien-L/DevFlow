@@ -114,12 +114,12 @@ public class GitHubOAuthController {
         try {
             OAuthFlowService.StartedFlow flow;
             if (request.intent() == MobileOAuthIntent.LOGIN) {
-                flow = flowService.startMobile(request, OAuthIntent.LOGIN, null);
+                flow = flowService.startMobile(request, OAuthIntent.LOGIN, null, null);
             } else if (principal == null) {
                 // The path is public for LOGIN, so the filter chain cannot refuse this one.
                 throw new InvalidTokenException("Sign in before linking or confirming a GitHub account.");
             } else {
-                flow = identityService.startMobile(principal.getId(), request);
+                flow = identityService.startMobile(principal, request);
             }
             metrics.oauth("mobile_authorize", "started");
             return ResponseEntity.ok()
@@ -212,7 +212,7 @@ public class GitHubOAuthController {
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(mobileCompletion.complete(principal.getId(), request.code(), request.codeVerifier()));
+                .body(mobileCompletion.complete(principal, request.code(), request.codeVerifier()));
     }
 
     @GetMapping("/me/sign-in-methods")

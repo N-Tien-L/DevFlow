@@ -147,7 +147,7 @@ class AuthOwnerConfiguration {
                         }
                         var session = auth.authenticateLocal(access, deadline);
                         if (session.status() == 401) {
-                            entryPoint.commence(request, response, null);
+                            problem(request, response, mapper, 401, session.code());
                             return;
                         }
                         if (session.status() != 200) {
@@ -228,8 +228,11 @@ class AuthOwnerConfiguration {
         body.put("type", "about:blank");
         body.put("title", HttpStatus.valueOf(status).getReasonPhrase());
         body.put("status", status);
-        body.put("detail", status == 403 ? "Access is denied."
-                : "Authentication is temporarily unavailable. Please retry.");
+        body.put("detail", switch (status) {
+            case 401 -> "Your sign-in is no longer valid. Please sign in again.";
+            case 403 -> "Access is denied.";
+            default -> "Authentication is temporarily unavailable. Please retry.";
+        });
         body.put("instance", request.getRequestURI());
         body.put("code", code);
         body.put("timestamp", Instant.now().toString());

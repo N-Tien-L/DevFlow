@@ -150,13 +150,14 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
 
     /** Called only after the Auth HTTP owner has validated the gateway envelope. */
     public LocalSession authenticateLocal(String accessToken, Instant deadline) {
-        if (!readyBefore(deadline)) {
-            return LocalSession.unavailable();
-        }
+        // The signature and time claims come first, so a forged token never reaches Redis or PostgreSQL.
         var now = clock.instant();
         var verified = jwt.verifyAccessToken(accessToken, now);
         if (!verified.valid()) {
-            return new LocalSession(null, 401);
+            return LocalSession.denied(verified.problemCode());
+        }
+        if (!readyBefore(deadline)) {
+            return LocalSession.unavailable();
         }
         var claims = verified.claims();
         try {
@@ -165,8 +166,8 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
             if (!checked.isBefore(deadline)) {
                 return LocalSession.unavailable();
             }
-            return live && checked.isBefore(claims.expiresAt()) ? new LocalSession(claims, 200)
-                    : new LocalSession(null, 401);
+            return live && checked.isBefore(claims.expiresAt()) ? new LocalSession(claims, 200, null)
+                    : LocalSession.denied(CODE_SESSION_REVOKED);
         } catch (DataAccessException unavailable) {
             return LocalSession.unavailable();
         }
@@ -176,9 +177,13 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         return clock.instant().isBefore(deadline) && requiredRedisAvailable() && clock.instant().isBefore(deadline);
     }
 
-    public record LocalSession(SplitJwtClaims claims, int status) {
+    public record LocalSession(SplitJwtClaims claims, int status, String code) {
+        private static LocalSession denied(String code) {
+            return new LocalSession(null, 401, code);
+        }
+
         private static LocalSession unavailable() {
-            return new LocalSession(null, 503);
+            return new LocalSession(null, 503, null);
         }
     }
 

@@ -66,7 +66,7 @@ printf '%s\n' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
 echo "[1/5] Validating private compose config & building 6 split images..."
-stack --profile provision config --format json | SPLIT_REHEARSAL=1 python3 scripts/split/verify_stack.py
+stack --profile provision config --format json | python3 scripts/split/verify_stack.py
 stack build --quiet
 
 echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting 6 isolated services..."
@@ -182,12 +182,12 @@ inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, pos
 
 # Sign in for real. The bootstrap creates no passwords, so give this disposable user one.
 password=$(openssl rand -hex 16)
-password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 -c "
-    CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
-auth_sql -q -c "UPDATE public.users SET password_hash='$password_hash' WHERE id='$user_id'"
-auth_post() {
+password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 \
+    <<<"CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
+auth_sql -q <<<"UPDATE public.users SET password_hash='$password_hash' WHERE id='$user_id'"
+auth_post() {  # Standard input keeps the password and refresh token out of the process list.
     stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
-        -d "$2" "http://localhost:8080/api/v1/auth$1"
+        -d @- "http://localhost:8080/api/v1/auth$1" <<<"$2"
 }
 token() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 signed_in=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")

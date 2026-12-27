@@ -16,7 +16,7 @@ import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * A GitHub identity proven by a mobile LINK or REAUTH callback, waiting for the app that started the flow to confirm
- * it (M-022). Single use, 60 seconds; only a digest of the completion code and PKCE challenge is stored.
+ * it (M-022). Single use, 60 seconds; only a digest of the completion code, PKCE challenge and session is stored.
  */
 @Entity
 @Table(name = "oauth_mobile_completions")

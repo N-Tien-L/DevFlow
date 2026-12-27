@@ -90,6 +90,10 @@ class AuthSplitHttpIntegrationTest {
     private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7").withExposedPorts(6379);
     private static final Map<String, Long> GITHUB_CODES = new ConcurrentHashMap<>();
     private static final Map<String, Long> GITHUB_TOKENS = new ConcurrentHashMap<>();
+    private static final Map<String, String> GITHUB_CHALLENGES = new ConcurrentHashMap<>();
+    private static final Map<Long, String> GITHUB_EMAILS = new ConcurrentHashMap<>(Map.of(
+            PREBOUND_GITHUB, OAUTH_EMAIL, 9083422L, "split-link@example.test"));
+    private static final Map<String, String> CLIENT_STATES = new ConcurrentHashMap<>();
     private static final AtomicReference<String> VERIFIED_ADDRESS = new AtomicReference<>();
 
     @TempDir static Path temp;
@@ -366,15 +370,71 @@ class AuthSplitHttpIntegrationTest {
         String elsewhere = mobileCode(callback(mobileStart("LINK", verifier, caller.access()), PREBOUND_GITHUB, Map.of()));
         assertEquals(409, request(gateway, "POST", complete, caller.access(), proof(elsewhere, verifier)).statusCode());
 
+        String stranger = mobileCode(callback(mobileStart("LINK", verifier, caller.access()), 9083425, Map.of()));
+        var refused = request(gateway, "POST", complete, caller.access(), proof(stranger, verifier));
+        assertEquals(400, refused.statusCode());
+        assertEquals("GITHUB_EMAIL_UNVERIFIED", JSON.readTree(refused.body()).path("code").asText());
+        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083425'"));
+
         long newIdentity = 9083422;
         String code = mobileCode(callback(mobileStart("LINK", verifier, caller.access()), newIdentity, Map.of()));
+        var otherSession = credentials(request(gateway, "POST", AUTH + "/login", null,
+                loginBody("split-link@example.test")));
+        assertEquals(400, request(gateway, "POST", complete, otherSession.access(), proof(code, verifier)).statusCode(),
+                "another session of the same account confirmed the link");
         assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083422'"));
         var linked = request(gateway, "POST", complete, caller.access(), proof(code, verifier));
         assertEquals(200, linked.statusCode());
         assertEquals("LINK", JSON.readTree(linked.body()).path("intent").asText());
         assertEquals(1, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083422'"));
         assertEquals(users, count("SELECT count(*) FROM users"));
-        assertEquals(families, count("SELECT count(*) FROM auth_session_families"));
+        assertEquals(families + 1, count("SELECT count(*) FROM auth_session_families"), "only the second sign-in");
+    }
+
+    @Test
+    void aConfirmationDiesWithTheSessionThatStartedIt() throws Exception {
+        var caller = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)));
+        var principal = session(caller);
+        String verifier = newVerifier();
+        GITHUB_EMAILS.put(9083426L, EMAIL);
+        String code = mobileCode(callback(mobileStart("LINK", verifier, caller.access()), 9083426, Map.of()));
+        assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
+                Map.of("refreshToken", caller.refresh())).statusCode());
+        assertEquals(401, request(gateway, "POST", AUTH + "/oauth/mobile/complete", caller.access(),
+                proof(code, verifier)).statusCode());
+        // The same call after its filter had already passed: the account lock still sees the revocation.
+        var completions = owner.getBean(io.devflow.auth.internal.oauth.MobileOAuthCompletionService.class);
+        var late = org.junit.jupiter.api.Assertions.assertThrows(
+                io.devflow.auth.internal.exception.AuthProblemException.class,
+                () -> completions.complete(principal, code, verifier));
+        assertEquals("SESSION_INACTIVE", late.getCode());
+        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083426'"));
+    }
+
+    private static io.devflow.auth.internal.security.UserPrincipal session(Credentials credentials) throws Exception {
+        var claims = JSON.readTree(Base64.getUrlDecoder().decode(credentials.access().split("\\.")[1]));
+        return io.devflow.auth.internal.security.UserPrincipal.fromAccessJwt(
+                UUID.fromString(claims.path("sub").asText()), claims.path("email").asText(),
+                claims.path("tv").asInt(), UUID.fromString(claims.path("sid").asText()));
+    }
+
+    @Test
+    void refusedTokensKeepTheirReasonThroughTheGateway() throws Exception {
+        var session = login();
+        String signature = session.access().substring(session.access().lastIndexOf('.') + 1);
+        String forged = session.access().substring(0, session.access().lastIndexOf('.') + 1)
+                + (signature.startsWith("A") ? "B" : "A") + signature.substring(1);
+        assertEquals("AUTH_INVALID_TOKEN", refusal(forged));
+        assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
+                Map.of("refreshToken", session.refresh())).statusCode());
+        assertEquals("AUTH_SESSION_REVOKED", refusal(session.access()));
+        assertEquals("AUTHENTICATION_REQUIRED", refusal(null));
+    }
+
+    private static String refusal(String access) throws Exception {
+        var answer = request(gateway, "GET", AUTH + "/me", access, null);
+        assertEquals(401, answer.statusCode());
+        return JSON.readTree(answer.body()).path("code").asText();
     }
 
     @Test
@@ -446,12 +506,15 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, rotation.statusCode());
         String newRecovery = JSON.readTree(rotation.body()).path("recoveryCodes").get(0).asText();
         assertFalse(newRecovery.equals(recovery), "recovery code was not replaced");
+        String unusedOld = JSON.readTree(confirm.body()).path("recoveryCodes").get(1).asText();
+        String another = loginChallenge();
+        assertEquals(401, verifyMfa(another, unusedOld).statusCode(), "an unused old code survived");
 
-        for (int i = 0; i < 2; i++) {
-            String another = loginChallenge();
-            for (int attempt = 0; attempt < (i == 0 ? 5 : 4); attempt++) {
-                assertEquals(401, verifyMfa(another, "invalid").statusCode());
+        for (int attempt = 1; attempt < 9; attempt++) {
+            if (attempt == 5) {
+                another = loginChallenge();
             }
+            assertEquals(401, verifyMfa(another, "invalid").statusCode());
         }
         var locked = verifyMfa(loginChallenge(), "invalid");
         assertEquals(429, locked.statusCode());
@@ -680,9 +743,13 @@ class AuthSplitHttpIntegrationTest {
         return UUID.randomUUID().toString() + UUID.randomUUID();
     }
 
-    private static String s256(String verifier) throws Exception {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256")
-                .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+    private static String s256(String verifier) {
+        try {
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256")
+                    .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static Map<String, String> proof(String code, String verifier) {
@@ -690,25 +757,35 @@ class AuthSplitHttpIntegrationTest {
     }
 
     private static HttpResponse<String> mobileStart(String intent, String verifier, String access) throws Exception {
+        String clientState = "app-state-" + UUID.randomUUID();
         var response = request(gateway, "POST", AUTH + "/oauth/mobile/authorize", access, Map.of(
                 "intent", intent, "codeChallengeMethod", "S256", "codeChallenge", s256(verifier),
-                "redirectUri", MOBILE_REDIRECT, "state", "app-state-" + UUID.randomUUID()));
+                "redirectUri", MOBILE_REDIRECT, "state", clientState));
         assertEquals(200, response.statusCode());
+        CLIENT_STATES.put(authorization(response, "state"), clientState);
         assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
         return response;
     }
 
     private static HttpResponse<String> callback(HttpResponse<String> start, long githubId,
             Map<String, String> headers) throws Exception {
-        String state = field(URI.create(JSON.readTree(start.body()).path("authorizationUrl").asText())
-                .getRawQuery(), "state");
+        String state = authorization(start, "state");
         String providerCode = UUID.randomUUID().toString();
+        assertEquals("S256", authorization(start, "code_challenge_method"));
+        GITHUB_CHALLENGES.put(providerCode, authorization(start, "code_challenge"));
         GITHUB_CODES.put(providerCode, githubId);
         var answer = request(gateway, "GET", AUTH + "/oauth/github/callback?state=" + state + "&code=" + providerCode,
                 null, null, headers);
         assertEquals(302, answer.statusCode());
         assertEquals("no-store", answer.headers().firstValue("Cache-Control").orElse(""));
+        if (CLIENT_STATES.containsKey(state)) {
+            assertEquals(CLIENT_STATES.get(state), field(URI.create(location(answer)).getRawQuery(), "state"));
+        }
         return answer;
+    }
+
+    private static String authorization(HttpResponse<String> start, String name) throws Exception {
+        return field(URI.create(JSON.readTree(start.body()).path("authorizationUrl").asText()).getRawQuery(), name);
     }
 
     private static String location(HttpResponse<String> response) {
@@ -746,7 +823,8 @@ class AuthSplitHttpIntegrationTest {
         provider.createContext("/token", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             Long identity = GITHUB_CODES.remove(field(body, "code"));
-            if (identity == null || field(body, "code_verifier").isBlank()) {
+            String challenge = GITHUB_CHALLENGES.remove(field(body, "code"));
+            if (identity == null || challenge == null || !challenge.equals(s256(field(body, "code_verifier")))) {
                 json(exchange, Map.of("error", "bad_verification_code"));
                 return;
             }
@@ -761,7 +839,7 @@ class AuthSplitHttpIntegrationTest {
         provider.createContext("/user/emails", exchange -> {
             Long identity = GITHUB_TOKENS.remove(exchange.getRequestHeaders().getFirst("Authorization"));
             json(exchange, identity == null ? List.of() : List.of(Map.of(
-                    "email", identity == PREBOUND_GITHUB ? OAUTH_EMAIL : "github-" + identity + "@example.test",
+                    "email", GITHUB_EMAILS.getOrDefault(identity, "github-" + identity + "@example.test"),
                     "primary", true, "verified", true)));
         });
         provider.createContext("/siteverify", exchange -> {

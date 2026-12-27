@@ -5,6 +5,7 @@ import io.devflow.auth.internal.entity.OAuthClientType;
 import io.devflow.auth.internal.entity.OAuthFlowEntity;
 import io.devflow.auth.internal.entity.OAuthIntent;
 import io.devflow.auth.internal.entity.UserEntity;
+import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
 import io.devflow.auth.internal.verification.VerificationProperties;
@@ -86,7 +87,7 @@ public class OAuthFlowService {
     /** A consumed flow: what the callback may do and the PKCE verifier GitHub needs for the code exchange. */
     public record ConsumedFlow(OAuthIntent intent, UUID userId, String codeVerifier, OAuthClientType clientType,
                                String pkceCodeChallenge, String mobileRedirectUri, String clientState,
-                               UUID familyId, Integer sessionTokenVersion) {
+                               UUID familyId, Integer sessionTokenVersion, String bindingHash) {
         public boolean isMobile() {
             return clientType == OAuthClientType.MOBILE;
         }
@@ -125,10 +126,12 @@ public class OAuthFlowService {
      * Rejects non-{@code S256} methods, malformed challenge/state, or non-allowlisted redirect URIs with
      * {@code 400 OAUTH_PKCE_INVALID} before persisting any row.
      *
-     * @param user null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
+     * @param user    null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
+     * @param session null for LOGIN, the session that may confirm a LINK or REAUTH
      */
     @Transactional
-    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request, OAuthIntent intent, UserEntity user) {
+    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request, OAuthIntent intent, UserEntity user,
+                                   UserPrincipal session) {
         if (!"S256".equals(request.codeChallengeMethod())) {
             throw pkceInvalid("Only S256 PKCE code challenge method is supported.");
         }
@@ -147,7 +150,8 @@ public class OAuthFlowService {
         Instant expiresAt = clock.instant().plus(properties.getFlowTtl());
         flowRepository.save(OAuthFlowEntity.mobile(
                 generator.hash(state),
-                generator.hash(request.codeChallenge()),
+                session == null ? generator.hash(request.codeChallenge())
+                        : sessionBinding(request.codeChallenge(), session),
                 intent,
                 user,
                 verifier,
@@ -190,13 +194,14 @@ public class OAuthFlowService {
                     || pkceCodeChallenge == null
                     || clientState == null
                     || !mobileProperties.isAllowedRedirectUri(mobileRedirectUri)
-                    || !MessageDigest.isEqual(
+                    // The callback has no session. The app that confirms a LINK or REAUTH proves that binding.
+                    || intent == OAuthIntent.LOGIN && !MessageDigest.isEqual(
                             generator.hash(pkceCodeChallenge).getBytes(StandardCharsets.US_ASCII),
                             bindingHash.getBytes(StandardCharsets.US_ASCII))) {
                 throw OAuthFailure.stateInvalid();
             }
             return new ConsumedFlow(intent, userId, verifier, OAuthClientType.MOBILE,
-                    pkceCodeChallenge, mobileRedirectUri, clientState, null, null);
+                    pkceCodeChallenge, mobileRedirectUri, clientState, null, null, bindingHash);
         }
         if (bindingNonce == null || bindingNonce.length() > 128 || !MessageDigest.isEqual(
                 generator.hash(bindingNonce).getBytes(StandardCharsets.US_ASCII),
@@ -204,7 +209,12 @@ public class OAuthFlowService {
             throw OAuthFailure.stateInvalid();
         }
         return new ConsumedFlow(intent, userId, verifier, OAuthClientType.WEB, null, null, null,
-                flow.getFamilyId(), flow.getSessionTokenVersion());
+                flow.getFamilyId(), flow.getSessionTokenVersion(), bindingHash);
+    }
+
+    /** Ties a mobile LINK or REAUTH to its PKCE challenge and to the one session that started it. */
+    String sessionBinding(String codeChallenge, UserPrincipal session) {
+        return generator.hash(codeChallenge + "." + session.getSessionId() + "." + session.getTokenVersion());
     }
 
     /**
