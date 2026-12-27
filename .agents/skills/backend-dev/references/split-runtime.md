@@ -52,3 +52,31 @@ Routes that delete or erase data across services (workspace, account, task and b
 | Signed end-to-end smoke | `scripts/split/gate_a_smoke.sh`, after `:splitBootJars` |
 
 Details: `scripts/split/README.md`.
+
+## Gateway realtime relay
+
+Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
+`/topic/boards/{id}`, `/topic/boards/{id}/presence` and `/user/queue/notifications`.
+The gateway checks Auth and reads the board with the client's bearer before
+allowing a subscription or sending a batch. The gateway advertises 10-second
+heartbeats and caps connections at eight per user, with 20 subscriptions and
+64 pending frames per connection. Any doubt about access closes the socket without
+a frame, so clients must refetch on reconnect. React Native clients send binary
+frames, which are accepted too.
+
+Owners call `RealtimeRelay.publish(destination, recipientUserId, payload)` after
+commit or outside a database transaction. Pass a recipient UUID only for the
+notification queue. The sender attempts one signed `POST /relay` on
+`gateway:8083` and counts drops on queue pressure or failure. Register the client
+for shutdown alongside the owner's other workers. The edge continues to proxy
+the gateway's public connector on port 8080.
+
+A request carries up to 64 KiB of JSON with `producerId`, `sequence`, `destination`,
+optional `recipientUserId` and a `messages` array. Sequences start at 1 and are scoped
+to the caller and canonical target, including the recipient for a user queue.
+A replay returns 409. A gap or a replaced producer instance closes only sockets
+subscribed to that target so they refetch. Board owns its topics and presence,
+GitCI can publish board topics, and Notification and AI can publish user queues.
+
+Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.refused`,
+`.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at the owner.
