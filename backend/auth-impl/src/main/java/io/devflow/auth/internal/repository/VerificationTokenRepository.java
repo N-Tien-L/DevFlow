@@ -4,6 +4,7 @@ import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.VerificationTokenType;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -45,4 +46,9 @@ public interface VerificationTokenRepository extends JpaRepository<VerificationT
     @Modifying
     @Query("DELETE FROM VerificationTokenEntity t WHERE t.expiresAt < :cutoff OR t.usedAt < :cutoff")
     int deleteStaleTokens(@Param("cutoff") Instant cutoff);
+
+    @Modifying
+    @Query("DELETE FROM VerificationTokenEntity t WHERE t.type IN :types "
+            + "AND (t.expiresAt < :cutoff OR t.usedAt < :cutoff)")
+    int deleteStaleTokensOfTypes(@Param("cutoff") Instant cutoff, @Param("types") Set<VerificationTokenType> types);
 }

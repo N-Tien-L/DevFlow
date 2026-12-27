@@ -42,7 +42,7 @@ public class UserPrincipal implements UserDetails, AuthenticatedActor {
         return new UserPrincipal(id, email, "", Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER")));
     }
 
-    static UserPrincipal fromAccessJwt(UUID id, String email, int tokenVersion, UUID sessionId) {
+    public static UserPrincipal fromAccessJwt(UUID id, String email, int tokenVersion, UUID sessionId) {
         return new UserPrincipal(id, email, "", null, tokenVersion, sessionId);
     }
 

@@ -7,18 +7,24 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.devflow.auth.internal.security.SessionTokenCodec;
 import io.devflow.split.contract.auth.SplitJwtClaims;
 import io.devflow.split.contract.auth.SplitJwtKeyRecord;
 import io.devflow.split.contract.auth.SplitJwtVerificationResult;
 import io.devflow.split.contract.auth.SplitJwtVerifier;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -33,10 +39,10 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /** The Auth-owned signer and its verification key ring. Public descriptors never contain the signing key. */
-public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
+public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier, SessionTokenCodec {
     private static final String ALG = "EdDSA";
     private static final String JCA_ALG = "Ed25519";
-    private static final Duration ACCESS_TTL = Duration.ofMinutes(15);
+    public static final Duration ACCESS_TTL = Duration.ofMinutes(15);
     private static final int MAX_TOKEN_LENGTH = 4096;
     private static final Pattern SEGMENT = Pattern.compile("[A-Za-z0-9_-]+");
     private static final ObjectMapper JSON = new ObjectMapper()
@@ -57,6 +63,24 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
         this(new KeyRing(clock, initialKeyId, initialKey), claims -> {});
     }
 
+    public static AsymmetricSplitJwtVerifier fromKeyFiles(Clock clock, String keyId,
+                                                        String privateFile, String publicFile) {
+        if (privateFile == null && publicFile == null && keyId == null) {
+            return new AsymmetricSplitJwtVerifier(clock, "ephemeral", generateKeyPair());
+        }
+        if (privateFile == null || publicFile == null || keyId == null || keyId.isBlank()) {
+            throw new IllegalStateException("Split signing requires both DER key files and a key ID");
+        }
+        try {
+            var keys = KeyFactory.getInstance(JCA_ALG);
+            var publicKey = keys.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(Path.of(publicFile))));
+            var privateKey = keys.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of(privateFile))));
+            return new AsymmetricSplitJwtVerifier(clock, keyId, new KeyPair(publicKey, privateKey));
+        } catch (GeneralSecurityException | IOException failure) {
+            throw new IllegalStateException("Cannot load split signing keys");
+        }
+    }
+
     private AsymmetricSplitJwtVerifier(KeyRing keys, Consumer<SplitJwtClaims> onIssue) {
         this.keys = keys;
         this.onIssue = onIssue;
@@ -64,8 +88,35 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
 
     @Override
     public String issueAccessToken(UUID userId, String email, int tokenVersion, UUID sessionId, Instant now) {
+        return issueToken(userId, email, tokenVersion, sessionId, UUID.randomUUID(), now, now.plus(ACCESS_TTL),
+                TOKEN_TYPE_ACCESS);
+    }
+
+    @Override
+    public String generateAccessToken(UUID userId, String email, int tokenVersion, UUID familyId) {
+        return issueAccessToken(userId, email, tokenVersion, Objects.requireNonNull(familyId), keys.clock.instant());
+    }
+
+    @Override
+    public String generateRefreshToken(UUID userId, String email, int tokenVersion, UUID jti,
+                                       Instant issuedAt, Instant expiresAt) {
+        return issueToken(userId, email, tokenVersion, null, jti, issuedAt, expiresAt, TOKEN_TYPE_REFRESH);
+    }
+
+    @Override
+    public RefreshClaims parseRefresh(String token) {
+        var verified = verifyToken(token, keys.clock.instant(), TOKEN_TYPE_REFRESH);
+        if (!verified.valid()) {
+            return null;
+        }
+        var claims = verified.claims();
+        return new RefreshClaims(claims.userId(), claims.jti(), claims.tokenVersion());
+    }
+
+    private String issueToken(UUID userId, String email, int tokenVersion, UUID sessionId, UUID jti,
+                              Instant issuedAt, Instant expiresAt, String tokenType) {
         Objects.requireNonNull(userId, "userId");
-        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(jti, "jti");
         if (tokenVersion < 0) {
             throw new IllegalArgumentException("tokenVersion must be non-negative");
         }
@@ -74,16 +125,13 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
             if (signer == null) {
                 throw new IllegalStateException("No active split signing key");
             }
-            Instant issuedAt = Instant.ofEpochSecond(now.getEpochSecond());
-            Instant expiresAt = issuedAt.plus(ACCESS_TTL);
-            UUID jti = UUID.randomUUID();
             ObjectNode header = JSON.createObjectNode().put(JWT_HEADER_ALG, ALG).put(JWT_HEADER_KID, signer.id());
             ObjectNode claims = JSON.createObjectNode()
                     .put(CLAIM_SUB, userId.toString())
                     .put(CLAIM_EMAIL, email)
                     .put(CLAIM_ISS, SPLIT_ISSUER)
                     .put(CLAIM_AUD, SPLIT_AUDIENCE)
-                    .put(CLAIM_TYPE, TOKEN_TYPE_ACCESS)
+                    .put(CLAIM_TYPE, tokenType)
                     .put(CLAIM_TOKEN_VERSION, tokenVersion)
                     .put(CLAIM_JTI, jti.toString())
                     .put(CLAIM_IAT, issuedAt.getEpochSecond())
@@ -95,17 +143,24 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
             try {
                 String signingInput = encode(header) + "." + encode(claims);
                 String token = signingInput + "." + BASE64URL.encodeToString(sign(signer.key(), ascii(signingInput)));
-                onIssue.accept(new SplitJwtClaims(userId, email, SPLIT_ISSUER, SPLIT_AUDIENCE, TOKEN_TYPE_ACCESS,
-                        tokenVersion, sessionId, jti, signer.id(), ALG, issuedAt, expiresAt));
+                if (TOKEN_TYPE_ACCESS.equals(tokenType)) {
+                    onIssue.accept(new SplitJwtClaims(userId, email, SPLIT_ISSUER, SPLIT_AUDIENCE, tokenType,
+                            tokenVersion, sessionId, jti, signer.id(), ALG,
+                            Instant.ofEpochSecond(issuedAt.getEpochSecond()), Instant.ofEpochSecond(expiresAt.getEpochSecond())));
+                }
                 return token;
             } catch (IOException | GeneralSecurityException failure) {
-                throw new IllegalStateException("Cannot issue split access token", failure);
+                throw new IllegalStateException("Cannot issue split session token", failure);
             }
         }
     }
 
     @Override
     public SplitJwtVerificationResult verifyAccessToken(String rawToken, Instant now) {
+        return verifyToken(rawToken, now, TOKEN_TYPE_ACCESS);
+    }
+
+    private SplitJwtVerificationResult verifyToken(String rawToken, Instant now, String tokenType) {
         Objects.requireNonNull(now, "now");
         if (rawToken == null || rawToken.length() > MAX_TOKEN_LENGTH) {
             return rejected(401, CODE_INVALID_TOKEN);
@@ -135,17 +190,18 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
             if (signature.length != 64 || !verify(key, ascii(parts[0] + "." + parts[1]), signature)) {
                 return rejected(401, CODE_INVALID_TOKEN);
             }
-            return validateClaims(JSON.readTree(decode(parts[1])), kid, now);
+            return validateClaims(JSON.readTree(decode(parts[1])), kid, now, tokenType);
         } catch (IOException | GeneralSecurityException | IllegalArgumentException | DateTimeException malformed) {
             return rejected(401, CODE_INVALID_TOKEN);
         }
     }
 
-    private static SplitJwtVerificationResult validateClaims(JsonNode claims, String kid, Instant now) {
+    private static SplitJwtVerificationResult validateClaims(JsonNode claims, String kid, Instant now,
+                                                             String tokenType) {
         if (claims == null || !claims.isObject()
                 || !SPLIT_ISSUER.equals(claims.path(CLAIM_ISS).textValue())
                 || !SPLIT_AUDIENCE.equals(claims.path(CLAIM_AUD).textValue())
-                || !TOKEN_TYPE_ACCESS.equals(claims.path(CLAIM_TYPE).textValue())) {
+                || !tokenType.equals(claims.path(CLAIM_TYPE).textValue())) {
             return rejected(401, CODE_INVALID_TOKEN);
         }
         Instant expiresAt = timestamp(claims.path(CLAIM_EXP));
@@ -159,15 +215,21 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier {
             return rejected(401, CODE_INVALID_TOKEN);
         }
         JsonNode session = claims.path(CLAIM_SESSION_ID);
-        if (session.isMissingNode() || session.isNull()) {
-            return rejected(401, CODE_MISSING_SESSION_ID);
+        UUID familyId = null;
+        if (TOKEN_TYPE_ACCESS.equals(tokenType)) {
+            if (session.isMissingNode() || session.isNull()) {
+                return rejected(401, CODE_MISSING_SESSION_ID);
+            }
+            familyId = uuid(session);
+        } else if (!session.isMissingNode()) {
+            return rejected(401, CODE_INVALID_TOKEN);
         }
         JsonNode version = claims.path(CLAIM_TOKEN_VERSION);
         if (!version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() < 0) {
             return rejected(401, CODE_INVALID_TOKEN);
         }
         return accepted(new SplitJwtClaims(uuid(claims.path(CLAIM_SUB)), claims.path(CLAIM_EMAIL).textValue(),
-                SPLIT_ISSUER, SPLIT_AUDIENCE, TOKEN_TYPE_ACCESS, version.intValue(), uuid(session),
+                SPLIT_ISSUER, SPLIT_AUDIENCE, tokenType, version.intValue(), familyId,
                 uuid(claims.path(CLAIM_JTI)), kid, ALG, issuedAt, expiresAt));
     }
 
