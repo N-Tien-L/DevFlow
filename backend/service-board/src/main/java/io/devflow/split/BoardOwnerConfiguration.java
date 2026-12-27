@@ -1,13 +1,20 @@
 package io.devflow.split;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.internal.BacklogController;
 import io.devflow.board.internal.BoardAnalyticsController;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardController;
+import io.devflow.board.internal.BoardCustomFieldController;
+import io.devflow.board.internal.BoardFilterPresetController;
 import io.devflow.board.internal.BoardLabelController;
 import io.devflow.board.internal.BoardPresenceController;
 import io.devflow.board.internal.BoardRestConfiguration;
+import io.devflow.board.internal.BoardScheduleController;
+import io.devflow.board.internal.BoardTaskTemplateController;
 import io.devflow.board.internal.ColumnController;
+import io.devflow.board.internal.SprintController;
+import io.devflow.board.internal.TaskChecklistController;
 import io.devflow.board.internal.TaskController;
 import io.devflow.board.internal.TaskDiscoveryController;
 import io.devflow.board.internal.TaskLinkController;
@@ -48,7 +55,9 @@ class BoardOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(
             BoardController.class, ColumnController.class, TaskController.class,
             TaskDiscoveryController.class, BoardAnalyticsController.class, BoardPresenceController.class,
-            BoardLabelController.class, TaskLinkController.class);
+            BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
+            BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
+            SprintController.class, BacklogController.class, BoardScheduleController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
