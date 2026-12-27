@@ -16,7 +16,8 @@ stack() { docker compose "$@"; }
 cleanup() {
     local rc=$? project module
     if (( rc != 0 )) && [[ -f "$work/rehearsal.compose.yml" ]]; then
-        stack logs --tail 30 board gitci ai notification 2>/dev/null | cut -c1-220 || true
+        stack logs --tail 30 board gitci ai notification 2>&1 | python3 scripts/split/scan_leaks.py --redact |
+            cut -c1-220 || true
     fi
     for project in "$base-a" "$base-b" "$base-c"; do
         if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]]; then
@@ -104,7 +105,8 @@ echo "[1/7] Starting source stack and producing traffic..."
 stack --profile provision config --format json | python3 scripts/split/verify_stack.py
 stack build --quiet
 stack up -d --wait postgres
-stack run -T --rm --no-deps provision
+# Kept until teardown so the leak scan also covers the job that reads every database password.
+stack run -T --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
 stack up -d --wait --wait-timeout 160
 stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-recovery auth java -jar /opt/devflow/boot.jar bootstrap \
     --env LOCAL_ISOLATED --target devflow-recovery --version v1 --operator rehearsal >/dev/null
@@ -164,9 +166,9 @@ ci_failure() {
     github_event workflow_run "$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"id":5001,"run_attempt":%s,"head_sha":"%s","head_branch":"main","conclusion":"failure","updated_at":"%s"}}' "$1" "$sha" "$(date -u +%FT%TZ)")"
 }
 pending() {
-    echo $(($(sql board "SELECT count(*) FROM split_transport_deliveries WHERE status <> 'CONFIRMED'") +
-        $(sql gitci "SELECT count(*) FROM split_transport_deliveries WHERE status <> 'CONFIRMED'") +
-        $(sql ai "SELECT count(*) FROM split_transport_deliveries WHERE status <> 'CONFIRMED'")))
+    echo $(($(sql board "SELECT count(*) FROM split_transport_deliveries WHERE status = 'PENDING'") +
+        $(sql gitci "SELECT count(*) FROM split_transport_deliveries WHERE status = 'PENDING'") +
+        $(sql ai "SELECT count(*) FROM split_transport_deliveries WHERE status = 'PENDING'")))
 }
 inbox_of() { sql notification "SELECT count(*) FROM notifications WHERE reference_id='$1' AND type='$2'"; }
 summaries() { sql ai 'SELECT count(*) FROM ai_ci_summaries'; }
@@ -219,6 +221,23 @@ stack up -d --wait --no-deps --force-recreate rabbitmq >/dev/null
 await "$before_recreate" depths
 echo "  durable broker storage: queue depths unchanged after container recreation"
 
+# Fault injection on real rows. task2: the publisher stopped during its last attempt at the first event, and
+# another destination of the second event was given up earlier. gitci: one delivery lost its source row.
+first_event=$(sql board "SELECT o.event_id FROM split_transport_outbox o JOIN split_transport_deliveries d USING (event_id)
+    WHERE o.aggregate_id='$task2' AND d.destination='notification' ORDER BY d.sequence_number LIMIT 1")
+last_event=$(sql board "SELECT o.event_id FROM split_transport_outbox o JOIN split_transport_deliveries d USING (event_id)
+    WHERE o.aggregate_id='$task2' AND d.destination='notification' ORDER BY d.sequence_number DESC LIMIT 1")
+[[ "$first_event" != "$last_event" ]]
+sql board "UPDATE split_transport_deliveries SET status='PENDING', attempt_count=5, confirmed_at=NULL, lease_owner='stopped',
+    lease_expires_at=now() + interval '1 hour' WHERE event_id='$first_event' AND destination='notification'"
+sql board "INSERT INTO split_transport_deliveries (event_id, destination, sequence_number, status, attempt_count)
+    VALUES ('$last_event', 'ai', 0, 'QUARANTINED', 5) ON CONFLICT (event_id, destination) DO UPDATE SET status='QUARANTINED'"
+sql board "UPDATE split_transport_outbox SET status='FAILED' WHERE event_id='$last_event'"
+orphan=$(sql gitci "INSERT INTO split_transport_deliveries (event_id, destination, sequence_number, status, attempt_count,
+    confirmed_at) VALUES (gen_random_uuid(), 'board', 1, 'CONFIRMED', 1, now()) RETURNING event_id")
+
+logins() { stack exec -T postgres psql -X -q -U postgres -At -c \
+    "SELECT count(*) FROM pg_roles WHERE rolname ~ '_(runtime|migration)$' AND rolcanlogin"; }
 snapshot() {
     local db
     for db in auth board gitci ai notification; do
@@ -239,6 +258,17 @@ snapshot > "$work/before"
 echo "[3/7] Backing up (writers and dispatchers quiesced)..."
 scripts/split/backup.sh "$work/set" --key-file "$work/backup.key"
 expect_refusal 'already exists' scripts/split/backup.sh "$work/set" --key-file "$work/backup.key"
+[[ "$(logins)" == 10 ]]
+# A termination in the middle must leave no set, no fence and the same services running.
+services=$(stack ps --services --status running | sort)
+scripts/split/backup.sh "$work/interrupted" --key-file "$work/backup.key" > "$work/interrupted.log" 2>&1 &
+interrupted=$!
+for _ in $(seq 1 120); do [[ "$(logins)" == 0 ]] && break; sleep 0.2; done
+[[ "$(logins)" == 0 ]]
+kill -TERM "$interrupted"
+if wait "$interrupted"; then echo "Interrupted backup reported success" >&2; exit 1; fi
+[[ ! -e "$work/interrupted" && "$(logins)" == 10 && "$(stack ps --services --status running | sort)" == "$services" ]]
+echo "  interrupted backup: no set, logins restored, services running again"
 if grep -aq 'Lost with the broker' "$work/set/data.enc"; then echo "Recovery set is not encrypted" >&2; exit 1; fi
 
 echo "[4/7] Refusing unsafe restores before any write..."
@@ -253,7 +283,11 @@ source, key, target = sys.argv[1:]
 with tempfile.TemporaryDirectory() as temp:
     manifest = recovery.open_set(source, key, temp)
     manifest['databases']['gitci']['history'][-1]['checksum'] += 1
-    recovery.seal(manifest, {name: pathlib.Path(temp) / name for name in manifest['files']}, key, target)
+    files = {name: pathlib.Path(temp) / name for name in manifest['files']}
+    recovery.seal(manifest, files, key, target)
+    manifest['databases']['gitci']['history'][-1]['checksum'] -= 1
+    manifest['databases']['auth']['contents']['public.users'] += '1'
+    recovery.seal(manifest, files, key, target + '-contents')
 PY
 (
     export COMPOSE_PROJECT_NAME="$base-c"
@@ -263,7 +297,17 @@ PY
 )
 [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$base-c")$(docker volume ls -q --filter "label=com.docker.compose.project=$base-c")" ]]
 
+(
+    # A real restore whose data differs from the manifest only in row contents must never become resumable.
+    export COMPOSE_PROJECT_NAME="$base-c"
+    expect_refusal 'Restored contents of auth' scripts/split/restore.sh "$work/mismatched-contents" --key-file "$work/backup.key"
+    expect_refusal 'No verified restore' scripts/split/restore.sh --resume
+    [[ "$(stack ps -a --services | sort | tr '\n' ' ')" == 'postgres ' ]]
+    stack down -v --remove-orphans >/dev/null 2>&1
+)
+
 echo "[5/7] Restoring into a new stack with the broker lost..."
+python3 scripts/split/scan_leaks.py
 stack down -v --remove-orphans >/dev/null 2>&1
 mkdir -m 700 "$work/b"
 cp -r "$work/a/." "$work/b/"
@@ -280,11 +324,28 @@ diff "$work/before" "$work/after"
 echo "  per-table counts, receipts, outbox totals and inbox IDs match the source"
 
 echo "[6/7] Reconciling, then resuming..."
-stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:pending'"
-expect_refusal 'No verified restore' scripts/split/restore.sh --resume
+rogue=$(sql auth 'SELECT gen_random_uuid()')
+sql auth "INSERT INTO auth_session_families (id, user_id, family_started_at) VALUES ('$rogue', '$user', now())"
+expect_refusal 'changed since the restore' scripts/split/restore.sh --resume
+sql auth "DELETE FROM auth_session_families WHERE id = '$rogue'"
+# The same number of rows with other contents, and a column-level grant.
+sql auth "UPDATE users SET token_version = token_version + 1 WHERE id = '$user'"
+expect_refusal 'changed since the restore' scripts/split/restore.sh --resume
+sql auth "UPDATE users SET token_version = token_version - 1 WHERE id = '$user'"
+sql ai 'GRANT UPDATE (checksum) ON history.flyway_schema_history TO ai_runtime'
+expect_refusal 'Role isolation is broken on ai' scripts/split/restore.sh --resume
+sql ai 'REVOKE UPDATE (checksum) ON history.flyway_schema_history FROM ai_runtime'
+[[ "$(logins)" == 0 ]]
+mv "$SPLIT_SECRETS/gitci_key" "$work/real_key"
+openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
+expect_refusal 'gitci_key changed' scripts/split/restore.sh --resume
+rm -f "$SPLIT_SECRETS/gitci_key"; mv "$work/real_key" "$SPLIT_SECRETS/gitci_key"
 [[ "$(stack ps -a --services | sort | tr '\n' ' ')" == 'postgres ' ]]
-stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:verified'"
-scripts/split/restore.sh --resume --operator rehearsal
+expect_refusal 'accept-source-loss' scripts/split/restore.sh --resume
+[[ "$(sql gitci "SELECT status FROM split_transport_deliveries WHERE event_id='$orphan'")" == CONFIRMED ]]
+scripts/split/restore.sh --resume --operator rehearsal --accept-source-loss
+[[ "$(logins)" == 10 ]]
+expect_refusal 'No verified restore' scripts/split/restore.sh --resume
 await 1 inbox_of "$task2" TASK_ASSIGNED
 await 1 inbox_of "$task2" task.status_changed
 await 2 summaries
@@ -299,6 +360,11 @@ sleep 3
 [[ "$(sql ai 'SELECT count(*) FROM split_ai_ci_summary_jobs')" == 2 ]]
 [[ "$(sql board "SELECT count(*) FROM split_transport_replay_audit WHERE outcome='RECONCILE_REQUEUED'")" -ge 1 ]]
 [[ "$(sql gitci "SELECT count(*) FROM split_transport_replay_audit WHERE outcome='RECONCILE_REQUEUED'")" -ge 1 ]]
+[[ "$(sql gitci "SELECT status || last_error FROM split_transport_deliveries WHERE event_id='$orphan'")" == QUARANTINEDSOURCE_DELETED ]]
+[[ "$(sql gitci "SELECT count(*) FROM split_transport_replay_audit WHERE event_id='$orphan' AND outcome='RECONCILE_SOURCE_DELETED'")" == 1 ]]
+[[ "$(sql board "SELECT status FROM split_transport_outbox WHERE event_id='$first_event'")" == COMPLETE ]]
+[[ "$(sql board "SELECT o.status || d.status FROM split_transport_outbox o JOIN split_transport_deliveries d USING (event_id)
+    WHERE o.event_id='$last_event' AND d.destination='notification'")" == FAILEDCONFIRMED ]]
 scripts/split/reconcile.sh | grep -q 'dry-run: 0 '
 echo "  lost events delivered exactly once; processed events created no duplicate"
 
@@ -306,6 +372,10 @@ echo "[7/7] Replaying quarantined events..."
 replay() {
     scripts/split/replay.sh "$1" --event-id "$2" --operator rehearsal --reason 'recovery rehearsal' --token-file "$3"
 }
+mv "$SPLIT_SECRETS/replay_token" "$work/replay_token"
+expect_refusal 'status=403 code=OPERATOR_REPLAY_NOT_CONFIGURED' replay notification "$head_id" "$work/wrong.token"
+mv "$work/replay_token" "$SPLIT_SECRETS/replay_token"
+[[ "$(sql notification "SELECT count(*) FROM split_transport_replay_audit WHERE outcome='DENIED_NOT_CONFIGURED_403'")" == 1 ]]
 expect_refusal 'status=403 code=INVALID_OPERATOR_TOKEN' replay notification "$head_id" "$work/wrong.token"
 [[ "$(sql notification 'SELECT count(*) FROM split_transport_parked')" == $((stream - 1)) ]]
 [[ "$(sql notification "SELECT count(*) FROM split_transport_replay_audit WHERE outcome='DENIED_403'")" == 1 ]]
@@ -320,6 +390,7 @@ expect_refusal 'status=403' replay ai "$ai_event" "$work/wrong.token"
 expect_refusal 'status=422' replay ai "$ai_event" "$SPLIT_SECRETS/replay_token"
 if stack logs 2>&1 | grep -qF "$(cat "$SPLIT_SECRETS/replay_token")"; then echo "Token appeared in logs" >&2; exit 1; fi
 
+python3 scripts/split/scan_leaks.py
 echo "RECOVERY_TIME_SECONDS=$rto (restore start to all lost events delivered, this host, rehearsal data)"
 echo "OFF_HOST_COPY=unverified"
 echo "RECOVERY REHEARSAL: PASS"
