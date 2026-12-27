@@ -107,17 +107,23 @@ public final class BoardApplication {
                     """, Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
-            case "task-contexts" -> String.join("\n", jdbc.queryForList(
-                    // Attribution only: an archived task still belongs to its board. Every requested ID gets
-                    // an answer, so the caller can tell a missing task from an incomplete reply.
+            case "task-contexts", "active-task-contexts" -> String.join("\n", jdbc.queryForList(
+                    // Every requested ID gets an answer, so the caller can tell a missing task from an incomplete
+                    // reply. "task-contexts" is attribution only: an archived task still belongs to its board.
                     """
                     SELECT requested.id::text || ':' || coalesce(found.board_id::text, '-')
                     FROM (SELECT DISTINCT unnest(string_to_array(?, ',')::uuid[]) AS id) requested
                     LEFT JOIN (SELECT t.id, b.id AS board_id FROM tasks t JOIN columns c ON c.id=t.column_id
-                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=?) found ON found.id=requested.id
+                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=? %s) found ON found.id=requested.id
                     ORDER BY requested.id
-                    """,
+                    """.formatted("task-contexts".equals(p[4]) ? "" : "AND NOT b.is_archived AND NOT t.is_archived"),
                     String.class, p[6], workspace));
+            // For cleanup, which may remove only what is really gone. An archived board still exists.
+            case "known-boards" -> String.join("\n", jdbc.queryForList("""
+                    SELECT requested.id::text || ':' || EXISTS(
+                        SELECT 1 FROM boards WHERE id=requested.id AND workspace_id=?)::text
+                    FROM (SELECT DISTINCT unnest(string_to_array(?, ',')::uuid[]) AS id) requested
+                    """, String.class, workspace, p[6]));
             // Where each task is now, archived or not, for a hint that names its column. Missing tasks are left out.
             case "task-columns" -> String.join("\n", jdbc.queryForList("""
                     SELECT t.id::text || ':' || b.id::text || ':' || c.id::text
