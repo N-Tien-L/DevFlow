@@ -36,8 +36,8 @@ final class BoardOwnerAccess implements AuthApi {
     private static final String ACCESS = BoardOwnerAccess.class.getName() + ".access";
     private static final String EXPORT_DEADLINE = BoardOwnerAccess.class.getName() + ".exportDeadline";
     private static final String NAMES_FAILURE = BoardOwnerAccess.class.getName() + ".namesFailure";
-    /** Exported text one export may hold: 10M characters rendered inside 200 MiB of heap, 20M did not. */
-    private static final long MAX_EXPORT_CHARACTERS = 12_000_000;
+    /** Heap one export may use for its text. A plain ASCII board reaches it at 12M characters. */
+    private static final long MAX_EXPORT_BYTES = 36_000_000;
 
     private final SplitRuntimeEndpoints endpoints;
     private final JdbcTemplate jdbc;
@@ -128,28 +128,33 @@ final class BoardOwnerAccess implements AuthApi {
     private void requireExportable(HttpServletRequest request, Object[] arguments) {
         boolean includeArchived = arguments.length == 3 && Boolean.TRUE.equals(arguments[2]);
         UUID board = (UUID) arguments[0];
-        Long characters;
+        Long bytes;
         try {
-            characters = jdbc.queryForObject("""
+            // Never less than the text needs: up to two bytes a character (four for an emoji) in the heap,
+            // plus its UTF-8 form in the document, where CSV doubles every quote.
+            bytes = jdbc.queryForObject("""
                     WITH exported AS (
-                        SELECT t.id, length(t.title) + length(c.name) AS characters
+                        SELECT t.id, t.title, c.name
                         FROM tasks t JOIN columns c ON c.id=t.column_id
                         WHERE c.board_id=? AND (? OR NOT t.is_archived)
-                        ORDER BY c.position, c.id, t.position, t.id LIMIT ?)
-                    SELECT coalesce((SELECT sum(characters) FROM exported), 0)
-                         + coalesce((SELECT sum(length(f.name)
-                                                + coalesce(length(v.text_value), length(v.select_value), 20))
-                                     FROM exported e JOIN task_custom_field_values v ON v.task_id=e.id
-                                     JOIN board_custom_fields f ON f.id=v.field_id), 0)
-                         + coalesce((SELECT sum(length(l.name))
-                                     FROM exported e JOIN task_tag_mappings m ON m.task_id=e.id
-                                     JOIN task_tags l ON l.id=m.tag_id), 0)
-                         + 60 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
+                        ORDER BY c.position, c.id, t.position, t.id LIMIT ?),
+                    texts AS (
+                        SELECT title AS value FROM exported
+                        UNION ALL SELECT name FROM exported
+                        UNION ALL SELECT coalesce(v.text_value, v.select_value, repeat('0', 20))
+                            FROM exported e JOIN task_custom_field_values v ON v.task_id=e.id
+                        UNION ALL SELECT l.name
+                            FROM exported e JOIN task_tag_mappings m ON m.task_id=e.id
+                            JOIN task_tags l ON l.id=m.tag_id)
+                    SELECT coalesce(sum(length(value) + 2 * octet_length(value)
+                                        + length(value) - length(replace(value, '"', ''))), 0)
+                         + 300 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
+                    FROM texts
                     """, Long.class, board, includeArchived, BoardExportService.MAX_EXPORT_TASKS);
         } catch (DataAccessException unavailable) {
             throw BoardApiException.unavailable();
         }
-        if (characters == null || characters > MAX_EXPORT_CHARACTERS) throw BoardApiException.exportTooLarge();
+        if (bytes == null || bytes > MAX_EXPORT_BYTES) throw BoardApiException.exportTooLarge();
     }
 
     private static boolean isExport(HttpServletRequest request) {

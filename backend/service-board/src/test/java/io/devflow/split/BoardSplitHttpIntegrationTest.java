@@ -2,20 +2,19 @@ package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.fail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CountDownLatch;
 import java.util.ArrayList;
 import java.time.ZoneOffset;
 import java.time.LocalDate;
 import java.sql.Timestamp;
-import jakarta.servlet.Filter;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import com.lowagie.text.pdf.PdfReader;
 import io.devflow.board.internal.BoardApiException;
@@ -30,6 +29,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -79,6 +80,8 @@ class BoardSplitHttpIntegrationTest {
     private static final AtomicBoolean INCOMPLETE_NAMES = new AtomicBoolean(false);
     private static final AtomicBoolean NAMES_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean REVOKE_AFTER_NAMES = new AtomicBoolean(false);
+    private static final AtomicBoolean REMOVE_AFTER_NAMES = new AtomicBoolean(false);
+    private static final AtomicReference<String> REMOVED_MEMBER = new AtomicReference<>();
     private static final AtomicInteger ACCESS_DELAY_MS = new AtomicInteger();
     private static final AtomicReference<Map<String, String>> FULL_NAMES = new AtomicReference<>(Map.of());
     private static final AtomicBoolean ASSIGNEE_ACCESS_AVAILABLE = new AtomicBoolean(true);
@@ -1149,7 +1152,7 @@ class BoardSplitHttpIntegrationTest {
                 Thread.sleep(10);
             }
             assertThat(waiting).as("requests that wait for the board lock").isEqualTo(2);
-            assertThat(pending).noneMatch(java.util.concurrent.CompletableFuture::isDone);
+            assertThat(pending).noneMatch(CompletableFuture::isDone);
             lock.rollback();
             return List.of(pending.get(0).get(), pending.get(1).get());
         }
@@ -1414,7 +1417,7 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
-    void reportsAndExportsFailClosedWhenNamesAreUnavailableOrTheSessionEndsMidway() throws Exception {
+    void reportsAndExportsFailClosedWhenNamesAreUnavailableOrAccessEndsMidway() throws Exception {
         UUID member = UUID.randomUUID();
         var fixture = featureBoard("Unnamed reports", WORKSPACE, member);
         FULL_NAMES.set(Map.of(member.toString(), "Board Member"));
@@ -1446,12 +1449,21 @@ class BoardSplitHttpIntegrationTest {
                 REVOKE_AFTER_NAMES.set(false);
                 SESSION_REVOKED.set(false);
             }
+            try {
+                REMOVE_AFTER_NAMES.set(true);
+                var refused = featureCall("GET", fixture.boardPath() + route, member, null, 404);
+                assertThat(refused.body()).doesNotContain("Assigned", "Board Member");
+                assertThat(refused.headers().firstValue("Content-Disposition")).isEmpty();
+            } finally {
+                REMOVE_AFTER_NAMES.set(false);
+                REMOVED_MEMBER.set(null);
+            }
         }
         FULL_NAMES.set(Map.of());
     }
 
     @Test
-    void reportAndExportReadsChangeNothingAndKeepTheMonolithRateLimit() throws Exception {
+    void reportAndExportReadsChangeNothingAndExportsAreLimitedPerUser() throws Exception {
         UUID reader = UUID.randomUUID();
         var fixture = featureBoard("Read only reports", WORKSPACE, reader);
         List<Object> before = readState(fixture.boardId());
@@ -1461,7 +1473,7 @@ class BoardSplitHttpIntegrationTest {
         assertThat(readState(fixture.boardId())).isEqualTo(before);
 
         HttpResponse<byte[]> limited = null;
-        for (int attempt = 0; attempt < 130 && limited == null; attempt++) {
+        for (int attempt = 0; attempt < 13 && limited == null; attempt++) {
             var response = rawDownload(fixture.boardPath() + "/export/csv", reader);
             if (response.statusCode() == 429) limited = response;
             else assertThat(response.statusCode()).isEqualTo(200);
@@ -1502,7 +1514,7 @@ class BoardSplitHttpIntegrationTest {
             ids.add(responseId(featureJson("POST", fields, USER,
                     Map.of("name", "Notes " + index, "fieldType", "TEXT"), 201)));
         }
-        // 5,000 tasks with about 2,300 exported characters each: just under the ceiling.
+        // 5,000 tasks with about 2,000 exported characters each: just under the ceiling.
         jdbc.update("""
                 INSERT INTO tasks (column_id, title, "position")
                 SELECT ?, rpad('Kế hoạch triển khai ' || n || ' ', 200, 'đợt '), n
@@ -1520,14 +1532,22 @@ class BoardSplitHttpIntegrationTest {
         var pdf = download(fixture.boardPath() + "/export/pdf", member, 200);
         assertThat(new String(pdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 
-        var parallel = new ArrayList<java.util.concurrent.CompletableFuture<HttpResponse<byte[]>>>();
+        var parallel = new ArrayList<CompletableFuture<HttpResponse<byte[]>>>();
         for (int export = 0; export < 4; export++) {
             parallel.add(HTTP.sendAsync(downloadRequest(fixture.boardPath() + "/export/"
                     + (export % 2 == 0 ? "pdf" : "csv"), member), HttpResponse.BodyHandlers.ofByteArray()));
         }
-        var statuses = parallel.stream().map(java.util.concurrent.CompletableFuture::join)
+        var statuses = parallel.stream().map(CompletableFuture::join)
                 .map(HttpResponse::statusCode).toList();
         assertThat(statuses).contains(200).allMatch(status -> status == 200 || status == 429);
+
+        // As many characters, but an emoji takes four bytes in the heap and four more in the document.
+        String notes = jdbc.queryForObject("SELECT max(text_value) FROM task_custom_field_values WHERE field_id = ?",
+                String.class, ids.getFirst());
+        jdbc.update("UPDATE task_custom_field_values SET text_value = repeat('😀', 450) WHERE field_id = ?",
+                ids.getFirst());
+        rejectFeature("GET", fixture.boardPath() + "/export/csv", member, null, 413, "EXPORT_TOO_LARGE");
+        jdbc.update("UPDATE task_custom_field_values SET text_value = ? WHERE field_id = ?", notes, ids.getFirst());
 
         for (UUID field : ids) {
             jdbc.update("""
@@ -1558,47 +1578,76 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
-    void onlyOneExportRendersAtATimeAndAWaiterIsToldToRetry() throws Exception {
-        @SuppressWarnings("unchecked")
-        var registration = (FilterRegistrationBean<Filter>) owner.getBean("boardExportPermit");
-        Filter permit = registration.getFilter();
+    void oneExportRendersAtATimeAndOneUserCannotQueueSeveral() throws Exception {
+        var live = new AtomicReference<>(200);
+        var permit = new BoardExportPermit(request -> live.get() == 200
+                ? (SplitRuntimeEndpoints.OwnerDecision) request.getAttribute(BoardOwnerAccess.SESSION)
+                : SplitRuntimeEndpoints.OwnerDecision.denied(live.get(), "SESSION_REVOKED"), JSON);
+        UUID busy = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
         var holding = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var first = new MockHttpServletRequest("GET", "/api/v1/boards/" + BOARD + "/export/pdf");
-        var holder = new Thread(() -> {
-            try {
-                permit.doFilter(first, new MockHttpServletResponse(), (request, response) -> {
-                    holding.countDown();
-                    try {
-                        release.await(30, TimeUnit.SECONDS);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                    }
-                });
-            } catch (Exception failure) {
-                throw new IllegalStateException(failure);
-            }
-        });
-        holder.start();
+        var holder = CompletableFuture.supplyAsync(() -> export(permit, busy, () -> {
+            holding.countDown();
+            release.await(30, TimeUnit.SECONDS);
+        }));
         try {
             assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue();
-            var second = new MockHttpServletRequest("GET", "/api/v1/boards/" + BOARD + "/export/csv");
-            var response = new MockHttpServletResponse();
-            var reached = new AtomicBoolean();
-            permit.doFilter(second, response, (request, ignored) -> reached.set(true));
-            assertThat(reached).isFalse();
-            assertThat(response.getStatus()).isEqualTo(429);
-            assertThat(response.getHeader("Retry-After")).isEqualTo("2");
-            assertThat(JSON.readTree(response.getContentAsByteArray()).path("code").asText())
-                    .isEqualTo("RATE_LIMIT_EXCEEDED");
+            // The same user is refused at once, another one waits for a turn and is then told to retry.
+            long start = System.nanoTime();
+            assertRateLimited(export(permit, busy, () -> fail("a second export of one user ran")));
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+            assertRateLimited(export(permit, other, () -> fail("two exports ran at once")));
+
+            var ran = new AtomicBoolean();
+            var waiter = CompletableFuture.supplyAsync(() -> export(permit, other, () -> ran.set(true)));
+            Thread.sleep(200);
+            assertThat(ran).isFalse();
+            release.countDown();
+            assertThat(waiter.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
+            assertThat(ran).isTrue();
         } finally {
             release.countDown();
-            holder.join(10_000);
+            holder.get(10, TimeUnit.SECONDS);
         }
-        var reached = new AtomicBoolean();
-        permit.doFilter(new MockHttpServletRequest("GET", "/api/v1/boards/" + BOARD + "/export/csv"),
-                new MockHttpServletResponse(), (request, response) -> reached.set(true));
-        assertThat(reached).isTrue();
+
+        // A session that ended while waiting renders nothing, and gives its turn back.
+        live.set(401);
+        var refused = export(permit, busy, () -> fail("a revoked session ran an export"));
+        assertThat(refused.getStatus()).isEqualTo(401);
+        assertThat(JSON.readTree(refused.getContentAsByteArray()).path("code").asText()).isEqualTo("SESSION_REVOKED");
+        live.set(200);
+        assertThat(export(permit, busy, () -> {}).getStatus()).isEqualTo(200);
+    }
+
+    private interface Rendering {
+        void run() throws Exception;
+    }
+
+    private static MockHttpServletResponse export(BoardExportPermit permit, UUID actor, Rendering rendering) {
+        var request = new MockHttpServletRequest("GET", "/api/v1/boards/" + BOARD + "/export/csv");
+        request.setAttribute(BoardOwnerAccess.SESSION, new SplitRuntimeEndpoints.OwnerDecision(
+                actor, Instant.now().plusSeconds(2), null, 200, null));
+        var response = new MockHttpServletResponse();
+        try {
+            permit.doFilter(request, response, (ignored, alsoIgnored) -> {
+                try {
+                    rendering.run();
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        return response;
+    }
+
+    private static void assertRateLimited(MockHttpServletResponse response) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("2");
+        assertThat(JSON.readTree(response.getContentAsByteArray()).path("code").asText())
+                .isEqualTo("RATE_LIMIT_EXCEEDED");
     }
 
     private static Instant at(LocalDate date, int hour) {
@@ -2475,7 +2524,7 @@ class BoardSplitHttpIntegrationTest {
                     respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
                     return;
                 }
-                if (actor.equals(OUTSIDER) || !membership.toString().equals(fields[4])) {
+                if (actor.equals(OUTSIDER) || actor.toString().equals(REMOVED_MEMBER.get()) || !membership.toString().equals(fields[4])) {
                     respond(exchange, 403, Map.of("code", "FORBIDDEN"));
                     return;
                 }
@@ -2485,6 +2534,7 @@ class BoardSplitHttpIntegrationTest {
                         return;
                     }
                     if (REVOKE_AFTER_NAMES.get()) SESSION_REVOKED.set(true);
+                    if (REMOVE_AFTER_NAMES.get()) REMOVED_MEMBER.set(actor.toString());
                     var names = new LinkedHashMap<String, String>();
                     for (String id : fields[6].split(",")) {
                         if (FULL_NAMES.get().containsKey(id)) names.put(id, FULL_NAMES.get().get(id));
