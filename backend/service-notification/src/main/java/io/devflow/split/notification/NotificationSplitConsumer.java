@@ -119,8 +119,9 @@ public final class NotificationSplitConsumer {
     }
 
     /**
-     * Longest time that one delivery may wait for Auth and Board, including the parked events it releases.
-     * There is only one consumer, so a slow owner must not hold every later alert. A delivery over it is retried.
+     * Longest time that one event may wait for Auth and Board. There is only one consumer, so a slow owner must not
+     * hold every later alert. A delivery over it is retried. Each parked event that the delivery releases has its own
+     * budget: a shared one would fail a long backlog on every attempt, and on the operator's replay as well.
      */
     private static final Duration PREFLIGHT_BUDGET = Duration.ofSeconds(10);
 
@@ -164,12 +165,12 @@ public final class NotificationSplitConsumer {
         Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
         Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
-        var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
-        audiences.put(envelope, resolveAudience(reads, envelope, validated));
+        audiences.put(envelope, resolveAudience(scopedReadGateway.within(PREFLIGHT_BUDGET), envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
             var parkedPayload = validatePayload(parked);
             payloads.put(parked, parkedPayload);
-            audiences.put(parked, resolveAudience(reads, parked, parkedPayload));
+            audiences.put(parked, resolveAudience(
+                    scopedReadGateway.within(PREFLIGHT_BUDGET), parked, parkedPayload));
         }
         List<Alert> alerts = new ArrayList<>();
         var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
