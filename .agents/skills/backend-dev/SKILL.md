@@ -7,6 +7,8 @@ description: DevFlow backend rules and commands (Java 21, Spring Boot 3.4 modula
 
 Read `docs/ARCHITECTURE.md` Sections 4 (event catalog), 6 (table ownership) and 10 (boundaries) before changing a contract. Generic Spring Boot practice is not repeated here.
 
+DevFlow has two runtimes that share the `*-impl` modules: the monolith `app` and the T-085 split services. Before changing `service-*`, `gateway`, `split/` or opening a route in the split, read [references/split-runtime.md](references/split-runtime.md). The rest of this file applies to both unless it names `app`.
+
 ## Commands (run in `backend/`)
 
 | Goal | Command |

@@ -25,7 +25,7 @@ Open a terminal at the repository root, run `claude`, and paste the prompt below
 ```text
 Set up this machine for the DevFlow agent workflow described in docs/AGENT_SETUP.md. Do each step and report what you changed and what failed.
 
-1. Check the tools: node --version (22 or later), java -version (17), docker info, gh auth status. Report any that are missing, but do not install system software.
+1. Check the tools: node --version (22 or later), java -version (21), docker info, gh auth status. Report any that are missing, but do not install system software.
 2. Install the OpenSpec CLI if `openspec --version` does not print 2.2.0: npm install -g @fission-ai/openspec@2.2.0.
 3. Install the project plugins that .claude/settings.json enables. Run each command; "already installed" counts as success:
    claude plugin install superpowers --marketplace anthropics/claude-plugins-official --scope project

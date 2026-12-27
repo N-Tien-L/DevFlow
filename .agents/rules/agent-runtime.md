@@ -7,7 +7,7 @@ Use the same rules on every agent runtime. Keep user-selected session defaults i
 - For large output use Context Mode once. In Antigravity call the MCP tools explicitly because there are no native Context Mode hooks. For supported shell commands let RTK rewrite them. Avoid nesting RTK inside Context Mode or prefixing a command twice. If automatic rewriting is absent use `rtk git status` or another supported command. Check original lines for any decision affected by truncation.
 - To locate unfamiliar code, use a local semantic search tool if configured, or use `rg` for exact references and tests. Verify matches against the current checkout.
 - For library APIs use Context7 with the dependency version and a public, generic query. Never send project code, logs, credentials, private identifiers or user data. Check installed types and tests before relying on an answer.
-- Use Superpowers for TDD, systematic debugging, review and verification. Keep the plan in OpenSpec. Use the DevFlow reviewer checklist in `.claude/agents/devflow-reviewer.md` on hosts without a named reviewer. Follow the host's delegation rules.
+- Use Superpowers for TDD, systematic debugging, review and verification when it is installed. Otherwise apply the same practices directly and say which tool was missing. Keep the plan in OpenSpec. Use the DevFlow reviewer checklist in `.claude/agents/devflow-reviewer.md` on hosts without a named reviewer. Follow the host's delegation rules.
 
 ## Dispatch approval (stage 6B)
 
