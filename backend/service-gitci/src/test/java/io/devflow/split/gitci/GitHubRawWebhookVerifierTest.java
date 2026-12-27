@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -74,6 +75,7 @@ class GitHubRawWebhookVerifierTest {
         when(row.getString(5)).thenReturn("devflow/example");
         when(row.getString(6)).thenReturn(
                 GitCiOfflineBindingCommand.encryptCanonicalEnvelope(REPOSITORY_ID, SECRET, ENCRYPTION_KEY));
+        when(row.getTimestamp(9)).thenReturn(Timestamp.from(Instant.EPOCH));
 
         byte[] body = ("{\"repository\":{\"id\":" + payloadId + "}}").getBytes(StandardCharsets.UTF_8);
         return new GitHubRawWebhookVerifier(dataSource, ENCRYPTION_KEY).verify(

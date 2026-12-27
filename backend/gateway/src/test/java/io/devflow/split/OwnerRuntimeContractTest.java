@@ -10,7 +10,6 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
-import io.devflow.split.contract.board.BoardActionOutcome;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -53,7 +52,6 @@ class OwnerRuntimeContractTest {
     private static final AtomicInteger UPSTREAM_CALLS = new AtomicInteger();
     private static final AtomicReference<Boolean> BROKEN = new AtomicReference<>(false);
 
-    private static final AtomicInteger SLOW_MILLIS = new AtomicInteger();
 
     @TempDir static Path temp;
     private static ServletWebServerApplicationContext auth;
@@ -103,7 +101,6 @@ class OwnerRuntimeContractTest {
         FORWARDED.set(null);
         UPSTREAM_CALLS.set(0);
         BROKEN.set(false);
-        SLOW_MILLIS.set(0);
     }
 
     @Test
@@ -285,47 +282,10 @@ class OwnerRuntimeContractTest {
     void anAuthProcessWithoutMembershipReadsRefusesWorkspaceCalls() {
         try (var incomplete = run("auth", Map.of("decisions", new Decisions()),
                 "--devflow.split.internal-secret-file=" + temp.resolve("key"))) {
-            var board = new SplitRuntimeEndpoints("board", null, null, null, null, null, base(incomplete),
+            var board = new SplitRuntimeEndpoints("board", null, null, null, base(incomplete),
                     base(incomplete), base(incomplete), base(incomplete), KEY);
             assertEquals(503, board.checkWorkspaceAccess(session(), WORKSPACE, Instant.now().plusSeconds(2)).status());
         }
-    }
-
-    @Test
-    void aBoardWriteNeverStartsAfterTheGatewayDeadline() {
-        var writes = new AtomicInteger();
-        var writer = new SplitRuntimeEndpoints.BoardWriter() {
-            @Override
-            public BoardActionOutcome createTask(UUID workspace, UUID board, UUID column, String title,
-                    List<UUID> assignees, UUID actor) {
-                writes.incrementAndGet();
-                return new BoardActionOutcome(true, 201, null, UUID.randomUUID(), 1, List.of(), false);
-            }
-
-            @Override
-            public BoardActionOutcome moveTask(UUID workspace, UUID task, UUID column, long version) {
-                throw new UnsupportedOperationException();
-            }
-        };
-        var board = new SplitRuntimeEndpoints("board", null, null, null, writer, null, base(auth), base(auth),
-                base(auth), base(auth), KEY);
-        var payload = new SplitRuntimeEndpoints.CreateTaskPayload(WORKSPACE, UUID.randomUUID(), "Late", List.of());
-        String path = "/api/v1/columns/" + UUID.randomUUID() + "/tasks";
-        SLOW_MILLIS.set(600);
-        assertEquals(503, board.createTask(UUID.randomUUID(), payload, signedPost(path, 300)).getStatusCode().value());
-        assertEquals(0, writes.get());
-        SLOW_MILLIS.set(0);
-        assertEquals(201, board.createTask(UUID.randomUUID(), payload, signedPost(path, 1500)).getStatusCode().value());
-        assertEquals(1, writes.get());
-    }
-
-    private static MockHttpServletRequest signedPost(String path, long millis) {
-        var request = new MockHttpServletRequest("POST", path);
-        request.addHeader("Authorization", JWT);
-        RequestSignature.sign(KEY, "gateway", "POST", path, Instant.now().plusMillis(millis), "127.0.0.1",
-                name -> name.equals("Authorization") ? List.of(JWT) : List.of(), new byte[0])
-                .forEach(request::addHeader);
-        return request;
     }
 
     @Test
@@ -376,7 +336,7 @@ class OwnerRuntimeContractTest {
     }
 
     private static SplitRuntimeEndpoints owner(String name) {
-        return new SplitRuntimeEndpoints(name, null, null, null, null, null, base(auth), base(auth),
+        return new SplitRuntimeEndpoints(name, null, null, null, base(auth), base(auth),
                 base(auth), base(auth), KEY);
     }
 
@@ -415,11 +375,6 @@ class OwnerRuntimeContractTest {
     private static final class Decisions implements InternalAuthDecisionService {
         @Override
         public AuthDecisionResponse evaluate(AuthDecisionRequest request) {
-            try {
-                Thread.sleep(SLOW_MILLIS.get());
-            } catch (InterruptedException stopped) {
-                Thread.currentThread().interrupt();
-            }
             Instant now = Instant.now();
             if (!request.operation().isPermittedCaller(request.callerService()) || request.targetWorkspaceId() != null
                     && !WORKSPACE.equals(request.targetWorkspaceId())) {

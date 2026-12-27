@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,6 +69,7 @@ class GitHubRepositoryOnboardingService {
     private final MeterRegistry metrics;
     private final WorkspaceWriteFence writeFence;
     private final GitHubWebhookProperties webhookProperties;
+    private final BooleanSupplier webhookReceiver;
     private final GitHubWebhookSignatureVerifier verifier = new GitHubWebhookSignatureVerifier(Clock.systemUTC());
 
     GitHubRepositoryOnboardingService(
@@ -95,6 +97,14 @@ class GitHubRepositoryOnboardingService {
             MeterRegistry metrics,
             WorkspaceWriteFence writeFence,
             GitHubWebhookProperties webhookProperties) {
+        this(jdbc, txManager, authApi, boardApi, rateLimiter, cipher, properties, metrics, writeFence,
+                webhookProperties, webhookProperties::isEnabled);
+    }
+
+    GitHubRepositoryOnboardingService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuthApi authApi,
+            BoardApi boardApi, GitCiReadRateLimiter rateLimiter, RepositorySecretCipher cipher,
+            RepositoryOnboardingProperties properties, MeterRegistry metrics, WorkspaceWriteFence writeFence,
+            GitHubWebhookProperties webhookProperties, BooleanSupplier webhookReceiver) {
         this.jdbc = jdbc;
         this.writeTx = new TransactionTemplate(txManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
@@ -107,6 +117,7 @@ class GitHubRepositoryOnboardingService {
         this.metrics = metrics;
         this.writeFence = writeFence;
         this.webhookProperties = webhookProperties;
+        this.webhookReceiver = webhookReceiver;
     }
 
     GitHubRepositoryConnectionListResponse list(UUID workspaceId) {
@@ -333,6 +344,22 @@ class GitHubRepositoryOnboardingService {
                                   AND disconnected_at IS NULL
                                 """, repositoryId, workspaceId);
                 if (updated != 1) throw GitCiReadException.repositoryNotFound();
+                // A log fetched under the erased secret can no longer be redacted, so its job must not survive.
+                jdbc.update("""
+                                WITH stopped AS (
+                                    UPDATE ci_log_fetch_jobs job
+                                    SET status = 'FAILED', error_code = 'REPOSITORY_BINDING_CHANGED',
+                                        claim_token = NULL, lease_until = NULL
+                                    FROM ci_pipelines pipeline
+                                    WHERE pipeline.id = job.pipeline_id AND pipeline.repository_id = ?
+                                      AND job.status IN ('PENDING', 'PROCESSING')
+                                    RETURNING job.failure_id
+                                )
+                                UPDATE ci_failures failure
+                                SET log_status = 'UNAVAILABLE', log_error_code = 'REPOSITORY_BINDING_CHANGED',
+                                    updated_at = CURRENT_TIMESTAMP
+                                FROM stopped WHERE failure.id = stopped.failure_id
+                                """, repositoryId);
             });
             log.info("AUDIT gitci.repository.disconnect workspaceId={} repositoryId={}", workspaceId, repositoryId);
         } catch (GitCiReadException ex) {
@@ -376,7 +403,7 @@ class GitHubRepositoryOnboardingService {
     }
 
     private Result diagnose(CheckRow row) {
-        if (!webhookProperties.isEnabled()) return Result.RECEIVER_DISABLED;
+        if (!webhookReceiver.getAsBoolean()) return Result.RECEIVER_DISABLED;
         if (properties.validatedBaseUrl() == null) return Result.CALLBACK_URL_MISSING;
         if (!secretUsable(row)) return Result.SECRET_UNREADABLE;
         if (row.remoteId() == null) return Result.WAITING_FOR_PING;
@@ -425,6 +452,8 @@ class GitHubRepositoryOnboardingService {
             membership = authApi.findWorkspacesForUser(actorId).stream()
                     .filter(ws -> workspaceId.equals(ws.id()))
                     .findFirst();
+        } catch (GitCiReadException ex) {
+            throw ex;
         } catch (RuntimeException ex) {
             throw GitCiReadException.unavailable();
         }

@@ -103,13 +103,18 @@ stack run -T --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --re
 stack up -d --wait --wait-timeout 160
 stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-recovery auth java -jar /opt/devflow/boot.jar bootstrap \
     --env LOCAL_ISOLATED --target devflow-recovery --version v1 --operator rehearsal >/dev/null
-IFS='|' read -r user email token_version workspace < <(sql auth "SELECT u.id, u.email, u.token_version, m.workspace_id
+IFS='|' read -r user workspace < <(sql auth "SELECT u.id, m.workspace_id
     FROM users u JOIN workspace_members m ON m.user_id = u.id ORDER BY u.id, m.workspace_id LIMIT 1")
+# A colleague creates the work, because nobody is told about their own assignment.
+IFS='|' read -r creator email token_version < <(sql auth "SELECT id, email, token_version FROM users
+    WHERE status = 'ACTIVE' AND id <> '$user' ORDER BY id LIMIT 1")
+sql auth "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('$workspace', '$creator', 'MEMBER')
+    ON CONFLICT DO NOTHING"
 session=$(sql auth 'SELECT gen_random_uuid()')
 sql auth "BEGIN;
-    INSERT INTO auth_session_families (id, user_id, family_started_at) VALUES ('$session', '$user', now());
+    INSERT INTO auth_session_families (id, user_id, family_started_at) VALUES ('$session', '$creator', now());
     INSERT INTO refresh_tokens (id, family_id, user_id, expires_at, session_token_version, family_started_at)
-    VALUES (gen_random_uuid(), '$session', '$user', now() + interval '30 minutes', $token_version, now());
+    VALUES (gen_random_uuid(), '$session', '$creator', now() + interval '30 minutes', $token_version, now());
     COMMIT;"
 board=$(sql board 'SELECT gen_random_uuid()')
 sql board "INSERT INTO boards (id, workspace_id, name) VALUES ('$board', '$workspace', 'Recovery')"
@@ -121,7 +126,7 @@ claims=$(python3 -c 'import json, sys, uuid
 user, email, version, session, iat = sys.argv[1:]
 print(json.dumps(dict(sub=user, email=email, tv=int(version), sid=session, jti=str(uuid.uuid4()), iat=int(iat),
     exp=int(iat) + 900, iss="devflow-split-auth", aud="devflow-split-api", type="access")))' \
-    "$user" "$email" "$token_version" "$session" "$iat" | base64url)
+    "$creator" "$email" "$token_version" "$session" "$iat" | base64url)
 unsigned="$(printf '%s' '{"alg":"EdDSA","kid":"'"$DEVFLOW_SPLIT_JWT_KEY_ID"'"}' | base64url).$claims"
 printf '%s' "$unsigned" > "$work/signing-input"
 access="$unsigned.$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/auth_jwt_private" -in "$work/signing-input" | base64url)"
@@ -132,11 +137,11 @@ api() {
 }
 new_task() {
     api POST "/api/v1/columns/$todo/tasks" \
-        "{\"workspaceId\":\"$workspace\",\"boardId\":\"$board\",\"title\":\"$1\",\"assigneeIds\":[\"$user\"]}" |
+        "{\"title\":\"$1\",\"assigneeIds\":[\"$user\"]}" |
         python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])'
 }
 move_task() {
-    api PATCH "/api/v1/tasks/$1/move" "{\"workspaceId\":\"$workspace\",\"targetColumnId\":\"$doing\",\"expectedVersion\":1}" >/dev/null
+    api PATCH "/api/v1/tasks/$1/move" "{\"columnId\":\"$doing\",\"position\":0}" >/dev/null
 }
 stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-recovery gitci java -jar /opt/devflow/boot.jar fixture \
     --env LOCAL_ISOLATED --target devflow-recovery --operator rehearsal --version v1 --workspace-id "$workspace" \

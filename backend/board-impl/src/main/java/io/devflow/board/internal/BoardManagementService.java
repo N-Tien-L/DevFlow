@@ -43,6 +43,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -110,8 +111,8 @@ public class BoardManagementService {
             BoardRealtimePublisher realtimePublisher,
             JdbcTemplate jdbcTemplate,
             EntityManager entityManager,
-            TaskReferenceLifecycle taskReferences,
-            AttachmentDeletionWorker attachmentDeletionWorker,
+            @Nullable TaskReferenceLifecycle taskReferences,
+            @Nullable AttachmentDeletionWorker attachmentDeletionWorker,
             BoardPresenceService boardPresenceService,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.boardRepository = boardRepository;
@@ -249,6 +250,7 @@ public class BoardManagementService {
 
     @Transactional
     public void deleteBoard(UUID boardId) {
+        if (attachmentDeletionWorker == null || taskReferences == null) throw BoardApiException.notFound();
         UUID actorId = actorProvider.requireUserId();
         BoardEntity board = requireLockedAccessibleBoard(boardId, actorId);
         rateLimiter.check(actorId);

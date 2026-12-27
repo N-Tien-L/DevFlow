@@ -198,14 +198,14 @@ class GitCiReadApiAndRealtimeIntegrationTest extends SharedPostgresDatabase {
         mvc.perform(get(details, wsA, taskArchived, pr).header("Authorization", member))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store, private"))
                 .andExpect(jsonPath("$.reviewAvailability").value("NOT_CONFIGURED"));
-        Mockito.verify(pullRequestReader).read(any(), any(), any(), any());
+        Mockito.verify(pullRequestReader).read(any(), any(), any(), any(), any());
 
         // After a disconnect the reader gets no GitHub id, so it answers NOT_CONFIGURED without a provider call.
         jdbc.update("UPDATE repositories SET disconnected_at=now() WHERE id=?", REPO_FE);
         mvc.perform(get(details, wsA, taskArchived, pr).header("Authorization", member)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.reviewAvailability").value("NOT_CONFIGURED"));
         Mockito.verify(pullRequestReader).read(any(), any(), any(),
-                Mockito.argThat(target -> target != null && target.remoteRepositoryId() == null));
+                Mockito.argThat(target -> target != null && target.remoteRepositoryId() == null), any());
     }
 
     @Test

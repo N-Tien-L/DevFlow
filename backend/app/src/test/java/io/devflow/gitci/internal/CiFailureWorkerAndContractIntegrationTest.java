@@ -181,7 +181,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     void handlesTransientRetriesThrottleDelayNotFoundBudgetCircuitRefundUnavailableAndRunbookRequeue() throws Exception {
         // LOG-10 & LOG-11: transient retry -> throttle delay -> recovery
         UUID p1 = seedPendingFailure(REPOSITORY, "1001", 1);
-        when(github.fetch(any(), anyLong()))
+        when(github.fetch(any(), anyLong(), any()))
                 .thenThrow(new FetchFailure(Kind.TRANSIENT, "GITHUB_UPSTREAM"))
                 .thenThrow(new FetchFailure(Kind.TRANSIENT, "GITHUB_THROTTLED", 120))
                 .thenReturn(archive("Error: recovered after throttle"));
@@ -202,7 +202,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-10 exhaustion: 8 transient failures -> FAILED
         UUID pExhaust = seedPendingFailure(REPOSITORY, "1002", 1);
         reset(github);
-        when(github.fetch(any(), anyLong())).thenThrow(new FetchFailure(Kind.TRANSIENT, "GITHUB_NETWORK"));
+        when(github.fetch(any(), anyLong(), any())).thenThrow(new FetchFailure(Kind.TRANSIENT, "GITHUB_NETWORK"));
         for (int attempt = 1; attempt <= 8; attempt++) {
             makeJobDue(pExhaust);
             fetch.runOne();
@@ -213,7 +213,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-13 temporary 404 (2x) then 200 -> READY
         UUID pTemp404 = seedPendingFailure(REPOSITORY, "1003", 1);
         reset(github);
-        when(github.fetch(any(), anyLong()))
+        when(github.fetch(any(), anyLong(), any()))
                 .thenThrow(new FetchFailure(Kind.NOT_FOUND, "ARCHIVE_NOT_FOUND"))
                 .thenThrow(new FetchFailure(Kind.NOT_FOUND, "ARCHIVE_NOT_FOUND"))
                 .thenReturn(archive("Error: archive appeared on 3rd try"));
@@ -227,7 +227,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-13 persistent 404 (3x) -> UNAVAILABLE (not FAILED) with 0 outbox
         UUID pPerm404 = seedPendingFailure(REPOSITORY, "1004", 1);
         reset(github);
-        when(github.fetch(any(), anyLong())).thenThrow(new FetchFailure(Kind.NOT_FOUND, "ARCHIVE_NOT_FOUND"));
+        when(github.fetch(any(), anyLong(), any())).thenThrow(new FetchFailure(Kind.NOT_FOUND, "ARCHIVE_NOT_FOUND"));
         for (int i = 0; i < 3; i++) {
             makeJobDue(pPerm404);
             fetch.runOne();
@@ -243,7 +243,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-15 CIRCUIT_OPEN -> RETRY_WAIT and refunds attempt so retry budget is not burned
         UUID pCircuit = seedPendingFailure(REPOSITORY, "1005", 1);
         reset(github);
-        when(github.fetch(any(), anyLong())).thenThrow(new FetchFailure(Kind.CIRCUIT_OPEN, "CIRCUIT_OPEN", 30));
+        when(github.fetch(any(), anyLong(), any())).thenThrow(new FetchFailure(Kind.CIRCUIT_OPEN, "CIRCUIT_OPEN", 30));
         makeJobDue(pCircuit);
         fetch.runOne();
         assertThat(logStatus(pCircuit)).isEqualTo("RETRY_WAIT");
@@ -252,7 +252,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-09 corrupt archive -> UNAVAILABLE
         UUID pCorrupt = seedPendingFailure(REPOSITORY, "1006", 1);
         reset(github);
-        when(github.fetch(any(), anyLong())).thenReturn(
+        when(github.fetch(any(), anyLong(), any())).thenReturn(
                 new GitHubActionsReadClient.Archive("bad-zip".getBytes(StandardCharsets.UTF_8), List.of(), false));
         makeJobDue(pCorrupt);
         fetch.runOne();
@@ -262,7 +262,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         // LOG-12 + OPS-04: ACTIONS_READ_DENIED -> PERMISSION_DENIED -> exact runbook SQL requeue -> READY
         UUID pDenied = seedPendingFailure(REPOSITORY, "1007", 1);
         reset(github);
-        when(github.fetch(any(), anyLong()))
+        when(github.fetch(any(), anyLong(), any()))
                 .thenThrow(new FetchFailure(Kind.DENIED, "ACTIONS_READ_DENIED"))
                 .thenReturn(archive("Error: recovered via runbook requeue"));
         makeJobDue(pDenied);
@@ -310,7 +310,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         var bothFetching = new CountDownLatch(2);
         var release = new CountDownLatch(1);
         var tokens = new java.util.concurrent.ConcurrentHashMap<UUID, UUID>();
-        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
             GitHubActionsReadClient.Target target = call.getArgument(0);
             UUID pid = jdbc.queryForObject("SELECT id FROM ci_pipelines WHERE pipeline_id=?", UUID.class, target.runId());
             UUID token = jdbc.queryForObject("SELECT claim_token FROM ci_log_fetch_jobs WHERE pipeline_id=?", UUID.class, pid);
@@ -367,7 +367,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         var entered = new CountDownLatch(1);
         var failNow = new CountDownLatch(1);
         reset(github);
-        when(github.fetch(any(), anyLong()))
+        when(github.fetch(any(), anyLong(), any()))
                 .thenAnswer(call -> {
                     entered.countDown();
                     if (!failNow.await(CONCURRENCY_WAIT_SECONDS, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
@@ -401,7 +401,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
         UUID p2 = seedPendingFailure(REPOSITORY, "2102", 1);
         jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()-interval '2 seconds' WHERE pipeline_id=?", p1);
         jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()-interval '1 second' WHERE pipeline_id=?", p2);
-        when(github.fetch(any(), anyLong())).thenReturn(archive("Error: next due job claimed"));
+        when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: next due job claimed"));
 
         try (var peer = dataSource.getConnection()) {
             peer.setAutoCommit(false);
@@ -434,7 +434,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
 
         fetch.runOne();
 
-        org.mockito.Mockito.verify(github, org.mockito.Mockito.never()).fetch(any(), anyLong());
+        org.mockito.Mockito.verify(github, org.mockito.Mockito.never()).fetch(any(), anyLong(), any());
         assertThat(logStatus(pipeline)).isEqualTo("UNAVAILABLE");
         assertThat(jobMap(pipeline)).containsEntry("status", "FAILED")
                 .containsEntry("error_code", "REPOSITORY_BINDING_CHANGED");
@@ -442,10 +442,28 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     }
 
     @Test
+    void aDisconnectDuringTheDownloadEndsTheClaimBeforeTheNextRequest() throws Exception {
+        UUID pipeline = seedPendingFailure(REPOSITORY, "2202", 1);
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
+            java.util.function.BooleanSupplier live = call.getArgument(2);
+            assertThat(live.getAsBoolean()).isTrue();
+            jdbc.update("UPDATE ci_log_fetch_jobs SET status='FAILED', claim_token=NULL, lease_until=NULL WHERE pipeline_id=?",
+                    pipeline);
+            assertThat(live.getAsBoolean()).as("the claim ended").isFalse();
+            throw new FetchFailure(Kind.TRANSIENT, "GITHUB_NETWORK");
+        });
+
+        fetch.runOne();
+
+        assertThat(jobMap(pipeline)).containsEntry("status", "FAILED");
+        assertThat(count("ci_failure_event_outbox")).isZero();
+    }
+
+    @Test
     void outboxHandlesCrashRedeliveryExhaustionRunbookRequeuePauseResumeAndConsumerSemantics() throws Exception {
         // EVT-02: simulated crash after publish before mark PUBLISHED -> same eventId redelivered, inbox dedupes to 1
         UUID p1 = seedPendingFailure(REPOSITORY, "3001", 1);
-        when(github.fetch(any(), anyLong())).thenReturn(archive("Error: crash redelivery test"));
+        when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: crash redelivery test"));
         fetch.runOne();
         UUID originalEventId = jdbc.queryForObject(
                 "SELECT id FROM ci_failure_event_outbox WHERE pipeline_id=?", UUID.class, p1);
@@ -555,7 +573,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
             // READ-01 / READ-02 / READ-04: cross-attempt mismatch, forged provenance, digest preservation on truncation
             UUID p1 = seedPendingFailure(REPOSITORY, "4001", 1);
             UUID p2 = seedPendingFailure(REPOSITORY, "4001", 2);
-            when(github.fetch(any(), anyLong()))
+            when(github.fetch(any(), anyLong(), any()))
                     .thenReturn(archive("Authorization: Bearer " + SECRET_CANARY + "\n" + SIGNED_URL_CANARY + "\nError: attempt one unique trace"))
                     .thenReturn(archive("Error: attempt two unique trace"));
             fetch.runOne();
@@ -591,7 +609,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
 
             // DEL-03: purge must KEEP expired READY snippet while outbox is still PENDING/PROCESSING
             UUID pRetain = seedPendingFailure(REPOSITORY, "4002", 1);
-            when(github.fetch(any(), anyLong())).thenReturn(archive("Error: keep while outbox pending"));
+            when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: keep while outbox pending"));
             fetch.runOne();
             jdbc.update("UPDATE ci_failures SET log_ready_at=now()-interval '10 days', log_expires_at=now()-interval '1 day' WHERE pipeline_id=?", pRetain);
             outbox.purge();
@@ -609,7 +627,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
             UUID pWsJob = seedPendingFailure(REPOSITORY_B, "5001", 1);
             UUID pWsOutbox = seedPendingFailure(REPOSITORY_B, "5002", 1);
             jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()+interval '1 hour' WHERE pipeline_id=?", pWsJob);
-            when(github.fetch(any(), anyLong())).thenReturn(archive("Error: workspace B pending outbox"));
+            when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: workspace B pending outbox"));
             fetch.runOne();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ci_failure_event_outbox WHERE repository_id=?", Long.class, REPOSITORY_B))
                     .isOne();
@@ -622,7 +640,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
             // DEL-02: repo deleted AFTER pre-publish check, BEFORE consumer read -> reader returns NOT_FOUND
             UUID pRace = seedPendingFailure(REPOSITORY, "4003", 1);
             jdbc.update("UPDATE ci_log_fetch_jobs SET next_attempt_at=now()-interval '1 second' WHERE pipeline_id=?", pRace);
-            when(github.fetch(any(), anyLong())).thenReturn(archive("Error: delete before read"));
+            when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: delete before read"));
             fetch.runOne();
             consumer.reset();
             consumer.deleteRepoBeforeRead = true;
@@ -635,7 +653,7 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
                     VALUES (?,?,'GITHUB','501','repo-a','https://github.com/example/repo-a','ref:a')
                     """, REPOSITORY, workspace);
             UUID pDenied = seedPendingFailure(REPOSITORY, "4004", 1);
-            when(github.fetch(any(), anyLong())).thenThrow(new FetchFailure(Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED"));
+            when(github.fetch(any(), anyLong(), any())).thenThrow(new FetchFailure(Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED"));
             fetch.runOne();
             assertThat(logStatus(pDenied)).isEqualTo("PERMISSION_DENIED");
 

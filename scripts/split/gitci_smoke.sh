@@ -40,7 +40,7 @@ stack start rabbitmq
 await_value PUBLISHED gitci_sql -c 'SELECT status FROM git_domain_event_outbox'
 stack stop auth
 stack start board
-await_value "$inprog_col_id|2" board_sql -c "SELECT column_id,version FROM tasks WHERE id='$git_task'"
+await_value "$inprog_col_id|$((git_version + 1))" board_sql -c "SELECT column_id,version FROM tasks WHERE id='$git_task'"
 await_value 1 board_sql -c "SELECT count(*) FROM board_audit_events WHERE resource_id='$git_task' AND cause='GIT'"
 inbox="SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='task.status_changed'"
 [[ "$(notif_sql -c "$inbox")" == 0 ]]
@@ -53,7 +53,7 @@ stack start auth
 await_value 1 notif_sql -c "$inbox AND recipient_id='$user_id'"
 [[ "$(push_event)" == 204 ]]
 [[ "$(gitci_sql -c 'SELECT count(*) FROM git_domain_event_outbox')" == 1 ]]
-[[ "$(board_sql -c "SELECT version FROM tasks WHERE id='$git_task'")" == 2 ]]
+[[ "$(board_sql -c "SELECT version FROM tasks WHERE id='$git_task'")" == "$((git_version + 1))" ]]
 [[ "$(notif_sql -c "$inbox")" == 1 ]]
 echo "D5.1 signed push $key replay, recovery and inbox: PASS"
 # A mounted, synthetic provider log keeps this test isolated from GitHub.

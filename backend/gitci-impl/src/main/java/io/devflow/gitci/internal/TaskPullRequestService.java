@@ -3,8 +3,11 @@ package io.devflow.gitci.internal;
 import io.devflow.gitci.api.TaskPullRequestDetailsResponse;
 import io.devflow.gitci.api.TaskPullRequestListResponse;
 import io.devflow.gitci.api.TaskPullRequestListResponse.PullRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -27,11 +30,14 @@ class TaskPullRequestService {
     private final GitCiReadService access;
     private final JdbcTemplate jdbc;
     private final GitHubPullRequestReader provider;
+    private final ObjectProvider<GitCiRestConfiguration.RequestDeadline> deadline;
 
-    TaskPullRequestService(GitCiReadService access, JdbcTemplate jdbc, GitHubPullRequestReader provider) {
+    TaskPullRequestService(GitCiReadService access, JdbcTemplate jdbc, GitHubPullRequestReader provider,
+                           ObjectProvider<GitCiRestConfiguration.RequestDeadline> deadline) {
         this.access = access;
         this.jdbc = jdbc;
         this.provider = provider;
+        this.deadline = deadline;
     }
 
     TaskPullRequestListResponse list(UUID workspaceId, UUID taskId, int page) {
@@ -67,8 +73,21 @@ class TaskPullRequestService {
                         rs.getString("repository_url"), rs.getInt("pr_number")), workspaceId, taskId, prId)
                         .stream().findFirst().orElseThrow(GitCiReadException::pullRequestNotFound);
             });
-            return provider.read(workspaceId, taskId, prId, target);
+            var request = deadline.getIfAvailable();
+            return provider.read(workspaceId, taskId, prId, target, new GitHubPullRequestReader.CallLimit(
+                    request == null ? Instant.MAX : request.expiresAt(), () -> connected(target)));
         });
+    }
+
+    private boolean connected(RepositoryPullRequest target) {
+        try {
+            return Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM repositories
+                                   WHERE id = ? AND remote_repo_id = ? AND disconnected_at IS NULL)
+                    """, Boolean.class, target.repositoryId(), target.remoteRepositoryId()));
+        } catch (DataAccessException unknown) {
+            return false;
+        }
     }
 
     record RepositoryPullRequest(UUID repositoryId, String remoteRepositoryId,

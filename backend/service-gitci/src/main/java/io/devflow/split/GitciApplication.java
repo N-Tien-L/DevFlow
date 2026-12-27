@@ -4,11 +4,16 @@ import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 
 public final class GitciApplication {
     public static void main(String[] args) throws Exception {
@@ -16,7 +21,26 @@ public final class GitciApplication {
             runFixture(args);
             return;
         }
-        Database.launch("gitci", 4, args, GitCiRuntime::start);
+        Database.launch("gitci", 4, args, (data, beans) -> {
+            GitCiRuntime.start(data, beans);
+            registerRest(data, beans);
+        });
+    }
+
+    static void registerRest(DataSource data, SingletonBeanRegistry beans) {
+        beans.registerSingleton("gitCiDataSource", data);
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(GitCiOwnerConfiguration.class);
+    }
+
+    static byte[] loadRepositoryKey(String file) {
+        if (file == null || file.isBlank()) return null;
+        try {
+            byte[] key = Base64.getDecoder().decode(Files.readString(Path.of(file)).strip());
+            if (key.length == 32) return key;
+        } catch (IOException | IllegalArgumentException invalid) {
+            throw new IllegalStateException("GitCI repository key is unavailable.");
+        }
+        throw new IllegalStateException("GitCI repository key is unavailable.");
     }
 
     private static void runFixture(String[] args) throws Exception {

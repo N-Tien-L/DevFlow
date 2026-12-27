@@ -195,7 +195,7 @@ class CiFailureClusterIntegrationTest extends SharedPostgresDatabase {
                 WHERE id=?
                 """, failure);
         jdbc.update("INSERT INTO ci_log_fetch_jobs(pipeline_id,failure_id) VALUES (?,?)", pipeline, failure);
-        when(github.fetch(any(), anyLong())).thenReturn(archive("ValueError: synthetic failure\n"));
+        when(github.fetch(any(), anyLong(), any())).thenReturn(archive("ValueError: synthetic failure\n"));
         var seen = new AtomicReference<CiFailureRecordedEvent>();
         ApplicationListener<PayloadApplicationEvent<?>> listener = event -> {
             if (event.getPayload() instanceof CiFailureRecordedEvent recorded && recorded.failureId().equals(failure)) {

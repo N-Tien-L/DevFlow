@@ -30,6 +30,7 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -112,20 +113,21 @@ class GitHubActionsReadClient {
                 .disableAuthCaching().disableContentCompression().setUserAgent("DevFlow GitCI").build();
     }
 
-    Archive fetch(Target target, long deadline) {
+    /** Asks {@code live} before every request, so a repository disconnected midway gets no further call. */
+    Archive fetch(Target target, long deadline, BooleanSupplier live) {
         String token = properties.token(target.repository(), target.remoteId());
         if (token == null) throw new FetchFailure(Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED");
         try {
-            return breaker.executeSupplier(() -> download(target, token, deadline));
+            return breaker.executeSupplier(() -> download(target, token, deadline, live));
         } catch (CallNotPermittedException ex) {
             throw new FetchFailure(Kind.CIRCUIT_OPEN, "CIRCUIT_OPEN", 30);
         }
     }
 
-    private Archive download(Target target, String token, long deadline) {
+    private Archive download(Target target, String token, long deadline, BooleanSupplier live) {
         String endpoint = "https://" + API + "/repos/" + repositorySlug(target.url())
                 + "/actions/runs/" + target.runId() + "/attempts/" + target.attempt();
-        JsonNode run = json(endpoint, token, deadline, "RUN_NOT_FOUND");
+        JsonNode run = json(endpoint, token, deadline, live, "RUN_NOT_FOUND");
         if (!sameInteger(run.path("id"), target.runId()) || !sameInteger(run.path("run_attempt"), target.attempt())
                 || !sameInteger(run.path("repository").path("id"), target.remoteId())
                 || !target.sha().equals(run.path("head_sha").textValue())
@@ -136,7 +138,8 @@ class GitHubActionsReadClient {
         var seen = new HashSet<Long>();
         boolean truncated = false;
         for (int page = 1; page <= properties.getMaxJobPages(); page++) {
-            JsonNode response = json(endpoint + "/jobs?per_page=" + PAGE_SIZE + "&page=" + page, token, deadline, "JOBS_NOT_FOUND");
+            JsonNode response = json(endpoint + "/jobs?per_page=" + PAGE_SIZE + "&page=" + page,
+                    token, deadline, live, "JOBS_NOT_FOUND");
             JsonNode list = response.path("jobs");
             JsonNode total = response.path("total_count");
             if (!list.isArray() || list.size() > PAGE_SIZE || !total.isIntegralNumber() || total.bigIntegerValue().signum() < 0)
@@ -164,7 +167,7 @@ class GitHubActionsReadClient {
                 break;
             }
         }
-        String location = request(URI.create(endpoint + "/logs"), token, deadline, response -> {
+        String location = request(URI.create(endpoint + "/logs"), token, deadline, live, response -> {
             if (!isRedirect(response.getCode())) {
                 check(response, "ARCHIVE_NOT_FOUND", false);
                 throw new FetchFailure(Kind.UNAVAILABLE, "ARCHIVE_REDIRECT_REQUIRED");
@@ -175,7 +178,7 @@ class GitHubActionsReadClient {
         for (int hop = 0; hop < properties.getMaxArchiveHops(); hop++) {
             URI uri = archiveUri(location, properties.getArchiveHosts());
             if (!visited.add(uri)) break;
-            ArchiveResponse reply = request(uri, null, deadline, response -> {
+            ArchiveResponse reply = request(uri, null, deadline, live, response -> {
                 if (isRedirect(response.getCode())) return new ArchiveResponse(location(response), null);
                 check(response, "ARCHIVE_NOT_FOUND", true);
                 return new ArchiveResponse(null, body(response, properties.getMaxArchiveBytes()));
@@ -186,8 +189,8 @@ class GitHubActionsReadClient {
         throw new FetchFailure(Kind.UNAVAILABLE, "ARCHIVE_REDIRECT_LIMIT");
     }
 
-    private JsonNode json(String url, String token, long deadline, String notFound) {
-        return request(URI.create(url), token, deadline, response -> {
+    private JsonNode json(String url, String token, long deadline, BooleanSupplier live, String notFound) {
+        return request(URI.create(url), token, deadline, live, response -> {
             check(response, notFound, false);
             try {
                 JsonNode data = mapper.readTree(body(response, JSON_LIMIT));
@@ -200,7 +203,9 @@ class GitHubActionsReadClient {
         });
     }
 
-    private <T> T request(URI uri, String token, long deadline, org.apache.hc.core5.http.io.HttpClientResponseHandler<T> read) {
+    private <T> T request(URI uri, String token, long deadline, BooleanSupplier live,
+                          org.apache.hc.core5.http.io.HttpClientResponseHandler<T> read) {
+        if (!live.getAsBoolean()) throw new FetchFailure(Kind.UNAVAILABLE, "REPOSITORY_BINDING_CHANGED");
         HttpGet get = new HttpGet(uri);
         if (token != null) {
             get.setHeader("Authorization", "Bearer " + token);

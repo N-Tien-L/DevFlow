@@ -3,7 +3,7 @@ package io.devflow.gitci.internal;
 import org.springframework.http.HttpStatus;
 
 /** Controlled domain error raised by authenticated GitCI read endpoints. */
-final class GitCiReadException extends RuntimeException {
+public final class GitCiReadException extends RuntimeException {
 
     private final HttpStatus status;
     private final String code;
@@ -28,7 +28,7 @@ final class GitCiReadException extends RuntimeException {
         return retryAfterSeconds;
     }
 
-    static GitCiReadException authenticationRequired() {
+    public static GitCiReadException authenticationRequired() {
         return new GitCiReadException(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED",
                 "Authentication is required to access Git & CI data.", null);
     }
@@ -72,7 +72,7 @@ final class GitCiReadException extends RuntimeException {
                 "Too many Git & CI read requests. Please retry shortly.", retryAfterSeconds);
     }
 
-    static GitCiReadException unavailable() {
+    public static GitCiReadException unavailable() {
         return new GitCiReadException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",
                 "Git & CI read service is temporarily unavailable.", null);
     }

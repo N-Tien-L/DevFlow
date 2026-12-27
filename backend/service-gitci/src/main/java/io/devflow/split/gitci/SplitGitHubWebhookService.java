@@ -104,12 +104,14 @@ public final class SplitGitHubWebhookService {
                 case "pull_request" -> handlePullRequest(repo, deliveryId, verified.payloadSha256(), payload, now);
                 case "workflow_run" -> handleWorkflowRun(repo, deliveryId, verified.payloadSha256(), payload, now);
                 default -> {
-                    if (tryRecordSimpleReceipt(repo.repositoryId(), deliveryId, verified.payloadSha256(), normalizedEvent, now)) {
+                    if (tryRecordSimpleReceipt(repo, deliveryId, verified.payloadSha256(), normalizedEvent, now)) {
                         yield WebhookOutcome.accepted();
                     }
                     yield WebhookOutcome.duplicate();
                 }
             };
+        } catch (RepositoryConnectionChanged ex) {
+            return WebhookOutcome.error(401, "WEBHOOK_UNAUTHORIZED", "Webhook signature verification failed");
         } catch (SQLException ex) {
             // A PostgreSQL lock timeout rolls back the receipt and permits redelivery.
             if ("55P03".equals(ex.getSQLState())) {
@@ -167,7 +169,7 @@ public final class SplitGitHubWebhookService {
             conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
-                lockRepositoryForWrite(conn, repo.repositoryId());
+                lockRepositoryForWrite(conn, repo);
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "push", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
@@ -268,7 +270,7 @@ public final class SplitGitHubWebhookService {
             conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
-                lockRepositoryForWrite(conn, repo.repositoryId());
+                lockRepositoryForWrite(conn, repo);
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "pull_request", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
@@ -345,7 +347,7 @@ public final class SplitGitHubWebhookService {
             Instant now) throws SQLException {
         String action = payload.path("action").asText("").trim().toLowerCase(Locale.ROOT);
         if (!"completed".equals(action)) {
-            if (tryRecordSimpleReceipt(repo.repositoryId(), deliveryId, payloadSha256, "workflow_run", now)) {
+            if (tryRecordSimpleReceipt(repo, deliveryId, payloadSha256, "workflow_run", now)) {
                 return WebhookOutcome.accepted();
             }
             return WebhookOutcome.duplicate();
@@ -373,7 +375,7 @@ public final class SplitGitHubWebhookService {
             conn.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
             conn.setAutoCommit(false);
             try {
-                lockRepositoryForWrite(conn, repo.repositoryId());
+                lockRepositoryForWrite(conn, repo);
                 if (!insertProcessingReceipt(conn, repo.repositoryId(), deliveryId, payloadSha256, "workflow_run", now)) {
                     conn.commit();
                     return WebhookOutcome.duplicate();
@@ -703,35 +705,45 @@ public final class SplitGitHubWebhookService {
                 && (repo.boardId() == null || repo.boardId().equals(ref.boardId()));
     }
 
-    private static void lockRepositoryForWrite(Connection conn, UUID repositoryId) throws SQLException {
+    private static void lockRepositoryForWrite(Connection conn, GitHubRawWebhookVerifier.VerifiedRepository repo)
+            throws SQLException {
         // Serialize before receipts and link discovery so the next writer sees the committed pipeline or links.
-        // A repository row also gives overlapping multi-commit pushes one consistent lock order.
+        // Recheck the connection verified before preflight so disconnect or reconnect wins ahead of a stale delivery.
         try (var statement = conn.createStatement()) {
             statement.execute("SET LOCAL lock_timeout = '2s'");
         }
-        try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM repositories WHERE id = ? FOR NO KEY UPDATE")) {
-            ps.setObject(1, repositoryId);
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT id FROM repositories WHERE id = ? AND disconnected_at IS NULL AND updated_at = ?
+                FOR NO KEY UPDATE
+                """)) {
+            ps.setObject(1, repo.repositoryId());
+            ps.setTimestamp(2, Timestamp.from(repo.connectionUpdatedAt()));
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new SQLException("Webhook repository disappeared before processing");
+                    throw new RepositoryConnectionChanged();
                 }
             }
         }
     }
 
+    private static final class RepositoryConnectionChanged extends RuntimeException {}
+
     private boolean tryRecordSimpleReceipt(
-            UUID repositoryId, String deliveryId, String payloadSha256, String eventName, Instant now)
+            GitHubRawWebhookVerifier.VerifiedRepository repo, String deliveryId, String payloadSha256,
+            String eventName, Instant now)
             throws SQLException {
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                lockRepositoryForWrite(conn, repo);
+                UUID repositoryId = repo.repositoryId();
                 boolean inserted = insertProcessingReceipt(conn, repositoryId, deliveryId, payloadSha256, eventName, now);
                 if (inserted) {
                     completeReceiptAndAttempt(conn, repositoryId, deliveryId, eventName, now);
                 }
                 conn.commit();
                 return inserted;
-            } catch (SQLException ex) {
+            } catch (SQLException | RuntimeException ex) {
                 conn.rollback();
                 throw ex;
             }

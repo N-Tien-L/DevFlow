@@ -307,6 +307,8 @@ class GitCiReadService {
                 new WorkspaceMembershipCheckRequestedEvent(correlationId, userId, workspaceId);
         try {
             events.publishEvent(event);
+        } catch (GitCiReadException ex) {
+            throw ex;
         } catch (RuntimeException ex) {
             log.error("Workspace membership check failed in GitCI read; correlationId={}", correlationId);
             throw GitCiReadException.unavailable();

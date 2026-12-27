@@ -15,10 +15,9 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
 
     static void start(DataSource data, SingletonBeanRegistry beans) {
-        String keyFile = System.getenv("SPLIT_GITCI_KEY_FILE");
-        if (keyFile == null) return;
+        byte[] key = GitciApplication.loadRepositoryKey(System.getenv("SPLIT_GITCI_KEY_FILE"));
+        if (key == null) return;
         try {
-            byte[] key = Base64.getDecoder().decode(Files.readString(Path.of(keyFile)).strip());
             var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime());
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
             var excerptReader = new GitCiScopedExcerptReader(data);

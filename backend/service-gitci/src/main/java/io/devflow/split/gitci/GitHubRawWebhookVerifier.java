@@ -48,7 +48,8 @@ public final class GitHubRawWebhookVerifier {
             UUID workspaceId,
             UUID boardId,
             String remoteRepoId,
-            String repoName) {
+            String repoName,
+            Instant connectionUpdatedAt) {
     }
 
     public record VerificationResult(
@@ -144,7 +145,7 @@ public final class GitHubRawWebhookVerifier {
         return VerificationResult.success(
                 new VerifiedRepository(
                         repo.repositoryId(), repo.workspaceId(), repo.boardId(),
-                        repo.remoteRepoId(), repo.repoName()),
+                        repo.remoteRepoId(), repo.repoName(), repo.connectionUpdatedAt()),
                 payload,
                 sha256Hex(rawBody));
     }
@@ -201,16 +202,18 @@ public final class GitHubRawWebhookVerifier {
             String repoName,
             String currentCiphertext,
             String previousCiphertext,
-            Instant previousValidUntil) {
+            Instant previousValidUntil,
+            Instant connectionUpdatedAt) {
     }
 
     private StoredRepositorySecrets loadRepositorySecrets(UUID repositoryId) throws SQLException {
         try (Connection conn = gitciDataSource.getConnection();
                 PreparedStatement ps = conn.prepareStatement("""
                         SELECT id, workspace_id, board_id, remote_repo_id, name,
-                               webhook_secret_ciphertext, previous_webhook_secret_ciphertext, previous_secret_valid_until
+                               webhook_secret_ciphertext, previous_webhook_secret_ciphertext, previous_secret_valid_until,
+                               updated_at
                         FROM repositories
-                        WHERE id = ?
+                        WHERE id = ? AND disconnected_at IS NULL
                         """)) {
             ps.setObject(1, repositoryId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -226,7 +229,8 @@ public final class GitHubRawWebhookVerifier {
                         rs.getString(5),
                         rs.getString(6),
                         rs.getString(7),
-                        prevUntil == null ? null : prevUntil.toInstant());
+                        prevUntil == null ? null : prevUntil.toInstant(),
+                        rs.getTimestamp(9).toInstant());
             }
         }
     }
