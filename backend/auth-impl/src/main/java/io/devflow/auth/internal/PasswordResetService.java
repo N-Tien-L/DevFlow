@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -65,7 +66,7 @@ public class PasswordResetService {
     private final RateLimiterService rateLimiterService;
     private final TurnstileService turnstileService;
     private final SessionRevocationService sessionRevocationService;
-    private final StompSessionCloser stompSessionCloser;
+    private final ObjectProvider<StompSessionCloser> stompSessionCloser;
     private final ApplicationEventPublisher eventPublisher;
     private final AuthMetrics metrics;
     private final Clock clock;
@@ -82,7 +83,7 @@ public class PasswordResetService {
             RateLimiterService rateLimiterService,
             TurnstileService turnstileService,
             SessionRevocationService sessionRevocationService,
-            StompSessionCloser stompSessionCloser,
+            ObjectProvider<StompSessionCloser> stompSessionCloser,
             ApplicationEventPublisher eventPublisher,
             AuthMetrics metrics,
             Clock clock,
@@ -214,7 +215,8 @@ public class PasswordResetService {
                         userId, revokedAccessTokens);
                 sessionRevocationService.evict(userId);
                 // Off this thread: the transaction releases its connection only after this callback returns.
-                stompSessionCloser.closeSessions(userId, "password reset");
+                // Split Auth has no sockets: its gateway owns them.
+                stompSessionCloser.ifAvailable(sockets -> sockets.closeSessions(userId, "password reset"));
             }
         });
     }

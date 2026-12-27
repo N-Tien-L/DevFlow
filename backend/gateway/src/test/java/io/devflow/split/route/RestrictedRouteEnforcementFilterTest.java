@@ -84,8 +84,8 @@ class RestrictedRouteEnforcementFilterTest {
             return "ok";
         }
 
-        @PostMapping("/api/v1/auth/register")
-        String register() {
+        @DeleteMapping("/api/v1/auth/me")
+        String deleteAccount() {
             invocations.incrementAndGet();
             return "should-never-run";
         }
@@ -133,7 +133,7 @@ class RestrictedRouteEnforcementFilterTest {
         ProbeController controller = new ProbeController();
         MockMvc mvc = buildMockMvc(new DefaultRestrictedRoutePolicy(), controller);
 
-        String body = mvc.perform(post("/api/v1/auth/register")
+        String body = mvc.perform(delete("/api/v1/auth/me")
                         .header("Authorization", "Bearer admin-token"))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -144,7 +144,7 @@ class RestrictedRouteEnforcementFilterTest {
                 .andExpect(jsonPath("$.detail").isString())
                 .andReturn().getResponse().getContentAsString();
 
-        assertNoLeaks(body, "register", "Exception", "at io.devflow", "AUTH");
+        assertNoLeaks(body, "deleteAccount", "Exception", "at io.devflow", "AUTH");
         assertEquals(0, controller.invocations.get());
     }
 
@@ -327,7 +327,7 @@ class RestrictedRouteEnforcementFilterTest {
         assertEquals(0, wrongCalls.get());
 
         // Closed route owned by AUTH -> 403 ROUTE_CLOSED
-        MockHttpServletRequest closedOwn = new MockHttpServletRequest("POST", "/api/v1/auth/register");
+        MockHttpServletRequest closedOwn = new MockHttpServletRequest("DELETE", "/api/v1/auth/me");
         MockHttpServletResponse closedResp = new MockHttpServletResponse();
         authFilter.doFilter(closedOwn, closedResp, new MockFilterChain());
         assertEquals(403, closedResp.getStatus());

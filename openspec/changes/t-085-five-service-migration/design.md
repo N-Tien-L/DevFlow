@@ -504,9 +504,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the live session that started it and never creates an account. While sign-up is closed,
-a new link also needs a GitHub verified email equal to the account email. ACTIVE accounts in the split Auth database are
-created by the operator only, so they are the approved demo identities and no second approval list exists. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. GitHub sign-up stays closed,
+so a new link also needs a GitHub verified email equal to the account email. Email registration opened with W3.1, so ACTIVE
+accounts are no longer only the operator's demo identities, and any verified user may link this way. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
@@ -514,7 +514,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 71 required, 12 optional and 114 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 119 required, 12 optional and 66 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -553,7 +553,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
 | auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | POST | `/api/v1/auth/change-password` | Required |
-| auth | POST | `/api/v1/auth/forgot-password` | Closed |
+| auth | POST | `/api/v1/auth/forgot-password` | Required |
 | auth | POST | `/api/v1/auth/invitations/accept` | Closed |
 | auth | POST | `/api/v1/auth/login` | Required |
 | auth | POST | `/api/v1/auth/logout` | Required |
@@ -570,32 +570,32 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/oauth/mobile/complete` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/exchange` | Required |
 | auth | POST | `/api/v1/auth/refresh` | Required |
-| auth | POST | `/api/v1/auth/register` | Closed |
-| auth | POST | `/api/v1/auth/resend-verification` | Closed |
-| auth | POST | `/api/v1/auth/reset-password` | Closed |
+| auth | POST | `/api/v1/auth/register` | Required |
+| auth | POST | `/api/v1/auth/resend-verification` | Required |
+| auth | POST | `/api/v1/auth/reset-password` | Required |
 | auth | POST | `/api/v1/auth/tokens` | Closed |
-| auth | POST | `/api/v1/auth/verify-email` | Closed |
+| auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Closed |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
 | board | DELETE | `/api/v1/attachments/{id}` | Optional |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
 | board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
+| board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
+| board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Required |
 | board | DELETE | `/api/v1/columns/{columnId}` | Closed |
-| board | DELETE | `/api/v1/sprints/{sprintId}/tasks` | Closed |
-| board | DELETE | `/api/v1/sprints/{sprintId}/tasks/{taskId}` | Closed |
+| board | DELETE | `/api/v1/sprints/{sprintId}/tasks` | Required |
+| board | DELETE | `/api/v1/sprints/{sprintId}/tasks/{taskId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/archive` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/archive` | Required |
+| board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
 | board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
+| board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Closed |
 | board | GET | `/api/v1/attachments/{id}/download` | Optional |
 | board | GET | `/api/v1/boards/health` | Closed |
@@ -603,14 +603,14 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/boards/{boardId}/activity` | Required |
 | board | GET | `/api/v1/boards/{boardId}/automation-rules` | Closed |
 | board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/backlog` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/backlog` | Required |
 | board | GET | `/api/v1/boards/{boardId}/columns` | Required |
-| board | GET | `/api/v1/boards/{boardId}/custom-fields` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | GET | `/api/v1/boards/{boardId}/export/csv` | Closed |
 | board | GET | `/api/v1/boards/{boardId}/export/pdf` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/filter-presets` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/filters` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/labels` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/filter-presets` | Required |
+| board | GET | `/api/v1/boards/{boardId}/filters` | Required |
+| board | GET | `/api/v1/boards/{boardId}/labels` | Required |
 | board | GET | `/api/v1/boards/{boardId}/presence` | Required |
 | board | GET | `/api/v1/boards/{boardId}/progress` | Closed |
 | board | GET | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
@@ -619,65 +619,65 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/boards/{boardId}/reports/cycle-time` | Closed |
 | board | GET | `/api/v1/boards/{boardId}/reports/lead-time` | Closed |
 | board | GET | `/api/v1/boards/{boardId}/reports/workload` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/schedule` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/sprints` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/task-templates` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/tasks/archived` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/schedule` | Required |
+| board | GET | `/api/v1/boards/{boardId}/sprints` | Required |
+| board | GET | `/api/v1/boards/{boardId}/task-templates` | Required |
+| board | GET | `/api/v1/boards/{boardId}/tasks/archived` | Required |
 | board | GET | `/api/v1/columns/{columnId}` | Required |
 | board | GET | `/api/v1/columns/{columnId}/tasks` | Required |
 | board | GET | `/api/v1/tasks/me` | Required |
 | board | GET | `/api/v1/tasks/{taskId}` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/activity` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/attachments` | Optional |
-| board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Closed |
-| board | GET | `/api/v1/tasks/{taskId}/links` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
+| board | GET | `/api/v1/tasks/{taskId}/links` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/watchers` | Closed |
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
-| board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Closed |
-| board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Closed |
-| board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Required |
+| board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
+| board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
-| board | PATCH | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Required |
 | board | PATCH | `/api/v1/columns/{columnId}` | Required |
 | board | PATCH | `/api/v1/columns/{columnId}/reorder` | Required |
-| board | PATCH | `/api/v1/sprints/{sprintId}` | Closed |
+| board | PATCH | `/api/v1/sprints/{sprintId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}` | Required |
-| board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
-| board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
 | board | POST | `/api/v1/boards/{boardId}/automation-rules` | Closed |
 | board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Closed |
 | board | POST | `/api/v1/boards/{boardId}/columns` | Required |
-| board | POST | `/api/v1/boards/{boardId}/custom-fields` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/filter-presets` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/labels` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
+| board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
+| board | POST | `/api/v1/boards/{boardId}/labels` | Required |
 | board | POST | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/sprints` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/task-templates` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/sprints` | Required |
+| board | POST | `/api/v1/boards/{boardId}/task-templates` | Required |
 | board | POST | `/api/v1/columns/{columnId}/tasks` | Required |
-| board | POST | `/api/v1/columns/{columnId}/tasks/from-template` | Closed |
-| board | POST | `/api/v1/sprints/{sprintId}/complete` | Closed |
-| board | POST | `/api/v1/sprints/{sprintId}/start` | Closed |
-| board | POST | `/api/v1/sprints/{sprintId}/tasks` | Closed |
+| board | POST | `/api/v1/columns/{columnId}/tasks/from-template` | Required |
+| board | POST | `/api/v1/sprints/{sprintId}/complete` | Required |
+| board | POST | `/api/v1/sprints/{sprintId}/start` | Required |
+| board | POST | `/api/v1/sprints/{sprintId}/tasks` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
 | board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
-| board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/comments` | Closed |
 | board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
-| board | POST | `/api/v1/tasks/{taskId}/links` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/links` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
 | board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Optional |
 | board | PUT | `/api/v1/tasks/{taskId}` | Required |
-| board | PUT | `/api/v1/tasks/{taskId}/archive` | Closed |
-| board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Closed |
-| board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Closed |
+| board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |
+| board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |
+| board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
 | gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
