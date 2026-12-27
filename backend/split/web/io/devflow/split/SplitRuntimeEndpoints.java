@@ -55,6 +55,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final Duration SLOW_BUDGET = Duration.ofSeconds(10);
     /** A model answer takes two provider attempts of 20 s and the access checks; the edge waits 65 s. */
     private static final Duration AI_BUDGET = Duration.ofSeconds(60);
+    /** An AI request holds its share of the body memory for up to a minute, and no AI text is longer than 4000 characters. */
+    private static final int MAX_AI_BODY_BYTES = 64 * 1024;
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
     private static final String AI_HEALTH_PATH = "/api/v1/ai/health";
@@ -329,7 +331,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             case GITCI -> gitciUrl;
         };
         String pathAndQuery = RequestSignature.target(path, incoming.getQueryString());
-        try (var buffered = RequestSignature.readBody(incoming)) {
+        try (var buffered = target == ServiceOwner.AI
+                ? RequestSignature.readBody(incoming, MAX_AI_BODY_BYTES) : RequestSignature.readBody(incoming)) {
             if (buffered.status() != 200) {
                 return problem(buffered.status(), buffered.code());
             }

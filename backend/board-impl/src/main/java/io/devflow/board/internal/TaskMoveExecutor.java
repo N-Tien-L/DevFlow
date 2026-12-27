@@ -109,9 +109,10 @@ public class TaskMoveExecutor {
     }
 
     /**
-     * Executes a task move with full position normalization, audit trail, and after-commit
+     * Executes a task move with audit trail and after-commit
      * {@link TaskStatusChangedEvent} emission, without broadcasting an individual STOMP frame so
      * bulk operations can coalesce affected columns into one {@code BOARD_BULK_MUTATED} frame.
+     * The caller must close the gap that the task leaves in its old column.
      */
     public MoveResult moveWithoutRealtime(TaskEntity task, BoardEntity board, ColumnEntity destination,
             Integer position, TaskStatusChangedEvent.StatusChangeCause cause, UUID actorId, UUID sourceEventId) {
@@ -166,7 +167,8 @@ public class TaskMoveExecutor {
                         destination.getStatusCategory(),
                         movedAt));
             }
-            normalizePositions(sourceRemaining);
+            // A bulk move closes the gaps once at its end: per card, 50 cards cost about 1200 updates.
+            if (publishRealtime) normalizePositions(sourceRemaining);
         }
         normalizePositions(reorderedDestination);
         if (changed) {

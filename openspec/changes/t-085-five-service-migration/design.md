@@ -299,8 +299,9 @@ layer waits longer than the one inside it.
 | Gateway budget for an AI write, never repeated | 60 s |
 | Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
 
-AI starts no attempt that could end later than 4 s before the gateway's deadline, and none
-after a request timeout. A servlet cannot see that a client left while it waits, so the cap of
+AI starts no attempt that could end later than 4 s before the gateway's deadline. A second
+attempt follows only a connection that never opened, an error status other than 504 or an unusable
+answer, never a timeout or a broken connection. The web app waits 65 s. A servlet cannot see that a client left while it waits, so the cap of
 two attempts is what bounds the cost of an abandoned request. The provider key is read only from
 the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
 `DEVFLOW_AI_OFFLINE=false`.
