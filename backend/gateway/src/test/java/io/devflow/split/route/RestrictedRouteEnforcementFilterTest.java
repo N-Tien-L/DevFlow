@@ -469,7 +469,7 @@ class RestrictedRouteEnforcementFilterTest {
         var auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var authCalls = new AtomicInteger();
         var sessionStatus = new AtomicInteger(200);
-        auth.createContext("/api/v1/auth/me", exchange -> {
+        auth.createContext("/internal/auth/session", exchange -> {
             try (exchange) {
                 authCalls.incrementAndGet();
                 int status = "Bearer valid-access-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))

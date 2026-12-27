@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.regex.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -32,6 +33,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
 
     private static final String PROBLEM_TYPE_PREFIX = "https://devflow.io/problems/";
     private static final int DEFAULT_MANAGEMENT_PORT = 8081;
+    private static final String UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+    private static final Pattern AUTH_DECISION_PATH = Pattern.compile("/internal/auth/(?:session|me/workspaces|workspaces/"
+            + UUID_PATTERN + "/(?:access|members/" + UUID_PATTERN + "(?:," + UUID_PATTERN + "){0,99}))");
 
     private final RestrictedRoutePolicy policy;
     private final boolean directOwnerCall;
@@ -126,6 +130,13 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             return;
         }
 
+        if (directOwnerCall && targetOwner == ServiceOwner.AUTH && "GET".equals(method)
+                && AUTH_DECISION_PATH.matcher(rawPath).matches()) {
+            // The handler accepts only a signed caller. The gateway denies this path as unclassified.
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         RouteMatchRequest matchRequest = new RouteMatchRequest(
                 method,
                 rawPath,
@@ -141,15 +152,13 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
             return;
         }
         ServiceOwner owner = decision.matchedEntry().owner();
-        if (!directOwnerCall && owner == ServiceOwner.NOTIFICATION && headers.keySet().stream()
-                .map(name -> name.toLowerCase(Locale.ROOT))
-                .anyMatch(name -> name.equals("x-split-caller") || name.equals("x-split-ts") || name.equals("x-split-sig"))) {
+        if (!directOwnerCall && headers.keySet().stream()
+                .anyMatch(name -> name.toLowerCase(Locale.ROOT).startsWith("x-split-"))) {
             writeProblemDetail(response, RouteDecision.deny(403, RouteDecision.CODE_FORGED_IDENTITY_HEADER,
                     RouteDecisionReason.DENIED_FORGED_INTERNAL_HEADER, null));
             return;
         }
-        if (!directOwnerCall && proxy != null && (owner == ServiceOwner.AUTH || owner == ServiceOwner.BOARD
-                || owner == ServiceOwner.NOTIFICATION)) {
+        if (!directOwnerCall && proxy != null && proxy.forwards(owner, rawPath)) {
             writeProxyResponse(response, proxy.forward(owner, rawPath, request));
             return;
         }
@@ -255,5 +264,10 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     @FunctionalInterface
     public interface OwnerProxy {
         ResponseEntity<?> forward(ServiceOwner owner, String path, HttpServletRequest request);
+
+        /** Required routes that this returns false for are answered by the gateway itself or not at all. */
+        default boolean forwards(ServiceOwner owner, String path) {
+            return owner != ServiceOwner.AI && owner != ServiceOwner.GITCI;
+        }
     }
 }

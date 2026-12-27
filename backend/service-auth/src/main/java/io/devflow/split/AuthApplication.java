@@ -28,6 +28,7 @@ public final class AuthApplication {
                     default -> throw new IllegalArgumentException();
                 }));
             }
+            beans.registerSingleton("membershipReads", new AuthMembershipReads(data));
             beans.registerSingleton(
                 "liveAuthDecisions", LiveInternalAuthDecisionService.forRuntime(data));
         });

@@ -1,0 +1,260 @@
+package io.devflow.split;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import io.devflow.split.contract.auth.AuthDecisionRequest;
+import io.devflow.split.contract.auth.AuthDecisionResponse;
+import io.devflow.split.contract.auth.AuthDecisionStatus;
+import io.devflow.split.contract.auth.InternalAuthDecisionService;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+/** What every owner relies on: signed forwarding from the gateway and private decisions from Auth. */
+class OwnerRuntimeContractTest {
+    private static final byte[] KEY = "contract-test-key".getBytes(StandardCharsets.UTF_8);
+    private static final UUID ACTOR = UUID.randomUUID();
+    private static final UUID MEMBER = UUID.randomUUID();
+    private static final UUID STRANGER = UUID.randomUUID();
+    private static final UUID WORKSPACE = UUID.randomUUID();
+    private static final String JWT = "Bearer fixture-token";
+    private static final String REPOSITORIES = "/api/v1/gitci/workspaces/" + WORKSPACE + "/repositories";
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final AtomicReference<MockHttpServletRequest> FORWARDED = new AtomicReference<>();
+    private static final AtomicInteger UPSTREAM_CALLS = new AtomicInteger();
+    private static final AtomicReference<Boolean> BROKEN = new AtomicReference<>(false);
+
+    @TempDir static Path temp;
+    private static ServletWebServerApplicationContext auth;
+    private static ServletWebServerApplicationContext gateway;
+    private static HttpServer upstream;
+
+    @BeforeAll
+    static void start() throws Exception {
+        String key = "--devflow.split.internal-secret-file=" + Files.write(temp.resolve("key"), KEY);
+        auth = run("auth", Map.of("decisions", new Decisions(), "membershipReads", new Memberships()), key);
+        upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        upstream.createContext("/", exchange -> {
+            try (exchange) {
+                UPSTREAM_CALLS.incrementAndGet();
+                var seen = new MockHttpServletRequest(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
+                exchange.getRequestHeaders().forEach((name, values) -> values.forEach(value -> seen.addHeader(name, value)));
+                FORWARDED.set(seen);
+                exchange.getResponseHeaders().set("ETag", "\"4\"");
+                exchange.sendResponseHeaders(204, -1);
+            }
+        });
+        upstream.start();
+        gateway = run("", Map.of(), key, "--devflow.split.auth-url=" + base(auth),
+                "--devflow.split.gitci-url=http://127.0.0.1:" + upstream.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stop() {
+        gateway.close();
+        auth.close();
+        upstream.stop(0);
+        HTTP.close();
+    }
+
+    @BeforeEach
+    void reset() {
+        FORWARDED.set(null);
+        UPSTREAM_CALLS.set(0);
+        BROKEN.set(false);
+    }
+
+    @Test
+    void ownersReadRoleWorkspacesAndMembersFromAuth() {
+        var board = owner("board");
+        var deadline = Instant.now().plusSeconds(2);
+
+        var access = board.checkWorkspaceAccess(session(), WORKSPACE, deadline);
+        assertEquals(200, access.status());
+        assertEquals(ACTOR, access.actorUserId());
+        assertEquals("OWNER", access.role());
+        assertEquals(403, board.checkWorkspaceAccess(session(), UUID.randomUUID(), deadline).status());
+
+        var workspaces = board.listWorkspaces(session(), deadline);
+        assertEquals(List.of(new MembershipReads.WorkspaceItem(WORKSPACE, "Demo")), workspaces.items());
+
+        var members = board.checkMembers(session(), WORKSPACE, List.of(MEMBER, STRANGER, MEMBER), deadline);
+        assertEquals(Map.of(MEMBER, true, STRANGER, false), members.members());
+        assertEquals(403, owner("gitci").checkMembers(session(), WORKSPACE, List.of(MEMBER), deadline)
+                .decision().status());
+
+        BROKEN.set(true);
+        assertEquals(503, board.checkWorkspaceAccess(session(), WORKSPACE, deadline).status());
+        assertEquals(503, board.checkMembers(session(), WORKSPACE, List.of(MEMBER), deadline).decision().status());
+        assertEquals(503, board.checkWorkspaceAccess(session(), WORKSPACE, Instant.now().minusMillis(1)).status());
+    }
+
+    @Test
+    void decisionsNeedASignatureAndNeverPassTheGateway() throws Exception {
+        for (String path : List.of("/internal/auth/session", "/internal/auth/me/workspaces",
+                "/internal/auth/workspaces/" + WORKSPACE + "/access",
+                "/internal/auth/workspaces/" + WORKSPACE + "/members/" + MEMBER)) {
+            assertEquals(403, send(auth, "GET", path, Map.of("Authorization", JWT)).statusCode(), path);
+            assertEquals(404, send(gateway, "GET", path, Map.of("Authorization", JWT)).statusCode(), path);
+            assertEquals(404, send(auth, "POST", path, Map.of("Authorization", JWT)).statusCode(), path);
+        }
+    }
+
+    @Test
+    void gatewaySignsTheDeadlineAndTheClientAddressItSaw() throws Exception {
+        var response = send(gateway, "GET", REPOSITORIES + "?page=1", Map.of("Authorization", JWT,
+                "X-Forwarded-For", "198.51.100.7, 203.0.113.9", "Cookie", "refresh=secret", "If-Match", "\"3\""));
+        assertEquals(204, response.statusCode());
+        assertEquals("\"4\"", response.headers().firstValue("ETag").orElseThrow());
+        var seen = FORWARDED.get();
+        assertEquals("203.0.113.9", SplitRuntimeEndpoints.clientAddress(seen));
+        assertNull(seen.getHeader("Cookie"));
+        assertEquals("\"3\"", seen.getHeader("If-Match"));
+
+        var gitci = owner("gitci");
+        var later = Instant.now().plusSeconds(60);
+        var proof = gitci.verifyGateway(seen, later);
+        assertEquals(200, proof.status());
+        assertTrue(proof.expiresAt().isBefore(Instant.now().plusSeconds(2)));
+        assertEquals(ACTOR, gitci.verifySession(seen, later).actorUserId());
+
+        for (String header : List.of("X-Split-Client-Ip", "X-Split-Deadline")) {
+            Object original = seen.getHeader(header);
+            seen.removeHeader(header);
+            assertEquals(403, gitci.verifyGateway(seen, later).status(), "without " + header);
+            seen.addHeader(header, header.endsWith("Ip") ? "192.0.2.1" : later.toString());
+            assertEquals(403, gitci.verifyGateway(seen, later).status(), "changed " + header);
+            seen.removeHeader(header);
+            seen.addHeader(header, original);
+        }
+        assertEquals(503, gitci.verifyGateway(seen, Instant.now().minusMillis(1)).status());
+    }
+
+    @Test
+    void gatewayRefusesForgedHeadersMissingSessionsAndTheWebhook() throws Exception {
+        assertEquals(403, send(gateway, "GET", REPOSITORIES,
+                Map.of("Authorization", JWT, "X-Split-Client-Ip", "192.0.2.1")).statusCode());
+        assertEquals(401, send(gateway, "GET", REPOSITORIES, Map.of()).statusCode());
+        assertEquals(401, send(gateway, "GET", REPOSITORIES, Map.of("Authorization", "Bearer revoked")).statusCode());
+        assertEquals(404, send(gateway, "POST", "/api/v1/gitci/webhook/github", Map.of()).statusCode());
+        assertEquals(0, UPSTREAM_CALLS.get());
+    }
+
+    @Test
+    void anOwnerWithItsOwnRoutesReplacesTheInterimOnes() throws Exception {
+        assertEquals(200, send(auth, "GET", "/api/v1/auth/providers", Map.of()).statusCode());
+        try (var real = run("auth", Map.of("ownerRestRoutes", "service-auth"))) {
+            assertEquals(404, send(real, "GET", "/api/v1/auth/providers", Map.of()).statusCode());
+            assertEquals(403, send(real, "GET", "/internal/auth/session", Map.of()).statusCode());
+        }
+    }
+
+    private static SplitRuntimeEndpoints owner(String name) {
+        return new SplitRuntimeEndpoints(name, null, null, null, null, null, base(auth), base(auth),
+                base(auth), base(auth), KEY);
+    }
+
+    private static MockHttpServletRequest session() {
+        var request = new MockHttpServletRequest("GET", "/");
+        request.addHeader("Authorization", JWT);
+        return request;
+    }
+
+    private static HttpResponse<String> send(ServletWebServerApplicationContext server, String method, String path,
+            Map<String, String> headers) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base(server) + path))
+                .method(method, HttpRequest.BodyPublishers.noBody());
+        headers.forEach(request::header);
+        var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        return response;
+    }
+
+    private static String base(ServletWebServerApplicationContext context) {
+        return "http://127.0.0.1:" + context.getWebServer().getPort();
+    }
+
+    private static ServletWebServerApplicationContext run(String owner, Map<String, Object> beans, String... args) {
+        var app = new SpringApplication(Management.class);
+        var defaults = new HashMap<String, Object>(Management.defaults(owner));
+        defaults.putAll(Map.of("server.port", "0", "management.server.port", "-1", "spring.main.banner-mode", "off"));
+        app.setDefaultProperties(defaults);
+        app.addInitializers(context -> {
+            context.getBeanFactory().registerSingleton("ready", (BooleanSupplier) () -> true);
+            context.getBeanFactory().registerSingleton("onShutdown", (Runnable) () -> { });
+            beans.forEach(context.getBeanFactory()::registerSingleton);
+        });
+        return (ServletWebServerApplicationContext) app.run(args);
+    }
+
+    private static final class Decisions implements InternalAuthDecisionService {
+        @Override
+        public AuthDecisionResponse evaluate(AuthDecisionRequest request) {
+            Instant now = Instant.now();
+            if (!request.operation().isPermittedCaller(request.callerService()) || request.targetWorkspaceId() != null
+                    && !WORKSPACE.equals(request.targetWorkspaceId())) {
+                return AuthDecisionResponse.deny(AuthDecisionStatus.DENY_FORBIDDEN, 403,
+                        AuthDecisionResponse.CODE_FORBIDDEN, now);
+            }
+            return JWT.endsWith(request.presentedCredential())
+                    ? AuthDecisionResponse.allow(ACTOR, UUID.randomUUID(), 0, request.targetWorkspaceId(),
+                            request.callerService(), request.assertionId(), now, now.plusSeconds(1))
+                    : AuthDecisionResponse.deny(AuthDecisionStatus.DENY_REVOKED, 401,
+                            AuthDecisionResponse.CODE_SESSION_REVOKED, now);
+        }
+
+        @Override public boolean isPreboundOAuthIdentityAllowed(long id, String email) { return false; }
+        @Override public void revokeSessionFamily(UUID user, UUID session) { }
+        @Override public void revokeAllUserSessions(UUID user) { }
+    }
+
+    private static final class Memberships implements MembershipReads {
+        @Override
+        public Optional<String> role(UUID userId, UUID workspaceId) {
+            failWhenBroken();
+            return Optional.of("OWNER");
+        }
+
+        @Override
+        public List<WorkspaceItem> workspaces(UUID userId) {
+            return List.of(new WorkspaceItem(WORKSPACE, "Demo"));
+        }
+
+        @Override
+        public Set<UUID> members(UUID workspaceId, List<UUID> userIds) {
+            failWhenBroken();
+            return Set.of(MEMBER);
+        }
+
+        private static void failWhenBroken() {
+            if (BROKEN.get()) {
+                throw new IllegalStateException("database is down");
+            }
+        }
+    }
+}
