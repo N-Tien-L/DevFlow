@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,6 +69,7 @@ class GitHubRepositoryOnboardingService {
     private final MeterRegistry metrics;
     private final WorkspaceWriteFence writeFence;
     private final GitHubWebhookProperties webhookProperties;
+    private final BooleanSupplier webhookReceiver;
     private final GitHubWebhookSignatureVerifier verifier = new GitHubWebhookSignatureVerifier(Clock.systemUTC());
 
     GitHubRepositoryOnboardingService(
@@ -95,6 +97,14 @@ class GitHubRepositoryOnboardingService {
             MeterRegistry metrics,
             WorkspaceWriteFence writeFence,
             GitHubWebhookProperties webhookProperties) {
+        this(jdbc, txManager, authApi, boardApi, rateLimiter, cipher, properties, metrics, writeFence,
+                webhookProperties, webhookProperties::isEnabled);
+    }
+
+    GitHubRepositoryOnboardingService(JdbcTemplate jdbc, PlatformTransactionManager txManager, AuthApi authApi,
+            BoardApi boardApi, GitCiReadRateLimiter rateLimiter, RepositorySecretCipher cipher,
+            RepositoryOnboardingProperties properties, MeterRegistry metrics, WorkspaceWriteFence writeFence,
+            GitHubWebhookProperties webhookProperties, BooleanSupplier webhookReceiver) {
         this.jdbc = jdbc;
         this.writeTx = new TransactionTemplate(txManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
@@ -107,6 +117,7 @@ class GitHubRepositoryOnboardingService {
         this.metrics = metrics;
         this.writeFence = writeFence;
         this.webhookProperties = webhookProperties;
+        this.webhookReceiver = webhookReceiver;
     }
 
     GitHubRepositoryConnectionListResponse list(UUID workspaceId) {
@@ -376,7 +387,7 @@ class GitHubRepositoryOnboardingService {
     }
 
     private Result diagnose(CheckRow row) {
-        if (!webhookProperties.isEnabled()) return Result.RECEIVER_DISABLED;
+        if (!webhookReceiver.getAsBoolean()) return Result.RECEIVER_DISABLED;
         if (properties.validatedBaseUrl() == null) return Result.CALLBACK_URL_MISSING;
         if (!secretUsable(row)) return Result.SECRET_UNREADABLE;
         if (row.remoteId() == null) return Result.WAITING_FOR_PING;
@@ -425,6 +436,8 @@ class GitHubRepositoryOnboardingService {
             membership = authApi.findWorkspacesForUser(actorId).stream()
                     .filter(ws -> workspaceId.equals(ws.id()))
                     .findFirst();
+        } catch (GitCiReadException ex) {
+            throw ex;
         } catch (RuntimeException ex) {
             throw GitCiReadException.unavailable();
         }

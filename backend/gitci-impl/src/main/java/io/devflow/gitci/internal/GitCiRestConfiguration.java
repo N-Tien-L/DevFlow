@@ -1,0 +1,118 @@
+package io.devflow.gitci.internal;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.auth.api.AuthApi;
+import io.devflow.board.api.BoardApi;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.lang.reflect.Method;
+import java.util.Set;
+import javax.sql.DataSource;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Role;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+
+/** The authenticated split REST assembly. Private ingestion and relay run independently. */
+@Import({GitCiReadController.class, GitHubRepositoryOnboardingController.class, TaskPullRequestController.class,
+        GitCiReadControllerAdvice.class, GitCiReadService.class, TaskPullRequestService.class, GitCiTaskSummaryQuery.class,
+        GitCiReadRateLimiter.class, WorkspaceWriteFence.class})
+@ImportAutoConfiguration(PropertyPlaceholderAutoConfiguration.class)
+@EnableConfigurationProperties({RepositoryOnboardingProperties.class, GitHubPullRequestAppProperties.class})
+@EnableTransactionManagement(proxyTargetClass = true)
+public class GitCiRestConfiguration {
+    @FunctionalInterface
+    public interface RequestDeadline {
+        void requireOpen();
+    }
+
+    @FunctionalInterface
+    public interface RepositoryKey {
+        String base64();
+    }
+
+    @FunctionalInterface
+    public interface PrivateReceiver {
+        boolean available();
+    }
+
+    @Bean
+    JdbcTemplate gitCiRestJdbc(DataSource dataSource) {
+        var jdbc = new JdbcTemplate(dataSource);
+        jdbc.setQueryTimeout(3);
+        return jdbc;
+    }
+
+    @Bean
+    JdbcTransactionManager transactionManager(DataSource dataSource, RequestDeadline deadline) {
+        var manager = new JdbcTransactionManager(dataSource) {
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                deadline.requireOpen();
+                try {
+                    super.doBegin(transaction, definition);
+                } catch (CannotCreateTransactionException exhausted) {
+                    throw GitCiReadException.unavailable();
+                }
+            }
+
+            @Override
+            protected void prepareForCommit(DefaultTransactionStatus status) {
+                deadline.requireOpen();
+            }
+        };
+        manager.setDefaultTimeout(6);
+        return manager;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(GitHubPullRequestReader.class)
+    GitHubPullRequestReader gitHubPullRequestReader(GitHubPullRequestAppProperties properties, ObjectMapper json,
+            MeterRegistry meters) {
+        return new GitHubPullRequestReader(properties, json, meters);
+    }
+
+    @Bean
+    GitHubRepositoryOnboardingService gitHubRepositoryOnboardingService(JdbcTemplate jdbc,
+            PlatformTransactionManager transactions, AuthApi auth, BoardApi board, GitCiReadRateLimiter limits,
+            RepositoryKey key, RepositoryOnboardingProperties properties, MeterRegistry meters,
+            WorkspaceWriteFence fence, PrivateReceiver receiver) {
+        var secret = new RepositorySecretProperties();
+        secret.setKey(key.base64());
+        return new GitHubRepositoryOnboardingService(jdbc, transactions, auth, board, limits,
+                new RepositorySecretCipher(secret), properties, meters, fence, new GitHubWebhookProperties(),
+                receiver::available);
+    }
+
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    static StaticMethodMatcherPointcutAdvisor gitCiReadDeadline(ObjectProvider<RequestDeadline> deadline) {
+        MethodInterceptor advice = invocation -> {
+            Object result = invocation.proceed();
+            deadline.getObject().requireOpen();
+            return result;
+        };
+        Set<String> repositoryReads = Set.of("list", "test");
+        return new StaticMethodMatcherPointcutAdvisor(advice) {
+            @Override
+            public boolean matches(Method method, Class<?> type) {
+                if (!method.getDeclaringClass().equals(type)) return false;
+                return type == GitCiReadController.class || type == TaskPullRequestController.class
+                        || type == GitHubRepositoryOnboardingController.class && repositoryReads.contains(method.getName());
+            }
+        };
+    }
+}
