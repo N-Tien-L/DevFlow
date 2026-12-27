@@ -64,16 +64,16 @@ heartbeats and caps connections at 16 per user, with 20 subscriptions and
 before CONNECT have their own 128, at most 16 per client address, and a new one
 replaces the oldest when they are taken. One address may hold 128 sockets in all
 and send 120 CONNECT frames at once, then ten per second. The address is the one
-the trusted-proxy valve reports. A user may send 60 SUBSCRIBE frames at once and then two per second across
-all sockets, and a socket 200 frames and then 20 per second. A `heart-beat` header
-must offer a positive client interval.
+the trusted-proxy valve reports. A user may send 60 SUBSCRIBE frames at once and then
+two per second across all sockets, and a socket 200 frames and then 20 per second.
+A `heart-beat` header must offer a positive client interval.
 
 A refusal that may succeed later (a limit, or Auth or Board unavailable) closes the
 socket with 1013 and its code as the reason, and sends no ERROR frame, because the web
 client stops for good at an ERROR frame. Final refusals (400, 401, 403) send one.
-Any doubt about access closes the socket without
-a frame, so clients must refetch on reconnect. React Native clients send binary
-frames, which are accepted too.
+Any doubt about access before a delivery also closes the socket without a frame, so
+clients must refetch on reconnect. React Native clients send binary frames, which are
+accepted too.
 
 Owners call `RealtimeRelay.publish(destination, recipientUserId, payload)` after
 commit or outside a database transaction. Pass a recipient UUID only for the
