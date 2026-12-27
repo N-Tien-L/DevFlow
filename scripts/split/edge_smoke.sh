@@ -121,7 +121,7 @@ talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"titl
     \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
 comment_alerts() {  # access token; prints type and content of each item about the task
     edge_as "$1" GET '/notifications?size=100' | python3 -c 'import json, sys
-for item in json.load(sys.stdin)["items"]:
+for item in json.load(sys.stdin)["content"]:
     if item["referenceId"] == sys.argv[1]: print(item["type"], item["content"])' "$talk_task"
 }
 for i in {1..20}; do
