@@ -82,6 +82,11 @@ public_post reset-password 200 <<<"{\"token\":\"$mail_token\",\"newPassword\":\"
 [[ "$(newcomer_me)" == 401 ]]
 public_post login 401 <<<"{\"email\":\"$newcomer\",\"password\":\"$first_password\"}"
 public_post login 200 <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}"
+# Opening a link must not leave its secret in the logs.
+edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
+edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
+web_log=$(stack logs --no-log-prefix web 2>&1)
+[[ "$web_log" == *'GET /reset-password HTTP'* && "$web_log" != *"$mail_token"* && "$web_log" != *'?token'* ]]
 
 ws_status() {
     edge --http1.1 --max-time 2 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \

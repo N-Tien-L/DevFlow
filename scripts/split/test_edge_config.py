@@ -48,6 +48,16 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn('Referrer-Policy "no-referrer"', self.conf)
         self.assertIn('X-Content-Type-Options "nosniff"', self.conf)
 
+    def test_logs_never_hold_a_query_string(self):
+        """Verification, reset and invitation links carry their secret in the query."""
+        [log_format] = re.findall(r"log_format edge (.+?);", self.conf, re.S)
+        for variable in ("$request ", "$request\"", "$request_uri", "$args", "$query_string", "$http_referer"):
+            self.assertNotIn(variable, log_format)
+        self.assertIn("$request_path", log_format)
+        self.assertEqual(["/var/log/nginx/access.log edge", "off"], re.findall(r"access_log (.+?);", self.conf))
+        # Lower levels quote the whole request line, for example when the gateway is down.
+        self.assertEqual(["/var/log/nginx/error.log crit"], re.findall(r"error_log (.+?);", self.conf))
+
     def test_exact_oauth_and_webhook_before_generic_api(self):
         oauth_idx = self.conf.index("location = /api/v1/auth/oauth/github/callback")
         webhook_idx = self.conf.index("location = /api/v1/gitci/webhook/github")
