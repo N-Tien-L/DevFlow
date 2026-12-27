@@ -627,7 +627,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             var header = ContentDisposition.builder(disposition.getType());
             return (StandardCharsets.US_ASCII.newEncoder().canEncode(filename)
                     ? header.filename(filename) : header.filename(filename, StandardCharsets.UTF_8)).build().toString();
-        } catch (IllegalArgumentException malformed) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
+            // Spring reads past the end of a value with one unclosed quote.
             return null;
         }
     }

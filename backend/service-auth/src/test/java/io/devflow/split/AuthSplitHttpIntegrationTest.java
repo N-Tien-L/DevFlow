@@ -275,7 +275,11 @@ class AuthSplitHttpIntegrationTest {
         jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
                 workspace, member);
         jdbc.update("UPDATE users SET full_name = 'Board Name' WHERE id = ?", member);
-        String path = "/internal/auth/workspaces/" + workspace + "/names/" + member + "," + outsider;
+        UUID unverified = activeUser("names-unverified@example.test", null);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, unverified);
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", unverified);
+        String path = "/internal/auth/workspaces/" + workspace + "/names/" + member + "," + outsider + "," + unverified;
 
         assertEquals(403, request(owner, "GET", path, session.access(), null).statusCode());
         assertEquals(403, request(owner, "GET", path, session.access(), null,
@@ -286,9 +290,10 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, allowed.statusCode());
         assertEquals("no-store", allowed.headers().firstValue("Cache-Control").orElseThrow());
         JsonNode names = JSON.readTree(allowed.body()).path("names");
-        assertEquals(2, names.size());
+        assertEquals(3, names.size());
         assertEquals("Board Name", names.path(member.toString()).asText());
         assertTrue(names.path(outsider.toString()).isNull());
+        assertTrue(names.path(unverified.toString()).isNull());
 
         var forged = new HashMap<>(signed("board", "GET", path, session.access(), null, null));
         forged.put(RequestSignature.SIGNATURE, "invalid");
