@@ -1,14 +1,20 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import io.devflow.gitci.internal.GitCiService;
 import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
@@ -22,6 +28,32 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 new GitHubWebhookLimits()::allowRepository);
     }
 
+    /** The private reads of this service. All of them are open to AI alone and name one workspace. */
+    static Function<String[], String> privateReads(DataSource data) {
+        var excerpts = new GitCiScopedExcerptReader(data);
+        var tasks = GitCiService.taskReads(data);
+        var json = new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return params -> {
+            UUID workspace = UUID.fromString(params[5]);
+            Object answer = switch (params[4]) {
+                case "excerpt" -> excerpts.read(workspace, UUID.fromString(params[6]), UUID.fromString(params[7]),
+                        Instant.now()).map(value -> json.createObjectNode().put("content", value.content())
+                                .put("expiresAt", value.expiresAt().toString())).orElse(null);
+                case "task-git" -> tasks.findTaskGitSummaries(workspace, List.of(UUID.fromString(params[6])));
+                case "task-attempt" ->
+                        tasks.findLatestFailedAttemptForTask(workspace, UUID.fromString(params[6])).orElse(null);
+                case "linked-attempt" -> tasks.findLinkedFailedAttemptForTask(workspace, UUID.fromString(params[6]),
+                        new String(Base64.getUrlDecoder().decode(params[7]), StandardCharsets.UTF_8)).orElse(null);
+                default -> throw new IllegalArgumentException();
+            };
+            try {
+                return json.writeValueAsString(answer);
+            } catch (JsonProcessingException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        };
+    }
+
     static void start(DataSource data, SingletonBeanRegistry beans) {
         byte[] key = GitciApplication.loadRepositoryKey(System.getenv("SPLIT_GITCI_KEY_FILE"));
         if (key == null) return;
@@ -32,14 +64,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             var service = webhookService(data, key, new GitCiRuntime(), hints::changed);
             beans.registerSingleton("signedWebhookService", service);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
-            var excerptReader = new GitCiScopedExcerptReader(data);
-            var json = new com.fasterxml.jackson.databind.ObjectMapper();
-            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", params -> {
-                var excerpt = excerptReader.read(UUID.fromString(params[5]), UUID.fromString(params[6]),
-                        UUID.fromString(params[7]), Instant.now());
-                return excerpt.map(value -> json.createObjectNode().put("content", value.content())
-                        .put("expiresAt", value.expiresAt().toString()).toString()).orElse("null");
-            }));
+            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", privateReads(data)));
             beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
                 var relay = new GitCiOutboxRelayWorker(data, broker);
