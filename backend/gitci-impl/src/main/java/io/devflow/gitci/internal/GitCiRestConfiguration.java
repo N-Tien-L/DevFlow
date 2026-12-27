@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Role;
@@ -30,7 +31,9 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 /** The authenticated split REST assembly. Private ingestion and relay run independently. */
 @Import({GitCiReadController.class, GitHubRepositoryOnboardingController.class, TaskPullRequestController.class,
         GitCiReadControllerAdvice.class, GitCiReadService.class, TaskPullRequestService.class, GitCiTaskSummaryQuery.class,
-        GitCiReadRateLimiter.class, WorkspaceWriteFence.class})
+        GitCiReadRateLimiter.class, WorkspaceWriteFence.class, CiFailureClusterController.class,
+        CiFailureClusterReadService.class, CiFailureClusterStore.class, CiClusterDatabase.class,
+        GitOutboxOpsController.class, GitOutboxOpsService.class, GitOutboxOpsRateLimiter.class})
 @ImportAutoConfiguration(PropertyPlaceholderAutoConfiguration.class)
 @EnableConfigurationProperties({RepositoryOnboardingProperties.class, GitHubPullRequestAppProperties.class})
 @EnableTransactionManagement(proxyTargetClass = true)
@@ -104,7 +107,7 @@ public class GitCiRestConfiguration {
     }
 
     /**
-     * Both cleanups delete by age only. They run without a request, and Auth may not be called inside their
+     * The cleanups delete by age, or what nothing uses. They run without a request, and Auth may not be called inside their
      * transaction, so they do not ask it for write access.
      */
     @Bean
@@ -124,6 +127,26 @@ public class GitCiRestConfiguration {
     }
 
     @Bean
+    GitCiRetentionJobs gitCiRetentionJobs(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+            ApplicationEventPublisher events, MeterRegistry meters, CiClusterDatabase database) {
+        return new GitCiRetentionJobs(jdbc, transactions, events, meters, database);
+    }
+
+    @Bean
+    GitOutboxRequeue gitOutboxRequeue(JdbcTemplate jdbc, WorkspaceWriteFence fence, MeterRegistry meters) {
+        return new SplitGitOutboxRequeue(jdbc, fence, meters);
+    }
+
+    /** The private worker looks for jobs every second by itself. */
+    @Bean
+    CiClusterQueue ciClusterQueue() {
+        return new CiClusterQueue() {
+            @Override public boolean enabled() { return true; }
+            @Override public void wake() { }
+        };
+    }
+
+    @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     static StaticMethodMatcherPointcutAdvisor gitCiReadDeadline(ObjectProvider<RequestDeadline> deadline) {
         MethodInterceptor advice = invocation -> {
@@ -137,6 +160,8 @@ public class GitCiRestConfiguration {
             public boolean matches(Method method, Class<?> type) {
                 if (!method.getDeclaringClass().equals(type)) return false;
                 return type == GitCiReadController.class || type == TaskPullRequestController.class
+                        || type == CiFailureClusterController.class && method.getName().equals("list")
+                        || type == GitOutboxOpsController.class && method.getName().equals("listFailed")
                         || type == GitHubRepositoryOnboardingController.class && repositoryReads.contains(method.getName());
             }
         };

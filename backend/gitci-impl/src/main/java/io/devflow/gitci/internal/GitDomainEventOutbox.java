@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Durable, at-least-once transport for the three Git business events. No payload text is logged. */
 @Component
-public class GitDomainEventOutbox {
+public class GitDomainEventOutbox implements GitOutboxRequeue {
     private static final Logger log = LoggerFactory.getLogger(GitDomainEventOutbox.class);
     static final int DEFAULT_BATCH_SIZE = 10;
     static final int MAX_BATCH_SIZE = 50;
@@ -322,7 +322,8 @@ public class GitDomainEventOutbox {
     }
 
     /** Workspace-scoped single-event requeue used by the audited admin/ops API (T-047). */
-    boolean requeueInWorkspace(UUID workspaceId, UUID eventId) {
+    @Override
+    public boolean requeueInWorkspace(UUID workspaceId, UUID eventId) {
         writeFence.require(workspaceId);
         List<String> types = jdbc.queryForList("""
                 UPDATE git_domain_event_outbox
@@ -335,7 +336,8 @@ public class GitDomainEventOutbox {
     }
 
     /** Workspace-scoped filtered bulk requeue with bounded batch size and SKIP LOCKED (T-047). */
-    List<UUID> requeueFilteredInWorkspace(UUID workspaceId, UUID repositoryId, String eventType, int limit) {
+    @Override
+    public List<UUID> requeueFilteredInWorkspace(UUID workspaceId, UUID repositoryId, String eventType, int limit) {
         writeFence.require(workspaceId);
         StringBuilder where = new StringBuilder("workspace_id = :workspaceId AND status = 'FAILED'");
         MapSqlParameterSource params = new MapSqlParameterSource()

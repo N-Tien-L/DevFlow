@@ -1,8 +1,6 @@
 package io.devflow.split.gitci;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import io.devflow.gitci.internal.CiClusterSignature;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -10,9 +8,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
@@ -25,20 +21,8 @@ import javax.sql.DataSource;
  */
 public final class SplitCiFailureClusterRecoveryService {
 
-    public static final int NORMALIZATION_VERSION = 2;
     private static final int MAX_ATTEMPTS = 5;
     private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
-
-    private static final Pattern TS_RE = Pattern.compile(
-            "\\b\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}(?:[T :]\\d{1,2}:\\d{2}:\\d{2}(?:[.,]\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?\\b"
-                    + "|\\b\\d{1,2}:\\d{2}:\\d{2}(?:[.,]\\d+)?\\b");
-    private static final Pattern UUID_RE = Pattern.compile(
-            "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b");
-    private static final Pattern IP_PORT_RE = Pattern.compile("\\b\\d{1,3}(?:\\.\\d{1,3}){3}(?::\\d+)?\\b");
-    private static final Pattern HEX_RE = Pattern.compile("\\b0x[0-9a-fA-F]+\\b|\\b(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{8,}\\b");
-    private static final Pattern UNIX_PATH_RE = Pattern.compile("(?<![A-Za-z0-9_])(?:/[A-Za-z0-9._~+-]+){2,}");
-    private static final Pattern NUM_RE = Pattern.compile("(?<![A-Za-z0-9_])-?\\d+(?:\\.\\d+)?(?![A-Za-z0-9_])");
-    private static final Pattern WS_RE = Pattern.compile("\\s+");
 
     private final DataSource gitciDataSource;
 
@@ -94,9 +78,11 @@ public final class SplitCiFailureClusterRecoveryService {
                 UUID failureId = null;
                 UUID repositoryId = null;
                 String snippet = null;
+                String normalizedHash = null;
+                int version = 0;
 
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        SELECT j.failure_id, p.repository_id, f.raw_log_snippet
+                        SELECT j.failure_id, p.repository_id, f.raw_log_snippet, f.normalized_hash, f.normalization_version
                         FROM ci_failure_cluster_jobs j
                         JOIN ci_failures f ON f.id = j.failure_id
                         JOIN ci_pipelines p ON p.id = f.pipeline_id
@@ -114,6 +100,8 @@ public final class SplitCiFailureClusterRecoveryService {
                             failureId = rs.getObject(1, UUID.class);
                             repositoryId = rs.getObject(2, UUID.class);
                             snippet = rs.getString(3);
+                            normalizedHash = rs.getString(4);
+                            version = rs.getInt(5);
                         }
                     }
                 }
@@ -135,7 +123,14 @@ public final class SplitCiFailureClusterRecoveryService {
                     lease.executeUpdate();
                 }
 
-                if (snippet == null || snippet.isBlank()) {
+                if (normalizedHash == null) {
+                    var signature = CiClusterSignature.extract(snippet);
+                    if (signature != null) {
+                        normalizedHash = signature.hash();
+                        version = signature.version();
+                    }
+                }
+                if (normalizedHash == null) {
                     try (PreparedStatement skip = conn.prepareStatement("""
                             UPDATE ci_failure_cluster_jobs
                             SET status = 'SKIPPED', claim_token = NULL, lease_until = NULL
@@ -149,21 +144,20 @@ public final class SplitCiFailureClusterRecoveryService {
                     return null;
                 }
 
-                String normalizedHash = computeDeterministicNormalizedHash(snippet);
-
                 // Strictly repository-scoped lookup (never cross-repository or cross-workspace!)
                 UUID existingClusterId = null;
                 try (PreparedStatement find = conn.prepareStatement("""
                         SELECT c.id
                         FROM ci_failure_clusters c
                         JOIN ci_failures f ON f.cluster_id = c.id
-                        WHERE c.repository_id = ? AND f.normalized_hash = ?
+                        WHERE c.repository_id = ? AND f.normalized_hash = ? AND f.normalization_version = ?
                         ORDER BY c.created_at ASC
                         LIMIT 1
                         FOR UPDATE OF c
                         """)) {
                     find.setObject(1, repositoryId);
                     find.setString(2, normalizedHash);
+                    find.setInt(3, version);
                     try (ResultSet rs = find.executeQuery()) {
                         if (rs.next()) {
                             existingClusterId = rs.getObject(1, UUID.class);
@@ -219,7 +213,7 @@ public final class SplitCiFailureClusterRecoveryService {
                         """)) {
                     updFailure.setObject(1, clusterId);
                     updFailure.setString(2, normalizedHash);
-                    updFailure.setInt(3, NORMALIZATION_VERSION);
+                    updFailure.setInt(3, version);
                     updFailure.setString(4, matchMethod);
                     updFailure.setTimestamp(5, Timestamp.from(now));
                     updFailure.setTimestamp(6, Timestamp.from(now));
@@ -243,24 +237,6 @@ public final class SplitCiFailureClusterRecoveryService {
                 conn.rollback();
                 throw ex;
             }
-        }
-    }
-
-    public static String computeDeterministicNormalizedHash(String rawExcerpt) {
-        String sanitized = GitCiLogFetchAndOutboxWorker.sanitizeAndBound(rawExcerpt);
-        String s = TS_RE.matcher(sanitized).replaceAll("<TS>");
-        s = UUID_RE.matcher(s).replaceAll("<UUID>");
-        s = IP_PORT_RE.matcher(s).replaceAll("<HOST>");
-        s = HEX_RE.matcher(s).replaceAll("<HEX>");
-        s = UNIX_PATH_RE.matcher(s).replaceAll("<PATH>");
-        s = NUM_RE.matcher(s).replaceAll("<NUM>");
-        s = WS_RE.matcher(s).replaceAll(" ").strip();
-        String canonical = "gci_v2\n" + s;
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
 }
