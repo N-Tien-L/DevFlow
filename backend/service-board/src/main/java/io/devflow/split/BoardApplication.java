@@ -86,6 +86,10 @@ public final class BoardApplication {
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
+            case "task-visible" -> jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM tasks t JOIN columns c ON c.id=t.column_id
+                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=? AND t.id=?)
+                    """, Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
             case "task-contexts" -> String.join("\n", jdbc.queryForList(
