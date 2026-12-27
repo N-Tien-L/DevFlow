@@ -44,6 +44,11 @@ class NotificationOfflineReplayIntegrationTest {
 
             var available = new boolean[] {true};
             NotificationScopedReadGateway reads = new NotificationScopedReadGateway() {
+                @Override
+                public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                    return java.util.Optional.of(new UUID(0, 1));
+                }
+
                 public boolean isWorkspaceMember(UUID w, UUID user) {
                     return workspace.equals(w) && member.equals(user);
                 }

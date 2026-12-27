@@ -116,6 +116,7 @@ services:
       args: {MODULE: gateway}
     mem_limit: 448m
     environment:
+      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-}
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - internal_hmac
@@ -202,6 +203,7 @@ services:
       SPLIT_BROKER_PASSWORD_FILE: /run/secrets/broker_password
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
       SPLIT_GITCI_KEY_FILE: /run/secrets/gitci_key
+      GITCI_PUBLIC_BASE_URL: ${GITCI_PUBLIC_BASE_URL:-}
     secrets:
       - {source: gitci_runtime, target: db_password}
       - broker_password

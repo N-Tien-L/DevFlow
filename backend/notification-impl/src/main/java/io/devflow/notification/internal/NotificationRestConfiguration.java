@@ -23,6 +23,7 @@ import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({NotificationDeviceController.class,
         NotificationExceptionHandler.class, NotificationRateLimiter.class, NotificationRepository.class,
         NotificationPreferenceStore.class, NotificationEmailStore.class, NotificationDeviceCleanup.class,
-        NotificationWorkspaceWriteFence.class})
+        NotificationWorkspaceWriteFence.class, ExpoPushClient.class, ExpoPushDispatcher.class})
 @ImportAutoConfiguration(HibernateJpaAutoConfiguration.class)
 @EnableConfigurationProperties({NotificationProperties.class, NotificationPushProperties.class})
 @EnableJpaRepositories(basePackageClasses = NotificationDeviceTokenRepository.class,
@@ -106,6 +107,16 @@ public class NotificationRestConfiguration {
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(5);
         return scheduler;
+    }
+
+    @Bean
+    ThreadPoolTaskExecutor notificationPushExecutor() {
+        return new NotificationConfiguration().notificationPushExecutor();
+    }
+
+    @Bean
+    NotificationDelivery notificationDelivery(ExpoPushDispatcher dispatcher) {
+        return new NotificationDelivery(dispatcher);
     }
 
     @Bean

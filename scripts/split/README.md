@@ -95,7 +95,10 @@ persistent project.
 | `DB_HOST`, `DB_PORT` | Default to postgres and 5432 |
 | `DB_NAME` | Optional assertion, must equal the executable's fixed database |
 | `DB_SSLMODE`, `DB_SSLROOTCERT` | Local default disable. For verified TLS use verify-full and a mounted CA file |
+| `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, so registration and rotation fail closed |
+| `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
+| `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
 
 ## Backup, restore and reconciliation

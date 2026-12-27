@@ -113,6 +113,40 @@ class DeployPolicyTests(unittest.TestCase):
                 config['secrets']['admin'] = definition
                 self.assertIn('Unreviewed secret source', verify(config).stderr)
 
+    def test_compose_passes_each_deploy_setting_to_one_service(self):
+        settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com'}
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **settings},
+            text=True, capture_output=True, check=True)
+        services = json.loads(rendered.stdout)['services']
+        for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci')):
+            self.assertEqual({name: s['environment'][key] for name, s in services.items()
+                              if key in (s.get('environment') or {})}, {service: settings[key]})
+
+    def test_accepts_a_public_origin_and_one_trusted_proxy(self):
+        config = copy.deepcopy(self.config)
+        config['services']['gitci']['environment']['GITCI_PUBLIC_BASE_URL'] = 'https://app.example.com:8443'
+        config['services']['gateway']['environment']['DEVFLOW_SPLIT_TRUSTED_PROXIES'] = r'172\.20\.0\.5'
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
+
+    def test_rejects_unsafe_origins_and_proxies(self):
+        cases = [('gitci', 'GITCI_PUBLIC_BASE_URL', origin) for origin in (
+            'http://app.example.com', 'https://localhost', 'https://127.0.0.1', 'https://app..example.com',
+            'https://app.example.com:99999', 'https://app.example.com:', 'https://app.example.com/path',
+            'https://app.example.com:443/x.app.example.com', 'https://app.example.com:x@app.example.com',
+            'https://app.example.com:\u0664\u0664\u0663', 'https://' + 'a' * 64, 'https://' + 'a' * 64 + '.example.com')]
+        cases += [('ai', 'GITCI_PUBLIC_BASE_URL', 'https://app.example.com'),
+                  ('auth', 'DEVFLOW_SPLIT_TRUSTED_PROXIES', r'172\.20\.0\.5')]
+        cases += [('gateway', 'DEVFLOW_SPLIT_TRUSTED_PROXIES', proxy) for proxy in (
+            '.*', '172.20.0.5', r'172\.20\.0\.\d+', r'172\.20\.0\.5|.*', r'300\.20\.0\.5',
+            '172\\.20\\.0\\.\u0665')]
+        for service, key, value in cases:
+            with self.subTest(service=service, value=value):
+                config = copy.deepcopy(self.config)
+                config['services'][service].setdefault('environment', {})[key] = value
+                self.assertIn('Unreviewed setting', verify(config).stderr)
+
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'
         cases = [('ai', {'environment': {name: value}}) for name in (
@@ -120,6 +154,8 @@ class DeployPolicyTests(unittest.TestCase):
             'DB_PASSWORD_FILE')]
         cases += [('auth', {'environment': {'REDIS_HOST': f'redis://user:{value}@redis'}}),
                   ('auth', {'environment': {'REDIS_HOST': 'a' * 64}}),
+                  ('gitci', {'environment': {'GITCI_PUBLIC_BASE_URL': f'https://user:{value}@app.example.com'}}),
+                  ('gitci', {'environment': {'GITCI_PUBLIC_BASE_URL': f'https://app.example.com/?token={value}'}}),
                   ('ai', {'build': {'args': {'TOKEN': value}}}),
                   ('rabbitmq', {'command': ['--password=' + value]}),
                   ('redis', {'healthcheck': {'test': ['CMD', 'redis-cli', '-a', value, 'ping']}}),

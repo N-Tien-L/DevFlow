@@ -60,7 +60,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     try { Thread.sleep(1000); } catch (InterruptedException stop) { return; }
                 }
             });
-            beans.registerSingleton("gitJobs", (AutoCloseable) worker::interrupt);
+            beans.registerSingleton("gitJobs", BrokerLoop.stopping(worker));
         } catch (IOException ex) {
             throw new java.io.UncheckedIOException(ex);
         }

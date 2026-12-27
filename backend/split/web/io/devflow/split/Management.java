@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.ServiceOwner;
@@ -8,11 +9,17 @@ import io.devflow.split.route.RestrictedRouteEnforcementFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import org.apache.catalina.valves.RemoteIpValve;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.boot.SpringApplication;
@@ -28,6 +35,8 @@ import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagem
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.availability.ApplicationAvailabilityAutoConfiguration;
 import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
@@ -35,11 +44,16 @@ import org.springframework.boot.autoconfigure.web.servlet.DispatcherServletAutoC
 import org.springframework.boot.autoconfigure.web.servlet.ServletWebServerFactoryAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
 import org.springframework.boot.autoconfigure.websocket.servlet.WebSocketServletAutoConfiguration;
+import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Shared HTTP and health infrastructure. Owners opt in to their domain components. */
 @SpringBootConfiguration
@@ -53,6 +67,10 @@ import org.springframework.core.env.Environment;
         HealthContributorAutoConfiguration.class, HealthEndpointAutoConfiguration.class,
         MetricsEndpointAutoConfiguration.class, ManagementContextAutoConfiguration.class, ServletManagementContextAutoConfiguration.class})
 public class Management {
+    private static final String OWNER_PROPERTY = "devflow.split.owner";
+    /** An owner that registers a singleton with this name serves its own public routes. */
+    static final String OWNER_REST_ROUTES = "ownerRestRoutes";
+
     static void start(BooleanSupplier ready, Runnable close) {
         start("", ready, close);
     }
@@ -64,9 +82,7 @@ public class Management {
     static void start(String owner, BooleanSupplier ready, Runnable close, Consumer<SingletonBeanRegistry> configure) {
         var app = new SpringApplication(Management.class);
         String resolvedOwner = owner == null ? "" : owner.trim();
-        app.setDefaultProperties(Map.of(
-                "spring.task.scheduling.enabled", "false",
-                "devflow.split.owner", resolvedOwner));
+        app.setDefaultProperties(defaults(resolvedOwner));
         app.addInitializers(ctx -> {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);
@@ -100,6 +116,12 @@ public class Management {
                 "--management.endpoint.health.group.readiness.include=readinessState,owner");
     }
 
+    static Map<String, Object> defaults(String owner) {
+        return Map.of(
+                "spring.task.scheduling.enabled", "false",
+                OWNER_PROPERTY, owner);
+    }
+
     static MeterRegistry meters(SingletonBeanRegistry beans) {
         return (MeterRegistry) beans.getSingleton("splitMeters");
     }
@@ -118,18 +140,60 @@ public class Management {
             SplitRuntimeEndpoints endpoints,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime) {
         int managementPort = env.getProperty("management.server.port", Integer.class, 8081);
-        String ownerWireName = env.getProperty("devflow.split.owner", "");
+        String ownerWireName = env.getProperty(OWNER_PROPERTY, "");
         boolean directOwnerCall = ownerWireName != null && !ownerWireName.isBlank();
         ServiceOwner targetOwner = directOwnerCall ? ServiceOwner.fromWireName(ownerWireName) : null;
         var gatewayRealtime = realtime.getIfAvailable();
         var registration = new FilterRegistrationBean<>(
                 new RestrictedRouteEnforcementFilter(policy, directOwnerCall, targetOwner, managementPort,
-                        endpoints::forwardToOwner, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin));
+                        endpoints, gatewayRealtime == null ? null : gatewayRealtime::acceptsOrigin));
         registration.setName("restrictedRouteEnforcementFilter");
         registration.addUrlPatterns("/*");
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return registration;
+    }
+
+    /** Buffers bodies on an owner before its own filters, so the gateway signature can cover them. */
+    @Bean
+    FilterRegistrationBean<OncePerRequestFilter> signedBody(Environment env, ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<OncePerRequestFilter>(new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                    FilterChain chain) throws ServletException, IOException {
+                try (var body = RequestSignature.readBody(request)) {
+                    if (body.status() == 200) {
+                        chain.doFilter(RequestSignature.withBody(request, body.bytes()), response);
+                        return;
+                    }
+                    response.setStatus(body.status());
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    mapper.writeValue(response.getOutputStream(), Map.of("type", "about:blank",
+                            "title", HttpStatus.valueOf(body.status()).getReasonPhrase(), "status", body.status(),
+                            "code", body.code()));
+                }
+            }
+        });
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1); // After the route policy.
+        registration.setEnabled(!env.getProperty(OWNER_PROPERTY, "").isBlank());
+        return registration;
+    }
+
+    /**
+     * The gateway reads X-Forwarded-For only from the peers named here, a pattern of full addresses. Without the
+     * setting it uses the connection's own address. Owners take the client address from the signed gateway header.
+     */
+    @Bean
+    WebServerFactoryCustomizer<TomcatServletWebServerFactory> gatewayClientAddress(Environment env) {
+        return factory -> {
+            String trusted = env.getProperty("devflow.split.trusted-proxies", "");
+            if (env.getProperty(OWNER_PROPERTY, "").isBlank() && !trusted.isBlank()) {
+                var forwarded = new RemoteIpValve();
+                forwarded.setInternalProxies(trusted);
+                forwarded.setRemoteIpHeader("X-Forwarded-For");
+                factory.addEngineValves(forwarded);
+            }
+        };
     }
 
     @Bean
@@ -140,17 +204,39 @@ public class Management {
     @Bean
     SplitRuntimeEndpoints splitRuntimeEndpoints(Environment env,
             ObjectProvider<InternalAuthDecisionService> auth,
+            ObjectProvider<MembershipReads> memberships,
             ObjectProvider<SplitRuntimeEndpoints.BoardReader> board,
             ObjectProvider<SplitRuntimeEndpoints.BoardWriter> boardWriter,
             ObjectProvider<SplitRuntimeEndpoints.GatewayRealtime> realtime) {
-        return new SplitRuntimeEndpoints(env.getProperty("devflow.split.owner", ""),
-                auth.getIfAvailable(), board.getIfAvailable(), boardWriter.getIfAvailable(),
+        return new SplitRuntimeEndpoints(env.getProperty(OWNER_PROPERTY, ""),
+                auth.getIfAvailable(), memberships.getIfAvailable(), board.getIfAvailable(), boardWriter.getIfAvailable(),
                 realtime.getIfAvailable(),
                 env.getProperty("devflow.split.auth-url", "http://auth:8080"),
                 env.getProperty("devflow.split.board-url", "http://board:8080"),
                 env.getProperty("devflow.split.notification-url", "http://notification:8080"),
+                env.getProperty("devflow.split.gitci-url", "http://gitci:8080"),
                 SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                         System.getenv("SPLIT_INTERNAL_SECRET_FILE"))));
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
+    OwnerRoutes.AuthDecisions authDecisionRoutes(SplitRuntimeEndpoints endpoints) {
+        return new OwnerRoutes.AuthDecisions(endpoints);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
+    @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
+    OwnerRoutes.InterimAuth interimAuthRoutes(SplitRuntimeEndpoints endpoints) {
+        return new OwnerRoutes.InterimAuth(endpoints);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "board")
+    @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
+    OwnerRoutes.InterimBoard interimBoardRoutes(SplitRuntimeEndpoints endpoints) {
+        return new OwnerRoutes.InterimBoard(endpoints);
     }
 
     @Bean(destroyMethod = "close")

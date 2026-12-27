@@ -61,7 +61,7 @@ class NotificationOwnerConfiguration {
     WorkspaceWriteAccess notificationWriteAccess(SplitRuntimeEndpoints endpoints) {
         return (user, workspace) -> {
             var request = currentRequest();
-            var decision = endpoints.checkNotificationWriteAccess(request, workspace, deadline());
+            var decision = endpoints.checkWorkspaceAccess(request, workspace, deadline());
             return switch (decision.status()) {
                 case 200 -> {
                     if (!user.equals(decision.actorUserId())) {
@@ -95,7 +95,7 @@ class NotificationOwnerConfiguration {
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                     FilterChain chain) throws ServletException, IOException {
                 Instant deadline = Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
-                var decision = endpoints.verifyNotificationSession(request, deadline);
+                var decision = endpoints.verifySession(request, deadline);
                 if (decision.status() != 200) {
                     response.setStatus(decision.status());
                     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -123,7 +123,7 @@ class NotificationOwnerConfiguration {
             }
         });
         registration.addUrlPatterns("/api/v1/notifications", "/api/v1/notifications/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
 

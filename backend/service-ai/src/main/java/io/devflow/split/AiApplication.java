@@ -63,7 +63,7 @@ public final class AiApplication {
                         }
                     }
                 });
-                beans.registerSingleton("aiSummaryJobs", (AutoCloseable) worker::interrupt);
+                beans.registerSingleton("aiSummaryJobs", BrokerLoop.stopping(worker));
             }
         });
     }
