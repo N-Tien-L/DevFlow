@@ -1637,6 +1637,10 @@ class BoardSplitHttpIntegrationTest {
                 ORDER BY d.sequence_number
                 """, String.class, taskId)).containsExactly(MEMBER.toString(), USER.toString());
 
+        assertThat(jdbc.queryForObject("SELECT payload_json ->> 'actorId' FROM split_transport_outbox"
+                + " WHERE aggregate_id=? AND event_type='task.status_changed'", String.class, taskId))
+                .as("so that nobody is alerted about their own move").isEqualTo(USER.toString());
+
         String own = json(call(gateway, "POST", tasks, USER, """
                 {"title":"Assigned to myself","assigneeIds":["%s"]}
                 """.formatted(USER), null, 201)).path("id").asText();
@@ -1760,6 +1764,38 @@ class BoardSplitHttpIntegrationTest {
             SESSION_REVOKED.set(false);
         }
         assertThat(count("SELECT count(*) FROM boards WHERE workspace_id=?", WORKSPACE)).isEqualTo(before);
+    }
+
+    @Test
+    void commentAndWatcherEventsCarryIdsButNeverTheText() throws Exception {
+        UUID task = UUID.randomUUID();
+        UUID comment = UUID.randomUUID();
+        var outbox = owner.getBean(io.devflow.board.internal.BoardRestConfiguration.TaskOutbox.class);
+        var commented = new io.devflow.common.event.TaskCommentedEvent(task, BOARD, WORKSPACE, "T-007", comment, comment,
+                USER, MEMBER, List.of(MEMBER), "The launch code is 1234", Instant.now());
+        var subscribed = new io.devflow.common.event.TaskWatcherSubscribedEvent(UUID.randomUUID(), task, BOARD, WORKSPACE,
+                MEMBER, USER, UUID.randomUUID(), Instant.now());
+        assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> outbox.accept(commented));
+        new org.springframework.transaction.support.TransactionTemplate(
+                owner.getBean(org.springframework.transaction.PlatformTransactionManager.class))
+                .executeWithoutResult(status -> {
+                    outbox.accept(commented);
+                    outbox.accept(subscribed);
+                });
+
+        var payloads = jdbc.queryForList("""
+                SELECT e.payload_json::text FROM split_transport_outbox e JOIN split_transport_deliveries d USING (event_id)
+                WHERE e.aggregate_id=? AND d.destination='notification' ORDER BY d.sequence_number
+                """, String.class, task);
+        assertThat(payloads).hasSize(2);
+        assertThat(JSON.readTree(payloads.get(0))).isEqualTo(JSON.valueToTree(Map.of("taskId", task, "commentId", comment,
+                "taskKey", "T-007", "actorId", USER, "mentionedUserIds", List.of(MEMBER))));
+        assertThat(JSON.readTree(payloads.get(1))).isEqualTo(JSON.valueToTree(
+                Map.of("taskId", task, "watcherId", MEMBER, "actorId", USER)));
+        assertThat(count("SELECT count(*) FROM split_transport_outbox WHERE payload_json::text LIKE '%launch code%'"
+                + " AND aggregate_id=?", task)).isZero();
+        assertThat(count("SELECT count(*) FROM split_transport_deliveries JOIN split_transport_outbox USING (event_id)"
+                + " WHERE aggregate_id=?", task)).as("only Notification receives them").isEqualTo(2);
     }
 
     @Test

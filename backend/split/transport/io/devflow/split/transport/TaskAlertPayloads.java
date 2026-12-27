@@ -19,7 +19,7 @@ public final class TaskAlertPayloads {
     public static final int MAX_MENTIONS = 10;
     /** In Unicode code points, as in the monolith. */
     public static final int MAX_EXCERPT = 160;
-    private static final Pattern TASK_KEY = Pattern.compile("T-[0-9]{3,10}");
+    private static final Pattern TASK_KEY = Pattern.compile("T-[0-9]{3,4}");
 
     private TaskAlertPayloads() {
     }
