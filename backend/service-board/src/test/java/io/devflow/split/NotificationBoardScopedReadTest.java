@@ -66,8 +66,15 @@ class NotificationBoardScopedReadTest {
                 while (ids.size() < 100) ids.add(UUID.randomUUID());
                 String batch = "task-contexts/" + workspace + "/"
                         + ids.stream().map(UUID::toString).collect(Collectors.joining(","));
-                assertEquals(task + ":" + board, reads.get("board", batch));
-                assertThrows(IllegalStateException.class, () -> reads.get("board", batch + "," + UUID.randomUUID()));
+                // An archived task still belongs to its board. Only the foreign and unknown tasks are left out.
+                assertEquals(java.util.Set.of(task + ":" + board, archived + ":" + board),
+                        java.util.Set.copyOf(reads.get("board", batch).lines().toList()));
+                String path = "/reads/notification/" + java.time.Instant.now().getEpochSecond() + "/" + batch + ","
+                        + UUID.randomUUID();
+                assertEquals(400, java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest
+                        .newBuilder(java.net.URI.create(origin + path))
+                        .header("X-Read", SplitRuntimeEndpoints.hmac(key, "board" + path)).build(),
+                        java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
             } finally {
                 server.stop(0);
             }

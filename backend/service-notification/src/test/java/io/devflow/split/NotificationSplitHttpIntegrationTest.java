@@ -71,6 +71,10 @@ class NotificationSplitHttpIntegrationTest {
     private static final AtomicReference<AuthDecisionStatus> OWNER_SESSIONS = new AtomicReference<>();
     private static final AtomicReference<AuthDecisionStatus> WRITE_ACCESS = new AtomicReference<>();
     private static final AtomicBoolean USER_MEMBER = new AtomicBoolean();
+    private static final AtomicBoolean BOARD_AVAILABLE = new AtomicBoolean();
+    private static final AtomicReference<java.time.Duration> DECISION_TTL = new AtomicReference<>();
+    private static final UUID OTHER_BOARD = UUID.randomUUID();
+    private static final UUID OTHER_BOARD_TASK = UUID.randomUUID();
 
     @TempDir static Path temp;
     private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
@@ -98,14 +102,18 @@ class NotificationSplitHttpIntegrationTest {
                         || (parts[6].equals(user.toString()) && USER_MEMBER.get()))));
         authReads.start();
         boardReads = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
-        ScopedReads.registerHandler(boardReads, "board", KEY, parts -> switch (parts[4]) {
+        ScopedReads.registerHandler(boardReads, "board", KEY, parts -> {
+            if (!BOARD_AVAILABLE.get()) throw new IllegalStateException("Board is down");
+            return switch (parts[4]) {
             case "board" -> parts[5].equals(WORKSPACE.toString()) && parts[6].equals(BOARD.toString())
                     ? "true" : "false";
             case "task-context" -> parts[5].equals(WORKSPACE.toString()) && parts[6].equals(TASK.toString())
                     ? BOARD.toString() : "";
-            case "task-contexts" -> parts[5].equals(WORKSPACE.toString()) && parts[6].contains(TASK.toString())
-                    ? TASK + ":" + BOARD : "";
+            case "task-contexts" -> java.util.stream.Stream.of(TASK + ":" + BOARD, OTHER_BOARD_TASK + ":" + OTHER_BOARD)
+                    .filter(line -> parts[5].equals(WORKSPACE.toString()) && parts[6].contains(line.substring(0, 36)))
+                    .collect(java.util.stream.Collectors.joining("\n"));
             default -> throw new IllegalArgumentException();
+            };
         });
         boardReads.start();
 
@@ -139,6 +147,8 @@ class NotificationSplitHttpIntegrationTest {
         other = UUID.randomUUID();
         outsider = UUID.randomUUID();
         USER_MEMBER.set(true);
+        BOARD_AVAILABLE.set(true);
+        DECISION_TTL.set(java.time.Duration.ofSeconds(1));
         SESSIONS.set(AuthDecisionStatus.ALLOW);
         OWNER_SESSIONS.set(null);
         WRITE_ACCESS.set(AuthDecisionStatus.ALLOW);
@@ -359,6 +369,124 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     @Test
+    void boardMuteKeepsMailForOtherBoardsAndUnmuteRestoresTheBoard() throws Exception {
+        insertOutbox();
+        insertOutbox(OTHER_BOARD, OTHER_BOARD_TASK);
+        call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 204);
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status = 'CANCELLED' AND task_id = '"
+                + TASK + "'")).isOne();
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status <> 'CANCELLED' AND task_id = '"
+                + OTHER_BOARD_TASK + "'")).isOne();
+        call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD).replace("\"muted\":true", "\"muted\":false"), 204);
+        assertThat(count("SELECT count(*) FROM notification_mutes")).isZero();
+    }
+
+    @Test
+    void boardOutageRejectsMuteWithoutWrites() throws Exception {
+        insertOutbox();
+        BOARD_AVAILABLE.set(false);
+        call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 503);
+        call("POST", API + "/mute", USER_JWT, mute("TASK", TASK), 503);
+        call("GET", API + "/mute?workspaceId=" + WORKSPACE + "&scope=BOARD&targetId=" + BOARD, USER_JWT, null, 503);
+        assertThat(count("SELECT count(*) FROM notification_mutes")).isZero();
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status = 'CANCELLED'")).isZero();
+    }
+
+    @Test
+    void inboxHidesWorkspacesTheUserCanNoLongerAccess() throws Exception {
+        UUID hidden = insertInboxItem(WORKSPACE);
+        UUID system = insertInboxItem(null);
+        assertThat(call("GET", API, USER_JWT, null, 200).path("content").size()).isEqualTo(2);
+
+        USER_MEMBER.set(false);
+        JsonNode page = call("GET", API, USER_JWT, null, 200).path("content");
+        assertThat(page.size()).isOne();
+        assertThat(page.get(0).path("id").asText()).isEqualTo(system.toString());
+        assertThat(call("GET", API + "/unread-count", USER_JWT, null, 200).path("count").asLong()).isOne();
+        call("PATCH", API + "/" + hidden + "/read", USER_JWT, null, 404);
+        call("DELETE", API + "/" + hidden, USER_JWT, null, 404);
+        assertThat(call("POST", API + "/read-all", USER_JWT, null, 200).path("updated").asInt()).isOne();
+        assertThat(count("SELECT count(*) FROM notifications WHERE id = '" + hidden + "' AND read_at IS NULL")).isOne();
+    }
+
+    @Test
+    void everyInboxResponseForbidsCaching() throws Exception {
+        for (String path : List.of("", "/unread-count", "/preferences", "/devices")) {
+            for (var server : List.of(owner, gateway)) {
+                var response = request(server, "GET", API + path, USER_JWT, null, server == owner ? "signed" : null, 200);
+                assertThat(response.headers().allValues("Cache-Control")).as(path).containsExactly("no-store");
+            }
+        }
+    }
+
+    @Test
+    void writeThatOutlivesTheAuthDecisionIsRolledBack() throws Exception {
+        String id = call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200).path("id").asText();
+        UUID item = insertInboxItem(null);
+        DECISION_TTL.set(java.time.Duration.ofMillis(500));
+        try (var lock = data.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.createStatement()) {
+                statement.execute("SELECT 1 FROM notification_device_tokens FOR UPDATE");
+                statement.execute("SELECT 1 FROM notifications FOR UPDATE");
+            }
+            var revoke = java.util.concurrent.CompletableFuture.supplyAsync(() -> owned("DELETE", "/devices/" + id));
+            var read = java.util.concurrent.CompletableFuture.supplyAsync(() -> owned("PATCH", "/" + item + "/read"));
+            Thread.sleep(900);
+            lock.rollback();
+            assertThat(revoke.join()).isEqualTo(503);
+            assertThat(read.join()).isEqualTo(503);
+        }
+        assertThat(count("SELECT count(*) FROM notification_device_tokens WHERE revoked_at IS NULL")).isOne();
+        assertThat(count("SELECT count(*) FROM notifications WHERE read_at IS NULL")).isOne();
+    }
+
+    @Test
+    void concurrentRegistrationsLeaveOneActiveOwnerPerToken() throws Exception {
+        for (int round = 0; round < 15; round++) {
+            String body = device("ExponentPushToken[racetoken" + (1000 + round) + "]", "IOS", "iPhone");
+            var mine = java.util.concurrent.CompletableFuture.supplyAsync(() -> registered(USER_JWT, body));
+            var theirs = java.util.concurrent.CompletableFuture.supplyAsync(() -> registered(OTHER_JWT, body));
+            assertThat(List.of(mine.join(), theirs.join())).containsOnly(200);
+        }
+        assertThat(count("SELECT count(*) FROM (SELECT token FROM notification_device_tokens WHERE revoked_at IS NULL "
+                + "GROUP BY token HAVING count(*) > 1) shared")).isZero();
+    }
+
+    private static int owned(String method, String path) {
+        return status(owner, method, API + path, USER_JWT, null, true);
+    }
+
+    private static int registered(String jwt, String body) {
+        return status(gateway, "POST", API + "/devices", jwt, body, false);
+    }
+
+    private static int status(ServletWebServerApplicationContext server, String method, String path, String jwt,
+            String body, boolean signed) {
+        try {
+            String ts = Long.toString(Instant.now().getEpochSecond());
+            var request = HttpRequest.newBuilder(URI.create(base(server) + path)).header("Authorization", "Bearer " + jwt)
+                    .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                            : HttpRequest.BodyPublishers.ofString(body));
+            if (body != null) request.header("Content-Type", "application/json");
+            if (signed) {
+                request.header("X-Split-Caller", "gateway").header("X-Split-Ts", ts).header("X-Split-Sig",
+                        SplitRuntimeEndpoints.hmac(KEY, "gateway|" + method + "|" + path + "|" + ts));
+            }
+            return HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (java.io.IOException | InterruptedException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static UUID insertInboxItem(UUID workspace) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO notifications(id, event_id, recipient_id, workspace_id, type, title, content) "
+                + "VALUES (?, ?, ?, ?, 'task.assigned', 'Title', 'Content')", id, UUID.randomUUID(), user, workspace);
+        return id;
+    }
+
+    @Test
     void closedRoutesStayDeniedAndStartupExcludesBackgroundNotificationBeans() throws Exception {
         var routes = io.devflow.split.contract.route.AppendixDRouteMatrix.ENTRIES.stream()
                 .filter(entry -> entry.owner() == io.devflow.split.contract.route.ServiceOwner.NOTIFICATION)
@@ -419,13 +547,17 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     private static void insertOutbox() {
+        insertOutbox(BOARD, TASK);
+    }
+
+    private static void insertOutbox(UUID board, UUID task) {
         UUID event = UUID.randomUUID();
         jdbc.update("INSERT INTO notification_receipts(event_id, recipient_id) VALUES (?, ?)", event, user);
         jdbc.update("""
                 INSERT INTO notification_email_outbox(event_id, recipient_id, workspace_id, board_id, task_id,
                   category, mode, occurred_at, correlation_id)
                 VALUES (?, ?, ?, ?, ?, 'MENTION', 'DAILY', now(), ?)
-                """, event, user, WORKSPACE, BOARD, TASK, UUID.randomUUID());
+                """, event, user, WORKSPACE, board, task, UUID.randomUUID());
     }
 
     private static ConsumerDeliveryOutcome deliver(RabbitMqSplitBroker broker, NotificationSplitConsumer consumer,
@@ -531,7 +663,7 @@ class NotificationSplitHttpIntegrationTest {
                         AuthDecisionResponse.CODE_FORBIDDEN, now);
             }
             return AuthDecisionResponse.allow(actor, UUID.randomUUID(), 0, request.targetWorkspaceId(),
-                    request.callerService(), request.assertionId(), now, now.plusSeconds(1));
+                    request.callerService(), request.assertionId(), now, now.plus(DECISION_TTL.get()));
         }
 
         @Override public boolean isPreboundOAuthIdentityAllowed(long id, String email) { return false; }
