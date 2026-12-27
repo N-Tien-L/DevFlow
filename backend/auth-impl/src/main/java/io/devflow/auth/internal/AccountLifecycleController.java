@@ -1,6 +1,5 @@
 package io.devflow.auth.internal;
 
-import io.devflow.auth.api.DeleteAccountRequest;
 import io.devflow.auth.api.ForgotPasswordRequest;
 import io.devflow.auth.api.MessageResponse;
 import io.devflow.auth.api.RegisterRequest;
@@ -8,32 +7,26 @@ import io.devflow.auth.api.RegisterResponse;
 import io.devflow.auth.api.ResendVerificationRequest;
 import io.devflow.auth.api.ResetPasswordRequest;
 import io.devflow.auth.api.VerifyEmailRequest;
-import io.devflow.auth.internal.security.UserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Registration, password reset and account deletion endpoints for the monolith. */
+/** Registration, email verification and password reset endpoints. */
 @RestController
 @RequestMapping("/api/v1/auth")
 class AccountLifecycleController {
 
     private final RegistrationService registrationService;
     private final PasswordResetService passwordResetService;
-    private final AccountDeletionService accountDeletionService;
 
-    AccountLifecycleController(RegistrationService registrationService, PasswordResetService passwordResetService,
-                               AccountDeletionService accountDeletionService) {
+    AccountLifecycleController(RegistrationService registrationService, PasswordResetService passwordResetService) {
         this.registrationService = registrationService;
         this.passwordResetService = passwordResetService;
-        this.accountDeletionService = accountDeletionService;
     }
 
     /**
@@ -81,18 +74,5 @@ class AccountLifecycleController {
     @PostMapping("/reset-password")
     public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         return ResponseEntity.ok(passwordResetService.resetPassword(request));
-    }
-
-    /**
-     * Permanently deletes the caller's account after re-checking the password (T-009). Answers 204; 403 for a
-     * wrong password, 409 while the caller still owns workspaces with other members.
-     */
-    @DeleteMapping("/me")
-    public ResponseEntity<Void> deleteAccount(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @Valid @RequestBody DeleteAccountRequest request,
-            HttpServletRequest servletRequest) {
-        accountDeletionService.deleteAccount(principal.getId(), request, servletRequest.getRemoteAddr());
-        return ResponseEntity.noContent().build();
     }
 }
