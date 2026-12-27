@@ -46,9 +46,9 @@ scripts/split/demo.sh stop    # keeps all data
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
-- CI failure summaries come from the labelled deterministic fixture, not from a model.
-- Board drafts and task breakdown need no provider: without a key they give a fixed offline
-  answer (a draft says "offline mode" in its summary). To use a provider, put its key in the
+- Without a provider key, CI failure summaries come from the labelled deterministic fixture. Board
+  drafts and task breakdown give a fixed offline answer (a draft says "offline mode" in its
+  summary). To use a provider for all of them, put its key in the
   secret file and open AI's way out, then start again:
 
   ```sh
@@ -59,6 +59,8 @@ scripts/split/demo.sh stop    # keeps all data
 
   `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
   file means no provider, and AI says so once in its log. Never put the key in a variable.
+  AI refuses to start with a key while `SPLIT_AI_DETERMINISTIC_FIXTURE=true`; `demo.sh` sets the
+  flag only without a key. Failed CI runs that are still waiting are then summarized too.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
@@ -229,11 +231,47 @@ scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT
 ```
 
 This runs a one-shot container with no HTTP listener. Notification replay needs
-Auth and Board running. AI replay accepts only `ci.failure_detected`; other AI
-events have no enabled handler and remain quarantined. An event that later
+Auth and Board running. Replay the events of one task in the order of
+`sequence_number`: a later one returns 409 `REPLAY_SEQUENCE_GAP` until the earlier
+ones are done, and the last one also releases the events parked behind it. An event that later
 events have overtaken without a receipt returns 409
 `REPLAY_STALE_WITHOUT_RECEIPT` and stays quarantined, because its effect was
 never applied. Refused attempts are audited too.
+
+AI quarantined every Board task event before it had a handler. To replay those:
+
+```sh
+docker compose -f compose.split.yml exec -T postgres psql -U postgres -d devflow_ai -XAtc "
+  SELECT event_id FROM split_transport_quarantine
+  WHERE reason = 'AI_HANDLER_NOT_ENABLED' AND replayed_at IS NULL
+  ORDER BY workspace_id, aggregate_id, sequence_number" > events.txt
+while read -r id; do
+  scripts/split/replay.sh ai --event-id "$id" --operator NAME --reason TEXT --token-file FILE </dev/null
+done < events.txt
+```
+
+They carry no status categories, so they add no completion. Until they are replayed, new
+events of the same tasks stay parked in AI. `replay.sh` refuses a stack with the web overlay. There,
+run `java -jar /opt/devflow/boot.jar replay` with the same options inside the AI container, as below.
+
+### CI summaries with an unknown result
+
+A provider call that timed out may have been paid for, so its job becomes `UNCERTAIN` and is
+never sent again by itself. AI logs a warning, and the gauge `devflow.split.ai.jobs.uncertain`
+on the management port counts these jobs. Check the provider's usage page, then decide:
+
+```sh
+docker exec devflow-demo-ai-1 java -jar /opt/devflow/boot.jar ci-summaries list
+docker exec -i -e SPLIT_OPERATOR_REPLAY_TOKEN_FILE=/tmp/operator devflow-demo-ai-1 sh -c '
+  umask 077; cat > /tmp/operator
+  java -jar /opt/devflow/boot.jar ci-summaries resolve --attempt KEY --decision give-up \
+    --operator NAME --reason TEXT --token-file /tmp/operator
+  rm /tmp/operator' < FILE
+```
+
+FILE holds the operator token. `give-up` publishes the text that no summary is available.
+`pay-again` instead permits one new attempt while GitCI still has the log excerpt. Both are
+recorded in AI's `split_transport_replay_audit`, and one decision cannot be used twice.
 
 ## Remaining external prerequisite
 
