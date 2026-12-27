@@ -2,8 +2,10 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.ai.AiCiSummaryJobs;
+import io.devflow.split.ai.AiOfflineReplayCommand;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.devflow.split.transport.RabbitMqOutboxRelayWorker;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +14,14 @@ import java.util.UUID;
 
 public final class AiApplication {
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "replay".equals(args[0])) {
+            String token = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
+            int exit;
+            try (var data = Database.openRuntimeDataSource("ai", 2)) {
+                exit = AiOfflineReplayCommand.run(data, token == null ? null : Path.of(token), args);
+            }
+            System.exit(exit);
+        }
         Database.launch("ai", 3, args, (data, beans) -> {
             if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") == null) return;
             var clock = Clock.systemUTC();

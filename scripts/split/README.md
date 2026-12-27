@@ -85,8 +85,10 @@ docker compose -f compose.split.yml up -d --wait
 
 The provision job can resume incomplete setup. It preserves existing passwords
 and rejects privileged roles. Ordinary restarts only require the last command.
-This is a local test configuration. It makes no durability guarantee for broker
-or cache data. Do not run the destructive rehearsal on a persistent project.
+This is a local test configuration. Broker messages live in the `rabbitdata`
+volume under the fixed node name `rabbit@rabbitmq`, so recreating the container
+keeps them. Cache data is not durable. Do not run the destructive rehearsal on a
+persistent project.
 
 | Service setting | Constraint |
 |---|---|
@@ -95,6 +97,50 @@ or cache data. Do not run the destructive rehearsal on a persistent project.
 | `DB_SSLMODE`, `DB_SSLROOTCERT` | Local default disable. For verified TLS use verify-full and a mounted CA file |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
+
+## Backup, restore and reconciliation
+
+All commands need `COMPOSE_PROJECT_NAME` and `SPLIT_SECRETS`. The key file holds
+at least 32 characters on its first line, mode 0600, stored apart from the set.
+
+```sh
+scripts/split/backup.sh /backups/NAME --key-file KEY   # NAME must not exist
+scripts/split/restore.sh /backups/NAME --key-file KEY  # new project only; add --hold to stop early
+scripts/split/restore.sh --resume                      # reconcile, then start the held stack
+scripts/split/reconcile.sh                             # dry run; --apply requires stopped services
+scripts/split/recovery_rehearsal.sh                    # end-to-end proof on disposable projects
+```
+
+Backup stops the gateway and services, dumps the five databases, records
+migration history, per-table counts, role privileges, in-flight work and queue
+depths, encrypts and authenticates the set, then restarts what it stopped. The
+set excludes stack secrets, signing keys, Redis and broker messages. Keep
+`gitci_key` in separate escrow: restore refuses a different one. There is no
+object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
+the set directory. No off-host copy has been verified.
+
+Restore starts no broker, consumer or relay until the databases match the
+manifest and reconciliation passes. `--resume` refuses a restore that did not
+reach that check; restore again into a new project. Reconciliation marks producer deliveries
+`CONFIRMED` without a consumer receipt, quarantine or parked record as
+`PENDING` again with the same event ID, scope and sequence, and audits them in
+the producer's `split_transport_replay_audit`. After losing the broker on a
+live stack, stop the gateway and services, run `reconcile.sh --apply`, then
+start them. Events still queued or dropped to a broker dead-letter queue are
+sent again; receipts suppress the duplicates.
+
+### Replaying a quarantined event
+
+Put the operator token in `SPLIT_SECRETS/replay_token` (readable by container
+UIDs inside the private directory). The operator supplies it again from a file:
+
+```sh
+scripts/split/replay.sh notification --event-id ID --operator NAME --reason TEXT --token-file FILE
+```
+
+This runs a one-shot container with no HTTP listener. Notification replay needs
+Auth and Board running. AI replay accepts only `ci.failure_detected`; other AI
+events have no enabled handler and remain quarantined.
 
 ## Remaining external prerequisite
 
