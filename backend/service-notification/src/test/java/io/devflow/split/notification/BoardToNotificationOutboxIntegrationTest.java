@@ -110,6 +110,11 @@ class BoardToNotificationOutboxIntegrationTest {
             Map<UUID, List<UUID>> assigneesByTask = new java.util.HashMap<>();
             NotificationScopedReadGateway scopedReads = new NotificationScopedReadGateway() {
                 @Override
+                public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                    return java.util.Optional.of(new UUID(0, 1));
+                }
+
+                @Override
                 public boolean isWorkspaceMember(UUID wsId, UUID userId) {
                     return workspaceId.equals(wsId) && members.contains(userId);
                 }

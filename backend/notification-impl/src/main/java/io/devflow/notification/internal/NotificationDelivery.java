@@ -1,0 +1,50 @@
+package io.devflow.notification.internal;
+
+import io.devflow.common.event.EventTypes;
+import io.devflow.notification.api.NotificationPreferences.Category;
+import io.devflow.notification.api.NotificationResponse;
+import java.sql.Connection;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+/** Channel, mute and push rules for the split consumer, which owns its JDBC transaction. */
+public final class NotificationDelivery {
+    public enum Decision { WITHHOLD, INBOX_ONLY, INBOX_AND_PUSH }
+
+    private final ExpoPushDispatcher dispatcher;
+
+    NotificationDelivery(ExpoPushDispatcher dispatcher) {
+        this.dispatcher = dispatcher;
+    }
+
+    /**
+     * Reads the recipient's settings inside the caller's transaction. Status and pull request updates have no
+     * channel setting, so a mute stops their push and keeps the inbox item, as in the monolith.
+     */
+    public static Decision decide(Connection transaction, String eventType, UUID recipient, UUID workspace,
+            UUID board, UUID task) {
+        var preferences = new NotificationPreferenceStore(
+                new JdbcTemplate(new SingleConnectionDataSource(transaction, true)));
+        Category category = category(eventType);
+        boolean muted = preferences.muted(recipient, workspace, board, task);
+        if (category == null) {
+            return muted ? Decision.INBOX_ONLY : Decision.INBOX_AND_PUSH;
+        }
+        return muted || !preferences.channel(recipient, category).inApp()
+                ? Decision.WITHHOLD : Decision.INBOX_AND_PUSH;
+    }
+
+    /** Best effort. Call only after the inbox item has committed. */
+    public void push(String eventType, UUID recipient, NotificationResponse notification) {
+        dispatcher.dispatch(new ExpoPushDispatcher.PushRequest(recipient, notification, category(eventType), null));
+    }
+
+    private static Category category(String eventType) {
+        return switch (eventType) {
+            case EventTypes.TASK_ASSIGNED -> Category.ASSIGNMENT;
+            case EventTypes.CI_TASK_FAILED -> Category.CI_FAILURE;
+            default -> null;
+        };
+    }
+}

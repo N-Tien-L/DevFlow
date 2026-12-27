@@ -97,6 +97,7 @@ persistent project.
 | `DB_SSLMODE`, `DB_SSLROOTCERT` | Local default disable. For verified TLS use verify-full and a mounted CA file |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Pattern of full peer addresses whose `X-Forwarded-For` is believed. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
+| `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
 
 ## Backup, restore and reconciliation
