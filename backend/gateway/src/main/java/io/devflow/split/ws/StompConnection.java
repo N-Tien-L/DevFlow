@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
 public final class StompConnection extends Endpoint {
     static final CloseReason UNAVAILABLE = reason(CloseCodes.TRY_AGAIN_LATER, "STOMP_ACCESS_UNAVAILABLE");
     static final CloseReason SHUTDOWN = reason(CloseCodes.GOING_AWAY, "STOMP_SHUTDOWN");
+    static final CloseReason CROWDED = reason(CloseCodes.TRY_AGAIN_LATER, "STOMP_SOCKET_LIMIT");
     private static final CloseReason DISCONNECTED = reason(CloseCodes.NORMAL_CLOSURE, "STOMP_DISCONNECTED");
     private static final CloseReason SLOW = reason(CloseCodes.TRY_AGAIN_LATER, "STOMP_SLOW_CONSUMER");
     private static final CloseReason EXPIRED = reason(CloseCodes.VIOLATED_POLICY, "STOMP_SESSION_ENDED");
@@ -163,6 +164,10 @@ public final class StompConnection extends Endpoint {
     }
 
     private void connect(StompFrame frame) {
+        if (!sessions.mayConnect(clientAddress, System.nanoTime())) {
+            reject(429, RATE_LIMITED);
+            return;
+        }
         String bearer = frame.headers().get("Authorization");
         var credential = policy.evaluateTransportCredential(RouteTransport.STOMP, "/ws", bearer);
         if (!credential.allowed()) {
@@ -493,7 +498,13 @@ public final class StompConnection extends Endpoint {
         reject(status, "STOMP_SUBSCRIPTION_DENIED");
     }
 
+    /** Web clients stop at an ERROR frame but reconnect after a close, so only a final refusal sends the frame. */
     private synchronized void reject(int status, String code) {
+        if (ending || closed) return;
+        if (status == 429 || status == 503) {
+            closeNow(reason(CloseCodes.TRY_AGAIN_LATER, code));
+            return;
+        }
         end(StompFrame.encode("ERROR", Map.of("message", code, "status", Integer.toString(status)), ""),
                 reason(CloseCodes.VIOLATED_POLICY, code));
     }

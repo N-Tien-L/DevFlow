@@ -16,6 +16,7 @@ import jakarta.websocket.RemoteEndpoint;
 import jakarta.websocket.SendHandler;
 import jakarta.websocket.SendResult;
 import jakarta.websocket.Session;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,20 +44,53 @@ class StompSessionsTest {
     }
 
     @Test
-    void socketsBeforeConnectAreCappedPerAddressAndInTotal() {
+    void socketsBeforeConnectAreCappedPerAddress() {
         var waiting = new ArrayList<StompConnection>();
-        for (int address = 0; address < 8; address++) {
-            for (int i = 0; i < 16; i++) waiting.add(opened("10.0.0." + address, true));
-            opened("10.0.0." + address, false);
-        }
-        opened("10.0.1.1", false);
-        sessions.remove(waiting.getFirst());
-        waiting.set(0, opened("10.0.1.1", true));
-        opened("10.0.1.1", false);
+        for (int i = 0; i < 16; i++) waiting.add(opened("10.0.0.1", true));
+        opened("10.0.0.1", false);
+        opened("10.0.0.2", true);
         waiting.forEach(sessions::remove);
         waiting.forEach(sessions::remove); // Every way to end a socket may run after another one.
         for (int i = 0; i < 16; i++) opened("10.0.0.1", true);
         opened("10.0.0.1", false);
+    }
+
+    @Test
+    void aFullPoolBeforeConnectClosesItsOldestSocketForANewOne() throws Exception {
+        var waiting = new ArrayList<Socket>();
+        for (int i = 0; i < 128; i++) waiting.add(new Socket("10.0.0." + i / 16, false));
+        var crowded = new Socket("10.0.0.0", false);
+        crowded.awaitRetryableClose("STOMP_SOCKET_LIMIT");
+        assertThat(waiting).as("a full address cannot push others out").noneMatch(socket -> socket.closed.isDone());
+
+        var newcomer = new Socket("10.0.1.1", false);
+        waiting.removeFirst().awaitRetryableClose("STOMP_SOCKET_LIMIT");
+        assertThat(waiting).noneMatch(socket -> socket.closed.isDone());
+        assertThat(meters.get("devflow.split.realtime.sockets").gauge().value()).isEqualTo(128);
+        newcomer.connect(UUID.randomUUID());
+        new Socket("10.0.1.1", false).connect(UUID.randomUUID());
+        assertThat(waiting).as("the newcomer left the pool").noneMatch(socket -> socket.closed.isDone());
+    }
+
+    @Test
+    void connectAttemptsAreLimitedPerAddress() throws Exception {
+        int accepted = 0;
+        Socket refused = null;
+        // The bucket refills with ten per second, so a slow machine may allow a few more than 120.
+        for (int i = 0; i < 400 && refused == null; i++) {
+            var socket = new Socket("10.0.0.1", false);
+            socket.sendConnect(UUID.randomUUID());
+            if (socket.answered()) {
+                accepted++;
+                socket.connection.onClose(null, null);
+            } else {
+                refused = socket;
+            }
+        }
+        assertThat(accepted).isBetween(120, 250);
+        refused.awaitRetryableClose("STOMP_RATE_LIMITED");
+        assertThat(authChecks.get()).isEqualTo(accepted);
+        new Socket("10.0.0.2", false).connect(UUID.randomUUID());
     }
 
     @Test
@@ -75,17 +110,17 @@ class StompSessionsTest {
     }
 
     @Test
-    void oneUserKeepsEightSocketsAndOneIpv6NetworkCountsAsOneAddress() {
+    void oneUserKeepsSixteenSocketsAndOneIpv6NetworkCountsAsOneAddress() {
         UUID user = UUID.randomUUID();
         var sockets = new ArrayList<StompConnection>();
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 16; i++) {
             sockets.add(opened("10.0.0.1", true));
             assertThat(sessions.identify(sockets.getLast(), user)).isEqualTo(200);
         }
-        var ninth = opened("10.0.0.1", true);
-        assertThat(sessions.identify(ninth, user)).isEqualTo(429);
+        var seventeenth = opened("10.0.0.1", true);
+        assertThat(sessions.identify(seventeenth, user)).isEqualTo(429);
         sessions.remove(sockets.getFirst());
-        assertThat(sessions.identify(ninth, user)).isEqualTo(200);
+        assertThat(sessions.identify(seventeenth, user)).isEqualTo(200);
 
         for (int i = 1; i <= 16; i++) opened("2001:db8:1:2::" + i, true);
         opened("2001:db8:1:2:ffff::1", false);
@@ -120,12 +155,12 @@ class StompSessionsTest {
         int checks = authChecks.get();
         var limited = new Socket("10.0.0.1", false).connect(user);
         // The bucket refills with two per second, so a slow machine may allow a few more.
-        String last = "";
-        for (int i = 0; i < 20 && !last.startsWith("ERROR\n"); i++) {
+        boolean answered = true;
+        for (int i = 0; i < 20 && answered; i++) {
             limited.receive("SUBSCRIBE\nid:" + i + "\ndestination:/user/queue/notifications\nreceipt:r\n\n\0");
-            last = limited.next();
+            answered = limited.answered();
         }
-        assertThat(last).startsWith("ERROR\n").contains("status:429");
+        limited.awaitRetryableClose("STOMP_RATE_LIMITED");
         assertThat(authChecks.get() - checks).isLessThan(15);
         new Socket("10.0.0.1", false).connect(UUID.randomUUID())
                 .receive("SUBSCRIBE\nid:1\ndestination:/user/queue/notifications\n\n\0");
@@ -138,7 +173,7 @@ class StompSessionsTest {
             var socket = new Socket("10.0.0.1", false);
             if (signedIn) socket.connect(UUID.randomUUID());
             for (int i = 0; i < 400; i++) socket.receive("\n");
-            assertThat(socket.next()).startsWith("ERROR\n").contains("status:429");
+            socket.awaitRetryableClose("STOMP_RATE_LIMITED");
         }
     }
 
@@ -167,6 +202,7 @@ class StompSessionsTest {
     private final class Socket {
         final StompConnection connection;
         private final LinkedBlockingQueue<String> outgoing = new LinkedBlockingQueue<>();
+        final CompletableFuture<CloseReason> closed = new CompletableFuture<>();
         private MessageHandler.Whole<String> incoming;
         private UUID user;
 
@@ -190,6 +226,11 @@ class StompSessionsTest {
                     return null;
                 }).when(session).addMessageHandler(any(), any(MessageHandler.Whole.class));
             }
+            try {
+                doAnswer(call -> closed.complete(call.getArgument(0))).when(session).close(any());
+            } catch (IOException impossible) {
+                throw new AssertionError(impossible);
+            }
             doAnswer(call -> {
                 outgoing.add(call.getArgument(0));
                 call.<SendHandler>getArgument(1).onResult(new SendResult());
@@ -203,12 +244,35 @@ class StompSessionsTest {
         }
 
         Socket connect(UUID actor) throws Exception {
+            sendConnect(actor);
+            assertThat(next()).startsWith("CONNECTED\n");
+            return this;
+        }
+
+        void sendConnect(UUID actor) {
             user = actor;
             String claims = "{\"exp\":" + Instant.now().plusSeconds(60).getEpochSecond() + "}";
             receive("CONNECT\naccept-version:1.2\nheart-beat:10000,0\nAuthorization:Bearer e30." + Base64.getUrlEncoder()
                     .withoutPadding().encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test\n\n\0");
-            assertThat(next()).startsWith("CONNECTED\n");
-            return this;
+        }
+
+        /** True for a frame other than ERROR, false when the socket closes without one. */
+        boolean answered() throws InterruptedException {
+            while (!closed.isDone()) {
+                String frame = outgoing.poll(10, TimeUnit.MILLISECONDS);
+                if (frame != null) {
+                    assertThat(frame).doesNotStartWith("ERROR");
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        void awaitRetryableClose(String code) throws Exception {
+            var reason = closed.get(5, TimeUnit.SECONDS);
+            assertThat(reason.getCloseCode().getCode()).isEqualTo(1013);
+            assertThat(reason.getReasonPhrase()).isEqualTo(code);
+            assertThat(outgoing).noneMatch(frame -> frame.startsWith("ERROR"));
         }
 
         void receive(String frame) {
