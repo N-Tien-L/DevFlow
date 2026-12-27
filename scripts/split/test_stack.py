@@ -113,6 +113,11 @@ class DeployPolicyTests(unittest.TestCase):
                 config['secrets']['admin'] = definition
                 self.assertIn('Unreviewed secret source', verify(config).stderr)
 
+    def test_accepts_a_public_origin(self):
+        config = copy.deepcopy(self.config)
+        config['services']['gitci']['environment']['GITCI_PUBLIC_BASE_URL'] = 'https://app.example.com:8443'
+        self.assertEqual(verify(config).returncode, 0)
+
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'
         cases = [('ai', {'environment': {name: value}}) for name in (
@@ -120,6 +125,8 @@ class DeployPolicyTests(unittest.TestCase):
             'DB_PASSWORD_FILE')]
         cases += [('auth', {'environment': {'REDIS_HOST': f'redis://user:{value}@redis'}}),
                   ('auth', {'environment': {'REDIS_HOST': 'a' * 64}}),
+                  ('gitci', {'environment': {'GITCI_PUBLIC_BASE_URL': f'https://user:{value}@app.example.com'}}),
+                  ('gitci', {'environment': {'GITCI_PUBLIC_BASE_URL': f'https://app.example.com/?token={value}'}}),
                   ('ai', {'build': {'args': {'TOKEN': value}}}),
                   ('rabbitmq', {'command': ['--password=' + value]}),
                   ('redis', {'healthcheck': {'test': ['CMD', 'redis-cli', '-a', value, 'ping']}}),
