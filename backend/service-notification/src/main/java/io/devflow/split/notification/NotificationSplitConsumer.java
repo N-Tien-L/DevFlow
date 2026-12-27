@@ -69,7 +69,7 @@ public final class NotificationSplitConsumer {
 
     private static final Set<String> SUPPORTED_EVENT_TYPES = Set.of(
             "task.assigned", "task.created", "task.status_changed",
-            "git.pr_opened", "git.pr_merged", "ci.task_failed");
+            "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized");
 
     /**
      * Consumes one supported Board or GitCI envelope if running.
@@ -100,26 +100,35 @@ public final class NotificationSplitConsumer {
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
 
+        Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
         Map<SplitEventEnvelope, List<UUID>> eligibleRecipients = new HashMap<>();
+        payloads.put(envelope, validated);
         eligibleRecipients.put(envelope, resolveRecipients(envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
-            eligibleRecipients.put(parked, resolveRecipients(parked, validatePayload(parked)));
+            var parkedPayload = validatePayload(parked);
+            payloads.put(parked, parkedPayload);
+            eligibleRecipients.put(parked, resolveRecipients(parked, parkedPayload));
         }
         return transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
-            if (!eligibleRecipients.containsKey(env)) {
+            var payload = payloads.get(env);
+            if (payload == null) {
                 // A concurrent delivery parked this event after preflight. Roll back and retry with a fresh view.
                 throw new SQLTransientException("Parked notification envelope changed during recipient preflight");
             }
-            List<UUID> recipients = eligibleRecipients.get(env);
-            if (recipients != null) {
-                for (UUID recipient : recipients) {
-                    persistInboxItem(conn, env, recipient, now);
-                }
+            UUID pipelineId = payload.pipelineId();
+            if (payload.summary() != null) {
+                NotificationCiSummaryProjection.enrich(conn, env.workspaceId(), pipelineId, payload.summary());
+                return;
+            }
+            String summary = pipelineId == null ? null
+                    : NotificationCiSummaryProjection.lock(conn, env.workspaceId(), pipelineId);
+            for (UUID recipient : eligibleRecipients.get(env)) {
+                persistInboxItem(conn, env, recipient, now, pipelineId, summary);
             }
         });
     }
 
-    private record ValidatedNotificationPayload(UUID taskId, UUID explicitAssigneeId) {
+    private record ValidatedNotificationPayload(UUID taskId, UUID explicitAssigneeId, UUID pipelineId, String summary) {
     }
 
     private static ValidatedNotificationPayload validatePayload(SplitEventEnvelope envelope) {
@@ -133,37 +142,76 @@ public final class NotificationSplitConsumer {
             throw new IllegalArgumentException("INVALID_PAYLOAD_OBJECT");
         }
 
+        if ("ci.failure_summarized".equals(envelope.eventType())) {
+            UUID pipelineId = parseUuid(payload.path("pipelineId").textValue());
+            var task = payload.get("relatedTaskId");
+            String summary = payload.path("summary").textValue();
+            if (!envelope.aggregateId().equals(pipelineId)
+                    || (task != null && !task.isNull() && parseUuid(task.textValue()) == null)
+                    || !isValidSummary(summary)) {
+                throw new IllegalArgumentException("INVALID_CI_FAILURE_SUMMARY");
+            }
+            return new ValidatedNotificationPayload(null, null, pipelineId, summary.strip());
+        }
         UUID payloadTaskId = parseUuid(payload.path("taskId").asText(null));
         if (payloadTaskId == null || !payloadTaskId.equals(envelope.aggregateId())) {
             throw new IllegalArgumentException("INVALID_OR_MISMATCHED_TASK_ID");
         }
         String type = envelope.eventType();
         if ("task.created".equals(type)) {
-            return new ValidatedNotificationPayload(payloadTaskId, null);
+            return new ValidatedNotificationPayload(payloadTaskId, null, null, null);
         }
         if ("task.assigned".equals(type)) {
             UUID assignee = parseUuid(payload.path("assigneeId").asText(null));
             if (assignee == null) {
                 throw new IllegalArgumentException("MISSING_OR_INVALID_ASSIGNEE_ID");
             }
-            return new ValidatedNotificationPayload(payloadTaskId, assignee);
+            return new ValidatedNotificationPayload(payloadTaskId, assignee, null, null);
         }
         if ("ci.task_failed".equals(type)) {
             UUID pipelineId = parseUuid(payload.path("pipelineId").asText(null));
             if (pipelineId == null || !CiTaskFailedEvent.idFor(pipelineId, payloadTaskId).equals(envelope.eventId())) {
                 throw new IllegalArgumentException("INVALID_CI_TASK_FAILED_EVENT_ID");
             }
-            return new ValidatedNotificationPayload(payloadTaskId, null);
+            return new ValidatedNotificationPayload(payloadTaskId, null, pipelineId, null);
         }
         if ("task.status_changed".equals(type) || "git.pr_opened".equals(type) || "git.pr_merged".equals(type)) {
-            return new ValidatedNotificationPayload(payloadTaskId, null);
+            return new ValidatedNotificationPayload(payloadTaskId, null, null, null);
         }
         throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
     }
 
+    private static boolean isValidSummary(String summary) {
+        return summary != null && !summary.isBlank() && summary.length() <= 4000
+                && !containsHtmlMarkup(summary)
+                && summary.codePoints().noneMatch(cp -> (Character.isISOControl(cp) && cp != '\n' && cp != '\t')
+                        || Character.getType(cp) == Character.FORMAT);
+    }
+
+    private static boolean containsHtmlMarkup(String text) {
+        int len = text.length();
+        for (int i = 0; i < len - 1; i++) {
+            if (text.charAt(i) != '<') {
+                continue;
+            }
+            char next = text.charAt(i + 1);
+            if (isAsciiLetter(next) || next == '!' || next == '?') {
+                return true;
+            }
+            if (next == '/' && i + 2 < len && isAsciiLetter(text.charAt(i + 2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
     private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
             throws SQLTransientException {
-        if ("task.created".equals(envelope.eventType())) {
+        if (validated.summary() != null || "task.created".equals(envelope.eventType())) {
             return List.of();
         }
         List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(
@@ -192,7 +240,8 @@ public final class NotificationSplitConsumer {
     }
 
     private static void persistInboxItem(
-            Connection conn, SplitEventEnvelope env, UUID recipientId, Instant now) throws SQLException {
+            Connection conn, SplitEventEnvelope env, UUID recipientId, Instant now, UUID pipelineId, String summary)
+            throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notification_receipts (event_id, recipient_id, received_at)
                 VALUES (?, ?, ?)
@@ -232,14 +281,14 @@ public final class NotificationSplitConsumer {
             case "ci.task_failed" -> {
                 type = "ci.task_failed";
                 title = "CI pipeline failed";
-                content = "A CI run failed for a commit linked to your task.";
+                content = summary != null ? summary : "A CI run failed for a commit linked to your task.";
             }
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notifications (
-                    event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)) {
             ps.setObject(1, env.eventId());
             ps.setObject(2, recipientId);
@@ -249,6 +298,7 @@ public final class NotificationSplitConsumer {
             ps.setString(6, content);
             ps.setObject(7, env.aggregateId());
             ps.setTimestamp(8, Timestamp.from(now));
+            ps.setObject(9, pipelineId);
             ps.executeUpdate();
         }
     }

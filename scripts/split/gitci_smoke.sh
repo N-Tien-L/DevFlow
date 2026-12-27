@@ -72,6 +72,37 @@ if ! stack logs gitci notification | awk '/sample_canary/ { leaked=1 } END { exi
 fi
 echo "D5.1 isolated log fetch, redaction and CI inbox: PASS"
 
+# Resume AI to consume the durable failure event and relay a labeled fixture summary.
+stack start ai
+ai_sql() { stack exec -T postgres psql -U postgres -d devflow_ai -XAt -v ON_ERROR_STOP=1 "$@"; }
+if ! await_value 1 ai_sql -c "SELECT count(*) FROM ai_ci_summaries WHERE workspace_id='$workspace_id' AND run_attempt=1 AND source='FALLBACK' AND summary_markdown LIKE '%AssertionFailedError%' AND summary_markdown NOT LIKE '%sample_canary%'"; then
+    gitci_sql -c "SELECT status, count(*) FROM ci_failure_event_outbox GROUP BY status" >&2
+    ai_sql -c "SELECT state, read_attempts, count(*) FROM split_ai_ci_summary_jobs GROUP BY state, read_attempts" >&2
+    ai_sql -c "SELECT reason, count(*) FROM split_transport_quarantine GROUP BY reason" >&2
+    ai_sql -c "SELECT source, count(*) FROM ai_ci_summaries GROUP BY source" >&2
+    exit 1
+fi
+await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed' AND content LIKE 'Deterministic QA fixture%' AND content LIKE '%AssertionFailedError%'"
+[[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
+# Verify AI actually ACKed its broker delivery (no retry loop on devflow.split.q.ai).
+ai_ready() {
+    stack exec -T ai curl -s --max-time 3 -o /dev/null -w '%{http_code}' \
+        http://localhost:8081/actuator/health/readiness || true
+}
+await_value 200 ai_ready
+ai_acked=$(stack exec -T ai curl -fsS --max-time 3 \
+    "http://localhost:8081/actuator/metrics/devflow.split.delivery?tag=outcome:committed_and_acked")
+printf '%s' "$ai_acked" | python3 -c '
+import json, sys
+metric = json.load(sys.stdin)
+assert any(m["statistic"] == "COUNT" and m["value"] >= 1 for m in metric["measurements"])
+'
+ai_retry_code=$(stack exec -T ai curl -sS --max-time 3 -o /dev/null -w '%{http_code}' \
+    "http://localhost:8081/actuator/metrics/devflow.split.delivery?tag=outcome:retry_scheduled")
+[[ "$ai_retry_code" == "404" ]]
+echo "D6 signed failure, durable AI job and deterministic inbox summary: PASS"
+
+
 # An authenticated owner read with a malformed identifier fails before querying the owner.
 read_path="/reads/notification/$(date +%s)/assignees/$workspace_id/invalid-task"
 read_signature=$(python3 -c '
@@ -110,4 +141,6 @@ body=$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"
 [[ "$(push_event workflow_run)" == 204 ]]
 await_value 5 notif_sql -c "SELECT attempts FROM split_transport_quarantine WHERE event_type='ci.task_failed' AND reason='CONSUMER_RETRY_EXHAUSTED' AND aggregate_id='$git_task'"
 [[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
+# Prove attempt #1 did not head-of-line block devflow.split.q.ai: AI must consume and summarize attempt #2.
+await_value 1 ai_sql -c "SELECT count(*) FROM ai_ci_summaries WHERE workspace_id='$workspace_id' AND run_attempt=2 AND source='FALLBACK' AND summary_markdown LIKE '%AssertionFailedError on rerun%'"
 echo "D5.1 exhausted consumer retries durably quarantined: PASS"

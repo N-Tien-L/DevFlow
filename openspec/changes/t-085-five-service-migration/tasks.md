@@ -67,7 +67,7 @@ authorization, durability, restore and five service/database boundaries througho
 ## 8. D6 — Gate B, summary and mobile inbox
 
 - [ ] 8.1 Port `CiAiNotificationEventFlowIntegrationTest` and `NotificationPushAndDndPostgresIntegrationTest`. Test both CI arrival orders and races, null task ID, wrong workspace or attempt, expired excerpt, provider timeout, uncertain billing, duplicate enrichment, token transfer, mute inheritance and DND. Require a successful Expo build and reject startup loops.
-- [ ] 8.2 Implement AI durable jobs and atomic summary output, gate any risk producer on equivalent tests. Verify bounded reads, one stored summary, redaction and no blind paid retry after interruption.
+- [x] 8.2 Implement AI durable jobs and atomic summary output, gate any risk producer on equivalent tests. Verify bounded reads, one stored summary, redaction and no blind paid retry after interruption.
 - [ ] 8.3 Port Notification preferences, inbox actions, devices, mutes and post-commit push. Correlate summaries by workspace and internal pipeline UUID. Prove in-place enrichment, partial fanout retry, recipient dedup, foreign 404, quiet/snooze bypass and DeviceNotRegistered cleanup against a stub.
 - [ ] 8.4 Gate B requires a successful Expo build and cold start with optional routes closed. Run a signed workflow through all five services with real writes. Log in on web and Expo and verify one matching CI inbox item per eligible recipient showing the stored sanitized AI summary. Fail a generic alert, duplicate or wrong run. Replay and refetch on both clients. Record fallback video. Freeze UI on slip and label deterministic summaries and fixtures explicitly.
 

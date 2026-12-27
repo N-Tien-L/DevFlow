@@ -21,6 +21,14 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             byte[] key = Base64.getDecoder().decode(Files.readString(Path.of(keyFile)).strip());
             var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime());
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
+            var excerptReader = new GitCiScopedExcerptReader(data);
+            var json = new com.fasterxml.jackson.databind.ObjectMapper();
+            beans.registerSingleton("gitCiExcerptReads", ScopedReads.serve("gitci", params -> {
+                var excerpt = excerptReader.read(UUID.fromString(params[5]), UUID.fromString(params[6]),
+                        UUID.fromString(params[7]), Instant.now());
+                return excerpt.map(value -> json.createObjectNode().put("content", value.content())
+                        .put("expiresAt", value.expiresAt().toString()).toString()).orElse("null");
+            }));
             var meters = Management.meters(beans);
             beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);

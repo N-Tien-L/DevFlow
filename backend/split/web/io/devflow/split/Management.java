@@ -74,7 +74,8 @@ public class Management {
             registry.registerSingleton("splitMeters", new SimpleMeterRegistry());
             configure.accept(registry);
             var resources = java.util.List.of("signedWebhook", "gitJobs", "gitRelay", "gitEvents",
-                    "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads", "splitMeters");
+                    "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads", "gitCiExcerptReads",
+                    "aiCiEvents", "aiSummaryJobs", "aiSummaryRelay", "splitMeters");
             // registerSingleton does not infer destruction callbacks for prebuilt resources.
             ctx.addApplicationListener(event -> {
                 if (event instanceof org.springframework.context.event.ContextClosedEvent closed
