@@ -53,6 +53,8 @@ def reviewed_mount(name, mount):
 
 
 def reviewed_value(key, value):
+    if key == 'SPLIT_GITCI_KEY_FILE':
+        return value == '/run/secrets/gitci_key'  # recovery.py binds backups to this file
     if key in secret_files:
         return secret_path.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None

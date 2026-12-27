@@ -119,26 +119,32 @@ set excludes stack secrets, signing keys, Redis and broker messages. Keep
 object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
 the set directory. No off-host copy has been verified.
 
-Backup also refuses a GitCI container that uses another `gitci_key`, and writes
-no set when any database changed while it ran.
+Backup also refuses a GitCI container that started with another `gitci_key`.
+While it runs, the service and migration roles cannot log in, so nothing changes
+between the dumps. An interrupted backup removes its set, lets the roles in again
+and restarts the services. If the process is killed with SIGKILL, run a backup
+again: its cleanup restores the logins. Then start the services.
 
 Every command first checks the rendered Compose configuration with
 `verify_stack.py` and takes a lock per project on this host. Do not start
 services by hand while one runs: the lock covers only these commands.
 
 Restore needs a project with no containers, volumes or owner databases. It
-starts no broker, consumer or relay until the databases match the manifest, the
-role isolation rules hold and reconciliation passes. `--resume` works once, for
-a restore that reached that check, with the same data and the same `gitci_key`.
-An interrupted resume can be repeated after stopping the gateway and services.
-In every other case restore the set again into a new project.
+starts no broker, consumer or relay until row contents, history, privileges and
+in-flight work match the manifest, the role isolation rules hold and
+reconciliation passes. A held restore keeps the roles locked out. `--resume`
+needs exactly the verified data and the same `gitci_key`, and starts the services
+once. If the data changed, reconciliation was cut short or startup failed,
+restore the set again into a new project.
 
 Reconciliation covers producer deliveries that are `CONFIRMED` without a
 consumer receipt, quarantine or parked record, and deliveries whose publisher
 stopped during its last attempt. They become `PENDING` again with the same event
 ID, scope and sequence, audited in the producer's `split_transport_replay_audit`.
-GitCI deliveries whose source row was deleted cannot be sent again; they are
-listed, quarantined as `SOURCE_DELETED` and audited. After losing the broker on
+GitCI deliveries whose source row was deleted cannot be sent again. They stop
+`--apply` and `--resume` until you add `--accept-source-loss`, which quarantines
+them as `SOURCE_DELETED` and audits them. Later events of the same task or
+pipeline then stay parked at their consumer. After losing the broker on
 a live stack, stop the gateway and services, run `reconcile.sh --apply`, then
 start them. Events still queued or dropped to a broker dead-letter queue are
 sent again; receipts suppress the duplicates.

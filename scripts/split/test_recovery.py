@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -37,8 +38,11 @@ class FakeStack:
             return self.comment
         return next((answer for key, answer in self.answers.items() if key in statement), '')
 
-    def compose(self, *args):
+    def compose(self, *args, **_):
         self.composed.append(args)
+
+    def set_login(self, allowed):
+        self.composed.append(('login', allowed))
 
 
 class ArchiveTests(unittest.TestCase):
@@ -141,7 +145,7 @@ class ReconcileTests(unittest.TestCase):
                 self.assertIn("status = 'QUARANTINED'", statement)
 
     def test_an_exhausted_publish_lease_is_requeued(self):
-        stack = FakeStack(answers={'attempt_count >= 5': f'{E1}|notification|PENDING|t'})
+        stack = FakeStack(answers={'attempt_count >= 5': f'{E1}|notification|PENDING|1'})
         missing, orphans = recovery.find_unsettled(stack)
         self.assertIn(('board', E1, 'notification'), missing)
         self.assertEqual(orphans, [])
@@ -149,13 +153,24 @@ class ReconcileTests(unittest.TestCase):
                       recovery.requeue_sql('board', [(E1, 'notification')], 'alice', 'r', E4))
 
     def test_a_delivery_without_its_source_row_is_closed_and_not_requeued(self):
-        stack = FakeStack(answers={'git_domain_event_outbox': f'{E1}|board|CONFIRMED|f\n{E2}|board|PENDING|f'})
+        stack = FakeStack(answers={'git_domain_event_outbox': f'{E1}|board|CONFIRMED|0\n{E2}|board|PENDING|0'})
         missing, orphans = recovery.find_unsettled(stack)
         self.assertEqual(missing, [])
         self.assertEqual(orphans, [(E1, 'board'), (E2, 'board')])
         sql = recovery.close_orphans_sql(orphans, 'alice', 'r', E4)
         self.assertIn('RECONCILE_SOURCE_DELETED', sql)
         self.assertIn("status = 'QUARANTINED'", sql)
+
+    def test_giving_up_a_deleted_source_needs_consent(self):
+        stack = FakeStack(answers={'git_domain_event_outbox': f'{E1}|board|CONFIRMED|0'})
+        with self.assertRaisesRegex(recovery.Refused, 'accept-source-loss'):
+            recovery.reconcile(stack, apply=True, operator='alice', reason='r')
+        self.assertFalse([s for _, s in stack.statements if 'UPDATE' in s])
+
+    def test_two_sources_with_one_id_are_refused(self):
+        stack = FakeStack(answers={'git_domain_event_outbox': f'{E1}|board|CONFIRMED|2'})
+        with self.assertRaisesRegex(recovery.Refused, 'Ambiguous'):
+            recovery.find_unsettled(stack)
 
     def test_unknown_destination_fails_closed(self):
         with self.assertRaises(recovery.Refused):
@@ -220,7 +235,8 @@ class ResumeTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def record(self, state):
-        recovery.save_record(self.stack, state, 'set-1', self.digest)
+        key = hashlib.sha256(self.key.read_bytes()).hexdigest()
+        recovery.save_record(self.stack, state, 'set-1', self.digest, key)
 
     def assert_refused(self, message):
         self.stack.composed.clear()
@@ -236,7 +252,7 @@ class ResumeTests(unittest.TestCase):
     def test_verified_record_starts_the_stack_once(self):
         self.record('verified')
         recovery.resume(self.stack, 'alice', 'r')
-        self.assertEqual([args[0] for args in self.stack.composed], ['up'])
+        self.assertEqual([args[:2] for args in self.stack.composed], [('login', True), ('up', '-d')])
         self.assert_refused('verified restore')
 
     def test_changed_data_or_key_is_refused(self):
@@ -247,14 +263,34 @@ class ResumeTests(unittest.TestCase):
         self.key.write_text('x' * 44)
         self.assert_refused('gitci_key')
 
-    def test_an_interrupted_resume_can_be_repeated(self):
+    def test_a_resume_interrupted_before_startup_can_be_repeated_on_the_same_data(self):
         self.record('verified')
-        with mock.patch.object(self.stack, 'compose', side_effect=recovery.Refused('up failed')):
+        with mock.patch.object(recovery, 'reconcile', side_effect=recovery.Refused('stopped')):
             with self.assertRaises(recovery.Refused):
                 recovery.resume(self.stack, 'alice', 'r')
-        self.digest = 'e' * 64  # reconciliation changed the data on purpose
+        good, self.digest = self.digest, 'e' * 64
+        self.assert_refused('changed since')
+        self.digest = good
         recovery.resume(self.stack, 'alice', 'r')
-        self.assertEqual([args[0] for args in self.stack.composed], ['up'])
+
+    def test_changes_after_reconciliation_are_refused(self):
+        self.record('reconciled')
+        self.digest = 'e' * 64
+        self.assert_refused('changed since')
+
+    def test_a_failed_startup_stops_services_and_ends_the_restore(self):
+        self.record('verified')
+
+        def compose(*args, **_):
+            self.stack.composed.append(args)
+            if args[0] == 'up':
+                raise recovery.Refused('unhealthy')
+        with mock.patch.object(self.stack, 'compose', compose), mock.patch('sys.stderr'):
+            with self.assertRaisesRegex(recovery.Refused, 'unhealthy'):
+                recovery.resume(self.stack, 'alice', 'r')
+        self.assertEqual([args[0] for args in self.stack.composed], ['login', 'up', 'stop', 'login'])
+        self.assertEqual(self.stack.composed[-1], ('login', False))
+        self.assert_refused('verified restore')
 
 
 class SafetyTests(unittest.TestCase):
@@ -280,6 +316,19 @@ class SafetyTests(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertFalse(Path(folder).exists())
 
+    def test_a_first_signal_during_cleanup_does_not_cut_it_short(self):
+        script = (f'import sys, time\nsys.path.insert(0, {str(Path(recovery.__file__).parent)!r})\n'
+                  'import recovery\nrecovery.handle_signals()\n'
+                  'with recovery.uninterrupted():\n'
+                  '    print("cleaning", flush=True)\n    time.sleep(1)\n    print("cleaned", flush=True)\n'
+                  'print("continued", flush=True)\n')
+        process = subprocess.Popen([sys.executable, '-c', script], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(process.stdout.readline(), 'cleaning\n')
+        process.send_signal(signal.SIGTERM)
+        output, _ = process.communicate(timeout=10)
+        self.assertEqual(output, 'cleaned\n')
+        self.assertEqual(process.returncode, 128 + signal.SIGTERM)
+
     def test_database_errors_never_reach_the_output(self):
         failed = subprocess.CompletedProcess([], 1, b'', b'COPY users, line 1: "canary@example.com"')
         with mock.patch.dict(os.environ, {'COMPOSE_PROJECT_NAME': 'p', 'SPLIT_SECRETS': '/nonexistent'}), \
@@ -292,9 +341,11 @@ class SafetyTests(unittest.TestCase):
     def test_isolation_rejects_grants_that_the_source_also_had(self):
         good = ['db|ai_runtime|t|f|f', 'db|ai_migration|t|f|f', 'db|public|f|f|f',
                 'schema|public|ai_runtime|t|f', 'table|history|flyway_schema_history|ai_migration|ai_runtime|t|f|f|f|f|f|f',
-                'table|public|jobs|ai_migration|ai_runtime|t|t|t|t|f|f|f']
+                'table|public|jobs|ai_migration|ai_runtime|t|t|t|t|f|f|f',
+                'sequence|public|s|ai_migration|ai_migration|t|t|t', 'sequence|public|s|ai_migration|ai_runtime|t|t|f']
         recovery.check_isolation(good, 'ai')
-        for bad in ('db|board_runtime|t|f|f', 'db|ai_runtime|t|t|f', 'db|ai_runtime|t|f|t',
+        for bad in ('sequence|public|s|ai_migration|ai_runtime|t|t|t', 'sequence|public|s|ai_migration|public|t|f|f',
+                    'db|board_runtime|t|f|f', 'db|ai_runtime|t|t|f', 'db|ai_runtime|t|f|t',
                     'schema|public|ai_runtime|t|t', 'table|public|jobs|ai_migration|ai_runtime|t|t|t|t|t|f|f',
                     'table|history|flyway_schema_history|ai_migration|ai_runtime|t|f|t|f|f|f|f'):
             with self.subTest(bad=bad):
