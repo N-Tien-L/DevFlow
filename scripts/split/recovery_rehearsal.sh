@@ -16,7 +16,8 @@ stack() { docker compose "$@"; }
 cleanup() {
     local rc=$? project module
     if (( rc != 0 )) && [[ -f "$work/rehearsal.compose.yml" ]]; then
-        stack logs --tail 30 board gitci ai notification 2>/dev/null | cut -c1-220 || true
+        stack logs --tail 30 board gitci ai notification 2>&1 | python3 scripts/split/scan_leaks.py --redact |
+            cut -c1-220 || true
     fi
     for project in "$base-a" "$base-b" "$base-c"; do
         if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]]; then
@@ -104,7 +105,8 @@ echo "[1/7] Starting source stack and producing traffic..."
 stack --profile provision config --format json | python3 scripts/split/verify_stack.py
 stack build --quiet
 stack up -d --wait postgres
-stack run -T --rm --no-deps provision
+# Kept until teardown so the leak scan also covers the job that reads every database password.
+stack run -T --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
 stack up -d --wait --wait-timeout 160
 stack exec -T -e FIXTURE_TARGET_ALLOWLIST=devflow-recovery auth java -jar /opt/devflow/boot.jar bootstrap \
     --env LOCAL_ISOLATED --target devflow-recovery --version v1 --operator rehearsal >/dev/null
@@ -280,11 +282,17 @@ diff "$work/before" "$work/after"
 echo "  per-table counts, receipts, outbox totals and inbox IDs match the source"
 
 echo "[6/7] Reconciling, then resuming..."
-stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:pending'"
-expect_refusal 'No verified restore' scripts/split/restore.sh --resume
+rogue=$(sql auth 'SELECT gen_random_uuid()')
+sql auth "INSERT INTO auth_session_families (id, user_id, family_started_at) VALUES ('$rogue', '$user', now())"
+expect_refusal 'changed since the restore' scripts/split/restore.sh --resume
+sql auth "DELETE FROM auth_session_families WHERE id = '$rogue'"
+mv "$SPLIT_SECRETS/gitci_key" "$work/real_key"
+openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
+expect_refusal 'gitci_key changed' scripts/split/restore.sh --resume
+rm -f "$SPLIT_SECRETS/gitci_key"; mv "$work/real_key" "$SPLIT_SECRETS/gitci_key"
 [[ "$(stack ps -a --services | sort | tr '\n' ' ')" == 'postgres ' ]]
-stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:verified'"
 scripts/split/restore.sh --resume --operator rehearsal
+expect_refusal 'No verified restore' scripts/split/restore.sh --resume
 await 1 inbox_of "$task2" TASK_ASSIGNED
 await 1 inbox_of "$task2" task.status_changed
 await 2 summaries
@@ -320,6 +328,7 @@ expect_refusal 'status=403' replay ai "$ai_event" "$work/wrong.token"
 expect_refusal 'status=422' replay ai "$ai_event" "$SPLIT_SECRETS/replay_token"
 if stack logs 2>&1 | grep -qF "$(cat "$SPLIT_SECRETS/replay_token")"; then echo "Token appeared in logs" >&2; exit 1; fi
 
+python3 scripts/split/scan_leaks.py
 echo "RECOVERY_TIME_SECONDS=$rto (restore start to all lost events delivered, this host, rehearsal data)"
 echo "OFF_HOST_COPY=unverified"
 echo "RECOVERY REHEARSAL: PASS"

@@ -4,7 +4,9 @@ Talks to the stack only through `docker compose` (COMPOSE_PROJECT_NAME, COMPOSE_
 Each owner database is read on its own; identifiers are compared here, never across databases.
 """
 import argparse
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import hmac
 import json
@@ -12,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -28,11 +31,33 @@ CONSUMERS = ('board', 'ai', 'notification')
 APPS = ('gateway',) + OWNERS
 MEMBERS = {'manifest.json'} | {f'{owner}.dump' for owner in OWNERS}
 OPERATOR = re.compile(r'[A-Za-z0-9._@-]{1,64}')
+MAX_PUBLISH_ATTEMPTS = 5  # RabbitMqOutboxRelayWorker and GitCiOutboxRelayWorker
 REASON = re.compile(r'[A-Za-z0-9 ._:,#()/-]{1,200}')
 
 
 class Refused(Exception):
     """A safety check failed. The message never contains key material, tokens or payloads."""
+
+
+def handle_signals():
+    """Turn a termination into an exception, so stopped services restart and plaintext is removed."""
+    def stop(number, _):
+        for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(name, signal.SIG_IGN)
+        raise SystemExit(128 + number)
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(name, stop)
+
+
+@contextlib.contextmanager
+def project_lock(project):
+    """One recovery operation per Compose project on this host, from the first check to the end."""
+    with open(Path('/tmp') / f'devflow-split-{project}.lock', 'a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused(f'Another recovery operation is running for {project}') from None
+        yield
 
 
 # ---- encrypted recovery set ----
@@ -162,10 +187,24 @@ class Stack:
     def compose(self, *args, data=None, stdin=None, stdout=subprocess.PIPE, check=True):
         result = subprocess.run(['docker', 'compose', *args], cwd=ROOT, env=self.env, input=data, stdin=stdin,
                                 stdout=stdout, stderr=subprocess.PIPE)
+        if check and result.returncode and args[0] in ('exec', 'run'):
+            # PostgreSQL quotes row values in its errors, so only the program and exit code are shown.
+            program = next((arg for arg in args if arg in ('psql', 'pg_dump', 'pg_restore', 'rabbitmqctl',
+                                                          'provision', 'sha256sum')), 'command')
+            raise Refused(f'{program} failed with exit code {result.returncode}')
         if check and result.returncode:
             tail = result.stderr.decode(errors='replace').strip().splitlines()[-5:]
             raise Refused(f'docker compose {args[0]} failed: ' + ' | '.join(tail))
         return result
+
+    def check_policy(self):
+        """Refuse overrides that point storage or secrets at anything outside this project."""
+        rendered = self.compose('--profile', 'provision', 'config', '--format', 'json').stdout
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/split/verify_stack.py')], env=self.env,
+                                input=rendered, capture_output=True)
+        if result.returncode:
+            raise Refused('Compose configuration was not reviewed: '
+                          + result.stderr.decode(errors='replace').strip().splitlines()[-1])
 
     def sql(self, owner, statement):
         database = 'postgres' if owner == 'postgres' else f'devflow_{owner}'
@@ -181,12 +220,34 @@ class Stack:
             output = subprocess.check_output(
                 ['docker', *listing, '-q', '--filter', f'label=com.docker.compose.project={self.project}'], text=True)
             found += [f'{kind}:{item}' for item in output.split()]
-        return found
+        # A volume created by hand has this project's name but not its label.
+        output = subprocess.check_output(['docker', 'volume', 'ls', '-q', '--filter', f'name=^{self.project}_'], text=True)
+        return found + [f'volume:{item}' for item in output.split() if f'volume:{item}' not in found]
+
+    def check_mounted_key(self):
+        """The set is bound to SPLIT_SECRETS/gitci_key, so the GitCI container must use that same key."""
+        path = '/run/secrets/gitci_key'
+        if 'gitci' in self.running():
+            mounted = self.compose('exec', '-T', 'gitci', 'sha256sum', path).stdout.decode().split()[0]
+            same = mounted == key_digest(self.secrets)
+        else:
+            container = self.compose('ps', '-aq', 'gitci').stdout.decode().split()
+            template = '{{range .Mounts}}{{if eq .Destination "' + path + '"}}{{.Source}}{{end}}{{end}}'
+            source = container and subprocess.check_output(
+                ['docker', 'inspect', '-f', template, container[0]], text=True).strip()
+            same = bool(source) and Path(source).resolve() == self.secrets / 'gitci_key'
+        if not same:
+            raise Refused('GitCI does not use SPLIT_SECRETS/gitci_key, or its container is missing')
 
 
 def require_empty_target(stack):
     if stack.project_resources():
         raise Refused('Restore target is not empty: the project already has containers or volumes')
+
+
+def require_no_owner_databases(stack):
+    if stack.sql('postgres', "SELECT string_agg(datname, ' ') FROM pg_database WHERE datname LIKE 'devflow%';"):
+        raise Refused('Restore target already holds owner databases')
 
 
 # ---- per-owner facts ----
@@ -200,7 +261,9 @@ COUNTS_SQL = r"""SELECT format('SELECT %L || ''|'' || count(*) FROM %I.%I', sche
 ROLES = """(SELECT rolname::text AS r FROM pg_roles WHERE rolname ~ '_(runtime|migration)$'
     UNION SELECT 'public') roles"""
 PRIVILEGES_SQL = f"""
-SELECT concat_ws('|', 'db', r, has_database_privilege(r, current_database(), 'CONNECT')) FROM {ROLES};
+SELECT concat_ws('|', 'db', r, has_database_privilege(r, current_database(), 'CONNECT'),
+    has_database_privilege(r, current_database(), 'CREATE'), has_database_privilege(r, current_database(), 'TEMP'))
+    FROM {ROLES};
 SELECT concat_ws('|', 'schema', n.nspname, r, has_schema_privilege(r, n.oid, 'USAGE'),
     has_schema_privilege(r, n.oid, 'CREATE')) FROM pg_namespace n, {ROLES}
     WHERE n.nspname IN ('public', 'history');
@@ -211,6 +274,11 @@ SELECT concat_ws('|', 'table', n.nspname, c.relname, pg_get_userbyid(c.relowner)
     has_table_privilege(r, c.oid, 'TRIGGER'))
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, {ROLES}
     WHERE n.nspname IN ('public', 'history') AND c.relkind IN ('r', 'p', 'v', 'm');
+SELECT concat_ws('|', 'sequence', n.nspname, c.relname, pg_get_userbyid(c.relowner), r,
+    has_sequence_privilege(r, c.oid, 'USAGE'), has_sequence_privilege(r, c.oid, 'SELECT'),
+    has_sequence_privilege(r, c.oid, 'UPDATE'))
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, {ROLES}
+    WHERE n.nspname IN ('public', 'history') AND c.relkind = 'S';
 SELECT concat_ws('|', 'function', p.oid::regprocedure, pg_get_userbyid(p.proowner), r,
     has_function_privilege(r, p.oid, 'EXECUTE')) FROM pg_proc p, {ROLES}
     WHERE p.pronamespace = 'public'::regnamespace
@@ -226,7 +294,8 @@ INVENTORY = {
               'gitOutbox': 'status FROM git_domain_event_outbox',
               'ciFailureOutbox': 'status FROM ci_failure_event_outbox',
               'ciTaskFailedIntents': 'status FROM split_ci_task_failed_intents',
-              'logFetchJobs': 'status FROM ci_log_fetch_jobs'},
+              'logFetchJobs': 'status FROM ci_log_fetch_jobs',
+              'clusterJobs': 'status FROM ci_failure_cluster_jobs'},
     'ai': {'deliveries': "destination || ':' || status FROM split_transport_deliveries",
            'summaryJobs': 'state FROM split_ai_ci_summary_jobs'},
     'notification': {},
@@ -245,9 +314,29 @@ def privileges(stack, owner):
 
 
 def check_isolation(lines, owner):
-    connect = {line.split('|')[1] for line in lines if line.startswith('db|') and line.endswith('|t')}
-    if connect != {f'{owner}_runtime', f'{owner}_migration'}:
-        raise Refused(f'Role isolation is broken on {owner}')
+    """Minimum restrictions, checked on their own: a source that already broke them must not be copied."""
+    runtime, migration, connected = f'{owner}_runtime', f'{owner}_migration', set()
+    for line in lines:
+        kind, *fields = line.split('|')
+        broken = False
+        if kind == 'db':
+            role, connect, create, temp = fields
+            broken = 't' in (create, temp)
+            if connect == 't':
+                connected.add(role)
+        elif kind == 'schema':
+            schema, role, usage, create = fields
+            broken = (create == 't' and role != migration) or (usage == 't' and role not in (runtime, migration))
+        elif kind == 'table':
+            schema, _, _, role, select, insert, update, delete, *administrative = fields
+            if role == runtime:
+                broken = 't' in administrative or (schema == 'history' and 't' in (insert, update, delete))
+            elif role != migration:
+                broken = 't' in (select, insert, update, delete, *administrative)
+        if broken:
+            raise Refused(f'Role isolation is broken on {owner}: {kind} {role}')
+    if connected != {runtime, migration}:
+        raise Refused(f'Role isolation is broken on {owner}: database access')
 
 
 def facts(stack, owner):
@@ -262,6 +351,15 @@ def facts(stack, owner):
     lines, result['privileges'] = privileges(stack, owner)
     check_isolation(lines, owner)
     return result
+
+
+def write_counter(stack, owner):
+    """Rows written since the statistics began, including writes that leave the row counts equal."""
+    return stack.sql(owner, 'SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0) FROM pg_stat_user_tables;')
+
+
+def key_digest(secrets):
+    return _sha256(Path(secrets) / 'gitci_key')
 
 
 def key_fingerprint(backup_key, secrets):
@@ -279,6 +377,7 @@ def backup(stack, target, key_path):
         running = stack.running()
         if 'postgres' not in running:
             raise Refused('PostgreSQL must be running')
+        stack.check_mounted_key()
         stopped = [app for app in APPS if app in running]
         print('Quiescing: ' + (' '.join(stopped) or 'no application service is running'), flush=True)
         if stopped:
@@ -291,6 +390,7 @@ def backup(stack, target, key_path):
             queues = {row['name']: row['messages'] for row in json.loads(listing)}
         with tempfile.TemporaryDirectory() as temp:
             databases, files = {}, {}
+            writes = {owner: write_counter(stack, owner) for owner in OWNERS}
             for owner in OWNERS:
                 databases[owner] = facts(stack, owner)
                 dump = Path(temp) / f'{owner}.dump'
@@ -298,6 +398,11 @@ def backup(stack, target, key_path):
                     stack.compose('exec', '-T', 'postgres', 'pg_dump', '-U', 'postgres', '-Fc',
                                   f'devflow_{owner}', stdout=out)
                 files[dump.name] = dump
+            _require_no_sessions(stack)
+            if (set(APPS) & set(stack.running())
+                    or any(writes[owner] != write_counter(stack, owner) or databases[owner] != facts(stack, owner)
+                           for owner in OWNERS)):
+                raise Refused('The databases changed during the backup; no set was written')
             check_history(databases)
             manifest = {
                 'format': 1, 'set_id': str(uuid.uuid4()),
@@ -376,11 +481,14 @@ def requeue_sql(producer, rows, operator, reason, run_id):
     SET status = 'PENDING', attempt_count = 0, lease_owner = NULL, lease_expires_at = NULL,
         confirmed_at = NULL, last_error = 'RECONCILE_REQUEUED'
     FROM requeued r
-    WHERE d.event_id = r.event_id AND d.destination = r.destination AND d.status = 'CONFIRMED'
+    WHERE d.event_id = r.event_id AND d.destination = r.destination AND (d.status = 'CONFIRMED'
+        OR d.status = 'PENDING' AND d.attempt_count >= {MAX_PUBLISH_ATTEMPTS})
     RETURNING d.event_id, d.destination)
 INSERT INTO split_transport_replay_audit (consumer, event_id, operator_id, reason, correlation_id, outcome)
 SELECT destination, event_id, '{operator}', '{reason}', '{run_id}', 'RECONCILE_REQUEUED' FROM changed;""")
-    ids = 'IN (SELECT event_id FROM requeued)'
+    # A parent stays FAILED while another destination is quarantined, as in the live relays.
+    ids = ("IN (SELECT r.event_id FROM requeued r WHERE NOT EXISTS (SELECT FROM split_transport_deliveries q "
+           "WHERE q.event_id = r.event_id AND q.status = 'QUARANTINED'))")
     if producer == 'gitci':
         for table, key, lease in (('git_domain_event_outbox', 'id', ', claim_token = NULL, lease_until = NULL'),
                                   ('ci_failure_event_outbox', 'id', ', claim_token = NULL, lease_until = NULL'),
@@ -394,17 +502,54 @@ SELECT destination, event_id, '{operator}', '{reason}', '{run_id}', 'RECONCILE_R
     return '\n'.join(statements)
 
 
-def _missing(stack):
-    confirmed, accounted = {}, {}
+def close_orphans_sql(rows, operator, reason, run_id):
+    """GitCI deliveries whose source row was deleted. They cannot be published and would block the relay."""
+    if not OPERATOR.fullmatch(operator) or not REASON.fullmatch(reason):
+        raise Refused('Operator or reason contains unsupported characters')
+    values = ', '.join(f"('{uuid.UUID(event_id)}'::uuid, '{destination}')" for event_id, destination in rows)
+    return f"""BEGIN;
+SET LOCAL ROLE gitci_runtime;
+WITH changed AS (
+    UPDATE split_transport_deliveries d
+    SET status = 'QUARANTINED', last_error = 'SOURCE_DELETED', lease_owner = NULL, lease_expires_at = NULL
+    FROM (VALUES {values}) orphan (event_id, destination)
+    WHERE d.event_id = orphan.event_id AND d.destination = orphan.destination
+    RETURNING d.event_id, d.destination)
+INSERT INTO split_transport_replay_audit (consumer, event_id, operator_id, reason, correlation_id, outcome)
+SELECT destination, event_id, '{operator}', '{reason}', '{uuid.UUID(run_id)}', 'RECONCILE_SOURCE_DELETED' FROM changed;
+COMMIT;"""
+
+
+def find_unsettled(stack):
+    """Return (deliveries to publish again, GitCI deliveries whose source row no longer exists).
+
+    A publisher that stopped during its last attempt leaves a PENDING row that the relay would only
+    quarantine. It is published again with the same identity, and receipts suppress a duplicate."""
+    confirmed, exhausted, orphans, accounted = {}, [], [], {}
     for producer in PRODUCERS:
-        output = stack.sql(producer, "SELECT event_id, destination FROM split_transport_deliveries "
-                                     "WHERE status = 'CONFIRMED';")
-        confirmed[producer] = [tuple(line.split('|')) for line in output.splitlines()]
+        parents = (['git_domain_event_outbox p WHERE p.id', 'ci_failure_event_outbox p WHERE p.id',
+                    'split_ci_task_failed_intents p WHERE p.event_id'] if producer == 'gitci'
+                   else ['split_transport_outbox p WHERE p.event_id'])
+        exists = ' OR '.join(f'EXISTS (SELECT FROM {parent} = d.event_id)' for parent in parents)
+        output = stack.sql(producer, f"SELECT d.event_id, d.destination, d.status, ({exists}) "
+                                     f"FROM split_transport_deliveries d WHERE d.status = 'CONFIRMED' "
+                                     f"OR d.status = 'PENDING' AND (d.attempt_count >= {MAX_PUBLISH_ATTEMPTS} "
+                                     f"OR NOT ({exists}));")
+        confirmed[producer] = []
+        for event_id, destination, status, has_parent in (line.split('|') for line in output.splitlines()):
+            if has_parent != 't':
+                orphans.append((event_id, destination, status))
+            elif status == 'PENDING':
+                exhausted.append((producer, event_id, destination))
+            else:
+                confirmed[producer].append((event_id, destination))
     for consumer in CONSUMERS:
         query = ' UNION '.join(f"SELECT event_id FROM split_transport_{table} WHERE consumer = '{consumer}'"
                                for table in ('receipts', 'quarantine', 'parked'))
         accounted[consumer] = set(stack.sql(consumer, query + ';').split())
-    return find_missing(confirmed, accounted)
+    orphans = [(event_id, destination) for event_id, destination, status in orphans
+               if status == 'PENDING' or event_id not in accounted.get(destination, ())]
+    return sorted(set(find_missing(confirmed, accounted)) | set(exhausted)), sorted(orphans)
 
 
 def reconcile(stack, apply, operator, reason):
@@ -412,17 +557,23 @@ def reconcile(stack, apply, operator, reason):
         busy = [app for app in APPS if app in stack.running()]
         if busy:
             raise Refused('Stop application services before applying: ' + ' '.join(busy))
-    missing = _missing(stack)
-    print(f"RECONCILE {'apply' if apply else 'dry-run'}: {len(missing)} delivery(ies) confirmed but never received")
+    missing, orphans = find_unsettled(stack)
+    print(f"RECONCILE {'apply' if apply else 'dry-run'}: {len(missing)} delivery(ies) published but never received")
     for producer, event_id, destination in missing:
         print(f'  {producer} -> {destination} {event_id}')
-    if apply and missing:
+    if orphans:
+        print(f'  {len(orphans)} GitCI delivery(ies) cannot be recovered: their source row was deleted')
+        for event_id, destination in orphans:
+            print(f'  gitci -> {destination} {event_id} SOURCE_DELETED')
+    if apply and (missing or orphans):
         run_id = str(uuid.uuid4())
         for producer in PRODUCERS:
             rows = [(event_id, destination) for owner, event_id, destination in missing if owner == producer]
             if rows:
                 stack.sql(producer, requeue_sql(producer, rows, operator, reason, run_id))
-        if _missing(stack):
+        if orphans:
+            stack.sql('gitci', close_orphans_sql(orphans, operator, reason, run_id))
+        if find_unsettled(stack) != ([], []):
             raise Refused('Reconciliation did not converge')
         print(f'  requeued and audited, run {run_id}')
     return missing
@@ -430,24 +581,39 @@ def reconcile(stack, apply, operator, reason):
 
 # ---- restore ----
 
-# Stored as a comment on the maintenance database, which no owner dump touches.
-RESTORE_PENDING = 'devflow-split-restore:pending'
-RESTORE_VERIFIED = 'devflow-split-restore:verified'
+# The restore record is a comment on the maintenance database, which no owner dump touches.
+RECORD = re.compile(r'devflow-split-restore:(pending|verified|resuming|resumed):([0-9a-z-]+):([0-9a-f]+):([0-9a-f]+)')
 
 
-def mark_restore(stack, state):
-    stack.sql('postgres', f"COMMENT ON DATABASE postgres IS '{state}';")
+def state_digest(stack):
+    current = {owner: facts(stack, owner) for owner in OWNERS}
+    return hashlib.sha256(json.dumps(current, sort_keys=True).encode()).hexdigest()
+
+
+def save_record(stack, state, set_id, digest):
+    record = f'devflow-split-restore:{state}:{set_id}:{digest}:{key_digest(stack.secrets)}'
+    if not RECORD.fullmatch(record):
+        raise Refused('Invalid restore record')
+    stack.sql('postgres', f"COMMENT ON DATABASE postgres IS '{record}';")
 
 
 def resume(stack, operator, reason):
-    """Reconcile while every producer and consumer is down, then start the whole stack."""
-    state = stack.sql('postgres', "SELECT shobj_description(oid, 'pg_database') FROM pg_database "
-                                  "WHERE datname = 'postgres';")
-    if state != RESTORE_VERIFIED:
-        raise Refused('No verified restore in this project; restore the set into a new project')
+    """Reconcile while every producer and consumer is down, then start the whole stack once."""
+    record = RECORD.fullmatch(stack.sql('postgres', "SELECT shobj_description(oid, 'pg_database') FROM pg_database "
+                                                    "WHERE datname = 'postgres';"))
+    if not record or record[1] not in ('verified', 'resuming'):
+        raise Refused('No verified restore to resume in this project; restore the set into a new project')
+    state, set_id, digest, key = record.groups()
+    if key != key_digest(stack.secrets):
+        raise Refused('SPLIT_SECRETS/gitci_key changed since the restore was verified')
+    # An interrupted resume may already have reconciled, so only the first one compares the data.
+    if state == 'verified' and digest != state_digest(stack):
+        raise Refused('The databases changed since the restore was verified')
+    save_record(stack, 'resuming', set_id, digest)
     reconcile(stack, True, operator, reason)
     print('Reconciliation passed; starting services', flush=True)
     stack.compose('up', '-d', '--wait', '--wait-timeout', '160')
+    save_record(stack, 'resumed', set_id, digest)
 
 
 def restore(stack, source, key_path, hold, operator, reason):
@@ -463,7 +629,8 @@ def restore(stack, source, key_path, hold, operator, reason):
         print(f"Restoring set {manifest['set_id']} from {manifest['created_at']}", flush=True)
         stack.compose('build', '--quiet')
         stack.compose('up', '-d', '--wait', 'postgres')
-        mark_restore(stack, RESTORE_PENDING)
+        require_no_owner_databases(stack)
+        save_record(stack, 'pending', manifest['set_id'], '0')
         stack.compose('run', '-T', '--rm', '--no-deps', 'provision')
         for owner in OWNERS:
             with open(Path(temp) / f'{owner}.dump', 'rb') as dump:
@@ -474,7 +641,7 @@ def restore(stack, source, key_path, hold, operator, reason):
             for name in ('history', 'counts', 'inventory', 'privileges'):
                 if expected[name] != actual[name]:
                     raise Refused(f'Restored {name} of {owner} differs from the manifest; services stay down')
-        mark_restore(stack, RESTORE_VERIFIED)
+        save_record(stack, 'verified', manifest['set_id'], state_digest(stack))
     print('Restored: history, per-table counts, in-flight inventory and role privileges match the manifest')
     if hold:
         reconcile(stack, False, operator, reason)
@@ -529,20 +696,23 @@ def main(argv=None):
     for name in ('--event-id', '--operator', '--reason', '--token-file'):
         sub.add_argument(name, required=True)
     args = parser.parse_args(argv)
+    handle_signals()
     try:
         stack = Stack()
-        if args.command == 'backup':
-            backup(stack, args.set_directory, args.key_file)
-        elif args.command == 'reconcile':
-            reconcile(stack, args.apply, args.operator, args.reason)
-        elif args.command == 'replay':
-            return replay(stack, args.service, args.event_id, args.operator, args.reason, args.token_file)
-        elif args.resume:
-            resume(stack, args.operator, args.reason)
-        elif args.set_directory and args.key_file:
-            restore(stack, args.set_directory, args.key_file, args.hold, args.operator, args.reason)
-        else:
-            parser.error('restore needs SET_DIRECTORY and --key-file, or --resume')
+        with project_lock(stack.project):
+            stack.check_policy()
+            if args.command == 'backup':
+                backup(stack, args.set_directory, args.key_file)
+            elif args.command == 'reconcile':
+                reconcile(stack, args.apply, args.operator, args.reason)
+            elif args.command == 'replay':
+                return replay(stack, args.service, args.event_id, args.operator, args.reason, args.token_file)
+            elif args.resume:
+                resume(stack, args.operator, args.reason)
+            elif args.set_directory and args.key_file:
+                restore(stack, args.set_directory, args.key_file, args.hold, args.operator, args.reason)
+            else:
+                parser.error('restore needs SET_DIRECTORY and --key-file, or --resume')
     except Refused as refused:
         print(f'REFUSED: {refused}', file=sys.stderr)
         return 1
