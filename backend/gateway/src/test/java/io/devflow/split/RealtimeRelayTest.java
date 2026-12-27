@@ -94,6 +94,37 @@ class RealtimeRelayTest {
         }
     }
 
+    /** A state replaces the one before it, so a lost one must not look like a gap to the gateway. */
+    @Test
+    void aStateKeepsItsNumberUntilTheGatewayHasSeenIt() throws Exception {
+        byte[] key = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
+        var answers = new java.util.concurrent.ConcurrentLinkedQueue<>(java.util.List.of(503, 204, 409, 204));
+        var observed = new LinkedBlockingQueue<Long>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
+        server.createContext("/relay", exchange -> {
+            try (exchange) {
+                observed.add(verify(exchange, key, "board").sequence());
+                exchange.sendResponseHeaders(answers.remove(), -1);
+            }
+        });
+        server.start();
+        var meters = new SimpleMeterRegistry();
+        String destination = "/topic/boards/" + UUID.randomUUID() + "/presence";
+        var outcomes = new LinkedBlockingQueue<Boolean>();
+        try (var relay = new RealtimeRelay("board", uri(server), key, meters)) {
+            for (boolean delivered : new boolean[] {false, true, false, true}) {
+                assertThat(relay.publishState(destination, Map.of("n", 1), outcomes::add)).isTrue();
+                assertThat(outcomes.poll(5, TimeUnit.SECONDS)).isEqualTo(delivered);
+            }
+            assertThat(observed).containsExactly(1L, 1L, 2L, 3L);
+            assertThat(relay.publishState(RealtimeTarget.NOTIFICATIONS, 1, outcomes::add)).isFalse();
+        } finally {
+            server.stop(0);
+            meters.close();
+        }
+        assertThat(outcomes).isEmpty();
+    }
+
     @Test
     void refusesForeignTargetsAndNeverThrowsWhenTheGatewayOrKeyIsMissing() throws Exception {
         byte[] key = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);

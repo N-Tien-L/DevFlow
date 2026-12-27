@@ -81,6 +81,18 @@ Any doubt about access before a delivery also closes the socket without a frame,
 clients must refetch on reconnect. React Native clients send binary frames, which are
 accepted too.
 
+A quiet socket ends as well. Every 5 seconds the gateway asks Auth about each signed-in
+socket and reads each board that it subscribes to, once per board and socket. A refusal
+closes the socket with 1008 `STOMP_SESSION_ENDED`. This covers sign-out, a session closed
+on the account page, a changed or reset password, an unlinked GitHub account, a new token
+version and lost board access. Lost board access closes the whole socket, because STOMP
+has no way to tell a client that one subscription ended. Auth sends no message about
+this, so none can get lost. A dead session stays connected for up to about 5.5 seconds,
+or about 8 with 512 sockets when each Auth answer takes half a second. While Auth or Board is unavailable the socket stays open
+but receives nothing, and after 30 seconds without a complete answer the gateway closes it
+with 1013. Deliveries, session checks and board checks have separate pools, so a slow
+Board delays neither an inbox item nor the end of a session.
+
 Owners call `RealtimeRelay.publish(destination, recipientUserId, payload)` after
 commit or outside a database transaction. Pass a recipient UUID only for the
 notification queue. The sender attempts one signed `POST /relay` on
@@ -94,6 +106,19 @@ to the caller and canonical target, including the recipient for a user queue.
 A replay returns 409. A gap or a replaced producer instance closes only sockets
 subscribed to that target so they refetch. Board owns its topics and presence,
 GitCI can publish board topics, and Notification and AI can publish user queues.
+
+### Inbox push
+
+`NotificationSplitConsumer` sends every stored inbox item to `/user/queue/notifications`
+of its recipient, after the commit and before the phone push. The frame is the
+`NotificationResponse` that REST returns. A muted status or pull request update has no
+phone push but still sends its frame, and a CI item shows the stored summary while the
+phone gets the fixed text. A repeated event, an operator replay and a summary that only
+completes an existing item send nothing. The push only queues, so a gateway that is down
+or slow neither delays the consumer nor loses the item: clients refetch on reconnect.
+
+`scripts/smoke/realtime-probe.mjs` checks hints, the inbox item and the end of a session.
+`edge_smoke.sh` runs it through the web edge.
 
 ### Board hints and presence
 
@@ -111,11 +136,18 @@ message is a `RealtimeViewer`: workspace, user and session expiry as Auth and Bo
 verified them, and connection and subscription IDs that the gateway made up. Nothing
 in it comes from the browser. Board checks the workspace against its own row.
 
-Every viewer has a lease of 30 seconds. The gateway renews it with each 10-second
-heartbeat, after asking Auth and Board again. A refusal closes the socket, and an
-unavailable dependency only skips the renewal. Board looks for expired leases every
-second, so viewers of a lost gateway disappear 30 to 31 seconds after their last
-renewal. Board sends a snapshot only when the visible users change.
+Every viewer has a lease of 30 seconds. The gateway renews it every 10 seconds, with
+every second access check. An unavailable dependency only skips the renewal. Board looks
+for expired leases every second, so viewers of a lost gateway disappear 30 to 31 seconds
+after their last renewal. A socket can subscribe to the presence of a board once.
+
+Board sends a snapshot only when the visible users change. One snapshot per board is on
+its way at a time; changes in the meantime go out together afterwards, and at most 32
+boards wait in the sender so that card hints keep their room. When a send fails, Board
+sends the latest viewers again after 5 seconds while anybody still watches. This uses
+`RealtimeRelay.publishState`, which reuses the lost sequence so the gateway sees no gap.
+`GET /boards/{id}/presence` first asks Auth about every viewer. It removes former members
+and answers 503 when Auth cannot say.
 
 Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.refused`,
 `.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at every

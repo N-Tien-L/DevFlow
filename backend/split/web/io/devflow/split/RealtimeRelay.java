@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.function.Consumer;
 
 /** Best-effort owner client for realtime hints. Use from an after-commit callback or outside a transaction. */
 public final class RealtimeRelay implements AutoCloseable {
@@ -60,9 +61,28 @@ public final class RealtimeRelay implements AutoCloseable {
      */
     public synchronized boolean publish(String destination, UUID recipient, Object payload) {
         var target = RealtimeTarget.parse(destination, recipient);
+        Producer producer = producer(target, payload);
+        if (producer == null) return false;
+        // Count dropped offers as a gap too, so a later hint prompts the affected clients to refetch.
+        return offer(new Pending(target, producer, ++producer.sequence, payload, null));
+    }
+
+    /**
+     * Offers a complete state, such as a presence snapshot. Unlike a hint it makes the one before it obsolete, so a
+     * lost state is no gap: the caller sends the newest one again. Wait for the outcome before the next offer to the
+     * same destination. The outcome comes on the sender's thread, once, and never after a false return.
+     */
+    public synchronized boolean publishState(String destination, Object payload, Consumer<Boolean> outcome) {
+        var target = RealtimeTarget.parse(destination, null);
+        Producer producer = producer(target, payload);
+        return producer != null && offer(new Pending(target, producer, producer.sequence + 1, payload, outcome));
+    }
+
+    /** Null when this service may not send the message. */
+    private Producer producer(RealtimeTarget target, Object payload) {
         if (closed || key == null || target == null || payload == null || !target.allows(caller)) {
             dropped.increment();
-            return false;
+            return null;
         }
         Producer producer = streams.get(target);
         if (producer == null || producer.sequence == Long.MAX_VALUE) {
@@ -70,8 +90,11 @@ public final class RealtimeRelay implements AutoCloseable {
             producer = new Producer();
             streams.put(target, producer);
         }
-        // Count dropped offers as a gap too, so a later hint prompts the affected clients to refetch.
-        if (queue.offer(new Pending(target, producer.id, ++producer.sequence, payload))) return true;
+        return producer;
+    }
+
+    private boolean offer(Pending pending) {
+        if (queue.offer(pending)) return true;
         dropped.increment();
         return false;
     }
@@ -85,23 +108,36 @@ public final class RealtimeRelay implements AutoCloseable {
                 Thread.currentThread().interrupt();
                 return;
             }
+            int status = 0;
             try {
-                byte[] body = RealtimeRelayBatch.encode(pending.producerId(), pending.sequence(),
+                byte[] body = RealtimeRelayBatch.encode(pending.producer().id, pending.sequence(),
                         pending.target(), pending.payload());
                 var request = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT)
                         .header("Content-Type", CONTENT_TYPE).POST(HttpRequest.BodyPublishers.ofByteArray(body));
                 RequestSignature.sign(key, caller, "POST", uri.getRawPath(), Instant.now().plusSeconds(SIGNATURE_SECONDS),
                         null, name -> "Content-Type".equalsIgnoreCase(name) ? List.of(CONTENT_TYPE) : List.of(), body)
                         .forEach(request::header);
-                if (client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode() != 204) {
-                    dropped.increment();
-                }
+                status = client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
             } catch (IOException | RuntimeException unavailable) {
-                dropped.increment();
+                // Counted below.
             } catch (InterruptedException stopped) {
-                dropped.increment();
                 Thread.currentThread().interrupt();
             }
+            if (status != 204) dropped.increment();
+            if (pending.outcome() != null) settle(pending, status);
+        }
+    }
+
+    private void settle(Pending state, int status) {
+        synchronized (this) {
+            // After 409 the gateway has seen this number, probably with an answer that got lost.
+            if (status == 204 || status == 409) state.producer().sequence = state.sequence();
+        }
+        try {
+            state.outcome().accept(status == 204);
+        } catch (RuntimeException failed) {
+            // The sender must survive its callers.
+            dropped.increment();
         }
     }
 
@@ -121,5 +157,6 @@ public final class RealtimeRelay implements AutoCloseable {
         long sequence;
     }
 
-    private record Pending(RealtimeTarget target, UUID producerId, long sequence, Object payload) {}
+    private record Pending(RealtimeTarget target, Producer producer, long sequence, Object payload,
+                           Consumer<Boolean> outcome) {}
 }
