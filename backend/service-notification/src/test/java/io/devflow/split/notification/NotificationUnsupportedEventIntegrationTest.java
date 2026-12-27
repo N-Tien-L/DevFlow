@@ -91,6 +91,9 @@ class NotificationUnsupportedEventIntegrationTest {
                 var risk = event(UUID.randomUUID(), "risk.deadline_flagged", "ai", workspace, UUID.randomUUID(), "");
                 assertEquals(BrokerPublishStatus.ACL_DENIED, broker.publishMandatory(risk));
                 assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(risk, NOW));
+                // The producer check must come first, so this is a refusal and not a missing handler.
+                assertEquals(1L, count(dataSource, "SELECT count(*) FROM split_transport_quarantine"
+                        + " WHERE reason = 'INVALID_OR_POISON_ENVELOPE' AND event_id = '" + risk.eventId() + "'"));
                 assertEquals(1L, consumer.countAllNotifications());
                 assertEquals(1L, count(dataSource, "SELECT count(*) FROM split_transport_receipts"));
             }
