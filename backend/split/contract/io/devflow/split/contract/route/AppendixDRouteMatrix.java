@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (145 Required, 11 Optional, 41 Closed across ai/auth/board/gitci/notification).
+ * (150 Required, 11 Optional, 36 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 145;
+    public static final int EXPECTED_REQUIRED = 150;
     public static final int EXPECTED_OPTIONAL = 11;
-    public static final int EXPECTED_CLOSED = 41;
+    public static final int EXPECTED_CLOSED = 36;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -174,20 +174,20 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "PUT", "/api/v1/tasks/{taskId}/custom-fields", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PUT", "/api/v1/tasks/{taskId}/labels/{labelId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "DELETE", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/failures/clusters", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/failures/clusters", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/health", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/repositories", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/task-summaries", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "GET", "/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/failures/cluster", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/failures/cluster", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/webhook/github", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/webhooks/ci", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/webhooks/git", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test", RouteDisposition.REQUIRED),

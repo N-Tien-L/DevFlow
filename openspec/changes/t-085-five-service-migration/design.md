@@ -515,7 +515,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 145 required, 11 optional and 41 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 150 required, 11 optional and 36 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -680,20 +680,20 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
-| gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
+| gitci | GET | `/api/v1/gitci/failures/clusters` | Required |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
-| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks` | Required |
-| gitci | POST | `/api/v1/gitci/failures/cluster` | Closed |
+| gitci | POST | `/api/v1/gitci/failures/cluster` | Required |
 | gitci | POST | `/api/v1/gitci/webhook/github` | Required |
 | gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
 | gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Required |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
