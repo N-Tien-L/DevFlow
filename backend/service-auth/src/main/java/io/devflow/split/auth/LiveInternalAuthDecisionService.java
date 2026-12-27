@@ -21,11 +21,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.KeyPair;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,7 +32,6 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import javax.sql.DataSource;
 import org.springframework.dao.DataAccessException;
 
 public final class LiveInternalAuthDecisionService implements InternalAuthDecisionService {
@@ -54,36 +48,6 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
                 LOCAL_REPLAY_WINDOW);
     }
 
-    /** The service entry point supplies the existing Auth runtime pool. */
-    public static LiveInternalAuthDecisionService forRuntime(DataSource dataSource) {
-        Clock clock = Clock.systemUTC();
-        var sessions = new SplitAuthJdbcSessionVerifier(dataSource,
-                Duration.parse(System.getenv().getOrDefault("JWT_REFRESH_REUSE_GRACE", "PT30S")), Set.of());
-        return new LiveInternalAuthDecisionService(runtimeJwt(clock), sessions, redisProbe(
-                System.getenv().getOrDefault("REDIS_HOST", "redis"), redisPort(),
-                System.getenv("REDIS_PASSWORD_FILE")), clock);
-    }
-
-    private static SplitJwtVerifier runtimeJwt(Clock clock) {
-        String privateFile = System.getenv("DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE");
-        String publicFile = System.getenv("DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE");
-        if (privateFile == null && publicFile == null) {
-            return new AsymmetricSplitJwtVerifier();
-        }
-        String keyId = System.getenv("DEVFLOW_SPLIT_JWT_KEY_ID");
-        if (privateFile == null || publicFile == null || keyId == null || keyId.isBlank()) {
-            throw new IllegalStateException("Split signing requires both DER key files and a key ID");
-        }
-        try {
-            var keys = KeyFactory.getInstance("Ed25519");
-            var publicKey = keys.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(Path.of(publicFile))));
-            var privateKey = keys.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(Path.of(privateFile))));
-            return new AsymmetricSplitJwtVerifier(clock, keyId, new KeyPair(publicKey, privateKey));
-        } catch (GeneralSecurityException | IOException failure) {
-            throw new IllegalStateException("Cannot load split signing keys", failure);
-        }
-    }
-
     private static BooleanSupplier localRedisProbe() {
         String host = System.getenv("REDIS_HOST");
         return host == null ? () -> true : redisProbe(host, redisPort(), System.getenv("REDIS_PASSWORD_FILE"));
@@ -97,7 +61,7 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         return redisProbe(host, port, null);
     }
 
-    static BooleanSupplier redisProbe(String host, int port, String passwordFile) {
+    public static BooleanSupplier redisProbe(String host, int port, String passwordFile) {
         if (host.isBlank() || port < 1 || port > 65535) {
             throw new IllegalArgumentException("Invalid Redis host or port");
         }
@@ -181,6 +145,40 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
                     : evaluateSession(request, checkedAt, deadline);
         } catch (DataAccessException unavailable) {
             return unavailable(CODE_DEPENDENCY_UNAVAILABLE, clock.instant());
+        }
+    }
+
+    /** Called only after the Auth HTTP owner has validated the gateway envelope. */
+    public LocalSession authenticateLocal(String accessToken, Instant deadline) {
+        if (!readyBefore(deadline)) {
+            return LocalSession.unavailable();
+        }
+        var now = clock.instant();
+        var verified = jwt.verifyAccessToken(accessToken, now);
+        if (!verified.valid()) {
+            return new LocalSession(null, 401);
+        }
+        var claims = verified.claims();
+        try {
+            boolean live = state.isSessionLive(claims, now);
+            Instant checked = clock.instant();
+            if (!checked.isBefore(deadline)) {
+                return LocalSession.unavailable();
+            }
+            return live && checked.isBefore(claims.expiresAt()) ? new LocalSession(claims, 200)
+                    : new LocalSession(null, 401);
+        } catch (DataAccessException unavailable) {
+            return LocalSession.unavailable();
+        }
+    }
+
+    public boolean readyBefore(Instant deadline) {
+        return clock.instant().isBefore(deadline) && requiredRedisAvailable() && clock.instant().isBefore(deadline);
+    }
+
+    public record LocalSession(SplitJwtClaims claims, int status) {
+        private static LocalSession unavailable() {
+            return new LocalSession(null, 503);
         }
     }
 

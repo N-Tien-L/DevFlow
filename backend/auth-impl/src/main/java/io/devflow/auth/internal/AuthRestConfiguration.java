@@ -1,0 +1,212 @@
+package io.devflow.auth.internal;
+
+import io.devflow.auth.internal.antiabuse.TurnstileProperties;
+import io.devflow.auth.internal.antiabuse.TurnstileService;
+import io.devflow.auth.internal.entity.MfaFactorEntity;
+import io.devflow.auth.internal.entity.OAuthFlowEntity;
+import io.devflow.auth.internal.entity.OAuthMobileCompletionEntity;
+import io.devflow.auth.internal.entity.PersonalAccessTokenEntity;
+import io.devflow.auth.internal.entity.RefreshTokenEntity;
+import io.devflow.auth.internal.entity.UserEntity;
+import io.devflow.auth.internal.entity.UserIdentityEntity;
+import io.devflow.auth.internal.entity.VerificationTokenEntity;
+import io.devflow.auth.internal.entity.WorkspaceEntity;
+import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
+import io.devflow.auth.internal.exception.AuthProblemException;
+import io.devflow.auth.internal.exception.GlobalExceptionHandler;
+import io.devflow.auth.internal.mfa.MfaRestConfiguration;
+import io.devflow.auth.internal.oauth.GitHubIdentityService;
+import io.devflow.auth.internal.oauth.GitHubOAuthCallbackService;
+import io.devflow.auth.internal.oauth.GitHubOAuthClient;
+import io.devflow.auth.internal.oauth.GitHubOAuthProperties;
+import io.devflow.auth.internal.oauth.GitHubOAuthStartupCheck;
+import io.devflow.auth.internal.oauth.GitHubSignInService;
+import io.devflow.auth.internal.oauth.MobileOAuthCompletionService;
+import io.devflow.auth.internal.oauth.MobileOAuthProperties;
+import io.devflow.auth.internal.oauth.OAuthFlowService;
+import io.devflow.auth.internal.oauth.OAuthGrantService;
+import io.devflow.auth.internal.repository.MfaFactorRepository;
+import io.devflow.auth.internal.repository.OAuthFlowRepository;
+import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
+import io.devflow.auth.internal.repository.PersonalAccessTokenRepository;
+import io.devflow.auth.internal.repository.RefreshTokenRepository;
+import io.devflow.auth.internal.repository.UserIdentityRepository;
+import io.devflow.auth.internal.repository.UserRepository;
+import io.devflow.auth.internal.repository.VerificationTokenRepository;
+import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
+import io.devflow.auth.internal.repository.WorkspaceRepository;
+import io.devflow.auth.internal.security.JwtProperties;
+import io.devflow.auth.internal.security.RateLimitProperties;
+import io.devflow.auth.internal.security.RateLimiterService;
+import io.devflow.auth.internal.security.RefreshTokenCleanupJob;
+import io.devflow.auth.internal.security.WebMvcConfig;
+import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.support.AuthProfileProperties;
+import io.devflow.auth.internal.verification.VerificationProperties;
+import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import io.devflow.auth.internal.workspace.WorkspaceSettingsReadController;
+import io.devflow.auth.internal.workspace.WorkspaceSettingsReader;
+import io.devflow.common.config.JpaAuditingConfig;
+import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration;
+import jakarta.persistence.EntityManagerFactory;
+import java.time.Clock;
+import java.util.Arrays;
+import java.util.List;
+import javax.sql.DataSource;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.support.DataAccessUtils;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClient;
+
+/** Split Auth allowlist. The comparison app continues to discover its own components. */
+@Import({AuthController.class, AuthService.class, AuthMetrics.class, BrowserSessionController.class,
+        BrowserSessionService.class, PasswordChangeService.class, WorkspaceSettingsReadController.class,
+        WorkspaceSettingsReader.class, GitHubOAuthController.class, GitHubOAuthCallbackService.class,
+        GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
+        OAuthFlowService.class, OAuthGrantService.class, MobileOAuthCompletionService.class,
+        MfaRestConfiguration.class, JpaAuditingConfig.class, RateLimiterService.class, WebMvcConfig.class, GlobalExceptionHandler.class,
+        TurnstileService.class, VerificationTokenGenerator.class, RefreshTokenCleanupJob.class})
+@ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,
+        CircuitBreakerAutoConfiguration.class})
+@EnableConfigurationProperties({JwtProperties.class, RateLimitProperties.class, AuthProfileProperties.class,
+        TurnstileProperties.class, VerificationProperties.class, GitHubOAuthProperties.class,
+        MobileOAuthProperties.class})
+@EnableJpaRepositories(basePackageClasses = UserRepository.class,
+        includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
+                UserRepository.class, UserIdentityRepository.class, WorkspaceRepository.class,
+                WorkspaceMemberRepository.class, RefreshTokenRepository.class, VerificationTokenRepository.class,
+                OAuthFlowRepository.class, OAuthMobileCompletionRepository.class, MfaFactorRepository.class,
+                // Password changes revoke any previously issued PATs.
+                PersonalAccessTokenRepository.class
+        }))
+@EnableTransactionManagement(proxyTargetClass = true)
+@EnableScheduling
+public class AuthRestConfiguration {
+
+    @FunctionalInterface
+    public interface CommitDeadline {
+        void requireOpen();
+    }
+
+    @Bean
+    JpaTransactionManager transactionManager(EntityManagerFactory entities, CommitDeadline deadline) {
+        var manager = new JpaTransactionManager(entities) {
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                deadline.requireOpen();
+                try {
+                    super.doBegin(transaction, definition);
+                } catch (CannotCreateTransactionException unavailable) {
+                    throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, "DATABASE_BUSY",
+                            "The database is temporarily unavailable. Try again shortly.");
+                }
+            }
+
+            @Override
+            protected void prepareForCommit(DefaultTransactionStatus status) {
+                if (!status.isNewTransaction()) {
+                    return;
+                }
+                deadline.requireOpen();
+                var session = EntityManagerFactoryUtils.getTransactionalEntityManager(entities);
+                if (session != null && !status.isReadOnly()) {
+                    try {
+                        session.flush();
+                    } catch (RuntimeException failure) {
+                        throw DataAccessUtils.translateIfNecessary(failure, getJpaDialect());
+                    }
+                }
+                // Flushing can wait for a row lock. Recheck before committing.
+                deadline.requireOpen();
+            }
+        };
+        manager.setDefaultTimeout(10);
+        return manager;
+    }
+
+    @Bean
+    TransactionTemplate authTransactionOperations(PlatformTransactionManager transactionManager) {
+        return new TransactionTemplate(transactionManager);
+    }
+
+    @Bean
+    PersistenceManagedTypes authManagedEntities() {
+        return PersistenceManagedTypes.of(Arrays.stream(new Class<?>[]{
+                UserEntity.class, UserIdentityEntity.class, WorkspaceEntity.class, WorkspaceMemberEntity.class,
+                RefreshTokenEntity.class, PersonalAccessTokenEntity.class, VerificationTokenEntity.class,
+                OAuthFlowEntity.class, OAuthMobileCompletionEntity.class, MfaFactorEntity.class
+        }).map(Class::getName).toArray(String[]::new));
+    }
+
+    @Bean
+    HibernatePropertiesCustomizer authSchemaValidation() {
+        return properties -> properties.put("hibernate.hbm2ddl.auto", "validate");
+    }
+
+    @Bean
+    JdbcTemplate authJdbc(DataSource source) {
+        var jdbc = new JdbcTemplate(source);
+        jdbc.setQueryTimeout(2);
+        return jdbc;
+    }
+
+    @Bean
+    ThreadPoolTaskScheduler authTaskScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("split-auth-cleanup-");
+        return scheduler;
+    }
+
+    @Bean
+    PasswordEncoder authPasswordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    RestClient.Builder authRestClient() {
+        return RestClient.builder();
+    }
+
+    @Bean
+    GitHubSignInService githubSignInService(UserRepository users, UserIdentityRepository identities,
+                                           OAuthGrantService grants, Clock clock, GitHubOAuthProperties oauth,
+                                           MobileOAuthProperties mobile) {
+        if (!List.of("devflow://oauth/github/callback").equals(mobile.getAllowedRedirectUris())) {
+            throw new IllegalStateException("Split Auth requires the registered DevFlow mobile OAuth redirect");
+        }
+        oauth.setRestrictedPrebindingOnly(true);
+        // The split profile cannot provision users, so it has no signup email validation or DNS beans.
+        return new GitHubSignInService(users, identities, null, grants, clock, oauth);
+    }
+
+    @Bean
+    OAuthCleanupJob authOAuthCleanup(OAuthFlowRepository flows, OAuthMobileCompletionRepository mobile,
+                                    VerificationTokenRepository tokens, VerificationProperties properties,
+                                    AuthMetrics metrics, Clock clock) {
+        return new OAuthCleanupJob(flows, mobile, tokens, properties, metrics, clock);
+    }
+}

@@ -1,8 +1,11 @@
 package io.devflow.split;
 
-import io.devflow.split.auth.LiveInternalAuthDecisionService;
 import io.devflow.split.fixture.AuthBootstrapCli;
 import java.util.Arrays;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 
 public final class AuthApplication {
     public static void main(String[] args) throws Exception {
@@ -29,8 +32,13 @@ public final class AuthApplication {
                 }));
             }
             beans.registerSingleton("membershipReads", new AuthMembershipReads(data));
-            beans.registerSingleton(
-                "liveAuthDecisions", LiveInternalAuthDecisionService.forRuntime(data));
+            registerRest(data, beans);
         });
+    }
+
+    static void registerRest(DataSource data, SingletonBeanRegistry beans) {
+        beans.registerSingleton(Management.OWNER_REST_ROUTES, true);
+        beans.registerSingleton("authDataSource", data);
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(AuthOwnerConfiguration.class);
     }
 }
