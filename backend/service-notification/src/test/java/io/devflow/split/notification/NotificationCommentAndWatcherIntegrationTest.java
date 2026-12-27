@@ -72,15 +72,19 @@ class NotificationCommentAndWatcherIntegrationTest {
         int excerptReads;
         final List<Collection<UUID>> memberReads = new ArrayList<>();
         final List<Duration> budgets = new ArrayList<>();
+        Duration readTime = Duration.ZERO;
+        private Duration left;
 
         @Override
         public NotificationScopedReadGateway within(Duration budget) {
             budgets.add(budget);
+            left = budget;
             return this;
         }
 
         @Override
         public Set<UUID> currentMembers(UUID workspaceId, Collection<UUID> userIds) {
+            spend();
             memberReads.add(List.copyOf(userIds));
             if (!authAvailable) throw new IllegalStateException("Owner read unavailable");
             return userIds.stream().filter(user -> workspace.equals(workspaceId) && members.contains(user))
@@ -118,8 +122,14 @@ class NotificationCommentAndWatcherIntegrationTest {
             return githubUserId == 4711L ? Optional.of(author) : Optional.empty();
         }
 
+        private void spend() {
+            assertThat(left).as("every read runs under the deadline of its event").isNotNull();
+            left = left.minus(readTime);
+            if (left.isNegative()) throw new IllegalStateException("Owner read unavailable");
+        }
+
         private void requireBoard() {
-            assertThat(budgets).as("every read runs under the deadline of its event").isNotEmpty();
+            spend();
             if (!boardAvailable) throw new IllegalStateException("Owner read unavailable");
         }
     }
@@ -417,19 +427,30 @@ class NotificationCommentAndWatcherIntegrationTest {
         assertThat(count("notifications")).as("the mentioned user, the assignee and the watcher").isEqualTo(3);
     }
 
+    /** One deadline for the whole backlog would fail on every attempt, and on the operator's replay too. */
     @Test
-    void anEventAndTheParkedEventsBehindItShareOneDeadline() throws Exception {
-        assertThat(consumer.consume(commented(2, author, mentioned), NOW))
-                .isEqualTo(ConsumerDeliveryOutcome.GAP_PARKED);
+    void aLongParkedBacklogIsReleasedBecauseEachEventHasItsOwnDeadline() throws Exception {
+        int last = 40;
+        for (long sequence = 2; sequence <= last; sequence++) {
+            assertThat(consumer.consume(commented(sequence, author), NOW)).isEqualTo(ConsumerDeliveryOutcome.GAP_PARKED);
+        }
         owners.budgets.clear();
-        owners.memberReads.clear();
+        owners.readTime = Duration.ofSeconds(1);
+        assertThat(consumer.consume(commented(1, author), NOW)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(owners.budgets).hasSize(last).containsOnly(Duration.ofSeconds(10));
+        assertThat(types(watcher)).hasSize(last);
+        assertThat(count("split_transport_parked")).isZero();
+    }
 
-        assertThat(consumer.consume(subscribed(1, watcher, author), NOW))
-                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
-
-        assertThat(owners.memberReads).as("one read for each of the two events").hasSize(2);
-        assertThat(owners.budgets).as("one deadline for both").hasSize(1).allSatisfy(budget ->
-                assertThat(budget).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(10)));
+    @Test
+    void anEventWhoseReadsExceedItsDeadlineAlertsNobody() throws Exception {
+        owners.readTime = Duration.ofSeconds(4);
+        var event = commented(1, author);
+        assertThatThrownBy(() -> consumer.consume(event, NOW)).isInstanceOf(IllegalStateException.class);
+        assertThat(count("notifications")).isZero();
+        owners.readTime = Duration.ZERO;
+        assertThat(consumer.consume(event, NOW)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(types(watcher)).hasSize(1);
     }
 
     @Test
