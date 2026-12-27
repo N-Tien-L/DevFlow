@@ -110,11 +110,11 @@ attachment="$origin/api/v1/attachments/$attachment_id"
 download_url=$(edge_get --fail-with-body "$attachment/download" | field downloadUrl)
 files "$download_url" | cmp - "$upload_file"
 expect_code 403 files "${download_url%%\?*}"  # Signed or nothing.
-# MinIO alone would accept this write: a copied URL, no valid signature and a header that skips the check.
-forged() { files -X PUT -H "x-amz-content-sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER" -H 'x-amz-decoded-content-length: 6' \
-    -H 'x-amz-meta-snowball-auto-extract: true' -H "Authorization: $1" --data-binary $'6\r\nforged\r\n0\r\n\r\n' "$2" "${@:3}"; }
-expect_code 403 forged '' "$download_url"
-expect_code 403 forged '' "${download_url%%\?*}?X-Amz-Credential=copied"
+# MinIO alone accepts these writes (CVE-2026-41145): a copied URL, or only its key ID, and headers that skip the check.
+forged() { files -X PUT -H 'x-amz-content-sha256: STREAMING-UNSIGNED-PAYLOAD-TRAILER' -H 'Content-Encoding: aws-chunked' \
+    -H 'x-amz-decoded-content-length: 6' --data-binary $'6\r\nforged\r\n0\r\n\r\n\r\n' "$@"; }
+expect_code 403 forged "$download_url"
+expect_code 403 forged "${download_url%%\?*}?$(grep -o 'X-Amz-Credential=[^&]*' <<<"$download_url")"
 files "$download_url" | cmp - "$upload_file"
 expect_code 404 files "$storage_origin/minio/health/live"
 newcomer_call() { edge -H @- "$@" <<<"Authorization: Bearer $newcomer_access"; }

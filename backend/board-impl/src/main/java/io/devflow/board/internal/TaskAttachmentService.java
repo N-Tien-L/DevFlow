@@ -325,7 +325,9 @@ public class TaskAttachmentService {
                     if (attachment.getExpiresAt() == null || !attachment.getExpiresAt().isAfter(now)) {
                         if (attachmentRepository.deleteIfPending(attachment.getId()) == 1) {
                             deletionWorker.enqueueObject(stagingKey, attachment.getWorkspaceId(), now);
-                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(), now);
+                            // Another confirm that gave up may still be copying.
+                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(),
+                                    now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         }
                         return ConfirmOutcome.expired();
                     }
@@ -548,7 +550,8 @@ public class TaskAttachmentService {
                 if (entity.getStatus() == TaskAttachmentStatus.PENDING
                         && attachmentRepository.deleteIfPending(entity.getId()) == 1) {
                     Instant now = clock.instant();
-                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId, now);
+                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId,
+                            now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                     String stagingKey = stagingObjectKey(entity.getObjectKey());
                     Instant expiresAt = entity.getExpiresAt();
                     Instant stagingNextAttempt = expiresAt != null && expiresAt.isAfter(now)
