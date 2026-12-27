@@ -218,13 +218,6 @@ public class Management {
     }
 
     @Bean
-    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
-    @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
-    OwnerRoutes.InterimAuth interimAuthRoutes(SplitRuntimeEndpoints endpoints) {
-        return new OwnerRoutes.InterimAuth(endpoints);
-    }
-
-    @Bean
     @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "board")
     @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
     OwnerRoutes.InterimBoard interimBoardRoutes(SplitRuntimeEndpoints endpoints) {

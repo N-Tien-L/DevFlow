@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = '/nonexistent'
 
 
-def verify(config):
+def verify(config, **env):
     return subprocess.run([sys.executable, Path(__file__).with_name('verify_stack.py')],
-                          env={**os.environ, 'SPLIT_SECRETS': SECRETS},
+                          env={**os.environ, 'SPLIT_SECRETS': SECRETS, **env},
                           input=json.dumps(config), text=True, capture_output=True)
 
 
@@ -133,6 +133,36 @@ class DeployPolicyTests(unittest.TestCase):
                 config = copy.deepcopy(self.config)
                 config['services'][service].setdefault('environment', {})[key] = value
                 self.assertIn('Unreviewed setting', verify(config).stderr)
+
+    def test_checks_the_auth_settings_and_secret_files(self):
+        config = copy.deepcopy(self.config)
+        auth = config['services']['auth']
+        auth['environment'].update({'FRONTEND_BASE_URL': 'https://app.example.com', 'GITHUB_OAUTH_ENABLED': 'true',
+                                    'GITHUB_OAUTH_CLIENT_ID': 'Iv1.0123456789abcdef',
+                                    'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME': 'app.example.com'})
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
+        for key, value in (('FRONTEND_BASE_URL', ''), ('FRONTEND_BASE_URL', 'http://localhost:5173'),
+                           ('TURNSTILE_ENABLED', 'false'), ('GITHUB_OAUTH_ENABLED', 'yes'),
+                           ('TURNSTILE_SITEVERIFY_URL', 'https://app.example.com'),
+                           ('GITHUB_OAUTH_CLIENT_SECRET', 'synthetic'), ('DEVFLOW_AUTH_MFA_KEYS', 'synthetic'),
+                           ('SPRING_CONFIG_IMPORT', 'configtree:/tmp/'),
+                           ('DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE', '/run/secrets/internal_hmac')):
+            with self.subTest(key=key, value=value):
+                changed = copy.deepcopy(self.config)
+                changed['services']['auth']['environment'][key] = value
+                self.assertIn('Unreviewed setting', verify(changed).stderr)
+        for key in ('FRONTEND_BASE_URL', 'TURNSTILE_ENABLED', 'SPRING_CONFIG_IMPORT', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE'):
+            with self.subTest(wrong_service=key):
+                changed = copy.deepcopy(self.config)
+                changed['services']['ai']['environment'][key] = self.config['services']['auth']['environment'][key]
+                self.assertIn('Unreviewed setting', verify(changed).stderr)
+        config = copy.deepcopy(self.config)
+        config['services']['auth']['environment']['TURNSTILE_ENABLED'] = 'false'
+        self.assertEqual(verify(config, SPLIT_REHEARSAL='1').returncode, 0)
+        config = copy.deepcopy(self.config)
+        next(secret for secret in config['services']['auth']['secrets']
+             if secret['source'] == 'auth_turnstile')['target'] = 'auth-config/devflow.turnstile.enabled'
+        self.assertIn('Unexpected secret target', verify(config).stderr)
 
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'

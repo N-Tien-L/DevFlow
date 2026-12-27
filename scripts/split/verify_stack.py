@@ -23,13 +23,20 @@ bind_mounts = {
     'provision': {(str(scripts / 'provision.sh'), '/provision.sh')},
     'gitci': {(str(secrets_directory / 'smoke-webhook'), '/run/secrets/smoke-webhook'),
               (str(secrets_directory / 'logs'), '/run/ci-logs')},
-    'auth': {(str(secrets_directory / key), '/run/secrets/' + key) for key in ('smoke-private.der', 'smoke-public.der')},
 }
 settings = {'REDIS_HOST', 'REDIS_PORT', 'SPLIT_BROKER_HOST', 'SPLIT_BROKER_PORT', 'SPLIT_BROKER_USER',
-            'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE', 'DEVFLOW_SPLIT_JWT_KEY_ID'}
+            'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE'}
 secret_files = {'POSTGRES_PASSWORD_FILE', 'REDIS_PASSWORD_FILE', 'SPLIT_BROKER_PASSWORD_FILE',
-                'SPLIT_INTERNAL_SECRET_FILE', 'SPLIT_GITCI_KEY_FILE', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE',
-                'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'}
+                'SPLIT_INTERNAL_SECRET_FILE'}
+# Each belongs to one service and may only hold this value.
+fixed_values = {('gitci', 'SPLIT_GITCI_KEY_FILE'): '/run/secrets/gitci_key',  # recovery.py binds backups to this file
+                ('auth', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE'): '/run/secrets/auth_jwt_private',
+                ('auth', 'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'): '/run/secrets/auth_jwt_public',
+                ('auth', 'SPRING_CONFIG_IMPORT'): 'configtree:/run/secrets/auth-config/'}
+# Where a service reads a secret that is not mounted under its own name.
+secret_targets = {'auth_turnstile': 'auth-config/devflow.turnstile.secret-key',
+                  'auth_github_client': 'auth-config/devflow.oauth.github.client-secret',
+                  'auth_mfa_keys': 'auth-config/devflow.auth.mfa.keys'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
@@ -66,8 +73,19 @@ def reviewed_value(name, key, value):
         return name == 'gitci' and (value == '' or public_origin(str(value)))
     if key == 'DEVFLOW_SPLIT_TRUSTED_PROXIES':
         return name == 'gateway' and (value == '' or peer_address.fullmatch(str(value)) is not None)
-    if key == 'SPLIT_GITCI_KEY_FILE':
-        return value == '/run/secrets/gitci_key'  # recovery.py binds backups to this file
+    if key in {fixed for _, fixed in fixed_values}:
+        return value == fixed_values.get((name, key))
+    if key == 'FRONTEND_BASE_URL':
+        return name == 'auth' and public_origin(str(value))
+    if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
+        return name == 'auth' and (value == '' or dns_name.fullmatch(str(value)) is not None)
+    if key == 'GITHUB_OAUTH_ENABLED':
+        return name == 'auth' and value in ('true', 'false')
+    if key == 'TURNSTILE_ENABLED':
+        # Only a disposable stack without internet access may log in without the bot check.
+        return name == 'auth' and (value == 'true' or value == 'false' and os.environ.get('SPLIT_REHEARSAL') == '1')
+    if key in ('DEVFLOW_SPLIT_JWT_KEY_ID', 'DEVFLOW_AUTH_MFA_ACTIVE_KEY', 'GITHUB_OAUTH_CLIENT_ID'):
+        return name == 'auth' and plain_value.fullmatch(str(value)) is not None
     if key in secret_files:
         return secret_path.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None
@@ -135,7 +153,8 @@ for name, service in services.items():
         elif name.startswith('migrate-'):
             expected = [name.replace('migrate-', '') + '_migration']
         elif name == 'auth':
-            expected = ['auth_runtime', 'cache', 'internal_hmac']
+            expected = ['auth_runtime', 'cache', 'internal_hmac', 'auth_jwt_private', 'auth_jwt_public',
+                        'auth_turnstile', 'auth_github_client', 'auth_mfa_keys']
         elif name == 'board':
             expected = ['board_runtime', 'broker_password', 'internal_hmac']
         elif name == 'gitci':
@@ -148,6 +167,10 @@ for name, service in services.items():
             expected = [name + '_runtime']
         if secrets != expected:
             raise ValueError(f'Unexpected secrets for {name}: got {secrets}, expected {expected}')
+        for secret in service.get('secrets', []):
+            reviewed = secret_targets.get(secret['source'])
+            if reviewed and secret.get('target') not in (reviewed, '/run/secrets/' + reviewed):
+                raise ValueError(f'Unexpected secret target: {name} {secret["source"]}')
         if name in owners and service['depends_on']['migrate-' + name]['condition'] != 'service_completed_successfully':
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:

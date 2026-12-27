@@ -122,16 +122,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return ResponseEntity.ok(Map.of("status", "UP", "service", "ai"));
     }
 
-    ResponseEntity<?> authProviders() {
-        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(
-                Map.of("githubEnabled", true, "restrictedPrebindingOnly", true, "registrationOpen", false));
-    }
-
-    ResponseEntity<?> authMe(HttpServletRequest request) {
-        return evaluate(request, null, InternalCallerOperation.AUTH_VERIFY_SESSION,
-                decision -> ResponseEntity.ok(Map.of("id", decision.actorUserId())));
-    }
-
     /** Private answer to another service or the gateway. Never reachable through the gateway. */
     ResponseEntity<?> decide(HttpServletRequest request, UUID workspaceId) {
         return evaluatePrivately(request, workspaceId, workspaceId == null

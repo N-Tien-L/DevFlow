@@ -473,8 +473,9 @@ class AuthSplitHttpIntegrationTest {
             statement.executeQuery().close();
 
             Instant deadline = Instant.now().plusSeconds(2);
-            var request = httpRequest(owner, "PATCH", uri, session.access(),
-                    Map.of("fullName", "This update must roll back"), signed("gateway", "PATCH", uri, deadline));
+            var update = Map.of("fullName", "This update must roll back");
+            var request = httpRequest(owner, "PATCH", uri, session.access(), update,
+                    signed("gateway", "PATCH", uri, session.access(), update, deadline));
             var pending = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString());
             try {
                 assertTrue(waitForRowLock(deadline), "request did not reach the profile transaction in time");
@@ -504,15 +505,24 @@ class AuthSplitHttpIntegrationTest {
 
     @Test
     void ownerDeniesClosedRoutesAndUnsignedOrForgedGatewayCalls() throws Exception {
-        for (String path : List.of("/register", "/forgot-password", "/reset-password", "/tokens",
-                "/oauth/github/link", "/workspaces/" + workspace + "/invitations")) {
-            var http = request(owner, "POST", AUTH + path, null, Map.of());
-            assertTrue(http.statusCode() == 403 || http.statusCode() == 404, "owner accepted " + path);
+        // A correct signature and a live session, so only the closed route itself can refuse the call.
+        String access = login().access();
+        clearRateLimits();
+        Map<String, String> empty = Map.of();
+        for (String route : List.of("POST /register", "POST /forgot-password", "POST /reset-password", "POST /tokens",
+                "POST /oauth/github/link", "DELETE /identities/github",
+                "POST /workspaces/" + workspace + "/invitations")) {
+            String method = route.substring(0, route.indexOf(' '));
+            String path = AUTH + route.substring(route.indexOf(' ') + 1);
+            var http = request(owner, method, path, access, empty,
+                    signed("gateway", method, path, access, empty, Instant.now().plusSeconds(5)));
+            assertEquals(404, http.statusCode(), "owner accepted " + route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
         for (Class<?> disabled : List.of(RegistrationService.class, WorkspaceInvitationService.class,
                 AccountDeletionService.class, PasswordResetService.class, VerificationCleanupJob.class,
-                WorkspaceErasureReceiptCleanupJob.class, PasswordResetEmailSender.class, StompSessionCloser.class)) {
+                WorkspaceErasureReceiptCleanupJob.class, PasswordResetEmailSender.class, StompSessionCloser.class,
+                Class.forName("io.devflow.auth.internal.GitHubIdentityMutationController"))) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
         }
         int before = count("SELECT count(*) FROM auth_session_families");
@@ -522,7 +532,7 @@ class AuthSplitHttpIntegrationTest {
                 "X-Split-Deadline", Instant.now().plusSeconds(5).toString(), "X-Split-Client-Ip", "127.0.0.1"))
                 .statusCode());
         var expired = request(owner, "POST", AUTH + "/login", null, loginBody(EMAIL),
-                signed("gateway", "POST", AUTH + "/login", Instant.now().minusSeconds(1)));
+                signed("gateway", "POST", AUTH + "/login", null, loginBody(EMAIL), Instant.now().minusSeconds(1)));
         assertEquals(503, expired.statusCode());
         assertEquals(before, count("SELECT count(*) FROM auth_session_families"));
         assertEquals(403, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL),
@@ -556,23 +566,18 @@ class AuthSplitHttpIntegrationTest {
 
     private static HttpResponse<String> internalSession(String credential) throws Exception {
         String path = "/internal/auth/session";
-        return request(owner, "GET", path, credential, null, signed("board", "GET", path, null));
+        return request(owner, "GET", path, credential, null,
+                signed("board", "GET", path, credential, null, null));
     }
 
-    private static Map<String, String> signed(String caller, String method, String path, Instant deadline) {
-        String timestamp = Long.toString(Instant.now().getEpochSecond());
-        String text = caller + "|" + method + "|" + path + "|" + timestamp;
-        String address = "127.0.0.1";
-        var headers = new HashMap<String, String>();
-        headers.put("X-Split-Caller", caller);
-        headers.put("X-Split-Ts", timestamp);
-        if (deadline != null) {
-            text += "|" + deadline + "|" + address;
-            headers.put("X-Split-Deadline", deadline.toString());
-            headers.put("X-Split-Client-Ip", address);
-        }
-        headers.put("X-Split-Sig", SplitRuntimeEndpoints.hmac(gatewayKey, text));
-        return headers;
+    private static Map<String, String> signed(String caller, String method, String path, String access,
+            Map<String, String> body, Instant deadline) throws Exception {
+        var headers = new HashMap<String, List<String>>();
+        if (access != null) headers.put("Authorization", List.of("Bearer " + access));
+        if (body != null) headers.put("Content-Type", List.of("application/json"));
+        return RequestSignature.sign(gatewayKey, caller, method, path, deadline, deadline == null ? null : "127.0.0.1",
+                name -> headers.getOrDefault(name, List.of()),
+                body == null ? new byte[0] : JSON.writeValueAsBytes(body));
     }
 
     private static Credentials login() throws Exception {

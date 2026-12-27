@@ -65,9 +65,6 @@ public final class AsymmetricSplitJwtVerifier implements SplitJwtVerifier, Sessi
 
     public static AsymmetricSplitJwtVerifier fromKeyFiles(Clock clock, String keyId,
                                                         String privateFile, String publicFile) {
-        if (privateFile == null && publicFile == null && keyId == null) {
-            return new AsymmetricSplitJwtVerifier(clock, "ephemeral", generateKeyPair());
-        }
         if (privateFile == null || publicFile == null || keyId == null || keyId.isBlank()) {
             throw new IllegalStateException("Split signing requires both DER key files and a key ID");
         }

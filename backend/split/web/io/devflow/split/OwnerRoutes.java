@@ -47,26 +47,6 @@ final class OwnerRoutes {
         }
     }
 
-    /** Stand-in until service-auth serves the real Auth controllers (T-085 8.5). */
-    @RestController
-    static final class InterimAuth {
-        private final SplitRuntimeEndpoints endpoints;
-
-        InterimAuth(SplitRuntimeEndpoints endpoints) {
-            this.endpoints = endpoints;
-        }
-
-        @GetMapping("/api/v1/auth/providers")
-        ResponseEntity<?> providers() {
-            return endpoints.authProviders();
-        }
-
-        @GetMapping("/api/v1/auth/me")
-        ResponseEntity<?> me(HttpServletRequest request) {
-            return endpoints.authMe(request);
-        }
-    }
-
     /** Stand-in until service-board serves the real Board controllers (T-085 8.6). */
     @RestController
     static final class InterimBoard {

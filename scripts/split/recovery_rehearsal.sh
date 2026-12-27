@@ -4,6 +4,7 @@
 # reconciliation, exactly one delivery of broker-lost events, and ordered operator replay.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/split/auth_secrets.sh
 
 work=$(mktemp -d)
 base="split-recovery-$(openssl rand -hex 4)"
@@ -56,8 +57,7 @@ new_secrets
 openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
 openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
 openssl rand -hex 32 > "$SPLIT_SECRETS/replay_token"
-openssl genpkey -algorithm ED25519 -outform DER -out "$SPLIT_SECRETS/smoke-private.der"
-openssl pkey -inform DER -in "$SPLIT_SECRETS/smoke-private.der" -pubout -outform DER -out "$SPLIT_SECRETS/smoke-public.der"
+new_auth_secrets "$SPLIT_SECRETS"
 mkdir -m 755 "$SPLIT_SECRETS/logs"
 find "$SPLIT_SECRETS" -type f -exec chmod 0444 {} +
 (umask 077; openssl rand -hex 32 > "$work/backup.key"; openssl rand -hex 32 > "$work/wrong.key"
@@ -71,14 +71,6 @@ printf '%s\n' \
     '  ai:' \
     '    environment:' \
     '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
-    '  auth:' \
-    '    environment:' \
-    '      DEVFLOW_SPLIT_JWT_KEY_ID: recovery-rehearsal' \
-    '      DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE: /run/secrets/smoke-private.der' \
-    '      DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE: /run/secrets/smoke-public.der' \
-    '    volumes:' \
-    '      - ${SPLIT_SECRETS}/smoke-private.der:/run/secrets/smoke-private.der:ro' \
-    '      - ${SPLIT_SECRETS}/smoke-public.der:/run/secrets/smoke-public.der:ro' \
     > "$work/rehearsal.compose.yml"
 
 sql() { stack exec -T postgres psql -X -q -U postgres -d "devflow_$1" -At -v ON_ERROR_STOP=1 -c "$2"; }
@@ -129,9 +121,9 @@ user, email, version, session, iat = sys.argv[1:]
 print(json.dumps(dict(sub=user, email=email, tv=int(version), sid=session, jti=str(uuid.uuid4()), iat=int(iat),
     exp=int(iat) + 900, iss="devflow-split-auth", aud="devflow-split-api", type="access")))' \
     "$user" "$email" "$token_version" "$session" "$iat" | base64url)
-unsigned="$(printf '%s' '{"alg":"EdDSA","kid":"recovery-rehearsal"}' | base64url).$claims"
+unsigned="$(printf '%s' '{"alg":"EdDSA","kid":"split-1"}' | base64url).$claims"
 printf '%s' "$unsigned" > "$work/signing-input"
-access="$unsigned.$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/smoke-private.der" -in "$work/signing-input" | base64url)"
+access="$unsigned.$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/auth_jwt_private" -in "$work/signing-input" | base64url)"
 
 api() {
     stack exec -T gateway curl -fsS --max-time 8 -X "$1" -H "Authorization: Bearer $access" \
