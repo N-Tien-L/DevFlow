@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -488,6 +489,37 @@ class GitHubRepositoryOnboardingIntegrationTest extends SharedPostgresDatabase {
                 .andReturn();
         assertThat(json.readTree(moved.getResponse().getContentAsString()).path("repository").path("id").asText())
                 .as("history never follows a repository into another workspace").isNotEqualTo(repositoryId);
+    }
+
+    @Test
+    void repositoryDisconnectConstraintRejectsSecretsWhenDisconnectedAndMissingSecretsWhenConnected() throws Exception {
+        String repositoryId = register("Constraint/Repo");
+        UUID id = UUID.fromString(repositoryId);
+        mvc.perform(post("/api/v1/gitci/workspaces/{ws}/repositories/{id}/rotate-secret", workspace, repositoryId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isOk());
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE repositories SET disconnected_at = now() WHERE id = ?", id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_repositories_secret_source");
+
+        mvc.perform(delete("/api/v1/gitci/workspaces/{ws}/repositories/{id}", workspace, repositoryId)
+                        .header("Authorization", bearer(owner)))
+                .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject(
+                "SELECT webhook_secret_ciphertext IS NULL AND previous_webhook_secret_ciphertext IS NULL "
+                        + "FROM repositories WHERE id = ?",
+                Boolean.class, id)).isTrue();
+        assertThatThrownBy(() -> jdbc.update(
+                "UPDATE repositories SET webhook_secret_ciphertext = 'v1:1:broken', webhook_secret_key_version = 1 "
+                        + "WHERE id = ?",
+                id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_repositories_secret_source");
+        assertThatThrownBy(() -> jdbc.update("UPDATE repositories SET disconnected_at = NULL WHERE id = ?", id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_repositories_secret_source");
     }
 
     private MvcResult assertCheck(String repositoryId, String result, boolean healthy) throws Exception {
