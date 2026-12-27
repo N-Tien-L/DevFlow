@@ -137,7 +137,7 @@ changed and invitation. The first four are in W3.1, the last in W3.2.
 | GitCI (9) | Two outbox polls, log fetch and clustering run as split workers | Webhook receipts, delivery attempts | W5.1 |
 | | | Outbox cleanup, failure retention, cluster purge | W5.2 |
 | AI (2) | None | Risk scan, risk data purge | W5.6 |
-| Notification (8) | Device cleanup | Email dispatch, digests, email retention, orphan removal, inbox purge | W5.3 |
+| Notification (8) | Device cleanup, email dispatch, digests, email retention, orphan removal, inbox purge | None | Done in W5.3 |
 | | | Chat webhook delivery and retention | W5.4 |
 
 ### STOMP and MCP
