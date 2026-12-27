@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.auth.AuthDecisionRequest;
@@ -178,8 +179,65 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             return;
         }
         String correlation = correlationId(request);
-        realtime.upgrade(request, response, authorization ->
-                readFromAuth("gateway", AUTH_SESSION_PATH, authorization, correlation).getStatusCode().value());
+        String clientAddress = request.getRemoteAddr();
+        realtime.upgrade(request, response, new RealtimeAccess() {
+            @Override
+            public RealtimeSession verifySession(String authorization, Instant deadline) {
+                return readRealtimeSession(authorization, correlation, deadline);
+            }
+
+            @Override
+            public int readBoard(String authorization, UUID boardId, Instant deadline) {
+                return readRealtimeBoard(authorization, correlation, clientAddress, boardId, deadline);
+            }
+        });
+    }
+
+    private RealtimeSession readRealtimeSession(String authorization, String correlation, Instant deadline) {
+        var result = readFromAuth("gateway", AUTH_SESSION_PATH, authorization, correlation, remaining(deadline));
+        int status = result.getStatusCode().value();
+        if (status == 401 || status == 403) {
+            return RealtimeSession.denied(status);
+        }
+        if (status != 200 || !(result.getBody() instanceof byte[] bytes)) {
+            return RealtimeSession.denied(503);
+        }
+        try {
+            var body = JSON.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS,
+                    DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(bytes);
+            if (body != null && body.isObject()) {
+                UUID user = RealtimeTarget.exactUuid(body.path("actorUserId").textValue());
+                Instant decisionExpiry = Instant.parse(body.path("expiresAt").asText());
+                Instant validUntil = decisionExpiry.isBefore(deadline) ? decisionExpiry : deadline;
+                if (user != null && Instant.now().isBefore(validUntil)) {
+                    return new RealtimeSession(200, user, validUntil);
+                }
+            }
+        } catch (IOException | java.time.DateTimeException malformed) {
+            // A 200 without a current, complete decision cannot authorize a socket.
+        }
+        return RealtimeSession.denied(503);
+    }
+
+    private int readRealtimeBoard(String authorization, String correlation, String clientAddress, UUID boardId,
+                                  Instant deadline) {
+        String path = "/api/v1/boards/" + boardId;
+        Instant ownerDeadline = deadline.minus(ANSWER_MARGIN);
+        Duration budget = remaining(ownerDeadline);
+        if (internalHmacKey == null || budget.toMillis() <= 0) {
+            return 503;
+        }
+        try {
+            var request = newUpstream(boardUrl, path).timeout(budget)
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
+            signInternalCaller(request, "gateway", "GET", path, ownerDeadline, clientAddress, new byte[0]);
+            var answer = send(request.GET().build(), budget, false,
+                    ignored -> HttpResponse.BodySubscribers.replacing(new byte[0]));
+            return Instant.now().isBefore(ownerDeadline) ? answer.getStatusCode().value() : 503;
+        } catch (IllegalArgumentException invalidHeader) {
+            return 503;
+        }
     }
 
     @Override
@@ -526,7 +584,12 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies) {
-        var exchange = proxyClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+        return send(request, budget, cookies, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies,
+                                   HttpResponse.BodyHandler<byte[]> responseBody) {
+        var exchange = proxyClient.sendAsync(request, responseBody);
         try {
             var upstream = exchange.get(budget.toMillis(), TimeUnit.MILLISECONDS);
             var downstream = ResponseEntity.status(upstream.statusCode());
@@ -581,5 +644,23 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
         void upgrade(HttpServletRequest request, HttpServletResponse response,
                      ToIntFunction<String> verifySession) throws IOException;
+
+        default void upgrade(HttpServletRequest request, HttpServletResponse response,
+                             RealtimeAccess access) throws IOException {
+            upgrade(request, response, authorization -> access.verifySession(authorization,
+                    Instant.now().plus(PROXY_BUDGET)).status());
+        }
+    }
+
+    public interface RealtimeAccess {
+        RealtimeSession verifySession(String authorization, Instant deadline);
+
+        int readBoard(String authorization, UUID boardId, Instant deadline);
+    }
+
+    public record RealtimeSession(int status, UUID userId, Instant validUntil) {
+        static RealtimeSession denied(int status) {
+            return new RealtimeSession(status, null, null);
+        }
     }
 }

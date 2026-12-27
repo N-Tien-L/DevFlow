@@ -135,6 +135,10 @@ final class RequestSignature {
     }
 
     static Body readBody(HttpServletRequest request) throws IOException {
+        return readBody(request, MAX_BODY_BYTES);
+    }
+
+    static Body readBody(HttpServletRequest request, int limit) throws IOException {
         long declared = request.getContentLengthLong();
         boolean chunked = request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null;
         if (declared <= 0 && !chunked) {
@@ -143,17 +147,17 @@ final class RequestSignature {
         if ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod())) {
             return Body.refused(400, "BODY_NOT_ALLOWED");
         }
-        if (declared > MAX_BODY_BYTES) {
+        if (declared > limit) {
             return Body.refused(413, "PAYLOAD_TOO_LARGE");
         }
-        int room = (int) ((chunked ? MAX_BODY_BYTES : declared) / 1024) + 1;
+        int room = (int) ((chunked ? limit : declared) / 1024) + 1;
         if (!BODY_ROOM.tryAcquire(room)) {
             return Body.refused(503, "SERVICE_BUSY");
         }
         boolean kept = false;
         try {
-            byte[] bytes = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
-            if (bytes.length > MAX_BODY_BYTES) {
+            byte[] bytes = request.getInputStream().readNBytes(limit + 1);
+            if (bytes.length > limit) {
                 return Body.refused(413, "PAYLOAD_TOO_LARGE");
             }
             kept = true;
