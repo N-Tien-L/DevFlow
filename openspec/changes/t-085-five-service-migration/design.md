@@ -514,7 +514,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 114 required, 12 optional and 71 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 122 required, 12 optional and 63 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -606,19 +606,19 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/boards/{boardId}/backlog` | Required |
 | board | GET | `/api/v1/boards/{boardId}/columns` | Required |
 | board | GET | `/api/v1/boards/{boardId}/custom-fields` | Required |
-| board | GET | `/api/v1/boards/{boardId}/export/csv` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/export/pdf` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/export/csv` | Required |
+| board | GET | `/api/v1/boards/{boardId}/export/pdf` | Required |
 | board | GET | `/api/v1/boards/{boardId}/filter-presets` | Required |
 | board | GET | `/api/v1/boards/{boardId}/filters` | Required |
 | board | GET | `/api/v1/boards/{boardId}/labels` | Required |
 | board | GET | `/api/v1/boards/{boardId}/presence` | Required |
-| board | GET | `/api/v1/boards/{boardId}/progress` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/progress` | Required |
 | board | GET | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/reports/burndown` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/reports/cfd` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/reports/cycle-time` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/reports/lead-time` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/reports/workload` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/reports/burndown` | Required |
+| board | GET | `/api/v1/boards/{boardId}/reports/cfd` | Required |
+| board | GET | `/api/v1/boards/{boardId}/reports/cycle-time` | Required |
+| board | GET | `/api/v1/boards/{boardId}/reports/lead-time` | Required |
+| board | GET | `/api/v1/boards/{boardId}/reports/workload` | Required |
 | board | GET | `/api/v1/boards/{boardId}/schedule` | Required |
 | board | GET | `/api/v1/boards/{boardId}/sprints` | Required |
 | board | GET | `/api/v1/boards/{boardId}/task-templates` | Required |

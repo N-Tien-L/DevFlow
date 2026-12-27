@@ -9,9 +9,9 @@ import java.util.List;
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 114;
+    public static final int EXPECTED_REQUIRED = 122;
     public static final int EXPECTED_OPTIONAL = 12;
-    public static final int EXPECTED_CLOSED = 71;
+    public static final int EXPECTED_CLOSED = 63;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -101,19 +101,19 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/backlog", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/columns", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/custom-fields", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/export/csv", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/export/pdf", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/export/csv", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/export/pdf", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/filter-presets", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/filters", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/labels", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/presence", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/progress", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/progress", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/recurring-tasks", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/burndown", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/cfd", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/cycle-time", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/lead-time", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/workload", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/burndown", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/cfd", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/cycle-time", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/lead-time", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/workload", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/schedule", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/sprints", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/task-templates", RouteDisposition.REQUIRED),

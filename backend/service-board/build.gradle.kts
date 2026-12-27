@@ -4,6 +4,7 @@ dependencies {
     testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
     testImplementation("org.testcontainers:postgresql")
     testImplementation("org.testcontainers:rabbitmq")
+    testImplementation("com.github.librepdf:openpdf:2.0.3")
 }
 
 tasks.test {
