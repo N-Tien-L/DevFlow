@@ -1,6 +1,9 @@
 package io.devflow.split;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +13,7 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
+import io.devflow.split.contract.auth.SplitAuthHeaders;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -47,6 +51,8 @@ class OwnerRuntimeContractTest {
     private static final UUID WORKSPACE = UUID.randomUUID();
     private static final String JWT = "Bearer fixture-token";
     private static final String REPOSITORIES = "/api/v1/gitci/workspaces/" + WORKSPACE + "/repositories";
+    private static final String WEBHOOK = "/api/v1/gitci/webhook/github";
+    private static final AtomicReference<byte[]> SEEN_BODY = new AtomicReference<>();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final AtomicReference<MockHttpServletRequest> FORWARDED = new AtomicReference<>();
     private static final AtomicInteger UPSTREAM_CALLS = new AtomicInteger();
@@ -69,7 +75,8 @@ class OwnerRuntimeContractTest {
                 UPSTREAM_CALLS.incrementAndGet();
                 var seen = new MockHttpServletRequest(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
                 seen.setQueryString(exchange.getRequestURI().getRawQuery());
-                RequestSignature.withBody(seen, exchange.getRequestBody().readAllBytes());
+                SEEN_BODY.set(exchange.getRequestBody().readAllBytes());
+                RequestSignature.withBody(seen, SEEN_BODY.get());
                 exchange.getRequestHeaders().forEach((name, values) -> values.forEach(value -> seen.addHeader(name, value)));
                 FORWARDED.set(seen);
                 exchange.getResponseHeaders().set("ETag", "\"4\"");
@@ -344,13 +351,91 @@ class OwnerRuntimeContractTest {
     }
 
     @Test
-    void gatewayRefusesForgedHeadersMissingSessionsAndTheWebhook() throws Exception {
+    void gatewayRefusesForgedHeadersAndMissingSessions() throws Exception {
         assertEquals(403, send(gateway, "GET", REPOSITORIES,
                 Map.of("Authorization", JWT, "X-Split-Client-Ip", "192.0.2.1")).statusCode());
         assertEquals(401, send(gateway, "GET", REPOSITORIES, Map.of()).statusCode());
         assertEquals(401, send(gateway, "GET", REPOSITORIES, Map.of("Authorization", "Bearer revoked")).statusCode());
-        assertEquals(404, send(gateway, "POST", "/api/v1/gitci/webhook/github", Map.of()).statusCode());
         assertEquals(0, UPSTREAM_CALLS.get());
+    }
+
+    @Test
+    void theWebhookPassesWithoutASessionAndCarriesOnlyWhatGitCiNeeds() throws Exception {
+        byte[] body = "{\"b\" : 1,\r\n \"a\":\"\u00e9\"}\n\t ".getBytes(StandardCharsets.UTF_8);
+        String forged = UUID.randomUUID().toString();
+        var request = webhook(HttpRequest.BodyPublishers.ofByteArray(body))
+                .header("Authorization", "Bearer revoked").header("Cookie", "devflow_refresh_token=mine")
+                .header("Origin", "https://github.com").header("Idempotency-Key", "k").header("If-Match", "\"1\"")
+                .header("X-Correlation-Id", forged).header("X-DevFlow-Correlation-Id", forged)
+                .header("X-GitHub-Hook-ID", "7").header("X-Hub-Signature", "sha1=old").header("Accept", "text/x-mine")
+                .header("X-Forwarded-For", "192.0.2.1").build();
+        assertEquals(204, HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+
+        var seen = FORWARDED.get();
+        assertEquals("POST", seen.getMethod());
+        assertEquals(WEBHOOK, seen.getRequestURI());
+        assertEquals("repositoryId=" + WORKSPACE, seen.getQueryString());
+        assertArrayEquals(body, RequestSignature.withBody(seen, SEEN_BODY.get()).getInputStream().readAllBytes());
+        var names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(java.util.Collections.list(seen.getHeaderNames()));
+        names.removeAll(List.of("Host", "User-Agent", "Content-Length", "Connection", "Upgrade", "HTTP2-Settings"));
+        var allowed = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        allowed.addAll(List.of("Content-Type", "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256",
+                SplitAuthHeaders.HEADER_CORRELATION_ID, RequestSignature.CALLER, RequestSignature.TIME,
+                RequestSignature.DEADLINE, RequestSignature.CLIENT_ADDRESS, RequestSignature.SIGNATURE));
+        assertEquals(allowed, names);
+        assertNotEquals(forged, seen.getHeader(SplitAuthHeaders.HEADER_CORRELATION_ID));
+        assertEquals("127.0.0.1", SplitRuntimeEndpoints.clientAddress(seen));
+        assertTrue(RequestSignature.verify(KEY, "gateway", seen));
+        // The event name decides what the body means, so nobody between the two services may change it.
+        seen.removeHeader("X-GitHub-Event");
+        seen.addHeader("X-GitHub-Event", "ping");
+        assertFalse(RequestSignature.verify(KEY, "gateway", seen));
+    }
+
+    @Test
+    void onlyAPostToTheExactWebhookPathPassesWithoutASession() throws Exception {
+        for (String method : List.of("GET", "PUT", "PATCH", "DELETE", "OPTIONS")) {
+            assertRefused(send(gateway, method, WEBHOOK, Map.of()));
+        }
+        for (String path : List.of(WEBHOOK + "/", WEBHOOK + "/x", WEBHOOK + ";a=b", "/api/v1/gitci/webhook/%67ithub",
+                "/api/v1/gitci//webhook/github", "/api/v1/gitci/webhook", "/api/v1/gitci/webhooks/git",
+                "/api/v1/gitci/webhooks/ci", REPOSITORIES)) {
+            assertRefused(send(gateway, "POST", path, Map.of()));
+        }
+        assertRefused(send(gateway, "POST", WEBHOOK, Map.of("X-Split-Caller", "gateway")));
+        assertRefused(send(gateway, "POST", WEBHOOK, Map.of("X-DevFlow-Actor-Id", ACTOR.toString())));
+        assertRefused(send(gateway, "POST", WEBHOOK, Map.of("X-HTTP-Method-Override", "DELETE")));
+        assertEquals(0, UPSTREAM_CALLS.get());
+    }
+
+    @Test
+    void theWebhookBodyIsCountedWhileItIsRead() throws Exception {
+        byte[] largest = new byte[1 << 20];
+        byte[] tooLarge = new byte[(1 << 20) + 1];
+        assertEquals(204, post(HttpRequest.BodyPublishers.ofByteArray(largest)));
+        assertEquals(1 << 20, SEEN_BODY.get().length);
+        assertEquals(204, post(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(largest))));
+        assertEquals(2, UPSTREAM_CALLS.get());
+        assertEquals(413, post(HttpRequest.BodyPublishers.ofByteArray(tooLarge)));
+        // Without a Content-Length only the bytes themselves show the size.
+        assertEquals(413, post(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(tooLarge))));
+        assertEquals(2, UPSTREAM_CALLS.get());
+    }
+
+    private static int post(HttpRequest.BodyPublisher body) throws Exception {
+        return HTTP.send(webhook(body).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    private static HttpRequest.Builder webhook(HttpRequest.BodyPublisher body) {
+        return HttpRequest.newBuilder(URI.create(base(gateway) + WEBHOOK + "?repositoryId=" + WORKSPACE)).POST(body)
+                .version(HttpClient.Version.HTTP_1_1).header("Content-Type", "application/json")
+                .header("X-GitHub-Event", "push").header("X-GitHub-Delivery", "delivery-1")
+                .header("X-Hub-Signature-256", "sha256=" + "0".repeat(64));
+    }
+
+    private static void assertRefused(HttpResponse<String> response) {
+        assertTrue(List.of(400, 401, 403, 404, 405).contains(response.statusCode()), response.toString());
     }
 
     @Test

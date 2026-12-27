@@ -70,6 +70,21 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn("X-Hub-Signature-256", webhook_block)
         self.assertIn("X-GitHub-Delivery", webhook_block)
 
+    def test_webhook_location_limits_requests_and_drops_credentials(self):
+        """GitHub sends no session, so none may travel with an anonymous write."""
+        block = self._location_block("location = /api/v1/gitci/webhook/github")
+        self.assertIn("client_max_body_size 1m;", block)
+        for header in ("Cookie", "Authorization"):
+            self.assertIn(f'proxy_set_header {header} "";', block)
+        [(zone, rate)] = re.findall(r"limit_req_zone \$binary_remote_addr zone=(\w+):\d+m rate=(\d+)r/s;", self.conf)
+        self.assertLess(self.conf.index("limit_req_zone"), self.conf.index("server {"))
+        # The refill of one peer in GitCI. GitCI limits all peers together as well.
+        self.assertEqual("5", rate)
+        self.assertRegex(block, rf"limit_req zone={zone} burst=\d+ nodelay;")
+        self.assertIn("limit_req_status 429;", block)
+        # Signed-in requests keep their own limits in the services.
+        self.assertEqual(1, len(re.findall(r"limit_req zone=", self.conf)))
+
     def test_every_proxied_location_strips_all_untrusted_identity_headers(self):
         proxied_locations = (
             "location = /api/v1/auth/oauth/github/callback",
