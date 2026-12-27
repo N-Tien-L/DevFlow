@@ -43,8 +43,8 @@ scripts/split/demo.sh stop    # keeps all data
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
-- The recovery commands below read `COMPOSE_FILE`. They have not been tried on
-  this project yet.
+- The recovery commands below refuse this overlay, because they check the stack
+  without `--web`. They work on the private stack only.
 
 ## Signed GitCI smoke
 

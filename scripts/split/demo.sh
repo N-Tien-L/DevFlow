@@ -34,9 +34,10 @@ create_credentials() {
         echo "Demo data exists but $SPLIT_SECRETS is missing. Restore it or run: $0 reset" >&2
         exit 1
     fi
-    local new
     mkdir -p "$state"
     chmod 0700 "$state"
+    rm -rf "$state"/new.*  # From an interrupted run. Nothing ever used these.
+    local new
     new=$(mktemp -d "$state/new.XXXXXX")
     new_stack_secrets "$new"
     new_edge_certificate "$new" "$host"
@@ -81,7 +82,7 @@ seed() {
     local owner member workspace
     IFS='|' read -r owner workspace < <(sql -c "
         SELECT u.id, w.id FROM public.users u JOIN public.workspaces w ON w.owner_id = u.id
-        WHERE u.email LIKE 'owner+%@fixture.devflow.local'")
+        WHERE u.email LIKE 'owner+%@fixture.devflow.local' AND w.slug LIKE 'fixture-ws-a-%'")
     member=$(sql -c "SELECT id FROM public.users WHERE email LIKE 'member+%@fixture.devflow.local'")
     [[ -n "$owner" && -n "$member" && -n "$workspace" ]]
     stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target board java -jar /opt/devflow/boot.jar fixture \
@@ -108,6 +109,6 @@ case $1 in
         read -rp "Type $COMPOSE_PROJECT_NAME to delete its database, broker data and credentials: " answer
         [[ "$answer" == "$COMPOSE_PROJECT_NAME" ]] || { echo 'Nothing was deleted.' >&2; exit 1; }
         stack --profile provision down -v --remove-orphans
-        rm -rf "$SPLIT_SECRETS" ;;
+        rm -rf "$SPLIT_SECRETS" "$state"/new.* ;;
     *) usage ;;
 esac

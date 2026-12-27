@@ -17,13 +17,16 @@ export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
+helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
+
 redact() { python3 scripts/split/scan_leaks.py --redact; }
 
 cleanup() {
     local rc=$? failed=0
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gitci ai notification gateway 2>&1 | redact || true
+        stack logs --tail 60 auth board gitci ai notification gateway web 2>&1 | redact || true
     fi
+    (( ${#helpers[@]} == 0 )) || docker rm -f "${helpers[@]}" >/dev/null 2>&1 || true
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
         stack down -v --remove-orphans >/dev/null 2>&1 || failed=1
     fi
@@ -314,20 +317,24 @@ python3 scripts/split/probes.py
 source scripts/split/gitci_smoke.sh
 python3 scripts/split/scan_leaks.py
 
-# A replaced gateway usually gets another address, and the running web edge must find it. This stays after the
-# leak scan, which reads the logs of the old container. The GitCI smoke left Auth stopped, so ask AI for its health.
+# The running web edge must find a replaced gateway at its new address. This stays after the leak scan, which reads the logs of the old container. The GitCI smoke left Auth stopped, so ask AI for its health.
 gateway_address() {
     docker inspect -f "{{(index .NetworkSettings.Networks \"${COMPOSE_PROJECT_NAME}_apps\").IPAddress}}" \
         "$(stack ps -q gateway)"
 }
 web_before=$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")
 address_before=$(gateway_address)
-stack up -d --wait --no-deps --force-recreate gateway
-echo "Gateway address before and after replacement: $address_before $(gateway_address)"
+stack rm -sf gateway >/dev/null
+# Occupy the old address, so that Docker has to choose another one.
+helpers+=("$(docker run -d --rm --network "${COMPOSE_PROJECT_NAME}_apps" --ip "$address_before" \
+    --entrypoint sleep "$web_image" 240)")
+stack up -d --wait --no-deps gateway
+[[ "$(gateway_address)" != "$address_before" ]]
 for _ in $(seq 1 15); do
     [[ "$(edge -o /dev/null -w '%{http_code}' "$origin/api/v1/ai/health")" == 200 ]] && break
     sleep 1
 done
 edge_expect '200 application/json*' "$origin/api/v1/ai/health"
 [[ "$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")" == "$web_before" ]]
+docker rm -f "${helpers[-1]}" >/dev/null
 echo "GATE A LOCAL MULTI-PROCESS SMOKE: PASS"

@@ -18,11 +18,14 @@ published=$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJEC
 
 for path in / /boards/abc /workspaces/abc/settings; do
     edge_expect '200 text/html*' "$origin$path"
-    edge "$origin$path" | grep -q '<div id="root"'
+    page=$(edge "$origin$path")
+    [[ "$page" == *'<div id="root"'* ]]
 done
-script=$(edge "$origin/" | grep -oE '/assets/[^"]+\.js' | head -1)
+[[ "$page" =~ /assets/[^\"]+\.js ]]
+script=${BASH_REMATCH[0]}
 edge_expect '200 application/javascript*' "$origin$script"
-edge -o /dev/null -D - "$origin/" | tr -d '\r' | grep -qi '^content-security-policy: default-src'
+headers=$(edge -o /dev/null -D - "$origin/")
+grep -qi '^content-security-policy: default-src' <<<"$headers"
 # An API path never falls back to the web page.
 for path in /api/v1/unknown /api/v1/auth/invitations/preview /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
@@ -67,7 +70,9 @@ failed_logins() {
     done
 }
 first_client=$(new_client)
+helpers+=("$first_client")
 second_client=$(new_client)
+helpers+=("$second_client")
 first_codes=$(failed_logins "$first_client" 8)
 second_codes=$(failed_logins "$second_client" 1)
 docker rm -f "$first_client" "$second_client" >/dev/null
