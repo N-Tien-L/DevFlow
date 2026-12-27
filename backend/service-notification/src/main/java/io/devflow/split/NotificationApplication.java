@@ -34,7 +34,8 @@ public final class NotificationApplication {
                         return reads.assignees(workspace, task);
                     }
                 });
-                beans.registerSingleton("inboxEvents", BrokerLoop.consume("notification", consumer::consume));
+                beans.registerSingleton("inboxEvents",
+                        BrokerLoop.consume("notification", Management.meters(beans), store, consumer::consume));
             }
         });
     }

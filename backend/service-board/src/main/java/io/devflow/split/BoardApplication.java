@@ -112,7 +112,6 @@ public final class BoardApplication {
                         case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
                                 Boolean.class, workspace, id).toString();
                         case "refs" -> {
-                            if (!p[7].matches("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}")) throw new IllegalArgumentException();
                             yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
                                     + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",
                                     String.class, workspace, id, p[7].replace("T-", "")));
@@ -123,9 +122,10 @@ public final class BoardApplication {
                         default -> throw new IllegalArgumentException();
                     };
                 }));
-                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data,
-                        new io.devflow.split.transport.JdbcSplitTransportStore(data, null));
-                beans.registerSingleton("gitEvents", BrokerLoop.consume("board", consumer::consume));
+                var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
+                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore);
+                beans.registerSingleton("gitEvents",
+                        BrokerLoop.consume("board", Management.meters(beans), transportStore, consumer::consume));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
                     while (!Thread.currentThread().isInterrupted()) {
                         try {
