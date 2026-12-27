@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
-public class NotificationService implements NotificationApi {
+public class NotificationService implements NotificationApi, NotificationInbox {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private final NotificationRepository repository;
     private final SimpMessagingTemplate messaging;

@@ -21,6 +21,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -36,14 +38,34 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/notifications")
 public class NotificationSettingsController {
     private final NotificationSettingsService settings;
-    private final NotificationDigests digests;
+    private final Function<UUID, NotificationDigestPreview> preview;
     private final NotificationRateLimiter limiter;
+    private final BiFunction<UUID, UUID, List<NotificationMuteEntry>> muteList;
+    private final BiFunction<UUID, MuteTarget, NotificationSettingsService.MuteStatus> muteQuery;
+    private final MuteMutation muteMutation;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public NotificationSettingsController(NotificationSettingsService settings, NotificationDigests digests,
             NotificationRateLimiter limiter) {
+        this(settings, digests::preview, limiter, settings::listMutes, settings::muteStatus, settings::mute);
+    }
+
+    NotificationSettingsController(NotificationSettingsService settings,
+            Function<UUID, NotificationDigestPreview> preview, NotificationRateLimiter limiter,
+            BiFunction<UUID, UUID, List<NotificationMuteEntry>> muteList,
+            BiFunction<UUID, MuteTarget, NotificationSettingsService.MuteStatus> muteQuery,
+            MuteMutation muteMutation) {
         this.settings = settings;
-        this.digests = digests;
+        this.preview = preview;
         this.limiter = limiter;
+        this.muteList = muteList;
+        this.muteQuery = muteQuery;
+        this.muteMutation = muteMutation;
+    }
+
+    @FunctionalInterface
+    interface MuteMutation {
+        void apply(UUID user, MuteTarget target, boolean muted);
     }
 
     @GetMapping("/preferences")
@@ -76,7 +98,7 @@ public class NotificationSettingsController {
     public ResponseEntity<List<NotificationMuteEntry>> mutes(Authentication authentication,
             @RequestParam(required = false) UUID workspaceId) {
         UUID user = userId(authentication, Quota.GENERAL);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.listMutes(user, workspaceId));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(muteList.apply(user, workspaceId));
     }
 
     @GetMapping("/mute")
@@ -84,13 +106,13 @@ public class NotificationSettingsController {
             @RequestParam UUID workspaceId, @RequestParam Scope scope, @RequestParam UUID targetId) {
         UUID user = userId(authentication, Quota.GENERAL);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(settings.muteStatus(user, new MuteTarget(workspaceId, scope, targetId)));
+                .body(muteQuery.apply(user, new MuteTarget(workspaceId, scope, targetId)));
     }
 
     @PostMapping("/mute")
     public ResponseEntity<Void> mute(Authentication authentication, @Valid @RequestBody MuteRequest request) {
         UUID user = userId(authentication, Quota.MUTATION);
-        settings.mute(user, new MuteTarget(request.workspaceId(), Scope.valueOf(request.scope()), request.targetId()),
+        muteMutation.apply(user, new MuteTarget(request.workspaceId(), Scope.valueOf(request.scope()), request.targetId()),
                 request.muted());
         return ResponseEntity.noContent().build();
     }
@@ -98,7 +120,7 @@ public class NotificationSettingsController {
     @GetMapping("/digest/preview")
     public ResponseEntity<NotificationDigestPreview> preview(Authentication authentication) {
         UUID user = userId(authentication, Quota.PREVIEW);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(digests.preview(user));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(preview.apply(user));
     }
 
     private UUID userId(Authentication authentication, Quota quota) {

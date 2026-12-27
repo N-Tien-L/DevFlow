@@ -41,7 +41,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 
-/** Import only HTTP and health infrastructure. Domain components stay closed. */
+/** Shared HTTP and health infrastructure. Owners opt in to their domain components. */
 @SpringBootConfiguration
 @ComponentScan("io.devflow.split.ws")
 @ImportAutoConfiguration({ServletWebServerFactoryAutoConfiguration.class,
@@ -147,7 +147,10 @@ public class Management {
                 auth.getIfAvailable(), board.getIfAvailable(), boardWriter.getIfAvailable(),
                 realtime.getIfAvailable(),
                 env.getProperty("devflow.split.auth-url", "http://auth:8080"),
-                env.getProperty("devflow.split.board-url", "http://board:8080"));
+                env.getProperty("devflow.split.board-url", "http://board:8080"),
+                env.getProperty("devflow.split.notification-url", "http://notification:8080"),
+                SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
+                        System.getenv("SPLIT_INTERNAL_SECRET_FILE"))));
     }
 
     @Bean(destroyMethod = "close")

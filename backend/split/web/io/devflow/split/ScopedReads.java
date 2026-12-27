@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
@@ -24,18 +25,37 @@ final class ScopedReads {
     private static final Pattern UUID_PATH = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern TASK_KEYS = Pattern.compile("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}");
+    private static final String UUID_ARGUMENT = UUID_PATH.pattern();
+    private static final Pattern TASK_CONTEXT_IDS = Pattern.compile(
+            UUID_ARGUMENT + "(," + UUID_ARGUMENT + "){0,99}");
 
-    private final byte[] key = java.util.Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
+    private final byte[] key;
     private final String caller;
+    private final Function<String, String> readOrigin;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(300)).build();
 
-    ScopedReads(String caller) { this.caller = caller; }
+    ScopedReads(String caller) {
+        this(caller, SplitRuntimeEndpoints.loadInternalHmacKey(), owner -> "http://" + owner + ":8083");
+    }
+
+    ScopedReads(String caller, byte[] key, Function<String, String> readOrigin) {
+        this.caller = caller;
+        this.key = Objects.requireNonNull(key);
+        this.readOrigin = readOrigin;
+    }
 
     String get(String owner, String resource) {
+        return get(owner, resource, Duration.ofSeconds(2));
+    }
+
+    String get(String owner, String resource, Duration timeout) {
+        if (timeout.isNegative() || timeout.isZero()) {
+            throw new IllegalStateException("Owner read budget expired");
+        }
         String path = "/reads/" + caller + "/" + Instant.now().getEpochSecond() + "/" + resource;
         String signature = hmac(key, owner + path);
-        var request = HttpRequest.newBuilder(URI.create("http://" + owner + ":8083" + path))
-                .timeout(Duration.ofSeconds(2)).header("X-Read", signature).build();
+        var request = HttpRequest.newBuilder(URI.create(readOrigin.apply(owner) + path))
+                .timeout(timeout).header("X-Read", signature).build();
         try {
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200 && matches(hmac(key, signature + response.body()),
@@ -70,8 +90,9 @@ final class ScopedReads {
             };
             case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
             case "board" -> switch (read) {
-                case "board", "task", "refs" -> "gitci".equals(caller);
-                case "assignees" -> "notification".equals(caller);
+                case "board" -> "gitci".equals(caller) || "notification".equals(caller);
+                case "task", "refs" -> "gitci".equals(caller);
+                case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -87,6 +108,10 @@ final class ScopedReads {
             } catch (NumberFormatException invalid) {
                 return false;
             }
+        }
+        if ("task-contexts".equals(path[4])) {
+            return path.length == 7 && UUID_PATH.matcher(path[5]).matches()
+                    && TASK_CONTEXT_IDS.matcher(path[6]).matches();
         }
         boolean references = "refs".equals(path[4]);
         boolean excerpt = "excerpt".equals(path[4]);
@@ -107,42 +132,47 @@ final class ScopedReads {
     }
 
     static AutoCloseable serve(String owner, Function<String[], String> reader) {
-        byte[] key = java.util.Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
+        byte[] key = Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
         try {
             var server = HttpServer.create(new InetSocketAddress(8083), 32);
             server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-            server.createContext("/reads/", exchange -> {
-                try (exchange) {
-                    String path = exchange.getRequestURI().getRawPath();
-                    String[] p = path.split("/", -1);
-                    String signature = hmac(key, owner + path);
-                    try {
-                        if (!"GET".equals(exchange.getRequestMethod()) || p.length < 6 || path.length() > 1500
-                                || !matches(signature, exchange.getRequestHeaders().getFirst("X-Read"))
-                                || !p[3].matches("[0-9]{10}")
-                                || Math.abs(Instant.now().getEpochSecond() - Long.parseLong(p[3])) > 10
-                                || !isAllowedRead(owner, p[2], p[4])) {
-                            writeProblem(exchange, 403, "Forbidden");
-                            return;
-                        }
-                        if (exchange.getRequestURI().getRawQuery() != null || !validArguments(p)) {
-                            writeProblem(exchange, 400, "Bad Request");
-                            return;
-                        }
-                        String result = reader.apply(p);
-                        byte[] body = result.getBytes(StandardCharsets.UTF_8);
-                        exchange.getResponseHeaders().set("X-Result", hmac(key, signature + result));
-                        exchange.sendResponseHeaders(200, body.length);
-                        exchange.getResponseBody().write(body);
-                    } catch (RuntimeException ex) {
-                        writeProblem(exchange, 503, "Service Unavailable");
-                    }
-                }
-            });
+            registerHandler(server, owner, key, reader);
             server.start();
             return () -> server.stop(0);
         } catch (java.io.IOException ex) {
             throw new java.io.UncheckedIOException(ex);
         }
+    }
+
+    static void registerHandler(HttpServer server, String owner, byte[] key, Function<String[], String> reader) {
+        server.createContext("/reads/", exchange -> {
+            try (exchange) {
+                String path = exchange.getRequestURI().getRawPath();
+                String[] p = path.split("/", -1);
+                String signature = hmac(key, owner + path);
+                try {
+                    if (!"GET".equals(exchange.getRequestMethod()) || p.length < 6
+                            || !matches(signature, exchange.getRequestHeaders().getFirst("X-Read"))
+                            || !p[3].matches("[0-9]{10}")
+                            || Math.abs(Instant.now().getEpochSecond() - Long.parseLong(p[3])) > 10
+                            || !isAllowedRead(owner, p[2], p[4])) {
+                        writeProblem(exchange, 403, "Forbidden");
+                        return;
+                    }
+                    if (exchange.getRequestURI().getRawQuery() != null
+                            || path.length() > ("task-contexts".equals(p[4]) ? 4000 : 1500) || !validArguments(p)) {
+                        writeProblem(exchange, 400, "Bad Request");
+                        return;
+                    }
+                    String result = reader.apply(p);
+                    byte[] body = result.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("X-Result", hmac(key, signature + result));
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                } catch (RuntimeException ex) {
+                    writeProblem(exchange, 503, "Service Unavailable");
+                }
+            }
+        });
     }
 }

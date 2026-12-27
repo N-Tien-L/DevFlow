@@ -1,5 +1,7 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.CredentialKind;
@@ -48,9 +50,13 @@ public final class SplitRuntimeEndpoints {
     private static final Duration PROXY_BUDGET = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
     private static final String AUTH_ME_PATH = "/api/v1/auth/me";
     private static final String AUTH_UNAVAILABLE = AuthDecisionResponse.CODE_DEPENDENCY_UNAVAILABLE;
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String HEADER_INTERNAL_CALLER = "X-Split-Caller";
     private static final String HEADER_INTERNAL_TS = "X-Split-Ts";
     private static final String HEADER_INTERNAL_SIG = "X-Split-Sig";
+    private static final String HEADER_INTERNAL_DEADLINE = "X-Split-Deadline";
+    /** Time the owner leaves for its answer to reach the gateway before the gateway gives up. */
+    private static final Duration ANSWER_MARGIN = Duration.ofMillis(100);
     private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.AUTHORIZATION,
             HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, SplitAuthHeaders.HEADER_CORRELATION_ID, "X-Correlation-Id");
     private static final List<String> RESPONSE_HEADERS = List.of(HttpHeaders.CONTENT_TYPE,
@@ -64,6 +70,7 @@ public final class SplitRuntimeEndpoints {
     private final GatewayRealtime realtime;
     private final URI authUrl;
     private final URI boardUrl;
+    private final URI notificationUrl;
     private final byte[] internalHmacKey;
     private final HttpClient proxyClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(SplitAuthHeaders.INTERNAL_CONNECT_TIMEOUT_MS))
@@ -77,6 +84,13 @@ public final class SplitRuntimeEndpoints {
 
     public SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, BoardReader board,
                                  BoardWriter boardWriter, GatewayRealtime realtime, String authUrl, String boardUrl) {
+        this(owner, auth, board, boardWriter, realtime, authUrl, boardUrl, "http://notification:8080",
+                loadInternalHmacKey());
+    }
+
+    SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, BoardReader board,
+                          BoardWriter boardWriter, GatewayRealtime realtime, String authUrl, String boardUrl,
+                          String notificationUrl, byte[] internalHmacKey) {
         this.owner = owner == null ? "" : owner;
         this.auth = auth;
         this.board = board;
@@ -84,7 +98,8 @@ public final class SplitRuntimeEndpoints {
         this.realtime = realtime;
         this.authUrl = URI.create(authUrl);
         this.boardUrl = URI.create(boardUrl);
-        this.internalHmacKey = loadInternalHmacKey();
+        this.notificationUrl = URI.create(notificationUrl);
+        this.internalHmacKey = internalHmacKey;
     }
 
     @GetMapping("/api/v1/ai/health")
@@ -191,14 +206,18 @@ public final class SplitRuntimeEndpoints {
     }
 
     public ResponseEntity<?> forwardToOwner(ServiceOwner target, String path, HttpServletRequest incoming) {
-        // Gateway pre-verifies JWT session before forwarding any request to Board (P1 #1)
-        if (owner.isEmpty() && target == ServiceOwner.BOARD) {
-            String authz = bearerHeader(incoming);
-            if (authz == null || !authz.regionMatches(true, 0, "Bearer ", 0, 7)
-                    || authz.substring(7).isBlank() || authz.substring(7).strip().startsWith("dfp_")) {
+        // Notification gets one budget for the precheck, the call and the owner's own work.
+        Instant deadline = target == ServiceOwner.NOTIFICATION ? Instant.now().plus(PROXY_BUDGET) : null;
+        if (owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION)) {
+            String authz = accessJwtHeader(incoming);
+            if (authz == null) {
                 return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
             }
-            ResponseEntity<?> precheck = readFromAuth("gateway", AUTH_ME_PATH, authz, correlationId(incoming));
+            if (target == ServiceOwner.NOTIFICATION && internalHmacKey == null) {
+                return problem(503, AUTH_UNAVAILABLE);
+            }
+            ResponseEntity<?> precheck = readFromAuth("gateway", AUTH_ME_PATH, authz, correlationId(incoming),
+                    remaining(deadline));
             if (precheck.getStatusCode().value() != 200) {
                 return precheck.getStatusCode().is4xxClientError()
                         ? precheck : problem(503, AUTH_UNAVAILABLE);
@@ -209,6 +228,7 @@ public final class SplitRuntimeEndpoints {
             case AUTH -> authUrl;
             case BOARD -> boardUrl;
             case AI -> URI.create("http://ai:8080");
+            case NOTIFICATION -> notificationUrl;
             default -> throw new IllegalArgumentException("Unsupported proxy owner");
         };
         String query = incoming.getQueryString();
@@ -221,11 +241,16 @@ public final class SplitRuntimeEndpoints {
                     request.header(name, values.nextElement());
                 }
             }
-            signInternalCaller(request, owner.isEmpty() ? "gateway" : owner, incoming.getMethod(), path);
+            Duration budget = remaining(deadline);
+            if (budget.compareTo(ANSWER_MARGIN) <= 0) {
+                return problem(503, "UPSTREAM_UNAVAILABLE");
+            }
+            signInternalCaller(request, owner.isEmpty() ? "gateway" : owner, incoming.getMethod(), path,
+                    deadline == null ? null : deadline.minus(ANSWER_MARGIN));
             var stream = incoming.getInputStream();
             var body = incoming.getContentLengthLong() > 0 || incoming.getHeader("Transfer-Encoding") != null
                     ? HttpRequest.BodyPublishers.ofInputStream(() -> stream) : HttpRequest.BodyPublishers.noBody();
-            return send(request.method(incoming.getMethod(), body).build());
+            return send(request.method(incoming.getMethod(), body).timeout(budget).build(), budget);
         } catch (IllegalArgumentException | IOException malformed) {
             return problem(400, "INVALID_PROXY_REQUEST");
         }
@@ -260,16 +285,31 @@ public final class SplitRuntimeEndpoints {
 
         Instant now = Instant.now();
         boolean workspaceCheck = workspaceId != null;
-        AuthDecisionResponse decision = auth.evaluate(new AuthDecisionRequest(
-                verifiedCaller,
-                workspaceCheck ? InternalCallerOperation.AUTH_CHECK_WORKSPACE_MEMBERSHIP
-                        : InternalCallerOperation.AUTH_VERIFY_SESSION,
+        boolean notification = "notification".equals(verifiedCaller);
+        InternalCallerOperation operation = !workspaceCheck ? InternalCallerOperation.AUTH_VERIFY_SESSION
+                : notification ? InternalCallerOperation.AUTH_CHECK_WRITE_ACCESS
+                : InternalCallerOperation.AUTH_CHECK_WORKSPACE_MEMBERSHIP;
+        UUID assertionId = UUID.randomUUID();
+        AuthDecisionResponse decision = auth.evaluate(new AuthDecisionRequest(verifiedCaller, operation,
                 RouteTransport.REST, CredentialKind.ACCESS_JWT, authorization.substring(7).strip(), workspaceId,
-                correlationId(request), UUID.randomUUID(), now, now.plus(PROXY_BUDGET), false));
+                correlationId(request), assertionId, now, now.plus(PROXY_BUDGET), false));
+        if (decision == null) {
+            return problem(503, AUTH_UNAVAILABLE);
+        }
         if (!decision.isAllowedAndFresh(Instant.now())) {
             return decision.httpStatus() == 200
                     ? problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED)
                     : problem(decision.httpStatus(), decision.problemCode());
+        }
+        if (notification) {
+            if (!verifiedCaller.equals(decision.boundCallerService())
+                    || !assertionId.equals(decision.boundAssertionId())
+                    || !java.util.Objects.equals(workspaceId, decision.workspaceId())) {
+                return problem(503, AUTH_UNAVAILABLE);
+            }
+            // Private response to Notification. The public Auth response retains its existing shape.
+            return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(Map.of(
+                    "actorUserId", decision.actorUserId(), "expiresAt", decision.expiresAt().toString()));
         }
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(workspaceCheck
                 ? Map.of("id", decision.workspaceId(), "actorUserId", decision.actorUserId())
@@ -277,26 +317,108 @@ public final class SplitRuntimeEndpoints {
     }
 
     private ResponseEntity<?> readFromAuth(String caller, String path, String authorization, String correlation) {
+        return readFromAuth(caller, path, authorization, correlation, PROXY_BUDGET);
+    }
+
+    private ResponseEntity<?> readFromAuth(String caller, String path, String authorization, String correlation,
+                                           Duration budget) {
         if (authorization == null) {
             return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
         }
+        if (budget.isNegative() || budget.isZero()) {
+            return problem(503, AUTH_UNAVAILABLE);
+        }
         try {
-            var builder = newUpstream(authUrl, path)
+            var builder = newUpstream(authUrl, path).timeout(budget)
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
-            signInternalCaller(builder, caller, "GET", path);
-            return send(builder.GET().build());
+            signInternalCaller(builder, caller, "GET", path, null);
+            return send(builder.GET().build(), budget);
         } catch (IllegalArgumentException malformed) {
             return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
         }
     }
 
-    private void signInternalCaller(HttpRequest.Builder builder, String caller, String method, String path) {
+    NotificationAuthDecision verifyNotificationSession(HttpServletRequest request, Instant deadline) {
+        if (internalHmacKey == null || !verifyInternalCallerSignature(request, "gateway")) {
+            return NotificationAuthDecision.denied(403, "FORGED_INTERNAL_CALLER");
+        }
+        Instant callerDeadline;
+        try {
+            callerDeadline = Instant.parse(String.valueOf(singleHeader(request, HEADER_INTERNAL_DEADLINE)));
+        } catch (java.time.DateTimeException missing) {
+            return NotificationAuthDecision.denied(403, "FORGED_INTERNAL_CALLER");
+        }
+        return readNotificationDecision(request, AUTH_ME_PATH,
+                callerDeadline.isBefore(deadline) ? callerDeadline : deadline);
+    }
+
+    NotificationAuthDecision checkNotificationWriteAccess(HttpServletRequest request, UUID workspace, Instant deadline) {
+        return readNotificationDecision(request, "/api/v1/workspaces/" + workspace + "/settings", deadline);
+    }
+
+    private NotificationAuthDecision readNotificationDecision(HttpServletRequest request, String path, Instant deadline) {
+        String authorization = accessJwtHeader(request);
+        if (authorization == null) {
+            return NotificationAuthDecision.denied(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
+        }
+        Duration budget = Duration.between(Instant.now(), deadline);
+        if (budget.isNegative() || budget.isZero()) {
+            return NotificationAuthDecision.unavailable();
+        }
+        ResponseEntity<?> response = readFromAuth("notification", path, authorization, correlationId(request), budget);
+        int status = response.getStatusCode().value();
+        if (response.getBody() instanceof byte[] bytes) {
+            try {
+                JsonNode body = JSON.readTree(bytes);
+                if (body == null || !body.isObject()) {
+                    return NotificationAuthDecision.unavailable();
+                }
+                if (status == 401 || status == 403) {
+                    var code = body.path("code").asText(status == 401
+                            ? AuthDecisionResponse.CODE_UNAUTHORIZED : AuthDecisionResponse.CODE_FORBIDDEN);
+                    return NotificationAuthDecision.denied(status, code);
+                }
+                if (status == 200) {
+                    var actor = UUID.fromString(body.path("actorUserId").asText());
+                    var expires = Instant.parse(body.path("expiresAt").asText());
+                    if (Instant.now().isBefore(expires) && Instant.now().isBefore(deadline)) {
+                        return new NotificationAuthDecision(actor, expires.isBefore(deadline) ? expires : deadline, 200, null);
+                    }
+                }
+            } catch (IOException | IllegalArgumentException | java.time.DateTimeException malformed) {
+                return NotificationAuthDecision.unavailable();
+            }
+        }
+        return NotificationAuthDecision.unavailable();
+    }
+
+    record NotificationAuthDecision(UUID actorUserId, Instant expiresAt, int status, String code) {
+        static NotificationAuthDecision denied(int status, String code) {
+            return new NotificationAuthDecision(null, null, status, code);
+        }
+
+        static NotificationAuthDecision unavailable() {
+            return denied(503, AUTH_UNAVAILABLE);
+        }
+    }
+
+    private static Duration remaining(Instant deadline) {
+        return deadline == null ? PROXY_BUDGET : Duration.between(Instant.now(), deadline);
+    }
+
+    private void signInternalCaller(HttpRequest.Builder builder, String caller, String method, String path,
+                                    Instant deadline) {
         if (internalHmacKey == null) {
             return;
         }
         String ts = Long.toString(Instant.now().getEpochSecond());
-        String sig = hmac(internalHmacKey, caller + "|" + method + "|" + path + "|" + ts);
+        String signed = caller + "|" + method + "|" + path + "|" + ts;
+        if (deadline != null) {
+            signed += "|" + deadline;
+            builder.header(HEADER_INTERNAL_DEADLINE, deadline.toString());
+        }
+        String sig = hmac(internalHmacKey, signed);
         builder.header(HEADER_INTERNAL_CALLER, caller)
                 .header(HEADER_INTERNAL_TS, ts)
                 .header(HEADER_INTERNAL_SIG, sig);
@@ -317,19 +439,23 @@ public final class SplitRuntimeEndpoints {
         if (internalHmacKey == null) {
             return true;
         }
-        String caller = request.getHeader(HEADER_INTERNAL_CALLER);
-        String tsRaw = request.getHeader(HEADER_INTERNAL_TS);
-        String sig = request.getHeader(HEADER_INTERNAL_SIG);
+        String caller = singleHeader(request, HEADER_INTERNAL_CALLER);
+        String tsRaw = singleHeader(request, HEADER_INTERNAL_TS);
+        String sig = singleHeader(request, HEADER_INTERNAL_SIG);
         if (caller == null || !caller.equals(expectedCaller) || tsRaw == null || sig == null) {
             return false;
         }
         try {
             long ts = Long.parseLong(tsRaw);
             long now = Instant.now().getEpochSecond();
-            if (Math.abs(now - ts) > 60) {
+            if (ts < now - 60 || ts > now + 60) {
                 return false;
             }
-            String expected = hmac(internalHmacKey, caller + "|" + request.getMethod() + "|" + request.getRequestURI() + "|" + tsRaw);
+            String signed = caller + "|" + request.getMethod() + "|" + request.getRequestURI() + "|" + tsRaw;
+            if (request.getHeader(HEADER_INTERNAL_DEADLINE) != null) {
+                signed += "|" + singleHeader(request, HEADER_INTERNAL_DEADLINE);
+            }
+            String expected = hmac(internalHmacKey, signed);
             return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8));
         } catch (NumberFormatException ex) {
             return false;
@@ -337,7 +463,10 @@ public final class SplitRuntimeEndpoints {
     }
 
     static byte[] loadInternalHmacKey() {
-        String path = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
+        return loadInternalHmacKey(System.getenv("SPLIT_INTERNAL_SECRET_FILE"));
+    }
+
+    static byte[] loadInternalHmacKey(String path) {
         if (path == null || path.isBlank()) {
             return null;
         }
@@ -364,10 +493,10 @@ public final class SplitRuntimeEndpoints {
         return HttpRequest.newBuilder(URI.create(origin.toString() + pathAndQuery)).timeout(PROXY_BUDGET);
     }
 
-    private ResponseEntity<?> send(HttpRequest request) {
+    private ResponseEntity<?> send(HttpRequest request, Duration budget) {
         var exchange = proxyClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
         try {
-            var upstream = exchange.get(PROXY_BUDGET.toMillis(), TimeUnit.MILLISECONDS);
+            var upstream = exchange.get(budget.toMillis(), TimeUnit.MILLISECONDS);
             var downstream = ResponseEntity.status(upstream.statusCode());
             for (String name : RESPONSE_HEADERS) {
                 upstream.headers().allValues(name).forEach(value -> downstream.header(name, value));
@@ -385,12 +514,25 @@ public final class SplitRuntimeEndpoints {
     }
 
     private static String bearerHeader(HttpServletRequest request) {
-        var values = request.getHeaders(HttpHeaders.AUTHORIZATION);
+        return singleHeader(request, HttpHeaders.AUTHORIZATION);
+    }
+
+    private static String singleHeader(HttpServletRequest request, String name) {
+        var values = request.getHeaders(name);
         if (!values.hasMoreElements()) {
             return null;
         }
         String authorization = values.nextElement();
         return values.hasMoreElements() ? null : authorization;
+    }
+
+    private static String accessJwtHeader(HttpServletRequest request) {
+        String authz = bearerHeader(request);
+        if (authz == null || !authz.regionMatches(true, 0, "Bearer ", 0, 7)
+                || authz.substring(7).isBlank() || authz.substring(7).strip().startsWith("dfp_")) {
+            return null;
+        }
+        return authz;
     }
 
     private static String correlationId(HttpServletRequest request) {
