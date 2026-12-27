@@ -17,6 +17,7 @@ import io.devflow.board.internal.repository.TaskSearchRow;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
@@ -123,6 +124,7 @@ public class TaskDiscoveryService {
             String rawStatus,
             String rawDueFrom,
             String rawDueTo,
+            String rawTimeZone,
             String rawBlocked,
             String rawSort,
             String rawDirection,
@@ -132,7 +134,7 @@ public class TaskDiscoveryService {
         validatePage(page, size);
         TaskPriority priority = parsePriority(rawPriority);
         ColumnStatusCategory status = parseStatus(rawStatus);
-        DateRange dueRange = parseDateRange(rawDueFrom, rawDueTo);
+        DateRange dueRange = parseDateRange(rawDueFrom, rawDueTo, parseTimeZone(rawTimeZone));
         int blockedFilter = parseBlocked(rawBlocked);
         SortKey sort = parseSort(rawSort);
         boolean ascending = parseDirection(rawDirection);
@@ -346,7 +348,8 @@ public class TaskDiscoveryService {
         };
     }
 
-    private static DateRange parseDateRange(String rawDueFrom, String rawDueTo) {
+    /** Both dates are whole calendar days in {@code zone}, so a caller filters by the days they see on screen. */
+    private static DateRange parseDateRange(String rawDueFrom, String rawDueTo, ZoneId zone) {
         LocalDate from = parseDate(rawDueFrom, "dueFrom");
         LocalDate to = parseDate(rawDueTo, "dueTo");
         if (from != null && to != null && from.isAfter(to)) {
@@ -354,16 +357,28 @@ public class TaskDiscoveryService {
         }
         Instant start = from == null
                 ? LocalDate.of(1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant()
-                : from.atStartOfDay(ZoneOffset.UTC).toInstant();
+                : from.atStartOfDay(zone).toInstant();
         Instant endExclusive;
         try {
             endExclusive = to == null
                     ? LocalDate.of(10000, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant()
-                    : to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+                    : to.plusDays(1).atStartOfDay(zone).toInstant();
         } catch (DateTimeException | ArithmeticException exception) {
             throw BoardApiException.badRequest("INVALID_DATE", "dueTo is outside the supported range.");
         }
         return new DateRange(start, endExclusive, from != null || to != null);
+    }
+
+    private static ZoneId parseTimeZone(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(raw.trim());
+        } catch (DateTimeException exception) {
+            throw BoardApiException.badRequest("INVALID_TIME_ZONE",
+                    "timeZone must be an IANA time zone such as Asia/Ho_Chi_Minh.");
+        }
     }
 
     private static LocalDate parseDate(String raw, String field) {

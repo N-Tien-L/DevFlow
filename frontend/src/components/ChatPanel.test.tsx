@@ -244,6 +244,26 @@ describe('ChatPanel', () => {
     expect(mocks.request).toHaveBeenCalledWith('/api/v1/columns/col-todo/tasks', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('finishes the answer when END overtakes the task proposals', async () => {
+    await render();
+    await openPanel();
+    const conversationId = await askSample();
+    await deliver(
+      { conversationId, seq: 1, type: 'END', content: '', metadata: null },
+      {
+        conversationId,
+        seq: 0,
+        type: 'TASK_PROPOSAL',
+        content: 'Gợi ý:',
+        metadata: { proposals: [{ title: 'Tạo API thanh toán', description: '', checklist: [] }] },
+      },
+    );
+
+    expect(container.textContent).toContain('Gợi ý 1 công việc');
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Gửi tin nhắn"]')).not.toBeNull();
+  });
+
   it('stops an answer on request and ignores its late chunks', async () => {
     await render();
     await openPanel();

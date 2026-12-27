@@ -96,6 +96,8 @@ export default function MyTasksPage() {
     status: filters.status || undefined,
     dueFrom: filters.dueFrom || undefined,
     dueTo: filters.dueTo || undefined,
+    // Due dates are shown in the browser's zone, so the filter has to use the same calendar days.
+    timeZone: filters.dueFrom || filters.dueTo ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined,
     sort: filters.sort,
     direction: filters.direction,
     page,

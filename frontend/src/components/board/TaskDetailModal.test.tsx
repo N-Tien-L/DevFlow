@@ -563,6 +563,47 @@ describe('TaskDetailModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('guards unsaved custom field values before closing and clears the guard once they are saved', async () => {
+    const onClose = vi.fn();
+    const fieldsWith = (value: string | null) => ({
+      taskId: 'task-1',
+      boardId: 'board-1',
+      fields: [{ fieldId: 'f-text', name: 'Môi trường', fieldType: 'TEXT', options: [], required: false, position: 0, value, updatedAt: null }],
+    });
+    mockAuth(async (path, init) => {
+      if (path === '/api/v1/tasks/task-1') return baseTask;
+      if (path === '/api/v1/tasks/task-1/custom-fields') return fieldsWith(init?.method === 'PUT' ? 'Production' : null);
+      return { items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 };
+    });
+    await act(async () => {
+      root?.render(<TaskDetailModal taskId="task-1" canEdit onClose={onClose} onSaved={vi.fn()} />);
+    });
+    await settle();
+    const closeModal = () => act(async () => {
+      container?.querySelector<HTMLButtonElement>('button[aria-label="Đóng cửa sổ chi tiết"]')?.click();
+    });
+
+    const field = container?.querySelector<HTMLInputElement>('#task-custom-field-f-text');
+    await act(async () => { if (field) setNativeValue(field, 'Production'); });
+    expect(container?.textContent).toContain('Có thay đổi chưa lưu');
+    await closeModal();
+    expect(onClose).not.toHaveBeenCalled();
+    const dialog = container?.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    // A second close request only dismisses the warning, the typed value stays.
+    await closeModal();
+    expect(field?.value).toBe('Production');
+
+    await act(async () => {
+      Array.from(container?.querySelectorAll('button') ?? [])
+        .find((button) => button.textContent?.includes('Lưu trường tùy chỉnh'))?.click();
+    });
+    await settle();
+    expect(container?.textContent).not.toContain('Có thay đổi chưa lưu');
+    await closeModal();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   function mockTaskDetailAuth() {
     mockAuth(async (path) => {
       if (path === '/api/v1/tasks/task-1') return baseTask;

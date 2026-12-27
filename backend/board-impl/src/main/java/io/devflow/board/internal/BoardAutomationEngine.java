@@ -44,9 +44,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -736,10 +733,8 @@ public class BoardAutomationEngine {
         if (raw == null) {
             return null;
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        boolean hasVisible = Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
+        String cleaned = PlainText.multiLine(raw);
+        boolean hasVisible = PlainText.hasVisibleText(cleaned);
         if (!hasVisible || cleaned.codePointCount(0, cleaned.length()) > MAX_COMMENT_CODE_POINTS) {
             return null;
         }

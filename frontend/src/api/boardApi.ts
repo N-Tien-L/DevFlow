@@ -633,6 +633,7 @@ export function listMyTasks(request: ApiRequest, query: MyTasksQuery = {}, signa
   if (query.status) params.set('status', query.status);
   if (query.dueFrom) params.set('dueFrom', query.dueFrom);
   if (query.dueTo) params.set('dueTo', query.dueTo);
+  if (query.timeZone) params.set('timeZone', query.timeZone);
   params.set('sort', query.sort ?? 'dueDate');
   params.set('direction', query.direction ?? 'asc');
   params.set('page', String(query.page ?? 0));

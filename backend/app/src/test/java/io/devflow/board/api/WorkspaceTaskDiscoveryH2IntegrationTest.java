@@ -250,7 +250,7 @@ class WorkspaceTaskDiscoveryH2IntegrationTest {
         String actor = bearer(member);
         for (String[] invalid : new String[][] {
                 {"sort", "title"}, {"direction", "sideways"}, {"priority", "CRITICAL"}, {"status", "BLOCKED"},
-                {"dueFrom", "12-12-2026"}, {"dueFrom", "2026-12-12", "dueTo", "2026-12-11"}}) {
+                {"dueFrom", "12-12-2026"}, {"timeZone", "Mars/Olympus"}, {"dueFrom", "2026-12-12", "dueTo", "2026-12-11"}}) {
             var request = get(path).header("Authorization", actor);
             for (int index = 0; index < invalid.length; index += 2) {
                 request = request.param(invalid[index], invalid[index + 1]);
@@ -261,6 +261,31 @@ class WorkspaceTaskDiscoveryH2IntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_PAGE"));
         mvc.perform(get(path).header("Authorization", actor).param("size", "51"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void myTasksReadsDueDatesAsCalendarDaysInTheCallersTimeZone() throws Exception {
+        // 00:30 and 23:30 on 12 December in Viet Nam (UTC+7), then 00:00 on the 13th.
+        UUID early = insertTask(todoB, 311, "Early", null, "MEDIUM", member,
+                Instant.parse("2026-12-11T17:30:00Z"), BASE, false, null);
+        UUID late = insertTask(todoB, 312, "Late", null, "MEDIUM", member,
+                Instant.parse("2026-12-12T16:30:00Z"), BASE, false, null);
+        UUID nextDay = insertTask(todoB, 313, "Next day", null, "MEDIUM", member,
+                Instant.parse("2026-12-12T17:00:00Z"), BASE, false, null);
+        String actor = bearer(member);
+        mvc.perform(get("/api/v1/tasks/me").header("Authorization", actor)
+                        .param("dueFrom", "2026-12-12").param("dueTo", "2026-12-12")
+                        .param("timeZone", "Asia/Ho_Chi_Minh"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].taskId").value(early.toString()))
+                .andExpect(jsonPath("$.items[1].taskId").value(late.toString()));
+        // Without a zone the days stay UTC, so existing API clients see no change.
+        mvc.perform(get("/api/v1/tasks/me").header("Authorization", actor)
+                        .param("dueFrom", "2026-12-12").param("dueTo", "2026-12-12"))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].taskId").value(late.toString()))
+                .andExpect(jsonPath("$.items[1].taskId").value(nextDay.toString()));
     }
 
     @Test

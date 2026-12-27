@@ -42,9 +42,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -595,8 +592,8 @@ public class BoardTaskTemplateService {
         if (raw == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "Template name is required.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "Template name must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_NAME_CODE_POINTS) {
@@ -606,8 +603,8 @@ public class BoardTaskTemplateService {
     }
 
     private static String cleanRequiredTitle(String raw) {
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!hasVisibleText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "title must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_TITLE_CODE_POINTS) {
@@ -651,8 +648,8 @@ public class BoardTaskTemplateService {
                 throw BoardApiException.badRequest("TEMPLATE_CHECKLIST_ITEM_INVALID",
                         "Checklist items must contain visible text.");
             }
-            String text = Jsoup.clean(item, Safelist.none()).strip();
-            if (!hasVisibleText(text)) {
+            String text = PlainText.singleLine(item);
+            if (!PlainText.hasVisibleText(text)) {
                 throw BoardApiException.badRequest("TEMPLATE_CHECKLIST_ITEM_INVALID",
                         "Checklist items must contain visible text.");
             }
@@ -678,12 +675,6 @@ public class BoardTaskTemplateService {
         } catch (DateTimeException exception) {
             throw BoardApiException.badRequest("INVALID_DUE_DATE", "dueDate is outside the supported range.");
         }
-    }
-
-    private static boolean hasVisibleText(String cleaned) {
-        return Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
     }
 
     private String serializeChecklist(List<String> items) {

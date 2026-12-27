@@ -17,9 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.jsoup.Jsoup;
-import org.jsoup.parser.Parser;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -279,10 +276,8 @@ public class TaskChecklistService {
         if (raw == null) {
             throw BoardApiException.badRequest("CHECKLIST_TITLE_REQUIRED", "title is required.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        boolean hasVisibleText = Parser.unescapeEntities(cleaned, false).codePoints()
-                .anyMatch(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)
-                        && !Character.isISOControl(point) && Character.getType(point) != Character.FORMAT);
+        String cleaned = PlainText.singleLine(raw);
+        boolean hasVisibleText = PlainText.hasVisibleText(cleaned);
         if (!hasVisibleText) {
             throw BoardApiException.badRequest("CHECKLIST_TITLE_REQUIRED", "title must contain visible text.");
         }

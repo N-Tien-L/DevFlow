@@ -164,7 +164,7 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ACTION_CONFIG"));
 
-        // Admin creates rule with XSS markup -> sanitized cleanly
+        // Markup is plain text: stored as typed and escaped by whoever renders it
         MvcResult created = mvc.perform(post("/api/v1/boards/{boardId}/automation-rules", boardId)
                         .header("Authorization", bearer(adminId))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -175,8 +175,8 @@ class BoardAutomationAndTemplatesApiH2IntegrationTest {
                                 "actionConfig", Map.of("content", "<img src=x onerror=alert(1)>Welcome team!")))))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
-                .andExpect(jsonPath("$.name").value("Auto Comment"))
-                .andExpect(jsonPath("$.actionConfig.content").value("Welcome team!"))
+                .andExpect(jsonPath("$.name").value("<b>Auto</b> <script>alert(1)</script> Comment"))
+                .andExpect(jsonPath("$.actionConfig.content").value("<img src=x onerror=alert(1)>Welcome team!"))
                 .andReturn();
         UUID ruleId = UUID.fromString(json.readTree(created.getResponse().getContentAsString()).path("id").asText());
 

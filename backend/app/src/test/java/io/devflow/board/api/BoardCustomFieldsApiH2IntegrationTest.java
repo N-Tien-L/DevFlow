@@ -93,9 +93,9 @@ class BoardCustomFieldsApiH2IntegrationTest {
         double createMetricBefore = customFieldMetric("create", "success");
         double setValuesMetricBefore = customFieldMetric("set_values", "success");
 
-        // Admin creates TEXT, NUMBER, SELECT, DATE fields (HTML stripped cleanly).
+        // Admin creates TEXT, NUMBER, SELECT, DATE fields (names and options are kept as typed).
         UUID textFieldId = createField(adminId, boardId, Map.of(
-                "name", "  <b>Environment</b> <script>alert(1)</script> ",
+                "name", "  Environment <prod>   R&D ",
                 "fieldType", "TEXT",
                 "required", true));
         UUID numberFieldId = createField(ownerId, boardId, Map.of(
@@ -104,23 +104,24 @@ class BoardCustomFieldsApiH2IntegrationTest {
         UUID selectFieldId = createField(adminId, boardId, Map.of(
                 "name", "Severity",
                 "fieldType", "SELECT",
-                "options", List.of("<b>P1</b>", "P2", "P3")));
+                "options", List.of(" P1 ", "<P2>", "P3")));
         UUID dateFieldId = createField(adminId, boardId, Map.of(
                 "name", "Target Deploy",
                 "fieldType", "DATE"));
 
-        // Member lists all 4 in order with sanitized names & options.
+        // Member lists all 4 in order with normalized names & options.
         mvc.perform(get("/api/v1/boards/{boardId}/custom-fields", boardId)
                         .header("Authorization", bearer(memberId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$[0].id").value(textFieldId.toString()))
-                .andExpect(jsonPath("$[0].name").value("Environment"))
+                .andExpect(jsonPath("$[0].name").value("Environment <prod> R&D"))
                 .andExpect(jsonPath("$[0].fieldType").value("TEXT"))
                 .andExpect(jsonPath("$[0].required").value(true))
                 .andExpect(jsonPath("$[0].position").value(0))
                 .andExpect(jsonPath("$[1].fieldType").value("NUMBER"))
                 .andExpect(jsonPath("$[2].options[0]").value("P1"))
+                .andExpect(jsonPath("$[2].options[1]").value("<P2>"))
                 .andExpect(jsonPath("$[3].fieldType").value("DATE"));
 
         // Admin updates name, required, options, and position; changing fieldType returns 409 FIELD_TYPE_IMMUTABLE.
@@ -149,7 +150,7 @@ class BoardCustomFieldsApiH2IntegrationTest {
         String putPayload = """
                 {
                   "values": [
-                    {"fieldId": "%s", "value": "<b>Production</b>\\nRegion AP"},
+                    {"fieldId": "%s", "value": "<b>Production</b> & QA\\nRegion AP"},
                     {"fieldId": "%s", "value": 1250.5},
                     {"fieldId": "%s", "value": "P1"},
                     {"fieldId": "%s", "value": "2026-12-31"}
@@ -164,7 +165,7 @@ class BoardCustomFieldsApiH2IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.taskId").value(taskId.toString()))
                 .andExpect(jsonPath("$.fields.length()").value(4))
-                .andExpect(jsonPath("$.fields[0].value").value("Production\nRegion AP"))
+                .andExpect(jsonPath("$.fields[0].value").value("<b>Production</b> & QA\nRegion AP"))
                 .andExpect(jsonPath("$.fields[1].value").value("P1"))
                 .andExpect(jsonPath("$.fields[2].value").value(1250.5))
                 .andExpect(jsonPath("$.fields[3].value").value("2026-12-31"));
@@ -181,7 +182,7 @@ class BoardCustomFieldsApiH2IntegrationTest {
         mvc.perform(get("/api/v1/tasks/{taskId}/custom-fields", taskId)
                         .header("Authorization", bearer(memberId)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fields[0].value").value("Production\nRegion AP"))
+                .andExpect(jsonPath("$.fields[0].value").value("<b>Production</b> & QA\nRegion AP"))
                 .andExpect(jsonPath("$.fields[2].value").value(1250.5))
                 .andExpect(jsonPath("$.fields[3].value").value("2026-12-31"));
 

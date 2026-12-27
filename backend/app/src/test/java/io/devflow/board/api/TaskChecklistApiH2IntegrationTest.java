@@ -97,8 +97,8 @@ class TaskChecklistApiH2IntegrationTest {
         double updatesBefore = checklistMetric("update", "success");
         double deletesBefore = checklistMetric("delete", "success");
 
-        // Create three items (with HTML tags stripped).
-        UUID first = createItem(auth, task, "  <b>Draft</b> <script>alert(1)</script> spec  ");
+        // Create three items (titles are kept as typed, apart from extra spaces).
+        UUID first = createItem(auth, task, "  Draft   List<String> & R&D spec  ");
         UUID second = createItem(auth, task, "Implement API");
         UUID third = createItem(auth, task, "Write tests");
 
@@ -106,7 +106,7 @@ class TaskChecklistApiH2IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].id").value(first.toString()))
-                .andExpect(jsonPath("$[0].title").value("Draft spec"))
+                .andExpect(jsonPath("$[0].title").value("Draft List<String> & R&D spec"))
                 .andExpect(jsonPath("$[0].completed").value(false))
                 .andExpect(jsonPath("$[0].position").value(0))
                 .andExpect(jsonPath("$[1].id").value(second.toString()))
@@ -123,7 +123,7 @@ class TaskChecklistApiH2IntegrationTest {
                                 "completed", true,
                                 "position", 0))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Write comprehensive tests"))
+                .andExpect(jsonPath("$.title").value("Write <i>comprehensive</i> tests"))
                 .andExpect(jsonPath("$.completed").value(true))
                 .andExpect(jsonPath("$.position").value(0));
 
@@ -196,7 +196,7 @@ class TaskChecklistApiH2IntegrationTest {
         UUID otherTask = insertTask(column, "Other Card", 1);
         UUID otherItem = createItem(auth, otherTask, "Belongs elsewhere");
 
-        // Blank, entity-only whitespace, oversized titles.
+        // Blank, invisible-only, oversized titles.
         mvc.perform(post("/api/v1/tasks/{taskId}/checklist-items", task)
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("title", "   "))))
@@ -204,7 +204,7 @@ class TaskChecklistApiH2IntegrationTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         mvc.perform(post("/api/v1/tasks/{taskId}/checklist-items", task)
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("title", "<p>&nbsp;</p>"))))
+                        .content(json.writeValueAsString(Map.of("title", "\u00A0\u200B"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CHECKLIST_TITLE_REQUIRED"));
         mvc.perform(post("/api/v1/tasks/{taskId}/checklist-items", task)
@@ -212,8 +212,8 @@ class TaskChecklistApiH2IntegrationTest {
                         .content(json.writeValueAsString(Map.of("title", "x".repeat(256)))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("CHECKLIST_TITLE_TOO_LONG"));
-        // Padded HTML-wrapped 255-char title succeeds cleanly after sanitization (consistent with PATCH & CreateTaskRequest).
-        UUID maxLenItem = createItem(auth, task, "  <b>" + "a".repeat(255) + "</b>  ");
+        // Padded 255-char title succeeds once trimmed (consistent with PATCH & CreateTaskRequest).
+        UUID maxLenItem = createItem(auth, task, "  " + "a".repeat(255) + "  ");
         mvc.perform(delete("/api/v1/tasks/{taskId}/checklist-items/{itemId}", task, maxLenItem)
                         .header("Authorization", auth))
                 .andExpect(status().isNoContent());

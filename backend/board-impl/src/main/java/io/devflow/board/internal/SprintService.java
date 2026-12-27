@@ -38,8 +38,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -48,7 +46,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.StringUtils;
 
 /**
  * Board sprint CRUD, task assignment, and lifecycle transitions ({@code PLANNED -> ACTIVE -> COMPLETED}).
@@ -649,8 +646,8 @@ public class SprintService {
         if (raw == null) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "name is required.");
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
-        if (!StringUtils.hasText(cleaned)) {
+        String cleaned = PlainText.singleLine(raw);
+        if (!PlainText.hasVisibleText(cleaned)) {
             throw BoardApiException.badRequest("FIELD_REQUIRED", "name must contain visible text.");
         }
         if (cleaned.codePointCount(0, cleaned.length()) > MAX_NAME_CODE_POINTS) {
@@ -663,7 +660,7 @@ public class SprintService {
         if (raw == null) {
             return null;
         }
-        String cleaned = Jsoup.clean(raw, Safelist.none()).strip();
+        String cleaned = PlainText.multiLine(raw);
         if (cleaned.isEmpty()) {
             return null;
         }

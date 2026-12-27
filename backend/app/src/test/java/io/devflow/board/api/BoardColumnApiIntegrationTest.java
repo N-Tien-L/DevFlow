@@ -395,13 +395,13 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
                         .contentType("application/json")
                         .content(json(Map.of(
                                 "workspaceId", workspaceId,
-                                "name", "  Kế hoạch <b>Q4</b>  ",
-                                "description", "<script>alert('x')</script>Roadmap"))))
+                                "name", "  Kế hoạch   R&D: a < b  ",
+                                "description", "Line 1 & more\r\n<script>alert('x')</script>Roadmap "))))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("X-Correlation-ID"))
                 .andExpect(header().string("Location", org.hamcrest.Matchers.containsString("/api/v1/boards/")))
-                .andExpect(jsonPath("$.name").value("Kế hoạch Q4"))
-                .andExpect(jsonPath("$.description").value("Roadmap"))
+                .andExpect(jsonPath("$.name").value("Kế hoạch R&D: a < b"))
+                .andExpect(jsonPath("$.description").value("Line 1 & more\n<script>alert('x')</script>Roadmap"))
                 .andExpect(jsonPath("$.columns").isEmpty())
                 .andReturn();
         UUID firstBoard = UUID.fromString(objectMapper.readTree(created.getResponse().getContentAsString())
@@ -562,7 +562,7 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
                         .content("{\"name\":\"Renamed lifecycle\",\"description\":\"<i>safe</i>\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Renamed lifecycle"))
-                .andExpect(jsonPath("$.description").value("safe"));
+                .andExpect(jsonPath("$.description").value("<i>safe</i>"));
 
         UUID linkedCommit = insertGitLink(taskId);
         mockMvc.perform(put("/api/v1/tasks/{id}/archive", taskId).header("Authorization", bearer(memberId))
@@ -688,7 +688,7 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
         String dueDate = "2026-10-06T10:15:30.123456789Z";
 
         Map<String, Object> replacement = new java.util.LinkedHashMap<>();
-        replacement.put("title", "  Revised <b>task</b>  ");
+        replacement.put("title", "  Fix List<String>   parsing & R&D  ");
         replacement.put("description", "**markdown** <script>alert(1)</script>");
         replacement.put("priority", "HIGH");
         replacement.put("assigneeId", memberId);
@@ -697,7 +697,7 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
                         .header("Authorization", bearer(memberId)).header("If-Match", taskEtag(taskId, 0)).contentType("application/json")
                         .content(json(replacement)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.title").value("Revised task"))
+                .andExpect(jsonPath("$.title").value("Fix List<String> parsing & R&D"))
                 .andExpect(jsonPath("$.description").value("**markdown** <script>alert(1)</script>"))
                 .andExpect(jsonPath("$.priority").value("HIGH"))
                 .andExpect(jsonPath("$.assigneeId").value(memberId.toString()))
@@ -706,7 +706,7 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
                 .andExpect(jsonPath("$.position").value(0));
 
         Map<String, Object> clearOptional = new java.util.LinkedHashMap<>();
-        clearOptional.put("title", "Revised task");
+        clearOptional.put("title", "Fix List<String> parsing & R&D");
         clearOptional.put("description", null);
         clearOptional.put("priority", "HIGH");
         clearOptional.put("assigneeId", null);
@@ -1277,15 +1277,15 @@ class BoardColumnApiIntegrationTest extends SharedPostgresDatabase {
         mockMvc.perform(delete(item).header("Authorization", bearer(memberId)).header("If-Match", "*"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(patch(item).header("Authorization", bearer(memberId)).header("If-Match", original)
-                        .contentType("application/json").content(json(Map.of("content", "<p> </p>"))))
+                        .contentType("application/json").content(json(Map.of("content", " \u00A0\u200B "))))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(patch(item).header("Authorization", bearer(memberId)).header("If-Match", original)
                         .contentType("application/json").content(json(Map.of("content", "a".repeat(33_000)))))
                 .andExpect(status().isPayloadTooLarge());
         String edited = mockMvc.perform(patch(item).header("Authorization", bearer(memberId))
                         .header("If-Match", original).contentType("application/json")
-                        .content(json(Map.of("content", "<b>Edited private text</b>"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("Edited private text"))
+                        .content(json(Map.of("content", "Edited <private> text & more"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").value("Edited <private> text & more"))
                 .andExpect(jsonPath("$.editedAt").isString()).andExpect(jsonPath("$.version").value(1))
                 .andReturn().getResponse().getHeader("ETag");
         mockMvc.perform(delete(item).header("Authorization", bearer(outsiderId)).header("If-Match", original))
