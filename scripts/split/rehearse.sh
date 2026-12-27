@@ -25,6 +25,7 @@ broker_pass=$(openssl rand -hex 32)
 printf 'default_user = devflow\ndefault_pass = %s\n' "$broker_pass" > "$SPLIT_SECRETS/broker"
 printf '%s\n' "$broker_pass" > "$SPLIT_SECRETS/broker_password"
 printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
+openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
 openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
 # The directory stays mode 0700. Read-only file binds must also work for the container UIDs.
 chmod 0444 "$SPLIT_SECRETS"/*

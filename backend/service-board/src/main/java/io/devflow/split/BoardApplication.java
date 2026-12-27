@@ -99,6 +99,33 @@ public final class BoardApplication {
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
+                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> {
+                    UUID workspace = UUID.fromString(p[5]);
+                    UUID id = UUID.fromString(p[6]);
+                    String active = """
+                            FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                            WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
+                            """;
+                    return switch (p[4]) {
+                        case "board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
+                                Boolean.class, workspace, id).toString();
+                        case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
+                                Boolean.class, workspace, id).toString();
+                        case "refs" -> {
+                            if (!p[7].matches("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}")) throw new IllegalArgumentException();
+                            yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
+                                    + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",
+                                    String.class, workspace, id, p[7].replace("T-", "")));
+                        }
+                        case "assignees" -> String.join("\n", jdbc.queryForList("""
+                                SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
+                                """ + active + " AND t.id=?) ORDER BY position", String.class, workspace, id));
+                        default -> throw new IllegalArgumentException();
+                    };
+                }));
+                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data,
+                        new io.devflow.split.transport.JdbcSplitTransportStore(data, null));
+                beans.registerSingleton("gitEvents", BrokerLoop.consume("board", consumer::consume));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
                     while (!Thread.currentThread().isInterrupted()) {
                         try {

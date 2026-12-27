@@ -1,0 +1,85 @@
+package io.devflow.split;
+
+import io.devflow.split.gitci.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.*;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+
+/** Private rehearsal only. No public gateway route or external GitHub credentials. */
+final class GitCiRuntime implements GitCiScopedReadGateway {
+    private final ScopedReads reads = new ScopedReads("gitci");
+
+    static void start(DataSource data, SingletonBeanRegistry beans) {
+        String keyFile = System.getenv("SPLIT_GITCI_KEY_FILE");
+        if (keyFile == null) return;
+        try {
+            byte[] key = Base64.getDecoder().decode(Files.readString(Path.of(keyFile)).strip());
+            var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime());
+            beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
+            beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", broker -> {
+                for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
+                var relay = new GitCiOutboxRelayWorker(data, broker);
+                while (!Thread.currentThread().isInterrupted()) {
+                    if (!relay.relayOne(Instant.now())) Thread.sleep(300);
+                }
+            }));
+            var logs = new GitCiLogFetchAndOutboxWorker(data, (repo, remote, run, attempt, sha) -> {
+                if (!run.matches("[0-9]+") || !sha.matches("[0-9a-f]{40}")) throw new IOException();
+                Path file = Path.of("/run/ci-logs", repo.toString(), run + "-" + attempt + "-" + sha);
+                try (var stream = Files.newInputStream(file)) {
+                    byte[] raw = stream.readNBytes(1048577);
+                    if (raw.length > 1048576) throw new IOException();
+                    return new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }, key);
+            var clusters = new SplitCiFailureClusterRecoveryService(data);
+            var worker = Thread.ofPlatform().daemon(true).name("gitci-local-jobs").start(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    try {
+                        logs.runOne(Instant.now());
+                        clusters.recoverOne(Instant.now());
+                    } catch (Exception failure) {
+                        org.slf4j.LoggerFactory.getLogger(GitCiRuntime.class).warn("GitCI local job unavailable");
+                    }
+                    try { Thread.sleep(1000); } catch (InterruptedException stop) { return; }
+                }
+            });
+            beans.registerSingleton("gitJobs", (AutoCloseable) worker::interrupt);
+        } catch (IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
+
+    public Optional<UUID> findUserIdByGitHubId(long id) {
+        return reads.get("auth", "actor/" + id).lines().findFirst().map(UUID::fromString);
+    }
+
+    public boolean isWorkspaceMember(UUID workspace, UUID user) {
+        return reads.member(workspace, user);
+    }
+
+    public boolean boardBelongsToWorkspace(UUID workspace, UUID board) {
+        return Boolean.parseBoolean(reads.get("board", "board/" + workspace + "/" + board));
+    }
+
+    public Optional<Boolean> checkTaskInWorkspace(UUID workspace, UUID task) {
+        return Optional.of(Boolean.parseBoolean(reads.get("board", "task/" + workspace + "/" + task)));
+    }
+
+    public Map<String, ResolvedTaskRef> resolveTaskReferences(UUID workspace, UUID board, List<String> keys) {
+        if (keys.isEmpty()) return Map.of();
+        if (keys.size() > MAX_BATCH_SIZE) throw new IllegalArgumentException();
+        var result = new HashMap<String, ResolvedTaskRef>();
+        reads.get("board", "refs/" + workspace + "/" + board + "/" + String.join(",", keys)).lines().forEach(row -> {
+            String[] parts = row.split(":");
+            String key = String.format(Locale.ROOT, "T-%03d", Integer.parseInt(parts[0]));
+            if (keys.contains(key)) result.put(key, new ResolvedTaskRef(UUID.fromString(parts[1]), board, workspace, key, false));
+        });
+        return result;
+    }
+}

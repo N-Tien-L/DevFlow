@@ -21,9 +21,13 @@ public final class SplitGitHubWebhookHttpServer implements AutoCloseable {
     private final Clock clock;
 
     public SplitGitHubWebhookHttpServer(SplitGitHubWebhookService service, Clock clock) throws IOException {
+        this(service, clock, 0);
+    }
+
+    public SplitGitHubWebhookHttpServer(SplitGitHubWebhookService service, Clock clock, int port) throws IOException {
         this.service = service;
         this.clock = clock;
-        this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         this.server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         this.server.createContext("/api/v1/gitci/webhook/github", this::handle);
         this.server.start();
