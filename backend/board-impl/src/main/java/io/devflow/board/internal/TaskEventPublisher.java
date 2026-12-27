@@ -8,17 +8,20 @@ import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Publishes immutable task event snapshots only after their owning transaction commits. */
+/** Publishes immutable task event snapshots after commit, or appends them to the split outbox before commit. */
 @Component
 public class TaskEventPublisher {
 
@@ -26,19 +29,39 @@ public class TaskEventPublisher {
 
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
+    private final Consumer<DevFlowEvent> outbox;
 
+    @Autowired
     public TaskEventPublisher(
             ApplicationEventPublisher eventPublisher,
             ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        this(eventPublisher, meterRegistryProvider, null);
+    }
+
+    TaskEventPublisher(ApplicationEventPublisher eventPublisher,
+            ObjectProvider<MeterRegistry> meterRegistryProvider, Consumer<DevFlowEvent> outbox) {
         this.eventPublisher = eventPublisher;
         this.meterRegistryProvider = meterRegistryProvider;
+        this.outbox = outbox;
     }
 
     public void publishAssigned(UUID taskId, UUID boardId, UUID workspaceId, UUID assigneeId, UUID actorId) {
         if (assigneeId == null || assigneeId.equals(actorId)) return;
         requireTransactionSynchronization();
-        registerAfterCommit(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
+        publish(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
                 assigneeId, actorId, BoardRequestContext.correlationId(), java.time.Instant.now()));
+    }
+
+    /** The split transport has a separate initial assignment event per assignee. */
+    void publishInitialAssignments(UUID taskId, UUID boardId, UUID workspaceId, List<UUID> assignees, UUID actorId) {
+        if (outbox == null || assignees.isEmpty()) return;
+        requireTransactionSynchronization();
+        UUID correlationId = BoardRequestContext.correlationId();
+        var occurredAt = java.time.Instant.now();
+        for (UUID assigneeId : assignees) {
+            outbox.accept(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
+                    assigneeId, actorId, correlationId, occurredAt));
+        }
     }
 
     public void publishCreated(
@@ -59,7 +82,7 @@ public class TaskEventPublisher {
                 BoardRequestContext.correlationId(),
                 actorId,
                 java.time.Instant.now());
-        registerAfterCommit(event);
+        publish(event);
     }
 
     public void publishStatusChanged(
@@ -90,7 +113,7 @@ public class TaskEventPublisher {
                 BoardRequestContext.correlationId(),
                 actorId,
                 java.time.Instant.now());
-        registerAfterCommit(event);
+        publish(event);
     }
 
     public void publishCommented(
@@ -116,7 +139,7 @@ public class TaskEventPublisher {
                 mentionedUserIds,
                 excerpt,
                 java.time.Instant.now());
-        registerAfterCommit(event);
+        publish(event);
     }
 
     public void publishWatcherSubscribed(
@@ -135,7 +158,7 @@ public class TaskEventPublisher {
                 actorId,
                 BoardRequestContext.correlationId(),
                 java.time.Instant.now());
-        registerAfterCommit(event);
+        publish(event);
     }
 
     private static void requireTransactionSynchronization() {
@@ -145,7 +168,11 @@ public class TaskEventPublisher {
         }
     }
 
-    private void registerAfterCommit(DevFlowEvent event) {
+    private void publish(DevFlowEvent event) {
+        if (outbox != null) {
+            outbox.accept(event);
+            return;
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {

@@ -2,20 +2,17 @@ package io.devflow.split;
 
 import io.devflow.split.board.BoardOfflineFixtureCommand;
 import io.devflow.split.board.BoardOutboxRelayCli;
-import io.devflow.split.board.BoardSplitJdbcStore;
-import io.devflow.split.contract.board.BoardActionOutcome;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.dao.DataAccessException;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 public final class BoardApplication {
@@ -33,68 +30,7 @@ public final class BoardApplication {
         Database.launch("board", 6, args, (data, beans) -> {
             var jdbc = new JdbcTemplate(data);
             jdbc.setQueryTimeout(2);
-            var store = new BoardSplitJdbcStore(data);
-            SplitRuntimeEndpoints.BoardReader boards = workspaceId -> {
-                try {
-                    return Optional.of(jdbc.query("""
-                            SELECT id, workspace_id, name, description, is_archived, created_at, updated_at
-                            FROM public.boards WHERE workspace_id = ? AND NOT is_archived ORDER BY created_at, id
-                            """, (row, index) -> new SplitRuntimeEndpoints.BoardItem(
-                                    row.getObject("id", UUID.class), row.getObject("workspace_id", UUID.class),
-                                    row.getString("name"), row.getString("description"), row.getBoolean("is_archived"),
-                                    row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant()),
-                            workspaceId));
-                } catch (DataAccessException unavailable) {
-                    return Optional.empty();
-                }
-            };
-            SplitRuntimeEndpoints.BoardWriter writer = new SplitRuntimeEndpoints.BoardWriter() {
-                @Override
-                public BoardActionOutcome createTask(
-                        UUID workspaceId, UUID boardId, UUID columnId, String title,
-                        List<UUID> assigneeIds, UUID verifiedActorId) {
-                    var scopedStore = new BoardSplitJdbcStore(data, new io.devflow.auth.api.AuthApi() {
-                        @Override
-                        public Optional<io.devflow.auth.api.UserSummary> findUser(UUID userId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public Map<UUID, io.devflow.auth.api.UserSummary> findUsers(java.util.Collection<UUID> userIds) {
-                            return Map.of();
-                        }
-
-                        @Override
-                        public boolean isWorkspaceMember(UUID userId, UUID wsId) {
-                            return workspaceId.equals(wsId) && verifiedActorId != null && verifiedActorId.equals(userId);
-                        }
-
-                        @Override
-                        public List<io.devflow.auth.api.WorkspaceSummary> findWorkspacesForUser(UUID userId) {
-                            return List.of();
-                        }
-
-                        @Override
-                        public Optional<UUID> findUserIdByGitHubId(long githubUserId) {
-                            return Optional.empty();
-                        }
-
-                        @Override
-                        public Optional<String> findVerifiedEmail(UUID userId) {
-                            return Optional.empty();
-                        }
-                    });
-                    return scopedStore.createTask(workspaceId, boardId, columnId, title, assigneeIds, new ArrayList<>());
-                }
-
-                @Override
-                public BoardActionOutcome moveTask(
-                        UUID workspaceId, UUID taskId, UUID targetColumnId, long expectedVersion) {
-                    return store.moveTask(workspaceId, taskId, targetColumnId, expectedVersion, new ArrayList<>());
-                }
-            };
-            beans.registerSingleton("workspaceBoards", boards);
-            beans.registerSingleton("boardWriter", writer);
+            registerRest(data, beans);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
@@ -131,6 +67,12 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", (AutoCloseable) relayThread::interrupt);
             }
         });
+    }
+
+    static void registerRest(DataSource data, SingletonBeanRegistry beans) {
+        beans.registerSingleton("boardDataSource", data);
+        beans.registerSingleton("ownerRestRoutes", new Object());
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(BoardOwnerConfiguration.class);
     }
 
     static String scopedRead(JdbcTemplate jdbc, String[] p) {
