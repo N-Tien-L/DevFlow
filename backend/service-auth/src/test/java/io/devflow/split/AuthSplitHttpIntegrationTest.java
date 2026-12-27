@@ -320,6 +320,31 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void theMembersReadDecidesAboutEveryRequestedUser() {
+        UUID owning = activeUser("members-owner@example.test", null);
+        UUID member = activeUser("members-member@example.test", null);
+        UUID inactive = activeUser("members-inactive@example.test", null);
+        UUID outsider = activeUser("members-outsider@example.test", null);
+        UUID unknown = UUID.randomUUID();
+        UUID asked = jdbc.queryForObject(
+                "INSERT INTO workspaces(name, slug, owner_id) VALUES ('Members', 'members-read', ?) RETURNING id",
+                UUID.class, owning);
+        for (UUID user : List.of(owning, member, inactive)) {
+            jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, ?)",
+                    asked, user, user.equals(owning) ? "OWNER" : "MEMBER");
+        }
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", inactive);
+
+        String answer = AuthApplication.ownerRead(jdbc, new AuthMembershipReads(pool), new String[] {
+            "", "reads", "notification", "1790000000", "members", asked.toString(),
+            String.join(",", List.of(member, outsider, inactive, unknown, owning).stream().map(UUID::toString).toList())
+        });
+
+        assertEquals(List.of(member + ":true", outsider + ":false", inactive + ":false", unknown + ":false",
+                owning + ":true"), answer.lines().toList());
+    }
+
+    @Test
     void boardAloneCanReadDisplayNamesWithinTheActorsLiveWorkspace() throws Exception {
         var session = login();
         UUID member = activeUser("names-member@example.test", null);

@@ -55,6 +55,8 @@ public final class NotificationDelivery {
         return switch (eventType) {
             case EventTypes.TASK_ASSIGNED -> Category.ASSIGNMENT;
             case EventTypes.CI_TASK_FAILED -> Category.CI_FAILURE;
+            case EventTypes.TASK_COMMENTED -> Category.COMMENT;
+            case "task.comment_mentioned" -> Category.MENTION;
             default -> null;
         };
     }

@@ -336,9 +336,14 @@ rows stay closed because probes are private. W6 covers the other seven.
 - A wave is done when its routes work through the gateway from the web UI, its events and
   jobs run in the owning service, and denial, outage and replay checks pass. Opening a route
   whose event has no consumer, or whose job does not run, does not count as parity.
-- A closed Board route can publish an event the split transport does not accept yet, such as
-  `task.commented` or `task.watcher_subscribed`. Add the producer, the binding and the consumer
-  before opening the route.
+- A closed Board route can publish an event the split transport does not accept yet. Add the
+  producer, the binding and the consumer before opening the route.
+- Deploy a new Board event in this order: Auth, Board, Notification, gateway. Auth and Board
+  answer the new private reads, and Board emits nothing while the gateway still refuses the
+  routes. Then Notification can handle the event, and the gateway opens the routes last. Roll
+  back in reverse. A
+  Notification that meets an unknown event keeps it in quarantine. Later events of the same task
+  wait behind it and an audited replay delivers all of them.
 - Each scheduled job runs in one owner only. The comparison `app` never runs against split
   databases.
 - W3 keeps bot verification, rate limits, email verification and generic error responses.
@@ -442,7 +447,15 @@ Confirm runtime coverage against traces and the assembled classpath.
 | notification | board | `findTask` | 2 | Scoped recipient lookup |
 | notification | board | `findTaskContext` | 5 | Scoped eligibility |
 | notification | board | `findTaskContexts` | 2 | Batch mute resolution |
-| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients |
+| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients, `watchers` read |
+
+W2B.1 adds two private reads for Notification that have no call site in the monolith: `comment-excerpt` from Board,
+and `actor` from Auth, which GitCI already used, to skip the author of a pull request.
+
+The recipients of an alert are checked with one `members` read from Auth for up to 100 users, open to
+Notification only. Auth answers for every requested user; a missing or late answer is a failed read. One
+delivery, with the parked events it releases, waits at most 10 seconds for all its reads. After that it is
+retried and alerts nobody.
 
 ## Appendix B. Owned catalog
 
@@ -488,9 +501,9 @@ For optional features require all corresponding consumers before opening the pro
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
 | `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
 | `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
-| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking |
-| `task.commented` | Board | Notification | Distributed outbox — Scope mentions without exposing comment content |
-| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Do not expose other watchers |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking. Name the acting user so that nobody is alerted about their own move |
+| `task.commented` | Board | Notification | Distributed outbox — Carry the comment ID, task key, author and mentioned IDs, never the text. Notification refuses any other field and reads a cleaned excerpt of at most 160 characters from Board |
+| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Name one watcher and never the others. Subscribing yourself alerts nobody |
 | `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
 | `git.pr_opened` | GitCI | Board + Notification | Distributed outbox — Preserve actor and deduplicate per consumer |
 | `git.pr_merged` | GitCI | Board + Notification | Distributed outbox — Ignore stale open after merge |
@@ -515,7 +528,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 147 required, 11 optional and 39 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 155 required, 11 optional and 31 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -593,11 +606,11 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
 | board | DELETE | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | GET | `/api/v1/attachments/{id}/download` | Optional |
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
@@ -634,7 +647,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/links` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
@@ -649,7 +662,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/sprints/{sprintId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
@@ -670,10 +683,10 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
 | board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
 | board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/comments` | Closed |
-| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/comments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/links` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |

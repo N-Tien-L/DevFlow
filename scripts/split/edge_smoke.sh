@@ -111,6 +111,27 @@ for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspace
     /notifications; do
     [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
 done
+# A comment that mentions the newcomer, who also watches the task, reaches their inbox once through the real broker.
+newcomer_id=$(edge_as "$newcomer_access" GET /auth/me | token id)
+talk_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Comments\"}" | token id)
+talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"name":"To do","statusCategory":"TODO"}' | token id)
+talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
+[[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
+[[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d "{\"content\":\"@new look <b>here</b>\",
+    \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
+comment_alerts() {  # access token; prints type and content of each item about the task
+    edge_as "$1" GET '/notifications?size=100' | python3 -c 'import json, sys
+for item in json.load(sys.stdin)["content"]:
+    if item["referenceId"] == sys.argv[1]: print(item["type"], item["content"])' "$talk_task"
+}
+for i in {1..20}; do
+    alerts=$(comment_alerts "$newcomer_access")
+    [[ -z "$alerts" ]] || break
+    sleep 1
+done
+[[ "$alerts" == 'task.comment_mentioned You were mentioned in a comment on T-'*': @new look <b>here</b>' &&
+    "$alerts" != *$'\n'* && -z "$(comment_alerts "$edge_access")" ]] ||
+    { echo "FAIL comment alert: ${alerts:-none}" >&2; exit 1; }
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"

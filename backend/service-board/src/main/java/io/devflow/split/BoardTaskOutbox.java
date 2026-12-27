@@ -4,9 +4,12 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.devflow.board.internal.BoardRestConfiguration;
 import io.devflow.common.event.DevFlowEvent;
 import io.devflow.common.event.TaskAssignedEvent;
+import io.devflow.common.event.TaskCommentedEvent;
 import io.devflow.common.event.TaskCreatedEvent;
 import io.devflow.common.event.TaskStatusChangedEvent;
+import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.TaskAlertPayloads;
 import java.time.Instant;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -48,8 +51,16 @@ final class BoardTaskOutbox implements BoardRestConfiguration.TaskOutbox {
                 payload.put("targetColumnId", changed.destinationColumnId().toString());
                 payload.put("version", jdbc.queryForObject(
                         "SELECT version FROM tasks WHERE id=?", Long.class, changed.taskId()));
+                // Absent when no user caused the move. Notification uses it to skip the user who did.
+                if (changed.actorId() != null) payload.put("actorId", changed.actorId().toString());
                 enqueue(changed, changed.workspaceId(), changed.taskId(), changed.correlationId(), payload.toString());
             }
+            case TaskCommentedEvent commented -> enqueue(commented, commented.workspaceId(), commented.taskId(),
+                    commented.eventId(), new TaskAlertPayloads.Commented(commented.taskId(), commented.commentId(),
+                            commented.taskKey(), commented.actorId(), commented.mentionedUserIds()).toJson());
+            case TaskWatcherSubscribedEvent subscribed -> enqueue(subscribed, subscribed.workspaceId(),
+                    subscribed.taskId(), subscribed.correlationId(), new TaskAlertPayloads.WatcherSubscribed(
+                            subscribed.taskId(), subscribed.watcherUserId(), subscribed.actorId()).toJson());
             default -> throw new IllegalArgumentException("Unsupported Board REST outbox event");
         }
     }
