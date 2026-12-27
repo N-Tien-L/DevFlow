@@ -86,19 +86,22 @@ final class GitHubWebhookEndpoint {
             return WebhookOutcome.error(429, "WEBHOOK_RATE_LIMITED", "Too many webhook requests");
         }
         if (!inFlight.tryAcquire()) return unavailable();
+        UUID repository = null;
         try {
             var selector = SELECTOR.matcher(String.valueOf(request.getQueryString()));
             if (!selector.matches()) {
                 return WebhookOutcome.error(400, "WEBHOOK_INVALID_SELECTOR", "Exactly one repositoryId is required");
             }
-            return service.handleWebhook(UUID.fromString(selector.group(1)),
+            repository = UUID.fromString(selector.group(1));
+            return service.handleWebhook(repository,
                     RequestSignature.single(request, "X-GitHub-Event"),
                     RequestSignature.single(request, "X-GitHub-Delivery"),
                     RequestSignature.single(request, "X-Hub-Signature-256"),
                     request.getContentType(), request.getInputStream().readAllBytes(), Instant.now());
         } catch (SQLException | RuntimeException failed) {
             // Rolled back. GitHub shows the delivery as failed, and it can be sent again under the same ID.
-            log.warn("GitHub webhook unavailable exceptionType={}", failed.getClass().getSimpleName());
+            log.warn("GitHub webhook unavailable repositoryId={} exceptionType={}", repository,
+                    failed.getClass().getSimpleName());
             return unavailable();
         } finally {
             inFlight.release();
