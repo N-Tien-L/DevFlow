@@ -286,6 +286,25 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   safe retries. Treat log text as untrusted data. Reject arbitrary log URLs and
   unscoped references. Test broker, Redis, database and provider failure independently.
 
+**AI over REST (board drafts, task breakdown).** The longest answer adds up as follows. Each
+layer waits longer than the one inside it.
+
+| Step | Limit |
+|---|---:|
+| Gateway and AI session checks, membership check, optional Board titles | 4 × 2 s |
+| Provider attempts, at most 2 per request across retry, repair and format fallback | 2 × 20 s |
+| Backoff between transport attempts | 0.5 s |
+| Session and membership checked again before the answer leaves | 2 × 2 s |
+| Worst case in total | 52.5 s |
+| Gateway budget for an AI write, never repeated | 60 s |
+| Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
+
+AI starts no attempt that could end later than 4 s before the gateway's deadline, and none
+after a request timeout. A servlet cannot see that a client left while it waits, so the cap of
+two attempts is what bounds the cost of an abandoned request. The provider key is read only from
+the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
+`DEVFLOW_AI_OFFLINE=false`.
+
 ### 8. Operations and verification
 - Docker Compose on a single VPS (4 vCPU, 8 GiB RAM, 100 GB NVMe):
   Nginx, gateway, 5 services, PostgreSQL 17, RabbitMQ, Redis, metrics, optional object storage.
@@ -298,6 +317,33 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
+- Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
+  line, on a network that only Board and web join. Web publishes it on a second loopback port and
+  passes signed requests for the one bucket with six reviewed headers. MinIO itself is unpublished,
+  because no open-source release fixes CVE-2026-40344 and CVE-2026-41145: whoever has seen one signed
+  URL could write any object with forged headers. The local monolith Compose file still publishes the
+  same MinIO on loopback and keeps that risk. Its console is off, and
+  Board and MinIO read one generated key pair from secret files. The browser uses signed URLs for
+  `http://storage.localhost:9000`, a host name apart from the application: an uploaded file cannot
+  run as the application, and the application's HSTS header does not force this port to HTTPS. The
+  edge policy allows that origin in `connect-src` and `img-src`, and MinIO allows CORS from the web
+  origin only. A public host needs TLS storage (for example R2); `verify_stack.py` refuses it until
+  then. Board starts without storage and attachment routes then answer 503 with nothing written.
+  Readiness does not depend on storage.
+- Signing a URL needs no call to storage, so split Board first asks storage for the bucket, after the
+  membership check and outside any transaction. All five routes, list and delete included, answer 503
+  while that fails; the monolith still lists and deletes then. The two jobs run on a two-thread
+  scheduler: only deletion calls storage and it never overlaps itself, so a slow storage delays no
+  recurring task. A confirm whose copy outlives the request can neither commit nor clean up, so the
+  expired-upload sweep, and a confirm after the expiry, now remove the permanent key as well as the
+  staging key, 60 seconds later so that no copy is still running. Deleting a task
+  stays closed until W6, so its attachment cascade is not reachable in the split yet.
+- The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
+  stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must
+  accept the web overlay (`verify_stack.py --web`); (2) `backup` must archive the `miniodata`
+  volume while Board is stopped and add it to the manifest; (3) `restore` must fill an empty
+  `miniodata` volume before Board starts; (4) `reconcile` must report ready `task_attachments`
+  rows without an object. Until then, back up that volume by hand before relying on attachments.
 - Pin image digests and config. Quiesce ingress, writers and dispatchers. Inventory
   in-flight work, broker positions and retained outbox records. Encrypt the consistent
   five-DB, config and object recovery set off-host. Restore with outbound disabled.
@@ -536,15 +582,15 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 156 required, 11 optional and 30 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 170 required, 4 optional and 23 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
-| ai | POST | `/api/v1/ai/board-drafts` | Optional |
+| ai | POST | `/api/v1/ai/board-drafts` | Required |
 | ai | POST | `/api/v1/ai/project-query` | Optional |
-| ai | POST | `/api/v1/ai/task-breakdown` | Optional |
+| ai | POST | `/api/v1/ai/task-breakdown` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
@@ -600,9 +646,9 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/workspaces` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
-| board | DELETE | `/api/v1/attachments/{id}` | Optional |
+| board | DELETE | `/api/v1/attachments/{id}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -619,12 +665,12 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Required |
-| board | GET | `/api/v1/attachments/{id}/download` | Optional |
+| board | GET | `/api/v1/attachments/{id}/download` | Required |
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
 | board | GET | `/api/v1/boards/{boardId}/activity` | Required |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Required |
 | board | GET | `/api/v1/boards/{boardId}/backlog` | Required |
 | board | GET | `/api/v1/boards/{boardId}/columns` | Required |
 | board | GET | `/api/v1/boards/{boardId}/custom-fields` | Required |
@@ -650,7 +696,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/tasks/me` | Required |
 | board | GET | `/api/v1/tasks/{taskId}` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/activity` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/attachments` | Optional |
+| board | GET | `/api/v1/tasks/{taskId}/attachments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
@@ -659,7 +705,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
-| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -674,8 +720,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
-| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Required |
 | board | POST | `/api/v1/boards/{boardId}/columns` | Required |
 | board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
@@ -688,8 +734,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/sprints/{sprintId}/complete` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/start` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/tasks` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
-| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
+| board | POST | `/api/v1/tasks/{taskId}/attachments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Required |
@@ -716,7 +762,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
 | notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
 | notification | DELETE | `/api/v1/notifications/{id}` | Required |

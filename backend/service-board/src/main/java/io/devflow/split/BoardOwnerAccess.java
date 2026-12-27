@@ -3,6 +3,11 @@ package io.devflow.split;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
+import io.devflow.board.api.AutomationActionConfig;
+import io.devflow.board.api.AutomationTriggerConfig;
+import io.devflow.board.api.BoardBulkActionRequest;
+import io.devflow.board.api.BoardBulkActionType;
+import io.devflow.board.api.CreateAutomationRuleRequest;
 import io.devflow.board.api.CreateBoardRequest;
 import io.devflow.board.api.CreateRecurringTaskRequest;
 import io.devflow.board.api.CreateTaskCommentRequest;
@@ -12,21 +17,26 @@ import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardExportService;
 import io.devflow.board.internal.TaskAssigneeReader;
+import io.devflow.board.internal.dto.PatchAutomationRuleRequest;
 import io.devflow.board.internal.dto.PatchRecurringTaskRequest;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.transport.TaskAlertPayloads;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +49,19 @@ import org.springframework.web.servlet.HandlerMapping;
 final class BoardOwnerAccess implements AuthApi {
     static final String SESSION = BoardOwnerAccess.class.getName() + ".session";
     private static final String PRESENCE = "/api/v1/boards/{boardId}/presence";
+    private static final String RULE = "/api/v1/boards/{boardId}/automation-rules/{ruleId}";
+    /**
+     * Every write that can start an automation rule, with the way from its path to the board. Sprints, the backlog,
+     * schedules, estimates, comments, archiving and draft saving never reach the engine.
+     */
+    private static final Map<String, RuleBoard> RULE_WRITES = Map.of(
+            "POST /api/v1/columns/{columnId}/tasks", RuleBoard.COLUMN,
+            "POST /api/v1/columns/{columnId}/tasks/from-template", RuleBoard.COLUMN,
+            "PUT /api/v1/tasks/{taskId}", RuleBoard.TASK,
+            "PATCH /api/v1/tasks/{taskId}/move", RuleBoard.TASK,
+            "PATCH /api/v1/tasks/{taskId}/checklist-items/{itemId}", RuleBoard.TASK,
+            "DELETE /api/v1/tasks/{taskId}/checklist-items/{itemId}", RuleBoard.TASK,
+            "POST /api/v1/boards/{boardId}/bulk-actions", RuleBoard.BOARD);
     private static final String ACCESS = BoardOwnerAccess.class.getName() + ".access";
     private static final String EXPORT_DEADLINE = BoardOwnerAccess.class.getName() + ".exportDeadline";
     private static final String NAMES_FAILURE = BoardOwnerAccess.class.getName() + ".namesFailure";
@@ -84,18 +107,35 @@ final class BoardOwnerAccess implements AuthApi {
         Instant expiry = verify(workspaceDecision, session);
         String role = workspaceDecision.role();
         if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
-        List<UUID> others = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId())
+        List<UUID> required = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId())
                 : namedUsers(arguments);
+        var ruleOnly = new LinkedHashSet<>(ruleUsers(request, route));
+        ruleOnly.remove(session.actorUserId());
+        required.forEach(ruleOnly::remove);
         var members = new HashMap<UUID, Boolean>();
-        for (int start = 0; start < others.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
-            var batch = others.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, others.size()));
+        for (var batch : batches(required)) {
             var answer = endpoints.checkMembers(request, workspace, batch, expiry);
             if (answer.decision().status() == 403) {
-                requireNamedWorkspace(request, arguments);
-                request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
+                denyMember(request, workspace, expiry, arguments);
                 return;
             }
             expiry = verify(answer.decision(), session);
+            members.putAll(answer.members());
+        }
+        // Nobody here is named by the request itself. As in the monolith, a rule whose assignee cannot be checked is
+        // recorded as failed and the user's own change stays. These calls get half of the time that is left, so that
+        // an Auth that hangs leaves the rest for the change.
+        Instant ruleDeadline = expiry.minus(Duration.between(Instant.now(), expiry).dividedBy(2));
+        for (var batch : batches(List.copyOf(ruleOnly))) {
+            var answer = endpoints.checkMembers(request, workspace, batch, ruleDeadline);
+            int status = answer.decision().status();
+            if (status == 401) throw BoardApiException.authenticationRequired();
+            if (status == 403) {
+                denyMember(request, workspace, expiry, arguments);
+                return;
+            }
+            if (status != 200) break;
+            if (!session.actorUserId().equals(answer.decision().actorUserId())) throw BoardApiException.unavailable();
             members.putAll(answer.members());
         }
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
@@ -111,6 +151,20 @@ final class BoardOwnerAccess implements AuthApi {
         }
     }
 
+    /** Auth stopped counting the acting user as a member between two calls. */
+    private static void denyMember(HttpServletRequest request, UUID workspace, Instant expiry, Object[] arguments) {
+        requireNamedWorkspace(request, arguments);
+        request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
+    }
+
+    private static List<List<UUID>> batches(List<UUID> users) {
+        var batches = new ArrayList<List<UUID>>();
+        for (int start = 0; start < users.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
+            batches.add(users.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, users.size())));
+        }
+        return batches;
+    }
+
     /** Runs after a read has produced its answer and before the answer is written. */
     void release() {
         HttpServletRequest request = request();
@@ -123,6 +177,27 @@ final class BoardOwnerAccess implements AuthApi {
         var decision = endpoints.checkWorkspaceAccess(request, access().workspaceId(), live.expiresAt());
         if (decision.status() == 403) throw BoardApiException.notFound();
         verify(decision, session);
+    }
+
+    /** People whom only a stored rule names. Without an answer about them the rule fails, not the request. */
+    private List<UUID> ruleUsers(HttpServletRequest request, String route) {
+        String write = request.getMethod() + " " + route;
+        RuleBoard board = RULE_WRITES.get(write);
+        if (board == null && !("PATCH " + RULE).equals(write)) return List.of();
+        if (!(request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables)) {
+            throw BoardApiException.unavailable();
+        }
+        try {
+            return board == null
+                    ? RuleAssignees.ofRule(jdbc, id(variables, "boardId"), id(variables, "ruleId"))
+                    : RuleAssignees.ofBoard(jdbc, board.expression, id(variables, board.variable));
+        } catch (DataAccessException unavailable) {
+            throw BoardApiException.unavailable();
+        }
+    }
+
+    private static UUID id(Map<?, ?> variables, String name) {
+        return UUID.fromString((String) variables.get(name));
     }
 
     /** The presence read shows other people, so it needs an answer about each of them as well. */
@@ -340,11 +415,25 @@ final class BoardOwnerAccess implements AuthApi {
             if (argument instanceof CreateTaskFromTemplateRequest task) {
                 return assignees(null, task.getAssigneeId());
             }
+            if (argument instanceof BoardBulkActionRequest bulk && bulk.action() == BoardBulkActionType.ASSIGN) {
+                return assignees(bulk.assigneeIds(), bulk.assigneeId());
+            }
+            if (argument instanceof CreateAutomationRuleRequest rule) {
+                return ruleUsers(rule.triggerConfig(), rule.actionConfig());
+            }
+            if (argument instanceof PatchAutomationRuleRequest rule) {
+                return ruleUsers(rule.triggerConfig(), rule.actionConfig());
+            }
             if (argument instanceof CreateTaskCommentRequest comment) {
                 return mentions(comment.mentions());
             }
         }
         return List.of();
+    }
+
+    private static List<UUID> ruleUsers(AutomationTriggerConfig trigger, AutomationActionConfig action) {
+        return Stream.of(trigger == null ? null : trigger.assigneeId(), action == null ? null : action.assigneeId())
+                .filter(Objects::nonNull).distinct().toList();
     }
 
     private static List<UUID> mentions(List<CreateTaskCommentRequest.MentionSelection> requested) {
@@ -373,6 +462,20 @@ final class BoardOwnerAccess implements AuthApi {
 
     private static HttpServletRequest request() {
         return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+    }
+
+    private enum RuleBoard {
+        BOARD("boardId", "?"),
+        COLUMN("columnId", "(SELECT board_id FROM columns WHERE id=?)"),
+        TASK("taskId", "(SELECT c.board_id FROM tasks t JOIN columns c ON c.id=t.column_id WHERE t.id=?)");
+
+        private final String variable;
+        private final String expression;
+
+        RuleBoard(String variable, String expression) {
+            this.variable = variable;
+            this.expression = expression;
+        }
     }
 
     private record Access(UUID workspaceId, Instant expiresAt, Map<UUID, Boolean> members,

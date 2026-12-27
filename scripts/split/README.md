@@ -33,8 +33,9 @@ scripts/split/demo.sh stop    # keeps all data
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
-  Neither can open connections to the internet. Only `auth` joins the `egress` network. `verify_stack.py --web`
-  refuses anything else, and refuses the base stack with any of it.
+  Neither can open connections to the internet. Only `auth` joins the `egress` network and only `ai` joins
+  `ai-egress`, which is internal by default. `verify_stack.py --web` refuses anything else, and refuses the base
+  stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -49,6 +50,18 @@ scripts/split/demo.sh stop    # keeps all data
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
 - CI failure summaries come from the labelled deterministic fixture, not from a model.
+- Board drafts and task breakdown need no provider: without a key they give a fixed offline
+  answer (a draft says "offline mode" in its summary). To use a provider, put its key in the
+  secret file and open AI's way out, then start again:
+
+  ```sh
+  install -m 0444 <file-with-the-key> ~/.local/state/devflow-demo/secrets/ai_provider_key
+  scripts/split/demo.sh stop
+  DEVFLOW_AI_OFFLINE=false scripts/split/demo.sh up
+  ```
+
+  `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
+  file means no provider, and AI says so once in its log. Never put the key in a variable.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
@@ -65,8 +78,11 @@ and AI, and checks recovery across Board and Auth outages. Replaying the same
 delivery must leave one Git move, one audit record and one status inbox item.
 A signed failed workflow then exercises log ingestion and a distinct CI inbox item.
 
-The GitCI webhook listens only on container loopback port 8082. Do not forward
-it through the public gateway. Auth and Board serve signed internal reads on
+GitHub reaches the webhook as `POST /api/v1/gitci/webhook/github` through the web
+edge and the gateway, without a session. GitCI checks the signature over the raw
+bytes before anything else, and it refuses every delivery with 503 while
+`GITCI_PUBLIC_BASE_URL` is empty. A second receiver for rehearsals listens only on
+container loopback port 8082. Do not forward that port. Auth and Board serve signed internal reads on
 port 8083. The isolated stack shares a short-lived internal signing key. It
 does not establish production per-service identities. Keep the GitCI AES key
 separate from the HMAC key and use it for both binding and worker startup.
@@ -147,7 +163,7 @@ persistent project.
 | `DEVFLOW_MOBILE_TURNSTILE_HOSTNAME` | Auth only. Hostname accepted in mobile Turnstile answers. Empty by default |
 | `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
-| `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, so registration and rotation fail closed |
+| `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
 | `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |

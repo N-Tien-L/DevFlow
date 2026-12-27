@@ -1,5 +1,8 @@
 package io.devflow.split;
 
+import org.springframework.beans.factory.config.SingletonBeanRegistry;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.ai.AiCiSummaryJobs;
 import io.devflow.split.ai.AiOfflineReplayCommand;
@@ -13,6 +16,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 public final class AiApplication {
+    /** The open AI routes. They need no database and no broker. */
+    static void registerRest(SingletonBeanRegistry beans) {
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(AiOwnerConfiguration.class);
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && "replay".equals(args[0])) {
             String token = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
@@ -23,6 +31,7 @@ public final class AiApplication {
             System.exit(exit);
         }
         Database.launch("ai", 3, args, (data, beans) -> {
+            registerRest(beans);
             if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") == null) return;
             var clock = Clock.systemUTC();
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));

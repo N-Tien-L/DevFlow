@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -7,12 +8,19 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.BiConsumer;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
-/** Private rehearsal only. No public gateway route or external GitHub credentials. */
+/** Workers, private reads and signed webhook ingestion. No external GitHub credentials. */
 final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
+
+    static SplitGitHubWebhookService webhookService(DataSource data, byte[] key, GitCiScopedReadGateway board,
+            BiConsumer<UUID, Set<UUID>> activity) {
+        return new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), board, activity,
+                new GitHubWebhookLimits()::allowRepository);
+    }
 
     static void start(DataSource data, SingletonBeanRegistry beans) {
         byte[] key = GitciApplication.loadRepositoryKey(System.getenv("SPLIT_GITCI_KEY_FILE"));
@@ -21,8 +29,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             var meters = Management.meters(beans);
             var hints = new GitCiActivityHints(new ScopedReads("gitci"), new RealtimeRelay("gitci", meters), meters);
             beans.registerSingleton("realtimeRelay", hints);
-            var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime(),
-                    hints::changed);
+            var service = webhookService(data, key, new GitCiRuntime(), hints::changed);
+            beans.registerSingleton("signedWebhookService", service);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
             var excerptReader = new GitCiScopedExcerptReader(data);
             var json = new com.fasterxml.jackson.databind.ObjectMapper();

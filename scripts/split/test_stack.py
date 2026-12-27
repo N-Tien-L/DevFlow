@@ -2,8 +2,10 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -257,13 +259,52 @@ class WebPolicyTests(unittest.TestCase):
         with self.subTest(service=name, changes=changes):
             self.reject(expected, lambda config: config['services'][name].update(changes))
 
+    def test_only_ai_can_get_internet_access_and_not_by_default(self):
+        self.assertIs(self.config['networks']['ai-egress'].get('internal'), True)
+        self.assertEqual([name for name, s in self.config['services'].items() if 'ai-egress' in s['networks']], ['ai'])
+        opened = self.changed(lambda config: config['networks']['ai-egress'].pop('internal'))
+        self.assertEqual(verify(opened, '--web').returncode, 0, verify(opened, '--web').stderr)
+        for name in ('auth', 'gateway', 'board'):
+            with self.subTest(joins=name):
+                changed = self.changed(lambda c: c['services'][name]['networks'].update({'ai-egress': None}))
+                self.assertNotEqual(verify(changed, '--web').returncode, 0)
+        self.reject('Unreviewed network for ai',
+                    lambda config: config['services']['ai']['networks'].update({'egress': None}))
+        for change in ({'driver_opts': {'com.docker.network.bridge.enable_ip_masquerade': 'true'}},
+                       {'ipam': {'config': [{'subnet': '10.9.0.0/24'}]}}, {'external': True}):
+            with self.subTest(change=change):
+                self.reject('Unreviewed network: ai-egress',
+                            lambda config: config['networks']['ai-egress'].update(change))
+
+    def test_operator_opens_ai_egress_with_one_setting(self):
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', '-f', 'compose.split.web.yml', 'config', '--format',
+             'json'], cwd=ROOT, text=True, capture_output=True, check=True,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy',
+                 'DEVFLOW_AI_OFFLINE': 'false'})
+        self.assertFalse(json.loads(rendered.stdout)['networks']['ai-egress'].get('internal'))
+
+    def test_provider_key_reaches_ai_only_as_a_secret_file(self):
+        key = {'source': 'ai_provider_key', 'target': '/run/secrets/ai_provider_key'}
+        self.assertIn(key, [{**s, 'target': s['target'] if s['target'].startswith('/') else '/run/secrets/' + s['target']}
+                            for s in self.config['services']['ai']['secrets']])
+        self.reject('Unexpected secrets for auth', lambda config: config['services']['auth']['secrets'].append(key))
+        for name in ('GEMINI_API_KEY', 'OPENAI_API_KEY', 'DEVFLOW_AI_GEMINI_APIKEY'):
+            with self.subTest(setting=name):
+                self.reject(f'Unreviewed setting: ai {name}',
+                            lambda config: config['services']['ai']['environment'].update({name: 'synthetic'}))
+        for service, value in (('ai', 'other'), ('auth', 'gemini')):
+            with self.subTest(provider=value, service=service):
+                self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
+                            lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
+
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertNotEqual(verify(self.config).returncode, 0)
 
     def test_web_mode_needs_its_own_services(self):
-        for name in ('web', 'mailpit'):
+        for name in ('web', 'mailpit', 'minio'):
             self.reject('Missing split service', lambda config: config['services'].pop(name))
 
     def test_inbox_publishes_its_page_only_and_only_on_loopback(self):
@@ -283,22 +324,24 @@ class WebPolicyTests(unittest.TestCase):
 
     def test_only_reviewed_services_join_the_open_networks(self):
         for name in self.config['services']:
-            for network in ('edge', 'egress', 'mail'):
-                if (name, network) in (('web', 'edge'), ('auth', 'egress'), ('auth', 'mail'), ('notification', 'mail'),
-                                       ('mailpit', 'mail')):
+            for network in ('edge', 'egress', 'mail', 'storage'):
+                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'),
+                                       ('notification', 'mail'), ('mailpit', 'mail'),
+                                       ('board', 'storage'), ('minio', 'storage')):
                     continue
                 networks = {**self.config['services'][name]['networks'], network: None}
                 self.service('network', name, networks=networks)
         self.service('network', 'web', networks={**self.config['services']['web']['networks'], 'data': None})
         for name in ('apps', 'data'):
             self.service('network', 'mailpit', networks={'mail': None, name: None})
+            self.service('network', 'minio', networks={'storage': None, name: None})
 
     def test_open_networks_are_exactly_the_reviewed_ones(self):
         for name in ('apps', 'data'):
             self.reject('must be internal', lambda config: config['networks'][name].update(internal=False))
         self.reject('must be internal', lambda config: config['networks'].update(other={'name': 'x', 'ipam': {}}))
         self.reject('Unreviewed network', lambda config: config['networks']['egress'].update(external=True))
-        for name in ('edge', 'mail'):
+        for name in ('edge', 'mail', 'storage'):
             self.reject('Unreviewed network', lambda config: config['networks'][name].update(driver_opts={}))
 
     def test_web_container_stays_hardened(self):
@@ -356,6 +399,7 @@ class WebPolicyTests(unittest.TestCase):
             config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = origin
             for name in ('auth', 'notification'):
                 config['services'][name]['environment']['FRONTEND_BASE_URL'] = origin
+            config['services']['minio']['environment']['MINIO_API_CORS_ALLOW_ORIGIN'] = origin
         self.reject('mail domain check', hosted)
 
         def checked(config):
@@ -399,6 +443,127 @@ class WebPolicyTests(unittest.TestCase):
             del config['services']['auth']['networks']['egress']
         run = verify(self.changed(isolated), '--web')
         self.assertEqual(run.returncode, 0, run.stderr)
+
+
+    def test_storage_is_published_through_web_only_and_only_on_loopback(self):
+        page = {'mode': 'ingress', 'target': 443, 'published': '8443', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
+        port = {**page, 'target': 9000, 'published': '9000'}
+        self.assertNotIn('ports', self.config['services']['minio'])
+        self.service('Unexpected exposure', 'minio', ports=[port])
+        for change in ({'host_ip': '0.0.0.0'}, {'target': 9001}, {'protocol': 'udp'}):
+            self.service('Unexpected exposure', 'web', ports=[page, {**port, **change}])
+        self.service('Unexpected exposure', 'web', ports=[page])
+        self.service('Unexpected exposure', 'web', ports=[page, port, {**port, 'target': 9001, 'published': '9001'}])
+
+    def test_storage_container_stays_hardened(self):
+        self.service('hardening', 'minio', cap_drop=[])
+        self.service('hardening', 'minio', security_opt=[])
+        self.service('container policy', 'minio', privileged=True)
+        self.service('read-only', 'minio', read_only=False)
+        self.service('user', 'minio', user='root')
+        self.service('memory cap', 'minio', mem_limit=None)
+        self.service('memory cap', 'minio', mem_limit=str(4 * 1024 ** 3))
+        self.service('minio command', 'minio', command=['server', '/data', '--console-address', ':9001'])
+        self.service('minio entrypoint', 'minio', entrypoint=['sh'])
+        self.service('minio healthcheck', 'minio', healthcheck={'test': ['CMD', 'true']})
+        self.service('Unsafe mount', 'minio', volumes=[{'type': 'bind', 'source': '/srv', 'target': '/data'}])
+
+    def test_storage_keys_reach_board_and_storage_as_files_only(self):
+        for name, key in (('minio', 'MINIO_ROOT_PASSWORD'), ('board', 'STORAGE_SECRET_KEY'),
+                          ('board', 'DEVFLOW_STORAGE_SECRET_KEY')):
+            environment = self.config['services'][name]['environment']
+            self.service('Unreviewed setting', name, environment={**environment, key: 'a-plain-value'})
+        for name, key in (('minio', 'MINIO_ROOT_PASSWORD_FILE'), ('board', 'SPRING_CONFIG_IMPORT')):
+            environment = self.config['services'][name]['environment']
+            self.service('Unreviewed setting', name, environment={**environment, key: '/tmp/other'})
+        secrets = self.config['services']['minio']['secrets']
+        self.service('Unexpected secrets', 'gateway', secrets=[*self.config['services']['gateway']['secrets'],
+                                                             secrets[0]])
+        self.service('Unexpected secrets', 'minio', secrets=secrets[:1])
+
+    def storage_origin(self, origin):
+        def change(config):
+            config['services']['board']['environment']['STORAGE_PUBLIC_ENDPOINT'] = origin
+            config['services']['web']['environment']['DEVFLOW_STORAGE_ORIGIN'] = origin
+        return change
+
+    def test_the_browser_and_board_agree_on_one_separate_storage_origin(self):
+        for name, key in (('board', 'STORAGE_PUBLIC_ENDPOINT'), ('web', 'DEVFLOW_STORAGE_ORIGIN')):
+            environment = self.config['services'][name]['environment']
+            self.service('storage origin', name, environment={**environment, key: 'http://files.localhost:9000'})
+        # The application's own name and its subdomains are forced to HTTPS by the edge's HSTS header.
+        for origin in ('http://devflow.localhost:9000',
+                       'http://files.devflow.localhost:9000', 'http://storage.localhost:9001'):
+            with self.subTest(origin=origin):
+                self.reject('storage origin', self.storage_origin(origin))
+        # Plain HTTP stays on this machine.
+        for origin in ('http://files.example.com:9000', 'http://10.0.0.5:9000', 'https://devflow.localhost:8443', '*'):
+            with self.subTest(origin=origin):
+                self.reject('Unreviewed setting', self.storage_origin(origin))
+        environment = self.config['services']['minio']['environment']
+        for value in ('*', 'https://other.example', 'https://devflow.localhost:8443,https://other.example'):
+            self.service('', 'minio', environment={**environment, 'MINIO_API_CORS_ALLOW_ORIGIN': value})
+        self.service('Unreviewed setting', 'minio', environment={**environment, 'MINIO_BROWSER': 'on'})
+
+    def test_storage_belongs_to_the_web_overlay(self):
+        self.assertIn('minio', self.config['services'])
+        run = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            text=True, capture_output=True, check=True)
+        base = json.loads(run.stdout)
+        self.assertNotIn('minio', base['services'])
+        self.assertNotIn('storage', base['networks'])
+        self.assertFalse([key for key in base['services']['board']['environment'] if 'STORAGE' in key])
+
+
+class StorageSecretTests(unittest.TestCase):
+    NAMES = ('storage_access_key', 'storage_secret_key')
+
+    def shell(self, script, directory):
+        subprocess.run(['bash', '-euo', 'pipefail', '-c', 'source scripts/split/auth_secrets.sh\n' + script, 'bash',
+                        directory], cwd=ROOT, check=True, capture_output=True, text=True)
+
+    def test_a_new_stack_gets_its_own_random_pair(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            for directory in (first, second):
+                self.shell('new_stack_secrets "$1"', directory)
+            for name in self.NAMES:
+                value = Path(first, name).read_text().strip()
+                self.assertGreaterEqual(len(value), 16)
+                self.assertNotEqual(value, Path(second, name).read_text().strip())
+
+    def test_an_older_demo_state_gets_only_what_is_missing(self):
+        create = ('eval "$(sed -n \'/^create_credentials() {/,/^}/p\' scripts/split/demo.sh)"\n'
+                  'SPLIT_SECRETS=$1; create_credentials')
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'admin').write_text('kept\n')
+            Path(directory, 'board_runtime').write_text('kept too\n')
+            self.shell(create, directory)
+            self.assertEqual(sorted(os.listdir(directory)), sorted(['admin', 'board_runtime', *self.NAMES]))
+            self.assertEqual(Path(directory, 'admin').read_text(), 'kept\n')
+            self.assertEqual(Path(directory, 'board_runtime').read_text(), 'kept too\n')
+            values = {name: Path(directory, name).read_text() for name in self.NAMES}
+            for name in self.NAMES:
+                self.assertEqual(Path(directory, name).stat().st_mode & 0o777, 0o444)
+            # A second run changes nothing, also when only one of the pair survived.
+            self.shell(create, directory)
+            self.assertEqual({name: Path(directory, name).read_text() for name in self.NAMES}, values)
+            Path(directory, 'storage_secret_key').unlink()
+            self.shell(create, directory)
+            self.assertEqual(Path(directory, 'storage_access_key').read_text(), values['storage_access_key'])
+            self.assertTrue(Path(directory, 'storage_secret_key').read_text().strip())
+
+
+class StorageImageTests(unittest.TestCase):
+    def test_runs_the_same_checked_binary_as_local_compose(self):
+        pinned = (ROOT / 'backend/app/src/test/resources/minio/Dockerfile').read_text()
+        split = (ROOT / 'deploy/split/minio/Dockerfile').read_text()
+        [release] = re.findall(r'server=(RELEASE\.[0-9TZ-]+)', split)
+        self.assertIn(release, pinned)
+        checksums = re.findall(r'server_sha=([0-9a-f]+)', split)
+        self.assertEqual(checksums, re.findall(r'server_sha=([0-9a-f]+)', pinned))
+        self.assertRegex(split, r'FROM alpine:[0-9.]+@sha256:[0-9a-f]{64}\n')
 
 
 class StackTests(unittest.TestCase):

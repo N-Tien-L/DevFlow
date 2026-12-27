@@ -29,6 +29,8 @@ import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * T-085 D5 Task 7.1/7.2: Durable Board consumer for GitCI events ({@code git.commit_linked},
@@ -52,9 +54,34 @@ public final class BoardGitEventConsumer {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
+    /** Runs a delivery and the automation rules of the moves it makes. */
+    public interface Automation {
+        /** Everything the delivery writes, and everything {@link #moved} adds, commits before this returns. */
+        ConsumerDeliveryOutcome deliver(SplitEventEnvelope event, Delivery delivery) throws SQLException;
+
+        void moved(BoardMutationMessage move);
+    }
+
+    public interface Delivery {
+        ConsumerDeliveryOutcome run() throws SQLException;
+    }
+
+    private static final Automation NO_RULES = new Automation() {
+        @Override
+        public ConsumerDeliveryOutcome deliver(SplitEventEnvelope event, Delivery delivery) throws SQLException {
+            return delivery.run();
+        }
+
+        @Override
+        public void moved(BoardMutationMessage move) {
+            // This consumer runs without the Board beans.
+        }
+    };
+
     private final DataSource boardDataSource;
     private final JdbcSplitTransportStore transportStore;
     private final Consumer<BoardMutationMessage> hints;
+    private final Automation automation;
 
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore) {
         this(boardDataSource, transportStore, hint -> {});
@@ -63,9 +90,16 @@ public final class BoardGitEventConsumer {
     /** {@code hints} receives one live-view hint for every event that this consumer accepted, after its commit. */
     public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore,
             Consumer<BoardMutationMessage> hints) {
+        this(boardDataSource, transportStore, hints, NO_RULES);
+    }
+
+    /** With {@code automation}, {@code transportStore} must join the transaction that it opens. */
+    public BoardGitEventConsumer(DataSource boardDataSource, JdbcSplitTransportStore transportStore,
+            Consumer<BoardMutationMessage> hints, Automation automation) {
         this.boardDataSource = boardDataSource;
         this.transportStore = transportStore;
         this.hints = hints;
+        this.automation = automation;
     }
 
     public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {
@@ -89,13 +123,30 @@ public final class BoardGitEventConsumer {
 
         // Filling a gap also applies the events that were parked behind it.
         var accepted = new ArrayList<BoardMutationMessage>();
-        var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
-            ParsedGitPayload p = parsePayload(env);
-            BoardMutationMessage hint = applyGitTransition(conn, env, p, now);
-            if (hint != null) accepted.add(hint);
-        });
+        var outcome = automation.deliver(envelope, () -> transportStore.consumeInTransaction(CONSUMER, envelope, now,
+                (conn, env) -> {
+                    ParsedGitPayload p = parsePayload(env);
+                    BoardMutationMessage hint = applyGitTransition(conn, env, p, now);
+                    if (hint == null) return;
+                    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                        // Registered before the rules run, so the page hears about the move before their changes.
+                        afterCommit(hint);
+                    } else {
+                        accepted.add(hint);
+                    }
+                    if (hint.type() == BoardMutationType.CARD_MOVED) automation.moved(hint);
+                }));
         if (outcome == ConsumerDeliveryOutcome.COMMITTED_AND_ACKED) accepted.forEach(this::publish);
         return outcome;
+    }
+
+    private void afterCommit(BoardMutationMessage hint) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                publish(hint);
+            }
+        });
     }
 
     /** The event is committed, so a failing hint must not make the broker deliver it again. */
@@ -117,6 +168,15 @@ public final class BoardGitEventConsumer {
             default -> throw new IllegalArgumentException("Unsupported git event: " + env.eventType());
         };
         int targetRank = statusRank(targetCategory);
+
+        // Rules reorder other cards, so the board comes first, as in every REST write.
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT id FROM boards WHERE id = (
+                    SELECT c.board_id FROM tasks t JOIN columns c ON c.id = t.column_id WHERE t.id = ?) FOR UPDATE
+                """)) {
+            ps.setObject(1, payload.taskId());
+            ps.executeQuery().close();
+        }
 
         // Lock task row + read current column, board, archive state, and manual override timestamp
         UUID currentColumnId = null;

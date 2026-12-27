@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -52,8 +53,11 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final Duration PROXY_BUDGET = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
     /** GitHub calls, password hashing and recovery codes do not fit the budget of an internal read. */
     private static final Duration SLOW_BUDGET = Duration.ofSeconds(10);
+    /** A model answer takes two provider attempts of 20 s and the access checks; the edge waits 65 s. */
+    private static final Duration AI_BUDGET = Duration.ofSeconds(60);
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
+    private static final String AI_HEALTH_PATH = "/api/v1/ai/health";
     private static final String WEBHOOK_PATH = "/api/v1/gitci/webhook/github";
     private static final String FORGED_CALLER = "FORGED_INTERNAL_CALLER";
     private static final String AUTH_UNAVAILABLE = AuthDecisionResponse.CODE_DEPENDENCY_UNAVAILABLE;
@@ -63,6 +67,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.AUTHORIZATION,
             HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, SplitAuthHeaders.HEADER_CORRELATION_ID, "X-Correlation-Id",
             HttpHeaders.IF_MATCH, "Idempotency-Key");
+    /** GitHub has no session. GitCI needs only these, and trusts nothing but the signature over the body. */
+    private static final List<String> WEBHOOK_REQUEST_HEADERS = List.of(HttpHeaders.CONTENT_TYPE,
+            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256");
+    /** Stays below the edge's 8 s for this path and the 10 s that GitHub waits. */
+    private static final Duration WEBHOOK_BUDGET = Duration.ofSeconds(7);
+    /** Anonymous bodies may fill only a part of the memory that signed-in requests share. */
+    private static final Semaphore WEBHOOK_ROOM = new Semaphore(16);
     /** Browser session cookies and client details belong to Auth only. */
     private static final List<String> AUTH_REQUEST_HEADERS = List.of(
             HttpHeaders.COOKIE, HttpHeaders.USER_AGENT, HttpHeaders.ORIGIN);
@@ -78,6 +89,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private final URI boardUrl;
     private final URI notificationUrl;
     private final URI gitciUrl;
+    private final URI aiUrl;
     private final byte[] internalHmacKey;
     private final HttpClient proxyClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(SplitAuthHeaders.INTERNAL_CONNECT_TIMEOUT_MS))
@@ -93,6 +105,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships,
                           GatewayRealtime realtime, String authUrl, String boardUrl, String notificationUrl, String gitciUrl, byte[] internalHmacKey) {
+        this(owner, auth, memberships, realtime, authUrl, boardUrl, notificationUrl, gitciUrl, "http://ai:8080",
+                internalHmacKey);
+    }
+
+    SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships,
+                          GatewayRealtime realtime, String authUrl, String boardUrl, String notificationUrl,
+                          String gitciUrl, String aiUrl, byte[] internalHmacKey) {
         this.owner = owner == null ? "" : owner;
         this.auth = auth;
         this.memberships = memberships;
@@ -101,6 +120,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         this.boardUrl = URI.create(boardUrl);
         this.notificationUrl = URI.create(notificationUrl);
         this.gitciUrl = URI.create(gitciUrl);
+        this.aiUrl = URI.create(aiUrl);
         this.internalHmacKey = internalHmacKey;
     }
 
@@ -268,10 +288,24 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     @Override
     public ResponseEntity<?> forward(ServiceOwner target, String path, HttpServletRequest incoming) {
+        if (!WEBHOOK_PATH.equals(path)) {
+            return forward(target, path, incoming, false);
+        }
+        if (internalHmacKey == null || !WEBHOOK_ROOM.tryAcquire()) {
+            return problem(503, "WEBHOOK_UNAVAILABLE");
+        }
+        try {
+            return forward(target, path, incoming, true);
+        } finally {
+            WEBHOOK_ROOM.release();
+        }
+    }
+
+    private ResponseEntity<?> forward(ServiceOwner target, String path, HttpServletRequest incoming, boolean webhook) {
         // One budget covers the precheck, the call and the owner's own work.
-        Instant deadline = Instant.now().plus(budget(target, incoming.getMethod(), path));
-        if (owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
-                || target == ServiceOwner.GITCI)) {
+        Instant deadline = Instant.now().plus(webhook ? WEBHOOK_BUDGET : budget(target, incoming.getMethod(), path));
+        if (!webhook && owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
+                || target == ServiceOwner.GITCI || target == ServiceOwner.AI && !AI_HEALTH_PATH.equals(path))) {
             String authz = accessJwtHeader(incoming);
             if (authz == null) {
                 return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
@@ -290,7 +324,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         URI origin = switch (target) {
             case AUTH -> authUrl;
             case BOARD -> boardUrl;
-            case AI -> URI.create("http://ai:8080");
+            case AI -> aiUrl;
             case NOTIFICATION -> notificationUrl;
             case GITCI -> gitciUrl;
         };
@@ -301,7 +335,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             }
             byte[] body = buffered.bytes();
             var request = newUpstream(origin, pathAndQuery);
-            copyHeaders(REQUEST_HEADERS, incoming, request);
+            copyHeaders(webhook ? WEBHOOK_REQUEST_HEADERS : REQUEST_HEADERS, incoming, request);
+            if (webhook) {
+                request.header(SplitAuthHeaders.HEADER_CORRELATION_ID, UUID.randomUUID().toString());
+            }
             if (target == ServiceOwner.AUTH) {
                 copyHeaders(AUTH_REQUEST_HEADERS, incoming, request);
             }
@@ -321,10 +358,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         }
     }
 
-    /** The public webhook stays closed until its signed edge path is verified (T-085 8.6). */
     @Override
     public boolean forwards(ServiceOwner target, String path) {
-        return target != ServiceOwner.AI && !WEBHOOK_PATH.equals(path);
+        return true;
     }
 
     private static Duration budget(ServiceOwner target, String method, String path) {
@@ -332,6 +368,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         // A board export renders a whole document; stays under the edge's 15 s proxy timeout.
         if (target == ServiceOwner.BOARD && !write && path.startsWith("/api/v1/boards/") && path.contains("/export/")) {
             return Duration.ofSeconds(12);
+        }
+        if (target == ServiceOwner.AI && write) {
+            return AI_BUDGET;
         }
         return target == ServiceOwner.AUTH && (write || path.startsWith("/api/v1/auth/oauth/"))
                 || target == ServiceOwner.GITCI && write ? SLOW_BUDGET : PROXY_BUDGET;

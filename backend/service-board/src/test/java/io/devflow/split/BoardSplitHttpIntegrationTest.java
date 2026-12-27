@@ -2739,24 +2739,14 @@ class BoardSplitHttpIntegrationTest {
     void deniesClosedAndOptionalRoutesAtOwner() throws Exception {
         assertThat(json(call(owner, "DELETE", "/api/v1/boards/" + BOARD, USER, null, null, 403))
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
-                null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
+        // Attachment routes are served since W2B.4. Deleting a task, which would remove them, is not.
+        assertThat(json(call(owner, "DELETE", "/api/v1/tasks/" + UUID.randomUUID(), USER, null, null, 403))
+                .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         // from-draft is served since W2B.3, so its service is now present.
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);
-        String rules = "/api/v1/boards/" + BOARD + "/automation-rules";
-        for (String path : List.of(rules, rules + "/executions")) {
-            assertThat(json(call(owner, "GET", path, USER, null, null, 403)).path("code").asText())
-                    .isEqualTo("ROUTE_CLOSED");
-        }
-        assertThat(json(call(owner, "POST", rules, USER, "{}", null, 403)).path("code").asText())
-                .isEqualTo("ROUTE_CLOSED");
-        String rule = rules + "/" + UUID.randomUUID();
-        assertThat(json(call(owner, "PATCH", rule, USER, "{}", null, 403)).path("code").asText())
-                .isEqualTo("ROUTE_CLOSED");
-        assertThat(json(call(owner, "DELETE", rule, USER, null, null, 403)).path("code").asText())
-                .isEqualTo("ROUTE_CLOSED");
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationService.class)).isEmpty();
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AttachmentDeletionWorker.class)).isEmpty();
+        // The rule and bulk routes are served since W2B.2, BoardAutomationSplitIntegrationTest covers them.
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationService.class)).hasSize(1);
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AccountCleanupProcessor.class)).isEmpty();
     }
 
     @Test

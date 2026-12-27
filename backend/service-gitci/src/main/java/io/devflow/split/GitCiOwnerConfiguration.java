@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.gitci.internal.GitCiRestConfiguration;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
+import io.devflow.split.gitci.SplitGitHubWebhookService;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -23,13 +26,16 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+/** Schedules only the two webhook cleanups that {@link GitCiRestConfiguration} lists. */
 @Import(GitCiRestConfiguration.class)
+@EnableScheduling
 class GitCiOwnerConfiguration {
-    private static final String PUBLIC_WEBHOOK = "/api/v1/gitci/webhook/github";
     private static final long WRITE_BUDGET_MS = 10_000;
 
     @Bean
@@ -46,9 +52,25 @@ class GitCiOwnerConfiguration {
     }
 
     @Bean
-    GitCiRestConfiguration.PublicReceiver gitCiPublicReceiver() {
-        // GitHub cannot reach the advertised callback: the edge and this owner both close it, whatever runs privately.
-        return () -> false;
+    GitHubWebhookEndpoint gitHubWebhookEndpoint(ObjectProvider<SplitGitHubWebhookService> service, Environment env,
+            ObjectMapper mapper, MeterRegistry meters) {
+        return new GitHubWebhookEndpoint(service.getIfAvailable(),
+                env.getProperty("devflow.gitci.repository-onboarding.public-base-url"), mapper, meters);
+    }
+
+    @Bean
+    GitCiRestConfiguration.PublicReceiver gitCiPublicReceiver(GitHubWebhookEndpoint webhook) {
+        return webhook::available;
+    }
+
+    @Bean
+    ThreadPoolTaskScheduler taskScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("gitci-job-");
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        scheduler.setAwaitTerminationSeconds(10);
+        return scheduler;
     }
 
     @Bean
@@ -60,13 +82,27 @@ class GitCiOwnerConfiguration {
     }
 
     @Bean
-    FilterRegistrationBean<OncePerRequestFilter> gitCiAuthentication(SplitRuntimeEndpoints endpoints, ObjectMapper mapper) {
+    FilterRegistrationBean<OncePerRequestFilter> gitCiAuthentication(SplitRuntimeEndpoints endpoints, ObjectMapper mapper,
+            GitHubWebhookEndpoint webhook) {
         var authentication = new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                     throws ServletException, IOException {
-                if (PUBLIC_WEBHOOK.equals(request.getRequestURI())) {
-                    problem(mapper, response, 403, "ROUTE_CLOSED");
+                if (GitHubWebhookEndpoint.PATH.equals(request.getRequestURI())) {
+                    // GitHub has no session. The gateway still has to prove that it passed this request on.
+                    var gateway = endpoints.verifyGateway(request, Instant.now().plusMillis(WRITE_BUDGET_MS));
+                    if (gateway.status() != 200) {
+                        problem(mapper, response, gateway.status(), gateway.code());
+                        return;
+                    }
+                    String delivery = correlation(request);
+                    response.setHeader(SplitAuthHeaders.HEADER_CORRELATION_ID, delivery);
+                    MDC.put("correlationId", delivery);
+                    try {
+                        webhook.receive(request, response);
+                    } finally {
+                        MDC.remove("correlationId");
+                    }
                     return;
                 }
                 long millis = "GET".equals(request.getMethod()) ? SplitAuthHeaders.INTERNAL_BUDGET_MS : WRITE_BUDGET_MS;

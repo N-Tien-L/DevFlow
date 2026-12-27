@@ -1,5 +1,6 @@
 package io.devflow.board.internal.storage;
 
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
@@ -123,6 +124,18 @@ public class S3ObjectStorageClient implements ObjectStorageClient, DisposableBea
         this.retry = Objects.requireNonNull(retry, "retry must not be null");
         this.circuitBreaker = Objects.requireNonNull(circuitBreaker, "circuitBreaker must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+    }
+
+    @Override
+    public void requireAvailable() {
+        assertNotInTransaction();
+        // One attempt and no retry: the request waiting for this has a short deadline.
+        try {
+            CircuitBreaker.decorateSupplier(circuitBreaker, () -> invokeS3("headBucket",
+                    () -> s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build()))).get();
+        } catch (CallNotPermittedException | ObjectNotFoundException exception) {
+            throw new ObjectStorageUnavailableException("Object storage is temporarily unavailable.", exception);
+        }
     }
 
     @Override
