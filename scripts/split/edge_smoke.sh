@@ -197,3 +197,70 @@ node_flags=()
 NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" node "${node_flags[@]}" scripts/smoke/realtime-probe.mjs "$probe_context"
 rm -f "$probe_context"
 echo "Card hint, inbox item and the end of a session over the WebSocket: PASS"
+
+# The newcomer loses a role and then the workspace. Every service must notice on the next request, with the same token.
+member_path="/auth/workspaces/$shared/members/$(edge_as "$newcomer_access" GET /auth/me | token id)"
+shared_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Edge members\"}" | token id)
+add_field() {
+    status_as "$newcomer_access" POST "/boards/$shared_board/custom-fields" -d "{\"name\":\"$1\",\"fieldType\":\"TEXT\"}"
+}
+expect_status() {  # label, expected pattern, actual
+    [[ "$3" == $2 ]] || { echo "FAIL member change, $1: got $3, expected $2" >&2; return 1; }
+}
+expect_status 'promotion' 204 "$(status_as "$edge_access" PATCH "$member_path/role" -d '{"role":"ADMIN"}')"
+expect_status 'admin action' 201 "$(add_field 'As admin')"
+expect_status 'demotion' 204 "$(status_as "$edge_access" PATCH "$member_path/role" -d '{"role":"MEMBER"}')"
+expect_status 'admin action of a member' 403 "$(add_field 'As member')"
+expect_status 'removal by a member' 403 "$(status_as "$newcomer_access" DELETE "$member_path")"
+
+member_reads=("GET /workspaces/$shared/boards" "GET /gitci/workspaces/$shared/task-summaries?taskIds=$user_id"
+    "POST /notifications/mute")
+member_read() {
+    local method=${1%% *} path=${1#* } body=()
+    [[ "$method" == GET ]] || body=(-d "{\"workspaceId\":\"$shared\",\"scope\":\"BOARD\",\"targetId\":\"$shared_board\",\"muted\":true}")
+    status_as "$newcomer_access" "$method" "$path" "${body[@]}"
+}
+for call in "${member_reads[@]}"; do expect_status "$call as a member" '20[04]' "$(member_read "$call")"; done
+
+socket_log="$SPLIT_SECRETS/member-socket.log"
+# The token goes through the environment, so it appears in no process list.
+MEMBER_TOKEN="$newcomer_access" NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" \
+    node "${node_flags[@]}" - "$origin" "$shared_board" > "$socket_log" 2>&1 <<'JS' &
+const dns = require('node:dns');
+const [origin, board] = process.argv.slice(2);
+const lookup = dns.lookup;
+dns.lookup = (host, options, done) => lookup(host === new URL(origin).hostname ? '127.0.0.1' : host, options, done);
+const frame = (command, headers) => `${command}\n${headers.join('\n')}\n\n\0`;
+const socket = new WebSocket(`${origin.replace(/^http/, 'ws')}/ws`);
+socket.onopen = () => socket.send(frame('CONNECT', ['accept-version:1.2', 'host:localhost', 'heart-beat:10000,10000',
+  `Authorization:Bearer ${process.env.MEMBER_TOKEN}`]));
+socket.onmessage = ({ data }) => {
+  const command = String(data).trimStart().split('\n')[0];
+  if (command === 'CONNECTED') {
+    socket.send(frame('SUBSCRIBE', ['id:board', `destination:/topic/boards/${board}`, 'receipt:joined']));
+    setInterval(() => socket.send('\n'), 5000);
+  } else if (command && command !== '\0') console.log(command);
+};
+socket.onclose = ({ code }) => { console.log(`CLOSED ${code}`); process.exit(0); };
+setTimeout(() => { console.log('OPEN'); process.exit(1); }, 40000);
+JS
+socket_pid=$!
+wait_for_line() {  # pattern, seconds
+    local i
+    for ((i = 0; i < $2 * 4; i++)); do
+        ! grep -q "$1" "$socket_log" || return 0
+        sleep 0.25
+    done
+    echo "FAIL member socket: no $1 within $2 seconds, got $(tr '\n' ' ' < "$socket_log")" >&2
+    return 1
+}
+wait_for_line '^RECEIPT' 10
+expect_status 'removal' 204 "$(status_as "$edge_access" DELETE "$member_path")"
+for call in "${member_reads[@]}"; do expect_status "$call after the removal" '40[34]' "$(member_read "$call")"; done
+expect_status 'own account after the removal' 200 "$(status_as "$newcomer_access" GET /auth/me)"
+wait_for_line '^CLOSED 1008$' 12
+wait "$socket_pid"
+rm -f "$socket_log"
+expect_status 'the last owner leaving' 409 \
+    "$(status_as "$edge_access" DELETE "/auth/workspaces/$shared/members/$creator_id")"
+echo "A lowered role and a removed member lose access in three services and on the open socket: PASS"

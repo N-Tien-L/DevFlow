@@ -166,6 +166,7 @@ class GitHubOAuthApiIntegrationTest {
     private String ip;
     /** Handoff-binding cookie set by the last LOGIN callback, as the browser would keep it. */
     private String handoffCookie;
+    private final Map<UUID, UUID> sessions = new java.util.HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -624,6 +625,43 @@ class GitHubOAuthApiIntegrationTest {
     }
 
     @Test
+    void aLinkStartedBeforeItsSessionEndedDoesNotComplete() throws Exception {
+        List<String> revocations = List.of(
+                "UPDATE users SET token_version = token_version + 1 WHERE id = ?",
+                "UPDATE refresh_tokens SET revoked_at = created_at WHERE user_id = ?");
+        for (int i = 0; i < revocations.size(); i++) {
+            UserEntity user = passwordUser("ended-" + i + "@example.test");
+            stubGitHub(profile(4100 + i, "ended-work-" + i + "@example.test"));
+            Started flow = start("/api/v1/auth/oauth/github/link", user);
+            jdbc.update(revocations.get(i), user.getId());
+
+            assertThat(callback("good-code", flow.state, flow.binding))
+                    .isEqualTo(SPA + "/account?error=OAUTH_STATE_INVALID");
+            assertThat(identityRepository.findByUserIdAndProvider(user.getId(), IdentityProvider.GITHUB)).isEmpty();
+        }
+    }
+
+    @Test
+    void aConfirmationStartedBeforeItsSessionEndedIssuesNoGrant() throws Exception {
+        UserEntity user = linkedGitHubOnlyUser("ended-reauth@example.test", 4110);
+        stubGitHub(profile(4110, "ended-reauth@example.test"));
+        Started flow = start("/api/v1/auth/oauth/github/reauth", user);
+        jdbc.update("UPDATE refresh_tokens SET revoked_at = created_at WHERE user_id = ?", user.getId());
+
+        assertThat(callback("good-code", flow.state, flow.binding))
+                .isEqualTo(SPA + "/account?error=OAUTH_STATE_INVALID");
+    }
+
+    @Test
+    void linkingNeedsATokenThatNamesItsSession() throws Exception {
+        UserEntity user = passwordUser("no-session@example.test");
+        String old = jwtTokenProvider.generateAccessToken(user.getId(), user.getEmail(), user.getTokenVersion());
+        withIp(post("/api/v1/auth/oauth/github/link").header(HttpHeaders.AUTHORIZATION, "Bearer " + old))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SESSION_REFRESH_REQUIRED"));
+    }
+
+    @Test
     void linkBackfillsAvatarWhenMissingAndPreservesExistingAvatar() throws Exception {
         UserEntity withoutAvatar = passwordUser("no-avatar@example.test");
         stubGitHub(new GitHubProfile(4008, "no-avatar", null, "https://avatars.example/u/4008",
@@ -1074,7 +1112,21 @@ class GitHubOAuthApiIntegrationTest {
 
     private String accessToken(UserEntity user) {
         UserEntity fresh = userRepository.findById(user.getId()).orElseThrow();
-        return jwtTokenProvider.generateAccessToken(fresh.getId(), fresh.getEmail(), fresh.getTokenVersion());
+        return jwtTokenProvider.generateAccessToken(fresh.getId(), fresh.getEmail(), fresh.getTokenVersion(),
+                sessions.computeIfAbsent(fresh.getId(), id -> newSession(fresh)));
+    }
+
+    /** A signed-in browser: linking and confirming with GitHub are bound to it. */
+    private UUID newSession(UserEntity user) {
+        UUID family = UUID.randomUUID();
+        java.sql.Timestamp now = java.sql.Timestamp.from(clock.instant());
+        jdbc.update("""
+                INSERT INTO refresh_tokens(id, family_id, user_id, family_started_at, created_at, expires_at,
+                                           session_token_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, family, family, user.getId(), now, now,
+                java.sql.Timestamp.from(clock.instant().plus(Duration.ofDays(1))), user.getTokenVersion());
+        return family;
     }
 
     private org.springframework.test.web.servlet.ResultActions withIp(MockHttpServletRequestBuilder request)

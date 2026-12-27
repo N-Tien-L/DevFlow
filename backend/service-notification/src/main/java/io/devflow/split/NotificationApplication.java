@@ -60,7 +60,8 @@ public final class NotificationApplication {
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
                 RealtimeRelay relay, MeterRegistry meters) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-            var consumer = consumer(data, store, scopedGateway(reads), relay, delivery::push);
+            var gateway = scopedGateway(reads);
+            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway));
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
     }
@@ -69,6 +70,12 @@ public final class NotificationApplication {
             NotificationScopedReadGateway reads, RealtimeRelay relay, NotificationSplitConsumer.AlertPush phone) {
         return new NotificationSplitConsumer(data, store, reads, phone,
                 (recipient, stored) -> relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, stored));
+    }
+
+    /** Pushes wait in a queue, so Auth confirms the recipient's membership again right before each one is sent. */
+    static NotificationSplitConsumer.AlertPush phone(NotificationDelivery delivery, NotificationScopedReadGateway reads) {
+        return (type, recipient, board, item) -> delivery.push(type, recipient, board, item,
+                () -> reads.currentMembers(item.workspaceId(), Set.of(recipient)).contains(recipient));
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {

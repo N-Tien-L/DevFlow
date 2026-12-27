@@ -126,7 +126,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
 - [ ] 14.5 W3: open registration, recovery, workspaces, invitations, members, ownership, PATs and web GitHub link and unlink. Prove removal and role changes in every service, abuse limits and login during a Board outage.
   - [x] 14.5.1 W3.1: Registration, verification and password recovery (5 routes, 1 job).
   - [x] 14.5.2 W3.2: Workspaces and invitations (7 routes).
-  - [ ] 14.5.3 W3.3: Members, roles and ownership (3 routes).
+  - [x] 14.5.3 W3.3: Members, roles and ownership (3 routes).
   - [x] 14.5.4 W3.4: Access tokens and GitHub accounts (5 routes).
 - [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
   - [ ] 14.6.1 W4.1: AI over REST with a real provider (2 routes).

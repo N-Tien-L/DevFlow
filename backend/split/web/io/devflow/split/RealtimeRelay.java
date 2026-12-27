@@ -26,10 +26,13 @@ public final class RealtimeRelay implements AutoCloseable {
     private static final int QUEUE_CAPACITY = 128;
     private static final int MAX_STREAMS = 16_384;
     private static final Duration REQUEST_TIMEOUT = Duration.ofMillis(2300);
+    /** The recipient was checked before the offer. A message that waited longer may be for somebody who has left. */
+    private static final Duration MAX_WAIT = Duration.ofSeconds(10);
     private final String caller;
     private final URI uri;
     private final byte[] key;
     private final Counter dropped;
+    private final Duration maxWait;
     private final ArrayBlockingQueue<Pending> queue;
     private final LinkedHashMap<RealtimeTarget, Producer> streams = new LinkedHashMap<>(16, 0.75f, true);
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
@@ -46,6 +49,11 @@ public final class RealtimeRelay implements AutoCloseable {
     }
 
     RealtimeRelay(String caller, URI uri, byte[] key, MeterRegistry meters, int capacity) {
+        this(caller, uri, key, meters, capacity, MAX_WAIT);
+    }
+
+    RealtimeRelay(String caller, URI uri, byte[] key, MeterRegistry meters, int capacity, Duration maxWait) {
+        this.maxWait = maxWait;
         this.caller = Objects.requireNonNull(caller);
         queue = new ArrayBlockingQueue<>(capacity);
         this.uri = uri;
@@ -64,7 +72,7 @@ public final class RealtimeRelay implements AutoCloseable {
         Producer producer = producer(target, payload);
         if (producer == null) return false;
         // Count dropped offers as a gap too, so a later hint prompts the affected clients to refetch.
-        return offer(new Pending(target, producer, ++producer.sequence, payload, null));
+        return offer(new Pending(target, producer, ++producer.sequence, payload, null, System.nanoTime()));
     }
 
     /**
@@ -75,7 +83,7 @@ public final class RealtimeRelay implements AutoCloseable {
     public synchronized boolean publishState(String destination, Object payload, Consumer<Boolean> outcome) {
         var target = RealtimeTarget.parse(destination, null);
         Producer producer = producer(target, payload);
-        return producer != null && offer(new Pending(target, producer, producer.sequence + 1, payload, outcome));
+        return producer != null && offer(new Pending(target, producer, producer.sequence + 1, payload, outcome, System.nanoTime()));
     }
 
     /** Null when this service may not send the message. */
@@ -117,7 +125,11 @@ public final class RealtimeRelay implements AutoCloseable {
                 RequestSignature.sign(key, caller, "POST", uri.getRawPath(), Instant.now().plusSeconds(SIGNATURE_SECONDS),
                         null, name -> "Content-Type".equalsIgnoreCase(name) ? List.of(CONTENT_TYPE) : List.of(), body)
                         .forEach(request::header);
-                status = client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+                // Only a message for one person carries content; the gateway checks the readers of a board again anyway.
+                if (pending.target().recipientUserId() == null
+                        || System.nanoTime() - pending.offered() <= maxWait.toNanos()) {
+                    status = client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+                }
             } catch (IOException | RuntimeException unavailable) {
                 // Counted below.
             } catch (InterruptedException stopped) {
@@ -158,5 +170,5 @@ public final class RealtimeRelay implements AutoCloseable {
     }
 
     private record Pending(RealtimeTarget target, Producer producer, long sequence, Object payload,
-                           Consumer<Boolean> outcome) {}
+                           Consumer<Boolean> outcome, long offered) {}
 }
