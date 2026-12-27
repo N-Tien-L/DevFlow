@@ -81,10 +81,10 @@ mail_token=$(mailed_token reset-password)
 public_post reset-password 200 <<<"{\"token\":\"$mail_token\",\"newPassword\":\"$second_password\"}"
 [[ "$(newcomer_me)" == 401 ]]
 public_post login 401 <<<"{\"email\":\"$newcomer\",\"password\":\"$first_password\"}"
-public_post login 200 <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}"
+# This is the fifth sign-in from this address, and the limit refuses a sixth within a minute.
+newcomer_access=$(edge_login <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}" | token accessToken)
 
 # The first user invites the newcomer into a new workspace. Board, GitCI and Notification let the member in at once.
-newcomer_access=$(edge_login <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}" | token accessToken)
 edge_as() {  # access token, method, path below /api/v1; a body may come on standard input
     curl -sS --max-time 10 --cacert "$SPLIT_SECRETS/tls_fullchain" \
         --resolve "$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT:127.0.0.1" -X "$2" -H "Origin: $origin" \
@@ -92,7 +92,7 @@ edge_as() {  # access token, method, path below /api/v1; a body may come on stan
 }
 status_as() { edge_as "$@" -o /dev/null -w '%{http_code}'; }
 shared=$(edge_as "$edge_access" POST /auth/workspaces -d '{"name":"Edge smoke"}' | token id)
-[[ "$(status_as "$newcomer_access" GET "/workspaces/$shared/boards")" == 404 ]]
+[[ "$(status_as "$newcomer_access" GET "/workspaces/$shared/boards")" == 403 ]]
 [[ "$(status_as "$edge_access" POST "/auth/workspaces/$shared/invitations" \
     -d "{\"email\":\"$newcomer\",\"role\":\"MEMBER\"}")" == 201 ]]
 invitation=$(mailed_token invitations/accept)
@@ -100,7 +100,7 @@ preview=$(edge "$origin/api/v1/auth/invitations/preview?token=$invitation")
 [[ "$preview" == *'"workspaceName":"Edge smoke"'* && "$preview" != *@* && "$preview" != *"$shared"* ]]
 [[ "$(status_as "$edge_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 40[0-9] ]]
 [[ "$(status_as "$newcomer_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 200 ]]
-for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/repositories" /notifications; do
+for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" /notifications; do
     [[ "$(status_as "$newcomer_access" GET "$path")" == 200 ]] ||
         { echo "FAIL a new member cannot read $path" >&2; exit 1; }
 done

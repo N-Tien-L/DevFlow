@@ -7,6 +7,7 @@ import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.security.JwtAuthenticationEntryPoint;
 import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.UserPrincipal;
+import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.workspace.DefaultBoardCheck;
 import io.devflow.split.auth.AsymmetricSplitJwtVerifier;
 import io.devflow.split.auth.LiveInternalAuthDecisionService;
@@ -96,12 +97,13 @@ class AuthOwnerConfiguration {
     }
 
     @Bean
-    DefaultBoardCheck authDefaultBoardCheck(Environment env) {
+    DefaultBoardCheck authDefaultBoardCheck(Environment env, AuthMetrics metrics) {
         String keyFile = env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE"));
         var reads = new ScopedReads("auth", SplitRuntimeEndpoints.loadInternalHmacKey(keyFile), owner ->
                 env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083"));
-        return new BoardReadsDefaultBoardCheck(reads, () -> requestDeadline(RequestContextHolder.currentRequestAttributes()));
+        return new BoardReadsDefaultBoardCheck(reads,
+                () -> requestDeadline(RequestContextHolder.currentRequestAttributes()), metrics);
     }
 
     private static Instant requestDeadline(RequestAttributes attributes) {

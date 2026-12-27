@@ -1364,6 +1364,11 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(0, OPEN_TRANSACTIONS.get(), "Board was called inside a database transaction");
     }
 
+    private static double unansweredBoardReads() {
+        return owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.auth.default_board.unavailable").count();
+    }
+
     @Test
     void aBoardOutageHidesTheDefaultBoardAndNothingElse() throws Exception {
         var owner = person();
@@ -1375,7 +1380,9 @@ class AuthSplitHttpIntegrationTest {
 
         for (var outage : List.of(BoardState.FAILING, BoardState.HANGING)) {
             BOARD_STATE.set(outage);
+            double before = unansweredBoardReads();
             assertTrue(settings(owner, space).path("defaultBoardId").isNull(), outage.name());
+            assertEquals(before + 1, unansweredBoardReads(), "an outage must be counted");
             var unsaved = patchSettings(owner, space, Map.of("name", "Half", "defaultBoardId", board.toString()));
             refused(unsaved, 503, "BOARD_UNAVAILABLE");
             var stored = jdbc.queryForMap("SELECT name, default_board_id FROM workspaces WHERE id = ?",
@@ -1387,10 +1394,8 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("Team " + outage, JSON.readTree(renamed.body()).path("name").asText());
         }
 
+        // The default board stays stored, so a route that checks it would be seen here.
         BOARD_READS.clear();
-        var clear = new HashMap<String, String>();
-        clear.put("defaultBoardId", null);
-        assertEquals(200, patchSettings(owner, space, clear).statusCode());
         clearRateLimits();
         var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
         assertEquals(200, request(gateway, "POST", AUTH + "/refresh", null,
@@ -1405,6 +1410,10 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, accept(guest, token).statusCode());
         createWorkspace(guest, "During the outage");
         assertEquals(List.of(), BOARD_READS, "a route other than workspace settings called Board");
+        var clear = new HashMap<String, String>();
+        clear.put("defaultBoardId", null);
+        assertEquals(200, patchSettings(owner, space, clear).statusCode());
+        assertEquals(List.of(), BOARD_READS, "removing the default board needs no answer from Board");
     }
 
     @Test
