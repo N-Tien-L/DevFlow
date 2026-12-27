@@ -70,7 +70,7 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   lock/check local versions in the transaction and restart preflight on conflict. Never
   wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
   before effects. No claim of global serialization against concurrent revocation.
-  Keep membership changes closed until W3 proves that removal and role changes apply to the
+  W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
 - Auth never calls Board for login or membership. Its only Board call is the signed
@@ -515,7 +515,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 144 required, 11 optional and 42 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 147 required, 11 optional and 39 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -533,7 +533,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
 | auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
-| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | GET | `/api/v1/audit-logs` | Closed |
 | auth | GET | `/api/v1/audit-logs/export` | Closed |
@@ -551,7 +551,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
 | auth | GET | `/api/v1/workspaces/{workspaceId}/settings` | Required |
 | auth | PATCH | `/api/v1/auth/me` | Required |
-| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
+| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Required |
 | auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | POST | `/api/v1/auth/change-password` | Required |
 | auth | POST | `/api/v1/auth/forgot-password` | Required |
@@ -578,7 +578,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
-| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
 | board | DELETE | `/api/v1/attachments/{id}` | Optional |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
 | board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |

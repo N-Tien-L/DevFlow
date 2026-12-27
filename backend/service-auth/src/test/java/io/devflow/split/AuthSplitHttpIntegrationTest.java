@@ -1426,6 +1426,216 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, accept(guest, token).statusCode());
     }
 
+    // --- Members, roles and ownership (slice W3.3) ---
+
+    @Test
+    void onlyTheOwnerManagesMembersAndEveryoneElseIsMasked() throws Exception {
+        var owner = person();
+        var admin = person();
+        var member = person();
+        var outsider = person();
+        String space = createWorkspace(owner, "Members Team").path("id").asText();
+        String elsewhere = createWorkspace(outsider, "Foreign Team").path("id").asText();
+        join(space, admin, "ADMIN");
+        join(space, member, "MEMBER");
+        UUID unknown = UUID.randomUUID();
+
+        // No session: nothing is read or written.
+        assertEquals(401, role(null, space, member.id(), "ADMIN").statusCode());
+        assertEquals(401, remove(null, space, member.id()).statusCode());
+        assertEquals(401, transfer(null, space, member.id()).statusCode());
+
+        // An admin cannot touch the owner, another member or their own role, and a member cannot leave.
+        for (Person denied : List.of(admin, member, outsider)) {
+            for (UUID target : List.of(owner.id(), admin.id(), member.id())) {
+                refused(role(denied, space, target, "ADMIN"), 403, "WORKSPACE_PERMISSION_DENIED");
+                refused(remove(denied, space, target), 403, "WORKSPACE_PERMISSION_DENIED");
+            }
+            refused(transfer(denied, space, denied.id()), 403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        // A foreign workspace answers as one that does not exist.
+        for (String hidden : List.of(elsewhere, unknown.toString())) {
+            refused(role(owner, hidden, outsider.id(), "MEMBER"), 403, "WORKSPACE_PERMISSION_DENIED");
+            refused(remove(owner, hidden, outsider.id()), 403, "WORKSPACE_PERMISSION_DENIED");
+            refused(transfer(owner, hidden, member.id()), 403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        // So does a member of another workspace.
+        for (UUID stranger : List.of(outsider.id(), unknown)) {
+            refused(role(owner, space, stranger, "ADMIN"), 404, "WORKSPACE_MEMBER_NOT_FOUND");
+            refused(remove(owner, space, stranger), 404, "WORKSPACE_MEMBER_NOT_FOUND");
+            var refused = transfer(owner, space, stranger);
+            assertEquals(400, refused.statusCode());
+            assertTrue(refused.body().contains("newOwnerId"), "the field must be named");
+        }
+        // The last owner can neither leave nor be lowered.
+        refused(role(owner, space, owner.id(), "MEMBER"), 409, "WORKSPACE_OWNER_ROLE_IMMUTABLE");
+        refused(remove(owner, space, owner.id()), 409, "WORKSPACE_OWNER_REMOVAL_FORBIDDEN");
+        assertEquals(400, transfer(owner, space, owner.id()).statusCode());
+        for (String invalid : List.of("OWNER", "NOT_A_ROLE")) {
+            assertEquals(400, role(owner, space, member.id(), invalid).statusCode());
+        }
+        assertEquals(400, request(gateway, "PATCH", memberPath(space, member.id()) + "/role", owner.access(),
+                Map.of()).statusCode());
+        assertEquals(400, request(gateway, "POST", AUTH + "/workspaces/" + space + "/transfer-ownership",
+                owner.access(), Map.of()).statusCode());
+
+        assertEquals(Map.of(owner.id(), "OWNER", admin.id(), "ADMIN", member.id(), "MEMBER"), roles(space));
+        assertEquals(Map.of(outsider.id(), "OWNER"), roles(elsewhere));
+        assertEquals(List.of(), audit(space));
+    }
+
+    @Test
+    void aRoleChangeOrRemovalIsSeenByEveryServiceOnTheNextRequest(CapturedOutput output) throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Leavers Team").path("id").asText();
+        join(space, guest, "MEMBER");
+        assertAccess(space, guest, "MEMBER");
+
+        assertEquals(204, role(owner, space, guest.id(), "ADMIN").statusCode());
+        assertAccess(space, guest, "ADMIN");
+        assertEquals(200, request(gateway, "GET", invitations(space), guest.access(), null).statusCode());
+        assertEquals(204, role(owner, space, guest.id(), "ADMIN").statusCode());
+        assertEquals(List.of("WORKSPACE_MEMBER_ROLE_CHANGED"), audit(space), "the same role again is no change");
+
+        assertEquals(204, role(owner, space, guest.id(), "MEMBER").statusCode());
+        assertAccess(space, guest, "MEMBER");
+        assertEquals(403, request(gateway, "GET", invitations(space), guest.access(), null).statusCode());
+        assertEquals(403, patchSettings(guest, space, Map.of("name", "Taken")).statusCode());
+
+        assertEquals(204, remove(owner, space, guest.id()).statusCode());
+        assertAccess(space, guest, null);
+        assertEquals(404, request(gateway, "GET", AUTH + "/workspaces/" + space + "/members", guest.access(), null)
+                .statusCode());
+        assertFalse(request(gateway, "GET", AUTH + "/workspaces", guest.access(), null).body().contains(space));
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", guest.access(), null).statusCode(),
+                "a removed member keeps their account");
+        refused(remove(owner, space, guest.id()), 404, "WORKSPACE_MEMBER_NOT_FOUND");
+        assertEquals(Map.of(owner.id(), "OWNER"), roles(space));
+        assertEquals(List.of("WORKSPACE_MEMBER_REMOVED", "WORKSPACE_MEMBER_ROLE_CHANGED",
+                "WORKSPACE_MEMBER_ROLE_CHANGED"), audit(space));
+        var removed = jdbc.queryForMap("SELECT actor_id, subject_id FROM workspace_security_audit_events "
+                + "WHERE workspace_id = ? AND action = 'WORKSPACE_MEMBER_REMOVED'", UUID.fromString(space));
+        assertEquals(Map.of("actor_id", owner.id(), "subject_id", guest.id()), removed);
+        assertFalse(output.getAll().contains(guest.email()), "an address appeared in logs");
+    }
+
+    @Test
+    void aTransferMakesTheOldOwnerAnAdminAtOnce() throws Exception {
+        var owner = person();
+        var heir = person();
+        String space = createWorkspace(owner, "Heirs Team").path("id").asText();
+        join(space, heir, "MEMBER");
+
+        var done = transfer(owner, space, heir.id());
+        assertEquals(200, done.statusCode());
+        assertEquals("ADMIN", JSON.readTree(done.body()).path("role").asText());
+        assertAccess(space, heir, "OWNER");
+        assertAccess(space, owner, "ADMIN");
+        refused(transfer(owner, space, heir.id()), 403, "WORKSPACE_PERMISSION_DENIED");
+        refused(remove(owner, space, heir.id()), 403, "WORKSPACE_PERMISSION_DENIED");
+        assertEquals(204, remove(heir, space, owner.id()).statusCode());
+        assertAccess(space, owner, null);
+        assertEquals(1, owned(heir));
+        assertEquals(0, owned(owner));
+        assertEquals(List.of("WORKSPACE_MEMBER_REMOVED", "WORKSPACE_OWNERSHIP_TRANSFERRED"), audit(space));
+    }
+
+    @Test
+    void racingTransfersAndRemovalsLeaveExactlyOneOwner() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            var owner = person();
+            var first = person();
+            var second = person();
+            String space = createWorkspace(owner, "Race Team").path("id").asText();
+            join(space, first, "MEMBER");
+            join(space, second, "ADMIN");
+            String path = AUTH + "/workspaces/" + space + "/transfer-ownership";
+            var statuses = List.of(first, second).stream()
+                    .map(heir -> sending("POST", path, owner, Map.of("newOwnerId", heir.id().toString())))
+                    .toList().stream().map(CompletableFuture::join).map(HttpResponse::statusCode).toList();
+            assertEquals(List.of(200, 403), statuses.stream().sorted().toList());
+            var heir = statuses.getFirst() == 200 ? first : second;
+            assertOnlyOwner(space, heir);
+            assertEquals("ADMIN", roles(space).get(owner.id()));
+            assertEquals(List.of("WORKSPACE_OWNERSHIP_TRANSFERRED"), audit(space));
+
+            // The heir is removed or lowered while they become the owner: one of the two comes too late.
+            String other = createWorkspace(owner, "Second Race Team").path("id").asText();
+            join(other, first, "MEMBER");
+            var given = sending("POST", AUTH + "/workspaces/" + other + "/transfer-ownership", owner,
+                    Map.of("newOwnerId", first.id().toString()));
+            var taken = sending("DELETE", memberPath(other, first.id()), owner, null);
+            int transferred = given.join().statusCode();
+            int removed = taken.join().statusCode();
+            if (transferred == 200) {
+                assertTrue(List.of(403, 409).contains(removed), "removal answered " + removed);
+                assertOnlyOwner(other, first);
+            } else {
+                assertEquals(List.of(400, 204), List.of(transferred, removed));
+                assertOnlyOwner(other, owner);
+            }
+        }
+    }
+
+    @Test
+    void memberChangesAreLimitedPerActorAndRolledBackWithoutTheirAuditRow() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Audited Members").path("id").asText();
+        join(space, guest, "MEMBER");
+        var admin = new JdbcTemplate(new DriverManagerDataSource(((DriverManagerDataSource) pool.getDataSource()).getUrl(),
+                POSTGRES.getUsername(), POSTGRES.getPassword()));
+        admin.execute("ALTER TABLE workspace_security_audit_events ADD CONSTRAINT test_no_audit CHECK (false) NOT VALID");
+        try {
+            assertEquals(500, role(owner, space, guest.id(), "ADMIN").statusCode());
+            assertEquals(500, remove(owner, space, guest.id()).statusCode());
+            assertEquals(500, transfer(owner, space, guest.id()).statusCode());
+        } finally {
+            admin.execute("ALTER TABLE workspace_security_audit_events DROP CONSTRAINT test_no_audit");
+        }
+        assertEquals(Map.of(owner.id(), "OWNER", guest.id(), "MEMBER"), roles(space));
+
+        clearRateLimits();
+        for (int i = 0; i < 60; i++) {
+            assertEquals(204, role(owner, space, guest.id(), "MEMBER").statusCode());
+        }
+        refused(role(owner, space, guest.id(), "ADMIN"), 429, "RATE_LIMIT_EXCEEDED");
+        refused(remove(owner, space, guest.id()), 429, "RATE_LIMIT_EXCEEDED");
+        for (int i = 0; i < 10; i++) {
+            assertEquals(400, transfer(owner, space, owner.id()).statusCode());
+        }
+        refused(transfer(owner, space, guest.id()), 429, "RATE_LIMIT_EXCEEDED");
+        assertEquals(Map.of(owner.id(), "OWNER", guest.id(), "MEMBER"), roles(space));
+    }
+
+    @Test
+    void signInMemberChangesAndSignOutNeverWaitForBoard() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Boardless Team").path("id").asText();
+        join(space, guest, "MEMBER");
+        UUID board = UUID.randomUUID();
+        BOARDS.put(board, UUID.fromString(space));
+        assertEquals(200, patchSettings(owner, space, Map.of("defaultBoardId", board.toString())).statusCode());
+
+        BOARD_READS.clear();
+        BOARD_STATE.set(BoardState.FAILING);
+        clearRateLimits();
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
+        var signedIn = new Person(owner.id(), owner.email(), session.access());
+        assertEquals(204, role(signedIn, space, guest.id(), "ADMIN").statusCode());
+        assertEquals(200, transfer(signedIn, space, guest.id()).statusCode());
+        assertEquals(204, remove(guest, space, owner.id()).statusCode());
+        assertAccess(space, owner, null);
+        assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
+                Map.of("refreshToken", session.refresh())).statusCode());
+        assertEquals(401, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+        assertEquals(List.of(), BOARD_READS, "an account or member step called Board");
+        assertEquals(board, jdbc.queryForObject("SELECT default_board_id FROM workspaces WHERE id = ?", UUID.class,
+                UUID.fromString(space)), "the default board stays, as in the monolith");
+    }
+
     // --- Access tokens and GitHub accounts (slice W3.4) ---
 
     @Test
@@ -1693,6 +1903,73 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void aWebLinkOrConfirmationDiesWithTheSessionThatStartedIt() throws Exception {
+        String invalid = "https://split.example.test/account?error=OAUTH_STATE_INVALID";
+        var revocations = List.of("reset", "change", "logout", "single", "others", "version");
+        for (String revocation : revocations) {
+            var person = person();
+            var second = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(person.email())));
+            long github = githubAccount(newEmail());
+            var start = startWeb("/oauth/github/link", person);
+            switch (revocation) {
+                case "reset" -> assertEquals(200, resetPassword(resetToken(person.email(), 1), newPassword()).statusCode());
+                case "change" -> assertEquals(200, request(gateway, "POST", AUTH + "/change-password", person.access(),
+                        Map.of("currentPassword", PASSWORD, "newPassword", newPassword())).statusCode());
+                case "logout" -> assertEquals(204, request(gateway, "DELETE", AUTH + "/me/sessions/"
+                        + currentSession(person), person.access(), null).statusCode());
+                case "single" -> assertEquals(204, request(gateway, "DELETE", AUTH + "/me/sessions/"
+                        + currentSession(person), second.access(), null).statusCode());
+                case "others" -> assertEquals(204, request(gateway, "DELETE", AUTH + "/me/sessions", second.access(),
+                        null).statusCode());
+                default -> jdbc.update("UPDATE users SET token_version = token_version + 1 WHERE id = ?", person.id());
+            }
+            assertEquals(invalid, location(callback(start, github, bindingOf(start))), revocation);
+            assertEquals(0, identities(github), revocation);
+        }
+
+        // Another session of the same account keeps its own link.
+        var person = person();
+        var second = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(person.email())));
+        long github = githubAccount(newEmail());
+        var start = startWeb("/oauth/github/link", person);
+        assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
+                Map.of("refreshToken", second.refresh())).statusCode());
+        assertEquals("https://split.example.test/account?linked=github",
+                location(callback(start, github, bindingOf(start))));
+
+        // A web confirmation issues no grant after its session ended.
+        jdbc.update("UPDATE users SET password_hash = NULL WHERE id = ?", person.id());
+        var confirmed = startWeb("/oauth/github/reauth", person);
+        assertTrue(location(callback(confirmed, github, bindingOf(confirmed)))
+                .startsWith("https://split.example.test/account#reauth="));
+        var confirmation = startWeb("/oauth/github/reauth", person);
+        assertEquals(204, request(gateway, "DELETE", AUTH + "/me/sessions/" + currentSession(person), person.access(),
+                null).statusCode());
+        assertEquals(invalid, location(callback(confirmation, github, bindingOf(confirmation))));
+    }
+
+    @Test
+    void aMobileLinkDiesWithAPasswordResetOrANewTokenVersion() throws Exception {
+        var completions = owner.getBean(io.devflow.auth.internal.oauth.MobileOAuthCompletionService.class);
+        for (String revocation : List.of("reset", "version")) {
+            var person = person();
+            var principal = session(new Credentials(person.access(), null));
+            long github = githubAccount(person.email());
+            String verifier = newVerifier();
+            String code = mobileCode(callback(mobileStart("LINK", verifier, person.access()), github, Map.of()));
+            if ("reset".equals(revocation)) {
+                assertEquals(200, resetPassword(resetToken(person.email(), 1), newPassword()).statusCode());
+            } else {
+                jdbc.update("UPDATE users SET token_version = token_version + 1 WHERE id = ?", person.id());
+            }
+            assertEquals(401, request(gateway, "POST", AUTH + "/oauth/mobile/complete", person.access(),
+                    proof(code, verifier)).statusCode(), revocation);
+            assertEquals("SESSION_INACTIVE", refusedCompletion(completions, principal, code, verifier), revocation);
+            assertEquals(0, identities(github), revocation);
+        }
+    }
+
+    @Test
     void aMobileLinkStillNeedsTheAccountEmailWhileTheWebLinkFollowsTheMonolith() throws Exception {
         var person = person();
         long github = githubAccount("unrelated-" + newEmail());
@@ -1938,6 +2215,66 @@ class AuthSplitHttpIntegrationTest {
         return SMTP.to(email).getLast().field("/invitations/accept\\?token=([A-Za-z0-9_-]+)");
     }
 
+    private static String memberPath(String workspaceId, UUID member) {
+        return AUTH + "/workspaces/" + workspaceId + "/members/" + member;
+    }
+
+    private static HttpResponse<String> role(Person actor, String workspaceId, UUID member, String role)
+            throws Exception {
+        return request(gateway, "PATCH", memberPath(workspaceId, member) + "/role",
+                actor == null ? null : actor.access(), Map.of("role", role));
+    }
+
+    private static HttpResponse<String> remove(Person actor, String workspaceId, UUID member) throws Exception {
+        return request(gateway, "DELETE", memberPath(workspaceId, member), actor == null ? null : actor.access(), null);
+    }
+
+    private static HttpResponse<String> transfer(Person actor, String workspaceId, UUID heir) throws Exception {
+        return request(gateway, "POST", AUTH + "/workspaces/" + workspaceId + "/transfer-ownership",
+                actor == null ? null : actor.access(), Map.of("newOwnerId", heir.toString()));
+    }
+
+    private static CompletableFuture<HttpResponse<String>> sending(String method, String path, Person actor,
+            Map<String, String> body) {
+        try {
+            return HTTP.sendAsync(httpRequest(gateway, method, path, actor.access(), body, Map.of()),
+                    HttpResponse.BodyHandlers.ofString());
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static Map<UUID, String> roles(String workspaceId) {
+        var roles = new HashMap<UUID, String>();
+        jdbc.query("SELECT user_id, role FROM workspace_members WHERE workspace_id = ?",
+                row -> { roles.put(row.getObject(1, UUID.class), row.getString(2)); }, UUID.fromString(workspaceId));
+        return roles;
+    }
+
+    private static void assertOnlyOwner(String workspaceId, Person expected) {
+        assertEquals(List.of(expected.id()), roles(workspaceId).entrySet().stream()
+                .filter(entry -> "OWNER".equals(entry.getValue())).map(Map.Entry::getKey).toList());
+        assertEquals(expected.id(), jdbc.queryForObject("SELECT owner_id FROM workspaces WHERE id = ?", UUID.class,
+                UUID.fromString(workspaceId)));
+    }
+
+    /** What Board, GitCI and Notification are told on their next request; a null role is a refusal. */
+    private static void assertAccess(String workspaceId, Person person, String role) throws Exception {
+        for (String caller : List.of("board", "gitci", "notification")) {
+            var decision = access(caller, workspaceId, person);
+            assertEquals(role == null ? 403 : 200, decision.statusCode(), caller);
+            if (role != null) assertEquals(role, JSON.readTree(decision.body()).path("role").asText(), caller);
+        }
+    }
+
+    private static String currentSession(Person person) throws Exception {
+        for (JsonNode row : JSON.readTree(request(gateway, "GET", AUTH + "/me/sessions?limit=20", person.access(), null)
+                .body()).path("sessions")) {
+            if (row.path("current").asBoolean()) return row.path("sessionId").asText();
+        }
+        throw new AssertionError("the current session is not listed");
+    }
+
     private static void join(String workspaceId, Person person, String role) {
         jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, ?)",
                 UUID.fromString(workspaceId), person.id(), role);
@@ -2069,10 +2406,7 @@ class AuthSplitHttpIntegrationTest {
         String access = login().access();
         clearRateLimits();
         Map<String, String> empty = Map.of();
-        String member = AUTH + "/workspaces/" + workspace + "/members/" + UUID.randomUUID();
         for (String route : List.of("DELETE " + AUTH + "/me",
-                "POST " + AUTH + "/workspaces/" + workspace + "/transfer-ownership",
-                "PATCH " + member + "/role", "DELETE " + member,
                 "DELETE /api/v1/workspaces/" + workspace, "GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export")) {
             String method = route.substring(0, route.indexOf(' '));
             String path = route.substring(route.indexOf(' ') + 1);
