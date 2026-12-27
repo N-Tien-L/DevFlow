@@ -286,6 +286,25 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   safe retries. Treat log text as untrusted data. Reject arbitrary log URLs and
   unscoped references. Test broker, Redis, database and provider failure independently.
 
+**AI over REST (board drafts, task breakdown).** The longest answer adds up as follows. Each
+layer waits longer than the one inside it.
+
+| Step | Limit |
+|---|---:|
+| Gateway and AI session checks, membership check, optional Board titles | 4 × 2 s |
+| Provider attempts, at most 2 per request across retry, repair and format fallback | 2 × 20 s |
+| Backoff between transport attempts | 0.5 s |
+| Session and membership checked again before the answer leaves | 2 × 2 s |
+| Worst case in total | 52.5 s |
+| Gateway budget for an AI write, never repeated | 60 s |
+| Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
+
+AI starts no attempt that could end later than 4 s before the gateway's deadline, and none
+after a request timeout. A servlet cannot see that a client left while it waits, so the cap of
+two attempts is what bounds the cost of an abandoned request. The provider key is read only from
+the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
+`DEVFLOW_AI_OFFLINE=false`.
+
 ### 8. Operations and verification
 - Docker Compose on a single VPS (4 vCPU, 8 GiB RAM, 100 GB NVMe):
   Nginx, gateway, 5 services, PostgreSQL 17, RabbitMQ, Redis, metrics, optional object storage.
@@ -515,15 +534,15 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 144 required, 11 optional and 42 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 146 required, 9 optional and 42 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
-| ai | POST | `/api/v1/ai/board-drafts` | Optional |
+| ai | POST | `/api/v1/ai/board-drafts` | Required |
 | ai | POST | `/api/v1/ai/project-query` | Optional |
-| ai | POST | `/api/v1/ai/task-breakdown` | Optional |
+| ai | POST | `/api/v1/ai/task-breakdown` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
