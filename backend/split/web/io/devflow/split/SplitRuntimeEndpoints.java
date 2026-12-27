@@ -52,6 +52,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final Duration PROXY_BUDGET = Duration.ofMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS);
     /** GitHub calls, password hashing and recovery codes do not fit the budget of an internal read. */
     private static final Duration SLOW_BUDGET = Duration.ofSeconds(10);
+    /** A model answer takes two provider attempts of 20 s and the access checks; the edge waits 65 s. */
+    private static final Duration AI_BUDGET = Duration.ofSeconds(60);
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
     private static final String WEBHOOK_PATH = "/api/v1/gitci/webhook/github";
@@ -78,6 +80,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private final URI boardUrl;
     private final URI notificationUrl;
     private final URI gitciUrl;
+    private final URI aiUrl;
     private final byte[] internalHmacKey;
     private final HttpClient proxyClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(SplitAuthHeaders.INTERNAL_CONNECT_TIMEOUT_MS))
@@ -93,6 +96,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships,
                           GatewayRealtime realtime, String authUrl, String boardUrl, String notificationUrl, String gitciUrl, byte[] internalHmacKey) {
+        this(owner, auth, memberships, realtime, authUrl, boardUrl, notificationUrl, gitciUrl, "http://ai:8080",
+                internalHmacKey);
+    }
+
+    SplitRuntimeEndpoints(String owner, InternalAuthDecisionService auth, MembershipReads memberships,
+                          GatewayRealtime realtime, String authUrl, String boardUrl, String notificationUrl,
+                          String gitciUrl, String aiUrl, byte[] internalHmacKey) {
         this.owner = owner == null ? "" : owner;
         this.auth = auth;
         this.memberships = memberships;
@@ -101,6 +111,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         this.boardUrl = URI.create(boardUrl);
         this.notificationUrl = URI.create(notificationUrl);
         this.gitciUrl = URI.create(gitciUrl);
+        this.aiUrl = URI.create(aiUrl);
         this.internalHmacKey = internalHmacKey;
     }
 
@@ -271,7 +282,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         // One budget covers the precheck, the call and the owner's own work.
         Instant deadline = Instant.now().plus(budget(target, incoming.getMethod(), path));
         if (owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
-                || target == ServiceOwner.GITCI)) {
+                || target == ServiceOwner.GITCI || target == ServiceOwner.AI)) {
             String authz = accessJwtHeader(incoming);
             if (authz == null) {
                 return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
@@ -290,7 +301,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         URI origin = switch (target) {
             case AUTH -> authUrl;
             case BOARD -> boardUrl;
-            case AI -> URI.create("http://ai:8080");
+            case AI -> aiUrl;
             case NOTIFICATION -> notificationUrl;
             case GITCI -> gitciUrl;
         };
@@ -324,7 +335,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     /** The public webhook stays closed until its signed edge path is verified (T-085 8.6). */
     @Override
     public boolean forwards(ServiceOwner target, String path) {
-        return target != ServiceOwner.AI && !WEBHOOK_PATH.equals(path);
+        return !WEBHOOK_PATH.equals(path);
     }
 
     private static Duration budget(ServiceOwner target, String method, String path) {
@@ -332,6 +343,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         // A board export renders a whole document; stays under the edge's 15 s proxy timeout.
         if (target == ServiceOwner.BOARD && !write && path.startsWith("/api/v1/boards/") && path.contains("/export/")) {
             return Duration.ofSeconds(12);
+        }
+        if (target == ServiceOwner.AI && write) {
+            return AI_BUDGET;
         }
         return target == ServiceOwner.AUTH && (write || path.startsWith("/api/v1/auth/oauth/"))
                 || target == ServiceOwner.GITCI && write ? SLOW_BUDGET : PROXY_BUDGET;
