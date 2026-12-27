@@ -103,7 +103,7 @@ preflight() {
 allowed=$(preflight "$origin")
 grep -qi "^access-control-allow-origin: $origin" <<<"$allowed"
 refused=$(preflight https://evil.example)
-! grep -qi '^access-control-allow-origin:' <<<"$refused"
+[[ "${refused,,}" != *access-control-allow-origin:* ]]
 expect_code 200 files -X PUT -H 'Content-Type: image/png' -H "Origin: $origin" --data-binary @"$upload_file" "$upload_url"
 expect_code 201 json_post "{\"attachmentId\":\"$attachment_id\"}" "$attachments"
 attachment="$origin/api/v1/attachments/$attachment_id"
