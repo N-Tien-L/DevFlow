@@ -1,6 +1,8 @@
 package io.devflow.split.ws;
 
+import io.devflow.split.GatewayPresence;
 import io.devflow.split.RealtimeTarget;
+import io.devflow.split.RealtimeViewer;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,6 +29,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -65,6 +68,7 @@ public final class StompSessions {
     private final Counter dropped;
     private final Counter rejected;
     private final long heartbeatMillis;
+    private final BiConsumer<UUID, RealtimeViewer> presence;
     private final ExecutorService transport = Executors.newVirtualThreadPerTaskExecutor();
     private final ExecutorService decisions = new ThreadPoolExecutor(32, 32, 0, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(8 * MAX_SOCKETS), Thread.ofVirtual().name("stomp-access-", 0).factory());
@@ -74,12 +78,22 @@ public final class StompSessions {
     private boolean stopping;
 
     @Autowired
-    StompSessions(ObjectProvider<MeterRegistry> meters, Environment env) {
+    StompSessions(ObjectProvider<MeterRegistry> meters, Environment env, ObjectProvider<GatewayPresence> presence) {
         this(meters.getIfAvailable(SimpleMeterRegistry::new),
-                env.getProperty("devflow.split.stomp-heartbeat-ms", Long.class, HEARTBEAT_MILLIS));
+                env.getProperty("devflow.split.stomp-heartbeat-ms", Long.class, HEARTBEAT_MILLIS),
+                announcer(presence.getIfAvailable()));
     }
 
     StompSessions(MeterRegistry meters, long heartbeatMillis) {
+        this(meters, heartbeatMillis, announcer(null));
+    }
+
+    private static BiConsumer<UUID, RealtimeViewer> announcer(GatewayPresence presence) {
+        return presence == null ? (board, viewer) -> {} : presence::announce;
+    }
+
+    private StompSessions(MeterRegistry meters, long heartbeatMillis, BiConsumer<UUID, RealtimeViewer> presence) {
+        this.presence = presence;
         if (heartbeatMillis < 10 || heartbeatMillis > HEARTBEAT_MILLIS) {
             throw new IllegalArgumentException("Invalid gateway STOMP heartbeat interval");
         }
@@ -227,6 +241,21 @@ public final class StompSessions {
             transport.execute(work);
             return true;
         } catch (RejectedExecutionException stopping) {
+            return false;
+        }
+    }
+
+    /** Only queues, so a connection may call it under its monitor to keep its joins and leaves in order. */
+    void announce(UUID board, RealtimeViewer viewer) {
+        presence.accept(board, viewer);
+    }
+
+    /** Runs an access check on the bounded pool. False means that it is full. */
+    boolean decide(Runnable check) {
+        try {
+            decisions.execute(check);
+            return true;
+        } catch (RejectedExecutionException busy) {
             return false;
         }
     }

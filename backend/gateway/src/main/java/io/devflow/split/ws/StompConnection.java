@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.RealtimeTarget;
+import io.devflow.split.RealtimeViewer;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeAccess;
+import io.devflow.split.SplitRuntimeEndpoints.RealtimeBoard;
 import io.devflow.split.SplitRuntimeEndpoints.RealtimeSession;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.contract.route.RouteTransport;
@@ -59,6 +61,10 @@ public final class StompConnection extends Endpoint {
     private long incomingTimeout;
     private long lastSent;
     private long lastReceived;
+    /** Names this socket to Board. The client neither chooses nor sees it. */
+    private final UUID connectionId = UUID.randomUUID();
+    private long lastRenewal;
+    private boolean renewing;
     private boolean writing;
     private boolean ending;
     private boolean closed;
@@ -218,7 +224,7 @@ public final class StompConnection extends Endpoint {
             long heartbeat = sessions.heartbeatMillis();
             outgoingInterval = clientIncoming == 0 ? 0 : TimeUnit.MILLISECONDS.toNanos(Math.max(clientIncoming, heartbeat));
             incomingTimeout = TimeUnit.MILLISECONDS.toNanos(2 * Math.max(clientOutgoing, heartbeat));
-            lastReceived = System.nanoTime();
+            lastRenewal = lastReceived = System.nanoTime();
             enqueue(control("CONNECTED\nversion:1.2\nheart-beat:" + heartbeat + "," + heartbeat + "\n\n\0"));
         }
     }
@@ -251,15 +257,18 @@ public final class StompConnection extends Endpoint {
             refuse(decision.status() == 401 || decision.status() == 403 ? 403 : 503);
             return;
         }
-        int status = boardStatus(target, actor, decision.validUntil());
+        RealtimeBoard board = board(target, actor, decision.validUntil());
+        int status = board.status();
         synchronized (this) {
             if (ending || closed) return;
             if (status != 200 || !Instant.now().isBefore(decision.validUntil())) {
                 refuse(status == 401 || status == 403 || status == 404 ? 403 : 503);
                 return;
             }
-            subscriptions.put(id, new Subscription(id, destination, target));
+            var subscription = new Subscription(id, destination, target, UUID.randomUUID(), board.workspaceId());
+            subscriptions.put(id, subscription);
             sessions.subscriptions(1);
+            announce(subscription, board.workspaceId(), true);
             acknowledge(headers.get("receipt"));
         }
     }
@@ -271,7 +280,11 @@ public final class StompConnection extends Endpoint {
             reject(400, "STOMP_INVALID_FRAME");
             return;
         }
-        if (subscriptions.remove(id) != null) sessions.subscriptions(-1);
+        var removed = subscriptions.remove(id);
+        if (removed != null) {
+            sessions.subscriptions(-1);
+            announce(removed, removed.workspace(), false);
+        }
         acknowledge(frame.headers().get("receipt"));
     }
 
@@ -302,7 +315,7 @@ public final class StompConnection extends Endpoint {
             closeNow(decision.status() == 401 || decision.status() == 403 ? EXPIRED : UNAVAILABLE);
             return;
         }
-        int accessStatus = boardStatus(target, actor, decision.validUntil());
+        int accessStatus = board(target, actor, decision.validUntil()).status();
         if (accessStatus != 200 || !Instant.now().isBefore(decision.validUntil())) {
             sessions.dropped(selected.size() * messages.size());
             closeNow(accessStatus == 401 || accessStatus == 403 || accessStatus == 404 ? EXPIRED : UNAVAILABLE);
@@ -330,6 +343,49 @@ public final class StompConnection extends Endpoint {
         }
     }
 
+    private void announce(Subscription subscription, UUID workspace, boolean present) {
+        if (!subscription.target().presence()) return;
+        sessions.announce(subscription.target().boardId(), new RealtimeViewer(present, workspace, user, connectionId,
+                subscription.key(), tokenExpiry));
+    }
+
+    /** Board drops viewers that are not repeated, so each repeat needs a fresh yes from Auth and Board. */
+    private void renewPresence() {
+        try {
+            List<Subscription> watched;
+            Actor actor;
+            synchronized (this) {
+                if (closed || ending) return;
+                watched = subscriptions.values().stream().filter(item -> item.target().presence()).toList();
+                actor = actor();
+            }
+            var decision = verify(actor.authorization(), deadline(actor.expiry(), null));
+            if (!allowed(decision, actor.user())) {
+                // An unavailable dependency only skips this renewal. The lease outlives two of them.
+                if (decision.status() == 401 || decision.status() == 403) closeNow(EXPIRED);
+                return;
+            }
+            for (var subscription : watched) {
+                var board = board(subscription.target(), actor, decision.validUntil());
+                if (board.status() == 401 || board.status() == 403 || board.status() == 404) {
+                    closeNow(EXPIRED);
+                    return;
+                }
+                synchronized (this) {
+                    if (closed || ending) return;
+                    if (board.status() == 200 && current(subscription)
+                            && Instant.now().isBefore(decision.validUntil())) {
+                        announce(subscription, board.workspaceId(), true);
+                    }
+                }
+            }
+        } finally {
+            synchronized (this) {
+                renewing = false;
+            }
+        }
+    }
+
     private Actor actor() {
         return new Actor(user, authorization, tokenExpiry);
     }
@@ -350,11 +406,15 @@ public final class StompConnection extends Endpoint {
         return new RealtimeSession(503, null, null);
     }
 
-    private int boardStatus(RealtimeTarget target, Actor actor, Instant until) {
+    private RealtimeBoard board(RealtimeTarget target, Actor actor, Instant until) {
+        if (target.boardId() == null) return new RealtimeBoard(200, null);
         try {
-            return target.boardId() == null ? 200 : access.readBoard(actor.authorization(), target.boardId(), until);
+            var board = access.readBoard(actor.authorization(), target.boardId(), until);
+            // Presence needs the workspace that Board verified. Without it the answer is incomplete.
+            boolean complete = board != null && (!target.presence() || board.status() != 200 || board.workspaceId() != null);
+            return complete ? board : RealtimeBoard.denied(503);
         } catch (RuntimeException unavailable) {
-            return 503;
+            return RealtimeBoard.denied(503);
         }
     }
 
@@ -418,6 +478,14 @@ public final class StompConnection extends Endpoint {
             closeNow(SILENT);
         } else if (outgoingInterval > 0 && outbound.isEmpty() && monotonic - lastSent >= outgoingInterval) {
             enqueue(control("\n"));
+        }
+        if (closed || user == null || renewing
+                || monotonic - lastRenewal < TimeUnit.MILLISECONDS.toNanos(sessions.heartbeatMillis())) {
+            return;
+        }
+        lastRenewal = monotonic;
+        if (subscriptions.values().stream().anyMatch(item -> item.target().presence())) {
+            renewing = sessions.decide(this::renewPresence);
         }
     }
 
@@ -539,6 +607,7 @@ public final class StompConnection extends Endpoint {
 
     private void clearSubscriptions() {
         sessions.subscriptions(-subscriptions.size());
+        subscriptions.values().forEach(item -> announce(item, item.workspace(), false));
         subscriptions.clear();
     }
 
@@ -583,7 +652,7 @@ public final class StompConnection extends Endpoint {
         return new CloseReason(code, message);
     }
 
-    record Subscription(String id, String destination, RealtimeTarget target) {}
+    record Subscription(String id, String destination, RealtimeTarget target, UUID key, UUID workspace) {}
     private record Actor(UUID user, String authorization, Instant expiry) {}
     private record Outgoing(String text, Subscription subscription, Instant validUntil, CloseReason closeAfter) {
         int bytes() {

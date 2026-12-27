@@ -8,9 +8,11 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 /** Wire envelope. Message contents are supplied by the destination owner. */
 record RealtimeRelayBatch(UUID producerId, long sequence, RealtimeTarget target, List<String> messages) {
@@ -26,6 +28,24 @@ record RealtimeRelayBatch(UUID producerId, long sequence, RealtimeTarget target,
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
             .registerModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    /** The signed deadline, or null when the call is not fresh. Every relay call has the same short validity. */
+    static Instant deadline(Function<String, List<String>> headers) {
+        String expiry = RequestSignature.single(headers, RequestSignature.DEADLINE);
+        String timestamp = RequestSignature.single(headers, RequestSignature.TIME);
+        if (expiry == null || timestamp == null) return null;
+        Instant now = Instant.now();
+        try {
+            Instant until = Instant.parse(expiry);
+            long signedAt = Long.parseLong(timestamp);
+            long second = now.getEpochSecond();
+            return signedAt >= second - SIGNATURE_SECONDS && signedAt <= second + SIGNATURE_SECONDS
+                    && until.isAfter(now) && !until.isAfter(now.plusSeconds(SIGNATURE_SECONDS))
+                    && until.isBefore(Instant.ofEpochSecond(signedAt + SIGNATURE_SECONDS + 1)) ? until : null;
+        } catch (java.time.DateTimeException | NumberFormatException invalid) {
+            return null;
+        }
+    }
 
     static RealtimeRelayBatch decode(byte[] body) throws IOException {
         var message = JSON.readTree(body);

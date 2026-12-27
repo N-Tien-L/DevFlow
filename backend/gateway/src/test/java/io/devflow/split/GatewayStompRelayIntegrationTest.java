@@ -48,6 +48,7 @@ class GatewayStompRelayIntegrationTest {
     private static final String INBOX = "/user/queue/notifications";
     private static final String JSON_TYPE = "application/json";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final UUID WORKSPACE = UUID.randomUUID();
     private static final byte[] KEY = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private static final Map<String, UUID> ACTORS = new ConcurrentHashMap<>();
@@ -302,7 +303,7 @@ class GatewayStompRelayIntegrationTest {
         assertThat(total("refused")).isEqualTo(refused + 1);
         assertThat(total("rejected")).isEqualTo(rejected + 1);
         assertThat(gateway.getBean(MeterRegistry.class).getMeters().stream()
-                .filter(meter -> meter.getId().getName().startsWith("devflow.split.realtime."))).hasSize(6)
+                .filter(meter -> meter.getId().getName().startsWith("devflow.split.realtime."))).hasSize(7)
                 .allSatisfy(meter -> assertThat(meter.getId().getTags()).isEmpty());
     }
 
@@ -613,7 +614,10 @@ class GatewayStompRelayIntegrationTest {
                 return;
             }
             var id = UUID.fromString(path.substring("/api/v1/boards/".length()));
-            exchange.sendResponseHeaders(BOARDS.getOrDefault(id, 404), -1);
+            int status = BOARDS.getOrDefault(id, 404);
+            byte[] answer = JSON.writeValueAsBytes(Map.of("id", id, "workspaceId", WORKSPACE));
+            exchange.sendResponseHeaders(status, status == 200 ? answer.length : -1);
+            if (status == 200) exchange.getResponseBody().write(answer);
         }
     }
 

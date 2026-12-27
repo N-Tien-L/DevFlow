@@ -208,7 +208,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             }
 
             @Override
-            public int readBoard(String authorization, UUID boardId, Instant deadline) {
+            public RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline) {
                 return readRealtimeBoard(authorization, correlation, clientAddress, boardId, deadline);
             }
         });
@@ -240,24 +240,29 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return RealtimeSession.denied(503);
     }
 
-    private int readRealtimeBoard(String authorization, String correlation, String clientAddress, UUID boardId,
+    private RealtimeBoard readRealtimeBoard(String authorization, String correlation, String clientAddress, UUID boardId,
                                   Instant deadline) {
         String path = "/api/v1/boards/" + boardId;
         Instant ownerDeadline = deadline.minus(ANSWER_MARGIN);
         Duration budget = remaining(ownerDeadline);
         if (internalHmacKey == null || budget.toMillis() <= 0) {
-            return 503;
+            return RealtimeBoard.denied(503);
         }
         try {
             var request = newUpstream(boardUrl, path).timeout(budget)
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
             signInternalCaller(request, "gateway", "GET", path, ownerDeadline, clientAddress, new byte[0]);
-            var answer = send(request.GET().build(), budget, false, false,
-                    ignored -> HttpResponse.BodySubscribers.replacing(new byte[0]));
-            return Instant.now().isBefore(ownerDeadline) ? answer.getStatusCode().value() : 503;
-        } catch (IllegalArgumentException invalidHeader) {
-            return 503;
+            var answer = send(request.GET().build(), budget, false, false);
+            if (!Instant.now().isBefore(ownerDeadline)) {
+                return RealtimeBoard.denied(503);
+            }
+            int status = answer.getStatusCode().value();
+            return status == 200 && answer.getBody() instanceof byte[] bytes
+                    ? new RealtimeBoard(200, RealtimeTarget.exactUuid(JSON.readTree(bytes).path("workspaceId").textValue()))
+                    : RealtimeBoard.denied(status);
+        } catch (IOException | IllegalArgumentException malformed) {
+            return RealtimeBoard.denied(503);
         }
     }
 
@@ -739,7 +744,14 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     public interface RealtimeAccess {
         RealtimeSession verifySession(String authorization, Instant deadline);
 
-        int readBoard(String authorization, UUID boardId, Instant deadline);
+        RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline);
+    }
+
+    /** {@code workspaceId} comes from Board's own answer. It is null when that answer did not name one. */
+    public record RealtimeBoard(int status, UUID workspaceId) {
+        public static RealtimeBoard denied(int status) {
+            return new RealtimeBoard(status, null);
+        }
     }
 
     public record RealtimeSession(int status, UUID userId, Instant validUntil) {

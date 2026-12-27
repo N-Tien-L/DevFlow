@@ -29,7 +29,7 @@ public final class RealtimeRelay implements AutoCloseable {
     private final URI uri;
     private final byte[] key;
     private final Counter dropped;
-    private final ArrayBlockingQueue<Pending> queue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
+    private final ArrayBlockingQueue<Pending> queue;
     private final LinkedHashMap<RealtimeTarget, Producer> streams = new LinkedHashMap<>(16, 0.75f, true);
     private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofMillis(300)).build();
@@ -41,7 +41,12 @@ public final class RealtimeRelay implements AutoCloseable {
     }
 
     RealtimeRelay(String caller, URI uri, byte[] key, MeterRegistry meters) {
+        this(caller, uri, key, meters, QUEUE_CAPACITY);
+    }
+
+    RealtimeRelay(String caller, URI uri, byte[] key, MeterRegistry meters, int capacity) {
         this.caller = Objects.requireNonNull(caller);
+        queue = new ArrayBlockingQueue<>(capacity);
         this.uri = uri;
         this.key = key;
         dropped = meters.counter("devflow.split.realtime.sender.dropped");
@@ -85,7 +90,7 @@ public final class RealtimeRelay implements AutoCloseable {
                         pending.target(), pending.payload());
                 var request = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT)
                         .header("Content-Type", CONTENT_TYPE).POST(HttpRequest.BodyPublishers.ofByteArray(body));
-                RequestSignature.sign(key, caller, "POST", PATH, Instant.now().plusSeconds(SIGNATURE_SECONDS),
+                RequestSignature.sign(key, caller, "POST", uri.getRawPath(), Instant.now().plusSeconds(SIGNATURE_SECONDS),
                         null, name -> "Content-Type".equalsIgnoreCase(name) ? List.of(CONTENT_TYPE) : List.of(), body)
                         .forEach(request::header);
                 if (client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode() != 204) {
