@@ -33,9 +33,9 @@ scripts/split/demo.sh stop    # keeps all data
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
-  Neither can open connections to the internet. Only `auth` joins the `egress` network and only `ai` joins
-  `ai-egress`, which is internal by default. `verify_stack.py --web` refuses anything else, and refuses the base
-  stack with any of it.
+  Neither can open connections to the internet. Only `auth` joins the `egress` network, and `gitci` when you turn on
+  the log download below. Only `ai` joins `ai-egress`, which is internal by default. `verify_stack.py --web` refuses
+  anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -43,6 +43,9 @@ scripts/split/demo.sh stop    # keeps all data
   memory only. Everybody who can open that page can use the links in them. For real
   delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
   a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
+- Alert emails and digests always go to the same inbox, also when Auth uses a real mail
+  server: `notification` joins the `mail` network but not `egress`. Set
+  `DEVFLOW_ALERT_MAIL_HOST=` (empty) to send none. They then stay queued.
 - Registration skips the check for a mail server of the address, because demo addresses
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
@@ -65,6 +68,25 @@ scripts/split/demo.sh stop    # keeps all data
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
 - The recovery commands below refuse this overlay, because they check the stack
   without `--web`. They work on the private stack only.
+
+## CI logs from GitHub
+
+Off by default. GitCI then reads logs from `/run/ci-logs` and cannot open connections
+to the internet. To download them from GitHub on the demo stack:
+
+1. Connect the repository in the web app and let GitHub send its ping.
+2. Create a fine-grained token for that one repository with the read-only permission
+   *Actions*.
+3. Write one line per repository to `$SPLIT_SECRETS/gitci_github_logs`, mode 0444 like
+   its neighbours: `<repository ID in DevFlow> <repository ID at GitHub> <token>`.
+4. Run `DEVFLOW_GITHUB_LOGS=true scripts/split/demo.sh up`, and keep the variable for
+   the other commands. GitCI reads the file at startup and refuses to start with a bad one.
+
+The token goes to `api.github.com` only. The archive comes from
+`results-receiver.actions.githubusercontent.com`, over HTTPS and without the token. Any
+other host, a private address, an archive over 8 MiB, 200 files or 32 MiB unpacked, and
+one that grows more than 100 times are refused. A download may take 20 seconds.
+Repositories without a line keep the local folder. Not tried against the real GitHub yet.
 
 ## Signed GitCI smoke
 
@@ -161,6 +183,7 @@ persistent project.
 | `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
+| `SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE` | GitCI only. Path of the mounted token file, set by `compose.split.github-logs.yml`. Unset by default, so logs come from the local folder and GitCI has no way out |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
 | `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |

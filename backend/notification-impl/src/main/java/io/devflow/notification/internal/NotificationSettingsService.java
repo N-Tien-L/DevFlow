@@ -292,6 +292,8 @@ class NotificationSettingsService {
     static <T> T dependency(java.util.function.Supplier<T> lookup) {
         try {
             return lookup.get();
+        } catch (NotificationOwnerFacts.Unprepared retry) {
+            throw retry;
         } catch (RuntimeException exception) {
             throw new NotificationException(503, "Notification dependencies are unavailable.", 5L);
         }

@@ -325,7 +325,8 @@ class WebPolicyTests(unittest.TestCase):
     def test_only_reviewed_services_join_the_open_networks(self):
         for name in self.config['services']:
             for network in ('edge', 'egress', 'mail', 'storage'):
-                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'), ('mailpit', 'mail'),
+                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'),
+                                       ('notification', 'mail'), ('mailpit', 'mail'),
                                        ('board', 'storage'), ('minio', 'storage')):
                     continue
                 networks = {**self.config['services'][name]['networks'], network: None}
@@ -376,13 +377,28 @@ class WebPolicyTests(unittest.TestCase):
             run = verify(self.changed(self.mail(**changes)), '--web')
             self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_alert_emails_reach_the_local_inbox_only(self):
+        environment = self.config['services']['notification']['environment']
+        for change in ({'MAIL_HOST': 'smtp.example.com'}, {'MAIL_HOST': 'smtp.example.com', 'MAIL_STARTTLS': 'true'},
+                       {'MAIL_PORT': '587'}, {'MAIL_STARTTLS': 'true'}, {'MAIL_PASSWORD_FILE': '/run/secrets/x'},
+                       {'MAIL_USERNAME': 'x'}, {'FRONTEND_BASE_URL': 'http://devflow.localhost:8443'}):
+            self.service('Unreviewed setting: notification', 'notification', environment={**environment, **change})
+        run = verify(self.changed(lambda config: config['services']['notification']['environment'].update(MAIL_HOST='')),
+                     '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for name in ('board', 'gitci', 'ai', 'gateway'):
+            environment = self.config['services'][name]['environment']
+            for change in ({'MAIL_HOST': 'mailpit'}, {'FRONTEND_BASE_URL': 'https://devflow.localhost:8443'}):
+                self.service(f'Unreviewed setting: {name}', name, environment={**environment, **change})
+
     def test_public_host_keeps_the_mail_domain_check(self):
         def hosted(config):
             origin = 'https://app.devflow.example:8443'
             config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
             config['services']['web']['build']['args']['VITE_TURNSTILE_SITE_KEY'] = '0x4AAAAAAAreviewedkey000'
             config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = origin
-            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = origin
+            for name in ('auth', 'notification'):
+                config['services'][name]['environment']['FRONTEND_BASE_URL'] = origin
             config['services']['minio']['environment']['MINIO_API_CORS_ALLOW_ORIGIN'] = origin
         self.reject('mail domain check', hosted)
 
@@ -398,7 +414,8 @@ class WebPolicyTests(unittest.TestCase):
             self.service('trusted proxy', 'gateway', environment={**environment, 'DEVFLOW_SPLIT_TRUSTED_PROXIES': value})
 
     def test_one_public_origin_everywhere(self):
-        for name, key in (('gateway', 'DEVFLOW_ALLOWED_ORIGINS'), ('auth', 'FRONTEND_BASE_URL')):
+        for name, key in (('gateway', 'DEVFLOW_ALLOWED_ORIGINS'), ('auth', 'FRONTEND_BASE_URL'),
+                          ('notification', 'FRONTEND_BASE_URL')):
             environment = self.config['services'][name]['environment']
             self.service('public origin', name, environment={**environment, key: 'https://other.example'})
         environment = self.config['services']['gateway']['environment']
@@ -409,7 +426,8 @@ class WebPolicyTests(unittest.TestCase):
         def hosted(config):
             config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
             config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = 'https://app.devflow.example:8443'
-            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = 'https://app.devflow.example:8443'
+            for name in ('auth', 'notification'):
+                config['services'][name]['environment']['FRONTEND_BASE_URL'] = 'https://app.devflow.example:8443'
         self.reject('Turnstile test key', hosted)
 
     def test_bot_check_stays_on_while_auth_reaches_the_internet(self):
@@ -546,6 +564,69 @@ class StorageImageTests(unittest.TestCase):
         checksums = re.findall(r'server_sha=([0-9a-f]+)', split)
         self.assertEqual(checksums, re.findall(r'server_sha=([0-9a-f]+)', pinned))
         self.assertRegex(split, r'FROM alpine:[0-9.]+@sha256:[0-9a-f]{64}\n')
+
+
+class GitHubLogsPolicyTests(unittest.TestCase):
+    """GitCI gets a way out only together with the log download and its token file."""
+    SETTING = 'SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE'
+    TOKENS = '/run/secrets/gitci_github_logs'
+
+    @classmethod
+    def setUpClass(cls):
+        files = ('compose.split.yml', 'compose.split.web.yml', 'compose.split.github-logs.yml')
+        rendered = subprocess.run(
+            ['docker', 'compose', *(part for file in files for part in ('-f', file)), '--profile', 'provision',
+             'config', '--format', 'json'],
+            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            text=True, capture_output=True, check=True)
+        cls.config = json.loads(rendered.stdout)
+
+    def reject(self, expected, change, *args):
+        config = copy.deepcopy(self.config)
+        change(config['services'], config)
+        run = verify(config, *(args or ('--web',)))
+        self.assertNotEqual(run.returncode, 0, expected)
+        self.assertIn(expected, run.stderr)
+
+    def test_overlay_passes_only_on_top_of_the_web_stack(self):
+        run = verify(self.config, '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotEqual(verify(self.config).returncode, 0)
+        self.assertEqual(set(self.config['services']['gitci']['networks']), {'apps', 'data', 'egress'})
+        self.assertNotIn('ports', self.config['services']['gitci'])
+
+    def test_each_part_needs_the_others(self):
+        self.reject('Unreviewed network for gitci', lambda services, _: services['gitci']['environment'].pop(self.SETTING))
+        self.reject('Unexpected secrets for gitci', lambda services, _: services['gitci']['secrets'].pop())
+        self.reject('GitHub logs need', lambda services, _: services['gitci']['networks'].pop('egress'))
+
+        def no_download(services, _):
+            services['gitci']['environment'].pop(self.SETTING)
+            services['gitci']['networks'].pop('egress')
+        self.reject('Unexpected secrets for gitci', no_download)
+
+    def test_token_comes_from_its_own_file_only(self):
+        token = 'github_pat_' + 'canary0' * 6
+        for value in (token, '', '/run/secrets/gitci_key', '/tmp/tokens'):
+            self.reject(f'Unreviewed setting: gitci {self.SETTING}',
+                        lambda services, _: services['gitci']['environment'].update({self.SETTING: value}))
+        for key in ('GITHUB_TOKEN', 'SPLIT_GITCI_GITHUB_LOG_TOKENS'):
+            config = copy.deepcopy(self.config)
+            config['services']['gitci']['environment'][key] = token
+            run = verify(config, '--web')
+            self.assertIn(f'Unreviewed setting: gitci {key}', run.stderr)
+            self.assertNotIn(token, run.stderr)
+        self.reject('Unreviewed secret source', lambda _, config: config['secrets']['gitci_github_logs'].update(
+            file='/etc/passwd'))
+
+    def test_nobody_else_gets_the_token_or_the_way_out(self):
+        for name in ('gateway', 'board', 'ai', 'notification', 'postgres', 'web'):
+            with self.subTest(service=name):
+                self.reject('network', lambda services, _: services[name]['networks'].update(egress=None))
+        self.reject('Unexpected secrets for board', lambda services, _: services['board']['secrets'].append(
+            {'source': 'gitci_github_logs', 'target': self.TOKENS}))
+        self.reject('Unreviewed setting: board', lambda services, _: services['board']['environment'].update(
+            {self.SETTING: self.TOKENS}))
 
 
 class StackTests(unittest.TestCase):

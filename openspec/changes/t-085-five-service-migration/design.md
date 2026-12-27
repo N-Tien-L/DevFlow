@@ -299,8 +299,9 @@ layer waits longer than the one inside it.
 | Gateway budget for an AI write, never repeated | 60 s |
 | Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
 
-AI starts no attempt that could end later than 4 s before the gateway's deadline, and none
-after a request timeout. A servlet cannot see that a client left while it waits, so the cap of
+AI starts no attempt that could end later than 4 s before the gateway's deadline. A second
+attempt follows only a connection that never opened, an error status other than 504 or an unusable
+answer, never a timeout or a broken connection. The web app waits 65 s. A servlet cannot see that a client left while it waits, so the cap of
 two attempts is what bounds the cost of an abandoned request. The provider key is read only from
 the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
 `DEVFLOW_AI_OFFLINE=false`.
@@ -486,7 +487,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | gitci | auth | `isWorkspaceMember` | 2 | Actor membership |
 | gitci | board | `findBoard` | 1 | Validate board binding |
 | gitci | board | `findTasksByProject` | 1 | Closed cleanup |
-| notification | auth | `findVerifiedEmail` | 1 | Optional email |
+| notification | auth | `findVerifiedEmail` | 1 | Alert emails, `email` read |
 | notification | auth | `findWorkspacesForUser` | 2 | Closed chat webhooks |
 | notification | auth | `isWorkspaceMember` | 7 | Eligibility and preferences |
 | notification | board | `findBoard` | 2 | Mute scope |
@@ -502,6 +503,14 @@ The recipients of an alert are checked with one `members` read from Auth for up 
 Notification only. Auth answers for every requested user; a missing or late answer is a failed read. The reads
 of one event together take at most 10 seconds. After that its delivery is retried and alerts nobody. Each parked
 event that a delivery releases has its own 10 seconds, so a long backlog can still be released.
+
+W5.3 adds five private reads for Notification only. `email` from Auth returns the address of an active account with a
+verified email, or nothing. Notification asks right before it sends and never stores, logs or returns the address.
+`active-task-contexts` from Board decides which tasks may still be mentioned. `known-members` from Auth and
+`known-boards` from Board, with the older `task-contexts`, serve the cleanup and include archived targets and inactive
+accounts. All but `email` answer for every requested ID, and Notification treats a missing, extra or malformed answer
+as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
+take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
 ## Appendix B. Owned catalog
 
@@ -574,7 +583,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 173 required, 0 optional and 24 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 179 required, 0 optional and 18 closed entries. CI summary processing
 is an internal event path. The task-summary API is a separate, user-requested feature.
 
 | Owner | Method | Path | Demo |
@@ -739,20 +748,20 @@ is an internal event path. The task-summary API is a separate, user-requested fe
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
-| gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
+| gitci | GET | `/api/v1/gitci/failures/clusters` | Required |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
-| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Closed |
+| gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/task-summaries` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/activity` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-request` | Required |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/tasks/{taskId}/pull-requests/{prId}/checks` | Required |
-| gitci | POST | `/api/v1/gitci/failures/cluster` | Closed |
+| gitci | POST | `/api/v1/gitci/failures/cluster` | Required |
 | gitci | POST | `/api/v1/gitci/webhook/github` | Required |
 | gitci | POST | `/api/v1/gitci/webhooks/ci` | Closed |
 | gitci | POST | `/api/v1/gitci/webhooks/git` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Required |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
@@ -761,7 +770,7 @@ is an internal event path. The task-summary API is a separate, user-requested fe
 | notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
 | notification | GET | `/api/v1/notifications` | Required |
 | notification | GET | `/api/v1/notifications/devices` | Required |
-| notification | GET | `/api/v1/notifications/digest/preview` | Closed |
+| notification | GET | `/api/v1/notifications/digest/preview` | Required |
 | notification | GET | `/api/v1/notifications/health` | Closed |
 | notification | GET | `/api/v1/notifications/mute` | Required |
 | notification | GET | `/api/v1/notifications/mutes` | Required |

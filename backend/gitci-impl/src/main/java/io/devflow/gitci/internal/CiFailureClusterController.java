@@ -32,11 +32,11 @@ class CiFailureClusterController {
     private final GitCiReadRateLimiter mutationWorkspaces;
     private final CiFailureClusterStore store;
     private final CiFailureClusterReadService clusters;
-    private final CiFailureClusterWorker worker;
+    private final CiClusterQueue worker;
     private final CiClusterDatabase database;
 
     CiFailureClusterController(AuthApi auth, GitCiReadRateLimiter reads, CiFailureClusterStore store,
-                               CiFailureClusterReadService clusters, CiFailureClusterWorker worker,
+                               CiFailureClusterReadService clusters, CiClusterQueue worker,
                                CiClusterDatabase database,
                                @Value("${devflow.gitci.clustering.mutation-capacity:20}") long userCapacity,
                                @Value("${devflow.gitci.clustering.workspace-mutation-capacity:60}") long workspaceCapacity,

@@ -1,5 +1,7 @@
 package io.devflow.split.gitci;
 
+import io.devflow.gitci.internal.CiClusterSignature;
+import io.devflow.gitci.internal.GitHubActionsLogs;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -15,6 +17,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,6 +36,7 @@ public final class GitCiLogFetchAndOutboxWorker {
 
     public static final int MAX_EXCERPT_BYTES = 16_384;
     private static final int MAX_ATTEMPTS = 8;
+    private static final int MAX_NOT_FOUND = 3;
     private static final Duration LEASE_DURATION = Duration.ofSeconds(30);
     private static final Duration EXCERPT_TTL = Duration.ofHours(24);
 
@@ -66,6 +70,11 @@ public final class GitCiLogFetchAndOutboxWorker {
         String fetchRawLog(
                 UUID repositoryId, String remoteRepoId, String providerRunId, int runAttempt, String commitSha)
                 throws Exception;
+
+        /** {@code live} tells whether this job may still read the repository. {@code secrets} must not be returned. */
+        default String fetch(GitHubActionsLogs.Run run, List<String> secrets, BooleanSupplier live) throws Exception {
+            return fetchRawLog(run.repositoryId(), run.remoteRepoId(), run.runId(), run.attempt(), run.commitSha());
+        }
     }
 
     private final DataSource gitciDataSource;
@@ -95,6 +104,7 @@ public final class GitCiLogFetchAndOutboxWorker {
             UUID repositoryId,
             UUID workspaceId,
             String remoteRepoId,
+            String repositoryUrl,
             String repoName,
             String providerRunId,
             int runAttempt,
@@ -102,7 +112,8 @@ public final class GitCiLogFetchAndOutboxWorker {
             UUID claimToken,
             int attempts,
             String currentSecretEnvelope,
-            String previousSecretEnvelope) {
+            String previousSecretEnvelope,
+            int notFoundAttempts) {
     }
 
     /**
@@ -119,9 +130,9 @@ public final class GitCiLogFetchAndOutboxWorker {
             return false;
         }
 
-        List<Pattern> bindingSecrets;
+        List<String> bindingSecrets;
         try {
-            bindingSecrets = bindingSecretPatterns(job);
+            bindingSecrets = bindingSecrets(job);
         } catch (IllegalStateException redactionUnavailable) {
             recordJobFailure(job, now, "REDACTION_UNAVAILABLE");
             return true;
@@ -130,17 +141,23 @@ public final class GitCiLogFetchAndOutboxWorker {
         // External provider I/O strictly OUTSIDE any database transaction
         String rawLog;
         try {
-            rawLog = logFetcher.fetchRawLog(
-                    job.repositoryId(), job.remoteRepoId(), job.providerRunId(), job.runAttempt(), job.commitSha());
+            rawLog = logFetcher.fetch(new GitHubActionsLogs.Run(job.repositoryId(), job.remoteRepoId(),
+                    job.repositoryUrl(), job.providerRunId(), job.runAttempt(), job.commitSha()), bindingSecrets,
+                    () -> mayStillRead(job));
             if (rawLog == null || rawLog.isBlank()) {
                 throw new IllegalStateException("PROVIDER_EMPTY_LOG");
             }
+        } catch (GitHubActionsLogs.Unavailable refused) {
+            boolean gone = refused.notFound() && job.notFoundAttempts() + 1 >= MAX_NOT_FOUND;
+            recordJobFailure(job, now, refused.code(), gone ? "UNAVAILABLE" : refused.finalStatus(),
+                    refused.delaySeconds(job.attempts()), refused.notFound(), refused.asked());
+            return true;
         } catch (Exception providerFailure) {
             recordJobFailure(job, now, "PROVIDER_UNAVAILABLE");
             return true;
         }
 
-        String redacted = redact(rawLog, bindingSecrets);
+        String redacted = redact(rawLog, bindingSecrets.stream().map(GitCiLogFetchAndOutboxWorker::secretPattern).toList());
         String sanitized = boundExcerpt(redacted);
         byte[] utf8 = sanitized.getBytes(StandardCharsets.UTF_8);
         String digest = sha256Hex(utf8);
@@ -149,6 +166,8 @@ public final class GitCiLogFetchAndOutboxWorker {
         UUID eventId = UUID.randomUUID();
         UUID correlationId = UUID.randomUUID();
         Instant expiresAt = now.plus(EXCERPT_TTL);
+        // Kept with the failure, because the text may be gone before the failure is grouped.
+        var signature = CiClusterSignature.extract(sanitized);
 
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
@@ -169,6 +188,8 @@ public final class GitCiLogFetchAndOutboxWorker {
                             log_bytes = ?,
                             log_digest = ?,
                             log_event_id = ?,
+                            normalized_hash = ?,
+                            normalization_version = ?,
                             updated_at = ?
                         WHERE id = ?
                         """)) {
@@ -180,8 +201,10 @@ public final class GitCiLogFetchAndOutboxWorker {
                     ps.setInt(6, utf8.length);
                     ps.setString(7, digest);
                     ps.setObject(8, eventId);
-                    ps.setTimestamp(9, Timestamp.from(now));
-                    ps.setObject(10, job.failureId());
+                    ps.setString(9, signature == null ? null : signature.hash());
+                    ps.setObject(10, signature == null ? null : signature.version(), java.sql.Types.INTEGER);
+                    ps.setTimestamp(11, Timestamp.from(now));
+                    ps.setObject(12, job.failureId());
                     ps.executeUpdate();
                 }
 
@@ -252,7 +275,8 @@ public final class GitCiLogFetchAndOutboxWorker {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         SELECT j.pipeline_id, j.failure_id, p.repository_id, r.workspace_id,
                                r.remote_repo_id, r.name, p.pipeline_id, p.run_attempt, p.commit_sha, j.attempts,
-                               r.webhook_secret_ciphertext, r.previous_webhook_secret_ciphertext
+                               r.webhook_secret_ciphertext, r.previous_webhook_secret_ciphertext,
+                               r.repository_url, j.not_found_attempts
                         FROM ci_log_fetch_jobs j
                         JOIN ci_pipelines p ON p.id = j.pipeline_id
                         JOIN repositories r ON r.id = p.repository_id
@@ -273,6 +297,7 @@ public final class GitCiLogFetchAndOutboxWorker {
                                     rs.getObject(3, UUID.class),
                                     rs.getObject(4, UUID.class),
                                     rs.getString(5),
+                                    rs.getString(13),
                                     rs.getString(6),
                                     rs.getString(7),
                                     rs.getInt(8),
@@ -280,7 +305,8 @@ public final class GitCiLogFetchAndOutboxWorker {
                                     claimToken,
                                     rs.getInt(10) + 1,
                                     rs.getString(11),
-                                    rs.getString(12));
+                                    rs.getString(12),
+                                    rs.getInt(14));
                         }
                     }
                 }
@@ -308,6 +334,28 @@ public final class GitCiLogFetchAndOutboxWorker {
         }
     }
 
+    /** Asked between requests to the provider, so it opens no transaction that could stay open. */
+    private boolean mayStillRead(ClaimedJob job) {
+        try (Connection conn = gitciDataSource.getConnection(); PreparedStatement ps = conn.prepareStatement("""
+                SELECT 1 FROM ci_log_fetch_jobs j
+                JOIN ci_pipelines p ON p.id = j.pipeline_id
+                JOIN repositories r ON r.id = p.repository_id
+                WHERE j.pipeline_id = ? AND j.claim_token = ? AND r.disconnected_at IS NULL
+                  AND r.remote_repo_id = ? AND r.repository_url = ?
+                """)) {
+            ps.setObject(1, job.pipelineId());
+            ps.setObject(2, job.claimToken());
+            ps.setString(3, job.remoteRepoId());
+            ps.setString(4, job.repositoryUrl());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException unknown) {
+            // Stops this attempt. A "no" would end the job for good.
+            throw new IllegalStateException("The claim could not be checked");
+        }
+    }
+
     /** Locks the repository before the job, like a disconnect does, and keeps both until the caller commits. */
     private static boolean holdsClaim(Connection conn, ClaimedJob job) throws SQLException {
         return locksRow(conn, "SELECT 1 FROM repositories WHERE id = ? AND disconnected_at IS NULL FOR SHARE",
@@ -328,8 +376,14 @@ public final class GitCiLogFetchAndOutboxWorker {
     }
 
     private void recordJobFailure(ClaimedJob job, Instant now, String errorCode) throws SQLException {
-        boolean exhausted = job.attempts() >= MAX_ATTEMPTS;
-        Instant nextAttempt = now.plusSeconds(Math.min(300, 1L << Math.min(job.attempts(), 8)));
+        recordJobFailure(job, now, errorCode, null, 0, false, true);
+    }
+
+    /** A {@code finalStatus} ends the job at once. An attempt that is not {@code counted} is given back. */
+    private void recordJobFailure(ClaimedJob job, Instant now, String errorCode, String finalStatus, long delaySeconds,
+            boolean notFound, boolean counted) throws SQLException {
+        boolean exhausted = finalStatus != null || counted && job.attempts() >= MAX_ATTEMPTS;
+        Instant nextAttempt = now.plusSeconds(Math.max(delaySeconds, Math.min(300, 1L << Math.min(job.attempts(), 8))));
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -340,14 +394,17 @@ public final class GitCiLogFetchAndOutboxWorker {
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE ci_log_fetch_jobs
                         SET status = ?, claim_token = NULL, lease_until = NULL,
-                            next_attempt_at = ?, error_code = ?
+                            next_attempt_at = ?, error_code = ?,
+                            not_found_attempts = not_found_attempts + ?, attempts = attempts - ?
                         WHERE pipeline_id = ? AND claim_token = ?
                         """)) {
                     ps.setString(1, exhausted ? "FAILED" : "PENDING");
                     ps.setTimestamp(2, Timestamp.from(nextAttempt));
                     ps.setString(3, errorCode);
-                    ps.setObject(4, job.pipelineId());
-                    ps.setObject(5, job.claimToken());
+                    ps.setInt(4, notFound ? 1 : 0);
+                    ps.setInt(5, counted ? 0 : 1);
+                    ps.setObject(6, job.pipelineId());
+                    ps.setObject(7, job.claimToken());
                     ps.executeUpdate();
                 }
                 try (PreparedStatement ps = conn.prepareStatement("""
@@ -355,7 +412,7 @@ public final class GitCiLogFetchAndOutboxWorker {
                         SET log_status = ?, log_error_code = ?, updated_at = ?
                         WHERE id = ?
                         """)) {
-                    ps.setString(1, exhausted ? "FAILED" : "RETRY_WAIT");
+                    ps.setString(1, finalStatus != null ? finalStatus : exhausted ? "FAILED" : "RETRY_WAIT");
                     ps.setString(2, errorCode);
                     ps.setTimestamp(3, Timestamp.from(now));
                     ps.setObject(4, job.failureId());
@@ -369,7 +426,7 @@ public final class GitCiLogFetchAndOutboxWorker {
         }
     }
 
-    private List<Pattern> bindingSecretPatterns(ClaimedJob job) {
+    private List<String> bindingSecrets(ClaimedJob job) {
         if (bindingEncryptionKey == null) {
             return List.of();
         }
@@ -383,15 +440,17 @@ public final class GitCiLogFetchAndOutboxWorker {
                 .map(GitCiLogFetchAndOutboxWorker::normalizeLogText)
                 .sorted(Comparator.comparingInt(String::length).reversed())
                 .distinct()
-                .map(credential -> {
+                .peek(credential -> {
                     if (credential.isBlank()) {
                         throw new IllegalStateException("Binding secret is unavailable for log redaction");
                     }
-                    String wrappedCredential = credential.codePoints().mapToObj(c -> Pattern.quote(Character.toString(c)))
-                            .collect(Collectors.joining("[\\n\\t]{0,2}"));
-                    return Pattern.compile(wrappedCredential);
                 })
                 .toList();
+    }
+
+    private static Pattern secretPattern(String credential) {
+        return Pattern.compile(credential.codePoints().mapToObj(c -> Pattern.quote(Character.toString(c)))
+                .collect(Collectors.joining("[\\n\\t]{0,2}")));
     }
 
     public static String sanitizeAndBound(String raw) {

@@ -3,6 +3,7 @@ package io.devflow.split;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.auth.api.AuthApi;
 import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.notification.internal.NotificationOwnerAnswers;
 import io.devflow.notification.internal.NotificationException;
 import io.devflow.notification.internal.NotificationRestConfiguration;
 import io.devflow.notification.internal.NotificationRestConfiguration.CommitDeadline;
@@ -50,6 +51,11 @@ class NotificationOwnerConfiguration {
     @Bean
     AuthApi notificationAuthApi(ScopedReads reads) {
         return new NotificationOwnerReads.Auth(reads);
+    }
+
+    @Bean
+    NotificationOwnerAnswers notificationOwnerAnswers(ScopedReads reads) {
+        return new NotificationEmailReads(reads, null);
     }
 
     @Bean

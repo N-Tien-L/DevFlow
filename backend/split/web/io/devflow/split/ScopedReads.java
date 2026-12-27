@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -92,6 +93,8 @@ final class ScopedReads {
                 case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
                 // One decision about up to 100 users, for the audience of an alert.
                 case "members" -> "notification".equals(caller);
+                // The address of an email alert, and which members still exist for the cleanup of their settings.
+                case "email", "known-members" -> "notification".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
@@ -106,8 +109,8 @@ final class ScopedReads {
                 case "default-board" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
-                case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts" ->
-                        "notification".equals(caller);
+                case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts",
+                        "active-task-contexts", "known-boards" -> "notification".equals(caller);
                 // Task text and comments. "task-home" answers with identifiers only, so that the caller can be
                 // checked for membership before anything else is read.
                 case "task-titles", "task-home", "ai-task", "ai-thread", "ai-tasks" -> "ai".equals(caller);
@@ -127,7 +130,7 @@ final class ScopedReads {
                 return false;
             }
         }
-        if ("task-titles".equals(path[4]) || "ai-tasks".equals(path[4]) || "task-home".equals(path[4])) {
+        if (Set.of("email", "task-titles", "ai-tasks", "task-home").contains(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
         if ("linked-attempt".equals(path[4])) {
@@ -148,7 +151,10 @@ final class ScopedReads {
     }
 
     private static boolean isUuidList(String read) {
-        return "task-contexts".equals(read) || "task-columns".equals(read) || "members".equals(read);
+        return switch (read) {
+            case "task-contexts", "active-task-contexts", "task-columns", "known-boards", "members", "known-members" -> true;
+            default -> false;
+        };
     }
 
     private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {

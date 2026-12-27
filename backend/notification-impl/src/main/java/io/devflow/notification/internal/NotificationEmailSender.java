@@ -21,9 +21,11 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
@@ -51,7 +53,7 @@ class NotificationEmailSender {
     private static final Set<String> LOCAL_FRONTEND = Set.of("localhost", "127.0.0.1", "[::1]");
     private static final String UTF8 = StandardCharsets.UTF_8.name();
 
-    private final AuthApi auth;
+    private final Function<UUID, Optional<String>> verifiedEmail;
     private final Supplier<JavaMailSender> mail;
     private final NotificationSmtpTransport smtp;
     private final CircuitBreaker breaker;
@@ -70,7 +72,12 @@ class NotificationEmailSender {
 
     NotificationEmailSender(AuthApi auth, Supplier<JavaMailSender> mail, NotificationSmtpTransport smtp, MeterRegistry metrics,
             String origin, String from, boolean allowLocal) {
-        this.auth = auth;
+        this(auth::findVerifiedEmail, mail, smtp, metrics, origin, from, allowLocal);
+    }
+
+    NotificationEmailSender(Function<UUID, Optional<String>> verifiedEmail, Supplier<JavaMailSender> mail,
+            NotificationSmtpTransport smtp, MeterRegistry metrics, String origin, String from, boolean allowLocal) {
+        this.verifiedEmail = verifiedEmail;
         this.mail = mail;
         this.smtp = smtp;
         this.origin = validateOrigin(origin);
@@ -93,7 +100,7 @@ class NotificationEmailSender {
     }
 
     boolean send(UUID recipient, UUID job, Supplier<Handoff> handoff) {
-        var verified = auth.findVerifiedEmail(recipient);
+        var verified = verifiedEmail.apply(recipient);
         if (verified.isEmpty()) {
             return false;
         }

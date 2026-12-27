@@ -342,6 +342,30 @@ class AuthSplitHttpIntegrationTest {
 
         assertEquals(List.of(member + ":true", outsider + ":false", inactive + ":false", unknown + ":false",
                 owning + ":true"), answer.lines().toList());
+
+        // For cleanup only: an account that is not active still owns its settings.
+        assertEquals(List.of(member + ":true", outsider + ":false", inactive + ":true", unknown + ":false"),
+                AuthApplication.ownerRead(jdbc, new AuthMembershipReads(pool), new String[] {
+                    "", "reads", "notification", "1790000000", "known-members", asked.toString(),
+                    String.join(",", List.of(member, outsider, inactive, unknown).stream().map(UUID::toString).toList())
+                }).lines().toList());
+    }
+
+    /** Ports {@code onlyActiveVerifiedAccountsHaveADeliveryAddress}. */
+    @Test
+    void onlyActiveVerifiedAccountsHaveADeliveryAddress() {
+        UUID active = activeUser("mailed-active@example.test", null);
+        UUID pending = activeUser("mailed-pending@example.test", null);
+        UUID unverified = activeUser("mailed-unverified@example.test", null);
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", pending);
+        jdbc.update("UPDATE users SET email_verified_at = NULL WHERE id = ?", unverified);
+        java.util.function.Function<UUID, String> address = user -> AuthApplication.ownerRead(jdbc,
+                new AuthMembershipReads(pool),
+                new String[] {"", "reads", "notification", "1790000000", "email", user.toString()});
+        assertEquals("mailed-active@example.test", address.apply(active));
+        assertEquals("", address.apply(pending));
+        assertEquals("", address.apply(unverified));
+        assertEquals("", address.apply(UUID.randomUUID()));
     }
 
     @Test

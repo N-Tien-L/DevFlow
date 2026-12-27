@@ -11,19 +11,48 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 class NotificationEmailEligibility {
-    private final AuthApi auth;
-    private final BoardApi board;
+    /** The questions about other modules. An answer that cannot be given throws. */
+    interface Owners {
+        boolean isMember(UUID user, UUID workspace);
+
+        Optional<TaskContext> task(UUID task);
+
+        Map<UUID, TaskContext> tasks(Set<UUID> tasks);
+    }
+
+    private final Owners owners;
     private final NotificationPreferenceStore preferences;
 
+    @Autowired
     NotificationEmailEligibility(AuthApi auth, BoardApi board, NotificationPreferenceStore preferences) {
-        this.auth = auth;
-        this.board = board;
+        this(new Owners() {
+            @Override
+            public boolean isMember(UUID user, UUID workspace) {
+                return auth.isWorkspaceMember(user, workspace);
+            }
+
+            @Override
+            public Optional<TaskContext> task(UUID task) {
+                return board.findTaskContext(task);
+            }
+
+            @Override
+            public Map<UUID, TaskContext> tasks(Set<UUID> tasks) {
+                return board.findTaskContexts(tasks);
+            }
+        }, preferences);
+    }
+
+    NotificationEmailEligibility(Owners owners, NotificationPreferenceStore preferences) {
+        this.owners = owners;
         this.preferences = preferences;
     }
 
@@ -39,7 +68,7 @@ class NotificationEmailEligibility {
 
     Map<UUID, UUID> currentBoards(UUID user, List<Intent> items) {
         var channels = preferences.channels(user);
-        var tasks = board.findTaskContexts(items.stream().map(Intent::task).collect(Collectors.toSet()));
+        var tasks = owners.tasks(items.stream().map(Intent::task).collect(Collectors.toSet()));
         var targets = new HashSet<>(tasks.keySet());
         tasks.values().forEach(context -> targets.add(context.boardId()));
         items.forEach(item -> targets.add(item.workspace()));
@@ -53,7 +82,7 @@ class NotificationEmailEligibility {
                     || mutes.contains(new MuteTarget(item.workspace(), Scope.WORKSPACE, item.workspace()))
                     || mutes.contains(new MuteTarget(item.workspace(), Scope.BOARD, context.boardId()))
                     || mutes.contains(new MuteTarget(item.workspace(), Scope.TASK, item.task()))
-                    || !membership.computeIfAbsent(item.workspace(), workspace -> auth.isWorkspaceMember(user, workspace))) {
+                    || !membership.computeIfAbsent(item.workspace(), workspace -> owners.isMember(user, workspace))) {
                 continue;
             }
             eligible.put(item.id(), context.boardId());
@@ -62,10 +91,10 @@ class NotificationEmailEligibility {
     }
 
     Optional<TaskContext> currentTask(UUID recipient, UUID workspace, UUID task) {
-        if (!auth.isWorkspaceMember(recipient, workspace)) {
+        if (!owners.isMember(recipient, workspace)) {
             return Optional.empty();
         }
-        return board.findTaskContext(task)
+        return owners.task(task)
                 .filter(context -> context.active() && workspace.equals(context.workspaceId()));
     }
 }

@@ -2,11 +2,14 @@ package io.devflow.notification.internal;
 
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
@@ -19,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
@@ -36,7 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({NotificationDeviceController.class,
         NotificationExceptionHandler.class, NotificationRateLimiter.class, NotificationRepository.class,
         NotificationPreferenceStore.class, NotificationEmailStore.class, NotificationDeviceCleanup.class,
-        NotificationWorkspaceWriteFence.class, ExpoPushClient.class, ExpoPushDispatcher.class})
+        NotificationWorkspaceWriteFence.class, ExpoPushClient.class, ExpoPushDispatcher.class,
+        NotificationSmtpTransport.class, NotificationCleanup.class, NotificationMailConfiguration.class})
 @ImportAutoConfiguration(HibernateJpaAutoConfiguration.class)
 @EnableConfigurationProperties({NotificationProperties.class, NotificationPushProperties.class})
 @EnableJpaRepositories(basePackageClasses = NotificationDeviceTokenRepository.class,
@@ -102,8 +107,9 @@ public class NotificationRestConfiguration {
     @Bean
     ThreadPoolTaskScheduler notificationTaskScheduler() {
         var scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(1);
-        scheduler.setThreadNamePrefix("notification-cleanup-");
+        // A cleanup that waits for a slow owner must not hold the email timers.
+        scheduler.setPoolSize(2);
+        scheduler.setThreadNamePrefix("notification-timer-");
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(5);
         return scheduler;
@@ -112,6 +118,56 @@ public class NotificationRestConfiguration {
     @Bean
     ThreadPoolTaskExecutor notificationPushExecutor() {
         return new NotificationConfiguration().notificationPushExecutor();
+    }
+
+    @Bean
+    ThreadPoolTaskExecutor notificationEmailExecutor() {
+        return new NotificationConfiguration().notificationEmailExecutor();
+    }
+
+    @Bean
+    NotificationOwnerFacts notificationOwnerFacts(NotificationOwnerAnswers owners) {
+        return new NotificationOwnerFacts(owners);
+    }
+
+    @Bean
+    NotificationEmailEligibility notificationEmailEligibility(NotificationOwnerFacts facts,
+            NotificationPreferenceStore preferences) {
+        return new NotificationEmailEligibility(facts, preferences);
+    }
+
+    @Bean
+    NotificationEmailSender notificationEmailSender(NotificationOwnerAnswers owners,
+            ObjectProvider<JavaMailSender> mail, NotificationSmtpTransport smtp, MeterRegistry metrics,
+            @Value("${devflow.verification.frontend-base-url}") String origin,
+            @Value("${devflow.verification.mail-from}") String from,
+            @Value("${devflow.notification.email.allow-insecure-local}") boolean allowLocal) {
+        return new NotificationEmailSender(owners::verifiedEmail, mail::getIfAvailable, smtp, metrics, origin, from,
+                allowLocal);
+    }
+
+    @Bean
+    NotificationEmailWorker notificationEmailWorker(NotificationPreferenceStore preferences,
+            NotificationEmailStore outbox, NotificationEmailEligibility eligibility, NotificationEmailSender sender,
+            Clock clock, MeterRegistry metrics, PlatformTransactionManager transactionManager,
+            NotificationOwnerFacts facts) {
+        return new NotificationEmailWorker(preferences, outbox, eligibility, sender, clock, metrics,
+                transactionManager, facts);
+    }
+
+    @Bean
+    NotificationDigests notificationDigests(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            NotificationEmailEligibility eligibility, NotificationSettingsService settings, Clock clock,
+            MeterRegistry metrics, PlatformTransactionManager transactionManager, NotificationOwnerFacts facts) {
+        return new NotificationDigests(preferences, outbox, eligibility, settings, clock, metrics,
+                transactionManager, facts);
+    }
+
+    @Bean
+    NotificationEmailCleanup notificationEmailCleanup(JdbcTemplate jdbc, NotificationOwnerAnswers owners, Clock clock,
+            NotificationProperties properties) {
+        return new NotificationEmailCleanup(jdbc, NotificationEmailCleanup.Existing.askedFrom(owners), clock,
+                properties);
     }
 
     @Bean
@@ -166,13 +222,14 @@ public class NotificationRestConfiguration {
 
     @Bean
     NotificationSettingsController notificationSettingsController(NotificationSettingsService settings,
-            NotificationRateLimiter limiter, PlatformTransactionManager transactionManager, WorkspaceWriteAccess writeAccess) {
+            NotificationDigests digests, NotificationRateLimiter limiter, PlatformTransactionManager transactionManager,
+            WorkspaceWriteAccess writeAccess) {
         var readTransaction = new TransactionTemplate(transactionManager);
         readTransaction.setReadOnly(true);
         readTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var writeTransaction = new TransactionTemplate(transactionManager);
         return new NotificationSettingsController(settings,
-                user -> { throw new NotificationException(404, "Notification digest preview is closed."); }, limiter,
+                user -> digests.previewWithPreflight(user, readTransaction), limiter,
                 (user, workspace) -> settings.listMutesWithPreflight(user, workspace, readTransaction),
                 (user, target) -> settings.muteStatusWithPreflight(user, target, readTransaction),
                 (user, target, muted) -> settings.muteWithPreflight(

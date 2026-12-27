@@ -32,7 +32,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Schedules only the two webhook cleanups that {@link GitCiRestConfiguration} lists. */
+/** Schedules only the cleanups that {@link GitCiRestConfiguration} lists. */
 @Import(GitCiRestConfiguration.class)
 @EnableScheduling
 class GitCiOwnerConfiguration {

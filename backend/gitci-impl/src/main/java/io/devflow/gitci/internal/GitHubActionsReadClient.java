@@ -31,7 +31,10 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import javax.net.ssl.SSLContext;
 import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
@@ -40,6 +43,8 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.util.Timeout;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -93,19 +98,35 @@ class GitHubActionsReadClient {
 
     GitHubActionsReadClient(GitHubActionsProperties properties, CloseableHttpClient client) {
         this.properties = properties;
-        dns = new PublicDns(properties.getSlots(), properties.getConnectSeconds());
-        this.client = client == null ? httpClient(properties, dns) : client;
+        dns = new PublicDns(properties, InetAddress::getAllByName, GitHubActionsReadClient::publicAddress);
+        this.client = client == null ? httpClient(properties, dns, null, null) : client;
         deadlines.setRemoveOnCancelPolicy(true);
     }
 
-    private static CloseableHttpClient httpClient(GitHubActionsProperties properties, PublicDns dns) {
+    /** The same client for a local TLS stub. */
+    GitHubActionsReadClient(GitHubActionsProperties properties, Lookup lookup, Predicate<InetAddress> allowed,
+            SSLContext tls, int port) {
+        this.properties = properties;
+        dns = new PublicDns(properties, lookup, allowed);
+        client = httpClient(properties, dns, new DefaultClientTlsStrategy(tls), ignored -> port);
+        deadlines.setRemoveOnCancelPolicy(true);
+    }
+
+    @FunctionalInterface
+    interface Lookup {
+        InetAddress[] resolve(String host) throws UnknownHostException;
+    }
+
+    private static CloseableHttpClient httpClient(GitHubActionsProperties properties, PublicDns dns,
+            TlsSocketStrategy tls, SchemePortResolver ports) {
         Timeout read = Timeout.ofSeconds(properties.getReadSeconds());
         var connections = PoolingHttpClientConnectionManagerBuilder.create().setDnsResolver(dns)
+                .setTlsSocketStrategy(tls)
                 .setMaxConnTotal(properties.getSlots()).setMaxConnPerRoute(properties.getSlots())
                 .setDefaultConnectionConfig(ConnectionConfig.custom()
                         .setConnectTimeout(Timeout.ofSeconds(properties.getConnectSeconds())).setSocketTimeout(read).build())
                 .build();
-        return HttpClients.custom().setConnectionManager(connections)
+        return HttpClients.custom().setConnectionManager(connections).setSchemePortResolver(ports)
                 .setDefaultRequestConfig(RequestConfig.custom().setResponseTimeout(read)
                         .setConnectionRequestTimeout(Timeout.ofSeconds(properties.getConnectSeconds()))
                         .setHardCancellationEnabled(true).build())
@@ -315,10 +336,14 @@ class GitHubActionsReadClient {
         private final ThreadPoolExecutor pool;
         private final long timeoutNanos;
         private final ThreadLocal<Long> deadline = new ThreadLocal<>();
+        private final Lookup lookup;
+        private final Predicate<InetAddress> allowed;
 
-        PublicDns(int slots, int timeoutSeconds) {
-            timeoutNanos = TimeUnit.SECONDS.toNanos(timeoutSeconds);
-            pool = new ThreadPoolExecutor(0, slots, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), task -> {
+        PublicDns(GitHubActionsProperties properties, Lookup lookup, Predicate<InetAddress> allowed) {
+            this.lookup = lookup;
+            this.allowed = allowed;
+            timeoutNanos = TimeUnit.SECONDS.toNanos(properties.getConnectSeconds());
+            pool = new ThreadPoolExecutor(0, properties.getSlots(), 30, TimeUnit.SECONDS, new SynchronousQueue<>(), task -> {
                 Thread thread = new Thread(task, "ci-github-dns");
                 thread.setDaemon(true);
                 return thread;
@@ -330,11 +355,11 @@ class GitHubActionsReadClient {
             long remaining = deadline.get() == null ? timeoutNanos : Math.min(timeoutNanos, deadline.get() - System.nanoTime());
             if (remaining <= 0) throw new UnknownHostException();
             try {
-                var lookup = pool.submit(() -> InetAddress.getAllByName(host));
+                var pending = pool.submit(() -> lookup.resolve(host));
                 try {
-                    InetAddress[] addresses = lookup.get(remaining, TimeUnit.NANOSECONDS);
+                    InetAddress[] addresses = pending.get(remaining, TimeUnit.NANOSECONDS);
                     for (InetAddress address : addresses) {
-                        if (!publicAddress(address)) throw new FetchFailure(Kind.UNAVAILABLE, "GITHUB_DNS_BLOCKED");
+                        if (!allowed.test(address)) throw new FetchFailure(Kind.UNAVAILABLE, "GITHUB_DNS_BLOCKED");
                     }
                     return addresses;
                 } catch (InterruptedException ex) {
@@ -342,7 +367,7 @@ class GitHubActionsReadClient {
                     throw new UnknownHostException();
                 } catch (ExecutionException | TimeoutException ex) {
                     throw new UnknownHostException();
-                } finally { if (!lookup.isDone()) lookup.cancel(true); }
+                } finally { if (!pending.isDone()) pending.cancel(true); }
             } catch (RejectedExecutionException ex) {
                 throw new UnknownHostException();
             }

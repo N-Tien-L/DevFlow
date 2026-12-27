@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import io.devflow.gitci.internal.GitCiService;
+import io.devflow.gitci.internal.GitHubActionsLogs;
 import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
 import java.io.IOException;
@@ -18,9 +19,18 @@ import java.util.function.Function;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
-/** Workers, private reads and signed webhook ingestion. No external GitHub credentials. */
+/** Workers, private reads and signed webhook ingestion. Calls GitHub only with a mounted file of log tokens. */
 final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
+
+    /** Without a token file only the local files are read, and there is no client for GitHub. */
+    static GitCiLogFetchAndOutboxWorker.GitCiLogFetcher logSource(String tokens,
+            GitCiLogFetchAndOutboxWorker.GitCiLogFetcher localFiles, SingletonBeanRegistry beans) throws IOException {
+        if (tokens == null || tokens.isBlank()) return localFiles;
+        var github = GitHubActionsLogs.load(Path.of(tokens));
+        beans.registerSingleton("gitHubActionsLogs", github);
+        return new GitHubLogSource(github, localFiles);
+    }
 
     static SplitGitHubWebhookService webhookService(DataSource data, byte[] key, GitCiScopedReadGateway board,
             BiConsumer<UUID, Set<UUID>> activity) {
@@ -72,7 +82,7 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     if (!relay.relayOne(Instant.now())) Thread.sleep(300);
                 }
             }));
-            var logs = new GitCiLogFetchAndOutboxWorker(data, (repo, remote, run, attempt, sha) -> {
+            GitCiLogFetchAndOutboxWorker.GitCiLogFetcher source = (repo, remote, run, attempt, sha) -> {
                 if (!run.matches("[0-9]+") || !sha.matches("[0-9a-f]{40}")) throw new IOException();
                 Path file = Path.of("/run/ci-logs", repo.toString(), run + "-" + attempt + "-" + sha);
                 try (var stream = Files.newInputStream(file)) {
@@ -80,7 +90,9 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                     if (raw.length > 1048576) throw new IOException();
                     return new String(raw, java.nio.charset.StandardCharsets.UTF_8);
                 }
-            }, key);
+            };
+            source = logSource(System.getenv("SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE"), source, beans);
+            var logs = new GitCiLogFetchAndOutboxWorker(data, source, key);
             var clusters = new SplitCiFailureClusterRecoveryService(data);
             var localJobErrors = meters.counter("devflow.split.gitci.jobs.errors");
             var worker = Thread.ofPlatform().daemon(true).name("gitci-local-jobs").start(() -> {

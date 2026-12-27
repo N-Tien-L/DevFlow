@@ -7,6 +7,10 @@ dependencies {
     testImplementation("org.testcontainers:rabbitmq")
 }
 
+sourceSets.test {
+    java.srcDir(rootProject.file("split/testing"))
+}
+
 tasks.test {
     inputs.files(rootProject.fileTree(".") { include("service-notification/src/main/resources/db/migration/*.sql") })
     inputs.files(rootProject.fileTree(".") { include("service-board/src/main/resources/db/migration/*.sql") })
