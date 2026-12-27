@@ -111,6 +111,54 @@ for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspace
     /notifications; do
     [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
 done
+# GitHub delivers without a sign-in, so only the signature over the exact bytes opens this path.
+hook_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Webhook smoke\"}" | token id)
+hook_name=devflow/edge-smoke hooks=/gitci/workspaces/$shared/repositories
+connected=$(edge_as "$edge_access" POST "$hooks" -d "{\"repository\":\"$hook_name\",\"boardId\":\"$hook_board\"}")
+hook_secret=$(token webhookSecret <<<"$connected")
+read -r hook_repo hook_url < <(python3 -c '
+import json, sys
+repository = json.load(sys.stdin)["repository"]
+print(repository["id"], repository["callbackUrl"])' <<<"$connected")
+[[ "$hook_url" == "$origin/api/v1/gitci/webhook/github?repositoryId=$hook_repo" ]]
+hook_result() { edge_as "$edge_access" POST "$hooks/$hook_repo/test" | token result; }
+[[ "$(hook_result)" == WAITING_FOR_PING ]]
+deliver() {  # expected status, event, secret, signed body, sent body (default: the signed one)
+    local signature actual
+    signature=$(python3 -c 'import hmac, sys
+print(hmac.digest(open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read(), "sha256").hex())' \
+        <(printf %s "$3") <(printf %s "$4"))
+    actual=$(printf %s "${5:-$4}" | edge -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+        -H "X-GitHub-Event: $2" -H "X-GitHub-Delivery: $(openssl rand -hex 16)" \
+        -H "X-Hub-Signature-256: sha256=$signature" --data-binary @- "$hook_url")
+    [[ "$actual" == "$1" ]] || { echo "FAIL edge webhook $2: got $actual, expected $1" >&2; return 1; }
+}
+hook_body="{\"zen\":\"Smoke.\",\"hook_id\":1,\"repository\":{\"id\":41002,\"full_name\":\"$hook_name\"}}"
+deliver 401 ping "$hook_secret" "$hook_body" "${hook_body/41002/41003}"
+deliver 401 ping "not-$hook_secret" "$hook_body"
+deliver 200 ping "$hook_secret" "$hook_body"
+[[ "$(hook_result)" == READY ]]
+rotated=$(edge_as "$edge_access" POST "$hooks/$hook_repo/rotate-secret" | token webhookSecret)
+[[ -n "$rotated" && "$rotated" != "$hook_secret" ]]
+[[ "$(status_as "$newcomer_access" POST "$hooks/$hook_repo/rotate-secret")" == 403 ]]
+hook_sha=$(openssl rand -hex 20)
+# Longer than the 64 KiB that the private receiver on port 8082 reads.
+hook_body=$(printf '{"repository":{"id":41002},"ref":"refs/heads/main","after":"%s","padding":"%0100000d","commits":[{"id":"%s","message":"Edge","timestamp":"%s"}]}' \
+    "$hook_sha" 0 "$hook_sha" "$(date -u +%FT%TZ)")
+deliver 204 push "$rotated" "$hook_body"
+# The old secret stays valid for 24 hours. "Redeliver" sends the same body under a new ID.
+deliver 204 push "$hook_secret" "$hook_body"
+[[ "$(edge -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$hook_url")" == 401 ]]
+head -c 1100000 /dev/zero > "$SPLIT_SECRETS/oversized"
+[[ "$(edge -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    --data-binary "@$SPLIT_SECRETS/oversized" "$hook_url")" == 413 ]]
+rm "$SPLIT_SECRETS/oversized"
+[[ "$(stack exec -T postgres psql -U postgres -d devflow_gitci -XAt -v ON_ERROR_STOP=1 -c "
+    SELECT count(*), (SELECT count(*) FROM git_commits WHERE sha='$hook_sha')
+    FROM github_webhook_receipts WHERE repository_id='$hook_repo'")" == '2|1' ]]
+hook_logs=$(stack logs --no-log-prefix gitci gateway web 2>&1)
+[[ "$hook_logs" == *'AUDIT gitci.repository.rotate'* && "$hook_logs" != *"$hook_secret"* && "$hook_logs" != *"$rotated"* ]]
+echo "W5.1 signed GitHub delivery and secret rotation through the public edge: PASS"
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
