@@ -1,24 +1,40 @@
 #!/usr/bin/env bash
-# DevFlow read-only post-deploy check.
+# DevFlow read-only post-deploy check (T-085 task 11.1).
 #
-# Safe against a production deployment: it only reads health, metrics, the signed-in
-# profile, workspaces/boards and notification counts. It never registers, invites,
-# creates, updates or deletes anything. Use smoke-test.sh on staging for the writes.
+# Safe against a production deployment: every probe is a GET. It never signs in,
+# refreshes tokens, creates, updates or deletes anything. Supply a pre-issued,
+# short-lived access token instead of account credentials.
 #
 # Usage:
-#   SMOKE_LOGIN_EMAIL=smoke@your-domain.example \
-#   SMOKE_LOGIN_PASSWORD='...' \
+#   SMOKE_ACCESS_TOKEN='<short-lived JWT>' \
 #   scripts/smoke/postdeploy-check.sh --api-url https://app.example.com
+#
+# Why no login: the former POST /api/v1/auth/login mode created session state and
+# refreshed tokens. Gate D10 promotion probes must not mutate sessions or business data.
 #
 # For a backend reachable at the same origin as the SPA, pass the app URL as --api-url:
 # the SPA edge proxies /api and /ws. Pass --management-url only when the actuator port is
 # reachable from where the check runs (it normally is not, by design).
 #
 # Environment:
-#   SMOKE_LOGIN_EMAIL / SMOKE_LOGIN_PASSWORD  Pre-verified smoke account (required).
-#   SMOKE_EXPECT_GITHUB_OAUTH=1  Require the providers endpoint to advertise GitHub.
-#   SMOKE_EXPECT_AI_PROVIDER     Expected provider label in /api/v1/ai/health (default: skip check).
-#   SMOKE_TIMEOUT            Per-request timeout in seconds (default 20).
+#   SMOKE_ACCESS_TOKEN          Pre-issued short-lived access token (required for P2 checks)
+#   SMOKE_ACCESS_TOKEN_FILE     Alternative: file containing the token (chmod 600 recommended)
+#   SMOKE_EXPECT_EMAIL          Expected /api/v1/auth/me email (optional)
+#   SMOKE_EXPECT_GITHUB_OAUTH=1 Require the providers endpoint to advertise GitHub
+#   SMOKE_EXPECT_AI_PROVIDER    Expected provider label in /api/v1/ai/health (default: skip)
+#   SMOKE_TIMEOUT               Per-request timeout in seconds (default 20)
+#
+# Audited GET allowlist (the only request targets this script may call):
+#   /api/v1/{auth,boards,gitci,ai,notifications}/health
+#   /actuator/health                       (must be 404 on the public edge)
+#   /login                                 (SPA shell, only with --frontend-url)
+#   /api/v1/auth/me
+#   /api/v1/auth/workspaces
+#   /api/v1/workspaces/<uuid>/boards?size=5
+#   /api/v1/notifications/unread-count
+#   /api/v1/auth/providers
+#   /openapi.json or /v3/api-docs          (never probed)
+# Any response carrying Set-Cookie fails the check to prove no session mutation.
 
 set -uo pipefail
 
@@ -37,7 +53,7 @@ while [ $# -gt 0 ]; do
     --frontend-url) FRONTEND_URL="${2:?missing value}"; shift 2 ;;
     --management-url) MANAGEMENT_URL="${2:?missing value}"; shift 2 ;;
     --prometheus-url) PROMETHEUS_URL="${2:?missing value}"; shift 2 ;;
-    --help|-h) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -57,42 +73,76 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 PASSED=0; FAILED=0; SKIPPED=0; FAILED_IDS=()
 LAST_STATUS=""; LAST_BODY=""; LAST_HEADERS=""
+AUDIT_LOG="$TMP_DIR/audit.log"
+: > "$AUDIT_LOG"
 
 pass() { PASSED=$((PASSED + 1)); printf '  \033[32mPASS\033[0m %-8s %s\n' "$1" "$2"; }
 skip() { SKIPPED=$((SKIPPED + 1)); printf '  \033[33mSKIP\033[0m %-8s %s\n' "$1" "$2"; }
 fail() { FAILED=$((FAILED + 1)); FAILED_IDS+=("$1"); printf '  \033[31mFAIL\033[0m %-8s %s%s\n' "$1" "$2" "${3:+ — $3}"; }
 section() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 
-http() {
-  local method="$1" path="$2" data="${3:-}" token="${4:-}"
-  local args=(-sS --max-time "$SMOKE_TIMEOUT" -X "$method" "$API_URL$path"
+# The ONLY HTTP helper in this script. Hard-coded GET: no write verb, body or login path exists.
+get() {
+  local path="$1" token="${2:-}"
+  local args=(-sS --max-time "$SMOKE_TIMEOUT" -X GET "$API_URL$path"
     -H 'Accept: application/json' -D "$TMP_DIR/headers" -o "$TMP_DIR/body" -w '%{http_code}')
   [ -n "$token" ] && args+=(-H "Authorization: Bearer $token")
-  [ -n "$data" ] && args+=(-H 'Content-Type: application/json' --data "$data")
   LAST_STATUS="$(curl "${args[@]}" 2>/dev/null)" || LAST_STATUS="000"
   LAST_BODY="$(cat "$TMP_DIR/body" 2>/dev/null || true)"
   LAST_HEADERS="$(cat "$TMP_DIR/headers" 2>/dev/null || true)"
+  printf 'GET %s -> %s\n' "$path" "$LAST_STATUS" >> "$AUDIT_LOG"
+  if printf '%s\n' "$LAST_HEADERS" | grep -qi '^set-cookie:'; then
+    fail P0-01 "response must not set session cookies" "$path returned Set-Cookie"
+  fi
 }
+
+# Read-only helper for an already-authorized GET that lives on another origin (edge/SPA).
+get_other() {
+  local url="$1"
+  LAST_STATUS="$(curl -sS --max-time "$SMOKE_TIMEOUT" -X GET -o "$TMP_DIR/body" -w '%{http_code}' \
+    -H 'Accept: application/json' "$url" 2>/dev/null)" || LAST_STATUS="000"
+  LAST_BODY="$(cat "$TMP_DIR/body" 2>/dev/null || true)"
+  printf 'GET %s -> %s\n' "$url" "$LAST_STATUS" >> "$AUDIT_LOG"
+}
+
 json() { printf '%s' "$LAST_BODY" | jq -r "$1" 2>/dev/null; }
-header_value() { printf '%s\n' "$LAST_HEADERS" | awk -v want="$1" 'BEGIN{IGNORECASE=1} index($0,":")>0 {k=substr($0,1,index($0,":")-1); v=substr($0,index($0,":")+1); sub(/^[ \t]+/,"",v); sub(/\r$/,"",v); if (tolower(k)==tolower(want)) {print v; exit}}'; }
 expect_status() { if [ "$LAST_STATUS" = "$3" ]; then pass "$1" "$2"; else fail "$1" "$2" "expected HTTP $3, got $LAST_STATUS"; fi; }
 
+section "P0 Pre-issued credential (no login, no mutation)"
+if [ -n "${SMOKE_LOGIN_PASSWORD:-}" ] || [ -n "${SMOKE_LOGIN_EMAIL:-}" ]; then
+  fail P0-02 "legacy login credentials are not accepted" "use SMOKE_ACCESS_TOKEN; POST /auth/login is forbidden on production probes"
+fi
+TOKEN="${SMOKE_ACCESS_TOKEN:-}"
+if [ -z "$TOKEN" ] && [ -n "${SMOKE_ACCESS_TOKEN_FILE:-}" ]; then
+  if [ -r "$SMOKE_ACCESS_TOKEN_FILE" ]; then
+    TOKEN="$(tr -d '\r\n' < "$SMOKE_ACCESS_TOKEN_FILE")"
+  else
+    fail P0-03 "SMOKE_ACCESS_TOKEN_FILE is readable" "$SMOKE_ACCESS_TOKEN_FILE"
+  fi
+fi
+if [ -n "$TOKEN" ]; then
+  pass P0-04 "pre-issued access token is present"
+else
+  fail P0-04 "pre-issued access token is present" "set SMOKE_ACCESS_TOKEN or SMOKE_ACCESS_TOKEN_FILE"
+fi
+
 section "P1 Health and edge"
-http GET /api/v1/auth/health ""
+get /api/v1/auth/health ""
 expect_status P1-01 "auth health" 200
 if [ "$(json .status)" = "UP" ]; then pass P1-02 "auth reports UP"; else fail P1-02 "auth reports UP"; fi
 
 declare -A IDS=( [boards]=P1-03 [gitci]=P1-04 [ai]=P1-05 [notifications]=P1-06 )
 for pair in "boards:/api/v1/boards/health" "gitci:/api/v1/gitci/health" "ai:/api/v1/ai/health" "notifications:/api/v1/notifications/health"; do
   module="${pair%%:*}"; path="${pair#*:}"
-  http GET "$path" ""
+  get "$path" ""
   expect_status "${IDS[$module]}" "$module health" 200
 done
 
 mgmt_get() {
-  if [ -n "$MANAGEMENT_URL" ]; then curl -sS --max-time "$SMOKE_TIMEOUT" "$MANAGEMENT_URL$1" 2>/dev/null
+  # Reads actuator through an operator-provided URL or docker exec; never mutates state.
+  if [ -n "$MANAGEMENT_URL" ]; then curl -sS --max-time "$SMOKE_TIMEOUT" -X GET "$MANAGEMENT_URL$1" 2>/dev/null
   elif command -v docker >/dev/null 2>&1 && (cd "$REPO_ROOT" && docker compose ps -q backend 2>/dev/null | grep -q .); then
-    (cd "$REPO_ROOT" && docker compose exec -T backend curl -sS --max-time "$SMOKE_TIMEOUT" "http://localhost:8081$1" 2>/dev/null)
+    (cd "$REPO_ROOT" && docker compose exec -T backend curl -sS --max-time "$SMOKE_TIMEOUT" -X GET "http://localhost:8081$1" 2>/dev/null)
   else return 1; fi
 }
 
@@ -111,7 +161,7 @@ else
   skip P1-07 "AI provider label (set SMOKE_EXPECT_AI_PROVIDER)"
 fi
 
-if HEALTH="$(mgmt_get /actuator/health)"; then
+if HEALTH="$(mgmt_get /actuator/health 2>/dev/null)"; then
   if [ "$(printf '%s' "$HEALTH" | jq -r .status 2>/dev/null)" = "UP" ] && [ "$(printf '%s' "$HEALTH" | jq -r .components.db.status 2>/dev/null)" = "UP" ]; then
     pass P1-08 "actuator and database are UP"
   else
@@ -127,71 +177,79 @@ else
   skip P1-09 "Prometheus metrics"
 fi
 
-http GET /actuator/health ""
+get /actuator/health ""
 expect_status P1-10 "actuator is not public" 404
 
 if [ -n "$FRONTEND_URL" ]; then
-  STATUS="$(curl -sS -o "$TMP_DIR/body" -w '%{http_code}' --max-time "$SMOKE_TIMEOUT" "$FRONTEND_URL/login" 2>/dev/null || echo 000)"
-  if [ "$STATUS" = "200" ] && grep -q '<div id="root"' "$TMP_DIR/body"; then pass P1-11 "SPA shell is served"; else fail P1-11 "SPA shell is served" "HTTP $STATUS"; fi
-  STATUS="$(curl -sS -o /dev/null -w '%{http_code}' --max-time "$SMOKE_TIMEOUT" "$FRONTEND_URL/api/v1/boards" 2>/dev/null || echo 000)"
-  if [ "$STATUS" = "401" ]; then pass P1-12 "edge proxies /api and keeps auth"; else fail P1-12 "edge proxies /api and keeps auth" "HTTP $STATUS"; fi
+  get_other "$FRONTEND_URL/login"
+  if [ "$LAST_STATUS" = "200" ] && printf '%s' "$LAST_BODY" | grep -q '<div id="root"'; then
+    pass P1-11 "SPA shell is served"
+  else
+    fail P1-11 "SPA shell is served" "HTTP $LAST_STATUS"
+  fi
+  get_other "$FRONTEND_URL/api/v1/boards"
+  if [ "$LAST_STATUS" = "401" ]; then
+    pass P1-12 "edge proxies /api and keeps auth"
+  else
+    fail P1-12 "edge proxies /api and keeps auth" "HTTP $LAST_STATUS"
+  fi
 else
   skip P1-11 "SPA shell (pass --frontend-url)"
   skip P1-12 "edge /api proxy"
 fi
 
 if [ -n "$PROMETHEUS_URL" ]; then
-  PROM="$(curl -sS --max-time 5 "$PROMETHEUS_URL/api/v1/targets?state=active" 2>/dev/null || true)"
-  UP="$(printf '%s' "$PROM" | jq -r '[.data.activeTargets[]? | select(.labels.job=="devflow-backend" and .health=="up")] | length' 2>/dev/null)"
+  get_other "$PROMETHEUS_URL/api/v1/targets?state=active"
+  UP="$(printf '%s' "$LAST_BODY" | jq -r '[.data.activeTargets[]? | select(.labels.job=="devflow-backend" and .health=="up")] | length' 2>/dev/null)"
   if [ "${UP:-0}" -ge 1 ]; then pass P1-13 "Prometheus target is up"; else fail P1-13 "Prometheus target is up"; fi
 else
   skip P1-13 "Prometheus target (pass --prometheus-url)"
 fi
 
-section "P2 Authenticated read-only checks"
-if [ -z "${SMOKE_LOGIN_EMAIL:-}" ] || [ -z "${SMOKE_LOGIN_PASSWORD:-}" ]; then
-  fail P2-00 "smoke credentials are set" "SMOKE_LOGIN_EMAIL / SMOKE_LOGIN_PASSWORD are required"
+section "P2 Pre-issued token read-only checks"
+if [ -z "$TOKEN" ]; then
+  fail P2-00 "pre-issued token is available" "no token; skipping authenticated GET probes"
 else
-  LOGIN_BODY="$(jq -nc --arg e "$SMOKE_LOGIN_EMAIL" --arg p "$SMOKE_LOGIN_PASSWORD" '{email:$e,password:$p}')"
-  http POST /api/v1/auth/login "$LOGIN_BODY"
-  expect_status P2-01 "smoke account can sign in" 200
-  TOKEN="$(json .accessToken)"
-  if [ -n "$TOKEN" ] && [ "$TOKEN" != "null" ]; then
-    pass P2-02 "login returns an access token"
-    http GET /api/v1/auth/me "" "$TOKEN"
-    expect_status P2-03 "/me returns the profile" 200
-    if [ "$(json .email)" = "$SMOKE_LOGIN_EMAIL" ]; then pass P2-04 "profile matches the smoke account"; else fail P2-04 "profile matches the smoke account"; fi
+  get /api/v1/auth/me "$TOKEN"
+  expect_status P2-01 "pre-issued token is accepted" 200
+  if [ "$LAST_STATUS" = "200" ]; then
+    if [ -n "${SMOKE_EXPECT_EMAIL:-}" ]; then
+      if [ "$(json .email)" = "$SMOKE_EXPECT_EMAIL" ]; then pass P2-02 "profile matches the expected account"; else fail P2-02 "profile matches the expected account" "got $(json .email)"; fi
+    else
+      skip P2-02 "profile email check (set SMOKE_EXPECT_EMAIL)"
+    fi
 
-    http GET /api/v1/auth/workspaces "" "$TOKEN"
-    expect_status P2-05 "workspace list is readable" 200
+    get /api/v1/auth/workspaces "$TOKEN"
+    expect_status P2-03 "workspace list is readable" 200
     WORKSPACE_ID="$(json '.[0].id')"
     if [ -n "$WORKSPACE_ID" ] && [ "$WORKSPACE_ID" != "null" ]; then
-      pass P2-06 "smoke account belongs to a workspace"
-      http GET "/api/v1/workspaces/$WORKSPACE_ID/boards?size=5" "" "$TOKEN"
-      expect_status P2-07 "board list is readable" 200
+      pass P2-04 "token belongs to a workspace"
+      get "/api/v1/workspaces/$WORKSPACE_ID/boards?size=5" "$TOKEN"
+      expect_status P2-05 "board list is readable" 200
     else
-      skip P2-06 "workspace membership (account has no workspace)"
-      skip P2-07 "board list"
+      skip P2-04 "workspace membership (account has no workspace)"
+      skip P2-05 "board list"
     fi
-    http GET /api/v1/notifications/unread-count "" "$TOKEN"
-    expect_status P2-08 "notification count is readable" 200
-    http GET /api/v1/auth/providers ""
-    expect_status P2-09 "auth providers endpoint is public" 200
+    get /api/v1/notifications/unread-count "$TOKEN"
+    expect_status P2-06 "notification count is readable" 200
+    get /api/v1/auth/providers ""
+    expect_status P2-07 "auth providers endpoint is public" 200
     if [ "${SMOKE_EXPECT_GITHUB_OAUTH:-0}" = "1" ]; then
       if [ "$(json '.github.enabled')" = "true" ]; then
-        pass P2-10 "GitHub OAuth is advertised"
+        pass P2-08 "GitHub OAuth is advertised"
       else
-        fail P2-10 "GitHub OAuth is advertised" "body: $LAST_BODY"
+        fail P2-08 "GitHub OAuth is advertised" "body: $LAST_BODY"
       fi
     else
-      skip P2-10 "GitHub OAuth flag (set SMOKE_EXPECT_GITHUB_OAUTH=1)"
+      skip P2-08 "GitHub OAuth flag (set SMOKE_EXPECT_GITHUB_OAUTH=1)"
     fi
   else
-    fail P2-02 "login returns an access token"
-    for id in P2-03 P2-04 P2-05 P2-06 P2-07 P2-08 P2-09 P2-10; do skip "$id" "skipped after failed login"; done
+    for id in P2-02 P2-03 P2-04 P2-05 P2-06 P2-07 P2-08; do skip "$id" "skipped after rejected token"; done
   fi
 fi
 
+printf '\n\033[1mAudited GET probes\033[0m:\n'
+cat "$AUDIT_LOG"
 printf '\n\033[1mResult\033[0m: %d passed, %d failed, %d skipped in %ss\n' "$PASSED" "$FAILED" "$SKIPPED" "$SECONDS"
 if [ "$FAILED" -gt 0 ]; then
   printf 'Failed checks: %s\n' "${FAILED_IDS[*]}"
