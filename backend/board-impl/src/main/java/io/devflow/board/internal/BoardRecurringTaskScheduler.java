@@ -171,9 +171,14 @@ public class BoardRecurringTaskScheduler {
     }
 
     private boolean executeDueSchedule(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {
+        boolean[] started = new boolean[1];
         try {
-            return runAccess.run(scheduleId, () -> executeWithAccess(scheduleId, boardIdHint, referenceNow));
+            return runAccess.run(scheduleId, () -> {
+                started[0] = true;
+                return executeWithAccess(scheduleId, boardIdHint, referenceNow);
+            });
         } catch (RuntimeException unavailable) {
+            if (started[0]) throw unavailable; // The run itself failed, not the membership answer.
             // The schedule is not moved on, so the next poll tries this slot again.
             metrics.recordRecurringRun("skipped_unavailable");
             log.warn("Recurring run skipped, membership unavailable scheduleId={} exceptionType={}",
