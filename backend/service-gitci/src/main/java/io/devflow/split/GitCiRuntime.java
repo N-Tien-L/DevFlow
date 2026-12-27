@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.gitci.internal.GitHubWebhookLimits;
 import io.devflow.split.gitci.*;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -10,7 +11,7 @@ import java.util.*;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 
-/** Private rehearsal only. No public gateway route or external GitHub credentials. */
+/** Workers, private reads and signed webhook ingestion. No external GitHub credentials. */
 final class GitCiRuntime implements GitCiScopedReadGateway {
     private final ScopedReads reads = new ScopedReads("gitci");
 
@@ -22,7 +23,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             var hints = new GitCiActivityHints(new ScopedReads("gitci"), new RealtimeRelay("gitci", meters), meters);
             beans.registerSingleton("realtimeRelay", hints);
             var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime(),
-                    hints::changed);
+                    hints::changed, new GitHubWebhookLimits()::allowRepository);
+            beans.registerSingleton("signedWebhookService", service);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
             var excerptReader = new GitCiScopedExcerptReader(data);
             var json = new com.fasterxml.jackson.databind.ObjectMapper();

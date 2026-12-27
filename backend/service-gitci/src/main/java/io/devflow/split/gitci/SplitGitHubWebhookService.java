@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -31,7 +32,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements:
  * - Raw-bytes HMAC verification via {@link GitHubRawWebhookVerifier}
- * - Idempotent receipt persistence in {@code github_webhook_receipts}
+ * - Idempotent receipt persistence in {@code github_webhook_receipts}, by delivery ID and by payload
  * - Scoped reference reads via {@link GitCiScopedReadGateway} strictly OUTSIDE write transactions
  * - Atomic writes to {@code git_commits}, {@code pull_requests}, {@code ci_pipelines},
  *   {@code ci_failures}, {@code ci_log_fetch_jobs}, {@code git_domain_event_outbox},
@@ -51,6 +52,7 @@ public final class SplitGitHubWebhookService {
     private final GitHubRawWebhookVerifier verifier;
     private final GitCiScopedReadGateway scopedReadGateway;
     private final BiConsumer<UUID, Set<UUID>> activity;
+    private final Predicate<UUID> repositoryQuota;
     private volatile boolean signedIngestionEnabled = true;
 
     public record WebhookOutcome(int httpStatus, String problemCode, String detail, boolean duplicateDelivery) {
@@ -58,11 +60,16 @@ public final class SplitGitHubWebhookService {
             return new WebhookOutcome(204, null, null, false);
         }
 
+        /** The first answer to a ping, as GitHub shows it to the person who sets up the webhook. */
+        static WebhookOutcome pong() {
+            return new WebhookOutcome(200, null, null, false);
+        }
+
         static WebhookOutcome duplicate() {
             return new WebhookOutcome(204, null, null, true);
         }
 
-        static WebhookOutcome error(int status, String code, String detail) {
+        public static WebhookOutcome error(int status, String code, String detail) {
             return new WebhookOutcome(status, code, detail, false);
         }
     }
@@ -83,7 +90,18 @@ public final class SplitGitHubWebhookService {
             GitHubRawWebhookVerifier verifier,
             GitCiScopedReadGateway scopedReadGateway,
             BiConsumer<UUID, Set<UUID>> activity) {
+        this(gitciDataSource, verifier, scopedReadGateway, activity, repositoryId -> true);
+    }
+
+    /** {@code repositoryQuota} is asked once for each delivery with a valid signature. */
+    public SplitGitHubWebhookService(
+            DataSource gitciDataSource,
+            GitHubRawWebhookVerifier verifier,
+            GitCiScopedReadGateway scopedReadGateway,
+            BiConsumer<UUID, Set<UUID>> activity,
+            Predicate<UUID> repositoryQuota) {
         this.activity = activity;
+        this.repositoryQuota = repositoryQuota;
         this.gitciDataSource = gitciDataSource;
         this.verifier = verifier;
         this.scopedReadGateway = scopedReadGateway;
@@ -108,35 +126,113 @@ public final class SplitGitHubWebhookService {
         if (!signedIngestionEnabled) {
             return WebhookOutcome.error(503, "WEBHOOK_INGESTION_DISABLED", "Signed webhook ingestion is disabled");
         }
+        WebhookOutcome outcome = attempt(repositoryId, eventName, deliveryId, signature256, contentType, rawBody, now, true);
+        if (outcome == null) {
+            // The connection changed after the signature check. A rotated secret is still valid for a while and a
+            // disconnected repository is not, so check the signature again and decide on the current state.
+            outcome = attempt(repositoryId, eventName, deliveryId, signature256, contentType, rawBody, now, false);
+        }
+        return outcome == null ? unavailable() : outcome;
+    }
+
+    /** Null when the connection changed between the signature check and the write. Nothing is stored then. */
+    private WebhookOutcome attempt(
+            UUID repositoryId, String eventName, String deliveryId, String signature256, String contentType,
+            byte[] rawBody, Instant now, boolean countQuota) throws SQLException {
         var verified = verifier.verify(repositoryId, eventName, deliveryId, signature256, contentType, rawBody, now);
+        if (verified.signed() && countQuota && !repositoryQuota.test(repositoryId)) {
+            return WebhookOutcome.error(429, "WEBHOOK_RATE_LIMITED", "Too many webhook requests");
+        }
         if (!verified.ok()) {
+            if (verified.signed()) {
+                recordFailedAttempt(repositoryId, deliveryId, eventName, now);
+            }
             return WebhookOutcome.error(verified.httpStatus(), verified.problemCode(), verified.detail());
         }
-
-        var repo = verified.repository();
-        JsonNode payload = verified.payload();
-        String normalizedEvent = eventName.trim().toLowerCase(Locale.ROOT);
-
+        WebhookOutcome outcome;
         try {
-            return switch (normalizedEvent) {
-                case "push" -> handlePush(repo, deliveryId, verified.payloadSha256(), payload, now);
-                case "pull_request" -> handlePullRequest(repo, deliveryId, verified.payloadSha256(), payload, now);
-                case "workflow_run" -> handleWorkflowRun(repo, deliveryId, verified.payloadSha256(), payload, now);
-                default -> {
-                    if (tryRecordSimpleReceipt(repo, deliveryId, verified.payloadSha256(), normalizedEvent, now)) {
-                        yield WebhookOutcome.accepted();
-                    }
-                    yield WebhookOutcome.duplicate();
-                }
-            };
-        } catch (RepositoryConnectionChanged ex) {
-            return WebhookOutcome.error(401, "WEBHOOK_UNAUTHORIZED", "Webhook signature verification failed");
+            outcome = ingest(verified, eventName, deliveryId, now);
+        } catch (RepositoryConnectionChanged changed) {
+            return null;
+        } catch (DeliveryConflict conflict) {
+            outcome = WebhookOutcome.error(409, "WEBHOOK_DELIVERY_CONFLICT", "Delivery ID was used for another payload");
         } catch (SQLException ex) {
-            // A PostgreSQL lock timeout rolls back the receipt and permits redelivery.
-            if ("55P03".equals(ex.getSQLState())) {
-                return WebhookOutcome.error(503, "WEBHOOK_UNAVAILABLE", "Webhook processing is temporarily unavailable");
+            recordFailedAttempt(repositoryId, deliveryId, eventName, now);
+            // A lock or statement timeout rolls back the receipt and permits redelivery.
+            if ("55P03".equals(ex.getSQLState()) || "57014".equals(ex.getSQLState())) {
+                return unavailable();
             }
             throw ex;
+        } catch (RuntimeException ex) {
+            recordFailedAttempt(repositoryId, deliveryId, eventName, now);
+            throw ex;
+        }
+        if (outcome.problemCode() != null) {
+            recordFailedAttempt(repositoryId, deliveryId, eventName, now);
+        }
+        return outcome;
+    }
+
+    private static WebhookOutcome unavailable() {
+        return WebhookOutcome.error(503, "WEBHOOK_UNAVAILABLE", "Webhook processing is temporarily unavailable");
+    }
+
+    private WebhookOutcome ingest(GitHubRawWebhookVerifier.VerificationResult verified, String eventName,
+            String deliveryId, Instant now) throws SQLException {
+        var repo = verified.repository();
+        JsonNode payload = verified.payload();
+        String digest = verified.payloadSha256();
+        return switch (eventName) {
+            case "ping" -> handlePing(repo, deliveryId, digest, payload, now);
+            case "push" -> handlePush(repo, deliveryId, digest, payload, now);
+            case "pull_request" -> handlePullRequest(repo, deliveryId, digest, payload, now);
+            case "workflow_run" -> handleWorkflowRun(repo, deliveryId, digest, payload, now);
+            default -> tryRecordSimpleReceipt(repo, deliveryId, digest, eventName, now)
+                    ? WebhookOutcome.accepted() : WebhookOutcome.duplicate();
+        };
+    }
+
+    /** Proves that the webhook of a new or reconnected repository works, and stores the repository's GitHub ID. */
+    private WebhookOutcome handlePing(
+            GitHubRawWebhookVerifier.VerifiedRepository repo,
+            String deliveryId,
+            String payloadSha256,
+            JsonNode payload,
+            Instant now) throws SQLException {
+        if (!payload.path("zen").isTextual() || !payload.path("hook_id").isIntegralNumber()) {
+            return WebhookOutcome.error(400, "WEBHOOK_INVALID_PAYLOAD", "Invalid ping payload");
+        }
+        boolean bind = repo.remoteRepoId() == null;
+        JsonNode remote = payload.path("repository");
+        if (bind && !repo.repoName().equalsIgnoreCase(remote.path("full_name").asText(""))) {
+            return WebhookOutcome.error(401, "WEBHOOK_UNAUTHORIZED", "Webhook repository mismatch");
+        }
+        try (Connection conn = gitciDataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                lockRepositoryForWrite(conn, repo);
+                if (bind) {
+                    try (PreparedStatement ps = conn.prepareStatement("""
+                            UPDATE repositories SET remote_repo_id = ?, updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ? AND remote_repo_id IS NULL
+                            """)) {
+                        ps.setString(1, Long.toString(remote.path("id").longValue()));
+                        ps.setObject(2, repo.repositoryId());
+                        ps.executeUpdate();
+                    }
+                }
+                // After a reconnect GitHub may resend the ping it already sent, so a known body still binds.
+                boolean inserted = insertProcessingReceipt(
+                        conn, repo.repositoryId(), deliveryId, payloadSha256, "ping", now);
+                if (inserted) {
+                    completeReceiptAndAttempt(conn, repo.repositoryId(), deliveryId, "ping", now);
+                }
+                conn.commit();
+                return bind || inserted ? WebhookOutcome.pong() : WebhookOutcome.duplicate();
+            } catch (SQLException | RuntimeException ex) {
+                conn.rollback();
+                throw ex;
+            }
         }
     }
 
@@ -176,6 +272,10 @@ public final class SplitGitHubWebhookService {
             List<String> msgKeys = parseTaskKeys(message);
             allKeys.addAll(msgKeys);
             parsedCommits.add(new ParsedCommit(sha, message, truncate(author, 39), committedAt, msgKeys, branchKeys));
+        }
+
+        if (allKeys.size() > GitCiScopedReadGateway.MAX_BATCH_SIZE) {
+            return WebhookOutcome.error(422, "GIT_REFERENCE_LIMIT", "Push names too many tasks");
         }
 
         // Scoped Board reference read strictly OUTSIDE local JDBC write transaction (design.md §2)
@@ -748,6 +848,7 @@ public final class SplitGitHubWebhookService {
         // Recheck the connection verified before preflight so disconnect or reconnect wins ahead of a stale delivery.
         try (var statement = conn.createStatement()) {
             statement.execute("SET LOCAL lock_timeout = '2s'");
+            statement.execute("SET LOCAL statement_timeout = '4s'");
         }
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT id FROM repositories WHERE id = ? AND disconnected_at IS NULL AND updated_at = ?
@@ -764,6 +865,8 @@ public final class SplitGitHubWebhookService {
     }
 
     private static final class RepositoryConnectionChanged extends RuntimeException {}
+
+    private static final class DeliveryConflict extends RuntimeException {}
 
     private boolean tryRecordSimpleReceipt(
             GitHubRawWebhookVerifier.VerifiedRepository repo, String deliveryId, String payloadSha256,
@@ -787,6 +890,10 @@ public final class SplitGitHubWebhookService {
         }
     }
 
+    /**
+     * False when this delivery ID or the same bytes under another ID were stored before. GitHub's "Redeliver" does
+     * either, and both count as processed. The repository lock is held, so an earlier receipt is complete.
+     */
     private static boolean insertProcessingReceipt(
             Connection conn, UUID repositoryId, String deliveryId, String payloadSha256,
             String eventName, Instant now) throws SQLException {
@@ -794,7 +901,7 @@ public final class SplitGitHubWebhookService {
                 INSERT INTO github_webhook_receipts (
                     repository_id, delivery_id, payload_sha256, event_name, status, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, 'PROCESSING', ?, ?)
-                ON CONFLICT (repository_id, delivery_id) DO NOTHING
+                ON CONFLICT DO NOTHING
                 """)) {
             ps.setObject(1, repositoryId);
             ps.setString(2, deliveryId);
@@ -802,7 +909,55 @@ public final class SplitGitHubWebhookService {
             ps.setString(4, eventName);
             ps.setTimestamp(5, Timestamp.from(now));
             ps.setTimestamp(6, Timestamp.from(now));
-            return ps.executeUpdate() > 0;
+            if (ps.executeUpdate() > 0) {
+                return true;
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT 1 FROM github_webhook_receipts
+                WHERE repository_id = ? AND delivery_id = ? AND payload_sha256 <> ?
+                """)) {
+            ps.setObject(1, repositoryId);
+            ps.setString(2, deliveryId);
+            ps.setString(3, payloadSha256);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    throw new DeliveryConflict();
+                }
+            }
+        }
+        recordAttempt(conn, repositoryId, deliveryId, eventName, "PROCESSED", now);
+        return false;
+    }
+
+    /** Connection health for the settings page. Best effort: it never changes the answer to GitHub. */
+    private void recordFailedAttempt(UUID repositoryId, String deliveryId, String eventName, Instant now) {
+        if (!GitHubRawWebhookVerifier.hasValidHeaders(eventName, deliveryId)) {
+            return;
+        }
+        try (Connection conn = gitciDataSource.getConnection()) {
+            recordAttempt(conn, repositoryId, deliveryId, eventName, "FAILED", now);
+        } catch (SQLException | RuntimeException failed) {
+            log.warn("GitHub webhook attempt not recorded exceptionType={}", failed.getClass().getSimpleName());
+        }
+    }
+
+    /** One row for each delivery, so a retry replaces the earlier result instead of adding a failure. */
+    private static void recordAttempt(Connection conn, UUID repositoryId, String deliveryId, String eventName,
+            String outcome, Instant now) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO github_webhook_delivery_attempts (
+                    repository_id, delivery_id, event_name, outcome, occurred_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (repository_id, delivery_id) DO UPDATE SET
+                    event_name = EXCLUDED.event_name, outcome = EXCLUDED.outcome, occurred_at = EXCLUDED.occurred_at
+                """)) {
+            ps.setObject(1, repositoryId);
+            ps.setString(2, deliveryId);
+            ps.setString(3, eventName);
+            ps.setString(4, outcome);
+            ps.setTimestamp(5, Timestamp.from(now));
+            ps.executeUpdate();
         }
     }
 
@@ -820,17 +975,7 @@ public final class SplitGitHubWebhookService {
             ps.setString(4, deliveryId);
             ps.executeUpdate();
         }
-        try (PreparedStatement ps = conn.prepareStatement("""
-                INSERT INTO github_webhook_delivery_attempts (
-                    repository_id, delivery_id, event_name, outcome, occurred_at
-                ) VALUES (?, ?, ?, 'PROCESSED', ?)
-                """)) {
-            ps.setObject(1, repositoryId);
-            ps.setString(2, deliveryId);
-            ps.setString(3, eventName);
-            ps.setTimestamp(4, Timestamp.from(now));
-            ps.executeUpdate();
-        }
+        recordAttempt(conn, repositoryId, deliveryId, eventName, "PROCESSED", now);
     }
 
     private static UUID upsertCommit(

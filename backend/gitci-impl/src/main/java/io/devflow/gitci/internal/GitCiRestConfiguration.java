@@ -103,6 +103,26 @@ public class GitCiRestConfiguration {
                 receiver::available);
     }
 
+    /**
+     * Both cleanups delete by age only. They run without a request, and Auth may not be called inside their
+     * transaction, so they do not ask it for write access.
+     */
+    @Bean
+    GitHubWebhookReceiptCleanup gitHubWebhookReceiptCleanup(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+        // The settings of the monolith's receiver do not apply here, and receipts exist in every split stack.
+        var receipts = new GitHubWebhookProperties();
+        receipts.setEnabled(true);
+        return new GitHubWebhookReceiptCleanup(jdbc, receipts, transactions,
+                WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
+    @Bean
+    GitHubDeliveryAttemptCleanup gitHubDeliveryAttemptCleanup(JdbcTemplate jdbc,
+            PlatformTransactionManager transactions) {
+        return new GitHubDeliveryAttemptCleanup(jdbc, new RepositorySecretProperties(), transactions,
+                WorkspaceWriteFence.legacyBackwardCompatible());
+    }
+
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     static StaticMethodMatcherPointcutAdvisor gitCiReadDeadline(ObjectProvider<RequestDeadline> deadline) {

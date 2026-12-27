@@ -32,7 +32,7 @@ import org.springframework.http.MediaType;
  */
 public final class GitHubRawWebhookVerifier {
 
-    public static final int DEFAULT_MAX_BODY_BYTES = 65_536;
+    public static final int DEFAULT_MAX_BODY_BYTES = 1 << 20;
     private static final Pattern DELIVERY_ID_PATTERN = Pattern.compile("^[A-Za-z0-9-]{1,128}$");
     private static final Pattern EVENT_NAME_PATTERN = Pattern.compile("^[a-z0-9_]{1,64}$");
     private static final Pattern SIGNATURE_PATTERN = Pattern.compile("^sha256=[0-9a-f]{64}$");
@@ -47,6 +47,7 @@ public final class GitHubRawWebhookVerifier {
             UUID repositoryId,
             UUID workspaceId,
             UUID boardId,
+            /** Null until a signed ping supplies it. */
             String remoteRepoId,
             String repoName,
             Instant connectionUpdatedAt) {
@@ -59,14 +60,21 @@ public final class GitHubRawWebhookVerifier {
             String detail,
             VerifiedRepository repository,
             JsonNode payload,
-            String payloadSha256) {
+            String payloadSha256,
+            boolean signed) {
 
+        /** The sender is unknown. */
         static VerificationResult fail(int status, String code, String detail) {
-            return new VerificationResult(false, status, code, detail, null, null, null);
+            return new VerificationResult(false, status, code, detail, null, null, null, false);
+        }
+
+        /** The signature is valid, but the request is not. */
+        static VerificationResult invalid(int status, String code, String detail) {
+            return new VerificationResult(false, status, code, detail, null, null, null, true);
         }
 
         static VerificationResult success(VerifiedRepository repo, JsonNode payload, String sha256) {
-            return new VerificationResult(true, 200, null, null, repo, payload, sha256);
+            return new VerificationResult(true, 200, null, null, repo, payload, sha256, true);
         }
     }
 
@@ -101,12 +109,6 @@ public final class GitHubRawWebhookVerifier {
         if (rawBody.length > maxBodyBytes) {
             return VerificationResult.fail(413, "WEBHOOK_TOO_LARGE", "Webhook payload exceeds maximum size");
         }
-        if (deliveryId == null || !DELIVERY_ID_PATTERN.matcher(deliveryId).matches()) {
-            return VerificationResult.fail(400, "WEBHOOK_INVALID_HEADER", "Invalid X-GitHub-Delivery header");
-        }
-        if (eventName == null || !EVENT_NAME_PATTERN.matcher(eventName).matches()) {
-            return VerificationResult.fail(400, "WEBHOOK_INVALID_HEADER", "Invalid X-GitHub-Event header");
-        }
         if (repositoryId == null || signature256 == null
                 || !SIGNATURE_PATTERN.matcher(signature256.toLowerCase(Locale.ROOT)).matches()) {
             return VerificationResult.fail(401, "WEBHOOK_UNAUTHORIZED", "Webhook signature verification failed");
@@ -126,20 +128,27 @@ public final class GitHubRawWebhookVerifier {
             return VerificationResult.fail(401, "WEBHOOK_UNAUTHORIZED", "Webhook signature verification failed");
         }
 
+        if (!hasValidHeaders(eventName, deliveryId)) {
+            return VerificationResult.invalid(400, "WEBHOOK_INVALID_HEADER",
+                    "Invalid X-GitHub-Event or X-GitHub-Delivery header");
+        }
         JsonNode payload;
         try {
             payload = STRICT_MAPPER.readTree(rawBody);
         } catch (Exception ex) {
-            return VerificationResult.fail(400, "WEBHOOK_INVALID_PAYLOAD", "Malformed JSON webhook payload");
+            return VerificationResult.invalid(400, "WEBHOOK_INVALID_PAYLOAD", "Malformed JSON webhook payload");
         }
         if (payload == null || !payload.isObject()) {
-            return VerificationResult.fail(400, "WEBHOOK_INVALID_PAYLOAD", "Webhook payload must be a JSON object");
+            return VerificationResult.invalid(400, "WEBHOOK_INVALID_PAYLOAD", "Webhook payload must be a JSON object");
         }
 
         JsonNode repoIdNode = payload.path("repository").path("id");
-        if (!repoIdNode.isIntegralNumber() || !repoIdNode.canConvertToLong() || repoIdNode.longValue() <= 0
-                || !Long.toString(repoIdNode.longValue()).equals(repo.remoteRepoId())) {
-            return VerificationResult.fail(401, "WEBHOOK_UNAUTHORIZED", "Webhook repository mismatch");
+        // A new or reconnected repository has no GitHub ID yet. Only a signed ping may supply it.
+        boolean expected = repoIdNode.isIntegralNumber() && repoIdNode.canConvertToLong() && repoIdNode.longValue() > 0
+                && (repo.remoteRepoId() == null ? "ping".equals(eventName)
+                        : Long.toString(repoIdNode.longValue()).equals(repo.remoteRepoId()));
+        if (!expected) {
+            return VerificationResult.invalid(401, "WEBHOOK_UNAUTHORIZED", "Webhook repository mismatch");
         }
 
         return VerificationResult.success(
@@ -148,6 +157,11 @@ public final class GitHubRawWebhookVerifier {
                         repo.remoteRepoId(), repo.repoName(), repo.connectionUpdatedAt()),
                 payload,
                 sha256Hex(rawBody));
+    }
+
+    static boolean hasValidHeaders(String eventName, String deliveryId) {
+        return deliveryId != null && DELIVERY_ID_PATTERN.matcher(deliveryId).matches()
+                && eventName != null && EVENT_NAME_PATTERN.matcher(eventName).matches();
     }
 
     private static boolean isJsonMediaType(String contentType) {
