@@ -4,20 +4,22 @@
 >
 > Companion to `PRODUCT_SPEC.md` / `PRODUCT_SPEC_VI.md`. Read that first for *what* and *why*; this document covers *how* the system is structured.
 >
-> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9).
+> **Status:** Architecture style, module boundaries, and tech stack are decided (see Section 9). The system is moving from the modular monolith to five services under T-085. Sections 1 to 7 describe the monolith unless they say otherwise. For the split runtime, the [T-085 design](../openspec/changes/t-085-five-service-migration/design.md) takes precedence.
 
 ---
 
 ## 1. Architecture style & rationale
 
-**Decision: modular monolith.** One codebase, one deployable backend service, internally split into modules with strict boundaries — not a distributed microservices system.
+**Original decision: modular monolith.** One codebase, one deployable backend service, internally split into modules with strict boundaries. The table below records the reasoning at that time.
+
+**Current direction (T-085, in progress): five services.** The module boundaries made the extraction path in [Section 8](#8-scaling-path--extracting-a-module) usable, so Auth, Board, GitCI, AI and Notification are being split into separate services behind one gateway. Each service has its own database, and distributed events go through RabbitMQ. `backend/app` keeps the monolith as an isolated comparison build.
 
 **Why, given the constraints (2-person team, one semester, must ship a real, working, deployable product):**
 
 | Option | Operational cost | Risk if time runs short | Verdict |
 |---|---|---|---|
 | Modular monolith | Low — one deploy pipeline, one database, no inter-service network | Low — cut scope inside a module, other modules unaffected | **Chosen** |
-| Real microservices | High — N deploy pipelines, service discovery, distributed failure modes | High — one unfinished service can block everything that depends on it | Rejected for this project's scope |
+| Real microservices | High — N deploy pipelines, service discovery, distributed failure modes | High — one unfinished service can block everything that depends on it | Not chosen at the start; adopted later through T-085 |
 
 The priority for this project is **shipping a working, real, deployable product**, not maximizing the number of independently deployed services. A modular monolith still demonstrates service-oriented thinking — clear module boundaries, explicit communication contracts, and a documented path to extraction — without taking on distributed-systems risk that two people can't absorb in one semester.
 
@@ -277,7 +279,7 @@ Without `AI_REQUIRE_PROVIDER=true`, a missing key falls back to the deterministi
 - Respect module boundaries strictly: never write code in one module folder that imports another module's internal files (models, repositories, services) directly. Cross-module interaction goes through the event bus or an explicitly exported public interface function.
 - When adding a new cross-module interaction, first check [Section 4](#4-communication-contract--event-bus) for an existing event that fits. If none fits, propose a new event following the same naming pattern (`domain.event_past_tense`) rather than reaching into another module directly.
 - The AI service module is the single implementation behind both the chat gateway and the MCP server — when adding a capability to one, check whether it belongs in AI service so both access paths get it, rather than implementing it twice.
-- Do not introduce Kubernetes, a message broker, or additional deployable services unless explicitly asked — the current architecture is deliberately a single deployable unit (see Section 7).
+- The approved deployables are the monolith `app`, the five `service-*` runners and `gateway`, with RabbitMQ as the broker of the split runtime (T-085). Do not add Kubernetes, another broker or more deployables unless explicitly asked. Do not add a broker to the monolith.
 - The backend is Java/Spring Boot, not Node.js — do not generate Node/Express code for the backend even if earlier context or training data defaults there.
 - Always apply production-grade standards per Section 9.2 and `PRODUCT_SPEC.md` Section 8: validation, error handling, rate limiting, and observability are mandatory requirements for every endpoint.
 - Do not add Supabase. For Redis, adhere to the staged approach in Section 9.1 (in-memory first, Redis when distributed coordination is needed).
