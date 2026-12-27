@@ -92,6 +92,8 @@ final class ScopedReads {
                 case "members" -> "notification".equals(caller);
                 // The address of an email alert, and which members still exist for the cleanup of their settings.
                 case "email", "known-members" -> "notification".equals(caller);
+                // Whether a workspace still exists, before a chat message about it leaves.
+                case "workspace" -> "notification".equals(caller);
                 // Notification needs it so that nobody is alerted about their own pull request.
                 case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
@@ -106,6 +108,8 @@ final class ScopedReads {
                 case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts",
                         "active-task-contexts", "known-boards" -> "notification".equals(caller);
                 case "task-titles" -> "ai".equals(caller);
+                // The title in a chat message.
+                case "task-title" -> "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -122,7 +126,7 @@ final class ScopedReads {
                 return false;
             }
         }
-        if ("email".equals(path[4]) || "task-titles".equals(path[4])) {
+        if ("email".equals(path[4]) || "workspace".equals(path[4]) || "task-titles".equals(path[4])) {
             return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
         if (isUuidList(path[4])) {

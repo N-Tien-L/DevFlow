@@ -59,6 +59,11 @@ class NotificationBoardScopedReadTest {
                 assertEquals("", reads.get("board", "task-context/" + workspace + "/" + foreign));
                 assertEquals("", reads.get("board", "task-context/" + workspace + "/" + archived));
                 assertEquals(403, status(origin, key, "gitci", "task-context/" + workspace + "/" + task));
+                assertEquals("Visible task", reads.get("board", "task-title/" + workspace + "/" + task));
+                for (UUID hidden : List.of(foreign, archived, UUID.randomUUID())) {
+                    assertEquals("", reads.get("board", "task-title/" + workspace + "/" + hidden));
+                }
+                assertEquals(403, status(origin, key, "gitci", "task-title/" + workspace + "/" + task));
                 assertEquals("true", gitCiReads.get("board", "task/" + workspace + "/" + task));
                 assertEquals("false", gitCiReads.get("board", "task/" + workspace + "/" + archived));
                 String visibility = "task-visible/" + workspace + "/";

@@ -588,7 +588,7 @@ class NotificationEmailSplitIntegrationTest {
 
     @Test
     void theFiveJobsAreRegisteredOnceOnTheirOwnBoundedThreads() {
-        assertThat(jobs.registered()).containsExactly("NotificationCleanup.purge", "NotificationDeviceCleanup.purgeRevoked",
+        assertThat(jobs.registered()).containsExactly("ChatWebhookCleanup.retain", "NotificationCleanup.purge", "NotificationDeviceCleanup.purgeRevoked",
                 "NotificationEmailCleanup.removeOrphans", "NotificationEmailCleanup.retain",
                 "NotificationEmailScheduler.dispatch", "NotificationEmailScheduler.scheduleDigests");
         var pool = service.getBean("notificationEmailExecutor",

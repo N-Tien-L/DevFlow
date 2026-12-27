@@ -16,11 +16,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 final class NotificationOwnerReads {
     private NotificationOwnerReads() {}
 
-    record Auth(ScopedReads reads) implements AuthApi {
+    record Auth(ScopedReads reads, Function<UUID, List<WorkspaceSummary>> workspaces) implements AuthApi {
         @Override
         public boolean isWorkspaceMember(UUID userId, UUID workspaceId) {
             return OwnerAnswers.decision(reads.get("auth", "member/" + workspaceId + "/" + userId,
@@ -29,7 +30,7 @@ final class NotificationOwnerReads {
 
         @Override public Optional<UserSummary> findUser(UUID userId) { throw unsupported(); }
         @Override public Map<UUID, UserSummary> findUsers(Collection<UUID> userIds) { throw unsupported(); }
-        @Override public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) { throw unsupported(); }
+        @Override public List<WorkspaceSummary> findWorkspacesForUser(UUID userId) { return workspaces.apply(userId); }
         @Override public Optional<UUID> findUserIdByGitHubId(long githubUserId) { throw unsupported(); }
         @Override public Optional<String> findVerifiedEmail(UUID userId) { throw unsupported(); }
     }

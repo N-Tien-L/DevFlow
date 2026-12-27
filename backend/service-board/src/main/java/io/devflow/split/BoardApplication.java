@@ -122,6 +122,8 @@ public final class BoardApplication {
             case "task-titles" -> json(jdbc.queryForList("SELECT t.title " + active
                     + " ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT 50",
                     String.class, workspace));
+            case "task-title" -> jdbc.queryForList("SELECT t.title " + active + " AND t.id=?",
+                    String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
             case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
