@@ -230,8 +230,13 @@ class GitCiSplitHttpIntegrationTest {
 
     @Test
     void disconnectStopsQueuedAndRunningLogJobsEvenAfterReconnect() throws Exception {
+        assertDisconnectStopsLogJobs("acme/log-race", false);
+        assertDisconnectStopsLogJobs("acme/log-race-failed", true);
+    }
+
+    private static void assertDisconnectStopsLogJobs(String name, boolean fetchFails) throws Exception {
         var created = JSON.readTree(call(gateway, "POST", REPOSITORIES, OWNER_USER,
-                register("acme/log-race"), 201, null).body());
+                register(name), 201, null).body());
         UUID id = UUID.fromString(created.path("repository").path("id").asText());
         String oldSecret = created.path("webhookSecret").asText();
         UUID running = addLogJob(id, "7001", Instant.now().minusSeconds(60));
@@ -239,7 +244,8 @@ class GitCiSplitHttpIntegrationTest {
         var worker = new GitCiLogFetchAndOutboxWorker(runtime, (repository, remote, run, attempt, sha) -> {
             assertThat(run).isEqualTo("7001");
             call(gateway, "DELETE", REPOSITORIES + "/" + id, OWNER_USER, null, 204, null);
-            call(gateway, "POST", REPOSITORIES, OWNER_USER, register("acme/log-race"), 201, null);
+            call(gateway, "POST", REPOSITORIES, OWNER_USER, register(name), 201, null);
+            if (fetchFails) throw new IOException("synthetic provider failure");
             return "compilation failed near " + oldSecret;
         }, REPOSITORY_KEY);
 

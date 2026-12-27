@@ -115,7 +115,8 @@ final class CiLogFetchWorker {
             List<String> secrets = java.util.stream.Stream.of(properties.token(target.repository(), target.remoteId()),
                     binding == null ? null : binding.getCurrent(), binding == null ? null : binding.getPrevious())
                     .filter(java.util.Objects::nonNull).toList();
-            CiLogSanitizer.Excerpt excerpt = sanitizer.extract(github.fetch(claim.target(), deadline), secrets, deadline);
+            CiLogSanitizer.Excerpt excerpt = sanitizer.extract(
+                    github.fetch(claim.target(), deadline, () -> stillClaimed(claim)), secrets, deadline);
             boolean saved = Boolean.TRUE.equals(transactions.execute(status -> complete(claim, excerpt)));
             outcome(saved ? "ready" : "stale", "NONE");
             if (saved) metrics.counter("devflow.gitci.ci.outbox.outcomes", "outcome", "enqueued").increment();
@@ -275,6 +276,12 @@ final class CiLogFetchWorker {
     private boolean lockAttempt(Claim claim) {
         timeouts(jdbc);
         return !jdbc.queryForList("SELECT id FROM ci_pipelines WHERE id=? FOR UPDATE", UUID.class, claim.pipeline()).isEmpty();
+    }
+
+    private boolean stillClaimed(Claim claim) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM ci_log_fetch_jobs WHERE pipeline_id=? AND status='PROCESSING' AND claim_token=?)
+                """, Boolean.class, claim.pipeline(), claim.token())) && stillBound(claim);
     }
 
     private boolean stillBound(Claim claim) {

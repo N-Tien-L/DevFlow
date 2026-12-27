@@ -262,7 +262,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         assertThat(count("ci_failure_event_outbox")).isZero();
         verifyNoInteractions(github);
         var ready = archive("Authorization: Bearer " + TOKEN + "\n##[error] Build failed: assertion mismatch\ndetails\n");
-        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(call.<GitHubActionsReadClient.Target>getArgument(0))
                     .isEqualTo(new GitHubActionsReadClient.Target(REPOSITORY, "123", "https://github.com/example/repo", "777", 1, SHA));
@@ -375,7 +375,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         ciProperties.setRepositoryBacklog(1);
         try {
             assertThat(send(workflow(1, "failure"), UUID.randomUUID().toString())).isEqualTo(204);
-            when(github.fetch(any(), anyLong())).thenReturn(archive("Error: pending publisher"));
+            when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: pending publisher"));
             fetch.runOne();
             assertThat(send(workflow(2, "failure"), UUID.randomUUID().toString())).isEqualTo(503);
             assertThat(count("ci_pipelines")).isOne();
@@ -392,7 +392,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
     void sustainsOneHundredCompletedFailuresPerMinuteForTenMinutesWithSlowGitHub() throws Exception {
         consumer.record = false;
         var source = archive("Error: synthetic load-test assertion");
-        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
             TimeUnit.MILLISECONDS.sleep(700);
             return source;
         });
@@ -445,7 +445,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         var resume = new CountDownLatch(1);
         var first = archive("Error: stale context");
         var second = archive("Error: current context");
-        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
             delayed.countDown();
             if (!resume.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("synthetic latch timed out");
             return first;
@@ -477,7 +477,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         UUID pipeline = jdbc.queryForObject("SELECT id FROM ci_pipelines", UUID.class);
         String reference = "ci-log:" + jdbc.queryForObject("SELECT id FROM ci_failures", UUID.class);
         assertThat(memberRead(pipeline, reference, member).status()).isEqualTo(Status.NOT_READY);
-        when(github.fetch(any(), anyLong())).thenReturn(archive("Error: synthetic CI assertion failed"));
+        when(github.fetch(any(), anyLong(), any())).thenReturn(archive("Error: synthetic CI assertion failed"));
         fetch.runOne();
         var request = CiFailureLogReadRequestedEvent.forWorkspaceMember(UUID.randomUUID(), pipeline, reference, workspace, member, 14);
         events.publishEvent(request);
@@ -504,7 +504,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
             assertThat(second.get(8, TimeUnit.SECONDS)).isEqualTo(204);
             assertThat(count("ci_failures")).isOne();
             assertThat(count("ci_log_fetch_jobs")).isOne();
-            when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+            when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
                 fetching.countDown();
                 if (!resume.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("synthetic latch timed out");
                 return archive("Error: deleted repository");
@@ -523,7 +523,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
 
     @Test void permissionFailureIsDurableAndReadyWriteRollsBackWithTheOutbox() throws Exception {
         assertThat(send(workflow(1, "failure"), UUID.randomUUID().toString())).isEqualTo(204);
-        when(github.fetch(any(), anyLong())).thenThrow(new GitHubActionsReadClient.FetchFailure(
+        when(github.fetch(any(), anyLong(), any())).thenThrow(new GitHubActionsReadClient.FetchFailure(
                 GitHubActionsReadClient.Kind.DENIED, "CREDENTIAL_NOT_CONFIGURED")).thenReturn(archive("Error: recovered"));
         fetch.runOne();
         assertThat(jdbc.queryForObject("SELECT log_status FROM ci_failures", String.class)).isEqualTo("PERMISSION_DENIED");
@@ -562,7 +562,7 @@ class CiWorkflowWebhookHttpIntegrationTest extends SharedPostgresDatabase {
         assertThat(count("ci_failures")).isEqualTo(3);
         assertThat(count("ci_log_fetch_jobs")).isEqualTo(3);
 
-        when(github.fetch(any(), anyLong())).thenAnswer(call -> {
+        when(github.fetch(any(), anyLong(), any())).thenAnswer(call -> {
             GitHubActionsReadClient.Target target = call.getArgument(0);
             return archive("Error: repo=" + target.remoteId() + " attempt=" + target.attempt());
         });

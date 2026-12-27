@@ -133,6 +133,46 @@ class GitHubPullRequestReaderTest {
     }
 
     @Test
+    void boundsTheConnectionLookupAndSkipsItOnceTheDeadlinePassed() throws Exception {
+        var lookups = new java.util.concurrent.atomic.AtomicInteger();
+        var reader = reader(81, 81, false);
+        long start = System.nanoTime();
+        var stuck = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"),
+                new GitHubPullRequestReader.CallLimit(Instant.now().plusMillis(200), () -> {
+                    lookups.incrementAndGet();
+                    try {
+                        Thread.sleep(10_000);
+                    } catch (InterruptedException cancelled) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return true;
+                }));
+        assertThat(stuck.headSha()).isNull();
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(5));
+        assertThat(paths).isEmpty();
+        assertThat(lookups).hasValue(1);
+
+        // The lookup before the reviews uses up the budget, so the checks start neither a lookup nor a call.
+        lookups.set(0);
+        var late = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"),
+                new GitHubPullRequestReader.CallLimit(Instant.now().plusSeconds(2), () -> {
+                    if (lookups.incrementAndGet() == 3) {
+                        try {
+                            Thread.sleep(10_000);
+                        } catch (InterruptedException cancelled) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return true;
+                }));
+        assertThat(late.headSha()).isEqualTo(SHA);
+        assertThat(late.reviewAvailability()).isEqualTo(UNAVAILABLE);
+        assertThat(late.checksAvailability()).isEqualTo(UNAVAILABLE);
+        assertThat(lookups).hasValue(3);
+        assertThat(paths).hasSize(2);
+    }
+
+    @Test
     void doesNotRetryRejectedMetadataOrFetchEitherSource() throws Exception {
         var result = reader(81, 81, false, Failure.REJECTED)
                 .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);

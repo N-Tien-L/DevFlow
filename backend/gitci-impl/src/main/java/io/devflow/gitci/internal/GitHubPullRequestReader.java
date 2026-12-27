@@ -31,9 +31,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -129,9 +132,7 @@ class GitHubPullRequestReader {
             long installationId = binding.installationId();
             requireQuota(installationId);
             ProviderRequest request = (operation, path, credential, body) -> {
-                if (!limit.connected().getAsBoolean()) {
-                    throw new ProviderFailure(REJECTED);
-                }
+                requireConnected(limit.connected(), deadline);
                 return request(binding, operation, path, credential, body, deadline);
             };
             String token = tokens.token(binding,
@@ -170,6 +171,30 @@ class GitHubPullRequestReader {
         } finally {
             slots.release();
             record("details", outcome, start);
+        }
+    }
+
+    /** The lookup may wait for a database connection, so it runs apart and gets no more than the time left. */
+    private static void requireConnected(BooleanSupplier connected, long deadline) {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+            throw new ProviderFailure(BUDGET);
+        }
+        var lookup = new FutureTask<>(connected::getAsBoolean);
+        Thread.ofVirtual().start(lookup);
+        try {
+            if (!lookup.get(remaining, TimeUnit.NANOSECONDS)) {
+                throw new ProviderFailure(REJECTED);
+            }
+        } catch (TimeoutException late) {
+            throw new ProviderFailure(BUDGET);
+        } catch (ExecutionException unknown) {
+            throw new ProviderFailure(REJECTED);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new ProviderFailure(INTERRUPTED);
+        } finally {
+            lookup.cancel(true);
         }
     }
 
