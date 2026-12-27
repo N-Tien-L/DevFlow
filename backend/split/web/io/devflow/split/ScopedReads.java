@@ -104,6 +104,7 @@ final class ScopedReads {
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);
+                case "task-titles" -> "ai".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -119,6 +120,9 @@ final class ScopedReads {
             } catch (NumberFormatException invalid) {
                 return false;
             }
+        }
+        if ("task-titles".equals(path[4])) {
+            return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
         if (isTaskList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()
