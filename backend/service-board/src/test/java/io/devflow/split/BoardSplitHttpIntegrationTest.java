@@ -2356,8 +2356,9 @@ class BoardSplitHttpIntegrationTest {
     void deniesClosedAndOptionalRoutesAtOwner() throws Exception {
         assertThat(json(call(owner, "DELETE", "/api/v1/boards/" + BOARD, USER, null, null, 403))
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
-                null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
+        // Attachment routes are served since W2B.4. Deleting a task, which would remove them, is not.
+        assertThat(json(call(owner, "DELETE", "/api/v1/tasks/" + UUID.randomUUID(), USER, null, null, 403))
+                .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         // from-draft is served since W2B.3, so its service is now present.
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);
         String rules = "/api/v1/boards/" + BOARD + "/automation-rules";
@@ -2373,7 +2374,7 @@ class BoardSplitHttpIntegrationTest {
         assertThat(json(call(owner, "DELETE", rule, USER, null, null, 403)).path("code").asText())
                 .isEqualTo("ROUTE_CLOSED");
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationService.class)).isEmpty();
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AttachmentDeletionWorker.class)).isEmpty();
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AccountCleanupProcessor.class)).isEmpty();
     }
 
     @Test

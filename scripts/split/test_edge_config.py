@@ -48,6 +48,16 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn('Referrer-Policy "no-referrer"', self.conf)
         self.assertIn('X-Content-Type-Options "nosniff"', self.conf)
 
+    def test_policy_allows_the_storage_origin_for_uploads_and_previews_only(self):
+        [policy] = re.findall(r'add_header Content-Security-Policy "([^"]+)"', self.conf)
+        directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
+        self.assertEqual(directives["connect-src"], "'self' ${DEVFLOW_STORAGE_ORIGIN}")
+        self.assertEqual(directives["img-src"],
+                         "'self' data: blob: https://avatars.githubusercontent.com ${DEVFLOW_STORAGE_ORIGIN}")
+        self.assertEqual(self.conf.count("DEVFLOW_STORAGE_ORIGIN"), 2)
+        for directive in ("default-src", "script-src", "frame-src"):
+            self.assertNotIn("STORAGE", directives[directive])
+
     def test_logs_never_hold_a_query_string(self):
         """Verification, reset and invitation links carry their secret in the query."""
         [log_format] = re.findall(r"log_format edge (.+?);", self.conf, re.S)
@@ -113,7 +123,8 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertEqual(rules["default-src"], ["'self'"])
         self.assertEqual(rules["script-src"], ["'self'", turnstile])
         self.assertEqual(rules["frame-src"], [turnstile])
-        self.assertEqual(rules["connect-src"], ["'self'"])
+        # Uploads go straight to attachment storage, the one other origin.
+        self.assertEqual(rules["connect-src"], ["'self'", "${DEVFLOW_STORAGE_ORIGIN}"])
         for closed in ("object-src", "frame-ancestors"):
             self.assertEqual(rules[closed], ["'none'"])
         for own in ("base-uri", "form-action"):

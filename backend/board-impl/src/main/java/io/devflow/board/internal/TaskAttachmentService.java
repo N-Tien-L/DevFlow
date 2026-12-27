@@ -105,6 +105,15 @@ public class TaskAttachmentService {
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
 
+    /** Split Board calls this before an attachment route: a storage that is off or down answers 503. */
+    public void requireStorage() {
+        try {
+            objectStorageClient.requireAvailable();
+        } catch (ObjectStorageException exception) {
+            throw storageUnavailable();
+        }
+    }
+
     public PresignTaskAttachmentResponse presignUpload(UUID taskId, PresignTaskAttachmentRequest request) {
         UUID actorId = actorProvider.requireUserId();
         try {

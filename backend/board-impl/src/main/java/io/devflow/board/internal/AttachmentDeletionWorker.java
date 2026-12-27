@@ -247,11 +247,10 @@ public class AttachmentDeletionWorker {
                         continue;
                     }
                     if (attachmentRepository.deleteIfPending(pending.getId()) == 1) {
-                        outboxRepository.save(new AttachmentDeletionOutboxEntity(
-                                TaskAttachmentService.stagingObjectKey(pending.getObjectKey()),
-                                pending.getWorkspaceId(),
-                                now,
-                                now));
+                        // The permanent key too: a confirm that copied the file and then could neither commit
+                        // nor clean up leaves it behind. Deleting a missing object succeeds.
+                        outboxRepository.saveAll(toOutboxEntries(pending.getObjectKey(), pending.getWorkspaceId(),
+                                pending.getStatus(), pending.getExpiresAt(), now));
                         count++;
                     }
                 }

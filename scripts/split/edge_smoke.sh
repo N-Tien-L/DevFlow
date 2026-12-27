@@ -14,7 +14,7 @@ edge_expect() {
 
 published=$(docker ps --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --format '{{.Ports}}' |
     tr ',' '\n' | grep -e '->' | tr -d ' ' | sort)
-[[ "$published" == "127.0.0.1:$DEVFLOW_INBOX_PORT->8025/tcp"$'\n'"127.0.0.1:$DEVFLOW_EDGE_PORT->443/tcp" ]]
+[[ "$published" == "127.0.0.1:$DEVFLOW_INBOX_PORT->8025/tcp"$'\n'"127.0.0.1:$DEVFLOW_EDGE_PORT->443/tcp"$'\n'"127.0.0.1:$DEVFLOW_STORAGE_PORT->9000/tcp" ]]
 
 for path in / /boards/abc /workspaces/abc/settings; do
     edge_expect '200 text/html*' "$origin$path"
@@ -26,6 +26,8 @@ script=${BASH_REMATCH[0]}
 edge_expect '200 application/javascript*' "$origin$script"
 headers=$(edge -o /dev/null -D - "$origin/")
 grep -qi '^content-security-policy: default-src' <<<"$headers"
+storage_origin="http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
+[[ "$headers" == *"connect-src 'self' $storage_origin;"* && "$headers" == *"avatars.githubusercontent.com $storage_origin;"* ]]
 # An API path never falls back to the web page.
 for path in /api/v1/unknown /api/v1/auth/invitations/preview /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
@@ -76,6 +78,60 @@ newcomer_me() {
     edge -o /dev/null -w '%{http_code}' -H @- "$origin/api/v1/auth/me" <<<"Authorization: Bearer $newcomer_access"
 }
 [[ "$(newcomer_me)" == 200 ]]
+
+# An attachment goes up and comes down through the public addresses only. The newcomer is in no workspace.
+files() { curl -sS --max-time 10 --resolve "$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT:127.0.0.1" "$@"; }
+expect_code() {  # expected status, then a command that prints one
+    local expected=$1 actual
+    shift
+    actual=$("$@" -o /dev/null -w '%{http_code}')
+    [[ "$actual" == "$expected" ]] || { echo "FAIL attachment: got $actual, expected $expected" >&2; return 1; }
+}
+json_post() { edge_get -X POST -H 'Content-Type: application/json' -H "Origin: $origin" --data "$@"; }
+upload_file=$(mktemp)
+{ printf '\x89PNG\r\n\x1a\n'; head -c 200 /dev/urandom; } > "$upload_file"
+attachments="$origin/api/v1/tasks/$task_id/attachments"
+reservation="{\"filename\":\"smoke.png\",\"contentType\":\"image/png\",\"byteSize\":$(stat -c %s "$upload_file")}"
+presigned=$(json_post "$reservation" --fail-with-body "$attachments/presign")
+attachment_id=$(field attachmentId <<<"$presigned")
+upload_url=$(field uploadUrl <<<"$presigned")
+[[ "$upload_url" == "$storage_origin/devflow-attachments/"* ]]
+preflight() {
+    files -o /dev/null -D - -X OPTIONS -H "Origin: $1" -H 'Access-Control-Request-Method: PUT' \
+        -H 'Access-Control-Request-Headers: content-type' "$upload_url"
+}
+allowed=$(preflight "$origin")
+grep -qi "^access-control-allow-origin: $origin" <<<"$allowed"
+refused=$(preflight https://evil.example)
+! grep -qi '^access-control-allow-origin:' <<<"$refused"
+expect_code 200 files -X PUT -H 'Content-Type: image/png' -H "Origin: $origin" --data-binary @"$upload_file" "$upload_url"
+expect_code 201 json_post "{\"attachmentId\":\"$attachment_id\"}" "$attachments"
+attachment="$origin/api/v1/attachments/$attachment_id"
+download_url=$(edge_get --fail-with-body "$attachment/download" | field downloadUrl)
+files "$download_url" | cmp - "$upload_file"
+expect_code 403 files "${download_url%%\?*}"  # Signed or nothing.
+newcomer_call() { edge -H @- "$@" <<<"Authorization: Bearer $newcomer_access"; }
+expect_code 404 newcomer_call "$attachments"
+expect_code 404 newcomer_call "$attachment/download"
+expect_code 404 newcomer_call -X DELETE -H "Origin: $origin" "$attachment"
+expect_code 404 newcomer_call -X POST -H 'Content-Type: application/json' -H "Origin: $origin" \
+    --data "$reservation" "$attachments/presign"
+expect_code 204 edge_get -X DELETE -H "Origin: $origin" "$attachment"
+for i in {1..20}; do
+    [[ $(files -o /dev/null -w '%{http_code}' "$download_url") != 404 ]] || break
+    sleep 1
+done
+expect_code 404 files "$download_url"
+rm -f "$upload_file"
+
+# Without storage, attachment routes refuse and the board keeps working.
+stack stop minio >/dev/null
+expect_code 503 json_post "$reservation" "$attachments/presign"
+expect_code 200 edge_get "$origin/api/v1/boards/$board_id"
+stack exec -T board curl -fsS --max-time 4 -o /dev/null http://localhost:8081/actuator/health/readiness
+stack up -d --wait --no-deps minio >/dev/null
+expect_code 200 edge_get "$attachments"
+echo "Attachments through the public addresses, refused foreign user, storage outage: PASS"
 public_post forgot-password 202 <<<"{\"email\":\"$newcomer\"}"
 mail_token=$(mailed_token reset-password)
 public_post reset-password 200 <<<"{\"token\":\"$mail_token\",\"newPassword\":\"$second_password\"}"

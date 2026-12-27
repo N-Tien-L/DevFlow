@@ -52,7 +52,7 @@ import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProc
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.testcontainers.containers.PostgreSQLContainer;
 
-/** Recurring tasks, draft saving and the two scheduled jobs of the split Board (W2B.3). */
+/** Recurring tasks, draft saving and their two scheduled jobs in the split Board (W2B.3). */
 class BoardRecurringSplitIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -140,14 +140,17 @@ class BoardRecurringSplitIntegrationTest {
     }
 
     @Test
-    void onlyTheTwoJobsOfThisSliceAreScheduled() {
+    void onlyTheFourServedJobsAreScheduled() {
         var processor = owner.getBean(ScheduledAnnotationBeanPostProcessor.class);
         assertThat(processor.getScheduledTasks().stream().map(Object::toString))
                 .containsExactlyInAnyOrder(
                         "io.devflow.board.internal.BoardRecurringTaskScheduler.pollDueSchedules",
-                        "io.devflow.board.internal.BoardDraftSaveService.scheduledPurgeExpiredReceipts");
+                        "io.devflow.board.internal.BoardDraftSaveService.scheduledPurgeExpiredReceipts",
+                        "io.devflow.board.internal.AttachmentDeletionWorker.scheduledProcessDue",
+                        "io.devflow.board.internal.AttachmentDeletionWorker.scheduledSweepExpiredPending");
         var scheduler = owner.getBean(ThreadPoolTaskScheduler.class);
-        assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(1);
+        // One for a delete that waits for storage, one for everything else.
+        assertThat(scheduler.getScheduledThreadPoolExecutor().getCorePoolSize()).isEqualTo(2);
     }
 
     @Test

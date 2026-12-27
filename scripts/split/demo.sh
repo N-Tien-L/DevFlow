@@ -24,11 +24,16 @@ host=devflow.localhost
 target=devflow-demo
 export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets SPLIT_AI_DETERMINISTIC_FIXTURE=true
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
+export DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=${DEVFLOW_STORAGE_PORT:-9000}
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml "$@"; }
 sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
 
 create_credentials() {
-    [[ ! -e "$SPLIT_SECRETS" ]] || return 0
+    if [[ -e "$SPLIT_SECRETS" ]]; then
+        # A state from before attachments has no storage keys yet.
+        add_storage_secrets "$SPLIT_SECRETS"
+        return 0
+    fi
     # The database keeps the passwords of its first start, so new ones would lock every service out.
     if docker volume inspect "${COMPOSE_PROJECT_NAME}_pgdata" >/dev/null 2>&1; then
         echo "Demo data exists but $SPLIT_SECRETS is missing. Restore it or run: $0 reset" >&2
@@ -66,6 +71,7 @@ up() {
     stack up -d --wait --wait-timeout 240
     echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
+    echo "Attachments are stored locally; the browser reaches them at http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
     echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
     echo "Bot check and AI summaries use published test values, not real providers."
 }
