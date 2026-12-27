@@ -84,7 +84,7 @@ final class ScopedReads {
     private static boolean isAllowedRead(String owner, String caller, String read) {
         return switch (owner) {
             case "auth" -> switch (read) {
-                case "member" -> "gitci".equals(caller) || "notification".equals(caller);
+                case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
                 case "actor" -> "gitci".equals(caller);
                 default -> false;
             };

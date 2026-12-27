@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -51,6 +52,15 @@ public class BoardRecurringTaskScheduler {
     private static final int WRITE_TX_TIMEOUT_SECONDS = 6;
     private static final long FULL_COLUMN_BACKOFF_MINUTES = 5;
 
+    /**
+     * Surrounds one due run before its transaction opens. A deployment that keeps membership in another service
+     * obtains its answers here, and returns {@code false} without running when it cannot. The monolith has none.
+     */
+    @FunctionalInterface
+    public interface RunAccess {
+        boolean run(UUID scheduleId, BooleanSupplier run);
+    }
+
     private final BoardRecurringTaskRepository recurringRepository;
     private final BoardRecurringTaskRunRepository runRepository;
     private final BoardRepository boardRepository;
@@ -63,6 +73,7 @@ public class BoardRecurringTaskScheduler {
     private final Clock clock;
     private final boolean enabled;
     private final BoardWorkspaceWriteFence writeFence;
+    private final RunAccess runAccess;
 
     @org.springframework.beans.factory.annotation.Autowired
     public BoardRecurringTaskScheduler(
@@ -77,7 +88,8 @@ public class BoardRecurringTaskScheduler {
             PlatformTransactionManager transactionManager,
             ObjectProvider<Clock> clockProvider,
             @Value("${devflow.board.recurring.enabled:true}") boolean enabled,
-            BoardWorkspaceWriteFence writeFence) {
+            BoardWorkspaceWriteFence writeFence,
+            ObjectProvider<RunAccess> runAccess) {
         this.recurringRepository = recurringRepository;
         this.runRepository = runRepository;
         this.boardRepository = boardRepository;
@@ -92,6 +104,7 @@ public class BoardRecurringTaskScheduler {
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
         this.enabled = enabled;
         this.writeFence = writeFence;
+        this.runAccess = runAccess.getIfAvailable(() -> (scheduleId, run) -> run.getAsBoolean());
     }
 
     @Scheduled(fixedDelayString = "${devflow.board.recurring.poll-interval:PT1M}")
@@ -158,6 +171,10 @@ public class BoardRecurringTaskScheduler {
     }
 
     private boolean executeDueSchedule(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {
+        return runAccess.run(scheduleId, () -> executeWithAccess(scheduleId, boardIdHint, referenceNow));
+    }
+
+    private boolean executeWithAccess(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {
         Instant now = referenceNow.truncatedTo(ChronoUnit.MICROS);
         Instant[] claimedSlot = new Instant[1];
         UUID[] resolvedBoardId = new UUID[]{boardIdHint};
