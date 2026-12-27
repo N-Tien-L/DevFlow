@@ -39,8 +39,9 @@ scripts/split/demo.sh stop    # keeps all data
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
 - CI failure summaries come from the labelled deterministic fixture, not from a model.
-- `apps` uses the range `172.30.85.0/24`, because the gateway believes
-  `X-Forwarded-For` from one fixed address. If it collides with another network,
+- `apps` uses the range `10.213.85.0/24`, because the gateway believes
+  `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
+  172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,
   set `DEVFLOW_APPS_PREFIX` and the matching `DEVFLOW_SPLIT_TRUSTED_PROXIES`.
 - The recovery commands below read `COMPOSE_FILE`. They have not been tried on
   this project yet.

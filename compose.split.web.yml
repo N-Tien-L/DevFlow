@@ -5,8 +5,8 @@ networks:
     # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
     ipam:
       config:
-        - subnet: ${DEVFLOW_APPS_PREFIX:-172.30.85}.0/24
-          ip_range: ${DEVFLOW_APPS_PREFIX:-172.30.85}.128/25
+        - subnet: ${DEVFLOW_APPS_PREFIX:-10.213.85}.0/24
+          ip_range: ${DEVFLOW_APPS_PREFIX:-10.213.85}.128/25
   edge:
     # Without masquerading the web container answers its published port but cannot open connections to the internet.
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
@@ -35,7 +35,7 @@ services:
       - /tmp:size=8m
     mem_limit: 64m
     networks:
-      apps: {ipv4_address: "${DEVFLOW_APPS_PREFIX:-172.30.85}.10"}
+      apps: {ipv4_address: "${DEVFLOW_APPS_PREFIX:-10.213.85}.10"}
       edge: {}
     ports: ["127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"]
     environment:
@@ -55,7 +55,7 @@ services:
   gateway:
     environment:
       DEVFLOW_ALLOWED_ORIGINS: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
-      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-172\.30\.85\.10}
+      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-10\.213\.85\.10}
 
   auth:
     networks: [apps, data, egress]

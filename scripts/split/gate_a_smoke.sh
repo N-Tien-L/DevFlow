@@ -12,8 +12,8 @@ SPLIT_SECRETS=$(mktemp -d)
 export COMPOSE_PROJECT_NAME
 COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
 # Another port and address range than the demo stack, so a leftover network cannot collide with it.
-export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_PREFIX=172.30.86
-export DEVFLOW_SPLIT_TRUSTED_PROXIES='172\.30\.86\.10'
+export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_PREFIX=10.213.86
+export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
@@ -314,14 +314,20 @@ python3 scripts/split/probes.py
 source scripts/split/gitci_smoke.sh
 python3 scripts/split/scan_leaks.py
 
-# A replaced gateway may get another address. The running web edge must find it. This stays after the leak scan,
-# which reads the logs of the old container.
+# A replaced gateway usually gets another address, and the running web edge must find it. This stays after the
+# leak scan, which reads the logs of the old container. The GitCI smoke left Auth stopped, so ask AI for its health.
+gateway_address() {
+    docker inspect -f "{{(index .NetworkSettings.Networks \"${COMPOSE_PROJECT_NAME}_apps\").IPAddress}}" \
+        "$(stack ps -q gateway)"
+}
 web_before=$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")
+address_before=$(gateway_address)
 stack up -d --wait --no-deps --force-recreate gateway
+echo "Gateway address before and after replacement: $address_before $(gateway_address)"
 for _ in $(seq 1 15); do
-    [[ "$(edge -o /dev/null -w '%{http_code}' "$origin/api/v1/auth/providers")" == 200 ]] && break
+    [[ "$(edge -o /dev/null -w '%{http_code}' "$origin/api/v1/ai/health")" == 200 ]] && break
     sleep 1
 done
-edge_expect '200 application/json*' "$origin/api/v1/auth/providers"
+edge_expect '200 application/json*' "$origin/api/v1/ai/health"
 [[ "$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")" == "$web_before" ]]
 echo "GATE A LOCAL MULTI-PROCESS SMOKE: PASS"

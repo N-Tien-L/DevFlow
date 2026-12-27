@@ -303,7 +303,7 @@ class WebPolicyTests(unittest.TestCase):
 
     def test_gateway_believes_only_the_web_address(self):
         environment = self.config['services']['gateway']['environment']
-        for value in ('', r'172\.30\.85\.11'):
+        for value in ('', r'10\.213\.85\.11'):
             self.service('trusted proxy', 'gateway', environment={**environment, 'DEVFLOW_SPLIT_TRUSTED_PROXIES': value})
 
     def test_one_public_origin_everywhere(self):
