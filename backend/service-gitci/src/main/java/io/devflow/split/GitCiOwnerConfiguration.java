@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.BeanFactory;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -47,13 +46,9 @@ class GitCiOwnerConfiguration {
     }
 
     @Bean
-    GitCiRestConfiguration.RequestDeadline gitCiRestDeadline(GitCiOwnerAccess access) {
-        return access::requireOpen;
-    }
-
-    @Bean
-    GitCiRestConfiguration.PrivateReceiver gitCiPrivateReceiver(BeanFactory beans) {
-        return () -> beans.containsBean("signedWebhook");
+    GitCiRestConfiguration.PublicReceiver gitCiPublicReceiver() {
+        // GitHub cannot reach the advertised callback: the edge and this owner both close it, whatever runs privately.
+        return () -> false;
     }
 
     @Bean

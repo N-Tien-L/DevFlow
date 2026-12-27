@@ -26,6 +26,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -35,6 +36,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -149,6 +151,7 @@ class MobileOAuthLinkReauthApiIntegrationTest {
     @Autowired
     private MeterRegistry meterRegistry;
 
+    private final Map<UUID, UUID> sessions = new HashMap<>();
     private String ip;
 
     @BeforeEach
@@ -289,6 +292,24 @@ class MobileOAuthLinkReauthApiIntegrationTest {
     }
 
     @Test
+    void onlyTheLiveSessionThatStartedTheFlowCanConfirmIt() throws Exception {
+        UserEntity user = passwordUser("mobile.session@example.test");
+        stubGitHub(profile(8108));
+        withIp(authorize("LINK").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.generateAccessToken(
+                user.getId(), user.getEmail(), user.getTokenVersion())))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SESSION_REFRESH_REQUIRED"));
+
+        String code = parkedCode("LINK", user);
+        UUID starter = sessions.remove(user.getId());
+        assertHandoffInvalid(complete(user, code, VERIFIER));
+        sessions.put(user.getId(), starter);
+        jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ?",
+                Timestamp.from(clock.instant()), starter);
+        complete(user, code, VERIFIER).andExpect(status().isUnauthorized());
+        assertThat(isLinked(user)).isFalse();
+    }
+
+    @Test
     void completionIsRateLimited() throws Exception {
         UserEntity user = passwordUser("mobile.limit@example.test");
         for (int i = 0; i < 10; i++) {
@@ -392,7 +413,20 @@ class MobileOAuthLinkReauthApiIntegrationTest {
     private MockHttpServletRequestBuilder authed(MockHttpServletRequestBuilder request, UserEntity user) {
         UserEntity fresh = userRepository.findById(user.getId()).orElseThrow();
         return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtTokenProvider.generateAccessToken(
-                fresh.getId(), fresh.getEmail(), fresh.getTokenVersion()));
+                fresh.getId(), fresh.getEmail(), fresh.getTokenVersion(),
+                sessions.computeIfAbsent(fresh.getId(), id -> newSession(fresh))));
+    }
+
+    private UUID newSession(UserEntity user) {
+        UUID family = UUID.randomUUID();
+        Timestamp now = Timestamp.from(clock.instant());
+        jdbc.update("""
+                INSERT INTO refresh_tokens(id, family_id, user_id, family_started_at, created_at, expires_at,
+                                           session_token_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, family, family, user.getId(), now, now,
+                Timestamp.from(clock.instant().plus(Duration.ofDays(1))), user.getTokenVersion());
+        return family;
     }
 
     private ResultActions withIp(MockHttpServletRequestBuilder request) throws Exception {

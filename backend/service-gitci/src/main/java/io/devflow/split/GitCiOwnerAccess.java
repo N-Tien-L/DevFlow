@@ -6,6 +6,7 @@ import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.common.event.TaskWorkspaceCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import io.devflow.gitci.internal.GitCiRestConfiguration;
 import io.devflow.gitci.internal.GitCiReadException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -22,7 +23,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.servlet.HandlerMapping;
 
 /** Adapts the monolith's local Auth reads to live decisions bound to the owner HTTP request. */
-final class GitCiOwnerAccess implements AuthApi {
+final class GitCiOwnerAccess implements AuthApi, GitCiRestConfiguration.RequestDeadline {
     static final String REQUEST_ACCESS = GitCiOwnerAccess.class.getName() + ".requestAccess";
     private static final Set<String> WORKSPACE_ROLES = Set.of("OWNER", "ADMIN", "MEMBER");
     private final SplitRuntimeEndpoints endpoints;
@@ -91,13 +92,14 @@ final class GitCiOwnerAccess implements AuthApi {
         return workspace(request());
     }
 
-    void requireOpen() {
+    @Override
+    public Instant expiresAt() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             var state = state(attributes.getRequest());
-            Instant until = state.workspace != null && state.workspace.status() == 200
+            return state.workspace != null && state.workspace.status() == 200
                     ? state.workspace.expiresAt() : state.session.expiresAt();
-            if (!Instant.now().isBefore(until)) throw GitCiReadException.unavailable();
         }
+        return Instant.MAX;
     }
 
     @Override public Optional<UserSummary> findUser(UUID userId) { throw GitCiReadException.unavailable(); }

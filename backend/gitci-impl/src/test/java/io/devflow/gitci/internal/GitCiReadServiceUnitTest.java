@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -98,7 +99,9 @@ class GitCiReadServiceUnitTest {
                 }
             }, new GitCiReadRateLimiter(1, 60), registry);
             MockMvc mvc = MockMvcBuilders.standaloneSetup(
-                            new TaskPullRequestController(new TaskPullRequestService(access, jdbc, provider)))
+                            new TaskPullRequestController(new TaskPullRequestService(access, jdbc, provider,
+                                    new StaticListableBeanFactory().getBeanProvider(
+                                            GitCiRestConfiguration.RequestDeadline.class))))
                     .setControllerAdvice(new GitCiReadControllerAdvice(registry)).build();
             String route = "/api/v1/gitci/workspaces/{ws}/tasks/{task}/pull-requests/{pr}/checks";
             UUID workspace = UUID.randomUUID();

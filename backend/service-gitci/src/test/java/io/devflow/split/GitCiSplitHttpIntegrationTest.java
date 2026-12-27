@@ -3,6 +3,7 @@ package io.devflow.split;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -14,6 +15,7 @@ import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
+import io.devflow.split.gitci.GitCiLogFetchAndOutboxWorker;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
 import io.devflow.split.gitci.GitCiOutboxRelayWorker;
 import io.devflow.split.gitci.GitCiScopedReadGateway;
@@ -157,7 +159,7 @@ class GitCiSplitHttpIntegrationTest {
         call(gateway, "DELETE", path, MEMBER, null, 403, "WORKSPACE_OWNER_REQUIRED");
         int priorCalls = GITHUB_CALLS.get();
         var diagnosis = JSON.readTree(call(gateway, "POST", path + "/test", OWNER_USER, null, 200, null).body());
-        assertThat(diagnosis.path("result").asText()).isEqualTo("WAITING_FOR_PING");
+        assertThat(diagnosis.path("result").asText()).isEqualTo("RECEIVER_DISABLED");
         assertThat(GITHUB_CALLS.get()).isEqualTo(priorCalls);
 
         UUID pending = addPendingCommitDelivery(id);
@@ -203,11 +205,104 @@ class GitCiSplitHttpIntegrationTest {
                 GitHubRawWebhookVerifier.signHmacSha256(push, created.path("webhookSecret").asText()),
                 "application/json", push, Instant.now());
 
+        verify(board).resolveTaskReferences(WORKSPACE, BOARD, List.of("T-001"));
+        assertThat(jdbc.queryForObject("SELECT disconnected_at IS NOT NULL FROM repositories WHERE id=?",
+                Boolean.class, id)).isTrue();
         assertThat(result.httpStatus()).isEqualTo(401);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM github_webhook_receipts WHERE repository_id=?",
                 Long.class, id)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM git_commits WHERE repository_id=?",
                 Long.class, id)).isZero();
+
+        // The same delivery is accepted while the repository stays connected.
+        var connected = mock(GitCiScopedReadGateway.class);
+        when(connected.resolveTaskReferences(WORKSPACE, BOARD, List.of("T-001"))).thenReturn(Map.of());
+        byte[] accepted = new String(push, StandardCharsets.UTF_8).replace("82", "81").getBytes(StandardCharsets.UTF_8);
+        String linkedSecret = GitCiOfflineBindingCommand.decryptCanonicalEnvelope(LINKED_REPO, jdbc.queryForObject(
+                "SELECT webhook_secret_ciphertext FROM repositories WHERE id=?", String.class, LINKED_REPO), REPOSITORY_KEY);
+        assertThat(new SplitGitHubWebhookService(runtime, new GitHubRawWebhookVerifier(runtime, REPOSITORY_KEY), connected)
+                .handleWebhook(LINKED_REPO, "push", "still-connected",
+                        GitHubRawWebhookVerifier.signHmacSha256(accepted, linkedSecret), "application/json", accepted,
+                        Instant.now()).httpStatus()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM github_webhook_receipts WHERE repository_id=?",
+                Long.class, LINKED_REPO)).isEqualTo(1);
+    }
+
+    @Test
+    void disconnectStopsQueuedAndRunningLogJobsEvenAfterReconnect() throws Exception {
+        var created = JSON.readTree(call(gateway, "POST", REPOSITORIES, OWNER_USER,
+                register("acme/log-race"), 201, null).body());
+        UUID id = UUID.fromString(created.path("repository").path("id").asText());
+        String oldSecret = created.path("webhookSecret").asText();
+        UUID running = addLogJob(id, "7001", Instant.now().minusSeconds(60));
+        UUID queued = addLogJob(id, "7002", Instant.now().minusSeconds(30));
+        var worker = new GitCiLogFetchAndOutboxWorker(runtime, (repository, remote, run, attempt, sha) -> {
+            assertThat(run).isEqualTo("7001");
+            call(gateway, "DELETE", REPOSITORIES + "/" + id, OWNER_USER, null, 204, null);
+            call(gateway, "POST", REPOSITORIES, OWNER_USER, register("acme/log-race"), 201, null);
+            return "compilation failed near " + oldSecret;
+        }, REPOSITORY_KEY);
+
+        assertThat(worker.runOne(Instant.now())).isTrue();
+        assertThat(worker.runOne(Instant.now().plusSeconds(3600))).isFalse();
+        assertThat(jdbc.queryForObject("SELECT disconnected_at IS NULL FROM repositories WHERE id=?",
+                Boolean.class, id)).as("reconnected under the same ID").isTrue();
+        for (UUID failure : List.of(running, queued)) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT f.log_status || '|' || j.status || '|' || j.error_code || '|' || (f.raw_log_snippet IS NULL)
+                    FROM ci_failures f JOIN ci_log_fetch_jobs j ON j.failure_id=f.id WHERE f.id=?
+                    """, String.class, failure)).isEqualTo("UNAVAILABLE|FAILED|REPOSITORY_BINDING_CHANGED|true");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ci_failure_event_outbox WHERE repository_id=?",
+                Long.class, id)).isZero();
+    }
+
+    @Test
+    void aDisconnectWaitingOnALockRollsBackWhenTheGatewayDeadlinePasses() throws Exception {
+        UUID id = UUID.fromString(JSON.readTree(call(gateway, "POST", REPOSITORIES, OWNER_USER,
+                register("acme/late-disconnect"), 201, null).body()).path("repository").path("id").asText());
+        String path = REPOSITORIES + "/" + id;
+        try (var lock = POSTGRES.createConnection("")) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM repositories WHERE id=? FOR UPDATE")) {
+                statement.setObject(1, id);
+                statement.executeQuery().close();
+            }
+            Instant deadline = Instant.now().plusSeconds(2);
+            var request = HttpRequest.newBuilder(URI.create(base(owner) + path)).DELETE()
+                    .header("Authorization", "Bearer " + OWNER_USER);
+            RequestSignature.sign(INTERNAL_KEY, "gateway", "DELETE", path, deadline, "127.0.0.1",
+                    name -> name.equals("Authorization") ? List.of("Bearer " + OWNER_USER) : List.of(), new byte[0])
+                    .forEach(request::header);
+            var pending = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            boolean waiting = false;
+            while (Instant.now().isBefore(deadline)) {
+                waiting |= jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'",
+                        Long.class) > 0;
+                Thread.sleep(25);
+            }
+            lock.rollback();
+            assertThat(waiting).as("the disconnect reached its write; early answer %s",
+                    pending.isDone() ? pending.join().statusCode() + pending.join().body() : "none").isTrue();
+            assertThat(pending.get(6, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(503);
+        }
+        assertThat(jdbc.queryForObject("""
+                SELECT disconnected_at IS NULL AND webhook_secret_ciphertext IS NOT NULL FROM repositories WHERE id=?
+                """, Boolean.class, id)).isTrue();
+    }
+
+    private static UUID addLogJob(UUID repository, String run, Instant due) {
+        UUID pipeline = jdbc.queryForObject("""
+                INSERT INTO ci_pipelines (repository_id, pipeline_id, commit_sha, status)
+                VALUES (?, ?, ?, 'FAILED') RETURNING id
+                """, UUID.class, repository, run, "d".repeat(40));
+        UUID failure = jdbc.queryForObject("""
+                INSERT INTO ci_failures (pipeline_id, failure_key, stage_name, job_name, log_status)
+                VALUES (?, 'example', 'build', 'test', 'PENDING') RETURNING id
+                """, UUID.class, pipeline);
+        jdbc.update("INSERT INTO ci_log_fetch_jobs (pipeline_id, failure_id, next_attempt_at) VALUES (?, ?, ?)",
+                pipeline, failure, java.sql.Timestamp.from(due));
+        return failure;
     }
 
     @Test

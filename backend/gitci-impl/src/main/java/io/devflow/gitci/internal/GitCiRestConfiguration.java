@@ -5,6 +5,7 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
@@ -36,7 +37,12 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 public class GitCiRestConfiguration {
     @FunctionalInterface
     public interface RequestDeadline {
-        void requireOpen();
+        /** {@link Instant#MAX} outside a request. */
+        Instant expiresAt();
+
+        default void requireOpen() {
+            if (!Instant.now().isBefore(expiresAt())) throw GitCiReadException.unavailable();
+        }
     }
 
     @FunctionalInterface
@@ -45,7 +51,7 @@ public class GitCiRestConfiguration {
     }
 
     @FunctionalInterface
-    public interface PrivateReceiver {
+    public interface PublicReceiver {
         boolean available();
     }
 
@@ -89,7 +95,7 @@ public class GitCiRestConfiguration {
     GitHubRepositoryOnboardingService gitHubRepositoryOnboardingService(JdbcTemplate jdbc,
             PlatformTransactionManager transactions, AuthApi auth, BoardApi board, GitCiReadRateLimiter limits,
             RepositoryKey key, RepositoryOnboardingProperties properties, MeterRegistry meters,
-            WorkspaceWriteFence fence, PrivateReceiver receiver) {
+            WorkspaceWriteFence fence, PublicReceiver receiver) {
         var secret = new RepositorySecretProperties();
         secret.setKey(key.base64());
         return new GitHubRepositoryOnboardingService(jdbc, transactions, auth, board, limits,

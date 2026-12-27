@@ -171,11 +171,24 @@ class DeployPolicyTests(unittest.TestCase):
                 self.assertIn('Unreviewed setting', verify(changed).stderr)
         config = copy.deepcopy(self.config)
         config['services']['auth']['environment']['TURNSTILE_ENABLED'] = 'false'
-        self.assertEqual(verify(config, SPLIT_REHEARSAL='1').returncode, 0)
+        self.assertIn('Unreviewed setting', verify(config, SPLIT_REHEARSAL='1').stderr)
+        config['name'] = 'split-recovery-0123abcd'
+        self.assertNotEqual(verify(config).returncode, 0)
+        config['name'] = 'split-gate-a-0123abcd'
+        for name, volume in config['volumes'].items():
+            volume['name'] = f"{config['name']}_{name}"
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
         config = copy.deepcopy(self.config)
         next(secret for secret in config['services']['auth']['secrets']
              if secret['source'] == 'auth_turnstile')['target'] = 'auth-config/devflow.turnstile.enabled'
-        self.assertIn('Unexpected secret target', verify(config).stderr)
+        self.assertIn('Unexpected secrets for auth', verify(config).stderr)
+        for service in self.config['services']:
+            for source in ('auth_jwt_private', 'auth_mfa_keys'):
+                with self.subTest(service=service, source=source):
+                    changed = copy.deepcopy(self.config)
+                    changed['services'][service].setdefault('secrets', []).append(
+                        {'source': source, 'target': '/run/secrets/extra'})
+                    self.assertIn(f'Unexpected secrets for {service}', verify(changed).stderr)
 
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'

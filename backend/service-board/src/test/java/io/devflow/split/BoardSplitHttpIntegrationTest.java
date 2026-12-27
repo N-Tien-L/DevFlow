@@ -213,6 +213,71 @@ class BoardSplitHttpIntegrationTest {
     }
 
     @Test
+    void aForeignResourceAnswersLikeAMissingOneBeforeValidation() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Masked", "TODO");
+        String task = json(call(gateway, "POST", "/api/v1/columns/" + column + "/tasks", MEMBER,
+                "{\"title\":\"Masked\"}", null, 201)).path("id").asText();
+        String missing = UUID.randomUUID().toString();
+        var paths = Map.of("/api/v1/boards/%s/activity?size=0", BOARD.toString(),
+                "/api/v1/tasks/%s/activity?size=0", task, "/api/v1/columns/%s/tasks?size=0", column);
+        for (var path : paths.entrySet()) {
+            call(gateway, "GET", path.getKey().formatted(path.getValue()), MEMBER, null, null, 400);
+            assertMasked("GET", path.getKey(), path.getValue(), missing, null);
+        }
+        String body = "{\"title\":\"Foreign\",\"priority\":\"HIGH\"}";
+        call(gateway, "PUT", "/api/v1/tasks/" + task, MEMBER, body, null, 428);
+        assertMasked("PUT", "/api/v1/tasks/%s", task, missing, body);
+    }
+
+    private static void assertMasked(String method, String path, String foreign, String missing, String body)
+            throws Exception {
+        assertThat(json(call(gateway, method, path.formatted(foreign), FOREIGN_USER, body, null, 404)).path("code"))
+                .isEqualTo(json(call(gateway, method, path.formatted(missing), FOREIGN_USER, body, null, 404)).path("code"));
+    }
+
+    @Test
+    void aTaskWriteWaitingOnALockRollsBackWhenTheGatewayDeadlinePasses() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Late", "TODO");
+        var created = json(call(gateway, "POST", "/api/v1/columns/" + column + "/tasks", MEMBER,
+                "{\"title\":\"Before\"}", null, 201));
+        UUID task = UUID.fromString(created.path("id").asText());
+        String path = "/api/v1/tasks/" + task;
+        String etag = call(gateway, "GET", path, MEMBER, null, null, 200).headers().firstValue("ETag").orElseThrow();
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
+        long events = count("SELECT count(*) FROM split_transport_outbox WHERE workspace_id=?", WORKSPACE);
+        String body = "{\"storyPoints\":8}";
+        try (var lock = POSTGRES.createConnection("")) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM tasks WHERE id=? FOR UPDATE")) {
+                statement.setObject(1, task);
+                statement.executeQuery().close();
+            }
+            Instant deadline = Instant.now().plusSeconds(2);
+            var headers = Map.of("Authorization", "Bearer " + MEMBER, "Content-Type", "application/json", "If-Match", etag);
+            var request = HttpRequest.newBuilder(URI.create(base(owner) + path))
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
+            headers.forEach(request::header);
+            RequestSignature.sign(KEY, "gateway", "PATCH", path, deadline, "127.0.0.1",
+                    name -> headers.containsKey(name) ? List.of(headers.get(name)) : List.of(),
+                    body.getBytes(StandardCharsets.UTF_8)).forEach(request::header);
+            var pending = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            boolean waiting = false;
+            while (Instant.now().isBefore(deadline)) {
+                waiting |= jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'",
+                        Long.class) > 0;
+                Thread.sleep(25);
+            }
+            lock.rollback();
+            assertThat(waiting).as("the edit reached its write; early answer %s",
+                    pending.isDone() ? pending.join().statusCode() + pending.join().body() : "none").isTrue();
+            assertThat(pending.get(6, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(503);
+        }
+        assertThat(jdbc.queryForObject("SELECT story_points IS NULL FROM tasks WHERE id=?", Boolean.class, task)).isTrue();
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE)).isEqualTo(audits);
+        assertThat(count("SELECT count(*) FROM split_transport_outbox WHERE workspace_id=?", WORKSPACE)).isEqualTo(events);
+    }
+
+    @Test
     void authFailureAndRevocationLeaveWritesUntouched() throws Exception {
         String path = "/api/v1/boards";
         String body = """

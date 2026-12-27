@@ -344,6 +344,22 @@ class GitHubRepositoryOnboardingService {
                                   AND disconnected_at IS NULL
                                 """, repositoryId, workspaceId);
                 if (updated != 1) throw GitCiReadException.repositoryNotFound();
+                // A log fetched under the erased secret can no longer be redacted, so its job must not survive.
+                jdbc.update("""
+                                WITH stopped AS (
+                                    UPDATE ci_log_fetch_jobs job
+                                    SET status = 'FAILED', error_code = 'REPOSITORY_BINDING_CHANGED',
+                                        claim_token = NULL, lease_until = NULL
+                                    FROM ci_pipelines pipeline
+                                    WHERE pipeline.id = job.pipeline_id AND pipeline.repository_id = ?
+                                      AND job.status IN ('PENDING', 'PROCESSING')
+                                    RETURNING job.failure_id
+                                )
+                                UPDATE ci_failures failure
+                                SET log_status = 'UNAVAILABLE', log_error_code = 'REPOSITORY_BINDING_CHANGED',
+                                    updated_at = CURRENT_TIMESTAMP
+                                FROM stopped WHERE failure.id = stopped.failure_id
+                                """, repositoryId);
             });
             log.info("AUDIT gitci.repository.disconnect workspaceId={} repositoryId={}", workspaceId, repositoryId);
         } catch (GitCiReadException ex) {

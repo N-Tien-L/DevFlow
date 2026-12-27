@@ -25,6 +25,8 @@ class GitHubPullRequestReaderTest {
     private static final String SHA = "a".repeat(40);
     private static final String REPO = "https://github.com/acme/dev";
     private static final Instant NOW = Instant.parse("2026-12-12T10:00:00Z");
+    private static final GitHubPullRequestReader.CallLimit OPEN =
+            new GitHubPullRequestReader.CallLimit(Instant.MAX, () -> true);
     private final UUID repoId = UUID.randomUUID();
     private final ObjectMapper json = new ObjectMapper();
     private final List<String> paths = new ArrayList<>();
@@ -32,7 +34,7 @@ class GitHubPullRequestReaderTest {
     @Test
     void readsCurrentHeadAndReducesReviewsAndVerifiedCheckLinks() throws Exception {
         var reader = reader(81, 81, false);
-        var response = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var response = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(response.headSha()).isEqualTo(SHA);
         assertThat(response.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(response.reviewers()).containsExactly(new Reviewer("ana", APPROVED),
@@ -47,17 +49,17 @@ class GitHubPullRequestReaderTest {
         assertThat(paths).containsExactly("/app/installations/909/access_tokens", "/repos/acme/dev/pulls/5",
                 "/repos/acme/dev/pulls/5/reviews?per_page=100&page=1",
                 "/repos/acme/dev/commits/" + SHA + "/check-runs?filter=latest&per_page=100&page=1");
-        reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(paths.stream().filter(path -> path.contains("access_tokens"))).hasSize(1);
     }
 
     @Test
     void bindingMismatchAndForkDoNotQueryCheckRuns() throws Exception {
         var reader = reader(81, 82, false);
-        var mismatch = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("82"));
+        var mismatch = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("82"), OPEN);
         assertThat(mismatch.reviewAvailability()).isEqualTo(NOT_CONFIGURED);
         assertThat(paths).isEmpty();
-        var fork = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var fork = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(fork.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(fork.checksAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(paths).noneMatch(path -> path.contains("check-runs"));
@@ -66,7 +68,7 @@ class GitHubPullRequestReaderTest {
     @Test
     void fivePagesWithAnotherLinkMakeOnlyReviewsUnavailable() throws Exception {
         var result = reader(81, 81, true)
-                .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+                .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(result.reviewAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(result.reviewers()).isEmpty();
         assertThat(result.checksAvailability()).isEqualTo(AVAILABLE);
@@ -76,7 +78,7 @@ class GitHubPullRequestReaderTest {
     @Test
     void retriesTransientMetadataOnceAndRejectsAnUnverifiedBaseRepository() throws Exception {
         var reader = reader(82, 81, false, Failure.TRANSIENT);
-        var result = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var result = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(result.reviewAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(result.checksAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(result.headSha()).isNull();
@@ -87,19 +89,53 @@ class GitHubPullRequestReaderTest {
     @Test
     void invalidInstallationTokenIsReplacedOnNextRead() throws Exception {
         var reader = reader(81, 81, false, Failure.UNAUTHORIZED);
-        var first = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var first = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(first.reviewAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(paths).hasSize(2);
 
-        var second = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+        var second = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(second.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(paths.get(2)).isEqualTo("/app/installations/909/access_tokens");
     }
 
     @Test
+    void stopsCallingGitHubOnceTheRepositoryIsDisconnected() throws Exception {
+        var limit = new GitHubPullRequestReader.CallLimit(Instant.MAX, () -> paths.size() < 2);
+        var result = reader(81, 81, false)
+                .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), limit);
+        assertThat(result.reviewAvailability()).isEqualTo(UNAVAILABLE);
+        assertThat(result.checksAvailability()).isEqualTo(UNAVAILABLE);
+        assertThat(paths).containsExactly("/app/installations/909/access_tokens", "/repos/acme/dev/pulls/5");
+    }
+
+    @Test
+    void neverOutlastsTheCallersDeadline() throws Exception {
+        var expired = new GitHubPullRequestReader.CallLimit(Instant.now().minusMillis(1), () -> true);
+        assertThat(reader(81, 81, false).read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                target("81"), expired).headSha()).isNull();
+        assertThat(paths).isEmpty();
+
+        var settings = new GitHubPullRequestAppProperties();
+        settings.setEnabled(true);
+        settings.setBindings(Map.of(repoId, new GitHubPullRequestAppProperties.Binding(81, 909)));
+        var tokens = new GitHubAppInstallationTokens("17",
+                KeyPairGenerator.getInstance("RSA").generateKeyPair().getPrivate(), Clock.fixed(NOW, ZoneOffset.UTC), json);
+        var timeouts = new ArrayList<java.time.Duration>();
+        var slow = new GitHubPullRequestReader(settings, tokens, (path, credential, body, timeout) -> {
+            timeouts.add(timeout);
+            java.util.concurrent.locks.LockSupport.parkNanos(timeout.plusMillis(20).toNanos());
+            return reply("{\"token\":\"slow\",\"expires_at\":\"2026-12-12T11:00:00Z\"}");
+        }, new SimpleMeterRegistry());
+        slow.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"),
+                new GitHubPullRequestReader.CallLimit(Instant.now().plusMillis(300), () -> true));
+        assertThat(timeouts).singleElement().satisfies(timeout ->
+                assertThat(timeout).isLessThanOrEqualTo(java.time.Duration.ofMillis(300)));
+    }
+
+    @Test
     void doesNotRetryRejectedMetadataOrFetchEitherSource() throws Exception {
         var result = reader(81, 81, false, Failure.REJECTED)
-                .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"));
+                .read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target("81"), OPEN);
         assertThat(result.reviewAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(result.checksAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(paths).containsExactly("/app/installations/909/access_tokens", "/repos/acme/dev/pulls/5");
@@ -145,21 +181,21 @@ class GitHubPullRequestReaderTest {
                      "requested_reviewers":[]}
                     """.formatted(id, SHA));
         }, new SimpleMeterRegistry(), clock);
-        var result = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), first);
+        var result = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), first, OPEN);
         assertThat(result.reviewAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(result.checksAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(paths).hasSize(3).noneMatch(path -> path.contains("/check-runs?"));
         now.set(NOW.plusSeconds(89));
         for (var target : List.of(first, second)) {
-            assertThat(reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target).headSha()).isNull();
+            assertThat(reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), target, OPEN).headSha()).isNull();
         }
         assertThat(paths).hasSize(3);
-        var otherResult = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), separate);
+        var otherResult = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), separate, OPEN);
         assertThat(otherResult.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(otherResult.checksAvailability()).isEqualTo(UNAVAILABLE);
         assertThat(paths).hasSize(7);
         now.set(NOW.plusSeconds(90));
-        var recovered = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), second);
+        var recovered = reader.read(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), second, OPEN);
         assertThat(recovered.reviewAvailability()).isEqualTo(AVAILABLE);
         assertThat(recovered.checksAvailability()).isEqualTo(AVAILABLE);
         assertThat(paths).hasSize(11);

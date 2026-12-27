@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -46,7 +47,7 @@ class GitHubPullRequestReader {
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReader.class);
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 5;
-    private static final long TOTAL_NANOS = Duration.ofSeconds(8).toNanos();
+    private static final Duration TOTAL = Duration.ofSeconds(8);
     private static final long READ_NANOS = Duration.ofSeconds(3).toNanos();
 
     private final GitHubPullRequestAppProperties settings;
@@ -100,7 +101,11 @@ class GitHubPullRequestReader {
         }
     }
 
-    TaskPullRequestDetailsResponse read(UUID workspaceId, UUID taskId, UUID prId, RepositoryPullRequest target) {
+    /** The caller's own limits: no exchange outlasts {@code until} or starts once the repository is disconnected. */
+    record CallLimit(Instant until, BooleanSupplier connected) {}
+
+    TaskPullRequestDetailsResponse read(UUID workspaceId, UUID taskId, UUID prId, RepositoryPullRequest target,
+                                        CallLimit limit) {
         long start = System.nanoTime();
         var binding = settings.getBindings().get(target.repositoryId());
         String repo = GitHubUrlBuilder.normalizeRepositoryBase(target.repositoryUrl());
@@ -118,12 +123,17 @@ class GitHubPullRequestReader {
             return empty(workspaceId, taskId, prId, UNAVAILABLE);
         }
         String outcome = "unavailable";
-        long deadline = start + TOTAL_NANOS;
+        Duration left = Duration.between(Instant.now(), limit.until());
+        long deadline = start + (left.compareTo(TOTAL) < 0 ? left : TOTAL).toNanos();
         try {
             long installationId = binding.installationId();
             requireQuota(installationId);
-            ProviderRequest request = (operation, path, credential, body) ->
-                    request(binding, operation, path, credential, body, deadline);
+            ProviderRequest request = (operation, path, credential, body) -> {
+                if (!limit.connected().getAsBoolean()) {
+                    throw new ProviderFailure(REJECTED);
+                }
+                return request(binding, operation, path, credential, body, deadline);
+            };
             String token = tokens.token(binding,
                     (path, jwt, body) -> request.call("token", path, jwt, body),
                     () -> deadline - System.nanoTime());

@@ -58,6 +58,7 @@ final class BoardOwnerAccess implements AuthApi {
         UUID workspace = workspace(request, arguments);
         var workspaceDecision = endpoints.checkWorkspaceAccess(request, workspace, session.expiresAt());
         if (workspaceDecision.status() == 403) {
+            requireNamedWorkspace(request, arguments);
             // Let the domain choose the same forbidden or masked error it uses in the monolith.
             request.setAttribute(ACCESS, new Access(workspace, session.expiresAt(), Map.of(), List.of()));
             return;
@@ -68,6 +69,7 @@ final class BoardOwnerAccess implements AuthApi {
         if (!assignees.isEmpty()) {
             var answer = endpoints.checkMembers(request, workspace, assignees, expiry);
             if (answer.decision().status() == 403) {
+                requireNamedWorkspace(request, arguments);
                 request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
                 return;
             }
@@ -132,6 +134,14 @@ final class BoardOwnerAccess implements AuthApi {
             throw BoardApiException.unavailable();
         }
         return decision.expiresAt();
+    }
+
+    /** A denied board, column or task answers like a missing one, before validation or preconditions can differ. */
+    private static void requireNamedWorkspace(HttpServletRequest request, Object[] arguments) {
+        boolean named = arguments.length > 0 && arguments[0] instanceof CreateBoardRequest
+                || request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables
+                        && variables.containsKey("workspaceId");
+        if (!named) throw BoardApiException.notFound();
     }
 
     private UUID workspace(HttpServletRequest request, Object[] arguments) {

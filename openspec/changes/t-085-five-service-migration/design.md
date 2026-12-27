@@ -178,7 +178,8 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   Pin algorithm, issuer, audience and token type. Test rotation and reject unknown keys.
   Keep the monolith's symmetric secret isolated. Select authentication by route and
   transport before inspecting credentials. For session-protected REST and STOMP,
-  the gateway verifies access JWT signature and time claims, then calls Auth. Each
+  the gateway checks the bearer shape and calls Auth, which verifies signature, type and
+  time claims before it reads any store, so the gateway holds no verification key. Each
   service enforces the live Auth decision and resource permissions independently.
   Auth checks account state, `token_version` and owned `sid` on every JWT action. Reuse
   `BrowserSessionService` semantics and live `refresh_tokens` family checks including
@@ -458,7 +459,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the signed-in user who started it and never creates an account. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. While sign-up is closed,
+a new link also needs a GitHub verified email equal to the account email. ACTIVE accounts in the split Auth database are
+created by the operator only, so they are the approved demo identities and no second approval list exists. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.

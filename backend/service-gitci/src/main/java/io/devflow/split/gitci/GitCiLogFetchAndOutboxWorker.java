@@ -153,6 +153,10 @@ public final class GitCiLogFetchAndOutboxWorker {
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                if (!holdsClaim(conn, job)) {
+                    conn.rollback();
+                    return true;
+                }
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE ci_failures
                         SET raw_log_snippet = ?,
@@ -252,8 +256,9 @@ public final class GitCiLogFetchAndOutboxWorker {
                         FROM ci_log_fetch_jobs j
                         JOIN ci_pipelines p ON p.id = j.pipeline_id
                         JOIN repositories r ON r.id = p.repository_id
-                        WHERE (j.status = 'PENDING' AND j.next_attempt_at <= ?)
-                           OR (j.status = 'PROCESSING' AND j.lease_until <= ?)
+                        WHERE r.disconnected_at IS NULL
+                          AND ((j.status = 'PENDING' AND j.next_attempt_at <= ?)
+                           OR (j.status = 'PROCESSING' AND j.lease_until <= ?))
                         ORDER BY j.next_attempt_at ASC
                         FOR UPDATE OF j SKIP LOCKED
                         LIMIT 1
@@ -303,12 +308,35 @@ public final class GitCiLogFetchAndOutboxWorker {
         }
     }
 
+    /** Locks the repository before the job, like a disconnect does, and keeps both until the caller commits. */
+    private static boolean holdsClaim(Connection conn, ClaimedJob job) throws SQLException {
+        return locksRow(conn, "SELECT 1 FROM repositories WHERE id = ? AND disconnected_at IS NULL FOR SHARE",
+                        job.repositoryId())
+                && locksRow(conn, "SELECT 1 FROM ci_log_fetch_jobs WHERE pipeline_id = ? AND claim_token = ? FOR UPDATE",
+                        job.pipelineId(), job.claimToken());
+    }
+
+    private static boolean locksRow(Connection conn, String query, UUID... keys) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(query)) {
+            for (int i = 0; i < keys.length; i++) {
+                ps.setObject(i + 1, keys[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     private void recordJobFailure(ClaimedJob job, Instant now, String errorCode) throws SQLException {
         boolean exhausted = job.attempts() >= MAX_ATTEMPTS;
         Instant nextAttempt = now.plusSeconds(Math.min(300, 1L << Math.min(job.attempts(), 8)));
         try (Connection conn = gitciDataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                if (!holdsClaim(conn, job)) {
+                    conn.rollback();
+                    return;
+                }
                 try (PreparedStatement ps = conn.prepareStatement("""
                         UPDATE ci_log_fetch_jobs
                         SET status = ?, claim_token = NULL, lease_until = NULL,

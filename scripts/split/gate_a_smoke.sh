@@ -66,7 +66,7 @@ printf '%s\n' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
 echo "[1/5] Validating private compose config & building 6 split images..."
-stack --profile provision config --format json | SPLIT_REHEARSAL=1 python3 scripts/split/verify_stack.py
+stack --profile provision config --format json | python3 scripts/split/verify_stack.py
 stack build --quiet
 
 echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting 6 isolated services..."
@@ -182,12 +182,12 @@ auth_sql -q -c "INSERT INTO public.workspace_members (workspace_id, user_id, rol
     VALUES ('$workspace_id', '$creator_id', 'MEMBER') ON CONFLICT DO NOTHING"
 # Sign in for real. The bootstrap creates no passwords, so give these disposable users one.
 password=$(openssl rand -hex 16)
-password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 -c "
-    CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
-auth_sql -q -c "UPDATE public.users SET password_hash='$password_hash' WHERE id IN ('$user_id', '$creator_id')"
-auth_post() {
+password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 \
+    <<<"CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
+auth_sql -q <<<"UPDATE public.users SET password_hash='$password_hash' WHERE id IN ('$user_id', '$creator_id')"
+auth_post() {  # Standard input keeps the password and refresh token out of the process list.
     stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
-        -d "$2" "http://localhost:8080/api/v1/auth$1"
+        -d @- "http://localhost:8080/api/v1/auth$1" <<<"$2"
 }
 token() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 creator_access=$(auth_post /login "{\"email\":\"$creator_email\",\"password\":\"$password\"}" | token accessToken)
@@ -217,7 +217,7 @@ inprog_col_id=$(new_column 'Smoke in progress' IN_PROGRESS)
 gateway_get /api/v1/auth/me | python3 -c 'import json, sys; assert json.load(sys.stdin)["id"] == sys.argv[1]' "$user_id"
 gateway_get "$boards_path" | python3 -c 'import json, sys
 board, workspace = sys.argv[1:]
-rows = json.load(sys.stdin)
+rows = json.load(sys.stdin)["items"]
 assert any(r["id"] == board for r in rows) and all(r["workspaceId"] == workspace for r in rows)' "$board_id" "$workspace_id"
 assert_service_deny gateway 403 GET "/api/v1/workspaces/$foreign_workspace/boards" "Authorization: Bearer $access"
 for path in /api/v1/auth/me "$boards_path"; do
@@ -231,19 +231,20 @@ new_task() {
     creator_call POST "/columns/$todo_col_id/tasks" "{\"title\":\"$1\",\"assigneeIds\":[\"$user_id\"]}"
 }
 task_id=$(new_task 'Gate A live task' | field id)
-git_json=$(new_task 'D5 signed task')
-git_task=$(field id <<<"$git_json")
-git_version=$(field version <<<"$git_json")
 task_etag=$(stack exec -T gateway curl -fsS --max-time 5 -o /dev/null -D - -H "Authorization: Bearer $access" \
     "http://localhost:8080/api/v1/tasks/$task_id" | tr -d '\r' | awk 'tolower($1) == "etag:" {print $2}')
 [[ -n "$task_etag" ]]
-moved_column=$(creator_call PATCH "/tasks/$task_id/move" "{\"columnId\":\"$inprog_col_id\",\"position\":0}" | field columnId)
+moved_column=$(creator_call PATCH "/tasks/$task_id/move" "{\"columnId\":\"$inprog_col_id\",\"position\":0}" | field destinationColumnId)
 [[ "$moved_column" == "$inprog_col_id" ]]
 # An edit based on the state before the move is refused.
 stale_code=$(stack exec -T gateway curl -sS --max-time 5 -X PATCH -o /dev/null -w '%{http_code}' \
     -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -H "If-Match: $task_etag" \
     -d '{"storyPoints":3}' "http://localhost:8080/api/v1/tasks/$task_id")
 [[ "$stale_code" == "412" ]]
+# Created after the move above, which renumbers the cards left behind and raises their versions.
+git_json=$(new_task 'D5 signed task')
+git_task=$(field id <<<"$git_json")
+git_version=$(field version <<<"$git_json")
 
 stack start notification >/dev/null
 delivered=0

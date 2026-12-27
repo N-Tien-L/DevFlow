@@ -17,6 +17,7 @@ import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.StompSessionCloser;
+import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
 import java.time.Clock;
 import java.time.Instant;
@@ -80,10 +81,16 @@ public class GitHubIdentityService {
 
     /** Native mobile LINK or REAUTH (M-022): the same preconditions as the web flows, bound to PKCE, no cookie. */
     @Transactional
-    public OAuthFlowService.StartedFlow startMobile(UUID userId, MobileOAuthAuthorizeRequest request) {
+    public OAuthFlowService.StartedFlow startMobile(UserPrincipal session, MobileOAuthAuthorizeRequest request) {
+        UUID userId = session.getId();
+        if (session.getSessionId() == null) {
+            throw new ConflictException("SESSION_REFRESH_REQUIRED",
+                    "Refresh your sign-in before linking or confirming a GitHub account.");
+        }
         return switch (request.intent()) {
-            case LINK -> flowService.startMobile(request, OAuthIntent.LINK, requireLinkable(userId));
-            case REAUTH -> flowService.startMobile(request, OAuthIntent.REAUTH, requireReauthenticable(userId));
+            case LINK -> flowService.startMobile(request, OAuthIntent.LINK, requireLinkable(userId), session);
+            case REAUTH -> flowService.startMobile(request, OAuthIntent.REAUTH,
+                    requireReauthenticable(userId), session);
             case LOGIN -> throw new IllegalArgumentException("LOGIN flows have no signed-in user");
         };
     }

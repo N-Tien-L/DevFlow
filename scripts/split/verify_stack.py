@@ -33,12 +33,29 @@ fixed_values = {('gitci', 'SPLIT_GITCI_KEY_FILE'): '/run/secrets/gitci_key',  # 
                 ('auth', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE'): '/run/secrets/auth_jwt_private',
                 ('auth', 'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'): '/run/secrets/auth_jwt_public',
                 ('auth', 'SPRING_CONFIG_IMPORT'): 'configtree:/run/secrets/auth-config/'}
-# Where a service reads a secret that is not mounted under its own name.
-secret_targets = {'auth_turnstile': 'auth-config/devflow.turnstile.secret-key',
-                  'auth_github_client': 'auth-config/devflow.oauth.github.client-secret',
-                  'auth_mfa_keys': 'auth-config/devflow.auth.mfa.keys'}
+runtime = {owner: (owner + '_runtime', 'db_password') for owner in owners}
+broker_client = [('broker_password', 'broker_password'), ('internal_hmac', 'internal_hmac')]
+# Every secret that a service may read, and the file below /run/secrets that holds it.
+expected_secrets = {
+    'postgres': [('admin', 'admin')],
+    'provision': [('admin', 'admin'), *((f'{owner}_{kind}',) * 2 for owner in owners for kind in ('runtime', 'migration'))],
+    'rabbitmq': [('broker', '/etc/rabbitmq/conf.d/90-user.conf')],
+    'redis': [('cache', 'cache')],
+    'gateway': [('internal_hmac', 'internal_hmac')],
+    'auth': [runtime['auth'], ('cache', 'cache'), ('internal_hmac', 'internal_hmac'),
+             ('auth_jwt_private', 'auth_jwt_private'), ('auth_jwt_public', 'auth_jwt_public'),
+             ('auth_turnstile', 'auth-config/devflow.turnstile.secret-key'),
+             ('auth_github_client', 'auth-config/devflow.oauth.github.client-secret'),
+             ('auth_mfa_keys', 'auth-config/devflow.auth.mfa.keys')],
+    'board': [runtime['board'], *broker_client],
+    'gitci': [runtime['gitci'], *broker_client, ('gitci_key', 'gitci_key')],
+    'ai': [runtime['ai'], *broker_client],
+    'notification': [runtime['notification'], *broker_client],
+    **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
+}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
+smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
 secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
@@ -67,7 +84,7 @@ def public_origin(value):
         and (origin[2] is None or 0 < int(origin[2]) < 65536)
 
 
-def reviewed_value(name, key, value):
+def reviewed_value(project, name, key, value):
     # Each belongs to one service, and may be empty to keep the feature off.
     if key == 'GITCI_PUBLIC_BASE_URL':
         return name == 'gitci' and (value == '' or public_origin(str(value)))
@@ -82,8 +99,8 @@ def reviewed_value(name, key, value):
     if key == 'GITHUB_OAUTH_ENABLED':
         return name == 'auth' and value in ('true', 'false')
     if key == 'TURNSTILE_ENABLED':
-        # Only a disposable stack without internet access may log in without the bot check.
-        return name == 'auth' and (value == 'true' or value == 'false' and os.environ.get('SPLIT_REHEARSAL') == '1')
+        # Only the disposable smoke project, which has no internet access, may log in without the bot check.
+        return name == 'auth' and (value == 'true' or value == 'false' and smoke_project.fullmatch(project) is not None)
     if key in ('DEVFLOW_SPLIT_JWT_KEY_ID', 'DEVFLOW_AUTH_MFA_ACTIVE_KEY', 'GITHUB_OAUTH_CLIENT_ID'):
         return name == 'auth' and plain_value.fullmatch(str(value)) is not None
     if key in secret_files:
@@ -91,7 +108,7 @@ def reviewed_value(name, key, value):
     return key in settings and plain_value.fullmatch(str(value)) is not None
 
 
-def check_policy(name, service):
+def check_policy(project, name, service):
     """Errors name the setting only. A refused value may be a credential."""
     if name not in memory_caps:
         raise ValueError(f'Unreviewed service: {name}')
@@ -107,8 +124,12 @@ def check_policy(name, service):
     if not all(reviewed_mount(name, mount) for mount in service.get('volumes') or []):
         raise ValueError(f'Unsafe mount: {name}')
     for key, value in (service.get('environment') or {}).items():
-        if not reviewed_value(name, key, value):
+        if not reviewed_value(project, name, key, value):
             raise ValueError(f'Unreviewed setting: {name} {key}')
+    root = '/run/secrets/'
+    secrets = [(s['source'], (s.get('target') or s['source']).removeprefix(root)) for s in service.get('secrets') or []]
+    if secrets != expected_secrets[name]:
+        raise ValueError(f'Unexpected secrets for {name}: got {secrets}, expected {expected_secrets[name]}')
     build = service.get('build') or {}
     if (set(build) - {'context', 'dockerfile', 'args'}
             or build.get('args', {}) not in ({}, {'MODULE': 'gateway' if name == 'gateway' else 'service-' + name})):
@@ -147,30 +168,6 @@ for name, service in services.items():
     if name.startswith('migrate-') and set(service.get('depends_on', {})) != {'postgres'}:
         raise ValueError('Migration must be independent of offline provisioning')
     if name in owners or name.startswith('migrate-') or name == 'gateway':
-        secrets = [s['source'] for s in service.get('secrets', [])]
-        if name == 'gateway':
-            expected = ['internal_hmac']
-        elif name.startswith('migrate-'):
-            expected = [name.replace('migrate-', '') + '_migration']
-        elif name == 'auth':
-            expected = ['auth_runtime', 'cache', 'internal_hmac', 'auth_jwt_private', 'auth_jwt_public',
-                        'auth_turnstile', 'auth_github_client', 'auth_mfa_keys']
-        elif name == 'board':
-            expected = ['board_runtime', 'broker_password', 'internal_hmac']
-        elif name == 'gitci':
-            expected = ['gitci_runtime', 'broker_password', 'internal_hmac', 'gitci_key']
-        elif name == 'ai':
-            expected = ['ai_runtime', 'broker_password', 'internal_hmac']
-        elif name == 'notification':
-            expected = ['notification_runtime', 'broker_password', 'internal_hmac']
-        else:
-            expected = [name + '_runtime']
-        if secrets != expected:
-            raise ValueError(f'Unexpected secrets for {name}: got {secrets}, expected {expected}')
-        for secret in service.get('secrets', []):
-            reviewed = secret_targets.get(secret['source'])
-            if reviewed and secret.get('target') not in (reviewed, '/run/secrets/' + reviewed):
-                raise ValueError(f'Unexpected secret target: {name} {secret["source"]}')
         if name in owners and service['depends_on']['migrate-' + name]['condition'] != 'service_completed_successfully':
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:
@@ -178,5 +175,5 @@ if services.get('provision', {}).get('profiles') != ['provision']:
 if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}).issubset(services):
     raise ValueError('Missing split service')
 for name, service in services.items():
-    check_policy(name, service)
+    check_policy(config['name'], name, service)
 check_definitions(config)

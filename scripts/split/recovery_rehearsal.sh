@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/split/auth_secrets.sh
+export DEVFLOW_SPLIT_JWT_KEY_ID=split-1
 
 work=$(mktemp -d)
 base="split-recovery-$(openssl rand -hex 4)"
@@ -126,7 +127,7 @@ user, email, version, session, iat = sys.argv[1:]
 print(json.dumps(dict(sub=user, email=email, tv=int(version), sid=session, jti=str(uuid.uuid4()), iat=int(iat),
     exp=int(iat) + 900, iss="devflow-split-auth", aud="devflow-split-api", type="access")))' \
     "$creator" "$email" "$token_version" "$session" "$iat" | base64url)
-unsigned="$(printf '%s' '{"alg":"EdDSA","kid":"split-1"}' | base64url).$claims"
+unsigned="$(printf '%s' '{"alg":"EdDSA","kid":"'"$DEVFLOW_SPLIT_JWT_KEY_ID"'"}' | base64url).$claims"
 printf '%s' "$unsigned" > "$work/signing-input"
 access="$unsigned.$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/auth_jwt_private" -in "$work/signing-input" | base64url)"
 
