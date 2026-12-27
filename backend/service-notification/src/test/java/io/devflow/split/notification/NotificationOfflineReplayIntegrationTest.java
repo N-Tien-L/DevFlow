@@ -90,6 +90,40 @@ class NotificationOfflineReplayIntegrationTest {
             assertEquals(3, count(jdbc, "notifications"));
 
             assertEquals(3, replay(ds, reads, null, expected, first));
+            assertEquals("DENIED_NOT_CONFIGURED_403", audit(jdbc).getLast());
+            Path empty = Files.writeString(files.resolve("empty"), "\n");
+            assertEquals(3, replay(ds, reads, expected, empty, first));
+            assertEquals("DENIED_INCOMPLETE_401", audit(jdbc).getLast());
+
+            // Behind the cursor without a receipt: nothing would be applied, so it must stay unresolved.
+            var stale = event("task.status_changed", 2, "");
+            store.quarantine("notification", stale, "CONSUMER_RETRY_EXHAUSTED", 5, BASE);
+            assertEquals(3, replay(ds, reads, expected, expected, stale));
+            assertEquals("REPLAY_STALE_WITHOUT_RECEIPT", audit(jdbc).getLast());
+            assertEquals(1, count(jdbc, "split_transport_quarantine WHERE replayed_at IS NULL"));
+            assertEquals(3, count(jdbc, "notifications"));
+
+            // Retry state is cleared in the replay transaction, and only when the replay is accepted.
+            var gap = event("task.status_changed", 6, "");
+            store.quarantine("notification", gap, "CONSUMER_RETRY_EXHAUSTED", 5, BASE);
+            var next = event("task.status_changed", 4, "");
+            store.quarantine("notification", next, "CONSUMER_RETRY_EXHAUSTED", 5, BASE);
+            for (var waiting : List.of(gap, next)) {
+                jdbc.update("INSERT INTO split_transport_consumer_retries (consumer, event_id, attempts) VALUES (?, ?, 2)",
+                        "notification", waiting.eventId());
+            }
+            assertEquals(3, replay(ds, reads, expected, expected, gap));
+            assertEquals(2, count(jdbc, "split_transport_consumer_retries"));
+            jdbc.execute("CREATE FUNCTION fail_delete() RETURNS trigger LANGUAGE plpgsql AS "
+                    + "'BEGIN RAISE EXCEPTION ''delete failed''; END'");
+            jdbc.execute("CREATE TRIGGER fail_delete BEFORE DELETE ON split_transport_consumer_retries "
+                    + "FOR EACH ROW EXECUTE FUNCTION fail_delete()");
+            assertEquals(3, replay(ds, reads, expected, expected, next));
+            assertEquals(3, count(jdbc, "notifications"));
+            jdbc.execute("DROP TRIGGER fail_delete ON split_transport_consumer_retries");
+            assertEquals(0, replay(ds, reads, expected, expected, next));
+            assertEquals(4, count(jdbc, "notifications"));
+            assertEquals(1, count(jdbc, "split_transport_consumer_retries"));
         }
     }
 

@@ -1,8 +1,12 @@
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 import zlib
 
@@ -12,9 +16,11 @@ E1, E2, E3, E4 = (str(uuid.UUID(int=n)) for n in range(1, 5))
 
 
 class FakeStack:
-    def __init__(self, running=(), leftovers=(), restore_state=''):
+    """Answers a query by the first key found in it, and keeps the database comment like PostgreSQL."""
+
+    def __init__(self, running=(), leftovers=(), answers=None):
         self.running_services, self.leftovers, self.statements = list(running), list(leftovers), []
-        self.restore_state, self.composed = restore_state, []
+        self.answers, self.composed, self.comment = answers or {}, [], ''
 
     def running(self):
         return self.running_services
@@ -24,7 +30,12 @@ class FakeStack:
 
     def sql(self, owner, statement):
         self.statements.append((owner, statement))
-        return self.restore_state if 'shobj_description' in statement else ''
+        if statement.startswith('COMMENT ON DATABASE'):
+            self.comment = statement.split("'")[1]
+            return ''
+        if 'shobj_description' in statement:
+            return self.comment
+        return next((answer for key, answer in self.answers.items() if key in statement), '')
 
     def compose(self, *args):
         self.composed.append(args)
@@ -121,6 +132,31 @@ class ReconcileTests(unittest.TestCase):
         accounted = {'board': {E3}, 'ai': {E4}, 'notification': {E1, E2}}
         self.assertEqual(recovery.find_missing(confirmed, accounted), [('board', E2, 'ai')])
 
+    def test_a_failed_sibling_keeps_its_parent_failed(self):
+        for producer in ('board', 'gitci', 'ai'):
+            sql = recovery.requeue_sql(producer, [(E1, 'notification')], 'alice', 'r', E4)
+            parents = [line for line in sql.split(';') if "SET status = 'PENDING'" in line and '_deliveries d' not in line]
+            self.assertTrue(parents)
+            for statement in parents:
+                self.assertIn("status = 'QUARANTINED'", statement)
+
+    def test_an_exhausted_publish_lease_is_requeued(self):
+        stack = FakeStack(answers={'attempt_count >= 5': f'{E1}|notification|PENDING|t'})
+        missing, orphans = recovery.find_unsettled(stack)
+        self.assertIn(('board', E1, 'notification'), missing)
+        self.assertEqual(orphans, [])
+        self.assertIn("status = 'PENDING' AND d.attempt_count >= 5",
+                      recovery.requeue_sql('board', [(E1, 'notification')], 'alice', 'r', E4))
+
+    def test_a_delivery_without_its_source_row_is_closed_and_not_requeued(self):
+        stack = FakeStack(answers={'git_domain_event_outbox': f'{E1}|board|CONFIRMED|f\n{E2}|board|PENDING|f'})
+        missing, orphans = recovery.find_unsettled(stack)
+        self.assertEqual(missing, [])
+        self.assertEqual(orphans, [(E1, 'board'), (E2, 'board')])
+        sql = recovery.close_orphans_sql(orphans, 'alice', 'r', E4)
+        self.assertIn('RECONCILE_SOURCE_DELETED', sql)
+        self.assertIn("status = 'QUARANTINED'", sql)
+
     def test_unknown_destination_fails_closed(self):
         with self.assertRaises(recovery.Refused):
             recovery.find_missing({'board': [(E1, 'auth')]}, {})
@@ -161,19 +197,109 @@ class TargetTests(unittest.TestCase):
             recovery.require_empty_target(FakeStack(leftovers=['volume:p_pgdata']))
         recovery.require_empty_target(FakeStack())
 
-    def test_resume_requires_a_verified_restore(self):
-        for state in ('', recovery.RESTORE_PENDING):
-            with self.subTest(state=state):
-                stack = FakeStack(running=['postgres'], restore_state=state)
-                with self.assertRaisesRegex(recovery.Refused, 'verified restore'):
-                    recovery.resume(stack, 'alice', 'r')
-                self.assertEqual(stack.composed, [])
-                self.assertFalse([s for _, s in stack.statements if 'UPDATE' in s or 'INSERT' in s])
+    def test_a_restore_must_not_find_existing_owner_databases(self):
+        stack = FakeStack(answers={'pg_database': 'devflow_auth'})
+        with self.assertRaisesRegex(recovery.Refused, 'already holds'):
+            recovery.require_no_owner_databases(stack)
+        recovery.require_no_owner_databases(FakeStack())
 
-    def test_resume_starts_a_verified_restore(self):
-        stack = FakeStack(running=['postgres'], restore_state=recovery.RESTORE_VERIFIED)
-        recovery.resume(stack, 'alice', 'r')
-        self.assertEqual([args[0] for args in stack.composed], ['up'])
+
+class ResumeTests(unittest.TestCase):
+    """The record is single use and bound to the restored data and the GitCI key."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.key = Path(temp.name) / 'gitci_key'
+        self.key.write_text('k' * 44)
+        self.stack = FakeStack(running=['postgres'])
+        self.stack.secrets = Path(temp.name)
+        self.digest = 'f' * 64
+        patcher = mock.patch.object(recovery, 'state_digest', lambda stack: self.digest)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def record(self, state):
+        recovery.save_record(self.stack, state, 'set-1', self.digest)
+
+    def assert_refused(self, message):
+        self.stack.composed.clear()
+        with self.assertRaisesRegex(recovery.Refused, message):
+            recovery.resume(self.stack, 'alice', 'r')
+        self.assertEqual(self.stack.composed, [])
+
+    def test_missing_or_pending_record_is_refused(self):
+        self.assert_refused('verified restore')
+        self.record('pending')
+        self.assert_refused('verified restore')
+
+    def test_verified_record_starts_the_stack_once(self):
+        self.record('verified')
+        recovery.resume(self.stack, 'alice', 'r')
+        self.assertEqual([args[0] for args in self.stack.composed], ['up'])
+        self.assert_refused('verified restore')
+
+    def test_changed_data_or_key_is_refused(self):
+        self.record('verified')
+        self.digest = 'e' * 64
+        self.assert_refused('changed since')
+        self.digest = 'f' * 64
+        self.key.write_text('x' * 44)
+        self.assert_refused('gitci_key')
+
+    def test_an_interrupted_resume_can_be_repeated(self):
+        self.record('verified')
+        with mock.patch.object(self.stack, 'compose', side_effect=recovery.Refused('up failed')):
+            with self.assertRaises(recovery.Refused):
+                recovery.resume(self.stack, 'alice', 'r')
+        self.digest = 'e' * 64  # reconciliation changed the data on purpose
+        recovery.resume(self.stack, 'alice', 'r')
+        self.assertEqual([args[0] for args in self.stack.composed], ['up'])
+
+
+class SafetyTests(unittest.TestCase):
+    def test_only_one_operation_per_project(self):
+        name = 'recovery-test-' + uuid.uuid4().hex[:8]
+        with recovery.project_lock(name):
+            with self.assertRaisesRegex(recovery.Refused, 'Another recovery operation'):
+                with recovery.project_lock(name):
+                    pass
+        with recovery.project_lock(name):
+            pass
+
+    def test_a_termination_signal_runs_cleanup(self):
+        script = (f'import sys, tempfile, time\nsys.path.insert(0, {str(Path(recovery.__file__).parent)!r})\n'
+                  'import recovery\nrecovery.handle_signals()\n'
+                  'with tempfile.TemporaryDirectory() as temp:\n'
+                  '    print(temp, flush=True)\n    time.sleep(30)\n')
+        process = subprocess.Popen([sys.executable, '-c', script], stdout=subprocess.PIPE, text=True)
+        folder = process.stdout.readline().strip()
+        self.assertTrue(Path(folder).is_dir())
+        process.send_signal(signal.SIGTERM)
+        process.communicate(timeout=10)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertFalse(Path(folder).exists())
+
+    def test_database_errors_never_reach_the_output(self):
+        failed = subprocess.CompletedProcess([], 1, b'', b'COPY users, line 1: "canary@example.com"')
+        with mock.patch.dict(os.environ, {'COMPOSE_PROJECT_NAME': 'p', 'SPLIT_SECRETS': '/nonexistent'}), \
+                mock.patch.object(recovery.subprocess, 'run', return_value=failed):
+            with self.assertRaises(recovery.Refused) as refused:
+                recovery.Stack().compose('exec', '-T', 'postgres', 'pg_restore', '-d', 'devflow_auth')
+        self.assertNotIn('canary', str(refused.exception))
+        self.assertIn('pg_restore', str(refused.exception))
+
+    def test_isolation_rejects_grants_that_the_source_also_had(self):
+        good = ['db|ai_runtime|t|f|f', 'db|ai_migration|t|f|f', 'db|public|f|f|f',
+                'schema|public|ai_runtime|t|f', 'table|history|flyway_schema_history|ai_migration|ai_runtime|t|f|f|f|f|f|f',
+                'table|public|jobs|ai_migration|ai_runtime|t|t|t|t|f|f|f']
+        recovery.check_isolation(good, 'ai')
+        for bad in ('db|board_runtime|t|f|f', 'db|ai_runtime|t|t|f', 'db|ai_runtime|t|f|t',
+                    'schema|public|ai_runtime|t|t', 'table|public|jobs|ai_migration|ai_runtime|t|t|t|t|t|f|f',
+                    'table|history|flyway_schema_history|ai_migration|ai_runtime|t|f|t|f|f|f|f'):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(recovery.Refused, 'isolation'):
+                    recovery.check_isolation(good + [bad], 'ai')
 
 
 if __name__ == '__main__':
