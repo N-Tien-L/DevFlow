@@ -14,6 +14,10 @@ claim. Candidate-level open/closed route evidence is signed in task 11.2. See
 | P1-2 | Restricted release profile reviewed, signed route scope and denial evidence for closed paths. | Appendix D inventory: 197 rows = 71 Required, 12 Optional, 114 Closed (194 at `f8c7b41c` plus three M-022 routes). Seed/bootstrap denial and closed-route tests 4.1–4.3; signed matrix and known-defects freeze 11.2; GET-only probes 11.1. | Local 4.1–4.3 automated enforcement and bootstrap checks pass at `c207822b` (`AppendixDMatrixCoverageTest` 452, `RestrictedRouteEnforcementFilterTest` 12, `FixtureGuardMatrixTest` 20, `AuthBootstrapJdbcPersistenceTest` 4, [d3-local.md](d3-local.md)); 11.1 GET-only probes and 11.2 signed freeze pending. |
 | P0-1 / P0-2 / P0-3 / P0-5 | Workspace erasure, lifecycle fencing, account deletion reconciliation, cross-store audit snapshot/export. | Deferred to separate OpenSpec changes per design §3/§6. Erasure entry points stay closed; acceptance report records the deferral. | Deferred; closed on demo, not implemented. |
 
+**Scope decision, 27 December 2026.** The owner set full feature parity as the goal (design §9).
+P1-2 now covers the profile as it stands after each wave. The P0-1, P0-2, P0-3 and P0-5
+row is the deferrable group. It is reported as a limitation if W6 does not ship.
+
 ## Mandatory inputs — current decision
 
 **NO-GO for hosted exposure.** No split traffic, registration, ingress or hosted demo

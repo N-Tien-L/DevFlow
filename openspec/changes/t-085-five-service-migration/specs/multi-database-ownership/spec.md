@@ -42,7 +42,7 @@ Notification SHALL retain user identifiers without any of the six cross-database
 - **THEN** delivery is withheld and no cross-store cleanup or unauthorized disclosure occurs
 
 #### Scenario: Deferred erasure
-- **WHEN** a caller attempts to delete an account or workspace
+- **WHEN** a caller attempts to delete an account or workspace before the deletion wave is verified
 - **THEN** the request is denied and all five databases retain their domain state
 
 ### Requirement: Extensions and clustering ownership
