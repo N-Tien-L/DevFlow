@@ -64,7 +64,11 @@ class BoardSplitHttpIntegrationTest {
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean(false);
     private static final AtomicReference<String> MEMBER_ROLE = new AtomicReference<>("MEMBER");
     private static final AtomicBoolean INCOMPLETE_NAMES = new AtomicBoolean(false);
+    private static final AtomicBoolean ASSIGNEE_ACCESS_AVAILABLE = new AtomicBoolean(true);
+    private static final AtomicInteger ASSIGNEE_LOOKUPS = new AtomicInteger();
     private static final AtomicInteger FAILED_HINTS = new AtomicInteger();
+    private static final List<io.devflow.board.api.BoardMutationMessage> HINTS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @TempDir static Path temp;
     private static JdbcTemplate jdbc;
@@ -106,6 +110,554 @@ class BoardSplitHttpIntegrationTest {
         if (auth != null) auth.stop(0);
         HTTP.close();
         POSTGRES.close();
+    }
+
+    @Test
+    void customFieldsUseLiveRolesAndRoundTripTypedValues() throws Exception {
+        UUID admin = MEMBER;
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Custom fields", WORKSPACE, member);
+        String catalog = fixture.boardPath() + "/custom-fields";
+        String values = fixture.taskPath() + "/custom-fields";
+        var field = Map.of("name", "  Release   <track> ", "fieldType", "TEXT", "required", true);
+        rejectFeature("POST", catalog, admin, field, 403, "CUSTOM_FIELD_FORBIDDEN");
+
+        UUID text;
+        UUID number;
+        UUID select;
+        UUID date;
+        try {
+            MEMBER_ROLE.set("ADMIN");
+            var created = featureCall("POST", catalog, admin, field, 201);
+            text = responseId(json(created));
+            assertThat(created.headers().firstValue("Location")).contains(catalog + "/" + text);
+            number = responseId(featureJson("POST", catalog, admin,
+                    Map.of("name", "Budget", "fieldType", "NUMBER"), 201));
+            select = responseId(featureJson("POST", catalog, admin,
+                    Map.of("name", "Tier", "fieldType", "SELECT", "options", List.of(" P1 ", "<P2>")), 201));
+            date = responseId(featureJson("POST", catalog, admin, Map.of("name", "Launch", "fieldType", "DATE"), 201));
+            rejectFeature("POST", catalog, admin, field, 409, "CUSTOM_FIELD_NAME_TAKEN");
+            rejectFeature("POST", catalog, admin, Map.of("name", "No options", "fieldType", "SELECT"),
+                    400, "INVALID_CUSTOM_FIELD_OPTIONS");
+            var listed = featureJson("GET", catalog, member, null, 200);
+            assertThat(listed).hasSize(4);
+            assertThat(listed.get(0).path("name").asText()).isEqualTo("Release <track>");
+            assertThat(listed.get(0).path("required").asBoolean()).isTrue();
+            assertThat(listed.get(2).path("options").get(1).asText()).isEqualTo("<P2>");
+            rejectFeature("PATCH", catalog + "/" + select, admin, Map.of("fieldType", "TEXT"),
+                    409, "FIELD_TYPE_IMMUTABLE");
+            var patched = featureJson("PATCH", catalog + "/" + select, admin,
+                    Map.of("name", "Priority tier", "position", 1), 200);
+            assertThat(patched.path("name").asText()).isEqualTo("Priority tier");
+            assertThat(patched.path("position").asInt()).isEqualTo(1);
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+        }
+        rejectFeature("PATCH", catalog + "/" + select, admin, Map.of("name", "Blocked"),
+                403, "CUSTOM_FIELD_FORBIDDEN");
+        rejectFeature("DELETE", catalog + "/" + date, admin, null, 403, "CUSTOM_FIELD_FORBIDDEN");
+
+        var submitted = Map.of("values", List.of(Map.of("fieldId", text, "value", "<b>QA</b>\nRelease"),
+                Map.of("fieldId", number, "value", 1250.5), Map.of("fieldId", select, "value", "P1"),
+                Map.of("fieldId", date, "value", "2026-12-31")));
+        var saved = featureJson("PUT", values, member, submitted, 200);
+        assertThat(saved.path("taskId").asText()).isEqualTo(fixture.taskId().toString());
+        var fields = saved.path("fields");
+        assertThat(fields).hasSize(4);
+        assertThat(fields.get(0).path("value").asText()).isEqualTo("<b>QA</b>\nRelease");
+        assertThat(fields.get(1).path("value").asText()).isEqualTo("P1");
+        assertThat(fields.get(2).path("value").doubleValue()).isEqualTo(1250.5);
+        assertThat(fields.get(3).path("value").asText()).isEqualTo("2026-12-31");
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", fixture.taskId());
+        // A write answers with the in-memory timestamp; rereads carry the database's microseconds.
+        var replayed = featureJson("PUT", values, member, submitted, 200);
+        assertThat(withoutTimestamps(replayed)).isEqualTo(withoutTimestamps(saved));
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", fixture.taskId())).isEqualTo(audits);
+        rejectFeature("PUT", values, member, fieldValue(number, "1250.5"), 400, "CUSTOM_FIELD_TYPE_MISMATCH");
+        rejectFeature("PUT", values, member, fieldValue(select, "not an option"), 400, "INVALID_CUSTOM_FIELD_OPTION");
+        rejectFeature("PUT", values, member, fieldValue(date, "2026-02-30"), 400, "INVALID_CUSTOM_FIELD_DATE");
+        rejectFeature("PUT", values, member, fieldValue(text, null), 400, "CUSTOM_FIELD_REQUIRED");
+        rejectFeature("PUT", values, member, fieldValue(text, "x".repeat(70_000)), 413, "PAYLOAD_TOO_LARGE");
+        assertThat(featureJson("GET", values, member, null, 200)).isEqualTo(replayed);
+        featureJson("PATCH", catalog + "/" + select, USER, Map.of("options", List.of("<P2>")), 200);
+        assertThat(featureJson("GET", values, member, null, 200).path("fields").get(1).path("value").asText())
+                .isEqualTo("P1");
+        assertThat(featureJson("PUT", values, member, fieldValue(number, null), 200)
+                .path("fields").get(2).hasNonNull("value")).isFalse();
+        featureCall("DELETE", catalog + "/" + date, USER, null, 204);
+        assertThat(count("SELECT count(*) FROM task_custom_field_values WHERE field_id=?", date)).isZero();
+        assertThat(featureJson("GET", catalog, member, null, 200)).hasSize(3);
+    }
+
+    @Test
+    void filterPresetsKeepPrivateVisibilityAndCheckSharedRolesLive() throws Exception {
+        UUID member = UUID.randomUUID();
+        String board = createBoard("Preset visibility", member);
+        String presets = board + "/filter-presets";
+        UUID opaque = UUID.randomUUID();
+        var personal = Map.of("name", "  My   <Urgent> & R&D ", "scope", "USER", "criteria", Map.of(
+                "text", " checkout ", "assigneeId", "unassigned", "priority", "URGENT",
+                "labelIds", List.of(opaque, opaque), "due", "OVERDUE", "issueType", "BUG", "blockedOnly", true));
+        var response = featureCall("POST", presets, member, personal, 201);
+        var saved = json(response);
+        UUID personalId = responseId(saved);
+        assertThat(response.headers().firstValue("Location")).contains(presets + "/" + personalId);
+        assertThat(saved.path("scope").asText()).isEqualTo("USER");
+        assertThat(saved.path("name").asText()).isEqualTo("My <Urgent> & R&D");
+        assertThat(saved.path("ownerUserId").asText()).isEqualTo(member.toString());
+        assertThat(saved.path("criteria")).isEqualTo(JSON.valueToTree(Map.of(
+                "text", "checkout", "assigneeId", "unassigned", "priority", "URGENT",
+                "labelIds", List.of(opaque), "due", "OVERDUE", "issueType", "BUG", "blockedOnly", true)));
+        UUID otherPersonal = responseId(featureJson("POST", presets, USER, personal, 201));
+        rejectFeature("POST", presets, member, personal, 409, "FILTER_PRESET_NAME_TAKEN");
+        rejectFeature("POST", presets, member, Map.of("name", "Invalid", "scope", "USER",
+                "criteria", Map.of("assigneeId", "bad-id")), 400, "INVALID_FILTER_CRITERIA");
+        rejectFeature("POST", presets, member, Map.of("name", "Too large", "scope", "USER",
+                "criteria", Map.of("text", "x".repeat(70_000))), 413, "PAYLOAD_TOO_LARGE");
+
+        var shared = preset("Release triage", "BOARD");
+        rejectFeature("POST", presets, MEMBER, shared, 403, "FILTER_PRESET_FORBIDDEN");
+        UUID sharedId;
+        try {
+            MEMBER_ROLE.set("ADMIN");
+            var created = featureJson("POST", presets, MEMBER, shared, 201);
+            sharedId = responseId(created);
+            assertThat(created.path("scope").asText()).isEqualTo("BOARD");
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+        }
+        rejectFeature("DELETE", presets + "/" + sharedId, MEMBER, null, 403, "FILTER_PRESET_FORBIDDEN");
+        var visible = featureJson("GET", presets, member, null, 200);
+        assertThat(visible.path("presets")).hasSize(2);
+        assertThat(responseId(visible.path("presets").get(0))).isEqualTo(sharedId);
+        assertThat(responseId(visible.path("presets").get(1))).isEqualTo(personalId);
+        assertThat(featureJson("GET", board + "/filters", member, null, 200)).isEqualTo(visible);
+        rejectFeature("DELETE", presets + "/" + otherPersonal, member, null, 404, "RESOURCE_NOT_FOUND");
+        featureCall("DELETE", presets + "/" + personalId, member, null, 204);
+        featureCall("DELETE", presets + "/" + sharedId, USER, null, 204);
+        assertThat(featureJson("GET", presets, member, null, 200).path("presets")).isEmpty();
+    }
+
+    @Test
+    void templatesKeepBuiltInsAndCreateExactlyOneEventWithAVerifiedAssignee() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var fixture = featureBoard("Task templates", WORKSPACE, actor);
+        String templates = fixture.boardPath() + "/task-templates";
+        String instantiate = fixture.columnTasks() + "/from-template";
+        var builtIns = featureJson("GET", templates, actor, null, 200);
+        assertThat(builtIns).hasSize(2);
+        assertThat(builtIns.get(0).path("builtInKey").asText()).isEqualTo("BUG");
+        assertThat(builtIns.get(0).path("builtIn").asBoolean()).isTrue();
+        assertThat(builtIns.get(0).path("checklistItems")).hasSize(4);
+        assertThat(builtIns.get(1).path("builtInKey").asText()).isEqualTo("FEATURE");
+        UUID bug = responseId(builtIns.get(0));
+        rejectFeature("DELETE", templates + "/" + bug, USER, null, 409, "BUILT_IN_TEMPLATE_IMMUTABLE");
+        rejectFeature("PATCH", templates + "/" + responseId(builtIns.get(1)), USER,
+                Map.of("name", "Renamed"), 409, "BUILT_IN_TEMPLATE_IMMUTABLE");
+
+        var template = Map.of("name", "Release prep", "descriptionTemplate", "Release steps",
+                "defaultIssueType", "CHORE", "defaultPriority", "HIGH", "defaultStoryPoints", 8,
+                "checklistItems", List.of("Tag release", "Run smoke test"));
+        rejectFeature("POST", templates, MEMBER, template, 403, "TASK_TEMPLATE_FORBIDDEN");
+        UUID custom;
+        try {
+            MEMBER_ROLE.set("ADMIN");
+            var saved = featureJson("POST", templates, MEMBER, template, 201);
+            assertThat(saved.path("builtIn").asBoolean()).isFalse();
+            assertThat(saved.path("defaultStoryPoints").asInt()).isEqualTo(8);
+            assertThat(saved.path("checklistItems")).hasSize(2);
+            custom = responseId(saved);
+            rejectFeature("POST", templates, MEMBER, Map.of("name", "  release prep  "),
+                    409, "TASK_TEMPLATE_NAME_TAKEN");
+            assertThat(featureJson("PATCH", templates + "/" + custom, MEMBER,
+                    Map.of("defaultStoryPoints", 13), 200).path("defaultStoryPoints").asInt()).isEqualTo(13);
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+        }
+        rejectFeature("PATCH", templates + "/" + custom, MEMBER, Map.of("name", "Blocked"),
+                403, "TASK_TEMPLATE_FORBIDDEN");
+        rejectFeature("DELETE", templates + "/" + custom, MEMBER, null, 403, "TASK_TEMPLATE_FORBIDDEN");
+        var request = Map.of("templateId", bug, "title", "Fix redirect", "assigneeId", MEMBER);
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", fixture.columnId())).isEqualTo(1);
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
+        long events = count("SELECT count(*) FROM split_transport_outbox WHERE workspace_id=?", WORKSPACE);
+        for (UUID assignee : List.of(OUTSIDER, FOREIGN_USER)) {
+            rejectFeature("POST", instantiate, actor, Map.of("templateId", bug, "assigneeId", assignee),
+                    400, "INVALID_ASSIGNEE");
+        }
+        ASSIGNEE_ACCESS_AVAILABLE.set(false);
+        try (var lock = runtime.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM boards WHERE id=? FOR UPDATE")) {
+                statement.setObject(1, fixture.boardId());
+                statement.executeQuery();
+            }
+            int lookups = ASSIGNEE_LOOKUPS.get();
+            rejectFeature("POST", instantiate, actor, request, 503, "PERMISSION_CHECK_UNAVAILABLE");
+            assertThat(ASSIGNEE_LOOKUPS.get()).isEqualTo(lookups + 1);
+            lock.rollback();
+        } finally {
+            ASSIGNEE_ACCESS_AVAILABLE.set(true);
+        }
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", fixture.columnId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE)).isEqualTo(audits);
+        assertThat(count("SELECT count(*) FROM split_transport_outbox WHERE workspace_id=?", WORKSPACE)).isEqualTo(events);
+
+        // Replaying the POST has the monolith's semantics: each successful request creates its own task.
+        var created = featureCall("POST", instantiate, actor, request, 201);
+        var task = json(created);
+        UUID taskId = responseId(task);
+        assertThat(created.headers().firstValue("Location")).contains("/api/v1/tasks/" + taskId);
+        assertThat(task.path("title").asText()).isEqualTo("Fix redirect");
+        assertThat(task.path("issueType").asText()).isEqualTo("BUG");
+        assertThat(task.path("priority").asText()).isEqualTo("HIGH");
+        assertThat(task.path("storyPoints").asInt()).isEqualTo(3);
+        assertThat(task.path("assigneeId").asText()).isEqualTo(MEMBER.toString());
+        assertThat(task.path("checklistTotal").asInt()).isEqualTo(4);
+        assertThat(task.path("checklistCompleted").asInt()).isZero();
+        var replay = featureJson("POST", instantiate, actor, request, 201);
+        UUID replayId = responseId(replay);
+        assertThat(replayId).isNotEqualTo(taskId);
+        assertThat(taskEvents(taskId)).containsExactly("task.created");
+        assertThat(taskEvents(replayId)).containsExactly("task.created");
+        assertThat(jdbc.queryForList("SELECT user_id FROM task_assignees WHERE task_id=?", UUID.class, taskId))
+                .containsExactly(MEMBER);
+        var items = featureJson("GET", "/api/v1/tasks/" + taskId + "/checklist-items", actor, null, 200);
+        assertThat(items).hasSize(4);
+        assertThat(items.get(0).path("position").asInt()).isZero();
+        assertThat(items.get(3).path("position").asInt()).isEqualTo(3);
+        assertThat(owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.board.templates.instantiations", "kind", "built_in", "outcome", "success").count())
+                .isGreaterThanOrEqualTo(2.0);
+        featureCall("DELETE", templates + "/" + custom, USER, null, 204);
+        assertNoAutomation(fixture.boardId());
+    }
+
+    @Test
+    void checklistsKeepProgressAndDoNotTriggerAutomationWithoutRules() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var fixture = featureBoard("Checklist workflow", WORKSPACE, actor);
+        String items = fixture.taskPath() + "/checklist-items";
+        UUID first = responseId(featureJson("POST", items, actor, Map.of("title", " Draft   List<String> "), 201));
+        UUID second = responseId(featureJson("POST", items, actor, Map.of("title", "Implement API"), 201));
+        UUID third = responseId(featureJson("POST", items, actor, Map.of("title", "Write tests"), 201));
+        var initial = featureJson("GET", items, actor, null, 200);
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationEngine.class)).hasSize(1);
+        assertThat(initial).hasSize(3);
+        assertThat(initial.get(0).path("id").asText()).isEqualTo(first.toString());
+        assertThat(initial.get(0).path("title").asText()).isEqualTo("Draft List<String>");
+        assertThat(initial.get(0).path("completed").asBoolean()).isFalse();
+        assertThat(initial.get(2).path("position").asInt()).isEqualTo(2);
+        UUID sibling = responseId(featureJson("POST", fixture.columnTasks(), actor, Map.of("title", "Sibling"), 201));
+        String siblingItem = "/api/v1/tasks/" + sibling + "/checklist-items/" + third;
+        rejectFeature("PATCH", siblingItem, actor, Map.of("completed", true), 404, "RESOURCE_NOT_FOUND");
+        rejectFeature("DELETE", siblingItem, actor, null, 404, "RESOURCE_NOT_FOUND");
+        rejectFeature("POST", items, actor, Map.of("title", " "), 400, "VALIDATION_FAILED");
+        rejectFeature("PATCH", items + "/" + third, actor, Map.of(), 400, "EMPTY_PATCH");
+        rejectFeature("PATCH", items + "/" + third, actor, Map.of("position", 3), 400, "INVALID_POSITION");
+        rejectFeature("PATCH", items + "/" + third, actor, Map.of("taskId", fixture.taskId()), 400, "UNKNOWN_FIELDS");
+        var edit = Map.of("title", "Write <i>comprehensive</i> tests", "completed", true, "position", 0);
+        var updated = featureJson("PATCH", items + "/" + third, actor, edit, 200);
+        assertThat(updated.path("title").asText()).isEqualTo("Write <i>comprehensive</i> tests");
+        assertThat(updated.path("completed").asBoolean()).isTrue();
+        assertThat(updated.path("position").asInt()).isZero();
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", fixture.taskId());
+        var replayed = featureJson("PATCH", items + "/" + third, actor, edit, 200);
+        assertThat(withoutTimestamps(replayed)).isEqualTo(withoutTimestamps(updated));
+        assertThat(featureJson("PATCH", items + "/" + third, actor, edit, 200)).isEqualTo(replayed);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", fixture.taskId())).isEqualTo(audits);
+        assertThat(featureJson("GET", fixture.taskPath(), actor, null, 200).path("checklistCompleted").asInt()).isEqualTo(1);
+        var listed = featureJson("GET", fixture.columnTasks(), actor, null, 200).path("items").get(0);
+        assertThat(listed.path("checklistTotal").asInt()).isEqualTo(3);
+
+        featureCall("DELETE", items + "/" + first, actor, null, 204);
+        var compacted = featureJson("GET", items, actor, null, 200);
+        assertThat(compacted).hasSize(2);
+        assertThat(responseId(compacted.get(0))).isEqualTo(third);
+        assertThat(responseId(compacted.get(1))).isEqualTo(second);
+        assertThat(compacted.get(1).path("position").asInt()).isEqualTo(1);
+        featureJson("PATCH", items + "/" + second, actor, Map.of("completed", true), 200);
+        assertThat(featureJson("GET", fixture.taskPath(), actor, null, 200).path("checklistCompleted").asInt()).isEqualTo(2);
+        assertThat(taskEvents(fixture.taskId())).containsExactly("task.created");
+
+        UUID done = UUID.fromString(createColumn(fixture.boardPath() + "/columns", "Done", "DONE", actor));
+        featureJson("PATCH", fixture.taskPath() + "/move", actor, Map.of("columnId", done, "position", 0), 200);
+        assertThat(taskEvents(fixture.taskId())).containsExactly("task.created", "task.status_changed");
+        assertNoAutomation(fixture.boardId());
+        featureCall("PUT", fixture.taskPath() + "/archive", actor, null, 428);
+        call(gateway, "PUT", fixture.taskPath() + "/archive", actor, null, taskTag(fixture.taskPath()), 200);
+        rejectFeature("DELETE", items + "/" + second, actor, null, 409, "TASK_ARCHIVED");
+    }
+
+    @Test
+    void fieldPresetTemplateAndChecklistLimitsKeepTheirIndependentScopes() throws Exception {
+        var fixture = featureBoard("Feature limits", WORKSPACE, USER);
+        UUID board = fixture.boardId();
+        jdbc.update("""
+                INSERT INTO board_custom_fields (board_id, name, field_type, position, created_by)
+                SELECT ?, 'Field ' || n, 'TEXT', n - 1, ? FROM generate_series(1, 20) n
+                """, board, USER);
+        jdbc.update("""
+                INSERT INTO board_filter_presets (board_id, owner_user_id, name, scope, criteria_json)
+                SELECT ?, ?, 'Preset ' || n, scope, '{"priority":"HIGH"}'
+                FROM generate_series(1, 25) n CROSS JOIN (VALUES ('BOARD'), ('USER')) AS scopes(scope)
+                """, board, USER);
+        jdbc.update("""
+                INSERT INTO board_task_templates (board_id, name, created_by)
+                SELECT ?, 'Template ' || n, ? FROM generate_series(1, 30) n
+                """, board, USER);
+        jdbc.update("""
+                INSERT INTO task_checklist_items (task_id, title, position, created_by)
+                SELECT ?, 'Item ' || n, n - 1, ? FROM generate_series(1, 50) n
+                """, fixture.taskId(), USER);
+
+        rejectFeature("POST", fixture.boardPath() + "/custom-fields", USER,
+                Map.of("name", "Extra", "fieldType", "TEXT"), 409, "CUSTOM_FIELD_LIMIT_REACHED");
+        String presets = fixture.boardPath() + "/filter-presets";
+        rejectFeature("POST", presets, USER, preset("Extra", "BOARD"), 409, "FILTER_PRESET_LIMIT_REACHED");
+        rejectFeature("POST", presets, USER, preset("Extra", "USER"), 409, "FILTER_PRESET_LIMIT_REACHED");
+        featureCall("POST", presets, UUID.randomUUID(), preset("Personal space", "USER"), 201);
+        rejectFeature("POST", fixture.boardPath() + "/task-templates", USER, Map.of("name", "Extra"),
+                409, "TASK_TEMPLATE_LIMIT_REACHED");
+        rejectFeature("POST", fixture.taskPath() + "/checklist-items", USER, Map.of("title", "Extra"),
+                409, "CHECKLIST_LIMIT_REACHED");
+        assertThat(count("SELECT count(*) FROM board_custom_fields WHERE board_id=?", board)).isEqualTo(20);
+        assertThat(count("SELECT count(*) FROM board_task_templates WHERE board_id=?", board)).isEqualTo(30);
+        assertThat(count("SELECT count(*) FROM task_checklist_items WHERE task_id=?", fixture.taskId())).isEqualTo(50);
+
+        featureCall("PATCH", fixture.boardPath(), USER, Map.of("archived", true), 200);
+        rejectFeature("POST", presets, USER, preset("Archived", "BOARD"), 409, "BOARD_ARCHIVED");
+        rejectFeature("POST", fixture.boardPath() + "/custom-fields", USER,
+                Map.of("name", "Archived", "fieldType", "TEXT"), 409, "BOARD_ARCHIVED");
+        rejectFeature("POST", fixture.taskPath() + "/checklist-items", USER, Map.of("title", "Archived"),
+                409, "BOARD_ARCHIVED");
+    }
+
+    @Test
+    void featureResourceIdsCannotCrossBoardOrWorkspaceBoundaries() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var local = featureBoard("Feature isolation", WORKSPACE, actor);
+        var other = featureBoard("Same workspace feature isolation", WORKSPACE, USER);
+        var foreign = featureBoard("Foreign feature isolation", FOREIGN_WORKSPACE, FOREIGN_USER);
+        for (var source : List.of(other, foreign)) {
+            UUID admin = source.equals(foreign) ? FOREIGN_USER : USER;
+            UUID field = responseId(featureJson("POST", source.boardPath() + "/custom-fields", admin,
+                    Map.of("name", "Source field", "fieldType", "TEXT"), 201));
+            UUID preset = responseId(featureJson("POST", source.boardPath() + "/filter-presets", admin,
+                    preset("Source preset", "BOARD"), 201));
+            UUID template = responseId(featureJson("POST", source.boardPath() + "/task-templates", admin,
+                    Map.of("name", "Source template"), 201));
+            UUID item = responseId(featureJson("POST", source.taskPath() + "/checklist-items", admin,
+                    Map.of("title", "Source item"), 201));
+            rejectFeature("PATCH", local.boardPath() + "/custom-fields/" + field, USER, Map.of("name", "Moved"),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", local.boardPath() + "/custom-fields/" + field, USER, null,
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("PUT", local.taskPath() + "/custom-fields", actor, fieldValue(field, "Cannot set"),
+                    400, "INVALID_CUSTOM_FIELD");
+            rejectFeature("DELETE", local.boardPath() + "/filter-presets/" + preset, USER, null,
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("PATCH", local.boardPath() + "/task-templates/" + template, USER, Map.of("name", "Moved"),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", local.boardPath() + "/task-templates/" + template, USER, null,
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("POST", local.columnTasks() + "/from-template", actor, Map.of("templateId", template),
+                    404, "RESOURCE_NOT_FOUND");
+            var builtIn = featureJson("GET", source.boardPath() + "/task-templates", admin, null, 200).get(0);
+            rejectFeature("POST", local.columnTasks() + "/from-template", actor,
+                    Map.of("templateId", responseId(builtIn)), 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("PATCH", local.taskPath() + "/checklist-items/" + item, actor, Map.of("title", "Moved"),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", local.taskPath() + "/checklist-items/" + item, actor, null,
+                    404, "RESOURCE_NOT_FOUND");
+        }
+        UUID foreignLabel = responseId(featureJson("POST", foreign.boardPath() + "/labels", FOREIGN_USER,
+                Map.of("name", "Foreign label", "color", "#123456"), 201));
+        var criteria = Map.of("labelIds", List.of(foreignLabel), "assigneeId", FOREIGN_USER);
+        var filter = featureJson("POST", local.boardPath() + "/filter-presets", actor,
+                Map.of("name", "Opaque filter IDs", "scope", "USER", "criteria", criteria), 201);
+        assertThat(filter.path("boardId").asText()).isEqualTo(local.boardId().toString());
+        assertThat(filter.path("criteria").path("labelIds").get(0).asText()).isEqualTo(foreignLabel.toString());
+        assertThat(filter.path("criteria").path("assigneeId").asText()).isEqualTo(FOREIGN_USER.toString());
+        assertThat(count("SELECT count(*) FROM task_custom_field_values WHERE task_id=?", local.taskId())).isZero();
+        assertThat(count("SELECT count(*) FROM task_checklist_items WHERE task_id=?", local.taskId())).isZero();
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", local.columnId())).isEqualTo(1);
+    }
+
+    @Test
+    void newFeatureRoutesRequireLiveMembershipAndWriteNothingOnAuthFailure() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var fixture = featureBoard("Feature authorization", WORKSPACE, actor);
+        String board = fixture.boardPath();
+        String task = fixture.taskPath();
+        UUID id = UUID.randomUUID();
+        record Request(String method, String path, Object body) {}
+        var routes = List.of(
+                new Request("GET", board + "/custom-fields", null),
+                new Request("POST", board + "/custom-fields", Map.of("name", "Field", "fieldType", "TEXT")),
+                new Request("PATCH", board + "/custom-fields/" + id, Map.of("name", "Field")),
+                new Request("DELETE", board + "/custom-fields/" + id, null),
+                new Request("GET", task + "/custom-fields", null),
+                new Request("PUT", task + "/custom-fields", fieldValue(id, "Value")),
+                new Request("GET", board + "/filter-presets", null),
+                new Request("GET", board + "/filters", null),
+                new Request("POST", board + "/filter-presets", preset("Filter", "USER")),
+                new Request("DELETE", board + "/filter-presets/" + id, null),
+                new Request("GET", board + "/task-templates", null),
+                new Request("POST", board + "/task-templates", Map.of("name", "Template")),
+                new Request("PATCH", board + "/task-templates/" + id, Map.of("name", "Template")),
+                new Request("DELETE", board + "/task-templates/" + id, null),
+                new Request("POST", fixture.columnTasks() + "/from-template", Map.of("templateId", id)),
+                new Request("GET", task + "/checklist-items", null),
+                new Request("POST", task + "/checklist-items", Map.of("title", "Checklist")),
+                new Request("PATCH", task + "/checklist-items/" + id, Map.of("completed", true)),
+                new Request("DELETE", task + "/checklist-items/" + id, null));
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE);
+        for (var route : routes) {
+            featureCall(route.method(), route.path(), null, route.body(), 401);
+            for (UUID refused : List.of(OUTSIDER, FOREIGN_USER)) {
+                rejectFeature(route.method(), route.path(), refused, route.body(), 404, "RESOURCE_NOT_FOUND");
+            }
+        }
+        ACCESS_AVAILABLE.set(false);
+        try {
+            for (var route : routes) {
+                rejectFeature(route.method(), route.path(), actor, route.body(), 503, "PERMISSION_CHECK_UNAVAILABLE");
+            }
+        } finally {
+            ACCESS_AVAILABLE.set(true);
+        }
+        assertThat(count("SELECT count(*) FROM board_custom_fields WHERE board_id=?", fixture.boardId())).isZero();
+        assertThat(count("SELECT count(*) FROM board_filter_presets WHERE board_id=?", fixture.boardId())).isZero();
+        assertThat(count("SELECT count(*) FROM board_task_templates WHERE board_id=?", fixture.boardId())).isZero();
+        assertThat(count("SELECT count(*) FROM task_checklist_items WHERE task_id=?", fixture.taskId())).isZero();
+        assertThat(count("SELECT count(*) FROM task_custom_field_values WHERE task_id=?", fixture.taskId())).isZero();
+        assertThat(count("SELECT count(*) FROM tasks WHERE column_id=?", fixture.columnId())).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE)).isEqualTo(audits);
+        assertThat(taskEvents(fixture.taskId())).containsExactly("task.created");
+        assertNoAutomation(fixture.boardId());
+    }
+
+    @Test
+    void featureValidationErrorsAndHintsMatchTheMonolith() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var fixture = featureBoard("Feature validation", WORKSPACE, actor);
+        String fields = fixture.boardPath() + "/custom-fields";
+        String values = fixture.taskPath() + "/custom-fields";
+        String items = fixture.taskPath() + "/checklist-items";
+        String presets = fixture.boardPath() + "/filter-presets";
+
+        rejectFeature("POST", fields, USER, Map.of("name", "Duplicate", "fieldType", "SELECT",
+                "options", List.of("Prod", "prod")), 400, "INVALID_CUSTOM_FIELD_OPTIONS");
+        rejectFeature("POST", fields, USER, Map.of("name", "Text", "fieldType", "TEXT", "options", List.of("A")),
+                400, "INVALID_CUSTOM_FIELD_OPTIONS");
+        UUID number = responseId(featureJson("POST", fields, USER,
+                Map.of("name", "Budget", "fieldType", "NUMBER"), 201));
+        for (String outOfRange : List.of("1.12345", "1e2147483648", "0e2147483648")) {
+            var response = call(gateway, "PUT", values, actor,
+                    "{\"values\":[{\"fieldId\":\"" + number + "\",\"value\":" + outOfRange + "}]}", null, 400);
+            assertThat(json(response).path("code").asText()).isEqualTo("CUSTOM_FIELD_NUMBER_OUT_OF_RANGE");
+        }
+        featureCall("PUT", values, actor, fieldValue(number, 5), 200);
+
+        rejectFeature("POST", items, actor, Map.of("title", "\u00A0\u200B"), 400, "CHECKLIST_TITLE_REQUIRED");
+        rejectFeature("POST", items, actor, Map.of("title", "x".repeat(256)), 400, "CHECKLIST_TITLE_TOO_LONG");
+        UUID item = responseId(featureJson("POST", items, actor, Map.of("title", "  " + "a".repeat(255) + "  "), 201));
+        featureCall("PATCH", items + "/" + item, actor, Map.of("completed", true), 200);
+        assertThat(HINTS.stream().filter(hint -> hint.boardId().equals(fixture.boardId())).map(hint -> hint.type().name()))
+                .contains("BOARD_UPDATED", "CARD_UPDATED", "CARD_CHECKLIST_CHANGED");
+
+        rejectFeature("POST", presets, actor, Map.of("name", " \u200B ", "scope", "USER", "criteria", Map.of()),
+                400, "FILTER_PRESET_NAME_REQUIRED");
+        rejectFeature("POST", presets, actor, Map.of("name", "Bad", "scope", "USER",
+                "criteria", Map.of("unknown", "x")), 400, "INVALID_FILTER_CRITERIA");
+        var labels = java.util.stream.Stream.generate(UUID::randomUUID).limit(21).toList();
+        rejectFeature("POST", presets, actor, Map.of("name", "Too many labels", "scope", "USER",
+                "criteria", Map.of("labelIds", labels)), 400, "INVALID_FILTER_CRITERIA");
+
+        jdbc.update("UPDATE tasks SET is_archived=true, archived_at=CURRENT_TIMESTAMP WHERE id=?", fixture.taskId());
+        rejectFeature("PUT", values, actor, fieldValue(number, 6), 409, "TASK_ARCHIVED");
+        rejectFeature("POST", items, actor, Map.of("title", "Late"), 409, "TASK_ARCHIVED");
+        featureCall("PATCH", fixture.boardPath(), USER, Map.of("archived", true), 200);
+        rejectFeature("PUT", values, actor, fieldValue(number, 6), 409, "BOARD_ARCHIVED");
+
+        // The preset budget is per actor, so a fresh one cannot disturb other tests.
+        UUID throttled = UUID.randomUUID();
+        HttpResponse<String> limited = null;
+        for (int attempt = 0; attempt < 70 && limited == null; attempt++) {
+            var request = HttpRequest.newBuilder(URI.create(base(gateway) + presets + "/" + UUID.randomUUID()))
+                    .header("Authorization", "Bearer " + throttled).DELETE().build();
+            var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 429) limited = response;
+        }
+        assertThat(limited).isNotNull();
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        assertThat(json(limited).path("code").asText()).isEqualTo("RATE_LIMIT_EXCEEDED");
+    }
+
+    private record FeatureBoard(String boardPath, UUID boardId, UUID columnId, UUID taskId) {
+        String taskPath() {
+            return "/api/v1/tasks/" + taskId;
+        }
+
+        String columnTasks() {
+            return "/api/v1/columns/" + columnId + "/tasks";
+        }
+    }
+
+    private static FeatureBoard featureBoard(String name, UUID workspace, UUID actor) throws Exception {
+        UUID board = responseId(featureJson("POST", "/api/v1/boards", actor,
+                Map.of("workspaceId", workspace, "name", name), 201));
+        String path = "/api/v1/boards/" + board;
+        UUID column = UUID.fromString(createColumn(path + "/columns", "To do", "TODO", actor));
+        UUID task = responseId(featureJson("POST", "/api/v1/columns/" + column + "/tasks", actor,
+                Map.of("title", "Existing task"), 201));
+        return new FeatureBoard(path, board, column, task);
+    }
+
+    private static HttpResponse<String> featureCall(String method, String path, UUID actor, Object body, int status)
+            throws Exception {
+        return call(gateway, method, path, actor, body == null ? null : JSON.writeValueAsString(body), null, status);
+    }
+
+    private static JsonNode featureJson(String method, String path, UUID actor, Object body, int status) throws Exception {
+        return json(featureCall(method, path, actor, body, status));
+    }
+
+    private static void rejectFeature(String method, String path, UUID actor, Object body, int status, String code)
+            throws Exception {
+        assertThat(featureJson(method, path, actor, body, status).path("code").asText()).isEqualTo(code);
+    }
+
+    private static UUID responseId(JsonNode response) {
+        return UUID.fromString(response.path("id").asText());
+    }
+
+    private static Map<String, Object> preset(String name, String scope) {
+        return Map.of("name", name, "scope", scope, "criteria", Map.of("priority", "HIGH"));
+    }
+
+    private static Map<String, Object> fieldValue(UUID fieldId, Object value) {
+        var entry = new LinkedHashMap<String, Object>();
+        entry.put("fieldId", fieldId);
+        entry.put("value", value);
+        return Map.of("values", List.of(entry));
+    }
+
+    private static JsonNode withoutTimestamps(JsonNode response) {
+        var copy = response.deepCopy();
+        copy.findParents("updatedAt").forEach(node -> ((com.fasterxml.jackson.databind.node.ObjectNode) node).remove("updatedAt"));
+        return copy;
+    }
+
+    private static List<String> taskEvents(UUID task) {
+        return jdbc.queryForList("SELECT event_type FROM split_transport_outbox WHERE aggregate_id=? ORDER BY created_at",
+                String.class, task);
+    }
+
+    private static void assertNoAutomation(UUID board) {
+        assertThat(count("SELECT count(*) FROM board_automation_rules WHERE board_id=?", board)).isZero();
+        assertThat(count("SELECT count(*) FROM board_automation_executions WHERE board_id=?", board)).isZero();
     }
 
     @Test
@@ -687,7 +1239,19 @@ class BoardSplitHttpIntegrationTest {
         assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
                 null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).isEmpty();
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationEngine.class)).isEmpty();
+        String rules = "/api/v1/boards/" + BOARD + "/automation-rules";
+        for (String path : List.of(rules, rules + "/executions")) {
+            assertThat(json(call(owner, "GET", path, USER, null, null, 403)).path("code").asText())
+                    .isEqualTo("ROUTE_CLOSED");
+        }
+        assertThat(json(call(owner, "POST", rules, USER, "{}", null, 403)).path("code").asText())
+                .isEqualTo("ROUTE_CLOSED");
+        String rule = rules + "/" + UUID.randomUUID();
+        assertThat(json(call(owner, "PATCH", rule, USER, "{}", null, 403)).path("code").asText())
+                .isEqualTo("ROUTE_CLOSED");
+        assertThat(json(call(owner, "DELETE", rule, USER, null, null, 403)).path("code").asText())
+                .isEqualTo("ROUTE_CLOSED");
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardAutomationService.class)).isEmpty();
         assertThat(owner.getBeanNamesForType(io.devflow.board.internal.AttachmentDeletionWorker.class)).isEmpty();
     }
 
@@ -697,7 +1261,11 @@ class BoardSplitHttpIntegrationTest {
     }
 
     private static String createColumn(String path, String name, String category) throws Exception {
-        return json(call(gateway, "POST", path, MEMBER,
+        return createColumn(path, name, category, MEMBER);
+    }
+
+    private static String createColumn(String path, String name, String category, UUID actor) throws Exception {
+        return json(call(gateway, "POST", path, actor,
                 """
                 {"name":"%s","statusCategory":"%s"}
                 """.formatted(name, category), null, 201)).path("id").asText();
@@ -750,6 +1318,7 @@ class BoardSplitHttpIntegrationTest {
             if (service.equals("board")) {
                 BoardApplication.registerRest(runtime, beans);
                 beans.registerSingleton("testHintSink", (BoardMutationHintSink) message -> {
+                    HINTS.add(message);
                     if (message.type() == io.devflow.board.api.BoardMutationType.CARD_CREATED) {
                         FAILED_HINTS.incrementAndGet();
                         throw new IllegalStateException("Test hint sink unavailable");
@@ -798,21 +1367,31 @@ class BoardSplitHttpIntegrationTest {
                     respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires, "names", names));
                     return;
                 }
+                if ("members".equals(fields[5])) {
+                    ASSIGNEE_LOOKUPS.incrementAndGet();
+                    if (!ASSIGNEE_ACCESS_AVAILABLE.get()) {
+                        respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
+                        return;
+                    }
+                }
                 Object decision = "members".equals(fields[5])
                         ? Map.of("actorUserId", actor, "expiresAt", expires, "members",
                                 Arrays.stream(fields[6].split(",")).collect(Collectors.toMap(id -> id,
                                         id -> id.equals(USER.toString()) || id.equals(MEMBER.toString()))))
-                        : Map.of("actorUserId", actor, "expiresAt", expires, "role",
-                                actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get());
+                        : Map.of("actorUserId", actor, "expiresAt", expires, "role", fixtureRole(actor));
                 respond(exchange, 200, decision);
             } else if ("/internal/auth/me/workspaces".equals(path)) {
                 respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires,
-                        "workspaces", List.of(Map.of("id", membership, "name", "Development",
-                                "role", actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get()))));
+                        "workspaces", List.of(Map.of("id", membership, "name", "Development", "role", fixtureRole(actor)))));
             } else {
                 respond(exchange, 200, Map.of("id", actor, "actorUserId", actor, "expiresAt", expires));
             }
         }
+    }
+
+    private static String fixtureRole(UUID actor) {
+        if (actor.equals(USER) || actor.equals(FOREIGN_USER)) return "OWNER";
+        return actor.equals(MEMBER) ? MEMBER_ROLE.get() : "MEMBER";
     }
 
     private static void respond(HttpExchange exchange, int status, Object body) throws IOException {
