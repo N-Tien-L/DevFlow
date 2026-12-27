@@ -278,4 +278,5 @@ python3 scripts/split/probes.py
 [[ "$(other_pids)" == "$before_pids" ]]
 
 source scripts/split/gitci_smoke.sh
+python3 scripts/split/scan_leaks.py
 echo "GATE A LOCAL MULTI-PROCESS SMOKE: PASS"

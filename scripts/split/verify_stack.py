@@ -1,8 +1,50 @@
 """Reject unsafe rendered configuration before starting any container."""
 import json
+import re
 import sys
 
 owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
+# Reviewed budget in MiB, design section 8. A new service needs its own entry.
+memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
+               'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
+               **{'migrate-' + owner: 320 for owner in owners}}
+extra_capabilities = {'postgres': {'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'}}
+persistent = {'postgres', 'rabbitmq'}
+host_paths = ('/', '/etc', '/home', '/proc', '/root', '/run', '/sys', '/var', '/var/run')
+secret_name = re.compile(r'(?i)(password|passwd|secret|token|credential|private_key|api_key|access_key)|_key$')
+secret_argument = re.compile(r'(?i)(password|passwd|requirepass|secret|token|api[-_]?key)[= ]+[^\s/]')
+
+
+def check_policy(name, service):
+    if (service.get('mem_limit') != str(memory_caps.get(name, 0) * 1024 ** 2)
+            or service.get('memswap_limit') not in (None, service['mem_limit'])):
+        raise ValueError(f'Unreviewed memory cap: {name}')
+    if (any(service.get(key) for key in ('privileged', 'pid', 'ipc', 'uts', 'userns_mode', 'cgroup', 'devices',
+                                         'device_cgroup_rules', 'gpus', 'extra_hosts'))
+            or set(service['security_opt']) != {'no-new-privileges:true'}
+            or not set(service.get('cap_add') or []) <= extra_capabilities.get(name, set())):
+        raise ValueError(f'Permissive container policy: {name}')
+    if (name in owners or name == 'gateway' or name.startswith('migrate-')) and service.get('read_only') is not True:
+        raise ValueError(f'Root filesystem must be read-only: {name}')
+    for mount in service.get('volumes') or []:
+        source = mount.get('source', '')
+        if mount['type'] == 'bind':
+            allowed = mount.get('read_only') and source not in host_paths and not source.endswith('.sock')
+        else:
+            allowed = mount['type'] == 'tmpfs' or (mount['type'] == 'volume' and name in persistent)
+        if not allowed:
+            raise ValueError(f'Unsafe mount: {name}')
+    values = {**(service.get('environment') or {}), **(service.get('build', {}).get('args') or {})}
+    for key, value in values.items():
+        if secret_name.search(key.removesuffix('_FILE')) and not (
+                key.endswith('_FILE') and str(value).startswith('/run/secrets/')):
+            raise ValueError(f'Literal secret in configuration: {name} {key}')
+    for key in ('command', 'entrypoint'):
+        words = service.get(key) or []
+        if secret_argument.search(words if isinstance(words, str) else ' '.join(words)):
+            raise ValueError(f'Literal secret in configuration: {name} {key}')
+
+
 config = json.load(sys.stdin)
 services = config['services']
 for network in config['networks'].values():
@@ -46,3 +88,5 @@ if services.get('provision', {}).get('profiles') != ['provision']:
     raise ValueError('Provision requires the provision profile exclusively')
 if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}).issubset(services):
     raise ValueError('Missing split service')
+for name, service in services.items():
+    check_policy(name, service)
