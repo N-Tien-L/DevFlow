@@ -515,7 +515,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 144 required, 11 optional and 42 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 145 required, 11 optional and 41 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -695,7 +695,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue` | Closed |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
-| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
 | notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
 | notification | DELETE | `/api/v1/notifications/{id}` | Required |

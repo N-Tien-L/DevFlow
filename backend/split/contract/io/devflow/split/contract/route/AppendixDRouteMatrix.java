@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (144 Required, 11 Optional, 42 Closed across ai/auth/board/gitci/notification).
+ * (145 Required, 11 Optional, 41 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 144;
+    public static final int EXPECTED_REQUIRED = 145;
     public static final int EXPECTED_OPTIONAL = 11;
-    public static final int EXPECTED_CLOSED = 42;
+    public static final int EXPECTED_CLOSED = 41;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -189,7 +189,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/requeue", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.GITCI, "POST", "/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/notifications/devices/{deviceId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.NOTIFICATION, "DELETE", "/api/v1/notifications/{id}", RouteDisposition.REQUIRED),
