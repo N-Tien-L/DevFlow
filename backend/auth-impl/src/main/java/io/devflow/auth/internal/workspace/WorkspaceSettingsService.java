@@ -5,7 +5,6 @@ import io.devflow.auth.api.WorkspaceSettingsResponse;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.InvalidFieldException;
-import io.devflow.auth.internal.exception.WorkspacePermissionDeniedException;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.RateLimitProperties;
@@ -24,10 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Workspace administrative settings (T-064): live OWNER/ADMIN reads and atomic name/default-board updates.
+ * Workspace administrative settings (T-064): atomic name/default-board updates and local board lookup.
  */
 @Service
-public class WorkspaceSettingsService {
+public class WorkspaceSettingsService implements WorkspaceSettingsReader.DefaultBoardResolver {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSettingsService.class);
     private static final String INVALID_BOARD = "Select an active board that belongs to this workspace.";
@@ -54,22 +53,9 @@ public class WorkspaceSettingsService {
         this.auditWriter = auditWriter;
     }
 
-    @Transactional(readOnly = true)
-    public WorkspaceSettingsResponse getSettings(UUID actorId, UUID workspaceId) {
-        rateLimiterService.checkRateLimit(RateLimitProperties.WORKSPACE_SETTINGS_READ, actorId.toString());
-        WorkspaceEntity workspace = workspaceRepository.findById(workspaceId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        UUID ownerId = workspaceRepository.findOwnerIdById(workspaceId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        WorkspaceMemberEntity membership = workspaceMemberRepository
-                .findByWorkspaceIdAndUserId(workspaceId, actorId)
-                .orElseThrow(WorkspaceAccessService::denied);
-        if (!WorkspaceAccessService.isAdminOrOwner(actorId, ownerId, membership)) {
-            throw WorkspaceAccessService.denied();
-        }
-        UUID effective = effectiveDefaultBoardId(workspaceId, workspace.getDefaultBoardId(), null);
-        return new WorkspaceSettingsResponse(
-                workspace.getId(), workspace.getName(), workspace.getSlug(), effective);
+    @Override
+    public UUID resolve(UUID workspaceId, UUID boardId) {
+        return effectiveDefaultBoardId(workspaceId, boardId, null);
     }
 
     @Transactional
