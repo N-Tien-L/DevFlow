@@ -4,6 +4,7 @@ import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
 import io.devflow.split.notification.NotificationOfflinePreferencesCommand;
+import io.devflow.split.notification.NotificationOfflineReplayCommand;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -20,24 +21,37 @@ public final class NotificationApplication {
             runFixture(args);
             return;
         }
+        if (args.length > 0 && "replay".equals(args[0])) {
+            String token = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
+            int exit;
+            try (var data = Database.openRuntimeDataSource("notification", 2)) {
+                exit = NotificationOfflineReplayCommand.run(data, scopedGateway(new ScopedReads("notification")),
+                        token == null ? null : Path.of(token), args);
+            }
+            System.exit(exit);
+        }
         Database.launch("notification", 3, args, (data, beans) -> {
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
                 var reads = new ScopedReads("notification");
                 var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-                var consumer = new NotificationSplitConsumer(data, store, new NotificationScopedReadGateway() {
-                    public boolean isWorkspaceMember(UUID workspace, UUID user) {
-                        return reads.member(workspace, user);
-                    }
-
-                    public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) {
-                        return reads.assignees(workspace, task);
-                    }
-                });
+                var consumer = new NotificationSplitConsumer(data, store, scopedGateway(reads));
                 beans.registerSingleton("inboxEvents",
                         BrokerLoop.consume("notification", Management.meters(beans), store, consumer::consume));
             }
         });
+    }
+
+    private static NotificationScopedReadGateway scopedGateway(ScopedReads reads) {
+        return new NotificationScopedReadGateway() {
+            public boolean isWorkspaceMember(UUID workspace, UUID user) {
+                return reads.member(workspace, user);
+            }
+
+            public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) {
+                return reads.assignees(workspace, task);
+            }
+        };
     }
 
     private static void runFixture(String[] args) throws Exception {
