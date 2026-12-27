@@ -35,7 +35,9 @@ public class RestrictedRouteEnforcementFilter extends OncePerRequestFilter {
     private static final int DEFAULT_MANAGEMENT_PORT = 8081;
     private static final String UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
     private static final Pattern AUTH_DECISION_PATH = Pattern.compile("/internal/auth/(?:session|me/workspaces|workspaces/"
-            + UUID_PATTERN + "/(?:access|members/" + UUID_PATTERN + "(?:," + UUID_PATTERN + "){0,99}))");
+            + UUID_PATTERN + "/(?:access|members/" + UUID_PATTERN + "(?:," + UUID_PATTERN + "){0,99}"
+            // The signed names handler validates the batch size before reading any records.
+            + "|names/" + UUID_PATTERN + "(?:," + UUID_PATTERN + ")*+))");
 
     private final RestrictedRoutePolicy policy;
     private final boolean directOwnerCall;

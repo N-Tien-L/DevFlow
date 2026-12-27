@@ -1,11 +1,15 @@
 package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.devflow.board.internal.BoardApiException;
+import io.devflow.board.internal.TaskCommentService;
+import io.devflow.common.security.AuthenticatedActor;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -17,11 +21,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
@@ -34,6 +40,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 class BoardSplitHttpIntegrationTest {
@@ -50,6 +61,8 @@ class BoardSplitHttpIntegrationTest {
     private static final byte[] KEY = UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
     private static final AtomicBoolean ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean(false);
+    private static final AtomicReference<String> MEMBER_ROLE = new AtomicReference<>("MEMBER");
+    private static final AtomicBoolean INCOMPLETE_NAMES = new AtomicBoolean(false);
     private static final AtomicInteger FAILED_HINTS = new AtomicInteger();
 
     @TempDir static Path temp;
@@ -107,6 +120,112 @@ class BoardSplitHttpIntegrationTest {
         JsonNode absent = json(call(gateway, "GET", "/api/v1/boards/" + UUID.randomUUID() + "/presence",
                 FOREIGN_USER, null, null, 404));
         assertThat(foreign.path("code").asText()).isNotEmpty().isEqualTo(absent.path("code").asText());
+    }
+
+    @Test
+    void commentModerationUsesTheLiveRoleOnEveryPreflight() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Moderation role", "TODO");
+        UUID task = createTask(column, "Moderation role");
+        UUID first = insertComment(task);
+        UUID second = insertComment(task);
+        try {
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, first))
+                    .matches(failure -> failure.code().equals("COMMENT_ACCESS_DENIED"));
+            MEMBER_ROLE.set("ADMIN");
+            moderate(task, first);
+            assertThat(count("SELECT count(*) FROM task_comments WHERE id=?", first)).isZero();
+
+            MEMBER_ROLE.set("MEMBER");
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, second))
+                    .matches(failure -> failure.code().equals("COMMENT_ACCESS_DENIED"));
+            MEMBER_ROLE.set("UNKNOWN");
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() -> moderate(task, second))
+                    .matches(failure -> failure.status().value() == 503);
+            assertThat(count("SELECT count(*) FROM task_comments WHERE id=?", second)).isEqualTo(1);
+        } finally {
+            MEMBER_ROLE.set("MEMBER");
+        }
+    }
+
+    @Test
+    void workspacePathsResolveSprintsAndAttachmentsBeforeLocalWork() throws Exception {
+        String column = createColumn("/api/v1/boards/" + BOARD + "/columns", "Resource scope", "TODO");
+        UUID task = createTask(column, "Attachment scope");
+        UUID sprint = jdbc.queryForObject("INSERT INTO sprints (board_id, name) VALUES (?, 'Scope') RETURNING id",
+                UUID.class, BOARD);
+        UUID attachment = jdbc.queryForObject("""
+                INSERT INTO task_attachments (task_id, workspace_id, object_key, original_filename,
+                    content_type, byte_size, status, uploader_id)
+                VALUES (?, ?, ?, 'report.csv', 'text/csv', 12, 'READY', ?) RETURNING id
+                """, UUID.class, task, WORKSPACE, "scope/" + task, MEMBER);
+
+        for (var resource : Map.of("sprintId", sprint, "id", attachment).entrySet()) {
+            var variables = Map.of(resource.getKey(), resource.getValue().toString());
+            withPreflight(MEMBER, variables, access -> assertThat(access.isWorkspaceMember(MEMBER, WORKSPACE)).isTrue());
+            assertThatExceptionOfType(BoardApiException.class)
+                    .isThrownBy(() -> withPreflight(FOREIGN_USER, variables, access -> {}))
+                    .matches(failure -> failure.status().value() == 404);
+        }
+    }
+
+    @Test
+    void boardNamesAreScopedAndRequireACompleteAnswer() {
+        var variables = Map.of("boardId", BOARD.toString());
+        withPreflight(MEMBER, variables, access -> {
+            var names = access.findUsers(List.of(MEMBER, FOREIGN_USER));
+            assertThat(names).containsOnlyKeys(MEMBER);
+            assertThat(names.get(MEMBER).displayName()).isEqualTo("Board Member");
+            assertThat(names.get(MEMBER).email()).isNull();
+            assertThat(access.findUser(FOREIGN_USER)).isEmpty();
+        });
+
+        INCOMPLETE_NAMES.set(true);
+        try {
+            assertThatExceptionOfType(BoardApiException.class).isThrownBy(() ->
+                    withPreflight(MEMBER, variables, access -> access.findUsers(List.of(MEMBER, FOREIGN_USER))))
+                    .matches(failure -> failure.status().value() == 503);
+        } finally {
+            INCOMPLETE_NAMES.set(false);
+        }
+    }
+
+    private static UUID insertComment(UUID task) {
+        return jdbc.queryForObject("""
+                INSERT INTO task_comments (task_id, author_id, content) VALUES (?, ?, 'Moderate me') RETURNING id
+                """, UUID.class, task, USER);
+    }
+
+    private static void moderate(UUID task, UUID comment) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                (AuthenticatedActor) () -> MEMBER, null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            withPreflight(MEMBER, Map.of("taskId", task.toString()), access ->
+                    owner.getBean(TaskCommentService.class).delete(task, comment, "\"comment-" + comment + "-v0\""));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static void withPreflight(UUID actor, Map<String, String> variables,
+            java.util.function.Consumer<BoardOwnerAccess> action) {
+        var request = new MockHttpServletRequest("GET", "/");
+        request.addHeader("Authorization", "Bearer " + actor);
+        request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, variables);
+        if (variables.containsKey("id")) {
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/v1/attachments/{id}/download");
+        }
+        request.setAttribute(BoardOwnerAccess.SESSION,
+                new SplitRuntimeEndpoints.OwnerDecision(actor, Instant.now().plusSeconds(2), null, 200, null));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            var access = owner.getBean(BoardOwnerAccess.class);
+            access.preflight(new Object[0]);
+            action.accept(access);
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
     }
 
     @Test
@@ -340,6 +459,11 @@ class BoardSplitHttpIntegrationTest {
                 """.formatted(name, category), null, 201)).path("id").asText();
     }
 
+    private static UUID createTask(String column, String title) throws Exception {
+        return UUID.fromString(json(call(gateway, "POST", "/api/v1/columns/" + column + "/tasks", MEMBER,
+                JSON.writeValueAsString(Map.of("title", title)), null, 201)).path("id").asText());
+    }
+
     private static long count(String sql, UUID id) {
         return jdbc.queryForObject(sql, Long.class, id);
     }
@@ -415,15 +539,26 @@ class BoardSplitHttpIntegrationTest {
                     respond(exchange, 403, Map.of("code", "FORBIDDEN"));
                     return;
                 }
+                if ("names".equals(fields[5])) {
+                    var names = new LinkedHashMap<String, String>();
+                    for (String id : fields[6].split(",")) {
+                        if (id.equals(MEMBER.toString())) names.put(id, "Board Member");
+                        else if (!INCOMPLETE_NAMES.get()) names.put(id, null);
+                    }
+                    respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires, "names", names));
+                    return;
+                }
                 Object decision = "members".equals(fields[5])
                         ? Map.of("actorUserId", actor, "expiresAt", expires, "members",
                                 Arrays.stream(fields[6].split(",")).collect(Collectors.toMap(id -> id,
                                         id -> id.equals(USER.toString()) || id.equals(MEMBER.toString()))))
-                        : Map.of("actorUserId", actor, "expiresAt", expires, "role", actor.equals(USER) ? "OWNER" : "MEMBER");
+                        : Map.of("actorUserId", actor, "expiresAt", expires, "role",
+                                actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get());
                 respond(exchange, 200, decision);
             } else if ("/internal/auth/me/workspaces".equals(path)) {
                 respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires,
-                        "workspaces", List.of(Map.of("id", membership, "name", "Development"))));
+                        "workspaces", List.of(Map.of("id", membership, "name", "Development",
+                                "role", actor.equals(USER) ? "OWNER" : MEMBER_ROLE.get()))));
             } else {
                 respond(exchange, 200, Map.of("id", actor, "actorUserId", actor, "expiresAt", expires));
             }
