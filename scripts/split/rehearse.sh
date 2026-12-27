@@ -9,7 +9,7 @@ COMPOSE_PROJECT_NAME="split-$(openssl rand -hex 6)"
 stack() { docker compose -f compose.split.yml "$@"; }
 cleanup() {
     if (( $? != 0 )); then
-        stack logs --tail 100 auth board gitci ai notification gateway migrate-auth migrate-board migrate-gitci migrate-ai migrate-notification | grep -E "Caused by:|Exception|ERROR|Failed" | cut -c1-220 || true
+        stack logs --tail 100 auth board gitci ai notification gateway migrate-auth migrate-board migrate-gitci migrate-ai migrate-notification 2>&1 | python3 scripts/split/scan_leaks.py --redact | grep -E "Caused by:|Exception|ERROR|Failed" | cut -c1-220 || true
     fi
     stack down -v --remove-orphans
     for module in auth board gitci ai notification gateway; do
