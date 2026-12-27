@@ -89,6 +89,10 @@ final class BrokerLoop {
                 }
             }
         });
-        return thread::interrupt;
+        return () -> {
+            // Let the current delivery finish or roll back before its data source closes.
+            thread.interrupt();
+            thread.join(java.time.Duration.ofSeconds(5));
+        };
     }
 }

@@ -32,7 +32,8 @@ secret_files = {'POSTGRES_PASSWORD_FILE', 'REDIS_PASSWORD_FILE', 'SPLIT_BROKER_P
                 'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
-public_origin = re.compile(r'(https://[a-z0-9.-]{1,200}(:[0-9]{1,5})?)?')
+dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
+peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}')
 secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
@@ -53,11 +54,20 @@ def reviewed_mount(name, mount):
     return mount.get('type') == 'bind' and mount.get('read_only') is True and target in bind_mounts.get(name, ())
 
 
-def reviewed_value(key, value):
+def public_origin(value):
+    host, _, port = value.removeprefix('https://').partition(':')
+    return value.startswith('https://') and dns_name.fullmatch(host) is not None \
+        and (value.endswith(host) or port.isdigit() and 0 < int(port) < 65536)
+
+
+def reviewed_value(name, key, value):
+    # Each belongs to one service, and may be empty to keep the feature off.
+    if key == 'GITCI_PUBLIC_BASE_URL':
+        return name == 'gitci' and (value == '' or public_origin(str(value)))
+    if key == 'DEVFLOW_SPLIT_TRUSTED_PROXIES':
+        return name == 'gateway' and (value == '' or peer_address.fullmatch(str(value)) is not None)
     if key == 'SPLIT_GITCI_KEY_FILE':
         return value == '/run/secrets/gitci_key'  # recovery.py binds backups to this file
-    if key == 'GITCI_PUBLIC_BASE_URL':
-        return public_origin.fullmatch(str(value)) is not None
     if key in secret_files:
         return secret_path.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None
@@ -79,7 +89,7 @@ def check_policy(name, service):
     if not all(reviewed_mount(name, mount) for mount in service.get('volumes') or []):
         raise ValueError(f'Unsafe mount: {name}')
     for key, value in (service.get('environment') or {}).items():
-        if not reviewed_value(key, value):
+        if not reviewed_value(name, key, value):
             raise ValueError(f'Unreviewed setting: {name} {key}')
     build = service.get('build') or {}
     if (set(build) - {'context', 'dockerfile', 'args'}
