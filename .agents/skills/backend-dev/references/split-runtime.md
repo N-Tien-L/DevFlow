@@ -32,6 +32,12 @@ Reuse the `*-impl` controller. Do not write a second endpoint in `service-*`.
 
 Routes that delete or erase data across services (workspace, account, task and board deletion, combined audit logs) need the deferred protocols in design section 6. Do not open them by changing the matrix alone.
 
+## Board access and downloads
+
+- Controller preflight resolves the workspace from its own resource, including a sprint or attachment ID. The signed Auth access decision supplies the actor's current `OWNER`, `ADMIN` or `MEMBER` role. `BoardOwnerAccess.findWorkspacesForUser` exposes that role for the scoped workspace. The `/tasks/me` route reads the actor's current workspace list with roles. Each decision lasts only for its request, and a missing or unknown role fails closed.
+- Board reads display names through Auth's signed `/internal/auth/workspaces/{workspaceId}/names/{userIds}` endpoint. Auth authenticates the actor, checks membership in the requested workspace, and returns one name or explicit null per ID. It returns names only for active members. `BoardOwnerAccess.findUsers` splits lookups into batches of at most 100, fills only the display name on returned user summaries, and shares the request deadline across batches. Call it outside a Board database transaction.
+- The gateway forwards a single safe owner `Content-Disposition` header and the response bytes. Public request headers and private Auth decision responses cannot supply the download header.
+
 ## Rules that differ from the monolith
 
 - **No in-process events between services.** An `@EventListener` in another module is never called here.

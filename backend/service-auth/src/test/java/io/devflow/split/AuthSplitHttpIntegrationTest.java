@@ -11,13 +11,12 @@ import com.sun.net.httpserver.HttpServer;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.devflow.auth.internal.AccountDeletionService;
-import io.devflow.auth.internal.PasswordResetService;
-import io.devflow.auth.internal.RegistrationService;
 import io.devflow.auth.internal.WorkspaceInvitationService;
-import io.devflow.auth.internal.passwordreset.PasswordResetEmailSender;
+import io.devflow.auth.internal.antiabuse.MxLookup;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
+import io.devflow.auth.internal.workspace.InvitationEmailSender;
 import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -46,6 +45,8 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
@@ -59,6 +60,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -81,6 +83,13 @@ class AuthSplitHttpIntegrationTest {
     private static final String TURNSTILE_TOKEN = UUID.randomUUID().toString();
     private static final String EMAIL = "split-auth@example.test";
     private static final String PASSWORD = UUID.randomUUID().toString();
+    private static final String NEW_PASSWORD = "SplitA9-" + UUID.randomUUID();
+    private static final String NO_MX_DOMAIN = "no-mail.example.test";
+    private static final List<String> RECOVERY_ROUTES = List.of("/register", "/verify-email",
+            "/resend-verification", "/forgot-password", "/reset-password");
+    private static final FakeSmtpServer SMTP = new FakeSmtpServer();
+    private static final AtomicBoolean SITEVERIFY_DOWN = new AtomicBoolean();
+    private static final AtomicInteger OPEN_TRANSACTIONS = new AtomicInteger();
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
@@ -102,6 +111,7 @@ class AuthSplitHttpIntegrationTest {
     private static HttpServer provider;
     private static byte[] gatewayKey;
     private static UUID workspace;
+    private static String[] authArguments;
     private static ServletWebServerApplicationContext owner;
     private static ServletWebServerApplicationContext gateway;
 
@@ -161,7 +171,7 @@ class AuthSplitHttpIntegrationTest {
         Path publicKey = Files.write(temp.resolve("auth-public.der"), keyPair.getPublic().getEncoded());
         byte[] mfa = new byte[32];
         new SecureRandom().nextBytes(mfa);
-        owner = start("auth",
+        authArguments = new String[]{
                 "--DEVFLOW_SPLIT_JWT_KEY_ID=integration-test",
                 "--DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE=" + privateKey,
                 "--DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE=" + publicKey,
@@ -177,19 +187,38 @@ class AuthSplitHttpIntegrationTest {
                 "--devflow.verification.frontend-base-url=https://split.example.test",
                 "--devflow.auth.mfa.active-key=test",
                 "--devflow.auth.mfa.keys=test=" + Base64.getEncoder().encodeToString(mfa),
-                "--devflow.jwt.refresh-reuse-grace=PT0S");
+                "--devflow.jwt.refresh-reuse-grace=PT0S",
+                "--devflow.auth.mail.host=127.0.0.1", "--devflow.auth.mail.port=" + SMTP.port(),
+                "--devflow.auth.mail.starttls=false",
+                // Quick retries, and a breaker that one test's outage cannot open for the next.
+                "--resilience4j.retry.instances.verificationEmail.wait-duration=50ms",
+                "--resilience4j.retry.instances.passwordResetEmail.wait-duration=50ms",
+                "--resilience4j.circuitbreaker.instances.verificationEmail.sliding-window-size=100",
+                "--resilience4j.circuitbreaker.instances.verificationEmail.minimum-number-of-calls=100",
+                "--resilience4j.circuitbreaker.instances.passwordResetEmail.sliding-window-size=100",
+                "--resilience4j.circuitbreaker.instances.passwordResetEmail.minimum-number-of-calls=100"};
+        owner = start("auth", authArguments);
         gateway = start("", "--devflow.split.internal-secret-file=" + keyFile,
                 "--devflow.split.auth-url=" + base(owner));
     }
 
     @AfterAll
-    static void stopSplitHttp() {
+    static void stopSplitHttp() throws IOException {
         if (gateway != null) gateway.close();
         if (owner != null) owner.close();
         if (pool != null) pool.close();
         if (provider != null) provider.stop(0);
+        SMTP.close();
         REDIS.stop();
         POSTGRES.stop();
+    }
+
+    @BeforeEach
+    void resetOutsideServices() {
+        SMTP.reset();
+        SMTP.onMessage(AuthSplitHttpIntegrationTest::recordOpenTransactions);
+        SITEVERIFY_DOWN.set(false);
+        OPEN_TRANSACTIONS.set(0);
     }
 
     @BeforeEach
@@ -259,6 +288,58 @@ class AuthSplitHttpIntegrationTest {
         for (String target : List.of(settings, "/api/v1/workspaces/" + UUID.randomUUID() + "/settings")) {
             assertEquals(403, request(gateway, "GET", target, outsider.access(), null).statusCode());
         }
+    }
+
+    @Test
+    void boardAloneCanReadDisplayNamesWithinTheActorsLiveWorkspace() throws Exception {
+        var session = login();
+        UUID member = activeUser("names-member@example.test", null);
+        UUID outsider = activeUser("names-outsider@example.test", null);
+        UUID foreignWorkspace = jdbc.queryForObject("""
+                INSERT INTO workspaces(name, slug, owner_id)
+                VALUES ('Foreign Names Workspace', 'foreign-names-workspace', ?) RETURNING id
+                """, UUID.class, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'OWNER')",
+                foreignWorkspace, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, member);
+        jdbc.update("UPDATE users SET full_name = 'Board Name' WHERE id = ?", member);
+        UUID unverified = activeUser("names-unverified@example.test", null);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, unverified);
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", unverified);
+        String path = "/internal/auth/workspaces/" + workspace + "/names/" + member + "," + outsider + "," + unverified;
+
+        assertEquals(403, request(owner, "GET", path, session.access(), null).statusCode());
+        assertEquals(403, request(owner, "GET", path, session.access(), null,
+                signed("gitci", "GET", path, session.access(), null, null)).statusCode());
+        assertEquals(404, request(gateway, "GET", path, session.access(), null).statusCode());
+        var allowed = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, allowed.statusCode());
+        assertEquals("no-store", allowed.headers().firstValue("Cache-Control").orElseThrow());
+        JsonNode names = JSON.readTree(allowed.body()).path("names");
+        assertEquals(3, names.size());
+        assertEquals("Board Name", names.path(member.toString()).asText());
+        assertTrue(names.path(outsider.toString()).isNull());
+        assertTrue(names.path(unverified.toString()).isNull());
+
+        var forged = new HashMap<>(signed("board", "GET", path, session.access(), null, null));
+        forged.put(RequestSignature.SIGNATURE, "invalid");
+        assertEquals(403, request(owner, "GET", path, session.access(), null, forged).statusCode());
+        String foreign = "/internal/auth/workspaces/" + foreignWorkspace + "/names/" + outsider;
+        assertEquals(403, request(owner, "GET", foreign, session.access(), null,
+                signed("board", "GET", foreign, session.access(), null, null)).statusCode());
+        String prefix = "/internal/auth/workspaces/" + workspace + "/names/";
+        String oversized = prefix + String.join(",", java.util.Collections.nCopies(101, member.toString()));
+        assertEquals(400, request(owner, "GET", oversized, session.access(), null,
+                signed("board", "GET", oversized, session.access(), null, null)).statusCode());
+
+        jdbc.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspace, member);
+        var afterRemoval = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, afterRemoval.statusCode());
+        assertTrue(JSON.readTree(afterRemoval.body()).path("names").path(member.toString()).isNull());
     }
 
     @Test
@@ -584,13 +665,490 @@ class AuthSplitHttpIntegrationTest {
         return false;
     }
 
+    // --- Registration, email verification and password recovery (slice W3.1) ---
+
+    @Test
+    void registrationNeedsTheEmailedLinkBeforeTheFirstSignIn(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        String chosen = newPassword();
+        var registered = register(gateway, email, Map.of());
+        assertEquals(201, registered.statusCode());
+        assertEquals("no-store", registered.headers().firstValue("Cache-Control").orElse(""));
+        assertEquals("PENDING_VERIFICATION", JSON.readTree(registered.body()).path("status").asText());
+        assertTrue(JSON.readTree(registered.body()).path("accessToken").isMissingNode());
+        String token = verificationToken(email, 1);
+        assertTrue(SMTP.to(email).getFirst().text().contains("https://split.example.test/verify-email?token="));
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "an outside call ran inside a database transaction");
+
+        // The password typed at sign-up opens nothing until the owner of the mailbox confirms.
+        var early = request(gateway, "POST", AUTH + "/login", null, signIn(email, NEW_PASSWORD));
+        assertEquals(403, early.statusCode());
+        assertEquals("EMAIL_NOT_VERIFIED", code(early));
+        assertEquals(200, verifyEmail(token, chosen).statusCode());
+        assertEquals(401, request(gateway, "POST", AUTH + "/login", null, signIn(email, NEW_PASSWORD)).statusCode());
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, signIn(email, chosen)));
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+
+        var reused = verifyEmail(token, newPassword());
+        assertEquals(400, reused.statusCode());
+        assertEquals("VERIFICATION_TOKEN_INVALID", code(reused));
+        assertEquals(1, SMTP.to(email).size());
+        assertEquals(0, count("SELECT count(*) FROM verification_tokens WHERE token_hash = '" + token + "'"),
+                "the raw token was stored");
+        for (String secret : List.of(token, email, chosen, NEW_PASSWORD, session.access(), session.refresh())) {
+            assertFalse(output.getAll().contains(secret), "a token, address or password appeared in logs");
+        }
+    }
+
+    @Test
+    void knownPendingAndUnknownAddressesGetTheSameAnswerWithoutWaitingForMail() throws Exception {
+        String active = newEmail();
+        activeUser(active, PASSWORD);
+        String pending = newEmail();
+        jdbc.update("INSERT INTO users(email, full_name) VALUES (?, 'Pending')", pending);
+        String unknown = newEmail();
+        SMTP.delay(3_000);
+        var answers = new HashMap<String, java.util.Set<String>>();
+        for (String email : List.of(active, pending, unknown)) {
+            for (String route : List.of("/register", "/resend-verification", "/forgot-password")) {
+                clearRateLimits();
+                long started = System.nanoTime();
+                var answer = request(gateway, "POST", AUTH + route, null, registration(email));
+                assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < 2_500,
+                        route + " waited for the mail server");
+                answers.computeIfAbsent(route, ignored -> new java.util.HashSet<>()).add(answer.statusCode()
+                        + answer.body().replace(email, "<email>") + answer.headers().map().keySet());
+            }
+        }
+        answers.forEach((route, distinct) -> assertEquals(1, distinct.size(), route + " tells accounts apart"));
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + active + "'"));
+
+        // The active owner hears of the sign-up attempt and gets a reset link. The others get links that verify.
+        awaitMail(active, 2);
+        assertTrue(SMTP.to(active).stream().noneMatch(mail -> mail.text().contains("/verify-email")));
+        assertEquals(1, SMTP.to(active).stream().filter(mail -> mail.text().contains("/reset-password")).count());
+        awaitMail(pending, 2);
+        awaitMail(unknown, 2);
+        assertTrue(java.util.stream.Stream.of(pending, unknown).flatMap(email -> SMTP.to(email).stream())
+                .allMatch(mail -> mail.text().contains("/verify-email")));
+    }
+
+    @Test
+    void simultaneousRegistrationsOfOneAddressCreateOneAccountAndOneOpenLink() throws Exception {
+        String email = newEmail();
+        var calls = new java.util.ArrayList<java.util.concurrent.CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 3; i++) {
+            calls.add(HTTP.sendAsync(httpRequest(gateway, "POST", AUTH + "/register", null, registration(email),
+                    Map.of()), HttpResponse.BodyHandlers.ofString()));
+        }
+        for (var call : calls) {
+            assertEquals(201, call.get(12, TimeUnit.SECONDS).statusCode());
+        }
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + email + "'"));
+        assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
+    }
+
+    @Test
+    void botAndDomainChecksRunBeforeAnyDatabaseWork() throws Exception {
+        int users = count("SELECT count(*) FROM users");
+        int tokens = count("SELECT count(*) FROM verification_tokens");
+        for (String route : List.of("/register", "/forgot-password")) {
+            var body = new HashMap<>(registration(EMAIL));
+            body.remove("turnstileToken");
+            var missing = request(gateway, "POST", AUTH + route, null, body);
+            assertEquals(400, missing.statusCode(), route);
+            assertEquals("BOT_CHALLENGE_FAILED", code(missing));
+            body.put("turnstileToken", "rejected-by-the-provider");
+            var failed = request(gateway, "POST", AUTH + route, null, body);
+            assertEquals(400, failed.statusCode(), route);
+            assertEquals("BOT_CHALLENGE_FAILED", code(failed));
+            SITEVERIFY_DOWN.set(true);
+            var unavailable = request(gateway, "POST", AUTH + route, null, registration(EMAIL));
+            SITEVERIFY_DOWN.set(false);
+            assertEquals(503, unavailable.statusCode(), route);
+            assertEquals("BOT_PROTECTION_UNAVAILABLE", code(unavailable));
+        }
+        clearRateLimits();
+        var disposable = register(gateway, "someone@mailinator.com", Map.of());
+        assertEquals(400, disposable.statusCode());
+        assertEquals("DISPOSABLE_EMAIL", code(disposable));
+        var undeliverable = register(gateway, "someone@" + NO_MX_DOMAIN, Map.of());
+        assertEquals(400, undeliverable.statusCode());
+        assertEquals("EMAIL_DOMAIN_UNDELIVERABLE", code(undeliverable));
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(tokens, count("SELECT count(*) FROM verification_tokens"));
+        assertTrue(SMTP.to(EMAIL).isEmpty());
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "an outside call ran inside a database transaction");
+    }
+
+    @Test
+    void expiredReusedSupersededAndForeignTokensChangeNothing() throws Exception {
+        String email = newEmail();
+        UUID user = activeUser(email, PASSWORD);
+        String before = passwordHash(user);
+        String superseded = resetToken(email, 1);
+        String current = resetToken(email, 2);
+        // An account has at most one open reset link, so the expired one belongs to somebody else.
+        String expired = storeToken(activeUser(newEmail(), PASSWORD), "PASSWORD_RESET", "-1 minute", null);
+        String used = storeToken(user, "PASSWORD_RESET", "10 minutes", "now()");
+        String verification = storeToken(user, "EMAIL_VERIFICATION", "10 minutes", null);
+        String expiredVerification = storeToken(user, "EMAIL_VERIFICATION", "-1 minute", null);
+
+        for (String token : List.of(superseded, used, verification, newOpaqueCode())) {
+            var refused = resetPassword(token, newPassword());
+            assertEquals(400, refused.statusCode());
+            assertEquals("RESET_TOKEN_INVALID", code(refused));
+        }
+        var late = resetPassword(expired, newPassword());
+        assertEquals(410, late.statusCode());
+        assertEquals("RESET_TOKEN_EXPIRED", code(late));
+        for (String token : List.of(current, newOpaqueCode())) {
+            var refused = verifyEmail(token, newPassword());
+            assertEquals(400, refused.statusCode());
+            assertEquals("VERIFICATION_TOKEN_INVALID", code(refused));
+        }
+        var lateVerification = verifyEmail(expiredVerification, newPassword());
+        assertEquals(410, lateVerification.statusCode());
+        assertEquals("VERIFICATION_TOKEN_EXPIRED", code(lateVerification));
+        var tooLong = resetPassword(current, "Aa1" + "é".repeat(35));
+        assertEquals(400, tooLong.statusCode());
+        assertEquals("VALIDATION_FAILED", code(tooLong));
+        assertEquals(before, passwordHash(user));
+
+        assertEquals(200, resetPassword(current, newPassword()).statusCode());
+        assertEquals("RESET_TOKEN_INVALID", code(resetPassword(current, newPassword())));
+    }
+
+    @Test
+    void publicRoutesKeepTheirLimitsPerClientAndPerAddress() throws Exception {
+        var limits = new java.util.LinkedHashMap<String, Integer>();
+        limits.put("/register", 3);
+        limits.put("/verify-email", 10);
+        limits.put("/resend-verification", 5);
+        limits.put("/forgot-password", 5);
+        limits.put("/reset-password", 10);
+        for (var limit : limits.entrySet()) {
+            for (int i = 1; i <= limit.getValue() + 1; i++) {
+                var body = new HashMap<>(registration(newEmail()));
+                body.put("token", newOpaqueCode());
+                body.put("newPassword", NEW_PASSWORD);
+                // A client cannot buy a new budget with a forged address.
+                var answer = request(gateway, "POST", AUTH + limit.getKey(), null, body,
+                        Map.of("X-Forwarded-For", "198.51.100." + i));
+                assertEquals(i > limit.getValue(), answer.statusCode() == 429, limit.getKey() + " call " + i);
+                if (i > limit.getValue()) {
+                    assertEquals("RATE_LIMIT_EXCEEDED", code(answer));
+                    assertTrue(answer.headers().firstValue("Retry-After").isPresent());
+                }
+            }
+        }
+
+        String known = newEmail();
+        activeUser(known, PASSWORD);
+        for (String email : List.of(known, newEmail())) {
+            clearRateLimits();
+            for (int i = 0; i < 4; i++) {
+                assertEquals(i < 3 ? 202 : 429, request(gateway, "POST", AUTH + "/forgot-password", null,
+                        registration(email)).statusCode());
+            }
+        }
+        String pending = newEmail();
+        jdbc.update("INSERT INTO users(email, full_name) VALUES (?, 'Pending')", pending);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(202, resend(pending).statusCode(), "the spent budget of an address is visible");
+        }
+        awaitMail(pending, 3);
+        Thread.sleep(300);
+        assertEquals(3, SMTP.to(pending).size());
+    }
+
+    @Test
+    void aMailOutageHidesNothingAndLeavesAUsableResend(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        SMTP.down(true);
+        assertEquals(201, register(gateway, email, Map.of()).statusCode());
+        await(() -> SMTP.refused() == 3, "the sender did not use its three attempts");
+        await(() -> output.getAll().contains("Verification email delivery failed for user"),
+                "the lost message left no trace for the operator");
+        assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
+        String active = newEmail();
+        activeUser(active, PASSWORD);
+        assertEquals(202, forgot(active).statusCode());
+        assertEquals(202, forgot(newEmail()).statusCode());
+        await(() -> SMTP.refused() == 6, "the reset sender did not use its three attempts");
+
+        SMTP.down(false);
+        assertEquals(202, resend(email).statusCode());
+        assertEquals(200, verifyEmail(verificationToken(email, 1), newPassword()).statusCode());
+        assertFalse(output.getAll().contains(email) || output.getAll().contains(active), "an address reached the logs");
+    }
+
+    @Test
+    void passwordResetEndsEverySessionAndSendsOneNotice(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        UUID user = activeUser(email, PASSWORD);
+        var first = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
+        var second = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
+        jdbc.update("INSERT INTO personal_access_tokens(user_id, name, token_prefix, token_hash) VALUES (?, 'x', ?, ?)",
+                user, "dfp_" + "a1".repeat(6), sha256(newOpaqueCode()));
+        String token = resetToken(email, 1);
+        String chosen = newPassword();
+        var done = resetPassword(token, chosen);
+        assertEquals(200, done.statusCode());
+        assertTrue(JSON.readTree(done.body()).path("accessToken").isMissingNode());
+
+        for (var old : List.of(first, second)) {
+            assertEquals(401, request(gateway, "GET", AUTH + "/me", old.access(), null).statusCode());
+            assertEquals(401, internalSession(old.access()).statusCode());
+            assertEquals(401, request(gateway, "POST", AUTH + "/refresh", null,
+                    Map.of("refreshToken", old.refresh())).statusCode());
+        }
+        assertEquals(0, count("SELECT count(*) FROM personal_access_tokens WHERE revoked_at IS NULL AND user_id = '"
+                + user + "'"));
+        assertEquals(401, request(gateway, "POST", AUTH + "/login", null, loginBody(email)).statusCode());
+        credentials(request(gateway, "POST", AUTH + "/login", null, signIn(email, chosen)));
+        assertOneNotice(email, 2);
+        for (String secret : List.of(token, email, chosen)) {
+            assertFalse(output.getAll().contains(secret), "a token, address or password appeared in logs");
+        }
+    }
+
+    @Test
+    void changingAPasswordSendsOneNotice() throws Exception {
+        String email = newEmail();
+        activeUser(email, PASSWORD);
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
+        assertEquals(403, request(gateway, "POST", AUTH + "/change-password", session.access(),
+                Map.of("currentPassword", "Wrong1-password", "newPassword", newPassword())).statusCode());
+        credentials(request(gateway, "POST", AUTH + "/change-password", session.access(),
+                Map.of("currentPassword", PASSWORD, "newPassword", newPassword())));
+        assertOneNotice(email, 1);
+    }
+
+    @Test
+    void forgedIdentityIsRefusedAndABearerGivesNoIdentityOnPublicRoutes(CapturedOutput output) throws Exception {
+        int users = count("SELECT count(*) FROM users");
+        int tokens = count("SELECT count(*) FROM verification_tokens");
+        for (String route : RECOVERY_ROUTES) {
+            for (String header : List.of("X-DevFlow-Actor-Id", "X-Split-Client-Ip", "X-Split-Caller")) {
+                assertEquals(403, request(gateway, "POST", AUTH + route, null, registration(newEmail()),
+                        Map.of(header, UUID.randomUUID().toString())).statusCode(), route + " accepted " + header);
+            }
+            // Only the gateway may call the owner.
+            assertEquals(403, request(owner, "POST", AUTH + route, null, registration(newEmail())).statusCode());
+        }
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(tokens, count("SELECT count(*) FROM verification_tokens"));
+
+        String accessToken = "dfp_" + newOpaqueCode();
+        String email = newEmail();
+        var registered = request(gateway, "POST", AUTH + "/register", accessToken, registration(email));
+        assertEquals(201, registered.statusCode());
+        verificationToken(email, 1);
+        assertEquals(401, request(gateway, "GET", AUTH + "/me", accessToken, null).statusCode());
+        assertFalse(output.getAll().contains(accessToken), "a personal access token appeared in logs");
+    }
+
+    @Test
+    void aVerifiedRegistrationDoesNotOpenGitHubSignIn() throws Exception {
+        long identity = 9083430;
+        String email = "github-" + identity + "@example.test";
+        assertEquals(201, register(gateway, email, Map.of()).statusCode());
+        assertEquals(200, verifyEmail(verificationToken(email, 1), newPassword()).statusCode());
+        int users = count("SELECT count(*) FROM users");
+        int sessions = count("SELECT count(*) FROM auth_session_families");
+        var web = request(gateway, "POST", AUTH + "/oauth/github/authorize", null, null);
+        String binding = cookie(web, "devflow_oauth_binding", "SameSite=Lax", "/api/v1/auth/oauth/github");
+        for (long github : new long[]{identity, 9083431}) {
+            var mobile = callback(mobileStart("LOGIN", newVerifier(), null), github, Map.of());
+            assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(mobile)).getRawQuery(), "error"));
+        }
+        assertEquals("GITHUB_ACCOUNT_LINK_REQUIRED", field(URI.create(location(
+                callback(web, identity, Map.of("Cookie", binding)))).getRawQuery(), "error"));
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(sessions, count("SELECT count(*) FROM auth_session_families"));
+        assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id IN ('9083430','9083431')"));
+    }
+
+    @Test
+    void cleanupRemovesOnlyExpiredRowsAndRunsOnlyInAuth() throws Exception {
+        UUID user = activeUser(newEmail(), PASSWORD);
+        String abandoned = newEmail();
+        String recent = newEmail();
+        jdbc.update("INSERT INTO users(email, full_name, created_at) VALUES (?, 'x', now() - interval '8 days'),"
+                + " (?, 'x', now() - interval '6 days')", abandoned, recent);
+        jdbc.update("UPDATE users SET created_at = now() - interval '90 days' WHERE id = ?", user);
+        var gone = List.of(storeToken(user, "EMAIL_VERIFICATION", "-8 days", null),
+                storeToken(user, "PASSWORD_RESET", "1 day", "now() - interval '8 days'"),
+                storeToken(user, "OAUTH_HANDOFF", "-8 days", null));
+        var kept = List.of(storeToken(user, "EMAIL_VERIFICATION", "-6 days", null),
+                storeToken(user, "PASSWORD_RESET", "10 minutes", null));
+        for (String expiry : List.of("-8 days", "6 days")) {
+            jdbc.update("INSERT INTO workspace_invitations(workspace_id, email, token_hash, expires_at)"
+                    + " VALUES (?, ?, ?, now() + ?::interval)", workspace, newEmail(), sha256(newOpaqueCode()), expiry);
+            jdbc.update("INSERT INTO oauth_flows(state_hash, binding_hash, intent, code_verifier, expires_at)"
+                            + " VALUES (?, ?, 'LOGIN', ?, now() + ?::interval)",
+                    sha256(newOpaqueCode()), sha256("cleanup"), newOpaqueCode(), expiry);
+        }
+        for (String age : List.of("31 days", "1 day")) {
+            jdbc.update("INSERT INTO personal_access_tokens(user_id, name, token_prefix, token_hash, revoked_at)"
+                            + " VALUES (?, 'cleanup', ?, ?, now() - ?::interval)",
+                    user, "dfp_" + sha256(newOpaqueCode()).substring(0, 12), sha256(newOpaqueCode()), age);
+        }
+
+        owner.getBean(VerificationCleanupJob.class).purge();
+
+        assertEquals(1, count("SELECT count(*) FROM users WHERE id = '" + user + "'"));
+        assertEquals(0, count("SELECT count(*) FROM users WHERE email = '" + abandoned + "'"));
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + recent + "'"));
+        for (String token : gone) assertEquals(0, tokenRows(token));
+        for (String token : kept) assertEquals(1, tokenRows(token));
+        assertEquals(1, count("SELECT count(*) FROM workspace_invitations"));
+        assertEquals(1, count("SELECT count(*) FROM personal_access_tokens WHERE name = 'cleanup'"));
+        assertEquals(1, count("SELECT count(*) FROM oauth_flows WHERE binding_hash = '" + sha256("cleanup") + "'"));
+
+        var jobs = owner.getBeansOfType(org.springframework.scheduling.config.ScheduledTaskHolder.class).values()
+                .stream().flatMap(holder -> holder.getScheduledTasks().stream()).map(Object::toString).toList();
+        assertEquals(1, jobs.stream().filter(job -> job.contains("VerificationCleanupJob.purge")).count(),
+                "scheduled jobs: " + jobs);
+        assertTrue(gateway.getBeansOfType(VerificationCleanupJob.class).isEmpty());
+        assertTrue(gateway.getBeansOfType(org.springframework.scheduling.config.ScheduledTaskHolder.class).isEmpty());
+    }
+
+    @Test
+    void withoutAMailHostAuthStartsAndAnswersLikeTheMonolith(CapturedOutput output) throws Exception {
+        var args = java.util.Arrays.stream(authArguments).filter(arg -> !arg.startsWith("--devflow.auth.mail."))
+                .toArray(String[]::new);
+        String email = newEmail();
+        try (var silent = start("auth", args)) {
+            assertFalse(silent.containsBean("authMailSender"));
+            for (String route : List.of("/register", "/resend-verification", "/forgot-password")) {
+                var body = registration(email);
+                assertEquals("/register".equals(route) ? 201 : 202, request(silent, "POST", AUTH + route, null, body,
+                        signed("gateway", "POST", AUTH + route, null, body, Instant.now().plusSeconds(9)))
+                        .statusCode());
+            }
+            await(() -> output.getAll().contains("No mail sender configured"), "the missing mail host is not logged");
+        }
+        assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
+        assertTrue(SMTP.to(email).isEmpty());
+        assertFalse(output.getAll().contains(email), "an address reached the logs");
+    }
+
+    private static String newEmail() {
+        return "split-" + UUID.randomUUID() + "@example.test";
+    }
+
+    private static String newPassword() {
+        return "SplitA9-" + UUID.randomUUID();
+    }
+
+    private static Map<String, String> signIn(String email, String password) {
+        return Map.of("email", email, "password", password, "turnstileToken", TURNSTILE_TOKEN);
+    }
+
+    private static Map<String, String> registration(String email) {
+        return signIn(email, NEW_PASSWORD);
+    }
+
+    private static HttpResponse<String> register(ServletWebServerApplicationContext server, String email,
+            Map<String, String> headers) throws Exception {
+        return request(server, "POST", AUTH + "/register", null, registration(email), headers);
+    }
+
+    private static HttpResponse<String> resend(String email) throws Exception {
+        return request(gateway, "POST", AUTH + "/resend-verification", null, Map.of("email", email));
+    }
+
+    private static HttpResponse<String> forgot(String email) throws Exception {
+        return request(gateway, "POST", AUTH + "/forgot-password", null,
+                Map.of("email", email, "turnstileToken", TURNSTILE_TOKEN));
+    }
+
+    private static HttpResponse<String> verifyEmail(String token, String password) throws Exception {
+        return request(gateway, "POST", AUTH + "/verify-email", null, Map.of("token", token, "newPassword", password));
+    }
+
+    private static HttpResponse<String> resetPassword(String token, String password) throws Exception {
+        return request(gateway, "POST", AUTH + "/reset-password", null, Map.of("token", token, "newPassword", password));
+    }
+
+    private static String code(HttpResponse<String> problem) throws Exception {
+        return JSON.readTree(problem.body()).path("code").asText();
+    }
+
+    private static String resetToken(String email, int mails) throws Exception {
+        assertEquals(202, forgot(email).statusCode());
+        awaitMail(email, mails);
+        return SMTP.to(email).getLast().field("/reset-password\\?token=([A-Za-z0-9_-]+)");
+    }
+
+    private static String verificationToken(String email, int mails) throws Exception {
+        awaitMail(email, mails);
+        return SMTP.to(email).getLast().field("/verify-email\\?token=([A-Za-z0-9_-]+)");
+    }
+
+    /** The account's last message is the password notice, and no second one follows. */
+    private static void assertOneNotice(String email, int mails) throws Exception {
+        awaitMail(email, mails);
+        Thread.sleep(300);
+        assertEquals(1, SMTP.to(email).stream().filter(mail -> mail.text().contains("password was changed")
+                || mail.text().contains("DevFlow account was changed")).count());
+        assertEquals(mails, SMTP.to(email).size());
+    }
+
+    private static void awaitMail(String email, int mails) throws Exception {
+        await(() -> SMTP.to(email).size() >= mails, "the message did not arrive");
+    }
+
+    private static void await(BooleanSupplier done, String failure) throws Exception {
+        Instant end = Instant.now().plusSeconds(15);
+        while (!done.getAsBoolean()) {
+            assertTrue(Instant.now().isBefore(end), failure);
+            Thread.sleep(20);
+        }
+    }
+
+    private static String sha256(String value) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String storeToken(UUID user, String type, String expiresIn, String usedAt) throws Exception {
+        String token = newOpaqueCode();
+        jdbc.update("INSERT INTO verification_tokens(user_id, token_hash, type, expires_at, used_at)"
+                + " VALUES (?, ?, ?, now() + ?::interval, " + usedAt + ")", user, sha256(token), type, expiresIn);
+        return token;
+    }
+
+    private static int tokenRows(String token) throws Exception {
+        return count("SELECT count(*) FROM verification_tokens WHERE token_hash = '" + sha256(token) + "'");
+    }
+
+    private static int openTokens(String email, String type) {
+        return count("SELECT count(*) FROM verification_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = '"
+                + email + "' AND t.type = '" + type + "' AND t.used_at IS NULL");
+    }
+
+    private static String passwordHash(UUID user) {
+        return jdbc.queryForObject("SELECT password_hash FROM users WHERE id = ?", String.class, user);
+    }
+
+    /** Counts outside calls made while a request holds a transaction open. */
+    private static void recordOpenTransactions() {
+        OPEN_TRANSACTIONS.addAndGet(count("""
+                SELECT count(*) FROM pg_stat_activity
+                WHERE usename = current_user AND state LIKE 'idle in transaction%'
+                """));
+    }
+
     @Test
     void ownerDeniesClosedRoutesAndUnsignedOrForgedGatewayCalls() throws Exception {
         // A correct signature and a live session, so only the closed route itself can refuse the call.
         String access = login().access();
         clearRateLimits();
         Map<String, String> empty = Map.of();
-        for (String route : List.of("POST /register", "POST /forgot-password", "POST /reset-password", "POST /tokens",
+        for (String route : List.of("DELETE /me", "POST /tokens", "GET /tokens", "POST /workspaces",
                 "POST /oauth/github/link", "DELETE /identities/github",
                 "POST /workspaces/" + workspace + "/invitations")) {
             String method = route.substring(0, route.indexOf(' '));
@@ -601,9 +1159,9 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("ROUTE_CLOSED", JSON.readTree(http.body()).path("code").asText(), route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
-        for (Class<?> disabled : List.of(RegistrationService.class, WorkspaceInvitationService.class,
-                AccountDeletionService.class, PasswordResetService.class, VerificationCleanupJob.class,
-                WorkspaceErasureReceiptCleanupJob.class, PasswordResetEmailSender.class, StompSessionCloser.class,
+        for (Class<?> disabled : List.of(WorkspaceInvitationService.class, AccountDeletionService.class,
+                Class.forName("io.devflow.auth.internal.AccountDeletionController"), InvitationEmailSender.class,
+                WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
                 Class.forName("io.devflow.auth.internal.GitHubIdentityMutationController"))) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
         }
@@ -639,7 +1197,18 @@ class AuthSplitHttpIntegrationTest {
     void redisOutageFailsClosedBeforeLoginOrProtectedReads() throws Exception {
         var session = login();
         int before = count("SELECT count(*) FROM auth_session_families");
+        String reset = resetToken(EMAIL, 1);
+        int users = count("SELECT count(*) FROM users");
+        int tokens = count("SELECT count(*) FROM verification_tokens WHERE used_at IS NULL");
         REDIS.stop();
+        for (String route : RECOVERY_ROUTES) {
+            var body = new HashMap<>(registration(newEmail()));
+            body.put("token", reset);
+            body.put("newPassword", NEW_PASSWORD);
+            assertEquals(503, request(gateway, "POST", AUTH + route, null, body).statusCode(), route);
+        }
+        assertEquals(users, count("SELECT count(*) FROM users"));
+        assertEquals(tokens, count("SELECT count(*) FROM verification_tokens WHERE used_at IS NULL"));
         assertEquals(503, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)).statusCode());
         assertEquals(503, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
         assertEquals(503, internalSession(session.access()).statusCode());
@@ -693,6 +1262,16 @@ class AuthSplitHttpIntegrationTest {
             registry.registerSingleton("onShutdown", (Runnable) () -> {});
             registry.registerSingleton("splitMeters", new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
             if (service.equals("auth")) {
+                // Real DNS has no answer for test domains.
+                registry.addBeanPostProcessor(new BeanPostProcessor() {
+                    @Override
+                    public Object postProcessAfterInitialization(Object bean, String name) {
+                        return !(bean instanceof MxLookup) ? bean : (MxLookup) domain -> {
+                            recordOpenTransactions();
+                            return NO_MX_DOMAIN.equals(domain) ? MxLookup.Result.NO_MX : MxLookup.Result.HAS_MX;
+                        };
+                    }
+                });
                 AuthApplication.registerRest(pool, registry);
                 registry.registerSingleton("membershipReads", new AuthMembershipReads(pool));
             }
@@ -865,6 +1444,12 @@ class AuthSplitHttpIntegrationTest {
         provider.createContext("/siteverify", exchange -> {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             VERIFIED_ADDRESS.set(field(body, "remoteip"));
+            recordOpenTransactions();
+            if (SITEVERIFY_DOWN.get()) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
             json(exchange, Map.of("success", TURNSTILE_TOKEN.equals(field(body, "response")),
                     "hostname", "split.example.test"));
         });

@@ -48,6 +48,16 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn('Referrer-Policy "no-referrer"', self.conf)
         self.assertIn('X-Content-Type-Options "nosniff"', self.conf)
 
+    def test_logs_never_hold_a_query_string(self):
+        """Verification, reset and invitation links carry their secret in the query."""
+        [log_format] = re.findall(r"log_format edge (.+?);", self.conf, re.S)
+        for variable in ("$request ", "$request\"", "$request_uri", "$args", "$query_string", "$http_referer"):
+            self.assertNotIn(variable, log_format)
+        self.assertIn("$request_path", log_format)
+        self.assertEqual(["/var/log/nginx/access.log edge", "off"], re.findall(r"access_log (.+?);", self.conf))
+        # Lower levels quote the whole request line, for example when the gateway is down.
+        self.assertEqual(["/var/log/nginx/error.log crit"], re.findall(r"error_log (.+?);", self.conf))
+
     def test_exact_oauth_and_webhook_before_generic_api(self):
         oauth_idx = self.conf.index("location = /api/v1/auth/oauth/github/callback")
         webhook_idx = self.conf.index("location = /api/v1/gitci/webhook/github")
@@ -88,3 +98,23 @@ class EdgeTlsConfigTests(unittest.TestCase):
         api_block = self._location_block("location ^~ /api/")
         self.assertNotIn("try_files", api_block)
         self.assertNotIn("index.html", api_block)
+
+    def test_proxied_locations_look_up_the_gateway_again(self):
+        # A literal upstream is resolved once at startup and breaks when the gateway container is replaced.
+        self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", self.conf)
+        self.assertIn("set $gateway http://gateway:8080;", self.conf)
+        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 4)
+
+    def test_content_security_policy_allows_only_self_and_turnstile(self):
+        policies = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', self.conf)
+        self.assertEqual(len(policies), 1)
+        rules = {name: values for name, *values in (rule.split() for rule in policies[0].split(";") if rule.strip())}
+        turnstile = "https://challenges.cloudflare.com"
+        self.assertEqual(rules["default-src"], ["'self'"])
+        self.assertEqual(rules["script-src"], ["'self'", turnstile])
+        self.assertEqual(rules["frame-src"], [turnstile])
+        self.assertEqual(rules["connect-src"], ["'self'"])
+        for closed in ("object-src", "frame-ancestors"):
+            self.assertEqual(rules[closed], ["'none'"])
+        for own in ("base-uri", "form-action"):
+            self.assertEqual(rules[own], ["'self'"])

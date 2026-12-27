@@ -282,7 +282,8 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
 
     private static boolean requiresWorkspace(InternalCallerOperation operation) {
         return operation == InternalCallerOperation.AUTH_CHECK_WORKSPACE_MEMBERSHIP
-                || operation == InternalCallerOperation.AUTH_CHECK_WRITE_ACCESS;
+                || operation == InternalCallerOperation.AUTH_CHECK_WRITE_ACCESS
+                || operation == InternalCallerOperation.AUTH_FIND_USERS_BATCH;
     }
 
     private static AuthDecisionResponse stale(Instant now) {

@@ -40,6 +40,7 @@ import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -151,6 +152,26 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         });
     }
 
+    ResponseEntity<?> memberNames(HttpServletRequest request, UUID workspaceId, List<UUID> userIds) {
+        if (!"board".equals(resolveVerifiedCaller(request, null))) {
+            return problem(403, FORGED_CALLER);
+        }
+        if (userIds.isEmpty() || userIds.size() > SplitAuthHeaders.MAX_BATCH_IDS
+                || userIds.stream().anyMatch(Objects::isNull)) {
+            return problem(400, "INVALID_MEMBER_IDS");
+        }
+        return evaluatePrivately(request, workspaceId, InternalCallerOperation.AUTH_FIND_USERS_BATCH, decision -> {
+            var names = memberships.memberNames(decision.actorUserId(), workspaceId, userIds);
+            if (!decision.isAllowedAndFresh(Instant.now())) return problem(503, AUTH_UNAVAILABLE);
+            if (names.isEmpty()) return problem(403, AuthDecisionResponse.CODE_FORBIDDEN);
+            var answers = new LinkedHashMap<String, String>();
+            userIds.forEach(id -> answers.put(id.toString(), names.get().get(id)));
+            var body = answer(decision);
+            body.put("names", answers);
+            return ResponseEntity.ok(body);
+        });
+    }
+
     private ResponseEntity<?> evaluatePrivately(HttpServletRequest request, UUID workspaceId,
             InternalCallerOperation operation, Function<AuthDecisionResponse, ResponseEntity<?>> answer) {
         if (internalHmacKey == null) {
@@ -232,7 +253,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
             signInternalCaller(request, "gateway", "GET", path, ownerDeadline, clientAddress, new byte[0]);
-            var answer = send(request.GET().build(), budget, false);
+            var answer = send(request.GET().build(), budget, false, false);
             if (!Instant.now().isBefore(ownerDeadline)) {
                 return RealtimeBoard.denied(503);
             }
@@ -294,7 +315,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                     : HttpRequest.BodyPublishers.ofByteArray(body);
             // Only Auth owns browser cookies.
             return send(request.method(incoming.getMethod(), publisher).timeout(budget).build(), budget,
-                    target == ServiceOwner.AUTH);
+                    target == ServiceOwner.AUTH, true);
         } catch (IllegalArgumentException | IOException malformed) {
             return problem(400, "INVALID_PROXY_REQUEST");
         }
@@ -377,7 +398,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
             signInternalCaller(builder, caller, "GET", path, null, null, new byte[0]);
-            return send(builder.GET().build(), budget, false);
+            return send(builder.GET().build(), budget, false, false);
         } catch (IllegalArgumentException malformed) {
             return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
         }
@@ -431,14 +452,22 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                     return new OwnerWorkspaces(OwnerDecision.unavailable(), List.of());
                 }
                 for (JsonNode item : answer.body().path("workspaces")) {
+                    String role = item.path("role").asText(null);
+                    if (!isKnownWorkspaceRole(role)) {
+                        return new OwnerWorkspaces(OwnerDecision.unavailable(), List.of());
+                    }
                     items.add(new MembershipReads.WorkspaceItem(
-                            UUID.fromString(item.path("id").asText()), item.path("name").asText()));
+                            UUID.fromString(item.path("id").asText()), item.path("name").asText(), role));
                 }
             } catch (IllegalArgumentException malformed) {
                 return new OwnerWorkspaces(OwnerDecision.unavailable(), List.of());
             }
         }
         return new OwnerWorkspaces(answer.decision(), List.copyOf(items));
+    }
+
+    static boolean isKnownWorkspaceRole(String role) {
+        return "OWNER".equals(role) || "ADMIN".equals(role) || "MEMBER".equals(role);
     }
 
     /** Which of up to 100 users are active members. Every requested user must be answered. */
@@ -459,6 +488,32 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return members.size() == ids.size() && answers.size() == ids.size()
                 ? new OwnerMembers(answer.decision(), Map.copyOf(members))
                 : new OwnerMembers(OwnerDecision.unavailable(), Map.of());
+    }
+
+    /** Every requested ID must have a string display name or an explicit null for an ineligible user. */
+    OwnerMemberNames readMemberNames(HttpServletRequest request, UUID workspaceId, List<UUID> userIds, Instant deadline) {
+        if (userIds.isEmpty() || userIds.size() > SplitAuthHeaders.MAX_BATCH_IDS) {
+            throw new IllegalArgumentException("Ask for 1 to " + SplitAuthHeaders.MAX_BATCH_IDS + " users");
+        }
+        var answer = readAuth(request, "/internal/auth/workspaces/" + workspaceId + "/names/"
+                + userIds.stream().map(UUID::toString).collect(Collectors.joining(",")), deadline);
+        if (answer.decision().status() != 200) {
+            return new OwnerMemberNames(answer.decision(), Map.of());
+        }
+        var answers = answer.body().path("names");
+        if (!answers.isObject() || answers.size() != userIds.size()) {
+            return new OwnerMemberNames(OwnerDecision.unavailable(), Map.of());
+        }
+        var names = new HashMap<UUID, String>();
+        for (UUID id : userIds) {
+            JsonNode value = answers.path(id.toString());
+            if (value.isTextual()) {
+                names.put(id, value.textValue());
+            } else if (!value.isNull()) {
+                return new OwnerMemberNames(OwnerDecision.unavailable(), Map.of());
+            }
+        }
+        return new OwnerMemberNames(answer.decision(), Map.copyOf(names));
     }
 
     private OwnerDecision readDecision(HttpServletRequest request, String path, Instant deadline) {
@@ -512,6 +567,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     record OwnerMembers(OwnerDecision decision, Map<UUID, Boolean> members) {
+    }
+
+    record OwnerMemberNames(OwnerDecision decision, Map<UUID, String> names) {
     }
 
     /** {@code role} is set only by a workspace check. */
@@ -588,8 +646,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return HttpRequest.newBuilder(URI.create(origin.toString() + pathAndQuery)).timeout(PROXY_BUDGET);
     }
 
-    private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies) {
-        var exchange = proxyClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
+    private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies, boolean downloads) {
+        return send(request, budget, cookies, downloads, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies, boolean downloads,
+                                   HttpResponse.BodyHandler<byte[]> responseBody) {
+        var exchange = proxyClient.sendAsync(request, responseBody);
         try {
             var upstream = exchange.get(budget.toMillis(), TimeUnit.MILLISECONDS);
             var downstream = ResponseEntity.status(upstream.statusCode());
@@ -599,6 +662,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (cookies) {
                 upstream.headers().allValues(HttpHeaders.SET_COOKIE)
                         .forEach(value -> downstream.header(HttpHeaders.SET_COOKIE, value));
+            }
+            if (downloads) {
+                String disposition = safeContentDisposition(upstream.headers().allValues(HttpHeaders.CONTENT_DISPOSITION));
+                if (disposition != null) downstream.header(HttpHeaders.CONTENT_DISPOSITION, disposition);
             }
             return downstream.body(upstream.body());
         } catch (InterruptedException interrupted) {
@@ -610,6 +677,28 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             return problem(503, "UPSTREAM_UNAVAILABLE");
         }
         return problem(503, "UPSTREAM_UNAVAILABLE");
+    }
+
+    private static String safeContentDisposition(List<String> values) {
+        if (values.size() != 1) return null;
+        String value = values.getFirst();
+        if (value.length() > 1024 || value.chars().anyMatch(c -> c < 0x20 || c > 0x7e)) return null;
+        try {
+            var disposition = ContentDisposition.parse(value);
+            if (!disposition.isAttachment() && !disposition.isInline()) return null;
+            String filename = disposition.getFilename();
+            if (filename == null) return disposition.getType();
+            if (filename.isBlank() || ".".equals(filename) || "..".equals(filename)
+                    || filename.codePoints().anyMatch(c -> Character.isISOControl(c) || c == '/' || c == '\\')) {
+                return null;
+            }
+            var header = ContentDisposition.builder(disposition.getType());
+            return (StandardCharsets.US_ASCII.newEncoder().canEncode(filename)
+                    ? header.filename(filename) : header.filename(filename, StandardCharsets.UTF_8)).build().toString();
+        } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
+            // Spring reads past the end of a value with one unclosed quote.
+            return null;
+        }
     }
 
     private static String bearerHeader(HttpServletRequest request) {
