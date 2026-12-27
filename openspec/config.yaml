@@ -3,7 +3,8 @@ schema: spec-driven
 # Constraints an agent cannot infer from the code. Product baseline: docs/PRODUCT_SPEC.md,
 # architecture: docs/ARCHITECTURE.md. Team workflow: AGENTS.md section 8.
 context: |
-  DevFlow is a Spring Boot 3.4 modular monolith (modules: auth, board, gitci, ai, notification) with a React 19 SPA.
+  DevFlow is a Spring Boot 3.4 backend (modules: auth, board, gitci, ai, notification) with a React 19 SPA.
+  T-085 is splitting the modular monolith into five services and a gateway. backend/app stays as the comparison build.
   Every change is tied to one Trello ticket. Name the change t-<id>-<slug>, for example t-041-ai-risk-digest.
   Modules talk only through DevFlowEvent classes in :common. No -impl module may depend on another -impl module.
   Production SaaS standard: the AGENTS.md section 4 checklist applies to every change.
@@ -30,7 +31,7 @@ operations:
   apply:
     guidance:
       - Branch from origin/develop first (git fetch origin && git switch -c feature/T-<id>-<slug> origin/develop).
-      - Commit per task group with Conventional Commits; never add AI co-author trailers.
+      - Commit per task group with Conventional Commits. AI co-author trailers are allowed.
   archive:
     guidance:
       - Archive only after the PR is merged into develop.

@@ -103,13 +103,13 @@ frontend/src/
     onStatusChange: (taskId: string, newStatus: TaskStatus) => void;
   }
 
-  export const TaskCard: React.FC<TaskCardProps> = ({ task, onStatusChange }) => {
+  export function TaskCard({ task, onStatusChange }: TaskCardProps) {
     return (
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <h3 className="font-semibold text-slate-900">{task.title}</h3>
       </div>
     );
-  };
+  }
   ```
 - **Styling:** Use utility classes from TailwindCSS v4. Prefer clean, modern slate/neutral dark-and-light friendly palettes. Use `clsx` for conditional classes. Avoid inline style objects.
 
