@@ -8,14 +8,18 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /**
  * Scheduling for split Board. Only beans listed in {@code BoardRestConfiguration} can register a job: the
- * recurring scheduler and the draft receipt purge. The attachment and account workers are not listed.
+ * recurring scheduler, the draft receipt purge, the attachment deletion worker and the sweep of expired
+ * uploads. The account worker is not listed.
+ *
+ * <p>Two threads: deletion is the one job that calls storage and it never overlaps itself, so a slow storage
+ * holds one thread and the other jobs keep their schedule on the second.
  */
 @EnableScheduling
 class BoardJobs {
     @Bean
     ThreadPoolTaskScheduler taskScheduler() {
         var scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(1);
+        scheduler.setPoolSize(2);
         scheduler.setThreadNamePrefix("board-job-");
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(10);

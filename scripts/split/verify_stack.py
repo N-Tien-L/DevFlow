@@ -1,6 +1,7 @@
 """Reject unsafe rendered configuration before starting any container.
 
---web also accepts compose.split.web.yml: the TLS port and the demo inbox on loopback, and Auth's way out to Turnstile.
+--web also accepts compose.split.web.yml: the TLS port, the demo inbox and attachment storage on loopback, and Auth's
+way out to Turnstile.
 """
 import json
 import os
@@ -15,7 +16,8 @@ owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
 memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
                'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
-               **{'migrate-' + owner: 320 for owner in owners}, **({'web': 64, 'mailpit': 64} if web_mode else {})}
+               **{'migrate-' + owner: 320 for owner in owners},
+               **({'web': 64, 'mailpit': 64, 'minio': 384} if web_mode else {})}
 extra_capabilities = {'postgres': {'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'}}
 # Everything below lists what was reviewed. Any other setting is refused until it is added here.
 service_keys = {'build', 'cap_add', 'cap_drop', 'command', 'depends_on', 'entrypoint', 'environment', 'healthcheck',
@@ -25,7 +27,8 @@ if web_mode:
     service_keys.add('ports')
 scripts = Path(__file__).resolve().parent
 secrets_directory = Path(os.path.abspath(os.environ.get('SPLIT_SECRETS') or '/nonexistent'))
-volume_mounts = {'postgres': ('pgdata', '/var/lib/postgresql/data'), 'rabbitmq': ('rabbitdata', '/var/lib/rabbitmq')}
+volume_mounts = {'postgres': ('pgdata', '/var/lib/postgresql/data'), 'rabbitmq': ('rabbitdata', '/var/lib/rabbitmq'),
+                 **({'minio': ('miniodata', '/data')} if web_mode else {})}
 # The smoke overlays add files from the private secrets directory.
 bind_mounts = {
     'provision': {(str(scripts / 'provision.sh'), '/provision.sh')},
@@ -65,20 +68,34 @@ expected_secrets = {
     'notification': [runtime['notification'], *broker_client],
     'web': [('tls_fullchain', 'tls_fullchain.pem'), ('tls_privkey', 'tls_privkey.pem')],
     'mailpit': [],
+    'minio': [('storage_access_key', 'storage_access_key'), ('storage_secret_key', 'storage_secret_key')],
     **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
 }
 if web_mode:
     expected_secrets['ai'].append(('ai_provider_key', 'ai_provider_key'))
+    expected_secrets['board'] += [('storage_access_key', 'board-config/devflow.storage.access-key'),
+                                  ('storage_secret_key', 'board-config/devflow.storage.secret-key')]
+    # The keys reach both sides as files. Nothing else about storage is a choice.
+    fixed_values.update({
+        ('board', 'SPRING_CONFIG_IMPORT'): 'configtree:/run/secrets/board-config/',
+        ('board', 'STORAGE_ENABLED'): 'true',
+        ('board', 'STORAGE_ENDPOINT'): 'http://minio:9000',
+        ('minio', 'MINIO_ROOT_USER_FILE'): '/run/secrets/storage_access_key',
+        ('minio', 'MINIO_ROOT_PASSWORD_FILE'): '/run/secrets/storage_secret_key',
+        ('minio', 'MINIO_BROWSER'): 'off'})
 # The networks with a way out, and the only services that may join each.
-open_networks = ({'edge': {'web'}, 'egress': {'auth'}, 'ai-egress': {'ai'}, 'mail': {'auth', 'mailpit'}}
-                 if web_mode else {})
-closed_members = {'web': {'apps', 'edge'}, 'mailpit': {'mail'}}
-loopback_targets = {'web': 443, 'mailpit': 8025} if web_mode else {}
-users = {'web': '101:101', 'mailpit': '65534:65534'}
+open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'ai-egress': {'ai'}, 'mail': {'auth', 'mailpit'},
+                 'storage': {'board', 'minio', 'web'}} if web_mode else {}
+closed_members = {'web': {'apps', 'edge', 'storage'}, 'mailpit': {'mail'}, 'minio': {'storage'}}
+# MinIO itself stays unpublished, see its comment in compose.split.web.yml.
+loopback_targets = {'web': [443, 9000], 'mailpit': [8025]} if web_mode else {}
+users = {'web': '101:101', 'mailpit': '65534:65534', 'minio': '10001:10001'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
+# Storage answers in plain HTTP, so its name must be one that never leaves the machine.
+local_origin = re.compile(r'http://([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+localhost:[1-9][0-9]{3,4}')
 site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')
 apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){1,2}', re.ASCII)
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
@@ -94,6 +111,7 @@ healthchecks = {
     'redis': ['CMD-SHELL', 'REDISCLI_AUTH=$$(cut -d " " -f2 /run/secrets/cache) redis-cli ping | grep -qx PONG'],
     'web': ['CMD', 'curl', '-fsSk', '--max-time', '4', '-o', '/dev/null', 'https://localhost/'],
     'mailpit': ['CMD', '/mailpit', 'readyz'],
+    'minio': ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:9000/minio/health/ready'],
     'gateway': readiness, **{owner: readiness for owner in owners}}
 
 
@@ -115,6 +133,11 @@ def reviewed_value(project, name, key, value):
         return name == 'web' and dns_name.fullmatch(str(value)) is not None
     if key == 'DEVFLOW_ALLOWED_ORIGINS':
         return name == 'gateway' and public_origin(str(value))
+    if key in ('STORAGE_PUBLIC_ENDPOINT', 'DEVFLOW_STORAGE_ORIGIN'):
+        owner = 'board' if key == 'STORAGE_PUBLIC_ENDPOINT' else 'web'
+        return web_mode and name == owner and local_origin.fullmatch(str(value)) is not None
+    if key == 'MINIO_API_CORS_ALLOW_ORIGIN':
+        return web_mode and name == 'minio' and public_origin(str(value))
     # Each belongs to one service, and may be empty to keep the feature off.
     if key == 'GITCI_PUBLIC_BASE_URL':
         return name == 'gitci' and (value == '' or public_origin(str(value)))
@@ -221,11 +244,17 @@ def check_networks(config):
             raise ValueError(f'Unreviewed network for {name}')
 
 
-def loopback_port(name, service):
+def loopback_ports(name, service):
     ports = service.get('ports') or []
-    return (len(ports) == 1 and set(ports[0]) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
-            and ports[0]['host_ip'] == '127.0.0.1' and ports[0]['target'] == loopback_targets[name] and ports[0]['protocol'] == 'tcp'
-            and re.fullmatch(r'[1-9][0-9]{3,4}', str(ports[0]['published'])) is not None)
+    return (sorted(port.get('target', 0) for port in ports) == loopback_targets[name]
+            and all(set(port) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
+                    and port['host_ip'] == '127.0.0.1' and port['protocol'] == 'tcp'
+                    and re.fullmatch(r'[1-9][0-9]{3,4}', str(port['published'])) is not None for port in ports))
+
+
+def published(service, target):
+    [port] = [str(port['published']) for port in service['ports'] if port['target'] == target]
+    return port
 
 
 def check_web(config):
@@ -242,13 +271,22 @@ def check_web(config):
     if gateway['environment'].get('DEVFLOW_SPLIT_TRUSTED_PROXIES') != address.replace('.', r'\.'):
         raise ValueError('The trusted proxy must be the web address')
     host = web['environment']['DEVFLOW_EDGE_HOST']
-    origin = f"https://{host}:{web['ports'][0]['published']}"
+    origin = f"https://{host}:{published(web, 443)}"
     if (gateway['environment'].get('DEVFLOW_ALLOWED_ORIGINS') != origin
             or auth['environment'].get('FRONTEND_BASE_URL') != origin):
         raise ValueError('Gateway and Auth must use the public origin of web')
     # Cloudflare publishes these keys, so anybody passes the bot check with them.
     if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not host.endswith('.localhost'):
         raise ValueError('A published Turnstile test key is only for localhost')
+    storage, board = services['minio'], services['board']
+    files = web['environment']['DEVFLOW_STORAGE_ORIGIN']
+    files_host, _, files_port = files.removeprefix('http://').rpartition(':')
+    # HSTS of the application's host covers its subdomains, so storage needs a name outside it.
+    if (board['environment'].get('STORAGE_PUBLIC_ENDPOINT') != files or files_port != published(web, 9000)
+            or files_host == host or files_host.endswith('.' + host)):
+        raise ValueError('Board and web must use one storage origin, on a host name apart from the application')
+    if storage['environment'].get('MINIO_API_CORS_ALLOW_ORIGIN') != origin:
+        raise ValueError('Storage must allow the public origin of web only')
     mail = auth['environment']
     # Verification and reset links are credentials, so they travel in clear text only to the inbox next door.
     if mail.get('MAIL_STARTTLS') == 'false' and mail.get('MAIL_HOST') not in ('', 'mailpit'):
@@ -261,7 +299,7 @@ config = json.load(sys.stdin)
 services = config['services']
 check_networks(config)
 for name, service in services.items():
-    exposed = not loopback_port(name, service) if name in loopback_targets else service.get('ports')
+    exposed = not loopback_ports(name, service) if name in loopback_targets else service.get('ports')
     if exposed or service.get('network_mode') or not service.get('mem_limit'):
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
@@ -275,7 +313,7 @@ for name, service in services.items():
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:
     raise ValueError('Provision requires the provision profile exclusively')
-if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, loopback_targets).issubset(services):
+if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, users if web_mode else ()).issubset(services):
     raise ValueError('Missing split service')
 for name, service in services.items():
     check_policy(config['name'], name, service)

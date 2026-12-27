@@ -15,6 +15,7 @@ import java.util.concurrent.Executors;
  * with exact raw-bytes body preservation and RFC 7807 ProblemDetail error responses.
  */
 public final class SplitGitHubWebhookHttpServer implements AutoCloseable {
+    private static final int MAX_BODY_BYTES = 65_536;
 
     private final HttpServer server;
     private final SplitGitHubWebhookService service;
@@ -53,7 +54,7 @@ public final class SplitGitHubWebhookHttpServer implements AutoCloseable {
             String deliveryId = exchange.getRequestHeaders().getFirst("X-GitHub-Delivery");
             String signature256 = exchange.getRequestHeaders().getFirst("X-Hub-Signature-256");
             String contentType = exchange.getRequestHeaders().getFirst("Content-Type");
-            int maxBodyBytes = GitHubRawWebhookVerifier.DEFAULT_MAX_BODY_BYTES;
+            int maxBodyBytes = MAX_BODY_BYTES;
             var requestBody = exchange.getRequestBody();
             byte[] rawBody = requestBody.readNBytes(maxBodyBytes);
             // Read the sentinel directly so an oversized chunk needs no following chunk header.
@@ -65,7 +66,7 @@ public final class SplitGitHubWebhookHttpServer implements AutoCloseable {
 
             var outcome = service.handleWebhook(
                     repositoryId, eventName, deliveryId, signature256, contentType, rawBody, clock.instant());
-            if (outcome.httpStatus() == 204) {
+            if (outcome.problemCode() == null) {
                 exchange.sendResponseHeaders(204, -1);
                 exchange.close();
             } else {

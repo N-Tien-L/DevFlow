@@ -2,11 +2,15 @@ package io.devflow.split;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.api.BoardMutationMessage;
+import io.devflow.board.internal.BoardAutomationEngine;
+import io.devflow.split.board.BoardGitEventConsumer;
 import io.devflow.split.board.BoardOfflineFixtureCommand;
 import io.devflow.split.board.BoardOutboxRelayCli;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,11 +18,14 @@ import java.util.List;
 import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 public final class BoardApplication {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -53,11 +60,12 @@ public final class BoardApplication {
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             if (brokerConfigured) {
-                var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
-                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore,
-                        realtime::publish);
-                beans.registerSingleton("gitEvents",
-                        BrokerLoop.consume("board", Management.meters(beans), transportStore, consumer::consume));
+                var transportStore = new JdbcSplitTransportStore(data, null);
+                var meters = Management.meters(beans);
+                beans.registerSingleton("gitEvents", new BoardGitEvents(context -> {
+                    var consumer = gitConsumer(data, context, realtime::publish);
+                    return BrokerLoop.consume("board", meters, transportStore, consumer::consume);
+                }));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
                     while (!Thread.currentThread().isInterrupted()) {
                         try {
@@ -78,6 +86,14 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", BrokerLoop.stopping(relayThread));
             }
         });
+    }
+
+    static BoardGitEventConsumer gitConsumer(DataSource data, ApplicationContext context,
+            Consumer<BoardMutationMessage> hints) {
+        var rules = new BoardGitRules(context.getBean(PlatformTransactionManager.class),
+                context.getBean(BoardAutomationEngine.class), context.getBean(BoardJobAccess.class));
+        return new BoardGitEventConsumer(data, new JdbcSplitTransportStore(new JoinedDataSource(data), null), hints,
+                rules);
     }
 
     private static BoardRealtimeRelay realtime(JdbcTemplate jdbc, MeterRegistry meters) {
@@ -142,6 +158,16 @@ public final class BoardApplication {
                     SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
                     """ + active + " AND t.id=?) ORDER BY position",
                     String.class, workspace, UUID.fromString(p[6])));
+            case "watchers" -> String.join("\n", jdbc.queryForList("""
+                    SELECT user_id::text FROM task_watchers WHERE task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?) ORDER BY created_at, user_id",
+                    String.class, workspace, UUID.fromString(p[6])));
+            // Empty when the comment is gone. The full text never leaves this service.
+            case "comment-excerpt" -> jdbc.queryForList("""
+                    SELECT content FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?)",
+                    String.class, UUID.fromString(p[7]), workspace, UUID.fromString(p[6])).stream().findFirst()
+                    .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");
             default -> throw new IllegalArgumentException();
         };
     }

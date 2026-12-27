@@ -13,9 +13,11 @@ export COMPOSE_PROJECT_NAME
 COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
 # Another port and address range than the demo stack, so a leftover network cannot collide with it.
 export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_PREFIX=10.213.86
-export DEVFLOW_INBOX_PORT=18026
+export DEVFLOW_INBOX_PORT=18026 DEVFLOW_STORAGE_HOST=storage.localhost DEVFLOW_STORAGE_PORT=19000
 export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
+# Opens the webhook receiver. The address exists on this machine only.
+export GITCI_PUBLIC_BASE_URL="$origin"
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
 helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
@@ -25,13 +27,13 @@ redact() { python3 scripts/split/scan_leaks.py --redact; }
 cleanup() {
     local rc=$? failed=0
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gitci ai notification gateway web mailpit 2>&1 | redact || true
+        stack logs --tail 60 auth board gitci ai notification gateway web mailpit minio 2>&1 | redact || true
     fi
     (( ${#helpers[@]} == 0 )) || docker rm -f "${helpers[@]}" >/dev/null 2>&1 || true
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
         stack down -v --remove-orphans >/dev/null 2>&1 || failed=1
     fi
-    for module in auth board gitci ai notification gateway web; do
+    for module in auth board gitci ai notification gateway web minio; do
         docker image rm "$COMPOSE_PROJECT_NAME-$module:local" >/dev/null 2>&1 || failed=1
     done
     rm -rf "$SPLIT_SECRETS"

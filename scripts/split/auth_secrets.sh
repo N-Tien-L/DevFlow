@@ -12,6 +12,20 @@ new_stack_secrets() {
     printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$dir/cache"
     openssl rand -base64 32 > "$dir/gitci_key"
     new_auth_secrets "$dir"
+    add_storage_secrets "$dir"
+}
+
+# The key pair of attachment storage. An existing file stays, so this also completes an older demo state.
+add_storage_secrets() {
+    local dir=$1 name
+    for name in storage_access_key storage_secret_key; do
+        [[ -s "$dir/$name" ]] && continue
+        # MinIO accepts at most 40 characters for a secret key.
+        rm -f "$dir/$name.new"
+        openssl rand -hex "$([[ $name == storage_access_key ]] && echo 16 || echo 20)" > "$dir/$name.new"
+        chmod 0444 "$dir/$name.new"
+        mv -f "$dir/$name.new" "$dir/$name"
+    done
 }
 
 # A self-signed certificate for compose.split.web.yml.

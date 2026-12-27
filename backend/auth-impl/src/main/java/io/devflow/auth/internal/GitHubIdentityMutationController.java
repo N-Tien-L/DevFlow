@@ -25,7 +25,7 @@ class GitHubIdentityMutationController {
     @PostMapping("/oauth/github/link")
     public ResponseEntity<OAuthStartResponse> link(@AuthenticationPrincipal UserPrincipal principal) {
         oauth.requireEnabled();
-        return oauth.started(identityService.startLink(principal.getId()));
+        return oauth.started(identityService.startLink(principal));
     }
 
     @DeleteMapping("/identities/github")

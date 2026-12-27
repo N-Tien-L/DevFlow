@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
@@ -66,6 +67,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.AUTHORIZATION,
             HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT, SplitAuthHeaders.HEADER_CORRELATION_ID, "X-Correlation-Id",
             HttpHeaders.IF_MATCH, "Idempotency-Key");
+    /** GitHub has no session. GitCI needs only these, and trusts nothing but the signature over the body. */
+    private static final List<String> WEBHOOK_REQUEST_HEADERS = List.of(HttpHeaders.CONTENT_TYPE,
+            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256");
+    /** Stays below the edge's 8 s for this path and the 10 s that GitHub waits. */
+    private static final Duration WEBHOOK_BUDGET = Duration.ofSeconds(7);
+    /** Anonymous bodies may fill only a part of the memory that signed-in requests share. */
+    private static final Semaphore WEBHOOK_ROOM = new Semaphore(16);
     /** Browser session cookies and client details belong to Auth only. */
     private static final List<String> AUTH_REQUEST_HEADERS = List.of(
             HttpHeaders.COOKIE, HttpHeaders.USER_AGENT, HttpHeaders.ORIGIN);
@@ -280,9 +288,23 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     @Override
     public ResponseEntity<?> forward(ServiceOwner target, String path, HttpServletRequest incoming) {
+        if (!WEBHOOK_PATH.equals(path)) {
+            return forward(target, path, incoming, false);
+        }
+        if (internalHmacKey == null || !WEBHOOK_ROOM.tryAcquire()) {
+            return problem(503, "WEBHOOK_UNAVAILABLE");
+        }
+        try {
+            return forward(target, path, incoming, true);
+        } finally {
+            WEBHOOK_ROOM.release();
+        }
+    }
+
+    private ResponseEntity<?> forward(ServiceOwner target, String path, HttpServletRequest incoming, boolean webhook) {
         // One budget covers the precheck, the call and the owner's own work.
-        Instant deadline = Instant.now().plus(budget(target, incoming.getMethod(), path));
-        if (owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
+        Instant deadline = Instant.now().plus(webhook ? WEBHOOK_BUDGET : budget(target, incoming.getMethod(), path));
+        if (!webhook && owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
                 || target == ServiceOwner.GITCI || target == ServiceOwner.AI && !AI_HEALTH_PATH.equals(path))) {
             String authz = accessJwtHeader(incoming);
             if (authz == null) {
@@ -313,7 +335,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             }
             byte[] body = buffered.bytes();
             var request = newUpstream(origin, pathAndQuery);
-            copyHeaders(REQUEST_HEADERS, incoming, request);
+            copyHeaders(webhook ? WEBHOOK_REQUEST_HEADERS : REQUEST_HEADERS, incoming, request);
+            if (webhook) {
+                request.header(SplitAuthHeaders.HEADER_CORRELATION_ID, UUID.randomUUID().toString());
+            }
             if (target == ServiceOwner.AUTH) {
                 copyHeaders(AUTH_REQUEST_HEADERS, incoming, request);
             }
@@ -333,10 +358,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         }
     }
 
-    /** The public webhook stays closed until its signed edge path is verified (T-085 8.6). */
     @Override
     public boolean forwards(ServiceOwner target, String path) {
-        return !WEBHOOK_PATH.equals(path);
+        return true;
     }
 
     private static Duration budget(ServiceOwner target, String method, String path) {

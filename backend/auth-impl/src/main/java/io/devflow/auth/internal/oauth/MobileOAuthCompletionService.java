@@ -13,6 +13,7 @@ import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -97,7 +98,8 @@ public class MobileOAuthCompletionService {
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.LINK, null, null);
                 metrics.oauth(intentTag, "linked");
             } else {
-                String grant = whileLive(session, () -> signInService.reauthenticate(session.getId(), parked.profile()));
+                String grant = whileLive(session.getId(), session.getTokenVersion(), session.getSessionId(),
+                        () -> signInService.reauthenticate(session.getId(), parked.profile()));
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.REAUTH, grant,
                         properties.getReauthTtl().toSeconds());
                 metrics.oauth(intentTag, "reauthenticated");
@@ -111,7 +113,7 @@ public class MobileOAuthCompletionService {
 
     private void link(UserPrincipal session, GitHubProfile profile) {
         try {
-            whileLive(session, () -> {
+            whileLive(session.getId(), session.getTokenVersion(), session.getSessionId(), () -> {
                 signInService.link(session.getId(), profile, mobileProperties.isLinkRequiresAccountEmail());
                 return null;
             });
@@ -121,9 +123,9 @@ public class MobileOAuthCompletionService {
     }
 
     /** Holds the account lock from the check to the commit, so a revocation comes either before or after both. */
-    private <T> T whileLive(UserPrincipal session, Supplier<T> action) {
+    <T> T whileLive(UUID user, int tokenVersion, UUID sessionId, Supplier<T> action) {
         return transaction.execute(status -> {
-            sessions.requireLiveSession(session.getId(), session.getTokenVersion(), session.getSessionId());
+            sessions.requireLiveSession(user, tokenVersion, sessionId);
             return action.get();
         });
     }

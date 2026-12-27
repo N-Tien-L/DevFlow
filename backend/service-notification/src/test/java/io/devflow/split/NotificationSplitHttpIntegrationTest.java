@@ -13,6 +13,7 @@ import io.devflow.split.contract.auth.InternalCallerOperation;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
+import io.devflow.split.notification.AssigneeOnlyReads;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -302,7 +303,7 @@ class NotificationSplitHttpIntegrationTest {
                     rabbit.getAdminUsername(), rabbit.getAdminPassword(), 5000)) {
                 broker.declareAndBindDestinationQueue("notification");
                 var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
-                        new NotificationScopedReadGateway() {
+                        new AssigneeOnlyReads() {
                             @Override
                             public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                                 return java.util.Optional.of(new UUID(0, 1));
@@ -721,6 +722,49 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     @Test
+    void aRemovedMemberGetsNoItemNoWaitingPushAndNoInbox() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        call("POST", API + "/devices", OTHER_JWT, device(deviceToken(2), "IOS", "iPhone"), 200);
+        var membership = reads(actor -> !actor.equals(user) || USER_MEMBER.get(), List.of(user, other));
+        var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null), membership,
+                NotificationApplication.phone(
+                        owner.getBean(io.devflow.notification.internal.NotificationDelivery.class), membership));
+        var release = new java.util.concurrent.CountDownLatch(1);
+        owner.getBean("notificationPushExecutor", org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class)
+                .submit(() -> release.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        try {
+            consumer.consume(ciFailure(UUID.randomUUID()), NOW.get());
+            assertThat(inbox()).hasSize(1);
+            USER_MEMBER.set(false);
+        } finally {
+            release.countDown();
+        }
+        assertThat(pushedTokens()).as("the push that waited").containsExactly(deviceToken(2));
+
+        consumer.consume(ciFailure(UUID.randomUUID()), NOW.get());
+        assertThat(pushedTokens()).containsExactly(deviceToken(2), deviceToken(2));
+        assertThat(inbox()).as("items stored after the removal").hasSize(1);
+        assertThat(call("GET", API, USER_JWT, null, 200).path("content")).isEmpty();
+        call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 404);
+    }
+
+    @Test
+    void aPushIsDroppedWhenMembershipCannotBeConfirmed() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        var asked = new java.util.concurrent.atomic.AtomicInteger();
+        var membership = reads(actor -> {
+            if (asked.incrementAndGet() > 1) throw new IllegalStateException("Auth is down");
+            return true;
+        }, List.of(user));
+        new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null), membership,
+                NotificationApplication.phone(
+                        owner.getBean(io.devflow.notification.internal.NotificationDelivery.class), membership))
+                .consume(ciFailure(UUID.randomUUID()), NOW.get());
+        assertThat(pushedTokens()).isEmpty();
+        assertThat(inbox()).hasSize(1);
+    }
+
+    @Test
     void aMuteStillStopsAPushThatIsWaiting() throws Exception {
         call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
         var release = new java.util.concurrent.CountDownLatch(1);
@@ -772,7 +816,7 @@ class NotificationSplitHttpIntegrationTest {
 
     private static NotificationScopedReadGateway reads(java.util.function.Predicate<UUID> member,
             List<UUID> assignees) {
-        return new NotificationScopedReadGateway() {
+        return new AssigneeOnlyReads() {
             public boolean isWorkspaceMember(UUID workspace, UUID actor) { return member.test(actor); }
             public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return assignees; }
             public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) {

@@ -34,7 +34,8 @@ final class RequestSignature {
     static final int BODY_ROOM_KIB = 48 * 1024;
     private static final Semaphore BODY_ROOM = new Semaphore(BODY_ROOM_KIB);
     private static final List<String> SIGNED_HEADERS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE,
-            HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH, "Idempotency-Key", HttpHeaders.ORIGIN);
+            HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH, "Idempotency-Key", HttpHeaders.ORIGIN,
+            "X-GitHub-Event", "X-GitHub-Delivery", "X-Hub-Signature-256");
     private static final String BODY = RequestSignature.class.getName() + ".body";
 
     private RequestSignature() {

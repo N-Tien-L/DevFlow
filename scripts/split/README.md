@@ -75,8 +75,11 @@ and AI, and checks recovery across Board and Auth outages. Replaying the same
 delivery must leave one Git move, one audit record and one status inbox item.
 A signed failed workflow then exercises log ingestion and a distinct CI inbox item.
 
-The GitCI webhook listens only on container loopback port 8082. Do not forward
-it through the public gateway. Auth and Board serve signed internal reads on
+GitHub reaches the webhook as `POST /api/v1/gitci/webhook/github` through the web
+edge and the gateway, without a session. GitCI checks the signature over the raw
+bytes before anything else, and it refuses every delivery with 503 while
+`GITCI_PUBLIC_BASE_URL` is empty. A second receiver for rehearsals listens only on
+container loopback port 8082. Do not forward that port. Auth and Board serve signed internal reads on
 port 8083. The isolated stack shares a short-lived internal signing key. It
 does not establish production per-service identities. Keep the GitCI AES key
 separate from the HMAC key and use it for both binding and worker startup.
@@ -157,7 +160,7 @@ persistent project.
 | `DEVFLOW_MOBILE_TURNSTILE_HOSTNAME` | Auth only. Hostname accepted in mobile Turnstile answers. Empty by default |
 | `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
 | `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
-| `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, so registration and rotation fail closed |
+| `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, which keeps the webhook receiver closed (503) and reports it as disabled. Setting it does not publish anything by itself |
 | `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
 | `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |

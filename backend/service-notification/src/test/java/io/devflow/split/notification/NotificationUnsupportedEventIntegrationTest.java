@@ -28,7 +28,7 @@ class NotificationUnsupportedEventIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-12-27T10:00:00Z");
 
     @Test
-    void unsupportedEventsAreQuarantinedWithoutBlockingLaterAlertsAndClosedRiskAlertsNeverDeliver() throws Exception {
+    void malformedEventsAreQuarantinedWithoutBlockingLaterAlertsAndClosedRiskAlertsNeverDeliver() throws Exception {
         try (var postgres = new PostgreSQLContainer<>("postgres:17-alpine")
                      .withUsername("postgres").withDatabaseName("devflow_notification");
                 var rabbit = new RabbitMQContainer("rabbitmq:3.13-management-alpine")) {
@@ -46,7 +46,7 @@ class NotificationUnsupportedEventIntegrationTest {
 
             UUID workspace = UUID.randomUUID();
             UUID recipient = UUID.randomUUID();
-            var reads = new NotificationScopedReadGateway() {
+            var reads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));
@@ -86,7 +86,8 @@ class NotificationUnsupportedEventIntegrationTest {
 
                 assertEquals(2L, count(dataSource, """
                         SELECT count(*) FROM split_transport_quarantine
-                        WHERE reason = 'NOTIFICATION_HANDLER_NOT_ENABLED' AND replayed_at IS NULL
+                        WHERE reason IN ('INVALID_TASK_COMMENTED_PAYLOAD', 'INVALID_TASK_WATCHER_PAYLOAD')
+                          AND replayed_at IS NULL
                         """));
                 assertEquals(1L, count(dataSource, "SELECT count(*) FROM split_transport_receipts"));
                 assertEquals(List.of(failed.eventId()), consumer.listInboxForRecipient(workspace, recipient)

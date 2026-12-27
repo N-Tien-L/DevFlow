@@ -361,7 +361,7 @@ In-flight GitHub authorization requests. Single use and live for 10 minutes. Onl
 |---|---|---|---|
 | `id` | `UUID` | PK, NOT NULL, DEFAULT `gen_random_uuid()` | Flow ID |
 | `state_hash` | `VARCHAR(64)` | UK, NOT NULL | SHA-256 of the random `state` (`uq_oauth_flows_state_hash`) |
-| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 of the HttpOnly cookie nonce; the callback must present the same cookie (login CSRF protection) |
+| `binding_hash` | `VARCHAR(64)` | NOT NULL | SHA-256 of the HttpOnly cookie value; the callback must present the same cookie (login CSRF protection). For a web `LINK` or `REAUTH` the value also names the session and token version that must still be live |
 | `intent` | `VARCHAR(16)` | NOT NULL | `LOGIN`, `LINK`, `REAUTH` (`ck_oauth_flows_intent`) |
 | `user_id` | `UUID` | FK, NULL | NULL exactly for `LOGIN` (`ck_oauth_flows_user`); references `users(id)` ON DELETE CASCADE |
 | `code_verifier` | `VARCHAR(128)` | NOT NULL | PKCE verifier GitHub needs at code exchange; overwritten when the flow is consumed |
