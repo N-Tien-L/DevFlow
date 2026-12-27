@@ -537,6 +537,7 @@ class NotificationSplitHttpIntegrationTest {
     @Test
     void concurrentRegistrationsNeverExceedTheDeviceCap() throws Exception {
         for (int round = 0; round < 10; round++) {
+            user = UUID.randomUUID(); // a fresh rate limit quota
             jdbc.execute("TRUNCATE notification_device_tokens");
             call("POST", API + "/devices", USER_JWT, device(deviceToken(1), "IOS", "iPhone"), 200);
             call("POST", API + "/devices", USER_JWT, device(deviceToken(2), "IOS", "iPhone"), 200);
