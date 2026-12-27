@@ -72,6 +72,7 @@ class NotificationSplitHttpIntegrationTest {
     private static final AtomicReference<AuthDecisionStatus> WRITE_ACCESS = new AtomicReference<>();
     private static final AtomicBoolean USER_MEMBER = new AtomicBoolean();
     private static final AtomicBoolean BOARD_AVAILABLE = new AtomicBoolean();
+    private static final AtomicReference<String> BOARD_BATCH = new AtomicReference<>();
     private static final AtomicReference<java.time.Duration> DECISION_TTL = new AtomicReference<>();
     private static final UUID OTHER_BOARD = UUID.randomUUID();
     private static final UUID OTHER_BOARD_TASK = UUID.randomUUID();
@@ -85,6 +86,7 @@ class NotificationSplitHttpIntegrationTest {
     private static HttpServer authReads;
     private static HttpServer boardReads;
     private static DriverManagerDataSource data;
+    private static com.zaxxer.hikari.HikariDataSource pool;
     private static JdbcTemplate jdbc;
 
     @BeforeAll
@@ -109,14 +111,21 @@ class NotificationSplitHttpIntegrationTest {
                     ? "true" : "false";
             case "task-context" -> parts[5].equals(WORKSPACE.toString()) && parts[6].equals(TASK.toString())
                     ? BOARD.toString() : "";
-            case "task-contexts" -> java.util.stream.Stream.of(TASK + ":" + BOARD, OTHER_BOARD_TASK + ":" + OTHER_BOARD)
-                    .filter(line -> parts[5].equals(WORKSPACE.toString()) && parts[6].contains(line.substring(0, 36)))
+            case "task-contexts" -> BOARD_BATCH.get() != null ? BOARD_BATCH.get()
+                    : java.util.Arrays.stream(parts[6].split(",")).map(id -> id + ":" + (id.equals(TASK.toString()) ? BOARD
+                            : id.equals(OTHER_BOARD_TASK.toString()) ? OTHER_BOARD : "-"))
                     .collect(java.util.stream.Collectors.joining("\n"));
             default -> throw new IllegalArgumentException();
             };
         });
         boardReads.start();
 
+        // The same pool limits as the running service.
+        var config = new com.zaxxer.hikari.HikariConfig();
+        config.setDataSource(data);
+        config.setMaximumPoolSize(3);
+        config.setConnectionTimeout(4000);
+        pool = new com.zaxxer.hikari.HikariDataSource(config);
         auth = start("auth", Map.of("liveAuthDecisions", new TestAuth()),
                 "--devflow.split.internal-secret-file=" + keyFile);
         owner = start("notification", Map.of("notificationClock", testClock()),
@@ -136,6 +145,7 @@ class NotificationSplitHttpIntegrationTest {
         if (auth != null) auth.close();
         if (boardReads != null) boardReads.stop(0);
         if (authReads != null) authReads.stop(0);
+        if (pool != null) pool.close();
         HTTP.close();
         POSTGRES.close();
     }
@@ -148,6 +158,7 @@ class NotificationSplitHttpIntegrationTest {
         outsider = UUID.randomUUID();
         USER_MEMBER.set(true);
         BOARD_AVAILABLE.set(true);
+        BOARD_BATCH.set(null);
         DECISION_TTL.set(java.time.Duration.ofSeconds(1));
         SESSIONS.set(AuthDecisionStatus.ALLOW);
         OWNER_SESSIONS.set(null);
@@ -329,6 +340,8 @@ class NotificationSplitHttpIntegrationTest {
         USER_MEMBER.set(false);
         call("GET", API + "/mute?workspaceId=" + WORKSPACE + "&scope=WORKSPACE&targetId=" + WORKSPACE,
                 USER_JWT, null, 404);
+        assertThat(call("GET", API + "/mutes", USER_JWT, null, 200).size()).isZero();
+        assertThat(call("GET", API + "/mutes?workspaceId=" + WORKSPACE, USER_JWT, null, 200).size()).isZero();
         assertThat(count("SELECT count(*) FROM notification_mutes")).isEqualTo(2);
     }
 
@@ -442,19 +455,144 @@ class NotificationSplitHttpIntegrationTest {
     }
 
     @Test
+    void incompleteOrUnexpectedBoardRepliesCancelNothing() throws Exception {
+        insertOutbox();
+        insertOutbox(OTHER_BOARD, OTHER_BOARD_TASK);
+        String target = TASK + ":" + BOARD;
+        String unrelated = OTHER_BOARD_TASK + ":" + OTHER_BOARD;
+        for (String reply : List.of("", target, target + "\n" + target, target + "\n" + unrelated + "\n" + unrelated,
+                target + "\n" + UUID.randomUUID() + ":" + BOARD, target + "\n" + OTHER_BOARD_TASK + ":",
+                target + "\n" + OTHER_BOARD_TASK)) {
+            BOARD_BATCH.set(reply);
+            assertThat(status(gateway, "POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), false)).as(reply).isEqualTo(503);
+        }
+        assertThat(count("SELECT count(*) FROM notification_mutes")).isZero();
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status = 'CANCELLED'")).isZero();
+        // An explicitly missing task keeps the monolith's meaning: its mail is cancelled.
+        BOARD_BATCH.set(target + "\n" + OTHER_BOARD_TASK + ":-");
+        call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 204);
+        assertThat(count("SELECT count(*) FROM notification_email_outbox WHERE status = 'CANCELLED'")).isEqualTo(2);
+    }
+
+    @Test
+    void readThatOutlivesTheAuthDecisionReturnsNothing() throws Exception {
+        insertInboxItem(null);
+        DECISION_TTL.set(java.time.Duration.ofMillis(400));
+        var held = List.of(pool.getConnection(), pool.getConnection(), pool.getConnection());
+        try {
+            var requests = java.util.stream.Stream.of("", "/unread-count", "/devices", "/preferences")
+                    .map(path -> java.util.concurrent.CompletableFuture.supplyAsync(() -> owned("GET", path))).toList();
+            Thread.sleep(800);
+            for (var connection : held) connection.close();
+            for (var request : requests) assertThat(request.join()).isEqualTo(503);
+        } finally {
+            for (var connection : held) connection.close();
+        }
+    }
+
+    @Test
+    void evictionThatOutlivesTheAuthDecisionRollsBackTheRegistration() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            NOW.set(START.plusSeconds(i));
+            call("POST", API + "/devices", USER_JWT, device(deviceToken(i), "IOS", "iPhone"), 200);
+        }
+        NOW.set(START.plusSeconds(4));
+        DECISION_TTL.set(java.time.Duration.ofMillis(500));
+        try (var lock = data.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.createStatement()) {
+                statement.execute("SELECT 1 FROM notification_device_tokens WHERE token = '" + deviceToken(1) + "' FOR UPDATE");
+            }
+            var registration = java.util.concurrent.CompletableFuture.supplyAsync(() -> status(owner, "POST",
+                    API + "/devices", USER_JWT, device(deviceToken(4), "IOS", "iPhone"), true));
+            Thread.sleep(900);
+            lock.rollback();
+            assertThat(registration.join()).isEqualTo(503);
+        }
+        assertThat(count("SELECT count(*) FROM notification_device_tokens WHERE token = '" + deviceToken(4) + "'")).isZero();
+        assertThat(count("SELECT count(*) FROM notification_device_tokens WHERE revoked_at IS NULL")).isEqualTo(3);
+    }
+
+    @Test
+    void ownerNeverWorksPastTheDeadlineSetByTheGateway() throws Exception {
+        Instant past = Instant.now().minusMillis(1);
+        assertThat(signed("GET", "", past)).isEqualTo(503);
+        assertThat(signed("GET", "", null)).isEqualTo(403);
+        UUID item = insertInboxItem(null);
+        DECISION_TTL.set(java.time.Duration.ofSeconds(2));
+        try (var lock = data.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.createStatement()) {
+                statement.execute("SELECT 1 FROM notifications FOR UPDATE");
+            }
+            var read = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> signed("PATCH", "/" + item + "/read", Instant.now().plusMillis(500)));
+            Thread.sleep(900);
+            lock.rollback();
+            assertThat(read.join()).isEqualTo(503);
+        }
+        assertThat(count("SELECT count(*) FROM notifications WHERE read_at IS NULL")).isOne();
+    }
+
+    @Test
+    void concurrentRegistrationsNeverExceedTheDeviceCap() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            jdbc.execute("TRUNCATE notification_device_tokens");
+            call("POST", API + "/devices", USER_JWT, device(deviceToken(1), "IOS", "iPhone"), 200);
+            call("POST", API + "/devices", USER_JWT, device(deviceToken(2), "IOS", "iPhone"), 200);
+            assertThat(overlapping(USER_JWT, deviceToken(3), USER_JWT, deviceToken(4))).containsOnly(200);
+            assertThat(count("SELECT count(*) FROM notification_device_tokens WHERE revoked_at IS NULL")).isEqualTo(3);
+        }
+    }
+
+    /** Holds both inserts back on a table lock, so that the two transactions really overlap. */
+    private static List<Integer> overlapping(String jwt, String token, String otherJwt, String otherToken) throws Exception {
+        try (var lock = data.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.createStatement()) {
+                statement.execute("LOCK TABLE notification_device_tokens IN SHARE MODE");
+            }
+            var one = java.util.concurrent.CompletableFuture.supplyAsync(() -> registered(jwt, device(token, "IOS", "iPhone")));
+            var two = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> registered(otherJwt, device(otherToken, "IOS", "iPhone")));
+            Thread.sleep(250);
+            lock.rollback();
+            return List.of(one.join(), two.join());
+        }
+    }
+
+    @Test
     void concurrentRegistrationsLeaveOneActiveOwnerPerToken() throws Exception {
         for (int round = 0; round < 15; round++) {
-            String body = device("ExponentPushToken[racetoken" + (1000 + round) + "]", "IOS", "iPhone");
-            var mine = java.util.concurrent.CompletableFuture.supplyAsync(() -> registered(USER_JWT, body));
-            var theirs = java.util.concurrent.CompletableFuture.supplyAsync(() -> registered(OTHER_JWT, body));
-            assertThat(List.of(mine.join(), theirs.join())).containsOnly(200);
+            String token = "ExponentPushToken[racetoken" + (1000 + round) + "]";
+            assertThat(overlapping(USER_JWT, token, OTHER_JWT, token)).containsOnly(200);
+            assertThat(count("SELECT count(*) FROM notification_device_tokens WHERE revoked_at IS NULL AND token = '"
+                    + token + "'")).isOne();
         }
-        assertThat(count("SELECT count(*) FROM (SELECT token FROM notification_device_tokens WHERE revoked_at IS NULL "
-                + "GROUP BY token HAVING count(*) > 1) shared")).isZero();
     }
 
     private static int owned(String method, String path) {
         return status(owner, method, API + path, USER_JWT, null, true);
+    }
+
+    private static int signed(String method, String path, Instant deadline) {
+        try {
+            return HTTP.send(HttpRequest.newBuilder(URI.create(base(owner) + API + path)).header("Authorization", "Bearer " + USER_JWT)
+                    .method(method, HttpRequest.BodyPublishers.noBody())
+                    .headers(signature(method, API + path, deadline)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (java.io.IOException | InterruptedException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private static String[] signature(String method, String path, Instant deadline) {
+        String ts = Long.toString(Instant.now().getEpochSecond());
+        String signed = "gateway|" + method + "|" + path + "|" + ts + (deadline == null ? "" : "|" + deadline);
+        var headers = new java.util.ArrayList<>(List.of("X-Split-Caller", "gateway", "X-Split-Ts", ts,
+                "X-Split-Sig", SplitRuntimeEndpoints.hmac(KEY, signed)));
+        if (deadline != null) headers.addAll(List.of("X-Split-Deadline", deadline.toString()));
+        return headers.toArray(String[]::new);
     }
 
     private static int registered(String jwt, String body) {
@@ -464,14 +602,12 @@ class NotificationSplitHttpIntegrationTest {
     private static int status(ServletWebServerApplicationContext server, String method, String path, String jwt,
             String body, boolean signed) {
         try {
-            String ts = Long.toString(Instant.now().getEpochSecond());
             var request = HttpRequest.newBuilder(URI.create(base(server) + path)).header("Authorization", "Bearer " + jwt)
                     .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                             : HttpRequest.BodyPublishers.ofString(body));
             if (body != null) request.header("Content-Type", "application/json");
             if (signed) {
-                request.header("X-Split-Caller", "gateway").header("X-Split-Ts", ts).header("X-Split-Sig",
-                        SplitRuntimeEndpoints.hmac(KEY, "gateway|" + method + "|" + path + "|" + ts));
+                request.headers(signature(method, path, Instant.now().plusSeconds(2)));
             }
             return HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (java.io.IOException | InterruptedException failure) {
@@ -524,7 +660,7 @@ class NotificationSplitHttpIntegrationTest {
             registry.registerSingleton("splitMeters", new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
             beans.forEach(registry::registerSingleton);
             if (owner.equals("notification")) {
-                NotificationApplication.registerRest(data, registry);
+                NotificationApplication.registerRest(pool, registry);
             }
         });
         return (ServletWebServerApplicationContext) app.run(args);
@@ -585,11 +721,9 @@ class NotificationSplitHttpIntegrationTest {
         if (body != null) request.header("Content-Type", "application/json");
         if (jwt != null) request.header("Authorization", "Bearer " + jwt);
         if (internal != null) {
-            String ts = Long.toString(Instant.now().getEpochSecond());
-            String sig = internal.equals("signed")
-                    ? SplitRuntimeEndpoints.hmac(KEY, "gateway|" + method + "|" + uri.getRawPath() + "|" + ts)
-                    : "invalid";
-            request.header("X-Split-Caller", "gateway").header("X-Split-Ts", ts).header("X-Split-Sig", sig);
+            var headers = signature(method, uri.getRawPath(), Instant.now().plusSeconds(2));
+            if (!internal.equals("signed")) headers[5] = "invalid";
+            request.headers(headers);
         }
         var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", method, uri.getRawPath()).isEqualTo(status);

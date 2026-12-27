@@ -1,7 +1,6 @@
 package io.devflow.split;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
 import io.devflow.split.board.BoardSplitJdbcStore;
@@ -59,25 +58,34 @@ class NotificationBoardScopedReadTest {
                 assertEquals(board.toString(), reads.get("board", "task-context/" + workspace + "/" + task));
                 assertEquals("", reads.get("board", "task-context/" + workspace + "/" + foreign));
                 assertEquals("", reads.get("board", "task-context/" + workspace + "/" + archived));
-                assertThrows(IllegalStateException.class,
-                        () -> gitCiReads.get("board", "task-context/" + workspace + "/" + task));
+                assertEquals(403, status(origin, key, "gitci", "task-context/" + workspace + "/" + task));
+                assertEquals("true", gitCiReads.get("board", "task/" + workspace + "/" + task));
 
                 var ids = new ArrayList<>(List.of(task, foreign, archived));
                 while (ids.size() < 100) ids.add(UUID.randomUUID());
                 String batch = "task-contexts/" + workspace + "/"
                         + ids.stream().map(UUID::toString).collect(Collectors.joining(","));
-                // An archived task still belongs to its board. Only the foreign and unknown tasks are left out.
-                assertEquals(java.util.Set.of(task + ":" + board, archived + ":" + board),
-                        java.util.Set.copyOf(reads.get("board", batch).lines().toList()));
-                String path = "/reads/notification/" + java.time.Instant.now().getEpochSecond() + "/" + batch + ","
-                        + UUID.randomUUID();
-                assertEquals(400, java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest
-                        .newBuilder(java.net.URI.create(origin + path))
-                        .header("X-Read", SplitRuntimeEndpoints.hmac(key, "board" + path)).build(),
-                        java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode());
+                // An archived task still belongs to its board. Foreign and unknown tasks are reported as missing.
+                var expected = ids.stream().map(id -> id + ":" + (id.equals(task) || id.equals(archived) ? board : "-"))
+                        .collect(Collectors.toSet());
+                var lines = reads.get("board", batch).lines().toList();
+                assertEquals(100, lines.size());
+                assertEquals(expected, java.util.Set.copyOf(lines));
+                for (int extra : new int[] {1, 6, 40}) {
+                    assertEquals(400, status(origin, key, "notification", batch + ("," + UUID.randomUUID()).repeat(extra)));
+                }
             } finally {
                 server.stop(0);
             }
+        }
+    }
+
+    private static int status(String origin, byte[] key, String caller, String resource) throws Exception {
+        String path = "/reads/" + caller + "/" + java.time.Instant.now().getEpochSecond() + "/" + resource;
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            return client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(origin + path))
+                    .header("X-Read", SplitRuntimeEndpoints.hmac(key, "board" + path)).build(),
+                    java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
         }
     }
 }
