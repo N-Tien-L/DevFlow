@@ -1,20 +1,28 @@
-"""Reject unsafe rendered configuration before starting any container."""
+"""Reject unsafe rendered configuration before starting any container.
+
+--web also accepts compose.split.web.yml: one TLS port on loopback and Auth's way out to Turnstile.
+"""
 import json
 import os
 from pathlib import Path
 import re
 import sys
 
+web_mode = sys.argv[1:] == ['--web']
+if sys.argv[1:] and not web_mode:
+    raise SystemExit('Usage: verify_stack.py [--web]')
 owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
 memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
                'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
-               **{'migrate-' + owner: 320 for owner in owners}}
+               **{'migrate-' + owner: 320 for owner in owners}, **({'web': 64} if web_mode else {})}
 extra_capabilities = {'postgres': {'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'}}
 # Everything below lists what was reviewed. Any other setting is refused until it is added here.
 service_keys = {'build', 'cap_add', 'cap_drop', 'command', 'depends_on', 'entrypoint', 'environment', 'healthcheck',
                 'hostname', 'image', 'logging', 'mem_limit', 'memswap_limit', 'networks', 'profiles', 'pull_policy',
                 'read_only', 'secrets', 'security_opt', 'stop_grace_period', 'tmpfs', 'user', 'volumes'}
+if web_mode:
+    service_keys.add('ports')
 scripts = Path(__file__).resolve().parent
 secrets_directory = Path(os.path.abspath(os.environ.get('SPLIT_SECRETS') or '/nonexistent'))
 volume_mounts = {'postgres': ('pgdata', '/var/lib/postgresql/data'), 'rabbitmq': ('rabbitdata', '/var/lib/rabbitmq')}
@@ -23,6 +31,7 @@ bind_mounts = {
     'provision': {(str(scripts / 'provision.sh'), '/provision.sh')},
     'gitci': {(str(secrets_directory / 'smoke-webhook'), '/run/secrets/smoke-webhook'),
               (str(secrets_directory / 'logs'), '/run/ci-logs')},
+    'web': {(str(scripts.parents[1] / 'deploy/split/nginx-tls.conf'), '/etc/nginx/templates/default.conf.template')},
 }
 settings = {'REDIS_HOST', 'REDIS_PORT', 'SPLIT_BROKER_HOST', 'SPLIT_BROKER_PORT', 'SPLIT_BROKER_USER',
             'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE'}
@@ -54,12 +63,17 @@ expected_secrets = {
     'gitci': [runtime['gitci'], *broker_client, ('gitci_key', 'gitci_key')],
     'ai': [runtime['ai'], *broker_client],
     'notification': [runtime['notification'], *broker_client],
+    'web': [('tls_fullchain', 'tls_fullchain.pem'), ('tls_privkey', 'tls_privkey.pem')],
     **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
 }
+# The networks with a way out, and the only services that may join each.
+open_networks = {'edge': {'web'}, 'egress': {'auth'}} if web_mode else {}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
+site_key = re.compile(r'[0-9]x[0-9A-Za-z_-]{20,30}')
+apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){1,2}', re.ASCII)
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
@@ -70,6 +84,7 @@ healthchecks = {
     'postgres': ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres'],
     'rabbitmq': ['CMD', 'rabbitmq-diagnostics', '-q', 'check_running'],
     'redis': ['CMD-SHELL', 'REDISCLI_AUTH=$$(cut -d " " -f2 /run/secrets/cache) redis-cli ping | grep -qx PONG'],
+    'web': ['CMD', 'curl', '-fsSk', '--max-time', '4', '-o', '/dev/null', 'https://localhost/'],
     'gateway': readiness, **{owner: readiness for owner in owners}}
 
 
@@ -87,6 +102,10 @@ def public_origin(value):
 
 
 def reviewed_value(project, name, key, value):
+    if key == 'DEVFLOW_EDGE_HOST':
+        return name == 'web' and dns_name.fullmatch(str(value)) is not None
+    if key == 'DEVFLOW_ALLOWED_ORIGINS':
+        return name == 'gateway' and public_origin(str(value))
     # Each belongs to one service, and may be empty to keep the feature off.
     if key == 'GITCI_PUBLIC_BASE_URL':
         return name == 'gitci' and (value == '' or public_origin(str(value)))
@@ -102,7 +121,8 @@ def reviewed_value(project, name, key, value):
         return name == 'auth' and value in ('true', 'false')
     if key == 'TURNSTILE_ENABLED':
         # Only the disposable smoke project, which has no internet access, may log in without the bot check.
-        return name == 'auth' and (value == 'true' or value == 'false' and smoke_project.fullmatch(project) is not None)
+        return name == 'auth' and (value == 'true' or value == 'false' and smoke_project.fullmatch(project) is not None
+                                   and 'egress' not in services['auth'].get('networks', {}))
     if key in ('DEVFLOW_SPLIT_JWT_KEY_ID', 'DEVFLOW_AUTH_MFA_ACTIVE_KEY', 'GITHUB_OAUTH_CLIENT_ID'):
         return name == 'auth' and plain_value.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None
@@ -123,7 +143,9 @@ def check_policy(project, name, service):
     if (unknown or set(service['security_opt']) != {'no-new-privileges:true'}
             or not set(service.get('cap_add') or []) <= extra_capabilities.get(name, set())):
         raise ValueError(f'Permissive container policy: {name} {unknown}')
-    if (name in owners or name == 'gateway' or name.startswith('migrate-')) and service.get('read_only') is not True:
+    if name == 'web' and service.get('user') != '101:101':
+        raise ValueError('Unreviewed user: web')
+    if (name in owners or name in ('gateway', 'web') or name.startswith('migrate-')) and service.get('read_only') is not True:
         raise ValueError(f'Root filesystem must be read-only: {name}')
     if not all(reviewed_mount(name, mount) for mount in service.get('volumes') or []):
         raise ValueError(f'Unsafe mount: {name}')
@@ -134,8 +156,12 @@ def check_policy(project, name, service):
     if secrets != [(source, secret_target(target)) for source, target in expected_secrets[name]]:
         raise ValueError(f'Unexpected secrets for {name}')
     build = service.get('build') or {}
-    if (set(build) - {'context', 'dockerfile', 'args'}
-            or build.get('args', {}) not in ({}, {'MODULE': 'gateway' if name == 'gateway' else 'service-' + name})):
+    args = build.get('args', {})
+    if name == 'web':
+        reviewed_args = set(args) == {'VITE_TURNSTILE_SITE_KEY'} and site_key.fullmatch(args['VITE_TURNSTILE_SITE_KEY'])
+    else:
+        reviewed_args = args in ({}, {'MODULE': 'gateway' if name == 'gateway' else 'service-' + name})
+    if set(build) - {'context', 'dockerfile', 'args'} or not reviewed_args:
         raise ValueError(f'Unreviewed setting: {name} build')
     for key, value, reviewed in (('command', service.get('command'), commands),
                                  ('entrypoint', service.get('entrypoint'), entrypoints),
@@ -156,13 +182,61 @@ def check_definitions(config):
             raise ValueError(f'Unreviewed secret source: {name}')
 
 
+def check_networks(config):
+    for name, network in config['networks'].items():
+        if name not in open_networks:
+            if not network.get('internal'):
+                raise ValueError('All split networks must be internal')
+            continue
+        # The published port answers without masquerading, and web has no reason to open connections itself.
+        options = {'com.docker.network.bridge.enable_ip_masquerade': 'false'} if name == 'edge' else {}
+        if (set(network) - {'name', 'ipam', 'driver_opts'} or network.get('ipam')
+                or (network.get('driver_opts') or {}) != options):
+            raise ValueError(f'Unreviewed network: {name}')
+    for name, service in config['services'].items():
+        joined = set(service.get('networks', {}))
+        if any(name not in members for network, members in open_networks.items() if network in joined):
+            raise ValueError(f'Unreviewed network for {name}')
+        if name == 'web' and joined != {'apps', 'edge'}:
+            raise ValueError('Unreviewed network for web')
+
+
+def loopback_port(service):
+    ports = service.get('ports') or []
+    return (len(ports) == 1 and set(ports[0]) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
+            and ports[0]['host_ip'] == '127.0.0.1' and ports[0]['target'] == 443 and ports[0]['protocol'] == 'tcp'
+            and re.fullmatch(r'[1-9][0-9]{3,4}', str(ports[0]['published'])) is not None)
+
+
+def check_web(config):
+    """The edge, the gateway and Auth must agree on the address, the origin and the bot check."""
+    web, gateway, auth = (services[name] for name in ('web', 'gateway', 'auth'))
+    [subnet] = config['networks']['apps']['ipam'].get('config') or [{}]
+    prefix = str(subnet.get('subnet', '')).removesuffix('.0/24')
+    if not apps_prefix.fullmatch(prefix) or prefix.count('.') != 2 or subnet != {
+            'subnet': prefix + '.0/24', 'ip_range': prefix + '.128/25'}:
+        raise ValueError('Unreviewed network range: apps')
+    address = prefix + '.10'
+    if (web['networks']['apps'] or {}) != {'ipv4_address': address}:
+        raise ValueError('Unreviewed web address')
+    if gateway['environment'].get('DEVFLOW_SPLIT_TRUSTED_PROXIES') != address.replace('.', r'\.'):
+        raise ValueError('The trusted proxy must be the web address')
+    host = web['environment']['DEVFLOW_EDGE_HOST']
+    origin = f"https://{host}:{web['ports'][0]['published']}"
+    if (gateway['environment'].get('DEVFLOW_ALLOWED_ORIGINS') != origin
+            or auth['environment'].get('FRONTEND_BASE_URL') != origin):
+        raise ValueError('Gateway and Auth must use the public origin of web')
+    # Cloudflare publishes these keys, so anybody passes the bot check with them.
+    if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not host.endswith('.localhost'):
+        raise ValueError('A published Turnstile test key is only for localhost')
+
+
 config = json.load(sys.stdin)
 services = config['services']
-for network in config['networks'].values():
-    if not network.get('internal'):
-        raise ValueError('All split networks must be internal')
+check_networks(config)
 for name, service in services.items():
-    if service.get('ports') or service.get('network_mode') or not service.get('mem_limit'):
+    exposed = not loopback_port(service) if web_mode and name == 'web' else service.get('ports')
+    if exposed or service.get('network_mode') or not service.get('mem_limit'):
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
         raise ValueError(f'Missing container hardening: {name}')
@@ -175,8 +249,10 @@ for name, service in services.items():
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:
     raise ValueError('Provision requires the provision profile exclusively')
-if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}).issubset(services):
+if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, {'web'} if web_mode else ()).issubset(services):
     raise ValueError('Missing split service')
 for name, service in services.items():
     check_policy(config['name'], name, service)
 check_definitions(config)
+if web_mode:
+    check_web(config)
