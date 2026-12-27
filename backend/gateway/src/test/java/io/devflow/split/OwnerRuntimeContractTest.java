@@ -65,9 +65,12 @@ class OwnerRuntimeContractTest {
             try (exchange) {
                 UPSTREAM_CALLS.incrementAndGet();
                 var seen = new MockHttpServletRequest(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
+                seen.setQueryString(exchange.getRequestURI().getRawQuery());
+                RequestSignature.withBody(seen, exchange.getRequestBody().readAllBytes());
                 exchange.getRequestHeaders().forEach((name, values) -> values.forEach(value -> seen.addHeader(name, value)));
                 FORWARDED.set(seen);
                 exchange.getResponseHeaders().set("ETag", "\"4\"");
+                exchange.getResponseHeaders().set("Set-Cookie", "devflow_refresh_token=stolen");
                 exchange.sendResponseHeaders(204, -1);
             }
         });
@@ -143,6 +146,7 @@ class OwnerRuntimeContractTest {
         var seen = FORWARDED.get();
         assertEquals("127.0.0.1", SplitRuntimeEndpoints.clientAddress(seen), "no trusted proxy is configured");
         assertNull(seen.getHeader("Cookie"));
+        assertTrue(response.headers().firstValue("Set-Cookie").isEmpty(), "only Auth may set cookies");
         assertEquals("\"3\"", seen.getHeader("If-Match"));
 
         var gitci = owner("gitci");
@@ -165,6 +169,61 @@ class OwnerRuntimeContractTest {
     }
 
     @Test
+    void theSignatureCoversEveryInputThatChangesTheCall() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base(gateway) + REPOSITORIES + "?page=1"))
+                .headers("Authorization", JWT, "If-Match", "\"3\"", "Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"Việt\"}")).build();
+        assertEquals(204, HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+        var seen = FORWARDED.get();
+        var gitci = owner("gitci");
+        var later = Instant.now().plusSeconds(60);
+        assertEquals(200, gitci.verifyGateway(seen, later).status());
+
+        seen.setQueryString("page=2");
+        assertEquals(403, gitci.verifyGateway(seen, later).status(), "query");
+        seen.setQueryString("page=1");
+        seen.setMethod("PATCH");
+        assertEquals(403, gitci.verifyGateway(seen, later).status(), "method");
+        seen.setMethod("POST");
+        for (String header : List.of("Authorization", "If-Match", "Content-Type")) {
+            Object original = seen.getHeader(header);
+            seen.removeHeader(header);
+            assertEquals(403, gitci.verifyGateway(seen, later).status(), "without " + header);
+            seen.addHeader(header, "changed/value");
+            assertEquals(403, gitci.verifyGateway(seen, later).status(), "changed " + header);
+            seen.removeHeader(header);
+            seen.addHeader(header, original);
+        }
+        for (String header : List.of("Cookie", "Idempotency-Key", "Origin")) {
+            seen.addHeader(header, "added");
+            assertEquals(403, gitci.verifyGateway(seen, later).status(), "added " + header);
+            seen.removeHeader(header);
+        }
+        assertEquals(200, gitci.verifyGateway(seen, later).status());
+        RequestSignature.withBody(seen, "{\"name\":\"other\"}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(403, gitci.verifyGateway(seen, later).status(), "body");
+
+        var unbuffered = new MockHttpServletRequest("POST", REPOSITORIES);
+        RequestSignature.sign(KEY, "gateway", "POST", REPOSITORIES, later, "127.0.0.1", name -> List.of(), new byte[0])
+                .forEach(unbuffered::addHeader);
+        assertEquals(200, gitci.verifyGateway(unbuffered, later).status());
+        var anonymous = new MockHttpServletRequest("POST", REPOSITORIES);
+        RequestSignature.sign(KEY, "gateway", "POST", REPOSITORIES, later, null, name -> List.of(), new byte[0])
+                .forEach(anonymous::addHeader);
+        assertEquals(403, gitci.verifyGateway(anonymous, later).status(), "no client address");
+        unbuffered.setContent(new byte[] {1});
+        assertEquals(403, gitci.verifyGateway(unbuffered, later).status(), "a body nobody buffered");
+    }
+
+    @Test
+    void oversizedBodiesStopAtTheGateway() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base(gateway) + REPOSITORIES)).header("Authorization", JWT)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[RequestSignature.MAX_BODY_BYTES + 1])).build();
+        assertEquals(413, HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+        assertEquals(0, UPSTREAM_CALLS.get());
+    }
+
+    @Test
     void onlyANamedProxyMayReportTheClientAddress() throws Exception {
         var forwarded = Map.of("Authorization", JWT, "X-Forwarded-For", "198.51.100.7, 203.0.113.9");
         try (var trusting = gateway("--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
@@ -175,6 +234,16 @@ class OwnerRuntimeContractTest {
             assertEquals(204, send(other, "GET", REPOSITORIES, forwarded).statusCode());
             assertEquals("127.0.0.1", SplitRuntimeEndpoints.clientAddress(FORWARDED.get()));
         }
+    }
+
+    @Test
+    void theProxySettingIsReadFromTheProcessEnvironment() {
+        var env = new org.springframework.core.env.StandardEnvironment();
+        env.getPropertySources().addFirst(new org.springframework.core.env.SystemEnvironmentPropertySource("process",
+                Map.of("DEVFLOW_SPLIT_TRUSTED_PROXIES", "172\\.20\\.0\\.5")));
+        var factory = new org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory();
+        new Management().gatewayClientAddress(env).customize(factory);
+        assertEquals(1, factory.getEngineValves().size());
     }
 
     @Test

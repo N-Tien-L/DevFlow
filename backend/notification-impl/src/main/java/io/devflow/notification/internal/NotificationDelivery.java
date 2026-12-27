@@ -36,8 +36,9 @@ public final class NotificationDelivery {
     }
 
     /** Best effort. Call only after the inbox item has committed. */
-    public void push(String eventType, UUID recipient, NotificationResponse notification) {
-        dispatcher.dispatch(new ExpoPushDispatcher.PushRequest(recipient, notification, category(eventType), null));
+    public void push(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
+        dispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
+                recipient, notification, board, category(eventType), null));
     }
 
     private static Category category(String eventType) {

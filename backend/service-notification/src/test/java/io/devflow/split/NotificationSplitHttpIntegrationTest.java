@@ -149,7 +149,7 @@ class NotificationSplitHttpIntegrationTest {
         config.setMaximumPoolSize(3);
         config.setConnectionTimeout(4000);
         pool = new com.zaxxer.hikari.HikariDataSource(config);
-        auth = start("auth", Map.of("liveAuthDecisions", new TestAuth()),
+        auth = start("auth", Map.of("liveAuthDecisions", new TestAuth(), "membershipReads", new TestMemberships()),
                 "--devflow.split.internal-secret-file=" + keyFile);
         owner = start("notification", Map.of("notificationClock", testClock()),
                 "--devflow.split.internal-secret-file=" + keyFile,
@@ -720,6 +720,42 @@ class NotificationSplitHttpIntegrationTest {
         assertThat(count("SELECT count(*) FROM notifications")).isEqualTo(2);
     }
 
+    @Test
+    void aMuteStillStopsAPushThatIsWaiting() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        owner.getBean("notificationPushExecutor", org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class)
+                .submit(() -> release.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        try {
+            pushingConsumer(user::equals, List.of(user)).consume(ciFailure(UUID.randomUUID()), NOW.get());
+            call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 204);
+        } finally {
+            release.countDown();
+        }
+        assertThat(pushedTokens()).isEmpty();
+        assertThat(inbox()).hasSize(1);
+    }
+
+    @Test
+    void pushIsRequestedOnlyAfterEveryRecipientCommitted() throws Exception {
+        var visible = new java.util.ArrayList<Long>();
+        var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
+                reads(actor -> true, List.of(user, other)), (type, recipient, board, item) -> visible.add(
+                        count("SELECT count(*) FROM notifications WHERE event_id = '" + item.eventId() + "'")));
+        var failure = ciFailure(UUID.randomUUID());
+        jdbc.execute("ALTER TABLE notifications ADD CONSTRAINT second_insert_fails CHECK (recipient_id <> '" + other + "')");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.consume(failure, NOW.get()))
+                    .isInstanceOf(java.sql.SQLException.class);
+        } finally {
+            jdbc.execute("ALTER TABLE notifications DROP CONSTRAINT second_insert_fails");
+        }
+        assertThat(visible).isEmpty();
+        assertThat(count("SELECT count(*) FROM notifications")).isZero();
+        assertThat(consumer.consume(failure, NOW.get())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(visible).containsExactly(2L, 2L);
+    }
+
     /** Consumes one event for the assigned user and returns the tokens Expo received for it. */
     private static List<String> alert(SplitEventEnvelope event) throws Exception {
         PUSHED.clear();
@@ -731,13 +767,18 @@ class NotificationSplitHttpIntegrationTest {
             List<UUID> assignees) {
         var delivery = owner.getBean(io.devflow.notification.internal.NotificationDelivery.class);
         return new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
-                new NotificationScopedReadGateway() {
-                    public boolean isWorkspaceMember(UUID workspace, UUID actor) { return member.test(actor); }
-                    public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return assignees; }
-                    public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) {
-                        return java.util.Optional.of(BOARD);
-                    }
-                }, delivery::push);
+                reads(member, assignees), delivery::push);
+    }
+
+    private static NotificationScopedReadGateway reads(java.util.function.Predicate<UUID> member,
+            List<UUID> assignees) {
+        return new NotificationScopedReadGateway() {
+            public boolean isWorkspaceMember(UUID workspace, UUID actor) { return member.test(actor); }
+            public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return assignees; }
+            public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) {
+                return java.util.Optional.of(BOARD);
+            }
+        };
     }
 
     private static List<String> pushedTokens() throws Exception {
@@ -779,22 +820,23 @@ class NotificationSplitHttpIntegrationTest {
 
     private static int signed(String method, String path, Instant deadline) {
         try {
-            return HTTP.send(HttpRequest.newBuilder(URI.create(base(owner) + API + path)).header("Authorization", "Bearer " + USER_JWT)
-                    .method(method, HttpRequest.BodyPublishers.noBody())
-                    .headers(signature(method, API + path, deadline)).build(),
+            var request = HttpRequest.newBuilder(URI.create(base(owner) + API + path))
+                    .header("Authorization", "Bearer " + USER_JWT).method(method, HttpRequest.BodyPublishers.noBody());
+            return HTTP.send(request.headers(signature(request, method, null, deadline)).build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (java.io.IOException | InterruptedException failure) {
             throw new IllegalStateException(failure);
         }
     }
 
-    private static String[] signature(String method, String path, Instant deadline) {
-        String ts = Long.toString(Instant.now().getEpochSecond());
-        String signed = "gateway|" + method + "|" + path + "|" + ts + (deadline == null ? "" : "|" + deadline);
-        var headers = new java.util.ArrayList<>(List.of("X-Split-Caller", "gateway", "X-Split-Ts", ts,
-                "X-Split-Sig", SplitRuntimeEndpoints.hmac(KEY, signed)));
-        if (deadline != null) headers.addAll(List.of("X-Split-Deadline", deadline.toString()));
-        return headers.toArray(String[]::new);
+    private static String[] signature(HttpRequest.Builder builder, String method, String body, Instant deadline) {
+        var request = builder.copy().build();
+        String query = request.uri().getRawQuery();
+        return RequestSignature.sign(KEY, "gateway", method,
+                request.uri().getRawPath() + (query == null ? "" : "?" + query), deadline, "127.0.0.1",
+                request.headers()::allValues, body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8))
+                .entrySet().stream().flatMap(header -> java.util.stream.Stream.of(header.getKey(), header.getValue()))
+                .toArray(String[]::new);
     }
 
     private static int registered(String jwt, String body) {
@@ -809,7 +851,7 @@ class NotificationSplitHttpIntegrationTest {
                             : HttpRequest.BodyPublishers.ofString(body));
             if (body != null) request.header("Content-Type", "application/json");
             if (signed) {
-                request.headers(signature(method, path, Instant.now().plusSeconds(2)));
+                request.headers(signature(request, method, body, Instant.now().plusSeconds(2)));
             }
             return HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (java.io.IOException | InterruptedException failure) {
@@ -922,8 +964,8 @@ class NotificationSplitHttpIntegrationTest {
         if (body != null) request.header("Content-Type", "application/json");
         if (jwt != null) request.header("Authorization", "Bearer " + jwt);
         if (internal != null) {
-            var headers = signature(method, uri.getRawPath(), Instant.now().plusSeconds(2));
-            if (!internal.equals("signed")) headers[5] = "invalid";
+            var headers = signature(request, method, body, Instant.now().plusSeconds(2));
+            if (!internal.equals("signed")) headers[headers.length - 1] = "invalid";
             request.headers(headers);
         }
         var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -960,6 +1002,12 @@ class NotificationSplitHttpIntegrationTest {
                   "DEADLINE_RISK":{"inApp":true,"email":"OFF"}
                 }%s}
                 """.formatted(version, zone, extra);
+    }
+
+    private static final class TestMemberships implements MembershipReads {
+        @Override public java.util.Optional<String> role(UUID user, UUID workspace) { return java.util.Optional.of("MEMBER"); }
+        @Override public List<WorkspaceItem> workspaces(UUID user) { return List.of(); }
+        @Override public java.util.Set<UUID> members(UUID workspace, List<UUID> users) { return java.util.Set.of(); }
     }
 
     private static final class TestAuth implements InternalAuthDecisionService {

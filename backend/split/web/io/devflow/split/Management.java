@@ -8,6 +8,11 @@ import io.devflow.split.route.RestrictedRouteEnforcementFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.ServiceLoader;
@@ -45,6 +50,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Shared HTTP and health infrastructure. Owners opt in to their domain components. */
 @SpringBootConfiguration
@@ -142,6 +148,26 @@ public class Management {
         registration.addUrlPatterns("/*");
         registration.setDispatcherTypes(EnumSet.of(DispatcherType.REQUEST));
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
+    }
+
+    /** Buffers bodies on an owner before its own filters, so the gateway signature can cover them. */
+    @Bean
+    FilterRegistrationBean<OncePerRequestFilter> signedBody(Environment env) {
+        var registration = new FilterRegistrationBean<OncePerRequestFilter>(new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                    FilterChain chain) throws ServletException, IOException {
+                byte[] body = RequestSignature.readBody(request);
+                if (body == null) {
+                    response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
+                chain.doFilter(RequestSignature.withBody(request, body), response);
+            }
+        });
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.setEnabled(!env.getProperty(OWNER_PROPERTY, "").isBlank());
         return registration;
     }
 

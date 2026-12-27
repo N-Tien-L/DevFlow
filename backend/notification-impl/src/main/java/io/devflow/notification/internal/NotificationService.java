@@ -44,6 +44,9 @@ public class NotificationService implements NotificationApi, NotificationInbox {
         }
     }
 
+    private record Delivered(NotificationResponse notification, UUID board) {
+    }
+
     enum DeliveryRoute { CONFIGURED_CHANNELS, LEGACY_INBOX, LINKED_CI_SUMMARY }
 
     public NotificationService(NotificationRepository repository, SimpMessagingTemplate messaging,
@@ -82,7 +85,7 @@ public class NotificationService implements NotificationApi, NotificationInbox {
 
     /** Commits the receipt and both independent channel decisions before publishing any realtime alert. */
     void deliver(TaskAlert alert, DeliveryRoute route) {
-        NotificationResponse inserted = deliveryTransaction.execute(status -> {
+        var delivered = deliveryTransaction.execute(status -> {
             if (alert.workspace() != null) {
                 writeFence.require(alert.workspace());
             }
@@ -120,12 +123,12 @@ public class NotificationService implements NotificationApi, NotificationInbox {
             }
             var notification = new NotificationResponse(UUID.randomUUID(), alert.event(), alert.workspace(), alert.type(),
                     plainText(alert.title(), 255), plainText(alert.content(), 4000), alert.task(), false, now, null);
-            return repository.insert(alert.recipient(), notification) ? notification : null;
+            return repository.insert(alert.recipient(), notification) ? new Delivered(notification, board) : null;
         });
-        if (inserted != null) {
-            push(alert.recipient(), inserted);
-            pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
-                    alert.recipient(), inserted, alert.category(), alert.severity()));
+        if (delivered != null) {
+            push(alert.recipient(), delivered.notification());
+            pushDispatcher.dispatch(new ExpoPushDispatcher.PushRequest(alert.recipient(), delivered.notification(),
+                    delivered.board(), alert.category(), alert.severity()));
         }
     }
 

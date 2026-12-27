@@ -47,9 +47,9 @@ public final class NotificationApplication {
         });
     }
 
-    /** Starts consuming once the push dispatcher exists. Management closes it by name. */
+    /** Starts consuming once the push dispatcher exists. */
     static class InboxEvents {
-        @Bean(destroyMethod = "")
+        @Bean
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
                 MeterRegistry meters) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));

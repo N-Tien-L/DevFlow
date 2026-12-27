@@ -49,7 +49,7 @@ public final class NotificationSplitConsumer {
     /** Called once per new inbox item, after its transaction commits. */
     @FunctionalInterface
     public interface AlertPush {
-        void push(String eventType, UUID recipient, NotificationResponse notification);
+        void push(String eventType, UUID recipient, UUID board, NotificationResponse notification);
     }
 
     public record InboxItem(UUID id, UUID eventId, UUID recipientId, UUID workspaceId, String type, String title, UUID referenceId) {
@@ -60,7 +60,7 @@ public final class NotificationSplitConsumer {
             DataSource notificationDataSource,
             JdbcSplitTransportStore transportStore,
             NotificationScopedReadGateway scopedReadGateway) {
-        this(notificationDataSource, transportStore, scopedReadGateway, (type, recipient, notification) -> { });
+        this(notificationDataSource, transportStore, scopedReadGateway, (type, recipient, board, notification) -> { });
     }
 
     public NotificationSplitConsumer(
@@ -151,11 +151,12 @@ public final class NotificationSplitConsumer {
                 }
             }
         });
-        alerts.forEach(alert -> push.push(alert.eventType(), alert.recipient(), alert.notification()));
+        alerts.forEach(alert -> push.push(
+                alert.eventType(), alert.recipient(), alert.board(), alert.notification()));
         return outcome;
     }
 
-    private record Alert(String eventType, UUID recipient, NotificationResponse notification) {
+    private record Alert(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
     }
 
     private record Audience(UUID board, List<UUID> recipients) {
@@ -354,7 +355,7 @@ public final class NotificationSplitConsumer {
         }
         // The push keeps the fixed text: a stored AI summary can exceed Expo's size limit and lock screens show it.
         return decision == NotificationDelivery.Decision.INBOX_ONLY ? null
-                : new Alert(env.eventType(), recipientId, new NotificationResponse(id, env.eventId(),
+                : new Alert(env.eventType(), recipientId, boardId, new NotificationResponse(id, env.eventId(),
                         env.workspaceId(), type, title, content, env.aggregateId(), false, now, null));
     }
 

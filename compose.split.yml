@@ -116,6 +116,7 @@ services:
       args: {MODULE: gateway}
     mem_limit: 448m
     environment:
+      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-}
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - internal_hmac
