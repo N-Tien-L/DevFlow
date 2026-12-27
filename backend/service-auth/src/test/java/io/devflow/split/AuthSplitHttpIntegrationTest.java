@@ -514,6 +514,25 @@ class AuthSplitHttpIntegrationTest {
                 claims.path("tv").asInt(), UUID.fromString(claims.path("sid").asText()));
     }
 
+    /** The gateway repeats this decision for open sockets, so every change here also ends a quiet socket. */
+    @Test
+    void unlinkingGitHubAndANewTokenVersionEndTheLiveSession() throws Exception {
+        var session = login();
+        UUID caller = session(session).getId();
+        jdbc.update("DELETE FROM user_identities WHERE user_id = ? AND provider = 'GITHUB'", caller);
+        jdbc.update("""
+                INSERT INTO user_identities(user_id, provider, provider_user_id, linked_at)
+                VALUES (?, 'GITHUB', '9083499', CURRENT_TIMESTAMP)
+                """, caller);
+        assertEquals(200, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
+        owner.getBean(io.devflow.auth.internal.oauth.GitHubIdentityService.class).unlink(caller);
+        assertEquals("AUTH_SESSION_REVOKED", refusal(session.access()));
+
+        var next = login();
+        jdbc.update("UPDATE users SET token_version = token_version + 1 WHERE id = ?", caller);
+        assertEquals("AUTH_SESSION_REVOKED", refusal(next.access()));
+    }
+
     @Test
     void refusedTokensKeepTheirReasonThroughTheGateway() throws Exception {
         var session = login();
