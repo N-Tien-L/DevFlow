@@ -13,6 +13,7 @@ import io.devflow.split.contract.auth.InternalCallerOperation;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
+import io.devflow.split.notification.AssigneeOnlyReads;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -302,7 +303,7 @@ class NotificationSplitHttpIntegrationTest {
                     rabbit.getAdminUsername(), rabbit.getAdminPassword(), 5000)) {
                 broker.declareAndBindDestinationQueue("notification");
                 var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
-                        new NotificationScopedReadGateway() {
+                        new AssigneeOnlyReads() {
                             @Override
                             public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                                 return java.util.Optional.of(new UUID(0, 1));
@@ -772,7 +773,7 @@ class NotificationSplitHttpIntegrationTest {
 
     private static NotificationScopedReadGateway reads(java.util.function.Predicate<UUID> member,
             List<UUID> assignees) {
-        return new NotificationScopedReadGateway() {
+        return new AssigneeOnlyReads() {
             public boolean isWorkspaceMember(UUID workspace, UUID actor) { return member.test(actor); }
             public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return assignees; }
             public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) {

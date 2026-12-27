@@ -5,6 +5,7 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.CreateBoardRequest;
 import io.devflow.board.api.CreateRecurringTaskRequest;
+import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.CreateTaskFromTemplateRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.UpdateTaskRequest;
@@ -15,6 +16,7 @@ import io.devflow.board.internal.dto.PatchRecurringTaskRequest;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
+import io.devflow.split.transport.TaskAlertPayloads;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.Collection;
@@ -82,7 +84,8 @@ final class BoardOwnerAccess implements AuthApi {
         Instant expiry = verify(workspaceDecision, session);
         String role = workspaceDecision.role();
         if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
-        List<UUID> others = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId()) : assignees(arguments);
+        List<UUID> others = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId())
+                : namedUsers(arguments);
         var members = new HashMap<UUID, Boolean>();
         for (int start = 0; start < others.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
             var batch = others.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, others.size()));
@@ -319,7 +322,8 @@ final class BoardOwnerAccess implements AuthApi {
         }
     }
 
-    private static List<UUID> assignees(Object[] arguments) {
+    /** Assignees or mentioned users: everyone the request names who must be a member of the workspace. */
+    private static List<UUID> namedUsers(Object[] arguments) {
         for (Object argument : arguments) {
             if (argument instanceof CreateTaskRequest task) {
                 return assignees(task.getAssigneeIds(), task.getAssigneeId());
@@ -336,8 +340,19 @@ final class BoardOwnerAccess implements AuthApi {
             if (argument instanceof CreateTaskFromTemplateRequest task) {
                 return assignees(null, task.getAssigneeId());
             }
+            if (argument instanceof CreateTaskCommentRequest comment) {
+                return mentions(comment.mentions());
+            }
         }
         return List.of();
+    }
+
+    private static List<UUID> mentions(List<CreateTaskCommentRequest.MentionSelection> requested) {
+        if (requested == null) return List.of();
+        var users = requested.stream().filter(Objects::nonNull)
+                .map(CreateTaskCommentRequest.MentionSelection::userId).filter(Objects::nonNull).distinct().toList();
+        // The service refuses a longer, incomplete or repeated list before it asks for a membership.
+        return requested.size() > TaskAlertPayloads.MAX_MENTIONS || users.size() != requested.size() ? List.of() : users;
     }
 
     private static List<UUID> assignees(List<UUID> requested, UUID legacy) {

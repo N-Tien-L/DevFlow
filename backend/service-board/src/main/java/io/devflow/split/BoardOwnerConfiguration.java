@@ -18,9 +18,11 @@ import io.devflow.board.internal.BoardTaskTemplateController;
 import io.devflow.board.internal.ColumnController;
 import io.devflow.board.internal.SprintController;
 import io.devflow.board.internal.TaskChecklistController;
+import io.devflow.board.internal.TaskCommentReactionController;
 import io.devflow.board.internal.TaskController;
 import io.devflow.board.internal.TaskDiscoveryController;
 import io.devflow.board.internal.TaskLinkController;
+import io.devflow.board.internal.TaskWatcherController;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.FilterChain;
@@ -61,7 +63,8 @@ class BoardOwnerConfiguration {
             BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
-            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class);
+            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
+            TaskCommentReactionController.class, TaskWatcherController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,

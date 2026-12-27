@@ -119,7 +119,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.3.3 W2A.3: Sprints, backlog and schedule (12 routes).
   - [x] 14.3.4 W2A.4: Reports, progress and export (8 routes).
 - [ ] 14.4 W2B: open comments, reactions, watchers, automation, recurring tasks, bulk edits, attachments and draft saving. Add the missing producers, bindings and consumers first and prove replay creates no duplicate effect.
-  - [ ] 14.4.1 W2B.1: Comments, reactions and watchers with their events (8 routes).
+  - [x] 14.4.1 W2B.1: Comments, reactions and watchers with their events (8 routes).
   - [ ] 14.4.2 W2B.2: Automation and bulk edits (6 routes).
   - [x] 14.4.3 W2B.3: Recurring tasks and draft saving (5 routes, 2 jobs).
   - [ ] 14.4.4 W2B.4: Attachments (5 routes, 2 jobs).

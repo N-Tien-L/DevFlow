@@ -10,6 +10,7 @@ import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.TaskAlertPayloads;
 import io.devflow.split.transport.TransportBrokerAcl;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -17,10 +18,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +47,7 @@ public final class NotificationSplitConsumer {
     private final NotificationScopedReadGateway scopedReadGateway;
     private final AlertPush push;
     private final InboxPush inboxPush;
+    private final Set<String> handledEventTypes;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Called once per new inbox item, after its transaction commits. */
@@ -84,11 +87,23 @@ public final class NotificationSplitConsumer {
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push,
             InboxPush inboxPush) {
+        this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, SUPPORTED_EVENT_TYPES);
+    }
+
+    /** {@code handledEventTypes} stands for a build that lacks a handler for a type the broker may already deliver. */
+    NotificationSplitConsumer(
+            DataSource notificationDataSource,
+            JdbcSplitTransportStore transportStore,
+            NotificationScopedReadGateway scopedReadGateway,
+            AlertPush push,
+            InboxPush inboxPush,
+            Set<String> handledEventTypes) {
         this.push = push;
         this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
         this.transportStore = transportStore;
         this.scopedReadGateway = scopedReadGateway;
+        this.handledEventTypes = Set.copyOf(handledEventTypes);
     }
 
     public void stop() {
@@ -103,8 +118,18 @@ public final class NotificationSplitConsumer {
         return running.get();
     }
 
+    /**
+     * Longest time that one event may wait for Auth and Board. There is only one consumer, so a slow owner must not
+     * hold every later alert. A delivery over it is retried. Each parked event that the delivery releases has its own
+     * budget: a shared one would fail a long backlog on every attempt, and on the operator's replay as well.
+     */
+    private static final Duration PREFLIGHT_BUDGET = Duration.ofSeconds(10);
+
+    /** Stored type of an item for a mentioned user. It is not an event: the event is {@code task.commented}. */
+    private static final String MENTIONED = "task.comment_mentioned";
+
     private static final Set<String> SUPPORTED_EVENT_TYPES = Set.of(
-            "task.assigned", "task.created", "task.status_changed",
+            "task.assigned", "task.created", "task.status_changed", "task.commented", "task.watcher_subscribed",
             "git.pr_opened", "git.pr_merged", "ci.task_failed", "ci.failure_summarized");
 
     /**
@@ -123,7 +148,7 @@ public final class NotificationSplitConsumer {
                 || envelope.containsForbiddenPayloadContent()) {
             return transportStore.consumeInTransaction(CONSUMER, envelope, now, null);
         }
-        if (!SUPPORTED_EVENT_TYPES.contains(type)) {
+        if (!handledEventTypes.contains(type)) {
             // Requeueing would hold the queue ahead of CI alerts. Keep the event for an audited replay instead.
             transportStore.quarantine(CONSUMER, envelope, "NOTIFICATION_HANDLER_NOT_ENABLED", 1, now);
             return ConsumerDeliveryOutcome.QUARANTINED;
@@ -140,11 +165,12 @@ public final class NotificationSplitConsumer {
         Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
         Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
-        audiences.put(envelope, resolveAudience(envelope, validated));
+        audiences.put(envelope, resolveAudience(scopedReadGateway.within(PREFLIGHT_BUDGET), envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
             var parkedPayload = validatePayload(parked);
             payloads.put(parked, parkedPayload);
-            audiences.put(parked, resolveAudience(parked, parkedPayload));
+            audiences.put(parked, resolveAudience(
+                    scopedReadGateway.within(PREFLIGHT_BUDGET), parked, parkedPayload));
         }
         List<Alert> alerts = new ArrayList<>();
         var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
@@ -161,8 +187,9 @@ public final class NotificationSplitConsumer {
             String summary = pipelineId == null ? null
                     : NotificationCiSummaryProjection.lock(conn, env.workspaceId(), pipelineId);
             var audience = audiences.get(env);
-            for (UUID recipient : audience.recipients()) {
-                var alert = persistInboxItem(conn, env, recipient, audience.board(), now, pipelineId, summary);
+            for (Recipient recipient : audience.recipients()) {
+                var alert = persistInboxItem(
+                        conn, env, recipient, audience, payload.comment(), now, pipelineId, summary);
                 if (alert != null) {
                     alerts.add(alert);
                 }
@@ -179,10 +206,29 @@ public final class NotificationSplitConsumer {
             NotificationResponse notification) {
     }
 
-    private record Audience(UUID board, List<UUID> recipients) {
+    /** {@code alertType} selects the text and the channel: a mention and a comment have separate settings. */
+    private record Recipient(UUID user, String alertType) {
     }
 
-    private record ValidatedNotificationPayload(UUID taskId, UUID explicitAssigneeId, UUID pipelineId, String summary) {
+    private record Audience(UUID board, List<Recipient> recipients, String excerpt) {
+        private static final Audience NOBODY = new Audience(null, List.of(), null);
+    }
+
+    /**
+     * @param targetUserId  the assignee of {@code task.assigned} or the watcher of {@code task.watcher_subscribed}
+     * @param actorId       who caused the event, when it was a DevFlow user
+     * @param actorGithubId who caused a pull request event, as a GitHub account
+     */
+    private record ValidatedNotificationPayload(UUID taskId, UUID targetUserId, UUID pipelineId, String summary,
+            UUID actorId, Long actorGithubId, TaskAlertPayloads.Commented comment) {
+
+        private static ValidatedNotificationPayload of(UUID taskId, UUID targetUserId, UUID pipelineId, String summary) {
+            return new ValidatedNotificationPayload(taskId, targetUserId, pipelineId, summary, null, null, null);
+        }
+
+        private static ValidatedNotificationPayload by(UUID taskId, UUID targetUserId, UUID actorId) {
+            return new ValidatedNotificationPayload(taskId, targetUserId, null, null, actorId, null, null);
+        }
     }
 
     private static ValidatedNotificationPayload validatePayload(SplitEventEnvelope envelope) {
@@ -205,7 +251,7 @@ public final class NotificationSplitConsumer {
                     || !isValidSummary(summary)) {
                 throw new IllegalArgumentException("INVALID_CI_FAILURE_SUMMARY");
             }
-            return new ValidatedNotificationPayload(null, null, pipelineId, summary.strip());
+            return ValidatedNotificationPayload.of(null, null, pipelineId, summary.strip());
         }
         UUID payloadTaskId = parseUuid(payload.path("taskId").asText(null));
         if (payloadTaskId == null || !payloadTaskId.equals(envelope.aggregateId())) {
@@ -213,24 +259,56 @@ public final class NotificationSplitConsumer {
         }
         String type = envelope.eventType();
         if ("task.created".equals(type)) {
-            return new ValidatedNotificationPayload(payloadTaskId, null, null, null);
+            return ValidatedNotificationPayload.of(payloadTaskId, null, null, null);
         }
         if ("task.assigned".equals(type)) {
             UUID assignee = parseUuid(payload.path("assigneeId").asText(null));
             if (assignee == null) {
                 throw new IllegalArgumentException("MISSING_OR_INVALID_ASSIGNEE_ID");
             }
-            return new ValidatedNotificationPayload(payloadTaskId, assignee, null, null);
+            return ValidatedNotificationPayload.of(payloadTaskId, assignee, null, null);
         }
         if ("ci.task_failed".equals(type)) {
             UUID pipelineId = parseUuid(payload.path("pipelineId").asText(null));
             if (pipelineId == null || !CiTaskFailedEvent.idFor(pipelineId, payloadTaskId).equals(envelope.eventId())) {
                 throw new IllegalArgumentException("INVALID_CI_TASK_FAILED_EVENT_ID");
             }
-            return new ValidatedNotificationPayload(payloadTaskId, null, pipelineId, null);
+            return ValidatedNotificationPayload.of(payloadTaskId, null, pipelineId, null);
         }
-        if ("task.status_changed".equals(type) || "git.pr_opened".equals(type) || "git.pr_merged".equals(type)) {
-            return new ValidatedNotificationPayload(payloadTaskId, null, null, null);
+        if ("task.commented".equals(type)) {
+            try {
+                var comment = TaskAlertPayloads.Commented.parse(payload);
+                return new ValidatedNotificationPayload(
+                        payloadTaskId, null, null, null, comment.actorId(), null, comment);
+            } catch (IllegalArgumentException broken) {
+                throw new IllegalArgumentException("INVALID_TASK_COMMENTED_PAYLOAD");
+            }
+        }
+        if ("task.watcher_subscribed".equals(type)) {
+            try {
+                var subscribed = TaskAlertPayloads.WatcherSubscribed.parse(payload);
+                return ValidatedNotificationPayload.by(payloadTaskId, subscribed.watcherId(), subscribed.actorId());
+            } catch (IllegalArgumentException broken) {
+                throw new IllegalArgumentException("INVALID_TASK_WATCHER_PAYLOAD");
+            }
+        }
+        if ("task.status_changed".equals(type)) {
+            // Absent when a pull request moved the task, and in events from before Board sent it.
+            if (!payload.has("actorId")) {
+                return ValidatedNotificationPayload.by(payloadTaskId, null, null);
+            }
+            try {
+                return ValidatedNotificationPayload.by(
+                        payloadTaskId, null, TaskAlertPayloads.id(payload.get("actorId")));
+            } catch (IllegalArgumentException broken) {
+                throw new IllegalArgumentException("INVALID_ACTOR_ID");
+            }
+        }
+        if ("git.pr_opened".equals(type) || "git.pr_merged".equals(type)) {
+            var github = payload.path("actorGithubId");
+            return new ValidatedNotificationPayload(payloadTaskId, null, null, null, null,
+                    github.canConvertToLong() && github.isIntegralNumber() && github.longValue() > 0
+                            ? github.longValue() : null, null);
         }
         throw new IllegalArgumentException("UNSUPPORTED_PARKED_EVENT_TYPE");
     }
@@ -263,50 +341,97 @@ public final class NotificationSplitConsumer {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
-    private Audience resolveAudience(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
-            throws SQLTransientException {
-        var recipients = resolveRecipients(envelope, validated);
+    private static Audience resolveAudience(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            ValidatedNotificationPayload validated) throws SQLTransientException {
+        var recipients = resolveRecipients(reads, envelope, validated);
         if (recipients.isEmpty()) {
-            return new Audience(null, recipients);
+            return Audience.NOBODY;
         }
-        return scopedReadGateway.activeBoardId(envelope.workspaceId(), validated.taskId())
-                .map(board -> new Audience(board, recipients)).orElseGet(() -> new Audience(null, List.of()));
+        UUID board = reads.activeBoardId(envelope.workspaceId(), validated.taskId()).orElse(null);
+        if (board == null) {
+            return Audience.NOBODY;
+        }
+        if (validated.comment() == null) {
+            return new Audience(board, recipients, null);
+        }
+        // Deleted since: there is nothing left to show.
+        return reads.commentExcerpt(
+                        envelope.workspaceId(), validated.taskId(), validated.comment().commentId())
+                .map(excerpt -> new Audience(board, recipients, requirePlainExcerpt(excerpt))).orElse(Audience.NOBODY);
     }
 
-    private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
+    /** Current members only, each once, without the user who caused the event. */
+    private static List<Recipient> resolveRecipients(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            ValidatedNotificationPayload validated) throws SQLTransientException {
+        String type = envelope.eventType();
+        if (validated.summary() != null || "task.created".equals(type)) {
+            return List.of();
+        }
+        UUID workspace = envelope.workspaceId();
+        Map<UUID, String> candidates = new LinkedHashMap<>();
+        if ("task.assigned".equals(type)) {
+            if (assignees(reads, workspace, validated.taskId()).contains(validated.targetUserId())) {
+                candidates.put(validated.targetUserId(), type);
+            }
+        } else if ("task.watcher_subscribed".equals(type)) {
+            if (!validated.targetUserId().equals(validated.actorId())
+                    && watchers(reads, workspace, validated.taskId()).contains(validated.targetUserId())) {
+                candidates.put(validated.targetUserId(), type);
+            }
+        } else {
+            // A mention comes first, so it wins over the comment alert of the same person.
+            if (validated.comment() != null) {
+                validated.comment().mentionedUserIds().forEach(user -> candidates.put(user, MENTIONED));
+            }
+            assignees(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
+            watchers(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
+        }
+        candidates.remove(null);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        UUID actor = validated.actorGithubId() == null ? validated.actorId()
+                : reads.userIdByGitHubId(validated.actorGithubId()).orElse(null);
+        candidates.remove(actor);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        candidates.keySet().retainAll(reads.currentMembers(workspace, candidates.keySet()));
+        return candidates.entrySet().stream()
+                .map(candidate -> new Recipient(candidate.getKey(), candidate.getValue())).toList();
+    }
+
+    private static List<UUID> assignees(NotificationScopedReadGateway reads, UUID workspace, UUID task)
             throws SQLTransientException {
-        if (validated.summary() != null || "task.created".equals(envelope.eventType())) {
-            return List.of();
+        return requireAnswer(reads.currentOrderedAssigneeIds(workspace, task), "assignee");
+    }
+
+    private static List<UUID> watchers(NotificationScopedReadGateway reads, UUID workspace, UUID task)
+            throws SQLTransientException {
+        return requireAnswer(reads.watcherIds(workspace, task), "watcher");
+    }
+
+    private static List<UUID> requireAnswer(List<UUID> users, String lookup) throws SQLTransientException {
+        if (users == null) {
+            throw new SQLTransientException("Notification " + lookup + " lookup returned no result");
         }
-        List<UUID> currentAssignees = scopedReadGateway.currentOrderedAssigneeIds(
-                envelope.workspaceId(), validated.taskId());
-        if (currentAssignees == null) {
-            throw new SQLTransientException("Notification assignee lookup returned no result");
+        return users;
+    }
+
+    /** Board already cleans and shortens the text. An answer outside that contract is never stored or sent. */
+    private static String requirePlainExcerpt(String excerpt) {
+        if (!TaskAlertPayloads.isExcerpt(excerpt)) {
+            throw new IllegalStateException("Comment excerpt breaks its contract");
         }
-        if (currentAssignees.isEmpty()) {
-            return List.of();
-        }
-        if ("task.assigned".equals(envelope.eventType())) {
-            UUID assignee = validated.explicitAssigneeId();
-            if (assignee != null && currentAssignees.contains(assignee)
-                    && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), assignee)) {
-                return List.of(assignee);
-            }
-            return List.of();
-        }
-        Set<UUID> eligible = new LinkedHashSet<>();
-        for (UUID candidate : currentAssignees) {
-            if (candidate != null && scopedReadGateway.isWorkspaceMember(envelope.workspaceId(), candidate)) {
-                eligible.add(candidate);
-            }
-        }
-        return List.copyOf(eligible);
+        return excerpt;
     }
 
     /** Returns the item to announce after commit, or null when nothing new was stored. */
-    private static Alert persistInboxItem(Connection conn, SplitEventEnvelope env, UUID recipientId, UUID boardId,
-            Instant now, UUID pipelineId, String summary)
+    private static Alert persistInboxItem(Connection conn, SplitEventEnvelope env, Recipient recipient,
+            Audience audience, TaskAlertPayloads.Commented comment, Instant now, UUID pipelineId, String summary)
             throws SQLException {
+        UUID recipientId = recipient.user();
+        UUID boardId = audience.board();
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notification_receipts (event_id, recipient_id, received_at)
                 VALUES (?, ?, ?)
@@ -320,14 +445,14 @@ public final class NotificationSplitConsumer {
             }
         }
         var decision = NotificationDelivery.decide(
-                conn, env.eventType(), recipientId, env.workspaceId(), boardId, env.aggregateId());
+                conn, recipient.alertType(), recipientId, env.workspaceId(), boardId, env.aggregateId());
         if (decision == NotificationDelivery.Decision.WITHHOLD) {
             return null;
         }
         String type;
         String title;
         String content;
-        switch (env.eventType()) {
+        switch (recipient.alertType()) {
             case "task.assigned" -> {
                 type = "TASK_ASSIGNED";
                 title = "Task assigned";
@@ -352,6 +477,21 @@ public final class NotificationSplitConsumer {
                 type = "ci.task_failed";
                 title = "CI pipeline failed";
                 content = "A CI run failed for a commit linked to your task.";
+            }
+            case "task.commented" -> {
+                type = "task.commented";
+                title = "New task comment";
+                content = "A new comment was added to " + comment.taskKey() + ": " + audience.excerpt();
+            }
+            case MENTIONED -> {
+                type = MENTIONED;
+                title = "Comment mention";
+                content = "You were mentioned in a comment on " + comment.taskKey() + ": " + audience.excerpt();
+            }
+            case "task.watcher_subscribed" -> {
+                type = "task.watcher_subscribed";
+                title = "Added as task watcher";
+                content = "You were added as a watcher on a task. You will receive updates when it changes.";
             }
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
@@ -379,7 +519,7 @@ public final class NotificationSplitConsumer {
         var phone = decision == NotificationDelivery.Decision.INBOX_ONLY ? null
                 : new NotificationResponse(id, env.eventId(), env.workspaceId(), type, title, content,
                         env.aggregateId(), false, now, null);
-        return new Alert(env.eventType(), recipientId, boardId, stored, phone);
+        return new Alert(recipient.alertType(), recipientId, boardId, stored, phone);
     }
 
     private static UUID parseUuid(String raw) {

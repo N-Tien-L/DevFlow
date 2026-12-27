@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -30,7 +29,7 @@ final class ScopedReads {
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Pattern TASK_KEYS = Pattern.compile("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}");
     private static final String UUID_ARGUMENT = UUID_PATH.pattern();
-    private static final Pattern TASK_CONTEXT_IDS = Pattern.compile(
+    private static final Pattern UUID_LIST = Pattern.compile(
             UUID_ARGUMENT + "(," + UUID_ARGUMENT + "){0,99}");
 
     private final byte[] key;
@@ -80,10 +79,6 @@ final class ScopedReads {
         return "true".equals(get("auth", "member/" + workspace + "/" + user));
     }
 
-    List<UUID> assignees(UUID workspace, UUID task) {
-        return get("board", "assignees/" + workspace + "/" + task).lines().map(UUID::fromString).toList();
-    }
-
     private static boolean matches(String expected, String actual) {
         return actual != null && MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 actual.getBytes(StandardCharsets.UTF_8));
@@ -93,7 +88,10 @@ final class ScopedReads {
         return switch (owner) {
             case "auth" -> switch (read) {
                 case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
-                case "actor" -> "gitci".equals(caller);
+                // One decision about up to 100 users, for the audience of an alert.
+                case "members" -> "notification".equals(caller);
+                // Notification needs it so that nobody is alerted about their own pull request.
+                case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
             };
             case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
@@ -103,7 +101,8 @@ final class ScopedReads {
                 case "default-board" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
-                case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);
+                case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts" ->
+                        "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -120,12 +119,12 @@ final class ScopedReads {
                 return false;
             }
         }
-        if (isTaskList(path[4])) {
+        if (isUuidList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()
-                    && TASK_CONTEXT_IDS.matcher(path[6]).matches();
+                    && UUID_LIST.matcher(path[6]).matches();
         }
         boolean references = "refs".equals(path[4]);
-        boolean excerpt = "excerpt".equals(path[4]);
+        boolean excerpt = "excerpt".equals(path[4]) || "comment-excerpt".equals(path[4]);
         return path.length == (references || excerpt ? 8 : 7)
                 && UUID_PATH.matcher(path[5]).matches()
                 && UUID_PATH.matcher(path[6]).matches()
@@ -133,8 +132,8 @@ final class ScopedReads {
                 && (!excerpt || UUID_PATH.matcher(path[7]).matches());
     }
 
-    private static boolean isTaskList(String read) {
-        return "task-contexts".equals(read) || "task-columns".equals(read);
+    private static boolean isUuidList(String read) {
+        return "task-contexts".equals(read) || "task-columns".equals(read) || "members".equals(read);
     }
 
     private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {
@@ -181,7 +180,7 @@ final class ScopedReads {
                         return;
                     }
                     if (exchange.getRequestURI().getRawQuery() != null
-                            || path.length() > (isTaskList(p[4]) ? 4000 : 1500) || !validArguments(p)) {
+                            || path.length() > (isUuidList(p[4]) ? 4000 : 1500) || !validArguments(p)) {
                         writeProblem(exchange, 400, "Bad Request");
                         return;
                     }
