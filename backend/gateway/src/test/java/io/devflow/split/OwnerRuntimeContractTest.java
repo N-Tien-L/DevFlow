@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -9,6 +10,7 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
+import io.devflow.split.contract.board.BoardActionOutcome;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -50,6 +52,8 @@ class OwnerRuntimeContractTest {
     private static final AtomicReference<MockHttpServletRequest> FORWARDED = new AtomicReference<>();
     private static final AtomicInteger UPSTREAM_CALLS = new AtomicInteger();
     private static final AtomicReference<Boolean> BROKEN = new AtomicReference<>(false);
+
+    private static final AtomicInteger SLOW_MILLIS = new AtomicInteger();
 
     @TempDir static Path temp;
     private static ServletWebServerApplicationContext auth;
@@ -99,6 +103,7 @@ class OwnerRuntimeContractTest {
         FORWARDED.set(null);
         UPSTREAM_CALLS.set(0);
         BROKEN.set(false);
+        SLOW_MILLIS.set(0);
     }
 
     @Test
@@ -216,6 +221,114 @@ class OwnerRuntimeContractTest {
     }
 
     @Test
+    void theSignatureSurvivesWhatAnHttpClientMayRewrite() throws Exception {
+        assertEquals(204, send(gateway, "GET", REPOSITORIES + "?", Map.of("Authorization", JWT)).statusCode());
+        assertEquals(200, owner("gitci").verifyGateway(FORWARDED.get(), Instant.now().plusSeconds(60)).status());
+
+        var later = Instant.now().plusSeconds(60);
+        var joined = new MockHttpServletRequest("GET", REPOSITORIES);
+        RequestSignature.sign(KEY, "gateway", "GET", REPOSITORIES, later, "127.0.0.1",
+                name -> name.equals("Cookie") ? List.of("a=1", "b=2") : List.of(), new byte[0])
+                .forEach(joined::addHeader);
+        joined.addHeader("Cookie", "a=1; b=2");
+        assertEquals(200, owner("gitci").verifyGateway(joined, later).status());
+    }
+
+    @Test
+    void signedHeadersHoldVisibleAsciiOnlyAndTheClientAddressIsNotBlank() {
+        var later = Instant.now().plusSeconds(60);
+        assertThrows(IllegalArgumentException.class, () -> RequestSignature.sign(KEY, "gateway", "GET", REPOSITORIES,
+                later, "127.0.0.1", name -> name.equals("If-Match") ? List.of("\u00e9") : List.of(), new byte[0]));
+
+        var request = new MockHttpServletRequest("GET", REPOSITORIES);
+        RequestSignature.sign(KEY, "gateway", "GET", REPOSITORIES, later, "127.0.0.1",
+                name -> name.equals("If-Match") ? List.of("?") : List.of(), new byte[0]).forEach(request::addHeader);
+        request.addHeader("If-Match", "\u00e9"); // Both became "?" in ASCII.
+        assertEquals(403, owner("gitci").verifyGateway(request, later).status());
+
+        var blank = new MockHttpServletRequest("GET", REPOSITORIES);
+        RequestSignature.sign(KEY, "gateway", "GET", REPOSITORIES, later, " ", name -> List.of(), new byte[0])
+                .forEach(blank::addHeader);
+        assertEquals(403, owner("gitci").verifyGateway(blank, later).status());
+    }
+
+    @Test
+    void bodiesShareABoundedRoomAndGiveItBack() throws Exception {
+        var held = new ArrayList<RequestSignature.Body>();
+        try {
+            int perBody = RequestSignature.MAX_BODY_BYTES / 1024 + 1;
+            for (int i = 0; i < RequestSignature.BODY_ROOM_KIB / perBody; i++) {
+                var body = RequestSignature.readBody(post(RequestSignature.MAX_BODY_BYTES));
+                assertEquals(200, body.status());
+                held.add(body);
+            }
+            assertEquals(503, RequestSignature.readBody(post(RequestSignature.MAX_BODY_BYTES)).status());
+            assertEquals(413, RequestSignature.readBody(post(RequestSignature.MAX_BODY_BYTES + 1)).status());
+        } finally {
+            held.forEach(RequestSignature.Body::close);
+        }
+        try (var body = RequestSignature.readBody(post(RequestSignature.MAX_BODY_BYTES))) {
+            assertEquals(200, body.status());
+        }
+        var read = post(1);
+        read.setMethod("GET");
+        assertEquals(400, RequestSignature.readBody(read).status());
+    }
+
+    private static MockHttpServletRequest post(int size) {
+        var request = new MockHttpServletRequest("POST", REPOSITORIES);
+        request.setContent(new byte[size]);
+        return request;
+    }
+
+    @Test
+    void anAuthProcessWithoutMembershipReadsRefusesWorkspaceCalls() {
+        try (var incomplete = run("auth", Map.of("decisions", new Decisions()),
+                "--devflow.split.internal-secret-file=" + temp.resolve("key"))) {
+            var board = new SplitRuntimeEndpoints("board", null, null, null, null, null, base(incomplete),
+                    base(incomplete), base(incomplete), base(incomplete), KEY);
+            assertEquals(503, board.checkWorkspaceAccess(session(), WORKSPACE, Instant.now().plusSeconds(2)).status());
+        }
+    }
+
+    @Test
+    void aBoardWriteNeverStartsAfterTheGatewayDeadline() {
+        var writes = new AtomicInteger();
+        var writer = new SplitRuntimeEndpoints.BoardWriter() {
+            @Override
+            public BoardActionOutcome createTask(UUID workspace, UUID board, UUID column, String title,
+                    List<UUID> assignees, UUID actor) {
+                writes.incrementAndGet();
+                return new BoardActionOutcome(true, 201, null, UUID.randomUUID(), 1, List.of(), false);
+            }
+
+            @Override
+            public BoardActionOutcome moveTask(UUID workspace, UUID task, UUID column, long version) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        var board = new SplitRuntimeEndpoints("board", null, null, null, writer, null, base(auth), base(auth),
+                base(auth), base(auth), KEY);
+        var payload = new SplitRuntimeEndpoints.CreateTaskPayload(WORKSPACE, UUID.randomUUID(), "Late", List.of());
+        String path = "/api/v1/columns/" + UUID.randomUUID() + "/tasks";
+        SLOW_MILLIS.set(600);
+        assertEquals(503, board.createTask(UUID.randomUUID(), payload, signedPost(path, 300)).getStatusCode().value());
+        assertEquals(0, writes.get());
+        SLOW_MILLIS.set(0);
+        assertEquals(201, board.createTask(UUID.randomUUID(), payload, signedPost(path, 1500)).getStatusCode().value());
+        assertEquals(1, writes.get());
+    }
+
+    private static MockHttpServletRequest signedPost(String path, long millis) {
+        var request = new MockHttpServletRequest("POST", path);
+        request.addHeader("Authorization", JWT);
+        RequestSignature.sign(KEY, "gateway", "POST", path, Instant.now().plusMillis(millis), "127.0.0.1",
+                name -> name.equals("Authorization") ? List.of(JWT) : List.of(), new byte[0])
+                .forEach(request::addHeader);
+        return request;
+    }
+
+    @Test
     void oversizedBodiesStopAtTheGateway() throws Exception {
         var request = HttpRequest.newBuilder(URI.create(base(gateway) + REPOSITORIES)).header("Authorization", JWT)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[RequestSignature.MAX_BODY_BYTES + 1])).build();
@@ -305,6 +418,11 @@ class OwnerRuntimeContractTest {
     private static final class Decisions implements InternalAuthDecisionService {
         @Override
         public AuthDecisionResponse evaluate(AuthDecisionRequest request) {
+            try {
+                Thread.sleep(SLOW_MILLIS.get());
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
             Instant now = Instant.now();
             if (!request.operation().isPermittedCaller(request.callerService()) || request.targetWorkspaceId() != null
                     && !WORKSPACE.equals(request.targetWorkspaceId())) {

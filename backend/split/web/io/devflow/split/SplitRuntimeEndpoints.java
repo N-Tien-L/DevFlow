@@ -296,13 +296,12 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             case NOTIFICATION -> notificationUrl;
             case GITCI -> gitciUrl;
         };
-        String query = incoming.getQueryString();
-        String pathAndQuery = path + (query == null ? "" : "?" + query);
-        try {
-            byte[] body = RequestSignature.readBody(incoming);
-            if (body == null) {
-                return problem(413, "PAYLOAD_TOO_LARGE");
+        String pathAndQuery = RequestSignature.target(path, incoming.getQueryString());
+        try (var buffered = RequestSignature.readBody(incoming)) {
+            if (buffered.status() != 200) {
+                return problem(buffered.status(), buffered.code());
             }
+            byte[] body = buffered.bytes();
             var request = newUpstream(origin, pathAndQuery);
             copyHeaders(REQUEST_HEADERS, incoming, request);
             if (target == ServiceOwner.AUTH) {
@@ -427,8 +426,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
      * stop here. {@code expiresAt} is the earlier of both deadlines.
      */
     OwnerDecision verifyGateway(HttpServletRequest request, Instant deadline) {
+        String client = clientAddress(request);
         if (internalHmacKey == null || !verifyInternalCallerSignature(request, "gateway")
-                || clientAddress(request) == null) {
+                || client == null || client.isBlank()) {
             return OwnerDecision.denied(403, FORGED_CALLER);
         }
         Instant callerDeadline;

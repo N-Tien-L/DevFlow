@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 import org.springframework.http.HttpHeaders;
 
@@ -29,6 +30,9 @@ final class RequestSignature {
     static final String CLIENT_ADDRESS = "X-Split-Client-Ip";
     static final int MAX_BODY_BYTES = 1 << 20;
     private static final int MAX_CLOCK_SKEW_SECONDS = 60;
+    /** Room in KiB for all bodies held at once. Virtual threads put no other bound on them. */
+    static final int BODY_ROOM_KIB = 48 * 1024;
+    private static final Semaphore BODY_ROOM = new Semaphore(BODY_ROOM_KIB);
     private static final List<String> SIGNED_HEADERS = List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.COOKIE,
             HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH, "Idempotency-Key", HttpHeaders.ORIGIN);
     private static final String BODY = RequestSignature.class.getName() + ".body";
@@ -36,7 +40,16 @@ final class RequestSignature {
     private RequestSignature() {
     }
 
-    /** Headers to add to the call. {@code target} is the raw path with its query. */
+    /** The raw path with its query. An empty query counts as none, because a client may drop its question mark. */
+    static String target(String path, String query) {
+        return query == null || query.isEmpty() ? path : path + "?" + query;
+    }
+
+    /**
+     * Headers to add to the call. {@code target} comes from {@link #target}.
+     *
+     * @throws IllegalArgumentException when a signed header holds anything but visible ASCII
+     */
     static Map<String, String> sign(byte[] key, String caller, String method, String target, Instant deadline,
             String clientAddress, Function<String, List<String>> headers, byte[] body) {
         String time = Long.toString(Instant.now().getEpochSecond());
@@ -74,11 +87,15 @@ final class RequestSignature {
         } catch (NumberFormatException malformed) {
             return false;
         }
-        String query = request.getQueryString();
-        String expected = SplitRuntimeEndpoints.hmac(key, text(caller, request.getMethod(),
-                request.getRequestURI() + (query == null ? "" : "?" + query), time, single(request, DEADLINE),
-                single(request, CLIENT_ADDRESS), name -> Collections.list(request.getHeaders(name)),
-                body == null ? new byte[0] : body));
+        String expected;
+        try {
+            expected = SplitRuntimeEndpoints.hmac(key, text(caller, request.getMethod(),
+                    target(request.getRequestURI(), request.getQueryString()), time, single(request, DEADLINE),
+                    single(request, CLIENT_ADDRESS), name -> Collections.list(request.getHeaders(name)),
+                    body == null ? new byte[0] : body));
+        } catch (IllegalArgumentException unsupportedHeader) {
+            return false;
+        }
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),
                 signature.getBytes(StandardCharsets.US_ASCII));
     }
@@ -87,22 +104,65 @@ final class RequestSignature {
             String clientAddress, Function<String, List<String>> headers, byte[] body) {
         var input = sha256();
         for (String name : SIGNED_HEADERS) {
-            for (String value : headers.apply(name)) {
-                // The HTTP client sends ASCII, so both sides must hash what survives that encoding.
+            var values = headers.apply(name);
+            if (HttpHeaders.COOKIE.equals(name) && values.size() > 1) {
+                values = List.of(String.join("; ", values)); // An HTTP client may join them the same way.
+            }
+            for (String value : values) {
+                if (!value.chars().allMatch(c -> c == '\t' || c >= ' ' && c < 127)) {
+                    throw new IllegalArgumentException("Unsupported character in " + name);
+                }
                 input.update((name + ":" + value.strip() + "\n").getBytes(StandardCharsets.US_ASCII));
             }
         }
         input.update((byte) '\n');
         input.update(body);
-        return String.join("|", caller, method, target, time, deadline == null ? "" : deadline,
+        return String.join("\n", caller, method, target, time, deadline == null ? "" : deadline,
                 clientAddress == null ? "" : clientAddress,
                 Base64.getUrlEncoder().withoutPadding().encodeToString(input.digest()));
     }
 
-    /** Reads the whole body, or returns null when it is larger than {@link #MAX_BODY_BYTES}. */
-    static byte[] readBody(HttpServletRequest request) throws IOException {
-        byte[] body = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
-        return body.length > MAX_BODY_BYTES ? null : body;
+    /** A body in memory. Close it when the request ends. Any status but 200 refuses the request. */
+    record Body(byte[] bytes, int status, String code, int room) implements AutoCloseable {
+        private static Body refused(int status, String code) {
+            return new Body(null, status, code, 0);
+        }
+
+        @Override
+        public void close() {
+            BODY_ROOM.release(room);
+        }
+    }
+
+    static Body readBody(HttpServletRequest request) throws IOException {
+        long declared = request.getContentLengthLong();
+        boolean chunked = request.getHeader(HttpHeaders.TRANSFER_ENCODING) != null;
+        if (declared <= 0 && !chunked) {
+            return new Body(new byte[0], 200, null, 0);
+        }
+        if ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod())) {
+            return Body.refused(400, "BODY_NOT_ALLOWED");
+        }
+        if (declared > MAX_BODY_BYTES) {
+            return Body.refused(413, "PAYLOAD_TOO_LARGE");
+        }
+        int room = (int) ((chunked ? MAX_BODY_BYTES : declared) / 1024) + 1;
+        if (!BODY_ROOM.tryAcquire(room)) {
+            return Body.refused(503, "SERVICE_BUSY");
+        }
+        boolean kept = false;
+        try {
+            byte[] bytes = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+            if (bytes.length > MAX_BODY_BYTES) {
+                return Body.refused(413, "PAYLOAD_TOO_LARGE");
+            }
+            kept = true;
+            return new Body(bytes, 200, null, room);
+        } finally {
+            if (!kept) {
+                BODY_ROOM.release(room);
+            }
+        }
     }
 
     /** Lets {@link #verify} check the body and the controller still read it. */
