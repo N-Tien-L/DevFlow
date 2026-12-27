@@ -75,7 +75,7 @@ public final class NotificationApplication {
     /** Pushes wait in a queue, so Auth confirms the recipient's membership again right before each one is sent. */
     static NotificationSplitConsumer.AlertPush phone(NotificationDelivery delivery, NotificationScopedReadGateway reads) {
         return (type, recipient, board, item) -> delivery.push(type, recipient, board, item,
-                () -> reads.isWorkspaceMember(item.workspaceId(), recipient));
+                () -> reads.currentMembers(item.workspaceId(), Set.of(recipient)).contains(recipient));
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {

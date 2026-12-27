@@ -2243,7 +2243,7 @@ class BoardSplitHttpIntegrationTest {
         call(gateway, "GET", columnPath, USER, null, null, 200);
         call(gateway, "PATCH", columnPath, MEMBER, "{\"name\":\"Prepared\"}", null, 200);
         call(gateway, "PATCH", columnPath + "/reorder", MEMBER, "{\"position\":1}", null, 200);
-        assertThat(json(call(gateway, "GET", "/api/v1/workspaces/" + WORKSPACE + "/boards",
+        assertThat(json(call(gateway, "GET", "/api/v1/workspaces/" + WORKSPACE + "/boards?size=100",
                 MEMBER, null, null, 200)).toString()).contains(board);
 
         String tasks = columnPath + "/tasks";
