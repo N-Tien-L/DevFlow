@@ -28,9 +28,9 @@ class AuthSettingsParityTest {
         for (var source : monolith.getPropertySources()) {
             if (source instanceof EnumerablePropertySource<?> listed) {
                 for (String name : listed.getPropertyNames()) {
-                    if (name.matches("devflow\\.(password-reset|registration\\.email-domain|verification)\\..+")
+                    if (name.matches("devflow\\.(password-reset|workspace|registration\\.email-domain|verification)\\..+")
                             || name.matches("resilience4j\\.(retry|circuitbreaker)\\.instances\\."
-                            + "(verificationEmail|passwordResetEmail|turnstile)\\..+")) {
+                            + "(verificationEmail|passwordResetEmail|invitationEmail|turnstile)\\..+")) {
                         expected.put(name.replace("[0]", ""), monolith.getProperty(name));
                     }
                 }
@@ -41,12 +41,14 @@ class AuthSettingsParityTest {
     }
 
     @Test
-    void publicRouteLimitsEqualTheMonolith() throws Exception {
+    void routeLimitsEqualTheMonolith() throws Exception {
         var configured = Binder.get(monolith()).bind("devflow.rate-limit", RateLimitProperties.class).get()
                 .getPolicies();
         Map<String, RateLimitProperties.Policy> split = new RateLimitProperties().getPolicies();
         for (String name : new String[]{"register", "verify-email", "resend-verification",
-                "resend-verification-per-email", "forgot-password", "forgot-password-per-email", "reset-password"}) {
+                "resend-verification-per-email", "forgot-password", "forgot-password-per-email", "reset-password",
+                "workspace-create", "workspace-invite", "workspace-invitation-manage", "invitation-accept",
+                "invitation-preview"}) {
             assertNotNull(configured.get(name), name);
             assertEquals(configured.get(name).getCapacity(), split.get(name).getCapacity(), name);
             assertEquals(configured.get(name).getPeriod(), split.get(name).getPeriod(), name);

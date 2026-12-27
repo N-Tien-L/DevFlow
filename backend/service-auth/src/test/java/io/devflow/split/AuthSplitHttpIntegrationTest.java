@@ -2,6 +2,7 @@ package io.devflow.split;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,12 +12,14 @@ import com.sun.net.httpserver.HttpServer;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.devflow.auth.internal.AccountDeletionService;
-import io.devflow.auth.internal.WorkspaceInvitationService;
 import io.devflow.auth.internal.antiabuse.MxLookup;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.StompSessionCloser;
 import io.devflow.auth.internal.verification.VerificationCleanupJob;
-import io.devflow.auth.internal.workspace.InvitationEmailSender;
+import io.devflow.auth.internal.workspace.WorkspaceAuditController;
+import io.devflow.auth.internal.workspace.WorkspaceAuditService;
+import io.devflow.auth.internal.workspace.WorkspaceDeletionController;
+import io.devflow.auth.internal.workspace.WorkspaceDeletionService;
 import io.devflow.auth.internal.workspace.WorkspaceErasureReceiptCleanupJob;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -35,6 +38,7 @@ import java.security.SecureRandom;
 import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -43,7 +47,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -90,6 +96,10 @@ class AuthSplitHttpIntegrationTest {
     private static final FakeSmtpServer SMTP = new FakeSmtpServer();
     private static final AtomicBoolean SITEVERIFY_DOWN = new AtomicBoolean();
     private static final AtomicInteger OPEN_TRANSACTIONS = new AtomicInteger();
+    /** The active boards that Board knows, by workspace. */
+    private static final Map<UUID, UUID> BOARDS = new ConcurrentHashMap<>();
+    private static final List<String> BOARD_READS = new CopyOnWriteArrayList<>();
+    private static final AtomicReference<BoardState> BOARD_STATE = new AtomicReference<>(BoardState.UP);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build();
@@ -109,6 +119,7 @@ class AuthSplitHttpIntegrationTest {
     private static HikariDataSource pool;
     private static JdbcTemplate jdbc;
     private static HttpServer provider;
+    private static HttpServer boardOwner;
     private static byte[] gatewayKey;
     private static UUID workspace;
     private static String[] authArguments;
@@ -166,6 +177,10 @@ class AuthSplitHttpIntegrationTest {
         String providerUrl = "http://127.0.0.1:" + provider.getAddress().getPort();
         gatewayKey = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
         Path keyFile = Files.write(temp.resolve("internal.key"), gatewayKey);
+        boardOwner = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        boardOwner.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+        ScopedReads.registerHandler(boardOwner, "board", gatewayKey, AuthSplitHttpIntegrationTest::boardRead);
+        boardOwner.start();
         var keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         Path privateKey = Files.write(temp.resolve("auth-private.der"), keyPair.getPrivate().getEncoded());
         Path publicKey = Files.write(temp.resolve("auth-public.der"), keyPair.getPublic().getEncoded());
@@ -177,6 +192,7 @@ class AuthSplitHttpIntegrationTest {
                 "--DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE=" + publicKey,
                 "--REDIS_HOST=" + REDIS.getHost(), "--REDIS_PORT=" + REDIS.getMappedPort(6379),
                 "--devflow.split.internal-secret-file=" + keyFile,
+                "--devflow.split.board-reads-url=http://127.0.0.1:" + boardOwner.getAddress().getPort(),
                 "--devflow.oauth.github.enabled=true", "--devflow.oauth.github.client-id=split-test",
                 "--devflow.oauth.github.client-secret=" + UUID.randomUUID(),
                 "--devflow.oauth.github.token-url=" + providerUrl + "/token",
@@ -193,6 +209,9 @@ class AuthSplitHttpIntegrationTest {
                 // Quick retries, and a breaker that one test's outage cannot open for the next.
                 "--resilience4j.retry.instances.verificationEmail.wait-duration=50ms",
                 "--resilience4j.retry.instances.passwordResetEmail.wait-duration=50ms",
+                "--resilience4j.retry.instances.invitationEmail.wait-duration=50ms",
+                "--resilience4j.circuitbreaker.instances.invitationEmail.sliding-window-size=100",
+                "--resilience4j.circuitbreaker.instances.invitationEmail.minimum-number-of-calls=100",
                 "--resilience4j.circuitbreaker.instances.verificationEmail.sliding-window-size=100",
                 "--resilience4j.circuitbreaker.instances.verificationEmail.minimum-number-of-calls=100",
                 "--resilience4j.circuitbreaker.instances.passwordResetEmail.sliding-window-size=100",
@@ -208,6 +227,7 @@ class AuthSplitHttpIntegrationTest {
         if (owner != null) owner.close();
         if (pool != null) pool.close();
         if (provider != null) provider.stop(0);
+        if (boardOwner != null) boardOwner.stop(0);
         SMTP.close();
         REDIS.stop();
         POSTGRES.stop();
@@ -219,6 +239,8 @@ class AuthSplitHttpIntegrationTest {
         SMTP.onMessage(AuthSplitHttpIntegrationTest::recordOpenTransactions);
         SITEVERIFY_DOWN.set(false);
         OPEN_TRANSACTIONS.set(0);
+        BOARD_STATE.set(BoardState.UP);
+        BOARD_READS.clear();
     }
 
     @BeforeEach
@@ -933,7 +955,7 @@ class AuthSplitHttpIntegrationTest {
                 storeToken(user, "PASSWORD_RESET", "10 minutes", null));
         for (String expiry : List.of("-8 days", "6 days")) {
             jdbc.update("INSERT INTO workspace_invitations(workspace_id, email, token_hash, expires_at)"
-                    + " VALUES (?, ?, ?, now() + ?::interval)", workspace, newEmail(), sha256(newOpaqueCode()), expiry);
+                    + " VALUES (?, ?, ?, now() + ?::interval)", workspace, "cleanup-" + newEmail(), sha256(newOpaqueCode()), expiry);
             jdbc.update("INSERT INTO oauth_flows(state_hash, binding_hash, intent, code_verifier, expires_at)"
                             + " VALUES (?, ?, 'LOGIN', ?, now() + ?::interval)",
                     sha256(newOpaqueCode()), sha256("cleanup"), newOpaqueCode(), expiry);
@@ -951,7 +973,7 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + recent + "'"));
         for (String token : gone) assertEquals(0, tokenRows(token));
         for (String token : kept) assertEquals(1, tokenRows(token));
-        assertEquals(1, count("SELECT count(*) FROM workspace_invitations"));
+        assertEquals(1, count("SELECT count(*) FROM workspace_invitations WHERE email LIKE 'cleanup-%'"));
         assertEquals(1, count("SELECT count(*) FROM personal_access_tokens WHERE name = 'cleanup'"));
         assertEquals(1, count("SELECT count(*) FROM oauth_flows WHERE binding_hash = '" + sha256("cleanup") + "'"));
 
@@ -981,6 +1003,488 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(1, openTokens(email, "EMAIL_VERIFICATION"));
         assertTrue(SMTP.to(email).isEmpty());
         assertFalse(output.getAll().contains(email), "an address reached the logs");
+    }
+
+    // --- Workspaces and invitations (slice W3.2) ---
+
+    @Test
+    void creatingAWorkspaceNeedsASessionAndKeepsTheOwnershipQuota() throws Exception {
+        var owner = person();
+        assertEquals(401, request(gateway, "POST", AUTH + "/workspaces", null, Map.of("name", "None")).statusCode());
+        var invalid = request(gateway, "POST", AUTH + "/workspaces", owner.access(), Map.of("name", "   "));
+        assertEquals(400, invalid.statusCode());
+        assertEquals(0, owned(owner));
+
+        var first = createWorkspace(owner, "  Split   Team ");
+        var second = createWorkspace(owner, "Split Team");
+        assertEquals("Split Team", first.path("name").asText());
+        assertEquals("OWNER", first.path("role").asText());
+        assertTrue(first.path("slug").asText().startsWith("split-team"));
+        assertNotEquals(first.path("slug").asText(), second.path("slug").asText());
+        assertEquals(2, JSON.readTree(request(gateway, "GET", AUTH + "/workspaces", owner.access(), null).body()).size());
+        assertEquals(200, access("board", first.path("id").asText(), owner).statusCode());
+
+        jdbc.update("""
+                INSERT INTO workspaces(name, slug, owner_id)
+                SELECT 'Quota', 'quota-' || gen_random_uuid(), ? FROM generate_series(1, 7)
+                """, owner.id());
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var creates = new ArrayList<CompletableFuture<Integer>>();
+        for (int i = 0; i < 2; i++) {
+            creates.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return request(gateway, "POST", AUTH + "/workspaces", owner.access(), Map.of("name", "Last"))
+                            .statusCode();
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }));
+        }
+        start.countDown();
+        assertEquals(List.of(201, 409), creates.stream().map(CompletableFuture::join).sorted().toList());
+        assertEquals(10, owned(owner));
+        var full = request(gateway, "POST", AUTH + "/workspaces", owner.access(), Map.of("name", "Eleventh"));
+        assertEquals("WORKSPACE_LIMIT_REACHED", code(full));
+        var limited = request(gateway, "POST", AUTH + "/workspaces", owner.access(), Map.of("name", "Twelfth"));
+        assertEquals(429, limited.statusCode());
+        assertEquals("RATE_LIMIT_EXCEEDED", code(limited));
+        assertEquals(10, owned(owner));
+    }
+
+    @Test
+    void anInvitedAccountCanUseTheWorkspaceInEveryServiceOnTheNextRequest(CapturedOutput output) throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Shared Team").path("id").asText();
+        for (String caller : List.of("board", "gitci", "notification")) {
+            assertEquals(403, access(caller, space, guest).statusCode(), caller);
+        }
+        var invited = invite(owner, space, guest.email().toUpperCase(Locale.ROOT), "ADMIN");
+        assertEquals(201, invited.statusCode());
+        String invitation = JSON.readTree(invited.body()).path("id").asText();
+        String token = invitationToken(guest.email(), 1);
+        assertTrue(SMTP.to(guest.email()).getFirst().text()
+                .contains("https://split.example.test/invitations/accept?token="));
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "the invitation was sent inside a database transaction");
+        assertEquals(sha256(token), jdbc.queryForObject("SELECT token_hash FROM workspace_invitations WHERE id = ?",
+                String.class, UUID.fromString(invitation)));
+        assertFalse(invited.body().contains(token), "the response reveals the invitation token");
+        var listed = request(gateway, "GET", invitations(space), owner.access(), null);
+        assertEquals(200, listed.statusCode());
+        assertEquals(1, JSON.readTree(listed.body()).size());
+
+        // Reading the preview or accepting while signed out changes nothing.
+        assertEquals(200, preview(token).statusCode());
+        assertEquals(401, accept(null, token).statusCode());
+        assertEquals(403, access("board", space, guest).statusCode());
+
+        var accepted = accept(guest, token);
+        assertEquals(200, accepted.statusCode());
+        assertEquals("ADMIN", JSON.readTree(accepted.body()).path("role").asText());
+        for (String caller : List.of("board", "gitci", "notification")) {
+            var decision = access(caller, space, guest);
+            assertEquals(200, decision.statusCode(), caller);
+            assertEquals("ADMIN", JSON.readTree(decision.body()).path("role").asText(), caller);
+        }
+        assertEquals(200, request(gateway, "GET", invitations(space), guest.access(), null).statusCode());
+        refused(accept(guest, token), 400, "INVITATION_INVALID");
+        refused(preview(token), 400, "INVITATION_INVALID");
+        assertEquals(List.of("WORKSPACE_INVITATION_ACCEPTED", "WORKSPACE_INVITATION_CREATED"), audit(space));
+        for (String secret : List.of(token, owner.email(), guest.email())) {
+            assertFalse(output.getAll().contains(secret), "a token or address appeared in logs");
+        }
+    }
+
+    @Test
+    void theInvitationPreviewIsPublicAndRevealsNoAccount() throws Exception {
+        var owner = person();
+        var known = person();
+        String unknown = newEmail();
+        String space = createWorkspace(owner, "Preview Team").path("id").asText();
+        for (String email : List.of(known.email(), unknown)) {
+            var invited = JSON.readTree(invite(owner, space, email, null).body());
+            assertEquals("MEMBER", invited.path("role").asText());
+            var shown = preview(invitationToken(email, 1));
+            assertEquals(200, shown.statusCode());
+            assertEquals("no-store", shown.headers().firstValue("Cache-Control").orElse(""));
+            var fields = new java.util.TreeSet<String>();
+            JSON.readTree(shown.body()).fieldNames().forEachRemaining(fields::add);
+            assertEquals(java.util.Set.of("workspaceName", "role", "inviterName", "expiresAt"), fields);
+            for (String hidden : List.of(email, owner.email(), space, owner.id().toString())) {
+                assertFalse(shown.body().contains(hidden), "the preview reveals more than the invitation");
+            }
+        }
+        assertEquals(400, request(gateway, "GET", AUTH + "/invitations/preview", null, null).statusCode());
+        String path = AUTH + "/invitations/preview?token=" + newOpaqueCode();
+        assertEquals(403, request(AuthSplitHttpIntegrationTest.owner, "GET", path, null, null).statusCode(), "Auth accepted an unsigned call");
+        assertEquals(403, request(gateway, "GET", path, null, null,
+                Map.of("X-DevFlow-Actor-Id", owner.id().toString())).statusCode());
+
+        clearRateLimits();
+        for (int i = 0; i < 20; i++) {
+            refused(request(gateway, "GET", path, null, null), 400, "INVITATION_INVALID");
+        }
+        assertEquals(429, request(gateway, "GET", path, null, null).statusCode());
+    }
+
+    @Test
+    void anInvitationForAnotherEmailOrARevokedOrExpiredOneAddsNobody() throws Exception {
+        var owner = person();
+        var guest = person();
+        var stranger = person();
+        String space = createWorkspace(owner, "Closed Team").path("id").asText();
+        String first = JSON.readTree(invite(owner, space, guest.email(), "MEMBER").body()).path("id").asText();
+        String token = invitationToken(guest.email(), 1);
+
+        refused(accept(stranger, token), 403, "INVITATION_EMAIL_MISMATCH");
+        refused(accept(guest, newOpaqueCode()), 400, "INVITATION_INVALID");
+        assertEquals(200, preview(token).statusCode());
+
+        jdbc.update("UPDATE workspace_invitations SET expires_at = now() - interval '1 minute' WHERE id = ?",
+                UUID.fromString(first));
+        refused(accept(guest, token), 410, "INVITATION_EXPIRED");
+        refused(preview(token), 410, "INVITATION_EXPIRED");
+
+        // An expired invitation does not block a new one. A revoked one cannot be used.
+        String second = JSON.readTree(invite(owner, space, guest.email(), "MEMBER").body()).path("id").asText();
+        String renewed = invitationToken(guest.email(), 2);
+        assertEquals(204, revoke(owner, space, second).statusCode());
+        refused(accept(guest, renewed), 400, "INVITATION_INVALID");
+        refused(preview(renewed), 400, "INVITATION_INVALID");
+        refused(revoke(owner, space, second), 404, "INVITATION_NOT_FOUND");
+        assertEquals(1, members(space));
+        assertEquals(List.of("WORKSPACE_INVITATION_CREATED", "WORKSPACE_INVITATION_CREATED",
+                "WORKSPACE_INVITATION_REVOKED"), audit(space));
+    }
+
+    @Test
+    void twoAcceptsOfOneInvitationAddOneMember() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Race Team").path("id").asText();
+        invite(owner, space, guest.email(), "MEMBER");
+        String token = invitationToken(guest.email(), 1);
+        var body = Map.of("token", token);
+        var requests = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 2; i++) {
+            requests.add(HTTP.sendAsync(httpRequest(gateway, "POST", AUTH + "/invitations/accept", guest.access(),
+                    body, Map.of()), HttpResponse.BodyHandlers.ofString()));
+        }
+        var statuses = requests.stream().map(CompletableFuture::join).map(HttpResponse::statusCode).sorted().toList();
+        assertEquals(List.of(200, 400), statuses);
+        assertEquals(2, members(space));
+        assertEquals(List.of("WORKSPACE_INVITATION_ACCEPTED", "WORKSPACE_INVITATION_CREATED"), audit(space));
+    }
+
+    @Test
+    void acceptingAsAMemberKeepsTheRoleAndARacingRevokeHasOneWinner() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Kept Role Team").path("id").asText();
+        join(space, guest, "ADMIN");
+        invite(owner, space, guest.email(), "MEMBER");
+        var accepted = accept(guest, invitationToken(guest.email(), 1));
+        assertEquals(200, accepted.statusCode());
+        assertEquals("ADMIN", JSON.readTree(accepted.body()).path("role").asText());
+        assertEquals("ADMIN", JSON.readTree(access("board", space, guest).body()).path("role").asText());
+        assertEquals(2, members(space));
+
+        String raced = createWorkspace(owner, "Raced Team").path("id").asText();
+        String invitation = JSON.readTree(invite(owner, raced, guest.email(), "MEMBER").body()).path("id").asText();
+        var body = Map.of("token", invitationToken(guest.email(), 2));
+        var accept = HTTP.sendAsync(httpRequest(gateway, "POST", AUTH + "/invitations/accept", guest.access(), body,
+                Map.of()), HttpResponse.BodyHandlers.ofString());
+        var revoke = HTTP.sendAsync(httpRequest(gateway, "DELETE", invitations(raced) + "/" + invitation,
+                owner.access(), null, Map.of()), HttpResponse.BodyHandlers.ofString());
+        boolean joined = accept.join().statusCode() == 200;
+        assertEquals(joined ? 404 : 204, revoke.join().statusCode());
+        assertEquals(joined ? 200 : 400, accept.join().statusCode());
+        assertEquals(joined ? 2 : 1, members(raced));
+    }
+
+    @Test
+    void onlyManagersReachInvitationsAndNobodyInvitesAboveTheirOwnRole() throws Exception {
+        var owner = person();
+        var admin = person();
+        var member = person();
+        var outsider = person();
+        String space = createWorkspace(owner, "Managed Team").path("id").asText();
+        String foreign = createWorkspace(outsider, "Foreign Team").path("id").asText();
+        join(space, admin, "ADMIN");
+        join(space, member, "MEMBER");
+        String open = JSON.readTree(invite(owner, space, newEmail(), "MEMBER").body()).path("id").asText();
+        int rows = count("SELECT count(*) FROM workspace_invitations");
+
+        for (String target : List.of(space, UUID.randomUUID().toString())) {
+            var answers = new ArrayList<JsonNode>();
+            for (var caller : target.equals(space) ? List.of(member, outsider) : List.of(outsider)) {
+                for (var answer : List.of(invite(caller, target, newEmail(), "MEMBER"), revoke(caller, target, open),
+                        request(gateway, "GET", invitations(target), caller.access(), null))) {
+                    refused(answer, 403, "WORKSPACE_PERMISSION_DENIED");
+                    answers.add(JSON.readTree(answer.body()).path("detail"));
+                }
+            }
+            assertEquals(1, new java.util.HashSet<>(answers).size(), "the answer tells whether the workspace exists");
+        }
+        refused(invite(admin, space, newEmail(), "ADMIN"), 403, "WORKSPACE_PERMISSION_DENIED");
+        refused(invite(owner, space, newEmail(), "OWNER"), 400, "VALIDATION_FAILED");
+        refused(revoke(outsider, foreign, open), 404, "INVITATION_NOT_FOUND");
+        assertEquals(rows, count("SELECT count(*) FROM workspace_invitations"));
+        assertEquals(1, count("SELECT count(*) FROM workspace_invitations WHERE status = 'PENDING' AND id = '"
+                + open + "'"));
+
+        assertEquals(201, invite(admin, space, newEmail(), "MEMBER").statusCode());
+        assertEquals(204, revoke(admin, space, open).statusCode());
+    }
+
+    @Test
+    void invitationLimitsHoldPerWorkspaceAndPerUser() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Limited Team").path("id").asText();
+        assertEquals(201, invite(owner, space, guest.email(), "MEMBER").statusCode());
+        refused(invite(owner, space, guest.email(), "MEMBER"), 409, "INVITATION_ALREADY_PENDING");
+        jdbc.update("""
+                INSERT INTO workspace_invitations(workspace_id, email, token_hash, expires_at)
+                SELECT ?, 'pending-' || n || '@example.test', encode(sha256((?::text || n)::bytea), 'hex'),
+                       now() + interval '1 day' FROM generate_series(1, 99) n
+                """, UUID.fromString(space), space);
+        for (int i = 3; i <= 20; i++) {
+            refused(invite(owner, space, newEmail(), "MEMBER"), 409, "INVITATION_LIMIT_REACHED");
+        }
+        refused(invite(owner, space, newEmail(), "MEMBER"), 429, "RATE_LIMIT_EXCEEDED");
+        assertEquals(100, count("SELECT count(*) FROM workspace_invitations WHERE workspace_id = '" + space + "'"));
+
+        for (int i = 0; i < 10; i++) {
+            refused(accept(guest, newOpaqueCode()), 400, "INVITATION_INVALID");
+        }
+        refused(accept(guest, invitationToken(guest.email(), 1)), 429, "RATE_LIMIT_EXCEEDED");
+        assertEquals(1, members(space));
+    }
+
+    @Test
+    void settingsCheckTheDefaultBoardWithBoardOutsideATransaction() throws Exception {
+        var owner = person();
+        var member = person();
+        String space = createWorkspace(owner, "Settings Team").path("id").asText();
+        join(space, member, "MEMBER");
+        UUID board = UUID.randomUUID();
+        UUID foreignBoard = UUID.randomUUID();
+        BOARDS.put(board, UUID.fromString(space));
+        BOARDS.put(foreignBoard, workspace);
+
+        String unknownSpace = UUID.randomUUID().toString();
+        for (String target : List.of(space, unknownSpace)) {
+            refused(patchSettings(member, target, Map.of("name", "Taken", "defaultBoardId", board.toString())),
+                    403, "WORKSPACE_PERMISSION_DENIED");
+        }
+        assertEquals(401, request(gateway, "PATCH", "/api/v1/workspaces/" + space, null, Map.of("name", "X")).statusCode());
+        assertEquals(400, patchSettings(owner, space, Map.of("name", " ", "defaultBoardId", board.toString()))
+                .statusCode());
+        assertEquals(400, patchSettings(owner, space, Map.of("ownerId", member.id().toString())).statusCode());
+        assertEquals(List.of(), BOARD_READS, "a refused update reached Board");
+
+        for (UUID wrong : List.of(foreignBoard, UUID.randomUUID())) {
+            assertEquals(400, patchSettings(owner, space, Map.of("name", "Half", "defaultBoardId", wrong.toString()))
+                    .statusCode());
+        }
+        assertEquals("Settings Team", settings(owner, space).path("name").asText());
+        assertEquals(List.of(), audit(space));
+
+        var saved = patchSettings(owner, space, Map.of("name", " Renamed  Team ", "defaultBoardId", board.toString()));
+        assertEquals(200, saved.statusCode());
+        assertEquals("Renamed Team", JSON.readTree(saved.body()).path("name").asText());
+        assertEquals(board.toString(), JSON.readTree(saved.body()).path("defaultBoardId").asText());
+        assertEquals(board.toString(), settings(owner, space).path("defaultBoardId").asText());
+        assertEquals("defaultBoardId,name", jdbc.queryForObject(
+                "SELECT changed_fields FROM workspace_security_audit_events WHERE workspace_id = ?", String.class,
+                UUID.fromString(space)));
+        // The same update again changes nothing and leaves no second audit row.
+        assertEquals(200, patchSettings(owner, space, Map.of("name", "Renamed Team", "defaultBoardId", board.toString()))
+                .statusCode());
+        assertEquals(List.of("WORKSPACE_SETTINGS_UPDATED"), audit(space));
+
+        // A board that was archived or deleted since is no longer shown.
+        BOARDS.remove(board);
+        assertTrue(settings(owner, space).path("defaultBoardId").isNull());
+        assertTrue(BOARD_READS.stream().allMatch("auth default-board"::equals), "Auth used another Board read");
+        assertEquals(0, OPEN_TRANSACTIONS.get(), "Board was called inside a database transaction");
+    }
+
+    @Test
+    void aBoardOutageHidesTheDefaultBoardAndNothingElse() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Outage Team").path("id").asText();
+        UUID board = UUID.randomUUID();
+        BOARDS.put(board, UUID.fromString(space));
+        assertEquals(200, patchSettings(owner, space, Map.of("defaultBoardId", board.toString())).statusCode());
+
+        for (var outage : List.of(BoardState.FAILING, BoardState.HANGING)) {
+            BOARD_STATE.set(outage);
+            assertTrue(settings(owner, space).path("defaultBoardId").isNull(), outage.name());
+            var unsaved = patchSettings(owner, space, Map.of("name", "Half", "defaultBoardId", board.toString()));
+            refused(unsaved, 503, "BOARD_UNAVAILABLE");
+            var stored = jdbc.queryForMap("SELECT name, default_board_id FROM workspaces WHERE id = ?",
+                    UUID.fromString(space));
+            assertNotEquals("Half", stored.get("name"));
+            assertEquals(board, stored.get("default_board_id"));
+            var renamed = patchSettings(owner, space, Map.of("name", "Team " + outage));
+            assertEquals(200, renamed.statusCode());
+            assertEquals("Team " + outage, JSON.readTree(renamed.body()).path("name").asText());
+        }
+
+        BOARD_READS.clear();
+        var clear = new HashMap<String, String>();
+        clear.put("defaultBoardId", null);
+        assertEquals(200, patchSettings(owner, space, clear).statusCode());
+        clearRateLimits();
+        var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
+        assertEquals(200, request(gateway, "POST", AUTH + "/refresh", null,
+                Map.of("refreshToken", session.refresh())).statusCode());
+        for (String path : List.of("/me", "/workspaces", "/workspaces/" + space + "/members",
+                "/workspaces/" + space + "/invitations")) {
+            assertEquals(200, request(gateway, "GET", AUTH + path, owner.access(), null).statusCode(), path);
+        }
+        invite(owner, space, guest.email(), "MEMBER");
+        String token = invitationToken(guest.email(), 1);
+        assertEquals(200, preview(token).statusCode());
+        assertEquals(200, accept(guest, token).statusCode());
+        createWorkspace(guest, "During the outage");
+        assertEquals(List.of(), BOARD_READS, "a route other than workspace settings called Board");
+    }
+
+    @Test
+    void aWriteWhoseAuditRowFailsIsRolledBack() throws Exception {
+        var owner = person();
+        var guest = person();
+        String space = createWorkspace(owner, "Audited Team").path("id").asText();
+        String open = JSON.readTree(invite(owner, space, guest.email(), "MEMBER").body()).path("id").asText();
+        String token = invitationToken(guest.email(), 1);
+        String newcomer = newEmail();
+        var admin = new JdbcTemplate(new DriverManagerDataSource(((DriverManagerDataSource) pool.getDataSource()).getUrl(),
+                POSTGRES.getUsername(), POSTGRES.getPassword()));
+        admin.execute("ALTER TABLE workspace_security_audit_events ADD CONSTRAINT test_no_audit CHECK (false) NOT VALID");
+        try {
+            assertEquals(500, patchSettings(owner, space, Map.of("name", "Unaudited")).statusCode());
+            assertEquals(500, invite(owner, space, newcomer, "MEMBER").statusCode());
+            assertEquals(500, revoke(owner, space, open).statusCode());
+            assertEquals(500, accept(guest, token).statusCode());
+        } finally {
+            admin.execute("ALTER TABLE workspace_security_audit_events DROP CONSTRAINT test_no_audit");
+        }
+        assertEquals("Audited Team", settings(owner, space).path("name").asText());
+        assertEquals(1, members(space));
+        assertEquals(1, count("SELECT count(*) FROM workspace_invitations WHERE status = 'PENDING' AND workspace_id = '"
+                + space + "'"));
+        Thread.sleep(300);
+        assertEquals(0, SMTP.to(newcomer).size(), "an invitation that was not saved was emailed");
+        assertEquals(200, accept(guest, token).statusCode());
+    }
+
+    private enum BoardState { UP, FAILING, HANGING }
+
+    /** Board's private read port, with the real signature and permission checks. */
+    private static String boardRead(String[] path) {
+        BOARD_READS.add(path[2] + " " + path[4]);
+        recordOpenTransactions();
+        if (BOARD_STATE.get() == BoardState.FAILING) {
+            throw new IllegalStateException("Board is down");
+        }
+        if (BOARD_STATE.get() == BoardState.HANGING) {
+            try {
+                Thread.sleep(4000);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return Boolean.toString(UUID.fromString(path[5]).equals(BOARDS.get(UUID.fromString(path[6]))));
+    }
+
+    private record Person(UUID id, String email, String access) {
+        @Override public String toString() { return "Person[redacted]"; }
+    }
+
+    private Person person() throws Exception {
+        clearRateLimits();
+        String email = newEmail();
+        UUID id = activeUser(email, PASSWORD);
+        return new Person(id, email, credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email))).access());
+    }
+
+    private static JsonNode createWorkspace(Person person, String name) throws Exception {
+        var created = request(gateway, "POST", AUTH + "/workspaces", person.access(), Map.of("name", name));
+        assertEquals(201, created.statusCode());
+        return JSON.readTree(created.body());
+    }
+
+    private static String invitations(String workspaceId) {
+        return AUTH + "/workspaces/" + workspaceId + "/invitations";
+    }
+
+    private static HttpResponse<String> invite(Person person, String workspaceId, String email, String role)
+            throws Exception {
+        return request(gateway, "POST", invitations(workspaceId), person.access(),
+                role == null ? Map.of("email", email) : Map.of("email", email, "role", role));
+    }
+
+    private static HttpResponse<String> revoke(Person person, String workspaceId, String invitation) throws Exception {
+        return request(gateway, "DELETE", invitations(workspaceId) + "/" + invitation, person.access(), null);
+    }
+
+    private static HttpResponse<String> accept(Person person, String token) throws Exception {
+        return request(gateway, "POST", AUTH + "/invitations/accept", person == null ? null : person.access(),
+                Map.of("token", token));
+    }
+
+    private static HttpResponse<String> preview(String token) throws Exception {
+        return request(gateway, "GET", AUTH + "/invitations/preview?token=" + token, null, null);
+    }
+
+    private static HttpResponse<String> patchSettings(Person person, String workspaceId, Map<String, String> body)
+            throws Exception {
+        return request(gateway, "PATCH", "/api/v1/workspaces/" + workspaceId, person.access(), body);
+    }
+
+    private static JsonNode settings(Person person, String workspaceId) throws Exception {
+        var response = request(gateway, "GET", "/api/v1/workspaces/" + workspaceId + "/settings", person.access(), null);
+        assertEquals(200, response.statusCode());
+        return JSON.readTree(response.body());
+    }
+
+    /** The live decision that Board, GitCI and Notification ask for on every request. */
+    private static HttpResponse<String> access(String caller, String workspaceId, Person person) throws Exception {
+        String path = "/internal/auth/workspaces/" + workspaceId + "/access";
+        return request(owner, "GET", path, person.access(), null, signed(caller, "GET", path, person.access(), null, null));
+    }
+
+    private static void refused(HttpResponse<String> response, int status, String code) throws Exception {
+        assertEquals(status, response.statusCode());
+        assertEquals(code, code(response));
+    }
+
+    private static String invitationToken(String email, int mails) throws Exception {
+        awaitMail(email, mails);
+        return SMTP.to(email).getLast().field("/invitations/accept\\?token=([A-Za-z0-9_-]+)");
+    }
+
+    private static void join(String workspaceId, Person person, String role) {
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, ?)",
+                UUID.fromString(workspaceId), person.id(), role);
+    }
+
+    private static int owned(Person person) {
+        return count("SELECT count(*) FROM workspaces WHERE owner_id = '" + person.id() + "'");
+    }
+
+    private static int members(String workspaceId) {
+        return count("SELECT count(*) FROM workspace_members WHERE workspace_id = '" + workspaceId + "'");
+    }
+
+    private static List<String> audit(String workspaceId) {
+        return jdbc.queryForList("SELECT action FROM workspace_security_audit_events WHERE workspace_id = ? ORDER BY action",
+                String.class, UUID.fromString(workspaceId));
     }
 
     private static String newEmail() {
@@ -1096,19 +1600,23 @@ class AuthSplitHttpIntegrationTest {
         String access = login().access();
         clearRateLimits();
         Map<String, String> empty = Map.of();
-        for (String route : List.of("DELETE /me", "POST /tokens", "GET /tokens", "POST /workspaces",
-                "POST /oauth/github/link", "DELETE /identities/github",
-                "POST /workspaces/" + workspace + "/invitations")) {
+        String member = AUTH + "/workspaces/" + workspace + "/members/" + UUID.randomUUID();
+        for (String route : List.of("DELETE " + AUTH + "/me", "POST " + AUTH + "/tokens", "GET " + AUTH + "/tokens",
+                "POST " + AUTH + "/oauth/github/link", "DELETE " + AUTH + "/identities/github",
+                "POST " + AUTH + "/workspaces/" + workspace + "/transfer-ownership",
+                "PATCH " + member + "/role", "DELETE " + member,
+                "DELETE /api/v1/workspaces/" + workspace, "GET /api/v1/audit-logs", "GET /api/v1/audit-logs/export")) {
             String method = route.substring(0, route.indexOf(' '));
-            String path = AUTH + route.substring(route.indexOf(' ') + 1);
+            String path = route.substring(route.indexOf(' ') + 1);
             var http = request(owner, method, path, access, empty,
                     signed("gateway", method, path, access, empty, Instant.now().plusSeconds(5)));
             assertEquals(403, http.statusCode(), "owner accepted " + route);
             assertEquals("ROUTE_CLOSED", JSON.readTree(http.body()).path("code").asText(), route);
             assertTrue(http.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
         }
-        for (Class<?> disabled : List.of(WorkspaceInvitationService.class, AccountDeletionService.class,
-                Class.forName("io.devflow.auth.internal.AccountDeletionController"), InvitationEmailSender.class,
+        for (Class<?> disabled : List.of(WorkspaceDeletionService.class, WorkspaceDeletionController.class,
+                WorkspaceAuditController.class, WorkspaceAuditService.class, AccountDeletionService.class,
+                Class.forName("io.devflow.auth.internal.AccountDeletionController"),
                 WorkspaceErasureReceiptCleanupJob.class, StompSessionCloser.class,
                 Class.forName("io.devflow.auth.internal.GitHubIdentityMutationController"))) {
             assertTrue(owner.getBeansOfType(disabled).isEmpty(), "started closed component " + disabled.getSimpleName());
@@ -1155,6 +1663,17 @@ class AuthSplitHttpIntegrationTest {
             body.put("newPassword", NEW_PASSWORD);
             assertEquals(503, request(gateway, "POST", AUTH + route, null, body).statusCode(), route);
         }
+        String space = "/workspaces/" + workspace;
+        for (String route : List.of("POST " + AUTH + "/workspaces", "PATCH /api/v1" + space,
+                "POST " + AUTH + space + "/invitations", "GET " + AUTH + space + "/invitations",
+                "DELETE " + AUTH + space + "/invitations/" + UUID.randomUUID(),
+                "GET " + AUTH + "/invitations/preview?token=" + newOpaqueCode(),
+                "POST " + AUTH + "/invitations/accept")) {
+            String[] call = route.split(" ");
+            assertEquals(503, request(gateway, call[0], call[1], session.access(), "GET".equals(call[0]) ? null
+                    : Map.of("name", "Lost", "email", newEmail(), "token", newOpaqueCode())).statusCode(), route);
+        }
+        assertEquals(0, count("SELECT count(*) FROM workspaces WHERE name = 'Lost'"));
         assertEquals(users, count("SELECT count(*) FROM users"));
         assertEquals(tokens, count("SELECT count(*) FROM verification_tokens WHERE used_at IS NULL"));
         assertEquals(503, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)).statusCode());
