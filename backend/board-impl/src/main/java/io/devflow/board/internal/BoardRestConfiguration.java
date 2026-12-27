@@ -73,6 +73,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardAutomationEngine.class, SprintService.class, BacklogService.class, BacklogTaskAssembler.class,
         BoardScheduleService.class, BoardReportsController.class, BoardReportsService.class,
         BoardExportController.class, BoardExportService.class, BoardPdfExporter.class, BoardCsvExporter.class,
+        BoardRecurringTaskController.class, BoardRecurringTaskService.class, BoardRecurringTaskScheduler.class,
+        BoardDraftSaveService.class,
         WorkspaceMembershipPermissionService.class, BoardWorkspaceWriteFence.class,
         AuthenticatedActorProvider.class, UserWriteLock.class, TaskMutationRequestGuard.class,
         BoardRateLimiter.class, BoardAnalyticsRateLimiter.class, BoardDiscoveryRateLimiter.class, BoardLabelRateLimiter.class,
@@ -103,8 +105,8 @@ public class BoardRestConfiguration {
     public interface MutationHints extends Consumer<BoardMutationMessage> {}
 
     @Bean
-    BoardController splitBoardController(BoardManagementService service) {
-        return new BoardController(service);
+    BoardController splitBoardController(BoardManagementService service, BoardDraftSaveService drafts) {
+        return new BoardController(service, drafts);
     }
 
     @Bean

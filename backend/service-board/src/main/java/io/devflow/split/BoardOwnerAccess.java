@@ -4,12 +4,14 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.CreateBoardRequest;
+import io.devflow.board.api.CreateRecurringTaskRequest;
 import io.devflow.board.api.CreateTaskFromTemplateRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardExportService;
 import io.devflow.board.internal.TaskAssigneeReader;
+import io.devflow.board.internal.dto.PatchRecurringTaskRequest;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
@@ -165,11 +167,13 @@ final class BoardOwnerAccess implements AuthApi {
 
     @EventListener
     public void onMembership(WorkspaceMembershipCheckRequestedEvent event) {
+        if (RequestContextHolder.getRequestAttributes() == null) return; // a job: BoardJobAccess answers
         event.recordDecision(isWorkspaceMember(event.userId(), event.workspaceId()));
     }
 
     @EventListener
     public void onWorkspaceWrite(WorkspaceWriteAccessRequestedEvent event) {
+        if (RequestContextHolder.getRequestAttributes() == null) return; // a job: BoardJobAccess answers
         event.recordDecision(isWorkspaceMember(session(request()).actorUserId(), event.workspaceId()));
     }
 
@@ -307,6 +311,12 @@ final class BoardOwnerAccess implements AuthApi {
             }
             if (argument instanceof UpdateTaskRequest task) {
                 return assignees(task.getAssigneeIds(), task.getAssigneeId());
+            }
+            if (argument instanceof CreateRecurringTaskRequest task) {
+                return assignees(null, task.assigneeId());
+            }
+            if (argument instanceof PatchRecurringTaskRequest task) {
+                return assignees(null, task.assigneeId());
             }
             if (argument instanceof CreateTaskFromTemplateRequest task) {
                 return assignees(null, task.getAssigneeId());

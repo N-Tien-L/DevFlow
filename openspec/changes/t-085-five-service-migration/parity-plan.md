@@ -231,7 +231,7 @@ the outbox accepts.
 | Beans | `BoardCustomFieldController`, `BoardCustomFieldService`, `BoardCustomFieldAndExportMetrics`, `BoardFilterPresetController`, `BoardFilterPresetService`, `BoardListAndBulkMetrics`, `BoardTaskTemplateController`, `BoardTaskTemplateService`, `TaskChecklistController`, `TaskChecklistService`, `TaskChecklistMetrics`, `BoardAutomationEngine`, `BoardAutomationMetrics` |
 | Files | `BoardRestConfiguration`, `BoardOwnerAccess` (assignee of "from template"), `BoardOwnerConfiguration` |
 | Calls | Board to Auth: role, assignee membership |
-| Extra tests | A task made from a template emits one `task.created`, no `task.assigned`, as in the monolith. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
+| Extra tests | A task made from a template emits one `task.created`, and one `task.assigned` for an assignee other than the author, because split Notification does not alert on `task.created`. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
 | Screens | Custom fields modal, saved filters bar, create from template, checklist section |
 | Risk | Templates and checklists require the automation engine as a constructor argument. It is harmless without rules, and rules stay closed until W2B.2. Rerun the task move tests |
 

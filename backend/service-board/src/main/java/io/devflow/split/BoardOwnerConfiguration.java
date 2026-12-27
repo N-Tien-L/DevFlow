@@ -10,6 +10,7 @@ import io.devflow.board.internal.BoardExportController;
 import io.devflow.board.internal.BoardFilterPresetController;
 import io.devflow.board.internal.BoardLabelController;
 import io.devflow.board.internal.BoardPresenceController;
+import io.devflow.board.internal.BoardRecurringTaskController;
 import io.devflow.board.internal.BoardReportsController;
 import io.devflow.board.internal.BoardRestConfiguration;
 import io.devflow.board.internal.BoardScheduleController;
@@ -52,7 +53,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-@Import(BoardRestConfiguration.class)
+@Import({BoardRestConfiguration.class, BoardJobs.class})
 class BoardOwnerConfiguration {
     private static final Set<Class<?>> CONTROLLERS = Set.of(
             BoardController.class, ColumnController.class, TaskController.class,
@@ -60,7 +61,7 @@ class BoardOwnerConfiguration {
             BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
-            BoardReportsController.class, BoardExportController.class);
+            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
