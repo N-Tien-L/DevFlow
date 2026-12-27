@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import io.devflow.auth.internal.oauth.GitHubOAuthProperties;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import java.util.Map;
 import java.util.TreeMap;
@@ -48,11 +49,28 @@ class AuthSettingsParityTest {
         for (String name : new String[]{"register", "verify-email", "resend-verification",
                 "resend-verification-per-email", "forgot-password", "forgot-password-per-email", "reset-password",
                 "workspace-create", "workspace-invite", "workspace-invitation-manage", "invitation-accept",
-                "invitation-preview"}) {
+                "invitation-preview", "pat-create", "pat-manage", "oauth-start", "oauth-callback", "oauth-exchange"}) {
             assertNotNull(configured.get(name), name);
             assertEquals(configured.get(name).getCapacity(), split.get(name).getCapacity(), name);
             assertEquals(configured.get(name).getPeriod(), split.get(name).getPeriod(), name);
         }
+    }
+
+    @Test
+    void gitHubIsOffByDefaultAndItsLifetimesEqualTheMonolith() throws Exception {
+        var expected = Binder.get(monolith()).bind("devflow.oauth.github", GitHubOAuthProperties.class).get();
+        var split = new StandardEnvironment();
+        split.getPropertySources().addFirst(new ResourcePropertySource(new ClassPathResource("split-auth.properties")));
+        var actual = Binder.get(split).bind("devflow.oauth.github", GitHubOAuthProperties.class).get();
+        assertFalse(actual.isEnabled());
+        assertFalse(actual.isRestrictedPrebindingOnly());
+        assertEquals(expected.isRestrictedPrebindingOnly(), actual.isRestrictedPrebindingOnly());
+        assertEquals(expected.isSecureCookie(), actual.isSecureCookie());
+        assertEquals(expected.getFlowTtl(), actual.getFlowTtl());
+        assertEquals(expected.getHandoffTtl(), actual.getHandoffTtl());
+        assertEquals(expected.getReauthTtl(), actual.getReauthTtl());
+        assertEquals(expected.getConnectTimeout(), actual.getConnectTimeout());
+        assertEquals(expected.getReadTimeout(), actual.getReadTimeout());
     }
 
     private static StandardEnvironment monolith() throws Exception {
