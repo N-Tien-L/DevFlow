@@ -5,6 +5,8 @@ import io.devflow.board.api.BoardProgressColumnMetric;
 import io.devflow.board.api.BoardProgressResponse;
 import io.devflow.board.internal.BoardExportSnapshot.ExportCustomFieldDefinition;
 import io.devflow.board.internal.BoardExportSnapshot.ExportTaskRow;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 
 /** Renders a detached {@link BoardExportSnapshot} as UTF-8 (with BOM) formula-safe RFC 4180 CSV. */
@@ -38,13 +41,22 @@ class BoardCsvExporter {
             "Created At (UTC)",
             "Updated At (UTC)");
 
+    /** Renders twice, first only to count: growing and copying a buffer needs several times the document's size. */
     byte[] render(BoardExportSnapshot snapshot, Map<UUID, UserSummary> assignees) {
-        StringBuilder csv = new StringBuilder(4096);
+        long[] size = {CsvExportSanitizer.UTF8_BOM.length};
+        writeRows(snapshot, assignees, row -> size[0] += row.getBytes(StandardCharsets.UTF_8).length);
+        ByteBuffer document = ByteBuffer.allocate(Math.toIntExact(size[0])).put(CsvExportSanitizer.UTF8_BOM);
+        writeRows(snapshot, assignees, row -> document.put(row.getBytes(StandardCharsets.UTF_8)));
+        return document.array();
+    }
+
+    private static void writeRows(
+            BoardExportSnapshot snapshot, Map<UUID, UserSummary> assignees, Consumer<String> csv) {
         BoardProgressResponse progress = snapshot.progress();
 
         // Section 1: Board & Progress Summary
-        csv.append(CsvExportSanitizer.encodeRow(List.of("Board Progress Summary")));
-        csv.append(CsvExportSanitizer.encodeRow(List.of(
+        csv.accept(CsvExportSanitizer.encodeRow(List.of("Board Progress Summary")));
+        csv.accept(CsvExportSanitizer.encodeRow(List.of(
                 "Board",
                 snapshot.boardName(),
                 "Exported At (UTC)",
@@ -53,7 +65,7 @@ class BoardCsvExporter {
                 Integer.toString(snapshot.windowDays()),
                 "Include Archived",
                 Boolean.toString(snapshot.includeArchived()))));
-        csv.append(CsvExportSanitizer.encodeRow(List.of(
+        csv.accept(CsvExportSanitizer.encodeRow(List.of(
                 "Total Active Tasks",
                 Long.toString(progress.totalTasks()),
                 "Done",
@@ -74,9 +86,9 @@ class BoardCsvExporter {
                 Integer.toString(progress.completionRatePercent()))));
 
         if (!progress.columns().isEmpty()) {
-            csv.append(CsvExportSanitizer.encodeRow(List.of("Column", "Status Category", "Active Tasks")));
+            csv.accept(CsvExportSanitizer.encodeRow(List.of("Column", "Status Category", "Active Tasks")));
             for (BoardProgressColumnMetric columnMetric : progress.columns()) {
-                csv.append(CsvExportSanitizer.encodeRow(List.of(
+                csv.accept(CsvExportSanitizer.encodeRow(List.of(
                         columnMetric.name(),
                         columnMetric.statusCategory().name(),
                         Long.toString(columnMetric.taskCount()))));
@@ -84,16 +96,16 @@ class BoardCsvExporter {
         }
 
         if (snapshot.truncated()) {
-            csv.append(CsvExportSanitizer.encodeRow(List.of(
+            csv.accept(CsvExportSanitizer.encodeRow(List.of(
                     "Notice",
                     "Export capped at " + snapshot.maxTasksCap() + " tasks.")));
         }
 
-        csv.append("\r\n");
+        csv.accept("\r\n");
 
         // Section 2: Tasks + Custom Field Columns
         List<String> headers = buildTaskHeaders(snapshot.customFields());
-        csv.append(CsvExportSanitizer.encodeRow(headers));
+        csv.accept(CsvExportSanitizer.encodeRow(headers));
 
         for (ExportTaskRow task : snapshot.tasks()) {
             List<String> row = new ArrayList<>(headers.size());
@@ -113,10 +125,8 @@ class BoardCsvExporter {
             for (ExportCustomFieldDefinition field : snapshot.customFields()) {
                 row.add(task.customFieldDisplayValues().getOrDefault(field.id(), ""));
             }
-            csv.append(CsvExportSanitizer.encodeRow(row));
+            csv.accept(CsvExportSanitizer.encodeRow(row));
         }
-
-        return CsvExportSanitizer.toUtf8WithBom(csv.toString());
     }
 
     static List<String> buildTaskHeaders(List<ExportCustomFieldDefinition> customFields) {

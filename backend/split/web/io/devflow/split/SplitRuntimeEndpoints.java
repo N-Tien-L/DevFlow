@@ -329,6 +329,10 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     private static Duration budget(ServiceOwner target, String method, String path) {
         boolean write = !"GET".equals(method);
+        // A board export renders a whole document; stays under the edge's 15 s proxy timeout.
+        if (target == ServiceOwner.BOARD && !write && path.startsWith("/api/v1/boards/") && path.contains("/export/")) {
+            return Duration.ofSeconds(12);
+        }
         return target == ServiceOwner.AUTH && (write || path.startsWith("/api/v1/auth/oauth/"))
                 || target == ServiceOwner.GITCI && write ? SLOW_BUDGET : PROXY_BUDGET;
     }
