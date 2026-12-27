@@ -20,10 +20,10 @@ current API:
 
 ## What Changes
 
-- **BE-1 (`auth`, V62):** `POST /auth/oauth/mobile/authorize` accepts `intent` (`LOGIN` default, `LINK`, `REAUTH`). The
+- **BE-1 (`auth`, V65):** `POST /auth/oauth/mobile/authorize` accepts `intent` (`LOGIN` default, `LINK`, `REAUTH`). The
   callback parks the proven GitHub identity; the signed-in app confirms it at the new
   `POST /auth/oauth/mobile/complete`.
-- **BE-2 (`gitci`, V63):** OWNER-only `DELETE .../repositories/{id}` (soft disconnect) and
+- **BE-2 (`gitci`, V66):** OWNER-only `DELETE .../repositories/{id}` (soft disconnect) and
   `POST .../repositories/{id}/test` (diagnosis without calling GitHub).
 - **BE-3 (`board`):** `GET /tasks/me?blocked=true|false` and a `blocked` field on every item.
 

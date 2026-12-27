@@ -105,7 +105,7 @@ class MobileOAuthAndSessionsMigrationIntegrationTest extends SharedPostgresDatab
                         + "'devflow://oauth/github/callback', 'client-state-123456')",
                 "d".repeat(64), "b".repeat(64), "y".repeat(43));
 
-        // MOBILE LINK row names its user (V62); MFA enrollment stays browser-only.
+        // MOBILE LINK row names its user (V65); MFA enrollment stays browser-only.
         jdbc.update("INSERT INTO " + schema + ".oauth_flows(state_hash, binding_hash, intent, user_id, code_verifier, "
                         + "expires_at, client_type, pkce_code_challenge, mobile_redirect_uri, client_state) "
                         + "VALUES (?, ?, 'LINK', ?, 'v', now() + interval '10 minutes', 'MOBILE', ?, "
