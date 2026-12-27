@@ -253,6 +253,34 @@ for _ in $(seq 1 30); do
 done
 [[ "$delivered" == "1" ]]
 
+# Notification REST through the gateway, with the real Auth session and membership decisions.
+# The consumer starts before HTTP does, so a delivered event does not mean REST is ready.
+stack up -d --wait --no-deps --no-recreate notification
+notif_call() {
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$1" -H "Authorization: Bearer $access" \
+        -H 'Content-Type: application/json' ${3:+-d "$3"} "http://localhost:8080/api/v1/notifications$2"
+}
+inbox_has() {
+    local body
+    body=$(notif_call GET '?size=100') || { printf 'Notification inbox failed: %s\n' "$body" >&2; return 1; }
+    printf '%s' "$body" | python3 -c 'import json, sys
+print(any(row["referenceId"] == sys.argv[1] for row in json.load(sys.stdin)["content"]))' "$task_id"
+}
+[[ "$(inbox_has)" == True ]]
+note_id=$(notif_sql -c "SELECT id FROM public.notifications WHERE recipient_id='$user_id' AND reference_id='$task_id' AND type='TASK_ASSIGNED'")
+notif_call PATCH "/$note_id/read" | python3 -c 'import json, sys; assert json.load(sys.stdin)["readAt"]'
+notif_call POST /mute "{\"workspaceId\":\"$workspace_id\",\"scope\":\"BOARD\",\"targetId\":\"$board_id\",\"muted\":true}"
+notif_call GET "/mutes?workspaceId=$workspace_id" | python3 -c 'import json, sys
+assert sys.argv[1] in json.dumps(json.load(sys.stdin))' "$board_id"
+notif_call POST /mute "{\"workspaceId\":\"$workspace_id\",\"scope\":\"BOARD\",\"targetId\":\"$board_id\",\"muted\":false}"
+# Leaving the workspace hides its items at once; joining again shows them.
+member_role=$(auth_sql -q -c "DELETE FROM public.workspace_members WHERE user_id='$user_id' AND workspace_id='$workspace_id' RETURNING role")
+[[ "$(inbox_has)" == False ]]
+assert_service_deny gateway 404 PATCH "/api/v1/notifications/$note_id/read" "Authorization: Bearer $access"
+auth_sql -q -c "INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES ('$workspace_id', '$user_id', '$member_role')"
+[[ "$(inbox_has)" == True ]]
+echo "Notification REST through real Auth and Board: PASS"
+
 # Live STOMP CONNECT over WebSocket /ws: valid JWT -> CONNECTED, revoked JWT -> ERROR
 stomp_connect_check() {
     local token=$1 expected_frame=$2
@@ -262,7 +290,7 @@ stomp_connect_check "$access" "CONNECTED"
 
 auth_sql -q -c "UPDATE public.refresh_tokens SET revoked_at=now() WHERE family_id='$session_id'"
 stomp_connect_check "$access" "ERROR"
-for path in /api/v1/auth/me "$boards_path"; do
+for path in /api/v1/auth/me "$boards_path" /api/v1/notifications; do
     assert_service_deny gateway 401 GET "$path" "Authorization: Bearer $access" AUTH_SESSION_REVOKED
 done
 
