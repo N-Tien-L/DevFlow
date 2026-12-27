@@ -125,7 +125,9 @@ public final class RealtimeRelay implements AutoCloseable {
                 RequestSignature.sign(key, caller, "POST", uri.getRawPath(), Instant.now().plusSeconds(SIGNATURE_SECONDS),
                         null, name -> "Content-Type".equalsIgnoreCase(name) ? List.of(CONTENT_TYPE) : List.of(), body)
                         .forEach(request::header);
-                if (System.nanoTime() - pending.offered() <= maxWait.toNanos()) {
+                // Only a message for one person carries content; the gateway checks the readers of a board again anyway.
+                if (pending.target().recipientUserId() == null
+                        || System.nanoTime() - pending.offered() <= maxWait.toNanos()) {
                     status = client.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
                 }
             } catch (IOException | RuntimeException unavailable) {

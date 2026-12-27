@@ -1551,9 +1551,8 @@ class AuthSplitHttpIntegrationTest {
             join(space, first, "MEMBER");
             join(space, second, "ADMIN");
             String path = AUTH + "/workspaces/" + space + "/transfer-ownership";
-            var statuses = List.of(first, second).stream()
-                    .map(heir -> sending("POST", path, owner, Map.of("newOwnerId", heir.id().toString())))
-                    .toList().stream().map(CompletableFuture::join).map(HttpResponse::statusCode).toList();
+            var statuses = overlapping(space, () -> List.of(first, second).stream()
+                    .map(heir -> sending("POST", path, owner, Map.of("newOwnerId", heir.id().toString()))).toList());
             assertEquals(List.of(200, 403), statuses.stream().sorted().toList());
             var heir = statuses.getFirst() == 200 ? first : second;
             assertOnlyOwner(space, heir);
@@ -1563,11 +1562,12 @@ class AuthSplitHttpIntegrationTest {
             // The heir is removed or lowered while they become the owner: one of the two comes too late.
             String other = createWorkspace(owner, "Second Race Team").path("id").asText();
             join(other, first, "MEMBER");
-            var given = sending("POST", AUTH + "/workspaces/" + other + "/transfer-ownership", owner,
-                    Map.of("newOwnerId", first.id().toString()));
-            var taken = sending("DELETE", memberPath(other, first.id()), owner, null);
-            int transferred = given.join().statusCode();
-            int removed = taken.join().statusCode();
+            var answers = overlapping(other, () -> List.of(
+                    sending("POST", AUTH + "/workspaces/" + other + "/transfer-ownership", owner,
+                            Map.of("newOwnerId", first.id().toString())),
+                    sending("DELETE", memberPath(other, first.id()), owner, null)));
+            int transferred = answers.getFirst();
+            int removed = answers.getLast();
             if (transferred == 200) {
                 assertTrue(List.of(403, 409).contains(removed), "removal answered " + removed);
                 assertOnlyOwner(other, first);
@@ -1576,6 +1576,39 @@ class AuthSplitHttpIntegrationTest {
                 assertOnlyOwner(other, owner);
             }
         }
+    }
+
+    @Test
+    void aManagerCannotReturnThroughAnInvitationTheyMayNoLongerIssue() throws Exception {
+        var owner = person();
+        var manager = person();
+        var alias = person();
+        var other = person();
+        String space = createWorkspace(owner, "Closed Door").path("id").asText();
+        join(space, manager, "ADMIN");
+        assertEquals(201, invite(manager, space, alias.email(), "MEMBER").statusCode());
+        assertEquals(201, invite(owner, space, other.email(), "MEMBER").statusCode());
+        String token = invitationToken(alias.email(), 1);
+        assertEquals(204, remove(owner, space, manager.id()).statusCode());
+        refused(accept(alias, token), 400, "INVITATION_INVALID");
+        assertFalse(roles(space).containsKey(alias.id()));
+
+        // The new owner removes nobody by accident: the invitation of the owner is still good.
+        assertEquals(200, accept(other, invitationToken(other.email(), 1)).statusCode());
+
+        // Lowered to member: no invitation stays. Lowered from owner to admin: only invitations for admins go.
+        String second = createWorkspace(owner, "Lowered").path("id").asText();
+        join(second, manager, "ADMIN");
+        invite(manager, second, alias.email(), "MEMBER");
+        String lowered = invitationToken(alias.email(), 2);
+        assertEquals(204, role(owner, second, manager.id(), "MEMBER").statusCode());
+        refused(accept(alias, lowered), 400, "INVITATION_INVALID");
+        invite(owner, second, alias.email(), "ADMIN");
+        invite(owner, second, other.email(), "MEMBER");
+        assertEquals(200, transfer(owner, second, manager.id()).statusCode());
+        refused(accept(alias, invitationToken(alias.email(), 3)), 400, "INVITATION_INVALID");
+        assertEquals(200, accept(other, invitationToken(other.email(), 2)).statusCode());
+        assertEquals(2, audit(second).stream().filter("WORKSPACE_INVITATION_REVOKED"::equals).count());
     }
 
     @Test
@@ -2273,6 +2306,25 @@ class AuthSplitHttpIntegrationTest {
             if (row.path("current").asBoolean()) return row.path("sessionId").asText();
         }
         throw new AssertionError("the current session is not listed");
+    }
+
+    /** Sends the requests while the workspace row is locked, so that all of them really wait for each other. */
+    private static List<Integer> overlapping(String workspaceId,
+            java.util.function.Supplier<List<CompletableFuture<HttpResponse<String>>>> requests) throws Exception {
+        List<CompletableFuture<HttpResponse<String>>> sent;
+        try (var connection = java.sql.DriverManager.getConnection(
+                ((DriverManagerDataSource) pool.getDataSource()).getUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                var lock = connection.prepareStatement("SELECT 1 FROM workspaces WHERE id = ? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            lock.setObject(1, UUID.fromString(workspaceId));
+            lock.executeQuery();
+            sent = requests.get();
+            int expected = sent.size();
+            await(() -> count("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    + " AND wait_event_type = 'Lock'") >= expected, "the requests did not wait for the workspace");
+            connection.rollback();
+        }
+        return sent.stream().map(CompletableFuture::join).map(HttpResponse::statusCode).toList();
     }
 
     private static void join(String workspaceId, Person person, String role) {

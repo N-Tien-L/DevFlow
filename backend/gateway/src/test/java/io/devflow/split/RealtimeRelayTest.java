@@ -96,14 +96,24 @@ class RealtimeRelayTest {
 
     /** The recipient was checked when the message was offered, so a late one may be for somebody who has left. */
     @Test
-    void neverSendsAMessageThatWaitedTooLong() throws Exception {
+    void neverSendsAPersonalMessageThatWaitedTooLong() throws Exception {
+        assertThat(sentAfterAWait("notification", RealtimeTarget.NOTIFICATIONS, UUID.randomUUID())).containsExactly("first", "fresh");
+    }
+
+    /** The gateway asks for the readers of a board at delivery, and a skipped last hint would leave them stale. */
+    @Test
+    void sendsABoardHintHoweverLongItWaited() throws Exception {
+        assertThat(sentAfterAWait("board", "/topic/boards/" + UUID.randomUUID(), null)).containsExactly("first", "late", "fresh");
+    }
+
+    private static java.util.List<String> sentAfterAWait(String caller, String destination, UUID recipient) throws Exception {
         var entered = new CountDownLatch(1);
         var exit = new CountDownLatch(1);
-        var sequences = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var bodies = new java.util.concurrent.LinkedBlockingQueue<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
         server.createContext("/relay", exchange -> {
             try (exchange) {
-                sequences.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 entered.countDown();
                 exit.await(5, TimeUnit.SECONDS);
                 exchange.sendResponseHeaders(204, -1);
@@ -114,19 +124,22 @@ class RealtimeRelayTest {
         server.start();
         byte[] key = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
         var meters = new SimpleMeterRegistry();
-        UUID recipient = UUID.randomUUID();
-        try (var relay = new RealtimeRelay("notification", uri(server), key, meters, 8, java.time.Duration.ofMillis(300))) {
-            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "first"));
+        var sent = new java.util.ArrayList<String>();
+        // The first message must leave within the limit, also on a slow runner, and before the gateway call times out.
+        try (var relay = new RealtimeRelay(caller, uri(server), key, meters, 8, java.time.Duration.ofMillis(1_500))) {
+            relay.publish(destination, recipient, Map.of("item", "first"));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
-            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "late"));
-            Thread.sleep(400);
+            relay.publish(destination, recipient, Map.of("item", "late"));
+            Thread.sleep(1_700);
             exit.countDown();
-            assertThat(sequences.poll(5, TimeUnit.SECONDS)).contains("first");
-            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (meters.get(DROPPED).counter().count() < 1 && System.nanoTime() < end) Thread.sleep(10);
-            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "fresh"));
-            assertThat(sequences.poll(5, TimeUnit.SECONDS)).contains("fresh");
-            assertThat(meters.get(DROPPED).counter().count()).isEqualTo(1);
+            relay.publish(destination, recipient, Map.of("item", "fresh"));
+            while (sent.isEmpty() || !"fresh".equals(sent.getLast())) {
+                String body = bodies.poll(5, TimeUnit.SECONDS);
+                assertThat(body).isNotNull();
+                sent.add(java.util.stream.Stream.of("first", "late", "fresh").filter(body::contains).findFirst().orElseThrow());
+            }
+            assertThat(meters.get(DROPPED).counter().count()).isEqualTo(3 - sent.size());
+            return sent;
         } finally {
             exit.countDown();
             server.stop(0);

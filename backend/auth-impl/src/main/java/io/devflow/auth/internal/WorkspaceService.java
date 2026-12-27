@@ -49,6 +49,7 @@ public class WorkspaceService {
     private final AuthMetrics metrics;
     private final WorkspaceLifecycleLock workspaceLifecycleLock;
     private final WorkspaceAuditWriter auditWriter;
+    private final WorkspaceInvitationService invitationService;
 
     public WorkspaceService(
             UserRepository userRepository,
@@ -58,7 +59,8 @@ public class WorkspaceService {
             RateLimiterService rateLimiterService,
             AuthMetrics metrics,
             WorkspaceLifecycleLock workspaceLifecycleLock,
-            WorkspaceAuditWriter auditWriter) {
+            WorkspaceAuditWriter auditWriter,
+            WorkspaceInvitationService invitationService) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMemberRepository = workspaceMemberRepository;
@@ -67,6 +69,7 @@ public class WorkspaceService {
         this.metrics = metrics;
         this.workspaceLifecycleLock = workspaceLifecycleLock;
         this.auditWriter = auditWriter;
+        this.invitationService = invitationService;
     }
 
     /**
@@ -138,6 +141,7 @@ public class WorkspaceService {
         previous.setRole(WorkspaceRole.ADMIN);
         auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_OWNERSHIP_TRANSFERRED,
                 "WORKSPACE", workspaceId, actorId, newOwnerId, List.of("ownerId", "role"));
+        invitationService.revokeNoLongerIssuable(actorId, workspaceId, actorId, WorkspaceRole.ADMIN);
 
         metrics.workspaceOwnershipTransferred("success");
         log.info("User {} transferred ownership of workspace {} to user {}", actorId, workspaceId, newOwnerId);
@@ -165,6 +169,7 @@ public class WorkspaceService {
             target.setRole(role);
             auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_MEMBER_ROLE_CHANGED,
                     "MEMBER", memberId, actorId, memberId, List.of("role"));
+            invitationService.revokeNoLongerIssuable(actorId, workspaceId, memberId, role);
         }
         metrics.workspaceMemberManaged("role_changed", "success");
         log.info("User {} changed member {} role to {} in workspace {}", actorId, memberId, role, workspaceId);
@@ -187,6 +192,7 @@ public class WorkspaceService {
         workspaceMemberRepository.delete(target);
         auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_MEMBER_REMOVED,
                 "MEMBER", memberId, actorId, memberId, List.of());
+        invitationService.revokeNoLongerIssuable(actorId, workspaceId, memberId, null);
         metrics.workspaceMemberManaged("removed", "success");
         log.info("User {} removed member {} from workspace {}", actorId, memberId, workspaceId);
     }
