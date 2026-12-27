@@ -6,8 +6,8 @@ import java.util.Set;
 /**
  * Authorized private synchronous caller-to-owner operations (design.md §2, §5, Appendix A).
  *
- * <p>Auth never calls Board in the split runtime ({@code findBoard} and {@code findWorkspaceAuditSlice}
- * remain closed). Any caller/operation pair not listed here is denied by default.
+ * <p>Auth calls Board only for the {@code default-board} scoped read, which is not an operation of this list.
+ * {@code findWorkspaceAuditSlice} remains closed. Any caller/operation pair not listed here is denied by default.
  */
 public enum InternalCallerOperation {
     AUTH_VERIFY_SESSION(ServiceOwner.AUTH, Set.of("gateway", "board", "gitci", "ai", "notification")),

@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (76 Required, 12 Optional, 109 Closed across ai/auth/board/gitci/notification).
+ * (83 Required, 12 Optional, 102 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 76;
+    public static final int EXPECTED_REQUIRED = 83;
     public static final int EXPECTED_OPTIONAL = 12;
-    public static final int EXPECTED_CLOSED = 109;
+    public static final int EXPECTED_CLOSED = 102;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -26,13 +26,13 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me/sessions", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me/sessions/{sessionId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/tokens/{tokenId}", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/workspaces/{workspaceId}/members/{memberId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/workspaces/{workspaceId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/audit-logs/export", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/health", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/invitations/preview", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/invitations/preview", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/me", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/me/mfa", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/me/sessions", RouteDisposition.REQUIRED),
@@ -41,15 +41,15 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/providers", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/tokens", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/workspaces", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/auth/workspaces/{workspaceId}/members", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "GET", "/api/v1/workspaces/{workspaceId}/settings", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/auth/me", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/workspaces/{workspaceId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/workspaces/{workspaceId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/change-password", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/forgot-password", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/invitations/accept", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/invitations/accept", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/login", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/logout", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/me/mfa/enrollment", RouteDisposition.REQUIRED),
@@ -70,8 +70,8 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/reset-password", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/tokens", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/verify-email", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/transfer-ownership", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/attachments/{id}", RouteDisposition.OPTIONAL),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}", RouteDisposition.CLOSED),
