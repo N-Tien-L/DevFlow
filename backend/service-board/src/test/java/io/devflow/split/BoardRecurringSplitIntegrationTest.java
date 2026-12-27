@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.board.internal.BoardDraftSaveService;
 import io.devflow.board.internal.BoardRecurringTaskScheduler;
 import java.io.IOException;
@@ -35,6 +36,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -69,6 +71,7 @@ class BoardRecurringSplitIntegrationTest {
     private static final AtomicBoolean ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean(false);
     private static final AtomicBoolean MEMBER_READS_AVAILABLE = new AtomicBoolean(true);
+    private static final AtomicReference<String> UNANSWERED = new AtomicReference<>();
     private static final List<String> MEMBER_READS = new CopyOnWriteArrayList<>();
     private static final List<io.devflow.board.api.BoardMutationMessage> HINTS = new CopyOnWriteArrayList<>();
 
@@ -103,7 +106,7 @@ class BoardRecurringSplitIntegrationTest {
         // The real private-read server, so its caller allowlist is part of the test.
         reads = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
         ScopedReads.registerHandler(reads, "auth", KEY, parts -> {
-            if (!MEMBER_READS_AVAILABLE.get()) throw new IllegalStateException("Auth database unavailable");
+            if (!MEMBER_READS_AVAILABLE.get() || parts[6].equals(UNANSWERED.get())) throw new IllegalStateException("Auth database unavailable");
             MEMBER_READS.add(String.join("/", parts[4], parts[5], parts[6]));
             UUID user = UUID.fromString(parts[6]);
             return Boolean.toString(WORKSPACE.toString().equals(parts[5]) && !GONE.contains(user));
@@ -134,6 +137,7 @@ class BoardRecurringSplitIntegrationTest {
         ACCESS_AVAILABLE.set(true);
         SESSION_REVOKED.set(false);
         MEMBER_READS_AVAILABLE.set(true);
+        UNANSWERED.set(null);
         MEMBER_READS.clear();
         // A schedule left due by one test must not run in the next.
         jdbc.update("UPDATE board_recurring_tasks SET enabled = false");
@@ -274,7 +278,7 @@ class BoardRecurringSplitIntegrationTest {
         assertThat(count("SELECT count(*) FROM board_recurring_task_runs WHERE recurring_task_id=?", schedule)).isEqualTo(1);
         assertThat(nextRun(schedule)).isAfter(Instant.now());
         assertThat(jdbc.queryForList("SELECT event_type FROM split_transport_outbox WHERE aggregate_id=?",
-                String.class, task)).contains("task.created");
+                String.class, task)).containsExactlyInAnyOrder("task.created", "task.assigned");
         await(() -> HINTS.stream().anyMatch(hint -> hint.boardId().equals(board.id())
                 && hint.type() == io.devflow.board.api.BoardMutationType.CARD_CREATED));
         assertThat(MEMBER_READS).contains("member/" + WORKSPACE + "/" + assignee, "member/" + WORKSPACE + "/" + admin);
@@ -322,6 +326,32 @@ class BoardRecurringSplitIntegrationTest {
         MEMBER_READS_AVAILABLE.set(true);
         assertThat(scheduler(owner).runDueNow()).isEqualTo(2);
         assertThat(tasks(board.column())).isEqualTo(2);
+    }
+
+    @Test
+    void oneUnansweredScheduleDoesNotStopOthersAndLeavesNoDecisionBehind() throws Exception {
+        UUID admin = admin();
+        UUID unknown = UUID.randomUUID();
+        var board = board(admin, "Partial answer");
+        UUID stuck = createSchedule(board, admin, Map.of("title", "Stuck", "assigneeId", unknown,
+                "nextRunAt", hoursAgo(2)));
+        createSchedule(board, admin, Map.of("title", "Healthy", "nextRunAt", hoursAgo(1)));
+        Instant due = nextRun(stuck);
+        UNANSWERED.set(unknown.toString());
+        var skipped = owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.board.recurring.runs", "outcome", "skipped_unavailable");
+        double before = skipped.count();
+
+        assertThat(scheduler(owner).runDueNow()).isEqualTo(1);
+
+        assertThat(jdbc.queryForList("SELECT title FROM tasks WHERE column_id=?", String.class, board.column()))
+                .containsExactly("Healthy");
+        assertThat(nextRun(stuck)).isEqualTo(due);
+        assertThat(skipped.count()).isEqualTo(before + 1);
+        // This thread ran the job. A later question on it must not be answered from that run.
+        var question = new WorkspaceMembershipCheckRequestedEvent(UUID.randomUUID(), admin, WORKSPACE);
+        owner.publishEvent(question);
+        assertThat(question.responseCount()).isZero();
     }
 
     @Test

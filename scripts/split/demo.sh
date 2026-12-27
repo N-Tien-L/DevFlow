@@ -86,17 +86,14 @@ seed() {
             tar -C /tmp -x
             java -jar /opt/devflow/boot.jar bootstrap --env LOCAL_ISOLATED --target $target \
                 --version v1 --operator demo"
-    local owner member workspace
+    local owner workspace
     IFS='|' read -r owner workspace < <(sql -c "
         SELECT u.id, w.id FROM public.users u JOIN public.workspaces w ON w.owner_id = u.id
         WHERE u.email LIKE 'owner+%@fixture.devflow.local' AND w.slug LIKE 'fixture-ws-a-%'")
-    member=$(sql -c "SELECT id FROM public.users WHERE email LIKE 'member+%@fixture.devflow.local'")
-    [[ -n "$owner" && -n "$member" && -n "$workspace" ]]
+    [[ -n "$owner" && -n "$workspace" ]]
     stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target board java -jar /opt/devflow/boot.jar fixture \
         --env LOCAL_ISOLATED --target $target --version v1 --operator demo \
         --workspace-id "$workspace" --assignee-id "$owner"
-    stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target notification java -jar /opt/devflow/boot.jar fixture \
-        --env LOCAL_ISOLATED --target $target --version v1 --operator demo --user-ids "$owner,$member"
     echo "Sign in with these addresses. Each password is in $SPLIT_SECRETS/logins/<name>:"
     sql -c "SELECT split_part(email, '+', 1) || ': ' || email FROM public.users
         WHERE email LIKE '%@fixture.devflow.local' ORDER BY 1"

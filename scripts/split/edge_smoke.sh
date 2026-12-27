@@ -29,7 +29,7 @@ grep -qi '^content-security-policy: default-src' <<<"$headers"
 storage_origin="http://$DEVFLOW_STORAGE_HOST:$DEVFLOW_STORAGE_PORT"
 [[ "$headers" == *"connect-src 'self' $storage_origin;"* && "$headers" == *"avatars.githubusercontent.com $storage_origin;"* ]]
 # An API path never falls back to the web page.
-for path in /api/v1/unknown /api/v1/auth/invitations/preview /api/unknown; do
+for path in /api/v1/unknown /api/v1/audit-logs /api/unknown; do
     edge_expect '404 application/problem+json*' "$origin$path"
 done
 for path in /actuator/health /sse /mcp/message; do
@@ -144,12 +144,63 @@ mail_token=$(mailed_token reset-password)
 public_post reset-password 200 <<<"{\"token\":\"$mail_token\",\"newPassword\":\"$second_password\"}"
 [[ "$(newcomer_me)" == 401 ]]
 public_post login 401 <<<"{\"email\":\"$newcomer\",\"password\":\"$first_password\"}"
-public_post login 200 <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}"
+# This is the fifth sign-in from this address, and the limit refuses a sixth within a minute.
+newcomer_access=$(edge_login <<<"{\"email\":\"$newcomer\",\"password\":\"$second_password\"}" | token accessToken)
+
+# The first user invites the newcomer into a new workspace. Board, GitCI and Notification let the member in at once.
+edge_as() {  # access token, method, path below /api/v1; a body may come on standard input
+    curl -sS --max-time 10 --cacert "$SPLIT_SECRETS/tls_fullchain" \
+        --resolve "$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT:127.0.0.1" -X "$2" -H "Origin: $origin" \
+        -H 'Content-Type: application/json' -H "@"<(echo "Authorization: Bearer $1") "${@:4}" "$origin/api/v1$3"
+}
+status_as() { edge_as "$@" -o /dev/null -w '%{http_code}'; }
+shared=$(edge_as "$edge_access" POST /auth/workspaces -d '{"name":"Edge smoke"}' | token id)
+[[ "$(status_as "$newcomer_access" GET "/workspaces/$shared/boards")" == 403 ]]
+[[ "$(status_as "$edge_access" POST "/auth/workspaces/$shared/invitations" \
+    -d "{\"email\":\"$newcomer\",\"role\":\"MEMBER\"}")" == 201 ]]
+invitation=$(mailed_token invitations/accept)
+preview=$(edge "$origin/api/v1/auth/invitations/preview?token=$invitation")
+[[ "$preview" == *'"workspaceName":"Edge smoke"'* && "$preview" != *@* && "$preview" != *"$shared"* ]]
+[[ "$(status_as "$edge_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 40[0-9] ]]
+[[ "$(status_as "$newcomer_access" POST /auth/invitations/accept -d "{\"token\":\"$invitation\"}")" == 200 ]]
+for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" /notifications; do
+    [[ "$(status_as "$newcomer_access" GET "$path")" == 200 ]] ||
+        { echo "FAIL a new member cannot read $path" >&2; exit 1; }
+done
+# A personal access token is for MCP only, so no REST route and no service accepts it.
+access_token=$(edge_as "$edge_access" POST /auth/tokens -d '{"name":"smoke","expiresInDays":1}' | token token)
+[[ "$access_token" == dfp_* && "$(edge_as "$edge_access" GET /auth/tokens)" != *"$access_token"* ]]
+for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" \
+    /notifications; do
+    [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
+done
+# A comment that mentions the newcomer, who also watches the task, reaches their inbox once through the real broker.
+newcomer_id=$(edge_as "$newcomer_access" GET /auth/me | token id)
+talk_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Comments\"}" | token id)
+talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"name":"To do","statusCategory":"TODO"}' | token id)
+talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
+[[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
+[[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d "{\"content\":\"@new look <b>here</b>\",
+    \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
+comment_alerts() {  # access token; prints type and content of each item about the task
+    edge_as "$1" GET '/notifications?size=100' | python3 -c 'import json, sys
+for item in json.load(sys.stdin)["content"]:
+    if item["referenceId"] == sys.argv[1]: print(item["type"], item["content"])' "$talk_task"
+}
+for i in {1..20}; do
+    alerts=$(comment_alerts "$newcomer_access")
+    [[ -z "$alerts" ]] || break
+    sleep 1
+done
+[[ "$alerts" == 'task.comment_mentioned You were mentioned in a comment on T-'*': @new look <b>here</b>' &&
+    "$alerts" != *$'\n'* && -z "$(comment_alerts "$edge_access")" ]] ||
+    { echo "FAIL comment alert: ${alerts:-none}" >&2; exit 1; }
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
 web_log=$(stack logs --no-log-prefix web 2>&1)
-[[ "$web_log" == *'GET /reset-password HTTP'* && "$web_log" != *"$mail_token"* && "$web_log" != *'?token'* ]]
+[[ "$web_log" == *'GET /reset-password HTTP'* && "$web_log" != *"$mail_token"* && "$web_log" != *"$invitation"* &&
+    "$web_log" != *'?token'* ]]
 
 ws_status() {
     edge --http1.1 --max-time 2 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
@@ -186,3 +237,93 @@ docker rm -f "$first_client" "$second_client" >/dev/null
 [[ "$first_codes" == "401 "*"429 " && "$second_codes" == "401 " ]] ||
     { echo "FAIL login limit per client address: $first_codes/ $second_codes" >&2; exit 1; }
 echo "Web edge, TLS, headers, WebSocket origin and client addresses: PASS"
+
+# Two signed-in people on one board, through the edge: a card hint, one inbox item, and a socket that ends with its session.
+# This address has used its five sign-ins, so the creator keeps the token from above. The assignee signs in inside the
+# gateway container, which is another address with its own limit.
+assignee=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
+probe_context="$SPLIT_SECRETS/realtime-probe.json"
+(
+    umask 077
+    REALTIME_TOKENS="$edge_access $(token accessToken <<<"$assignee") $(token refreshToken <<<"$assignee")" \
+        python3 -c 'import json, os, sys
+api, workspace, board, column, assignee = sys.argv[1:]
+creator_token, assignee_token, refresh_token = os.environ["REALTIME_TOKENS"].split()
+json.dump({"api": api, "connectTo": "127.0.0.1", "chat": False, "workspaceId": workspace, "boardId": board,
+           "columnId": column, "bUserId": assignee, "aToken": creator_token, "bToken": assignee_token,
+           "bRefreshToken": refresh_token}, sys.stdout)' \
+        "$origin" "$workspace_id" "$board_id" "$(new_column 'Smoke realtime' TODO)" "$user_id" > "$probe_context"
+)
+# Node.js 20 has the WebSocket client only behind this flag.
+node_flags=()
+[[ "$(node -p 'typeof WebSocket')" == function ]] || node_flags=(--experimental-websocket)
+NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" node "${node_flags[@]}" scripts/smoke/realtime-probe.mjs "$probe_context"
+rm -f "$probe_context"
+echo "Card hint, inbox item and the end of a session over the WebSocket: PASS"
+
+# The newcomer loses a role and then the workspace. Every service must notice on the next request, with the same token.
+member_path="/auth/workspaces/$shared/members/$(edge_as "$newcomer_access" GET /auth/me | token id)"
+shared_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Edge members\"}" | token id)
+add_field() {
+    status_as "$newcomer_access" POST "/boards/$shared_board/custom-fields" -d "{\"name\":\"$1\",\"fieldType\":\"TEXT\"}"
+}
+expect_status() {  # label, expected pattern, actual
+    [[ "$3" == $2 ]] || { echo "FAIL member change, $1: got $3, expected $2" >&2; return 1; }
+}
+expect_status 'promotion' 204 "$(status_as "$edge_access" PATCH "$member_path/role" -d '{"role":"ADMIN"}')"
+expect_status 'admin action' 201 "$(add_field 'As admin')"
+expect_status 'demotion' 204 "$(status_as "$edge_access" PATCH "$member_path/role" -d '{"role":"MEMBER"}')"
+expect_status 'admin action of a member' 403 "$(add_field 'As member')"
+expect_status 'removal by a member' 403 "$(status_as "$newcomer_access" DELETE "$member_path")"
+
+member_reads=("GET /workspaces/$shared/boards" "GET /gitci/workspaces/$shared/task-summaries?taskIds=$user_id"
+    "POST /notifications/mute")
+member_read() {
+    local method=${1%% *} path=${1#* } body=()
+    [[ "$method" == GET ]] || body=(-d "{\"workspaceId\":\"$shared\",\"scope\":\"BOARD\",\"targetId\":\"$shared_board\",\"muted\":true}")
+    status_as "$newcomer_access" "$method" "$path" "${body[@]}"
+}
+for call in "${member_reads[@]}"; do expect_status "$call as a member" '20[04]' "$(member_read "$call")"; done
+
+socket_log="$SPLIT_SECRETS/member-socket.log"
+# The token goes through the environment, so it appears in no process list.
+MEMBER_TOKEN="$newcomer_access" NODE_EXTRA_CA_CERTS="$SPLIT_SECRETS/tls_fullchain" \
+    node "${node_flags[@]}" - "$origin" "$shared_board" > "$socket_log" 2>&1 <<'JS' &
+const dns = require('node:dns');
+const [origin, board] = process.argv.slice(2);
+const lookup = dns.lookup;
+dns.lookup = (host, options, done) => lookup(host === new URL(origin).hostname ? '127.0.0.1' : host, options, done);
+const frame = (command, headers) => `${command}\n${headers.join('\n')}\n\n\0`;
+const socket = new WebSocket(`${origin.replace(/^http/, 'ws')}/ws`);
+socket.onopen = () => socket.send(frame('CONNECT', ['accept-version:1.2', 'host:localhost', 'heart-beat:10000,10000',
+  `Authorization:Bearer ${process.env.MEMBER_TOKEN}`]));
+socket.onmessage = ({ data }) => {
+  const command = String(data).trimStart().split('\n')[0];
+  if (command === 'CONNECTED') {
+    socket.send(frame('SUBSCRIBE', ['id:board', `destination:/topic/boards/${board}`, 'receipt:joined']));
+    setInterval(() => socket.send('\n'), 5000);
+  } else if (command && command !== '\0') console.log(command);
+};
+socket.onclose = ({ code }) => { console.log(`CLOSED ${code}`); process.exit(0); };
+setTimeout(() => { console.log('OPEN'); process.exit(1); }, 40000);
+JS
+socket_pid=$!
+wait_for_line() {  # pattern, seconds
+    local i
+    for ((i = 0; i < $2 * 4; i++)); do
+        ! grep -q "$1" "$socket_log" || return 0
+        sleep 0.25
+    done
+    echo "FAIL member socket: no $1 within $2 seconds, got $(tr '\n' ' ' < "$socket_log")" >&2
+    return 1
+}
+wait_for_line '^RECEIPT' 10
+expect_status 'removal' 204 "$(status_as "$edge_access" DELETE "$member_path")"
+for call in "${member_reads[@]}"; do expect_status "$call after the removal" '40[34]' "$(member_read "$call")"; done
+expect_status 'own account after the removal' 200 "$(status_as "$newcomer_access" GET /auth/me)"
+wait_for_line '^CLOSED 1008$' 12
+wait "$socket_pid"
+rm -f "$socket_log"
+expect_status 'the last owner leaving' 409 \
+    "$(status_as "$edge_access" DELETE "/auth/workspaces/$shared/members/$creator_id")"
+echo "A lowered role and a removed member lose access in three services and on the open socket: PASS"

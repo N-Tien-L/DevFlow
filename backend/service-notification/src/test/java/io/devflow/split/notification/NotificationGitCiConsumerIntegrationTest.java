@@ -55,7 +55,7 @@ class NotificationGitCiConsumerIntegrationTest {
             UUID outsider = UUID.randomUUID();
 
             Set<UUID> members = Set.of(memberA);
-            NotificationScopedReadGateway scopedReads = new NotificationScopedReadGateway() {
+            NotificationScopedReadGateway scopedReads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));

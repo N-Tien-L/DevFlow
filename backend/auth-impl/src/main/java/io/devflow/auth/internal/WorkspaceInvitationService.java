@@ -43,6 +43,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -205,6 +206,26 @@ public class WorkspaceInvitationService {
                 "INVITATION", invitationId, actorId, null, List.of("status"));
         metrics.workspaceInvitationRevoke("success");
         log.info("User {} revoked invitation {} of workspace {}", actorId, invitationId, workspaceId);
+    }
+
+    /**
+     * Revokes the pending invitations that {@code issuerId} may no longer issue with {@code newRole}, null after a
+     * removal. Otherwise a removed manager could return through an invitation to another address of theirs.
+     * The caller holds the workspace row lock, as {@link #invite} and {@link #accept} do, so none slips through.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeNoLongerIssuable(UUID actorId, UUID workspaceId, UUID issuerId, WorkspaceRole newRole) {
+        Instant now = clock.instant();
+        for (WorkspaceInvitationEntity invitation : invitationRepository.findAllByWorkspaceIdAndInvitedByAndStatus(
+                workspaceId, issuerId, InvitationStatus.PENDING)) {
+            boolean issuable = newRole == WorkspaceRole.OWNER
+                    || newRole == WorkspaceRole.ADMIN && invitation.getRole() == WorkspaceRole.MEMBER;
+            if (!issuable && invitationRepository.markRevoked(invitation.getId(), workspaceId, now) != 0) {
+                auditWriter.record(workspaceId, WorkspaceAuditWriter.WORKSPACE_INVITATION_REVOKED,
+                        "INVITATION", invitation.getId(), actorId, null, List.of("status"));
+                metrics.workspaceInvitationRevoke("success");
+            }
+        }
     }
 
     /**

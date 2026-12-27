@@ -1,11 +1,13 @@
 package io.devflow.auth.internal.oauth;
 
 import io.devflow.auth.internal.entity.OAuthIntent;
+import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.mfa.MfaEnrollmentService;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -181,7 +183,10 @@ public class GitHubOAuthCallbackService {
 
     private String link(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
         try {
-            signInService.link(flow.userId(), profile);
+            whileLive(flow, () -> {
+                signInService.link(flow.userId(), profile, false);
+                return null;
+            });
         } catch (DataIntegrityViolationException race) {
             throw new OAuthFailure(OAuthFailure.IDENTITY_IN_USE, "identity_in_use");
         }
@@ -190,9 +195,18 @@ public class GitHubOAuthCallbackService {
     }
 
     private String reauth(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
-        String grant = signInService.reauthenticate(flow.userId(), profile);
+        String grant = whileLive(flow, () -> signInService.reauthenticate(flow.userId(), profile));
         record(OAuthIntent.REAUTH, "reauthenticated", flow.userId());
         return spa("/account").fragment("reauth=" + grant).build().toUriString();
+    }
+
+    /** Nothing completes for a session that ended while the browser was at GitHub. */
+    private <T> T whileLive(OAuthFlowService.ConsumedFlow flow, Supplier<T> action) {
+        try {
+            return mobileCompletion.whileLive(flow.userId(), flow.sessionTokenVersion(), flow.familyId(), action);
+        } catch (AuthProblemException ended) {
+            throw OAuthFailure.stateInvalid();
+        }
     }
 
     private CallbackResult mfaEnrollment(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {

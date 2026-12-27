@@ -460,6 +460,10 @@ public class BoardTaskTemplateService {
         auditService.record(actorId, "CREATE", "TASK", task.getId(), board.getWorkspaceId(), changedFields);
         taskEventPublisher.publishCreated(
                 task.getId(), board.getId(), board.getWorkspaceId(), column.getId(), task.getDescription(), actorId);
+        if (assigneeId != null) {
+            taskEventPublisher.publishInitialAssignments(
+                    task.getId(), board.getId(), board.getWorkspaceId(), List.of(assigneeId), actorId);
+        }
         realtimePublisher.publish(board.getId(), BoardMutationType.CARD_CREATED,
                 new BoardMutationData(task.getId(), column.getId(), null, null, null, task.getPosition(),
                         List.of(column.getId()), changedFields, List.of(BoardRefreshTarget.TASK_LISTS)),

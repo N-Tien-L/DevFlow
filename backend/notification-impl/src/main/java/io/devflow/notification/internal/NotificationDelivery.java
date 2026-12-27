@@ -5,6 +5,7 @@ import io.devflow.notification.api.NotificationPreferences.Category;
 import io.devflow.notification.api.NotificationResponse;
 import java.sql.Connection;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -37,14 +38,25 @@ public final class NotificationDelivery {
 
     /** Best effort. Call only after the inbox item has committed. */
     public void push(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
+        push(eventType, recipient, board, notification, () -> true);
+    }
+
+    /**
+     * Asks {@code mayReceive} again when the push leaves the queue, because the recipient may have lost the
+     * workspace while it waited. A failed answer drops the push.
+     */
+    public void push(String eventType, UUID recipient, UUID board, NotificationResponse notification,
+            BooleanSupplier mayReceive) {
         dispatcher.dispatch(new ExpoPushDispatcher.PushRequest(
-                recipient, notification, board, category(eventType), null));
+                recipient, notification, board, category(eventType), null, mayReceive));
     }
 
     private static Category category(String eventType) {
         return switch (eventType) {
             case EventTypes.TASK_ASSIGNED -> Category.ASSIGNMENT;
             case EventTypes.CI_TASK_FAILED -> Category.CI_FAILURE;
+            case EventTypes.TASK_COMMENTED -> Category.COMMENT;
+            case "task.comment_mentioned" -> Category.MENTION;
             default -> null;
         };
     }

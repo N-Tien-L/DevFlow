@@ -70,12 +70,13 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   lock/check local versions in the transaction and restart preflight on conflict. Never
   wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
   before effects. No claim of global serialization against concurrent revocation.
-  Keep membership changes closed until W3 proves that removal and role changes apply to the
+  W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
-- Auth never calls Board for login or membership. Until W3, return an unset optional default
-  board without dereferencing it. W3 may add one bounded scoped read to validate and show the
-  default board in workspace settings. A Board outage must not block login or other settings.
+- Auth never calls Board for login or membership. Its only Board call is the signed
+  `default-board` read, which checks and shows the default board in workspace settings. It runs
+  outside any transaction and waits at most one second. When Board gives no answer, settings
+  load without the default board and saving one returns 503 with nothing written.
   Audit aggregation stays closed until W6.
   Persist authenticated webhook receipt and work before acknowledging. Resolve task links
   off the request path. GitCI owns V38/V44 failure clustering. Optional embeddings run
@@ -206,9 +207,9 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   Require browser binding for web, PKCE S256 and exact `devflow://oauth/github/callback`
   for mobile. Bind state, redirect and channel, use single-use 60-second mobile handoffs
   without cookies. Guard both paths in `GitHubSignInService` before provisioning.
-  While registration is closed, never auto-link by email, activate, replace or create users.
-  Once W3 opens it, follow the main `github-identity` spec. Until then allow only prebound demo
-  identities on OAuth and approved users on login, exchange, refresh and reauth.
+  GitHub sign-in, sign-up, link and unlink follow the main `github-identity` spec on both
+  channels: never link by email, and create an account only for a verified primary address.
+  A mobile LINK also needs the account email among the verified GitHub addresses.
   Preserve MFA challenges and password safeguards.
 - Gateway terminates STOMP `/ws` with Upgrade. Accept absent Origin at handshake only,
   deny null, empty and unapproved browser origins with 403. Authenticate CONNECT and
@@ -362,9 +363,14 @@ rows stay closed because probes are private. W6 covers the other seven.
 - A wave is done when its routes work through the gateway from the web UI, its events and
   jobs run in the owning service, and denial, outage and replay checks pass. Opening a route
   whose event has no consumer, or whose job does not run, does not count as parity.
-- A closed Board route can publish an event the split transport does not accept yet, such as
-  `task.commented` or `task.watcher_subscribed`. Add the producer, the binding and the consumer
-  before opening the route.
+- A closed Board route can publish an event the split transport does not accept yet. Add the
+  producer, the binding and the consumer before opening the route.
+- Deploy a new Board event in this order: Auth, Board, Notification, gateway. Auth and Board
+  answer the new private reads, and Board emits nothing while the gateway still refuses the
+  routes. Then Notification can handle the event, and the gateway opens the routes last. Roll
+  back in reverse. A
+  Notification that meets an unknown event keeps it in quarantine. Later events of the same task
+  wait behind it and an audited replay delivers all of them.
 - Each scheduled job runs in one owner only. The comparison `app` never runs against split
   databases.
 - W3 keeps bot verification, rate limits, email verification and generic error responses.
@@ -450,7 +456,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | ai | gitci | `findLatestFailedAttemptForTask` | 1 | Optional task summary |
 | ai | gitci | `findLinkedFailedAttemptForTask` | 1 | Optional task summary |
 | ai | gitci | `findTaskGitSummaries` | 1 | Optional task summary |
-| auth | board | `findBoard` | 2 | Closed default board decoration |
+| auth | board | `findBoard` | 1 | Default board check, `default-board` read |
 | auth | board | `findWorkspaceAuditSlice` | 1 | Closed audit |
 | board | auth | `findUsers` | 3 | Scoped actor labels |
 | board | auth | `findWorkspacesForUser` | 7 | Discovery and task permissions |
@@ -468,7 +474,15 @@ Confirm runtime coverage against traces and the assembled classpath.
 | notification | board | `findTask` | 2 | Scoped recipient lookup |
 | notification | board | `findTaskContext` | 5 | Scoped eligibility |
 | notification | board | `findTaskContexts` | 2 | Batch mute resolution |
-| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients |
+| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients, `watchers` read |
+
+W2B.1 adds two private reads for Notification that have no call site in the monolith: `comment-excerpt` from Board,
+and `actor` from Auth, which GitCI already used, to skip the author of a pull request.
+
+The recipients of an alert are checked with one `members` read from Auth for up to 100 users, open to
+Notification only. Auth answers for every requested user; a missing or late answer is a failed read. The reads
+of one event together take at most 10 seconds. After that its delivery is retried and alerts nobody. Each parked
+event that a delivery releases has its own 10 seconds, so a long backlog can still be released.
 
 ## Appendix B. Owned catalog
 
@@ -514,9 +528,9 @@ For optional features require all corresponding consumers before opening the pro
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
 | `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
 | `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
-| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking |
-| `task.commented` | Board | Notification | Distributed outbox — Scope mentions without exposing comment content |
-| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Do not expose other watchers |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking. Name the acting user so that nobody is alerted about their own move |
+| `task.commented` | Board | Notification | Distributed outbox — Carry the comment ID, task key, author and mentioned IDs, never the text. Notification refuses any other field and reads a cleaned excerpt of at most 160 characters from Board |
+| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Name one watcher and never the others. Subscribing yourself alerts nobody |
 | `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
 | `git.pr_opened` | GitCI | Board + Notification | Distributed outbox — Preserve actor and deduplicate per consumer |
 | `git.pr_merged` | GitCI | Board + Notification | Distributed outbox — Ignore stale open after merge |
@@ -531,9 +545,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the live session that started it and never creates an account. GitHub sign-up stays closed,
-so a new link also needs a GitHub verified email equal to the account email. Email registration opened with W3.1, so ACTIVE
-accounts are no longer only the operator's demo identities, and any verified user may link this way. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. A new mobile
+link also needs a GitHub verified email equal to the account email. The web link has no such rule, as in the monolith.
+Sign-up by email and by GitHub is open, so any verified user may link. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
@@ -541,7 +555,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 137 required, 6 optional and 54 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 160 required, 6 optional and 31 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -553,35 +567,35 @@ is an internal event path. The optional task-summary API is a separate feature.
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
-| auth | DELETE | `/api/v1/auth/identities/github` | Closed |
+| auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Closed |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
-| auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Closed |
-| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Closed |
-| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
+| auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | GET | `/api/v1/audit-logs` | Closed |
 | auth | GET | `/api/v1/audit-logs/export` | Closed |
 | auth | GET | `/api/v1/auth/health` | Closed |
-| auth | GET | `/api/v1/auth/invitations/preview` | Closed |
+| auth | GET | `/api/v1/auth/invitations/preview` | Required |
 | auth | GET | `/api/v1/auth/me` | Required |
 | auth | GET | `/api/v1/auth/me/mfa` | Required |
 | auth | GET | `/api/v1/auth/me/sessions` | Required |
 | auth | GET | `/api/v1/auth/me/sign-in-methods` | Required |
 | auth | GET | `/api/v1/auth/oauth/github/callback` | Required |
 | auth | GET | `/api/v1/auth/providers` | Required |
-| auth | GET | `/api/v1/auth/tokens` | Closed |
+| auth | GET | `/api/v1/auth/tokens` | Required |
 | auth | GET | `/api/v1/auth/workspaces` | Required |
-| auth | GET | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
+| auth | GET | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
 | auth | GET | `/api/v1/workspaces/{workspaceId}/settings` | Required |
 | auth | PATCH | `/api/v1/auth/me` | Required |
-| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
-| auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Closed |
+| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Required |
+| auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | POST | `/api/v1/auth/change-password` | Required |
 | auth | POST | `/api/v1/auth/forgot-password` | Required |
-| auth | POST | `/api/v1/auth/invitations/accept` | Closed |
+| auth | POST | `/api/v1/auth/invitations/accept` | Required |
 | auth | POST | `/api/v1/auth/login` | Required |
 | auth | POST | `/api/v1/auth/logout` | Required |
 | auth | POST | `/api/v1/auth/me/mfa/enrollment` | Required |
@@ -591,7 +605,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/mfa/challenge/verify` | Required |
 | auth | POST | `/api/v1/auth/oauth/exchange` | Required |
 | auth | POST | `/api/v1/auth/oauth/github/authorize` | Required |
-| auth | POST | `/api/v1/auth/oauth/github/link` | Closed |
+| auth | POST | `/api/v1/auth/oauth/github/link` | Required |
 | auth | POST | `/api/v1/auth/oauth/github/reauth` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/authorize` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/complete` | Required |
@@ -600,11 +614,11 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/register` | Required |
 | auth | POST | `/api/v1/auth/resend-verification` | Required |
 | auth | POST | `/api/v1/auth/reset-password` | Required |
-| auth | POST | `/api/v1/auth/tokens` | Closed |
+| auth | POST | `/api/v1/auth/tokens` | Required |
 | auth | POST | `/api/v1/auth/verify-email` | Required |
-| auth | POST | `/api/v1/auth/workspaces` | Closed |
-| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
-| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
+| auth | POST | `/api/v1/auth/workspaces` | Required |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
 | board | DELETE | `/api/v1/attachments/{id}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
 | board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
@@ -619,11 +633,11 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
 | board | DELETE | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | GET | `/api/v1/attachments/{id}/download` | Required |
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
@@ -660,7 +674,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/links` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
@@ -675,7 +689,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/sprints/{sprintId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
@@ -696,10 +710,10 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/tasks/{taskId}/attachments` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/comments` | Closed |
-| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/comments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/links` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |

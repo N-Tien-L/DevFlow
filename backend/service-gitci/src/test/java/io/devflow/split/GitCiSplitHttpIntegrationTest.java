@@ -76,6 +76,8 @@ class GitCiSplitHttpIntegrationTest {
     private static final byte[] REPOSITORY_KEY = new byte[32];
     private static final AtomicBoolean AUTH_FAILED = new AtomicBoolean();
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean();
+    /** Roles that Auth changed after the seed; an empty value is a removed member. */
+    private static final Map<UUID, Optional<String>> CHANGED_ROLES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final AtomicInteger GITHUB_CALLS = new AtomicInteger();
 
     @TempDir static Path temp;
@@ -371,6 +373,41 @@ class GitCiSplitHttpIntegrationTest {
                 Long.class)).isZero();
     }
 
+    @Test
+    void aRemovedOrLoweredMemberLosesTheirRightsOnTheNextRequest() throws Exception {
+        String activity = "/api/v1/gitci/workspaces/" + WORKSPACE + "/tasks/" + ARCHIVED_TASK + "/activity";
+        String test = REPOSITORIES + "/" + UUID.randomUUID() + "/test";
+        try {
+            call(gateway, "GET", REPOSITORIES, ADMIN, null, 200, null);
+            CHANGED_ROLES.put(ADMIN, Optional.of("MEMBER"));
+            call(gateway, "GET", REPOSITORIES, ADMIN, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+            call(gateway, "GET", activity, ADMIN, null, 200, null);
+
+            CHANGED_ROLES.put(ADMIN, Optional.empty());
+            for (String path : List.of(REPOSITORIES, activity)) {
+                call(gateway, "GET", path, ADMIN, null, send(gateway, "GET", path, FOREIGN_USER), null);
+                assertThat(send(gateway, "GET", path, ADMIN)).isIn(403, 404);
+            }
+            assertThat(send(gateway, "POST", test, ADMIN)).isIn(403, 404);
+
+            // After a transfer the old owner is an admin, and testing or disconnecting a repository needs the owner.
+            call(gateway, "POST", test, OWNER_USER, null, 404, null);
+            CHANGED_ROLES.put(OWNER_USER, Optional.of("ADMIN"));
+            call(gateway, "POST", test, OWNER_USER, null, 403, null);
+            call(gateway, "DELETE", REPOSITORIES + "/" + LINKED_REPO, OWNER_USER, null, 403, null);
+        } finally {
+            CHANGED_ROLES.clear();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM repositories WHERE id=?", Long.class, LINKED_REPO)).isOne();
+    }
+
+    private static int send(ServletWebServerApplicationContext server, String method, String path, UUID actor)
+            throws IOException, InterruptedException {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(base(server) + path)).header("Authorization", "Bearer " + actor)
+                .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode();
+    }
+
     private static String register(String repo) {
         return """
                 {"repository":"%s","boardId":"%s"}
@@ -465,6 +502,7 @@ class GitCiSplitHttpIntegrationTest {
                 return workspaceId.equals(FOREIGN_WORKSPACE) ? Optional.of("OWNER") : Optional.empty();
             }
             if (!workspaceId.equals(WORKSPACE)) return Optional.empty();
+            if (CHANGED_ROLES.containsKey(userId)) return CHANGED_ROLES.get(userId);
             return Optional.of(userId.equals(OWNER_USER) ? "OWNER" : userId.equals(ADMIN) ? "ADMIN" : "MEMBER");
         }
 

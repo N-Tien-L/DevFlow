@@ -36,6 +36,7 @@ Routes that delete or erase data across services (workspace, account, task and b
 
 - Controller preflight resolves the workspace from its own resource, including a sprint or attachment ID. The signed Auth access decision supplies the actor's current `OWNER`, `ADMIN` or `MEMBER` role. `BoardOwnerAccess.findWorkspacesForUser` exposes that role for the scoped workspace. The `/tasks/me` route reads the actor's current workspace list with roles. Each decision lasts only for its request, and a missing or unknown role fails closed.
 - Board reads display names through Auth's signed `/internal/auth/workspaces/{workspaceId}/names/{userIds}` endpoint. Auth authenticates the actor, checks membership in the requested workspace, and returns one name or explicit null per ID. It returns names only for active members. `BoardOwnerAccess.findUsers` splits lookups into batches of at most 100, fills only the display name on returned user summaries, and shares the request deadline across batches. Call it outside a Board database transaction.
+- Notification checks the audience of an alert with the signed `members` read from Auth (`ScopedReads`, at most 100 users per call, one `true` or `false` per user). `NotificationScopedReadGateway.within` puts all reads of one event under one deadline; each parked event has its own. A new read of the consumer must go through that bounded gateway.
 - The gateway forwards a single safe owner `Content-Disposition` header and the response bytes. Public request headers and private Auth decision responses cannot supply the download header.
 
 ## Rules that differ from the monolith
@@ -58,3 +59,111 @@ Routes that delete or erase data across services (workspace, account, task and b
 | Signed end-to-end smoke | `scripts/split/gate_a_smoke.sh`, after `:splitBootJars` |
 
 Details: `scripts/split/README.md`.
+
+## Membership is never cached
+
+Auth's database is the only place that stores who belongs to a workspace and with which
+role. A decision lives for one request and at most two seconds. Exports ask again before
+they release bytes. A scheduled run and each consumed event ask once before they write.
+Work that waits after its decision has its own limit: a phone push asks again when it
+leaves the queue, and `RealtimeRelay` drops a message that waited more than 10 seconds.
+Do not add a membership cache, and give new queued work one of these two checks.
+
+A web GitHub link or confirmation belongs to the session that started it. The binding
+cookie names that session, only its hash is stored, and the callback locks the account
+and checks the session again before it writes.
+
+## Gateway realtime relay
+
+Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
+`/topic/boards/{id}`, `/topic/boards/{id}/presence` and `/user/queue/notifications`.
+The gateway checks Auth and reads the board with the client's bearer before
+allowing a subscription or sending a batch. The gateway advertises 10-second
+heartbeats and caps connections at 16 per user, with 20 subscriptions and
+64 pending frames per connection. Signed-in sockets share 512 places. Sockets
+before CONNECT have their own 128, at most 16 per client address, and a new one
+replaces the oldest when they are taken. One address may hold 128 sockets in all
+and send 120 CONNECT frames at once, then ten per second. The address is the one
+the trusted-proxy valve reports. A user may send 60 SUBSCRIBE frames at once and then
+two per second across all sockets, and a socket 200 frames and then 20 per second.
+A `heart-beat` header must offer a positive client interval.
+
+A refusal that may succeed later (a limit, or Auth or Board unavailable) closes the
+socket with 1013 and its code as the reason, and sends no ERROR frame, because the web
+client stops for good at an ERROR frame. Final refusals (400, 401, 403) send one.
+Any doubt about access before a delivery also closes the socket without a frame, so
+clients must refetch on reconnect. React Native clients send binary frames, which are
+accepted too.
+
+A quiet socket ends as well. Every 5 seconds the gateway asks Auth about each signed-in
+socket and reads each board that it subscribes to, once per board and socket. A refusal
+closes the socket with 1008 `STOMP_SESSION_ENDED`. This covers sign-out, a session closed
+on the account page, a changed or reset password, an unlinked GitHub account, a new token
+version and lost board access. Lost board access closes the whole socket, because STOMP
+has no way to tell a client that one subscription ended. Auth sends no message about
+this, so none can get lost. A dead session stays connected for up to about 5.5 seconds,
+or about 8 with 512 sockets when each Auth answer takes half a second. While Auth or Board is unavailable the socket stays open
+but receives nothing, and after 30 seconds without a complete answer the gateway closes it
+with 1013. Deliveries, session checks and board checks have separate pools, so a slow
+Board delays neither an inbox item nor the end of a session.
+
+Owners call `RealtimeRelay.publish(destination, recipientUserId, payload)` after
+commit or outside a database transaction. Pass a recipient UUID only for the
+notification queue. The sender attempts one signed `POST /relay` on
+`gateway:8083` and counts drops on queue pressure or failure. Register the client
+for shutdown alongside the owner's other workers. The edge continues to proxy
+the gateway's public connector on port 8080.
+
+A request carries up to 64 KiB of JSON with `producerId`, `sequence`, `destination`,
+optional `recipientUserId` and a `messages` array. Sequences start at 1 and are scoped
+to the caller and canonical target, including the recipient for a user queue.
+A replay returns 409. A gap or a replaced producer instance closes only sockets
+subscribed to that target so they refetch. Board owns its topics and presence,
+GitCI can publish board topics, and Notification and AI can publish user queues.
+
+### Inbox push
+
+`NotificationSplitConsumer` sends every stored inbox item to `/user/queue/notifications`
+of its recipient, after the commit and before the phone push. The frame is the
+`NotificationResponse` that REST returns. A muted status or pull request update has no
+phone push but still sends its frame, and a CI item shows the stored summary while the
+phone gets the fixed text. A repeated event, an operator replay and a summary that only
+completes an existing item send nothing. The push only queues, so a gateway that is down
+or slow neither delays the consumer nor loses the item: clients refetch on reconnect.
+
+`scripts/smoke/realtime-probe.mjs` checks hints, the inbox item and the end of a session.
+`edge_smoke.sh` runs it through the web edge.
+
+### Board hints and presence
+
+`BoardRealtimeRelay` replaces the default `BoardMutationHintSink`. It sends every
+Board mutation hint after the commit and only queues, so a gateway that is down or
+slow neither fails nor delays the write. `BoardGitEventConsumer` sends one hint per
+accepted Git event after its transaction: `CARD_MOVED` for a move, otherwise
+`CARD_UPDATED` with `gitActivity`. `GitCiActivityHints` sends the `gitActivity` hint
+for pull request updates and workflow results that create no Git event. It reads the
+current columns from Board (`task-columns`) on its own worker, never on the webhook.
+
+Presence lives in Board's memory. The gateway tells Board about each subscription to
+`/topic/boards/{id}/presence` with a signed `POST /presence` on `board:8083`. The
+message is a `RealtimeViewer`: workspace, user and session expiry as Auth and Board
+verified them, and connection and subscription IDs that the gateway made up. Nothing
+in it comes from the browser. Board checks the workspace against its own row.
+
+Every viewer has a lease of 30 seconds. The gateway renews it every 10 seconds, with
+every second access check. An unavailable dependency only skips the renewal. Board looks
+for expired leases every second, so viewers of a lost gateway disappear 30 to 31 seconds
+after their last renewal. A socket can subscribe to the presence of a board once.
+
+Board sends a snapshot only when the visible users change. One snapshot per board is on
+its way at a time; changes in the meantime go out together afterwards, and at most 32
+boards wait in the sender so that card hints keep their room. When a send fails, Board
+sends the latest viewers again after 5 seconds while anybody still watches. This uses
+`RealtimeRelay.publishState`, which reuses the lost sequence so the gateway sees no gap.
+`GET /boards/{id}/presence` first asks Auth about every viewer. It removes former members
+and answers 503 when Auth cannot say.
+
+Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.refused`,
+`.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at every
+sender, `.presence.viewers` and `.presence.rejected` at Board, and
+`devflow.split.gitci.activity.dropped` at GitCI.

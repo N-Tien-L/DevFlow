@@ -7,6 +7,8 @@ import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.security.JwtAuthenticationEntryPoint;
 import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.UserPrincipal;
+import io.devflow.auth.internal.support.AuthMetrics;
+import io.devflow.auth.internal.workspace.DefaultBoardCheck;
 import io.devflow.split.auth.AsymmetricSplitJwtVerifier;
 import io.devflow.split.auth.LiveInternalAuthDecisionService;
 import io.devflow.split.auth.SplitAuthJdbcSessionVerifier;
@@ -56,7 +58,7 @@ class AuthOwnerConfiguration {
             AUTH + "/providers", AUTH + "/oauth/github/authorize", AUTH + "/oauth/github/callback",
             AUTH + "/oauth/exchange", AUTH + "/oauth/mobile/exchange", AUTH + "/mfa/challenge/verify",
             AUTH + "/register", AUTH + "/verify-email", AUTH + "/resend-verification",
-            AUTH + "/forgot-password", AUTH + "/reset-password");
+            AUTH + "/forgot-password", AUTH + "/reset-password", AUTH + "/invitations/preview");
     private static final String AUTH_UNAVAILABLE = "AUTHENTICATION_UNAVAILABLE";
 
     @Bean
@@ -95,11 +97,25 @@ class AuthOwnerConfiguration {
     }
 
     @Bean
+    DefaultBoardCheck authDefaultBoardCheck(Environment env, AuthMetrics metrics) {
+        String keyFile = env.getProperty("devflow.split.internal-secret-file",
+                System.getenv("SPLIT_INTERNAL_SECRET_FILE"));
+        var reads = new ScopedReads("auth", SplitRuntimeEndpoints.loadInternalHmacKey(keyFile), owner ->
+                env.getProperty("devflow.split." + owner + "-reads-url", "http://" + owner + ":8083"));
+        return new BoardReadsDefaultBoardCheck(reads,
+                () -> requestDeadline(RequestContextHolder.currentRequestAttributes()), metrics);
+    }
+
+    private static Instant requestDeadline(RequestAttributes attributes) {
+        return attributes.getAttribute(DEADLINE, RequestAttributes.SCOPE_REQUEST) instanceof Instant deadline
+                ? deadline : Instant.MIN;
+    }
+
+    @Bean
     CommitDeadline authCommitDeadline() {
         return () -> {
             var attributes = RequestContextHolder.getRequestAttributes();
-            if (attributes != null && !(attributes.getAttribute(DEADLINE, RequestAttributes.SCOPE_REQUEST)
-                    instanceof Instant deadline && Instant.now().isBefore(deadline))) {
+            if (attributes != null && !Instant.now().isBefore(requestDeadline(attributes))) {
                 throw new AuthProblemException(HttpStatus.SERVICE_UNAVAILABLE, AUTH_UNAVAILABLE,
                         "The authentication request expired. Please try again.");
             }

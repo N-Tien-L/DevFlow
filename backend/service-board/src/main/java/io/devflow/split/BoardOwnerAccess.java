@@ -5,6 +5,7 @@ import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.CreateBoardRequest;
 import io.devflow.board.api.CreateRecurringTaskRequest;
+import io.devflow.board.api.CreateTaskCommentRequest;
 import io.devflow.board.api.CreateTaskFromTemplateRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.UpdateTaskRequest;
@@ -15,6 +16,7 @@ import io.devflow.board.internal.dto.PatchRecurringTaskRequest;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
+import io.devflow.split.transport.TaskAlertPayloads;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.Collection;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,18 +38,22 @@ import org.springframework.web.servlet.HandlerMapping;
 /** Remote decisions are obtained before the controller starts its local work, and consumed only on this request. */
 final class BoardOwnerAccess implements AuthApi {
     static final String SESSION = BoardOwnerAccess.class.getName() + ".session";
+    private static final String PRESENCE = "/api/v1/boards/{boardId}/presence";
     private static final String ACCESS = BoardOwnerAccess.class.getName() + ".access";
     private static final String EXPORT_DEADLINE = BoardOwnerAccess.class.getName() + ".exportDeadline";
     private static final String NAMES_FAILURE = BoardOwnerAccess.class.getName() + ".namesFailure";
-    /** Exported text one export may hold: 10M characters rendered inside 200 MiB of heap, 20M did not. */
-    private static final long MAX_EXPORT_CHARACTERS = 12_000_000;
+    /** Heap one export may use for its text. A plain ASCII board reaches it at 12M characters. */
+    private static final long MAX_EXPORT_BYTES = 36_000_000;
 
     private final SplitRuntimeEndpoints endpoints;
     private final JdbcTemplate jdbc;
+    private final Function<UUID, List<UUID>> viewers;
 
-    BoardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
+    /** {@code viewers} takes a board and returns the users in its presence. */
+    BoardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc, Function<UUID, List<UUID>> viewers) {
         this.endpoints = endpoints;
         this.jdbc = jdbc;
+        this.viewers = viewers;
     }
 
     void preflight(Object[] arguments) {
@@ -77,17 +84,19 @@ final class BoardOwnerAccess implements AuthApi {
         Instant expiry = verify(workspaceDecision, session);
         String role = workspaceDecision.role();
         if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
-        List<UUID> assignees = assignees(arguments);
-        Map<UUID, Boolean> members = Map.of();
-        if (!assignees.isEmpty()) {
-            var answer = endpoints.checkMembers(request, workspace, assignees, expiry);
+        List<UUID> others = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId())
+                : namedUsers(arguments);
+        var members = new HashMap<UUID, Boolean>();
+        for (int start = 0; start < others.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
+            var batch = others.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, others.size()));
+            var answer = endpoints.checkMembers(request, workspace, batch, expiry);
             if (answer.decision().status() == 403) {
                 requireNamedWorkspace(request, arguments);
                 request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
                 return;
             }
             expiry = verify(answer.decision(), session);
-            members = answer.members();
+            members.putAll(answer.members());
         }
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
         var checks = new HashMap<>(members);
@@ -116,6 +125,15 @@ final class BoardOwnerAccess implements AuthApi {
         verify(decision, session);
     }
 
+    /** The presence read shows other people, so it needs an answer about each of them as well. */
+    private List<UUID> otherViewers(HttpServletRequest request, UUID actor) {
+        if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables
+                && variables.get("boardId") instanceof String board) {
+            return viewers.apply(UUID.fromString(board)).stream().filter(user -> !user.equals(actor)).toList();
+        }
+        throw BoardApiException.unavailable();
+    }
+
     void requireOpen() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             HttpServletRequest request = attributes.getRequest();
@@ -130,28 +148,34 @@ final class BoardOwnerAccess implements AuthApi {
     private void requireExportable(HttpServletRequest request, Object[] arguments) {
         boolean includeArchived = arguments.length == 3 && Boolean.TRUE.equals(arguments[2]);
         UUID board = (UUID) arguments[0];
-        Long characters;
+        Long bytes;
         try {
-            characters = jdbc.queryForObject("""
+            // Never less than the text needs: up to two bytes a character (four for an emoji) in the heap,
+            // plus its UTF-8 form in the document, where CSV doubles every quote.
+            // A name of 255 characters takes up to 765 bytes for each assignment.
+            bytes = jdbc.queryForObject("""
                     WITH exported AS (
-                        SELECT t.id, length(t.title) + length(c.name) AS characters
+                        SELECT t.id, t.title, c.name
                         FROM tasks t JOIN columns c ON c.id=t.column_id
                         WHERE c.board_id=? AND (? OR NOT t.is_archived)
-                        ORDER BY c.position, c.id, t.position, t.id LIMIT ?)
-                    SELECT coalesce((SELECT sum(characters) FROM exported), 0)
-                         + coalesce((SELECT sum(length(f.name)
-                                                + coalesce(length(v.text_value), length(v.select_value), 20))
-                                     FROM exported e JOIN task_custom_field_values v ON v.task_id=e.id
-                                     JOIN board_custom_fields f ON f.id=v.field_id), 0)
-                         + coalesce((SELECT sum(length(l.name))
-                                     FROM exported e JOIN task_tag_mappings m ON m.task_id=e.id
-                                     JOIN task_tags l ON l.id=m.tag_id), 0)
-                         + 60 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
+                        ORDER BY c.position, c.id, t.position, t.id LIMIT ?),
+                    texts AS (
+                        SELECT title AS value FROM exported
+                        UNION ALL SELECT name FROM exported
+                        UNION ALL SELECT coalesce(v.text_value, v.select_value, repeat('0', 20))
+                            FROM exported e JOIN task_custom_field_values v ON v.task_id=e.id
+                        UNION ALL SELECT l.name
+                            FROM exported e JOIN task_tag_mappings m ON m.task_id=e.id
+                            JOIN task_tags l ON l.id=m.tag_id)
+                    SELECT coalesce(sum(length(value) + 2 * octet_length(value)
+                                        + length(value) - length(replace(value, '"', ''))), 0)
+                         + 800 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
+                    FROM texts
                     """, Long.class, board, includeArchived, BoardExportService.MAX_EXPORT_TASKS);
         } catch (DataAccessException unavailable) {
             throw BoardApiException.unavailable();
         }
-        if (characters == null || characters > MAX_EXPORT_CHARACTERS) throw BoardApiException.exportTooLarge();
+        if (bytes == null || bytes > MAX_EXPORT_BYTES) throw BoardApiException.exportTooLarge();
     }
 
     private static boolean isExport(HttpServletRequest request) {
@@ -298,7 +322,8 @@ final class BoardOwnerAccess implements AuthApi {
         }
     }
 
-    private static List<UUID> assignees(Object[] arguments) {
+    /** Assignees or mentioned users: everyone the request names who must be a member of the workspace. */
+    private static List<UUID> namedUsers(Object[] arguments) {
         for (Object argument : arguments) {
             if (argument instanceof CreateTaskRequest task) {
                 return assignees(task.getAssigneeIds(), task.getAssigneeId());
@@ -315,8 +340,19 @@ final class BoardOwnerAccess implements AuthApi {
             if (argument instanceof CreateTaskFromTemplateRequest task) {
                 return assignees(null, task.getAssigneeId());
             }
+            if (argument instanceof CreateTaskCommentRequest comment) {
+                return mentions(comment.mentions());
+            }
         }
         return List.of();
+    }
+
+    private static List<UUID> mentions(List<CreateTaskCommentRequest.MentionSelection> requested) {
+        if (requested == null) return List.of();
+        var users = requested.stream().filter(Objects::nonNull)
+                .map(CreateTaskCommentRequest.MentionSelection::userId).filter(Objects::nonNull).distinct().toList();
+        // The service refuses a longer, incomplete or repeated list before it asks for a membership.
+        return requested.size() > TaskAlertPayloads.MAX_MENTIONS || users.size() != requested.size() ? List.of() : users;
     }
 
     private static List<UUID> assignees(List<UUID> requested, UUID legacy) {

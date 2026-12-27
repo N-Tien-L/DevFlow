@@ -65,6 +65,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
         BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
         SprintController.class, BacklogController.class, BoardScheduleController.class,
+        TaskCommentReactionController.class, TaskWatcherController.class, TaskWatcherService.class,
         BoardManagementService.class, TaskManagementService.class, BoardAnalyticsService.class,
         BoardPresenceService.class, TaskDiscoveryService.class, TaskCommentService.class,
         TaskCommentReactionService.class, TaskMoveExecutor.class, BoardAuditService.class,

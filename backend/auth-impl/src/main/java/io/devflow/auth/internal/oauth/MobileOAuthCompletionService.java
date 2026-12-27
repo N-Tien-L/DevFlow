@@ -13,6 +13,7 @@ import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -39,6 +40,7 @@ public class MobileOAuthCompletionService {
     private final OAuthFlowService flows;
     private final VerificationTokenGenerator generator;
     private final GitHubOAuthProperties properties;
+    private final MobileOAuthProperties mobileProperties;
     private final AuthMetrics metrics;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -46,7 +48,8 @@ public class MobileOAuthCompletionService {
     public MobileOAuthCompletionService(OAuthMobileCompletionRepository completions, UserRepository userRepository,
                                         GitHubSignInService signInService, BrowserSessionService sessions,
                                         OAuthFlowService flows, VerificationTokenGenerator generator,
-                                        GitHubOAuthProperties properties, AuthMetrics metrics, Clock clock,
+                                        GitHubOAuthProperties properties, MobileOAuthProperties mobileProperties,
+                                        AuthMetrics metrics, Clock clock,
                                         PlatformTransactionManager transactionManager) {
         this.completions = completions;
         this.userRepository = userRepository;
@@ -55,6 +58,7 @@ public class MobileOAuthCompletionService {
         this.flows = flows;
         this.generator = generator;
         this.properties = properties;
+        this.mobileProperties = mobileProperties;
         this.metrics = metrics;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -94,7 +98,8 @@ public class MobileOAuthCompletionService {
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.LINK, null, null);
                 metrics.oauth(intentTag, "linked");
             } else {
-                String grant = whileLive(session, () -> signInService.reauthenticate(session.getId(), parked.profile()));
+                String grant = whileLive(session.getId(), session.getTokenVersion(), session.getSessionId(),
+                        () -> signInService.reauthenticate(session.getId(), parked.profile()));
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.REAUTH, grant,
                         properties.getReauthTtl().toSeconds());
                 metrics.oauth(intentTag, "reauthenticated");
@@ -108,8 +113,8 @@ public class MobileOAuthCompletionService {
 
     private void link(UserPrincipal session, GitHubProfile profile) {
         try {
-            whileLive(session, () -> {
-                signInService.link(session.getId(), profile);
+            whileLive(session.getId(), session.getTokenVersion(), session.getSessionId(), () -> {
+                signInService.link(session.getId(), profile, mobileProperties.isLinkRequiresAccountEmail());
                 return null;
             });
         } catch (DataIntegrityViolationException race) {
@@ -118,9 +123,9 @@ public class MobileOAuthCompletionService {
     }
 
     /** Holds the account lock from the check to the commit, so a revocation comes either before or after both. */
-    private <T> T whileLive(UserPrincipal session, Supplier<T> action) {
+    <T> T whileLive(UUID user, int tokenVersion, UUID sessionId, Supplier<T> action) {
         return transaction.execute(status -> {
-            sessions.requireLiveSession(session.getId(), session.getTokenVersion(), session.getSessionId());
+            sessions.requireLiveSession(user, tokenVersion, sessionId);
             return action.get();
         });
     }

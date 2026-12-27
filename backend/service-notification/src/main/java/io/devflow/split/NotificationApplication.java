@@ -12,11 +12,16 @@ import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
@@ -41,6 +46,8 @@ public final class NotificationApplication {
         Database.launch("notification", 3, args, (data, beans) -> {
             registerRest(data, beans);
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
+            // Management closes it after the consumer. It never blocks or fails the caller.
+            beans.registerSingleton("realtimeRelay", new RealtimeRelay("notification", Management.meters(beans)));
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
                 new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(InboxEvents.class);
             }
@@ -51,11 +58,24 @@ public final class NotificationApplication {
     static class InboxEvents {
         @Bean(destroyMethod = "")
         AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
-                MeterRegistry meters) {
+                RealtimeRelay relay, MeterRegistry meters) {
             var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-            var consumer = new NotificationSplitConsumer(data, store, scopedGateway(reads), delivery::push);
+            var gateway = scopedGateway(reads);
+            var consumer = consumer(data, store, gateway, relay, phone(delivery, gateway));
             return BrokerLoop.consume("notification", meters, store, consumer::consume);
         }
+    }
+
+    static NotificationSplitConsumer consumer(DataSource data, JdbcSplitTransportStore store,
+            NotificationScopedReadGateway reads, RealtimeRelay relay, NotificationSplitConsumer.AlertPush phone) {
+        return new NotificationSplitConsumer(data, store, reads, phone,
+                (recipient, stored) -> relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, stored));
+    }
+
+    /** Pushes wait in a queue, so Auth confirms the recipient's membership again right before each one is sent. */
+    static NotificationSplitConsumer.AlertPush phone(NotificationDelivery delivery, NotificationScopedReadGateway reads) {
+        return (type, recipient, board, item) -> delivery.push(type, recipient, board, item,
+                () -> reads.currentMembers(item.workspaceId(), Set.of(recipient)).contains(recipient));
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
@@ -63,21 +83,83 @@ public final class NotificationApplication {
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(NotificationOwnerConfiguration.class);
     }
 
-    private static NotificationScopedReadGateway scopedGateway(ScopedReads reads) {
-        return new NotificationScopedReadGateway() {
-            public boolean isWorkspaceMember(UUID workspace, UUID user) {
-                return reads.member(workspace, user);
-            }
+    static NotificationScopedReadGateway scopedGateway(ScopedReads reads) {
+        return new OwnerGateway(reads, null);
+    }
 
-            public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) {
-                return reads.assignees(workspace, task);
-            }
+    /** @param deadline {@link System#nanoTime()} after which no read may still run, or null for the limit of one read */
+    private record OwnerGateway(ScopedReads reads, Long deadline) implements NotificationScopedReadGateway {
+        private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
+        /** Auth refuses a longer list. */
+        private static final int MEMBERS_PER_READ = 100;
 
-            public Optional<UUID> activeBoardId(UUID workspace, UUID task) {
-                String board = reads.get("board", "task-context/" + workspace + "/" + task);
-                return board.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(board));
+        @Override
+        public NotificationScopedReadGateway within(Duration budget) {
+            return new OwnerGateway(reads, System.nanoTime() + budget.toNanos());
+        }
+
+        @Override
+        public Set<UUID> currentMembers(UUID workspace, Collection<UUID> users) {
+            var asked = List.copyOf(new LinkedHashSet<>(users));
+            var members = new HashSet<UUID>();
+            for (int from = 0; from < asked.size(); from += MEMBERS_PER_READ) {
+                members.addAll(members(workspace, asked.subList(from, Math.min(from + MEMBERS_PER_READ, asked.size()))));
             }
-        };
+            return members;
+        }
+
+        /** Every user needs exactly one clear answer. Anything else is a failed read, not a "no". */
+        private Set<UUID> members(UUID workspace, List<UUID> users) {
+            String ids = users.stream().map(UUID::toString).collect(Collectors.joining(","));
+            var open = users.stream().map(UUID::toString).collect(Collectors.toCollection(HashSet::new));
+            var members = new HashSet<UUID>();
+            for (String line : get("auth", "members/" + workspace + "/" + ids).lines().toList()) {
+                var answer = line.split(":", -1);
+                if (answer.length != 2 || !open.remove(answer[0])
+                        || !("true".equals(answer[1]) || "false".equals(answer[1]))) {
+                    throw new IllegalStateException("Auth gave an unusable membership answer");
+                }
+                if ("true".equals(answer[1])) members.add(UUID.fromString(answer[0]));
+            }
+            if (!open.isEmpty()) throw new IllegalStateException("Auth left a membership undecided");
+            return members;
+        }
+
+        @Override
+        public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) {
+            return get("board", "assignees/" + workspace + "/" + task).lines().map(UUID::fromString).toList();
+        }
+
+        @Override
+        public Optional<UUID> activeBoardId(UUID workspace, UUID task) {
+            return id(get("board", "task-context/" + workspace + "/" + task));
+        }
+
+        @Override
+        public List<UUID> watcherIds(UUID workspace, UUID task) {
+            return get("board", "watchers/" + workspace + "/" + task).lines().map(UUID::fromString).toList();
+        }
+
+        @Override
+        public Optional<String> commentExcerpt(UUID workspace, UUID task, UUID comment) {
+            String text = get("board", "comment-excerpt/" + workspace + "/" + task + "/" + comment);
+            return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        }
+
+        @Override
+        public Optional<UUID> userIdByGitHubId(long githubUserId) {
+            return id(get("auth", "actor/" + githubUserId));
+        }
+
+        private static Optional<UUID> id(String answer) {
+            return answer.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(answer));
+        }
+
+        private String get(String owner, String resource) {
+            var left = deadline == null ? READ_TIMEOUT : Duration.ofNanos(deadline - System.nanoTime());
+            // An expired budget throws in ScopedReads before anything is sent.
+            return reads.get(owner, resource, left.compareTo(READ_TIMEOUT) < 0 ? left : READ_TIMEOUT);
+        }
     }
 
     private static void runFixture(String[] args) throws Exception {

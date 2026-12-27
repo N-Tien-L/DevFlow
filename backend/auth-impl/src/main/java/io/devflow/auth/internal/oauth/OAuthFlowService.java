@@ -37,6 +37,9 @@ public class OAuthFlowService {
     static final String SCOPES = "read:user user:email";
     /** 32 random bytes, base64url without padding. */
     private static final Pattern STATE = Pattern.compile("^[A-Za-z0-9_-]{43}$");
+    /** Binding of a web LINK or REAUTH: the nonce, then the session that started it. */
+    private static final Pattern SESSION_BINDING =
+            Pattern.compile("^[A-Za-z0-9_-]{43}\\.([0-9a-f-]{36})\\.([0-9]{1,9})$");
     /** RFC 7636 S256 code challenge: SHA-256 digest encoded as base64url without padding. */
     private static final Pattern PKCE_CHALLENGE = Pattern.compile("^[A-Za-z0-9_-]{43}$");
     /** RFC 7636 code verifier: 43..128 unreserved URI characters. */
@@ -100,9 +103,9 @@ public class OAuthFlowService {
     }
 
     /**
-     * Starts a cookie-bound web flow.
+     * Starts a cookie-bound web flow that belongs to no session.
      *
-     * @param user null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
+     * @param user null for {@link OAuthIntent#LOGIN}
      */
     @Transactional
     public StartedFlow start(OAuthIntent intent, UserEntity user) {
@@ -111,9 +114,22 @@ public class OAuthFlowService {
 
     @Transactional
     public StartedFlow start(OAuthIntent intent, UserEntity user, UUID family) {
+        return start(intent, user, family, generator.generateRawToken());
+    }
+
+    /**
+     * Starts a web LINK or REAUTH. The callback carries no access token, so the cookie names the session that must
+     * still be live then. Only the hash of the whole value is stored, so the browser cannot name another one.
+     */
+    @Transactional
+    public StartedFlow startForSession(OAuthIntent intent, UserEntity user, UserPrincipal session) {
+        return start(intent, user, null, generator.generateRawToken() + "." + session.getSessionId() + "."
+                + session.getTokenVersion());
+    }
+
+    private StartedFlow start(OAuthIntent intent, UserEntity user, UUID family, String binding) {
         String state = generator.generateRawToken();
         String verifier = generator.generateRawToken();
-        String binding = generator.generateRawToken();
         Instant expiresAt = clock.instant().plus(properties.getFlowTtl());
         flowRepository.save(new OAuthFlowEntity(generator.hash(state), generator.hash(binding), intent, user,
                 verifier, expiresAt, family));
@@ -207,6 +223,14 @@ public class OAuthFlowService {
                 generator.hash(bindingNonce).getBytes(StandardCharsets.US_ASCII),
                 bindingHash.getBytes(StandardCharsets.US_ASCII))) {
             throw OAuthFailure.stateInvalid();
+        }
+        if (intent == OAuthIntent.LINK || intent == OAuthIntent.REAUTH) {
+            var session = SESSION_BINDING.matcher(bindingNonce);
+            if (!session.matches()) {
+                throw OAuthFailure.stateInvalid();
+            }
+            return new ConsumedFlow(intent, userId, verifier, OAuthClientType.WEB, null, null, null,
+                    UUID.fromString(session.group(1)), Integer.valueOf(session.group(2)), bindingHash);
         }
         return new ConsumedFlow(intent, userId, verifier, OAuthClientType.WEB, null, null, null,
                 flow.getFamilyId(), flow.getSessionTokenVersion(), bindingHash);

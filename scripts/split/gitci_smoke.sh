@@ -33,8 +33,10 @@ push_event() {
 [[ "$(stack exec -T gateway curl -s -o /dev/null -w '%{http_code}' http://board:8083/reads/notification/1234567890/assignees/a/b)" == 403 ]]
 [[ "$(stack exec -T gateway curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://gitci:8082/api/v1/gitci/webhook/github || true)" == 000 ]]
 stack stop ai rabbitmq
-[[ "$(push_event)" == 204 ]]
-[[ "$(gitci_sql -c "SELECT count(*) FROM git_domain_event_outbox WHERE status='PENDING'")" == 1 ]]
+push_code=$(push_event)
+[[ "$push_code" == 204 ]] || { echo "Signed push without a broker: expected 204, got $push_code" >&2; exit 1; }
+# The relay holds the row as PROCESSING while it tries to publish, then puts it back.
+await_value 1 gitci_sql -c "SELECT count(*) FROM git_domain_event_outbox WHERE status='PENDING'"
 stack stop board
 stack start rabbitmq
 await_value PUBLISHED gitci_sql -c 'SELECT status FROM git_domain_event_outbox'

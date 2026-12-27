@@ -74,10 +74,10 @@ class InternalAuthDecisionControllerTest {
     }
 
     @Test
-    void invitePreviewIsClosedAtBothGatewayAndAuthOwner() {
+    void auditExportIsClosedAtBothGatewayAndAuthOwner() {
         var policy = new DefaultRestrictedRoutePolicy();
-        String path = "/api/v1/auth/invitations/preview";
-        RouteDecision gateway = policy.evaluate(RouteMatchRequest.gatewayRest("GET", path, "token=sample", Map.of()));
+        String path = "/api/v1/audit-logs/export";
+        RouteDecision gateway = policy.evaluate(RouteMatchRequest.gatewayRest("GET", path, "workspaceId=sample", Map.of()));
         RouteDecision owner = policy.evaluate(RouteMatchRequest.directToOwner(ServiceOwner.AUTH, "GET", path, Map.of()));
 
         assertThat(gateway.allowed()).isFalse();

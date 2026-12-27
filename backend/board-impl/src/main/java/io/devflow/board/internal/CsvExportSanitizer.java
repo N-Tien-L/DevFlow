@@ -1,6 +1,5 @@
 package io.devflow.board.internal;
 
-import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
@@ -15,7 +14,7 @@ import java.util.regex.Pattern;
  */
 final class CsvExportSanitizer {
 
-    private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+    static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_SLUG_CHARS = Pattern.compile("[^a-z0-9_-]+");
     private static final int MAX_SLUG_LENGTH = 60;
@@ -50,14 +49,6 @@ final class CsvExportSanitizer {
         }
         builder.append("\r\n");
         return builder.toString();
-    }
-
-    static byte[] toUtf8WithBom(String csvContent) {
-        byte[] contentBytes = (csvContent == null ? "" : csvContent).getBytes(StandardCharsets.UTF_8);
-        byte[] result = new byte[UTF8_BOM.length + contentBytes.length];
-        System.arraycopy(UTF8_BOM, 0, result, 0, UTF8_BOM.length);
-        System.arraycopy(contentBytes, 0, result, UTF8_BOM.length, contentBytes.length);
-        return result;
     }
 
     static String sanitizeFilenameSlug(String boardName) {

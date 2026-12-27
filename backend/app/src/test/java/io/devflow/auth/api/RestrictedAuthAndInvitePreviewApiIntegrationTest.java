@@ -218,7 +218,7 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
     }
 
     @Test
-    void restrictedInvitePreviewIsDeniedWithoutLeakingPiiOrConsumingToken(
+    void restrictedInvitePreviewAnswersLikeTheMonolithWithoutLeakingPiiOrConsumingToken(
             @Autowired WebApplicationContext app,
             @Autowired @Qualifier("springSecurityFilterChain") Filter security) throws Exception {
         UserEntity owner = saveActiveUser("r-prev-" + UUID.randomUUID() + "@devflow.io", PASSWORD, "Owner");
@@ -241,16 +241,52 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
         var restrictedAuth = MockMvcBuilders.webAppContextSetup(app).addFilters(
                 new RestrictedRouteEnforcementFilter(new DefaultRestrictedRoutePolicy(), true, ServiceOwner.AUTH, 8081),
                 security).build();
-        MvcResult denied = restrictedAuth.perform(get("/api/v1/auth/invitations/preview").param("token", rawToken))
-                .andExpect(status().isForbidden())
+        MvcResult shown = restrictedAuth.perform(get("/api/v1/auth/invitations/preview").param("token", rawToken))
+                .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(jsonPath("$.code").value("ROUTE_CLOSED"))
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$.workspaceName").value("Restricted Preview WS"))
+                .andExpect(jsonPath("$.role").value("MEMBER"))
+                .andExpect(jsonPath("$.inviterName").value("Owner"))
+                .andExpect(jsonPath("$.expiresAt").exists())
                 .andReturn();
-        assertThat(denied.getResponse().getContentAsString())
-                .doesNotContain("Restricted Preview WS")
-                .doesNotContain("secret-invitee@devflow.io");
+        assertThat(shown.getResponse().getContentAsString())
+                .doesNotContain("secret-invitee@devflow.io", owner.getEmail(), workspaceId.toString());
         assertThat(jdbc.queryForObject("SELECT status FROM workspace_invitations WHERE token_hash = ?",
                 String.class, sha256(rawToken))).isEqualTo("PENDING");
+
+        // Refused tokens get the monolith's answer, which names no workspace, person or address.
+        for (String refusal : List.of("unknown", "expired", "revoked")) {
+            String token = refusal.equals("unknown") ? "inv-unknown-" + UUID.randomUUID() : rawToken;
+            if (refusal.equals("expired")) {
+                jdbc.update("UPDATE workspace_invitations SET expires_at = ? WHERE token_hash = ?",
+                        Timestamp.from(now.minusSeconds(60)), sha256(rawToken));
+            } else if (refusal.equals("revoked")) {
+                jdbc.update("UPDATE workspace_invitations SET status = 'REVOKED', expires_at = ? WHERE token_hash = ?",
+                        Timestamp.from(now.plusSeconds(3600)), sha256(rawToken));
+            }
+            var monolith = withIp(get("/api/v1/auth/invitations/preview").param("token", token)).andReturn().getResponse();
+            var restricted = restrictedAuth.perform(get("/api/v1/auth/invitations/preview").param("token", token))
+                    .andExpect(status().is(refusal.equals("expired") ? 410 : 400))
+                    .andExpect(jsonPath("$.code").value(
+                            refusal.equals("expired") ? "INVITATION_EXPIRED" : "INVITATION_INVALID"))
+                    .andReturn().getResponse();
+            assertThat(restricted.getStatus()).as(refusal).isEqualTo(monolith.getStatus());
+            Map<?, ?> expected = objectMapper.readValue(monolith.getContentAsString(), Map.class);
+            Map<?, ?> actual = objectMapper.readValue(restricted.getContentAsString(), Map.class);
+            expected.remove("timestamp");
+            actual.remove("timestamp");
+            assertThat(actual).as(refusal).isEqualTo(expected);
+            assertThat(restricted.getContentAsString()).as(refusal).doesNotContain("Restricted Preview WS",
+                    "secret-invitee@devflow.io", owner.getEmail(), "Owner", workspaceId.toString(), token);
+        }
+
+        // Routes that stay closed are still refused before any controller runs.
+        restrictedAuth.perform(get("/api/v1/audit-logs").param("workspaceId", workspaceId.toString())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerAccess))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.code").value("ROUTE_CLOSED"));
     }
 
     @Test

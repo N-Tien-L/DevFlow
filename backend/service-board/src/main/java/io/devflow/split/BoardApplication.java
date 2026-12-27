@@ -5,8 +5,10 @@ import io.devflow.split.board.BoardOutboxRelayCli;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -30,6 +32,8 @@ public final class BoardApplication {
         Database.launch("board", 6, args, (data, beans) -> {
             var jdbc = new JdbcTemplate(data);
             jdbc.setQueryTimeout(2);
+            var realtime = realtime(jdbc, Management.meters(beans));
+            beans.registerSingleton("realtimeRelay", realtime);
             registerRest(data, beans);
 
             String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
@@ -38,13 +42,15 @@ public final class BoardApplication {
                     && Files.isReadable(Path.of(brokerPassFile));
             // With a broker the private reads are mandatory: without the internal key this stops the startup.
             if (brokerConfigured || (internalSecretFile != null && !internalSecretFile.isBlank())) {
-                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p)));
+                beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p),
+                        realtime::register));
             }
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             if (brokerConfigured) {
                 var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
-                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore);
+                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore,
+                        realtime::publish);
                 beans.registerSingleton("gitEvents",
                         BrokerLoop.consume("board", Management.meters(beans), transportStore, consumer::consume));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
@@ -69,6 +75,16 @@ public final class BoardApplication {
         });
     }
 
+    private static BoardRealtimeRelay realtime(JdbcTemplate jdbc, MeterRegistry meters) {
+        return new BoardRealtimeRelay(new RealtimeRelay("board", meters), SplitRuntimeEndpoints.loadInternalHmacKey(),
+                (workspace, board) -> boardInWorkspace(jdbc, workspace, board), meters, Clock.systemUTC());
+    }
+
+    static boolean boardInWorkspace(JdbcTemplate jdbc, UUID workspace, UUID board) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM boards WHERE id=? AND workspace_id=?)", Boolean.class, board, workspace));
+    }
+
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
         beans.registerSingleton("boardDataSource", data);
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(BoardOwnerConfiguration.class);
@@ -81,7 +97,7 @@ public final class BoardApplication {
                 WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                 """;
         return switch (p[4]) {
-            case "board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
+            case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
@@ -102,6 +118,12 @@ public final class BoardApplication {
                     ORDER BY requested.id
                     """,
                     String.class, p[6], workspace));
+            // Where each task is now, archived or not, for a hint that names its column. Missing tasks are left out.
+            case "task-columns" -> String.join("\n", jdbc.queryForList("""
+                    SELECT t.id::text || ':' || b.id::text || ':' || c.id::text
+                    FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                    WHERE b.workspace_id=? AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id
+                    """, String.class, workspace, p[6]));
             case "refs" -> {
                 yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active
                         + " AND b.id=? AND t.task_number=ANY(string_to_array(?, ',')::int[])",
@@ -111,6 +133,16 @@ public final class BoardApplication {
                     SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
                     """ + active + " AND t.id=?) ORDER BY position",
                     String.class, workspace, UUID.fromString(p[6])));
+            case "watchers" -> String.join("\n", jdbc.queryForList("""
+                    SELECT user_id::text FROM task_watchers WHERE task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?) ORDER BY created_at, user_id",
+                    String.class, workspace, UUID.fromString(p[6])));
+            // Empty when the comment is gone. The full text never leaves this service.
+            case "comment-excerpt" -> jdbc.queryForList("""
+                    SELECT content FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?)",
+                    String.class, UUID.fromString(p[7]), workspace, UUID.fromString(p[6])).stream().findFirst()
+                    .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");
             default -> throw new IllegalArgumentException();
         };
     }
