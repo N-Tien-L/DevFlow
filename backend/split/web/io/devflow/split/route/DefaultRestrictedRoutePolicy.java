@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Default fail-closed {@link RestrictedRoutePolicy} enforcing the frozen 194-row Appendix D matrix
+ * Default fail-closed {@link RestrictedRoutePolicy} enforcing the frozen 197-row Appendix D matrix
  * with strict security check ordering, literal-over-variable precedence, and zero SPA fallback.
  */
 public final class DefaultRestrictedRoutePolicy implements RestrictedRoutePolicy {

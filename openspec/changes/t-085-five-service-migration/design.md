@@ -164,7 +164,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
 
 ### 5. Gateway, identity, realtime and edge
 
-- Appendix D pins 194 controller mappings including M-003. Match method and exact segments,
+- Appendix D pins 197 controller mappings including M-003 and M-022. Match method and exact segments,
   literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
   overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
   boards/search (Board) and webhooks (Notification, closed). No wildcard workspace proxy.
@@ -456,14 +456,17 @@ For optional features require all corresponding consumers before opening the pro
 
 ## Appendix D. Restricted HTTP matrix v1
 
-The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes. **Required**
+The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
+M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
+confirms a LINK or REAUTH for the signed-in user who started it and never creates an account. Repository `test` and
+disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
 **Optional** stays closed until separately verified and included in the signed release
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. The proposed
-profile has 68 required, 12 optional and 114 closed entries. CI summary processing
+profile has 71 required, 12 optional and 114 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -516,6 +519,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/oauth/github/link` | Closed |
 | auth | POST | `/api/v1/auth/oauth/github/reauth` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/authorize` | Required |
+| auth | POST | `/api/v1/auth/oauth/mobile/complete` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/exchange` | Required |
 | auth | POST | `/api/v1/auth/refresh` | Required |
 | auth | POST | `/api/v1/auth/register` | Closed |
@@ -626,6 +630,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Closed |
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Closed |
 | board | PUT | `/api/v1/tasks/{taskId}/labels/{labelId}` | Closed |
+| gitci | DELETE | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}` | Required |
 | gitci | GET | `/api/v1/gitci/failures/clusters` | Closed |
 | gitci | GET | `/api/v1/gitci/health` | Closed |
 | gitci | GET | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed` | Closed |
@@ -642,6 +647,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/outbox/failed/{eventId}/requeue` | Closed |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories` | Required |
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/rotate-secret` | Closed |
+| gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
 | notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
 | notification | DELETE | `/api/v1/notifications/{id}` | Required |
 | notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |

@@ -38,6 +38,8 @@ subprojects {
 
     tasks.withType<Test> {
         useJUnitPlatform()
+        // CI keeps no test reports, so the log must carry the failure message, not only its line.
+        testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
 
         // Keep Docker Desktop context overrides available to Testcontainers in the test JVM,
         // even when a user-level .testcontainers.properties forces another strategy.
