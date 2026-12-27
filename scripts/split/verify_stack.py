@@ -26,13 +26,16 @@ bind_mounts = {
 }
 settings = {'REDIS_HOST', 'REDIS_PORT', 'SPLIT_BROKER_HOST', 'SPLIT_BROKER_PORT', 'SPLIT_BROKER_USER',
             'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE'}
-secret_files = {'POSTGRES_PASSWORD_FILE', 'REDIS_PASSWORD_FILE', 'SPLIT_BROKER_PASSWORD_FILE',
-                'SPLIT_INTERNAL_SECRET_FILE'}
 # Each belongs to one service and may only hold this value.
 fixed_values = {('gitci', 'SPLIT_GITCI_KEY_FILE'): '/run/secrets/gitci_key',  # recovery.py binds backups to this file
                 ('auth', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE'): '/run/secrets/auth_jwt_private',
                 ('auth', 'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'): '/run/secrets/auth_jwt_public',
-                ('auth', 'SPRING_CONFIG_IMPORT'): 'configtree:/run/secrets/auth-config/'}
+                ('auth', 'SPRING_CONFIG_IMPORT'): 'configtree:/run/secrets/auth-config/',
+                ('auth', 'REDIS_PASSWORD_FILE'): '/run/secrets/cache',
+                ('postgres', 'POSTGRES_PASSWORD_FILE'): '/run/secrets/admin',
+                **{(owner, 'SPLIT_BROKER_PASSWORD_FILE'): '/run/secrets/broker_password'
+                   for owner in owners if owner != 'auth'},
+                **{(name, 'SPLIT_INTERNAL_SECRET_FILE'): '/run/secrets/internal_hmac' for name in (*owners, 'gateway')}}
 runtime = {owner: (owner + '_runtime', 'db_password') for owner in owners}
 broker_client = [('broker_password', 'broker_password'), ('internal_hmac', 'internal_hmac')]
 # Every secret that a service may read, and the file below /run/secrets that holds it.
@@ -58,7 +61,6 @@ plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
-secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
             **{'migrate-' + owner: ['migrate'] for owner in owners}}
@@ -103,9 +105,11 @@ def reviewed_value(project, name, key, value):
         return name == 'auth' and (value == 'true' or value == 'false' and smoke_project.fullmatch(project) is not None)
     if key in ('DEVFLOW_SPLIT_JWT_KEY_ID', 'DEVFLOW_AUTH_MFA_ACTIVE_KEY', 'GITHUB_OAUTH_CLIENT_ID'):
         return name == 'auth' and plain_value.fullmatch(str(value)) is not None
-    if key in secret_files:
-        return secret_path.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None
+
+
+def secret_target(target):
+    return target if target.startswith('/') else '/run/secrets/' + target
 
 
 def check_policy(project, name, service):
@@ -126,10 +130,9 @@ def check_policy(project, name, service):
     for key, value in (service.get('environment') or {}).items():
         if not reviewed_value(project, name, key, value):
             raise ValueError(f'Unreviewed setting: {name} {key}')
-    root = '/run/secrets/'
-    secrets = [(s['source'], (s.get('target') or s['source']).removeprefix(root)) for s in service.get('secrets') or []]
-    if secrets != expected_secrets[name]:
-        raise ValueError(f'Unexpected secrets for {name}: got {secrets}, expected {expected_secrets[name]}')
+    secrets = [(s['source'], secret_target(s.get('target') or s['source'])) for s in service.get('secrets') or []]
+    if secrets != [(source, secret_target(target)) for source, target in expected_secrets[name]]:
+        raise ValueError(f'Unexpected secrets for {name}')
     build = service.get('build') or {}
     if (set(build) - {'context', 'dockerfile', 'args'}
             or build.get('args', {}) not in ({}, {'MODULE': 'gateway' if name == 'gateway' else 'service-' + name})):

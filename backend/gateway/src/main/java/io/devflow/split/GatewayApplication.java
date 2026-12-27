@@ -8,8 +8,9 @@ import java.nio.charset.StandardCharsets;
 
 public final class GatewayApplication {
     public static void main(String[] args) throws Exception {
-        if (args.length == 3 && "stomp-probe".equals(args[0])) {
-            runStompProbe(args[1], args[2]);
+        if (args.length == 2 && "stomp-probe".equals(args[0])) {
+            // The token comes on standard input to stay out of the process list.
+            runStompProbe(new String(System.in.readAllBytes(), StandardCharsets.US_ASCII).strip(), args[1]);
             return;
         }
         Management.start(() -> true, () -> {});

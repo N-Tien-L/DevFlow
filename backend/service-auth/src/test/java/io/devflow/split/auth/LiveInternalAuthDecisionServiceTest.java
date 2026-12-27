@@ -12,6 +12,7 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.CredentialKind;
 import io.devflow.split.contract.auth.InternalCallerOperation;
+import io.devflow.split.contract.auth.SplitJwtClaims;
 import io.devflow.split.contract.auth.SplitJwtVerificationResult;
 import io.devflow.split.contract.auth.SplitJwtVerifier;
 import io.devflow.split.contract.route.RouteTransport;
@@ -59,9 +60,10 @@ class LiveInternalAuthDecisionServiceTest {
             assertThat(response.get(1, TimeUnit.SECONDS)).isEqualTo("*1\r\n$4\r\nPING\r\n");
         }
         var runtime = new LiveInternalAuthDecisionService(jwt, state, probe, CLOCK);
+        acceptJwt();
         assertThat(runtime.evaluate(request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, "jwt")).httpStatus())
                 .isEqualTo(503);
-        verifyNoInteractions(jwt, state);
+        verifyNoInteractions(state);
     }
 
     @Test
@@ -72,9 +74,11 @@ class LiveInternalAuthDecisionServiceTest {
         assertThat(decisions.evaluate(expired).status()).isEqualTo(DENY_STALE_DECISION);
 
         AuthDecisionRequest sameAssertion = new AuthDecisionRequest("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT,
-                "invalid", null, "test", assertion, NOW, NOW.plusSeconds(2), true);
+                "jwt", null, "test", assertion, NOW, NOW.plusSeconds(2), true);
+        verifyNoInteractions(jwt);
+        acceptJwt();
         assertThat(decisions.evaluate(sameAssertion).status()).isEqualTo(UNAVAILABLE_DEPENDENCY);
-        verifyNoInteractions(jwt, state, redis);
+        verifyNoInteractions(state, redis);
     }
 
     @Test
@@ -125,21 +129,37 @@ class LiveInternalAuthDecisionServiceTest {
     }
 
     @Test
-    void rejectedJwtNeverFallsBackToPat() {
-        when(redis.getAsBoolean()).thenReturn(true);
+    void rejectedJwtNeverFallsBackToPatOrReachesAStore() {
         when(jwt.verifyAccessToken("jwt", NOW))
                 .thenReturn(SplitJwtVerificationResult.rejected(401, SplitJwtVerificationResult.CODE_INVALID_TOKEN));
         AuthDecisionResponse result = decisions.evaluate(request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, "jwt"));
         assertThat(result.status()).isEqualTo(DENY_INVALID_IDENTITY);
-        verifyNoInteractions(state);
+        var local = decisions.authenticateLocal("jwt", NOW.plusSeconds(2));
+        assertThat(local.status()).isEqualTo(401);
+        assertThat(local.code()).isEqualTo(SplitJwtVerificationResult.CODE_INVALID_TOKEN);
+        verifyNoInteractions(redis, state);
     }
 
     @Test
-    void requiredRedisProbeFailureProduces503BeforeJwtProcessing() {
+    void aTokenThatExpiresDuringTheChecksIsExpiredNotRevoked() {
+        Clock ticking = mock(Clock.class);
+        when(ticking.instant()).thenReturn(NOW, NOW, NOW, NOW.plusSeconds(1));
+        when(redis.getAsBoolean()).thenReturn(true);
+        when(state.isSessionLive(any(), any())).thenReturn(true);
+        when(jwt.verifyAccessToken("jwt", NOW)).thenReturn(SplitJwtVerificationResult.accepted(claims(NOW.plusSeconds(1))));
+        var local = new LiveInternalAuthDecisionService(jwt, state, redis, ticking)
+                .authenticateLocal("jwt", NOW.plusSeconds(2));
+        assertThat(local.status()).isEqualTo(401);
+        assertThat(local.code()).isEqualTo(SplitJwtVerificationResult.CODE_TOKEN_EXPIRED);
+    }
+
+    @Test
+    void requiredRedisProbeFailureProduces503BeforeTheLiveLookup() {
+        acceptJwt();
         when(redis.getAsBoolean()).thenThrow(new IllegalStateException("Redis unreachable"));
         AuthDecisionResponse result = decisions.evaluate(request("gateway", AUTH_VERIFY_SESSION, REST, ACCESS_JWT, "jwt"));
         assertUnavailable(result);
-        verifyNoInteractions(jwt, state);
+        verifyNoInteractions(state);
     }
 
     @Test
@@ -195,6 +215,16 @@ class LiveInternalAuthDecisionServiceTest {
             assertThat(LiveInternalAuthDecisionService.redisProbe("127.0.0.1", server.getLocalPort(), secretFile.toString()).getAsBoolean()).isTrue();
             responder.join(1000);
         }
+    }
+
+    private void acceptJwt() {
+        when(jwt.verifyAccessToken("jwt", NOW)).thenReturn(
+                SplitJwtVerificationResult.accepted(claims(NOW.plusSeconds(60))));
+    }
+
+    private static SplitJwtClaims claims(Instant expiresAt) {
+        return new SplitJwtClaims(UUID.randomUUID(), "user@example.test", "issuer", "audience", "access", 0,
+                UUID.randomUUID(), UUID.randomUUID(), "key", "EdDSA", NOW.minusSeconds(1), expiresAt);
     }
 
     private static void assertUnavailable(AuthDecisionResponse result) {
