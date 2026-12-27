@@ -11,8 +11,10 @@ import io.devflow.split.contract.transport.ReplayAuthorization;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +22,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -64,11 +68,23 @@ class NotificationCommentAndWatcherIntegrationTest {
         Optional<String> excerpt = Optional.of("Please check @mentioned");
         Optional<UUID> activeBoard = Optional.of(board);
         boolean boardAvailable = true;
+        boolean authAvailable = true;
         int excerptReads;
+        final List<Collection<UUID>> memberReads = new ArrayList<>();
+        final List<Duration> budgets = new ArrayList<>();
 
         @Override
-        public boolean isWorkspaceMember(UUID workspaceId, UUID userId) {
-            return workspace.equals(workspaceId) && members.contains(userId);
+        public NotificationScopedReadGateway within(Duration budget) {
+            budgets.add(budget);
+            return this;
+        }
+
+        @Override
+        public Set<UUID> currentMembers(UUID workspaceId, Collection<UUID> userIds) {
+            memberReads.add(List.copyOf(userIds));
+            if (!authAvailable) throw new IllegalStateException("Owner read unavailable");
+            return userIds.stream().filter(user -> workspace.equals(workspaceId) && members.contains(user))
+                    .collect(Collectors.toSet());
         }
 
         @Override
@@ -103,6 +119,7 @@ class NotificationCommentAndWatcherIntegrationTest {
         }
 
         private void requireBoard() {
+            assertThat(budgets).as("every read runs under the deadline of its event").isNotEmpty();
             if (!boardAvailable) throw new IllegalStateException("Owner read unavailable");
         }
     }
@@ -368,6 +385,70 @@ class NotificationCommentAndWatcherIntegrationTest {
         consumer.consume(commented(2, author), NOW);
         assertThat(types(assignee)).hasSize(1);
         assertThat(count("notification_receipts")).as("withheld alerts keep their receipt").isEqualTo(5);
+    }
+
+    @Test
+    void aLargeAudienceIsCheckedInOneReadAndEveryMemberHearsOnce() throws Exception {
+        var crowd = IntStream.range(0, 120).mapToObj(index -> UUID.randomUUID()).toList();
+        owners.members.addAll(crowd.subList(0, 110));
+        owners.watchers = crowd;
+
+        assertThat(consumer.consume(commented(1, author, mentioned), NOW))
+                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(owners.memberReads).as("one read for the whole audience, not one per person").hasSize(1);
+        assertThat(owners.memberReads.getFirst()).hasSize(122).doesNotContain(author);
+        assertThat(count("notifications")).as("110 watchers, the assignee and the mentioned user").isEqualTo(112);
+        assertThat(types(crowd.getLast())).as("a former member").isEmpty();
+    }
+
+    @Test
+    void anUnansweredMembershipReadAlertsNobodyUntilItIsAnswered() throws Exception {
+        owners.authAvailable = false;
+        var event = commented(1, author, mentioned);
+
+        assertThatThrownBy(() -> consumer.consume(event, NOW)).isInstanceOf(IllegalStateException.class);
+        assertThat(count("notifications")).isZero();
+        assertThat(count("split_transport_receipts")).isZero();
+        assertThat(pushed).isEmpty();
+
+        owners.authAvailable = true;
+        assertThat(consumer.consume(event, NOW)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(count("notifications")).as("the mentioned user, the assignee and the watcher").isEqualTo(3);
+    }
+
+    @Test
+    void anEventAndTheParkedEventsBehindItShareOneDeadline() throws Exception {
+        assertThat(consumer.consume(commented(2, author, mentioned), NOW))
+                .isEqualTo(ConsumerDeliveryOutcome.GAP_PARKED);
+        owners.budgets.clear();
+        owners.memberReads.clear();
+
+        assertThat(consumer.consume(subscribed(1, watcher, author), NOW))
+                .isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(owners.memberReads).as("one read for each of the two events").hasSize(2);
+        assertThat(owners.budgets).as("one deadline for both").hasSize(1).allSatisfy(budget ->
+                assertThat(budget).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(10)));
+    }
+
+    @Test
+    void anEventTypeWithoutAHandlerIsQuarantinedWithoutAReceiptOrARead() throws Exception {
+        var older = new NotificationSplitConsumer(data, store, owners,
+                (type, recipient, target, item) -> pushed.add(item), (recipient, stored) -> { }, Set.of("task.assigned"));
+        var event = commented(1, author, mentioned);
+
+        assertThat(older.consume(event, NOW)).isEqualTo(ConsumerDeliveryOutcome.QUARANTINED);
+
+        assertThat(reasons()).containsExactly("NOTIFICATION_HANDLER_NOT_ENABLED");
+        assertThat(count("split_transport_receipts")).isZero();
+        assertThat(count("notifications")).isZero();
+        assertThat(owners.memberReads).isEmpty();
+        assertThat(pushed).isEmpty();
+
+        // The event is kept, so a build with the handler delivers it on an audited replay.
+        replay(event);
+        assertThat(types(mentioned)).containsExactly("task.comment_mentioned");
     }
 
     private void channelOff(UUID user, String category) {

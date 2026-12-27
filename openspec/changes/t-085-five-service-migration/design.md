@@ -452,6 +452,11 @@ Confirm runtime coverage against traces and the assembled classpath.
 W2B.1 adds two private reads for Notification that have no call site in the monolith: `comment-excerpt` from Board,
 and `actor` from Auth, which GitCI already used, to skip the author of a pull request.
 
+The recipients of an alert are checked with one `members` read from Auth for up to 100 users, open to
+Notification only. Auth answers for every requested user; a missing or late answer is a failed read. One
+delivery, with the parked events it releases, waits at most 10 seconds for all its reads. After that it is
+retried and alerts nobody.
+
 ## Appendix B. Owned catalog
 
 PostgreSQL 17 rehearsal from V1–V49, counting constraint-backed indexes too.

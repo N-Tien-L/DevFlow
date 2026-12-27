@@ -1,7 +1,10 @@
 package io.devflow.split.notification;
 
+import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -12,7 +15,11 @@ import java.util.UUID;
  */
 public interface NotificationScopedReadGateway {
 
-    boolean isWorkspaceMember(UUID workspaceId, UUID userId);
+    /** The same reads, which together may take at most {@code budget}. A read after that throws. */
+    NotificationScopedReadGateway within(Duration budget);
+
+    /** Those of {@code userIds} who are active members now. Throws unless Auth answered for every one of them. */
+    Set<UUID> currentMembers(UUID workspaceId, Collection<UUID> userIds);
 
     List<UUID> currentOrderedAssigneeIds(UUID workspaceId, UUID taskId);
 

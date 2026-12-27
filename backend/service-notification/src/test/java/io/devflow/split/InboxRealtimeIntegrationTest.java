@@ -11,6 +11,7 @@ import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.notification.NotificationOfflineReplayCommand;
+import io.devflow.split.notification.AssigneeOnlyReads;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -250,7 +251,7 @@ class InboxRealtimeIntegrationTest {
     }
 
     private NotificationScopedReadGateway reads(UUID... assignees) {
-        return new NotificationScopedReadGateway() {
+        return new AssigneeOnlyReads() {
             public boolean isWorkspaceMember(UUID in, UUID user) { return workspace.equals(in) && !outsider.equals(user); }
             public List<UUID> currentOrderedAssigneeIds(UUID in, UUID on) { return List.of(assignees); }
             public Optional<UUID> activeBoardId(UUID in, UUID on) { return Optional.of(board); }

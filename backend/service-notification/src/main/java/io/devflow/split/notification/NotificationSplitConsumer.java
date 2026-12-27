@@ -18,6 +18,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -46,6 +47,7 @@ public final class NotificationSplitConsumer {
     private final NotificationScopedReadGateway scopedReadGateway;
     private final AlertPush push;
     private final InboxPush inboxPush;
+    private final Set<String> handledEventTypes;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Called once per new inbox item, after its transaction commits. */
@@ -85,11 +87,23 @@ public final class NotificationSplitConsumer {
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push,
             InboxPush inboxPush) {
+        this(notificationDataSource, transportStore, scopedReadGateway, push, inboxPush, SUPPORTED_EVENT_TYPES);
+    }
+
+    /** {@code handledEventTypes} stands for a build that lacks a handler for a type the broker may already deliver. */
+    NotificationSplitConsumer(
+            DataSource notificationDataSource,
+            JdbcSplitTransportStore transportStore,
+            NotificationScopedReadGateway scopedReadGateway,
+            AlertPush push,
+            InboxPush inboxPush,
+            Set<String> handledEventTypes) {
         this.push = push;
         this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
         this.transportStore = transportStore;
         this.scopedReadGateway = scopedReadGateway;
+        this.handledEventTypes = Set.copyOf(handledEventTypes);
     }
 
     public void stop() {
@@ -103,6 +117,12 @@ public final class NotificationSplitConsumer {
     public boolean isRunning() {
         return running.get();
     }
+
+    /**
+     * Longest time that one delivery may wait for Auth and Board, including the parked events it releases.
+     * There is only one consumer, so a slow owner must not hold every later alert. A delivery over it is retried.
+     */
+    private static final Duration PREFLIGHT_BUDGET = Duration.ofSeconds(10);
 
     /** Stored type of an item for a mentioned user. It is not an event: the event is {@code task.commented}. */
     private static final String MENTIONED = "task.comment_mentioned";
@@ -127,7 +147,7 @@ public final class NotificationSplitConsumer {
                 || envelope.containsForbiddenPayloadContent()) {
             return transportStore.consumeInTransaction(CONSUMER, envelope, now, null);
         }
-        if (!SUPPORTED_EVENT_TYPES.contains(type)) {
+        if (!handledEventTypes.contains(type)) {
             // Requeueing would hold the queue ahead of CI alerts. Keep the event for an audited replay instead.
             transportStore.quarantine(CONSUMER, envelope, "NOTIFICATION_HANDLER_NOT_ENABLED", 1, now);
             return ConsumerDeliveryOutcome.QUARANTINED;
@@ -144,11 +164,12 @@ public final class NotificationSplitConsumer {
         Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
         Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
-        audiences.put(envelope, resolveAudience(envelope, validated));
+        var reads = scopedReadGateway.within(PREFLIGHT_BUDGET);
+        audiences.put(envelope, resolveAudience(reads, envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
             var parkedPayload = validatePayload(parked);
             payloads.put(parked, parkedPayload);
-            audiences.put(parked, resolveAudience(parked, parkedPayload));
+            audiences.put(parked, resolveAudience(reads, parked, parkedPayload));
         }
         List<Alert> alerts = new ArrayList<>();
         var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
@@ -319,13 +340,13 @@ public final class NotificationSplitConsumer {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
-    private Audience resolveAudience(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
-            throws SQLTransientException {
-        var recipients = resolveRecipients(envelope, validated);
+    private static Audience resolveAudience(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            ValidatedNotificationPayload validated) throws SQLTransientException {
+        var recipients = resolveRecipients(reads, envelope, validated);
         if (recipients.isEmpty()) {
             return Audience.NOBODY;
         }
-        UUID board = scopedReadGateway.activeBoardId(envelope.workspaceId(), validated.taskId()).orElse(null);
+        UUID board = reads.activeBoardId(envelope.workspaceId(), validated.taskId()).orElse(null);
         if (board == null) {
             return Audience.NOBODY;
         }
@@ -333,14 +354,14 @@ public final class NotificationSplitConsumer {
             return new Audience(board, recipients, null);
         }
         // Deleted since: there is nothing left to show.
-        return scopedReadGateway.commentExcerpt(
+        return reads.commentExcerpt(
                         envelope.workspaceId(), validated.taskId(), validated.comment().commentId())
                 .map(excerpt -> new Audience(board, recipients, requirePlainExcerpt(excerpt))).orElse(Audience.NOBODY);
     }
 
     /** Current members only, each once, without the user who caused the event. */
-    private List<Recipient> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
-            throws SQLTransientException {
+    private static List<Recipient> resolveRecipients(NotificationScopedReadGateway reads, SplitEventEnvelope envelope,
+            ValidatedNotificationPayload validated) throws SQLTransientException {
         String type = envelope.eventType();
         if (validated.summary() != null || "task.created".equals(type)) {
             return List.of();
@@ -348,12 +369,12 @@ public final class NotificationSplitConsumer {
         UUID workspace = envelope.workspaceId();
         Map<UUID, String> candidates = new LinkedHashMap<>();
         if ("task.assigned".equals(type)) {
-            if (assignees(workspace, validated.taskId()).contains(validated.targetUserId())) {
+            if (assignees(reads, workspace, validated.taskId()).contains(validated.targetUserId())) {
                 candidates.put(validated.targetUserId(), type);
             }
         } else if ("task.watcher_subscribed".equals(type)) {
             if (!validated.targetUserId().equals(validated.actorId())
-                    && watchers(workspace, validated.taskId()).contains(validated.targetUserId())) {
+                    && watchers(reads, workspace, validated.taskId()).contains(validated.targetUserId())) {
                 candidates.put(validated.targetUserId(), type);
             }
         } else {
@@ -361,31 +382,32 @@ public final class NotificationSplitConsumer {
             if (validated.comment() != null) {
                 validated.comment().mentionedUserIds().forEach(user -> candidates.put(user, MENTIONED));
             }
-            assignees(workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
-            watchers(workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
+            assignees(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
+            watchers(reads, workspace, validated.taskId()).forEach(user -> candidates.putIfAbsent(user, type));
         }
         candidates.remove(null);
         if (candidates.isEmpty()) {
             return List.of();
         }
         UUID actor = validated.actorGithubId() == null ? validated.actorId()
-                : scopedReadGateway.userIdByGitHubId(validated.actorGithubId()).orElse(null);
+                : reads.userIdByGitHubId(validated.actorGithubId()).orElse(null);
         candidates.remove(actor);
-        List<Recipient> eligible = new ArrayList<>();
-        candidates.forEach((user, alertType) -> {
-            if (scopedReadGateway.isWorkspaceMember(workspace, user)) {
-                eligible.add(new Recipient(user, alertType));
-            }
-        });
-        return List.copyOf(eligible);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        candidates.keySet().retainAll(reads.currentMembers(workspace, candidates.keySet()));
+        return candidates.entrySet().stream()
+                .map(candidate -> new Recipient(candidate.getKey(), candidate.getValue())).toList();
     }
 
-    private List<UUID> assignees(UUID workspace, UUID task) throws SQLTransientException {
-        return requireAnswer(scopedReadGateway.currentOrderedAssigneeIds(workspace, task), "assignee");
+    private static List<UUID> assignees(NotificationScopedReadGateway reads, UUID workspace, UUID task)
+            throws SQLTransientException {
+        return requireAnswer(reads.currentOrderedAssigneeIds(workspace, task), "assignee");
     }
 
-    private List<UUID> watchers(UUID workspace, UUID task) throws SQLTransientException {
-        return requireAnswer(scopedReadGateway.watcherIds(workspace, task), "watcher");
+    private static List<UUID> watchers(NotificationScopedReadGateway reads, UUID workspace, UUID task)
+            throws SQLTransientException {
+        return requireAnswer(reads.watcherIds(workspace, task), "watcher");
     }
 
     private static List<UUID> requireAnswer(List<UUID> users, String lookup) throws SQLTransientException {
