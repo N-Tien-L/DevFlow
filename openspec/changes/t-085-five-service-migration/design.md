@@ -18,13 +18,16 @@ PostgreSQL database, in-process Spring events, in-memory STOMP simple broker, an
   databases and separate runtime/migration credentials, plus a gateway without business storage.
 - Real end-to-end flow across all five services with durable RabbitMQ events, recovery evidence
   and web + mobile demo compatibility.
-- Explicit, testable restricted release profile and seed/bootstrap for synthetic demo data.
+- Feature parity with the monolith on the split stack, delivered in verified waves (§9,
+  owner decision of 27 December 2026).
+- Explicit, testable default-deny route profile and seed/bootstrap for synthetic demo data.
 - Single-host Docker Compose deployment with TLS edge and rehearsed backup/restore/rollback.
 
 **Non-Goals:**
-- Full parity of all 194 routes and all 23 event types' monolith guarantees.
-- Atomic cross-database workspace erasure, account-deletion reconciliation, lifecycle-generation
-  fencing and cross-database audit snapshot protocol (deferred OpenSpec changes).
+- Identical in-process transaction guarantees across services. Cross-service effects are
+  eventually consistent through the outbox and are documented where users can notice them.
+- A guarantee that the deferrable group (§9 W6) ships: workspace erasure, account deletion,
+  permanent board, column and task deletion, and cross-database audit snapshots.
 - Kubernetes/service mesh, multi-region, autoscaling, general public production opening.
 - New business features or mobile UI scope beyond M-003 integration.
 
@@ -67,9 +70,13 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   lock/check local versions in the transaction and restart preflight on conflict. Never
   wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
   before effects. No claim of global serialization against concurrent revocation.
-  Freeze membership changes and destructive lifecycle operations until fenced contracts exist.
-- Auth never calls Board for login, membership or settings in the demo. Return an unset
-  optional default board without dereferencing it. Audit aggregation stays closed.
+  Keep membership changes closed until W3 proves that removal and role changes apply to the
+  next protected request, socket action and delivery in every service. Keep destructive
+  lifecycle operations closed until fenced contracts exist (W6).
+- Auth never calls Board for login or membership. Until W3, return an unset optional default
+  board without dereferencing it. W3 may add one bounded scoped read to validate and show the
+  default board in workspace settings. A Board outage must not block login or other settings.
+  Audit aggregation stays closed until W6.
   Persist authenticated webhook receipt and work before acknowledging. Resolve task links
   off the request path. GitCI owns V38/V44 failure clustering. Optional embeddings run
   only in its worker with deterministic fallback. AI fetches only a bounded verified log
@@ -199,7 +206,8 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   Require browser binding for web, PKCE S256 and exact `devflow://oauth/github/callback`
   for mobile. Bind state, redirect and channel, use single-use 60-second mobile handoffs
   without cookies. Guard both paths in `GitHubSignInService` before provisioning.
-  Never auto-link by email, activate, replace or create users. Allow only prebound demo
+  While registration is closed, never auto-link by email, activate, replace or create users.
+  Once W3 opens it, follow the main `github-identity` spec. Until then allow only prebound demo
   identities on OAuth and approved users on login, exchange, refresh and reauth.
   Preserve MFA challenges and password safeguards.
 - Gateway terminates STOMP `/ws` with Upgrade. Accept absent Origin at handshake only,
@@ -210,23 +218,23 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   private relay with per-stream order. Evict on access loss. Board presence is ephemeral,
   single replica with disconnect/expiry cleanup. Refetch board and inbox on reconnect
   or gaps. Cancel optional chat on disconnect and isolate sessions.
-- MCP defaults closed. If tested, proxy GET `/sse` and POST `/mcp/message?sessionId=…`
+- MCP stays closed until W5 verifies it. Then proxy GET `/sse` and POST `/mcp/message?sessionId=…`
   to AI with buffering disabled at both hops for SSE and MCP. GET streams incremental
   events, POST carries JSON-RPC. Only `/sse`, `/sse/**`, `/mcp/**` permit PATs and
   only explicit routes open. MCP requires the PAT alone without JWT or browser `sid`.
   Auth checks the active approved account, `dfp_` SHA-256 lookup, expiry, revocation
   and `mcp` scope. Bind the AI session to owner and token, authorize tools
   individually, throttle per token and terminate on revocation or verification failure.
-  If enabled, issue the PAT through a private operator flow using Auth and deliver it
-  once through a secret store. Keep token management off the public demo.
+  Users manage their own PATs through the Auth token routes opened in W3. Show a token once.
 
-### 6. Restricted release profile and seed
+### 6. Default-deny route profile and seed
 
 - Default-deny at gateway (route absent, 404) and each service (403/404, RFC 7807).
   Missing or inconsistent policy blocks readiness. Cover direct calls, alternate
   handlers, bulk operations, consumers and scheduled jobs. No resource disclosure,
   domain writes, grants or outgoing effects on denial. Keep task/board hard deletes
   off because they invoke reference cleanup. Forbid equivalent actions in allowed edits.
+  Bulk edits, automation and scheduled jobs open with their wave in §9, not before.
   Defer erasure (P0-1), lifecycle fencing (P0-2), account cleanup (P0-3) and cross-store
   audit snapshot/export (P0-5) to separate changes. Require P0-4 authorization,
   P1-1 gateway smoke and process tests, P1-2 signed scope and denial evidence.
@@ -305,6 +313,42 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   this mode with a preissued short-lived credential and audited GET allowlist.
   Prove no login, refresh or business/session mutation. Observe at least 30 minutes.
 
+### 9. Feature parity waves
+
+A closed route is work not yet moved, not a product decision. Appendix D shows the profile
+that is enforced now. Each wave changes its Appendix D rows, `AppendixDRouteMatrix` and the
+expected counts in the same PR as the code, so the matrix never claims an unserved route.
+
+| Wave | Content | Routes to open |
+|---|---|---|
+| W1 | Web UI in the split stack behind the same edge. STOMP subscribe, board refresh hints, presence and inbox push through the gateway relay | 0 |
+| W2A | Board-local features: sprints, backlog, labels, custom fields, reports, templates, checklists, filters, links, archive, schedule, export | 51 |
+| W2B | Board features with cross-service effects: comments, reactions, watchers, automation, recurring tasks, bulk edits, plus attachments and saving an AI draft | 18 + 6 optional |
+| W3 | Accounts and workspaces: registration, verification, password recovery, workspace create and update, invitations, members, ownership transfer, PATs, web GitHub link and unlink | 20 |
+| W4 | A real AI provider, the AI routes and chat streaming | 6 optional |
+| W5 | Public signed GitHub webhook, GitCI clusters, outbox operations and secret rotation, notification email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs | 8 GitCI + 6 Notification |
+| W6 | Deferrable: delete workspace, account, board, column and task. Combined audit log and export | 7 |
+
+W1 to W5 open 115 of the 126 rows that are Closed or Optional. The four closed owner `health`
+rows stay closed because probes are private. W6 covers the other seven.
+
+- A wave is done when its routes work through the gateway from the web UI, its events and
+  jobs run in the owning service, and denial, outage and replay checks pass. Opening a route
+  whose event has no consumer, or whose job does not run, does not count as parity.
+- A closed Board route can publish an event the split transport does not accept yet, such as
+  `task.commented` or `task.watcher_subscribed`. Add the producer, the binding and the consumer
+  before opening the route.
+- Each scheduled job runs in one owner only. The comparison `app` never runs against split
+  databases.
+- W3 keeps bot verification, rate limits, email verification and generic error responses.
+  Opening registration on a hosted target still needs owner approval.
+- W4 and W5 call paid or external providers only with owner-supplied credentials. A
+  deterministic or stub provider is labelled in the UI evidence and never reported as live.
+- W1 comes first because every later wave is demonstrated through it. W2A, W3 and W4 can then
+  run in parallel if one session at a time edits the route matrix, gateway and Compose files.
+- If time runs out, cut from the end of the order: W6 first, then the least visible W5 items.
+  Record each cut as a known limitation. Never cut authorization, durability or restore checks.
+
 ### Migration sequence
 
 Use the existing worktree. Gate A requires isolated boot, early deny rules, bootstrap
@@ -347,7 +391,8 @@ See [tasks](tasks.md) for dated stops. General production is separately gated.
   and repeat cold start, login, inbox, AI summary and authenticated WSS against the
   candidate with excluded routes closed. A build failure, retry loop, missing proof
   or failed smoke blocks promotion. Repeat after any relevant change.
-- Start optional features closed. The 78 h ceiling is high risk. Measure the host
+- Parity adds work beyond the 78 h planned for the restricted profile. The parity plan sets
+  a feature freeze that leaves time for rehearsal. Measure the host
   before promotion and use the last verified isolated flow or a labeled recording
   if mandatory evidence is missing.
 
@@ -426,7 +471,7 @@ start empty. The optional GitCI HNSW index adds one to the plain catalog.
 
 Five private decisions, four deferred lifecycle events, one local event and thirteen
 distributed types. Source and target describe contract participants, including future
-cleanup responsibilities. Deferred operations cannot emit, consume or replay on demo.
+cleanup responsibilities. Deferred operations cannot emit, consume or replay until W6 (§9).
 For optional features require all corresponding consumers before opening the producer.
 
 | Name | Producer | Consumer or responder | Pattern and guard |
@@ -468,8 +513,8 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 **Optional** stays closed until separately verified and included in the signed release
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
-Unlisted verbs, paths and newly discovered handlers default closed. The proposed
-profile has 71 required, 12 optional and 114 closed entries. CI summary processing
+Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
+open by wave (§9), and this table changes with each wave. The current profile has 71 required, 12 optional and 114 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |

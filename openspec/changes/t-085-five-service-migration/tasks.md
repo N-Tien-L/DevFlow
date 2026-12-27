@@ -6,10 +6,12 @@ or a documented rehearsal criterion. Use H2 for fast API tests, Testcontainers f
 PostgreSQL and RabbitMQ behavior, Vitest for SPA changes and real processes for gates.
 Record failures, reruns and evidence daily. Tien implements and verifies every numbered migration task.
 Xuan supplies the Expo revision and advises on Board, GitCI and local Docker contracts.
-No parallel backend capacity or worker assignments. Reassess remaining hours every evening.
+Tien may run parallel agent sessions on separate waves. Reassess remaining hours every evening.
 
 21 December 2026 through 3 January 2027. D1 2 h, D2–D13 6 h each, D14 4 h buffer.
-78 h is a ceiling. Defense on 4 January. Start with optional features closed.
+78 h was the ceiling for the restricted profile. Defense on 4 January. On 27 December the owner
+set full feature parity as the goal (design §9). Section 14 holds that work and runs before the
+candidate freeze in 11.2, so the D10 to D12 dates move to the freeze date set in 14.1.
 A missed gate blocks promotion until the missing evidence passes. Preserve mobile,
 authorization, durability, restore and five service/database boundaries throughout.
 
@@ -77,8 +79,8 @@ authorization, durability, restore and five service/database boundaries througho
 
 - [ ] 9.1 Fail deployment checks on exposed ports, leaked secrets, wrong caps or permissive policies. Port `BoardPresenceStompIntegrationTest` and `WebSocketNativeOriginIntegrationTest` with revoke, destination spoofing, restart and lost-hint cases.
 - [ ] 9.2 D7 deploy isolated staging with pinned images, private metrics, TLS, persistent volumes and separate DNS/secrets. Repeat device TLS, authenticated WSS and real OAuth on the staging domain with Expo. Retire the temporary endpoint and callback after successful cutover. Test web and mobile startup without closed APIs. Measure cold start and exercise the mobile inbox.
-- [ ] 9.3 D8 complete the four producer paths per design §5, keeping chat disabled unless verified. Prove recipient isolation, session eviction and reconnect refetch with two browsers and Expo. Record a controlled GitHub Actions failure separately from fixtures.
-- [ ] 9.4 Verify all optional paths stay denied. Only open MCP or chat after `McpServerIntegrationTest` or `ChatStompIntegrationTest` respectively plus PAT/session, unbuffered stream and cancellation checks as applicable. Record live push, LLM, email and attachments only when verified.
+- [ ] 9.3 D8 complete the four producer paths per design §5, keeping chat closed until 14.6 passes. Prove recipient isolation, session eviction and reconnect refetch with two browsers and Expo. Record a controlled GitHub Actions failure separately from fixtures.
+- [ ] 9.4 Verify every path that is still closed stays denied. Only open MCP or chat after `McpServerIntegrationTest` or `ChatStompIntegrationTest` respectively plus PAT/session, unbuffered stream and cancellation checks as applicable. Record live push, LLM, email and attachments only when verified.
 
 ## 10. D9 — Gate C, failure and recovery
 
@@ -97,6 +99,22 @@ authorization, durability, restore and five service/database boundaries througho
 - [ ] 12.1 Check every claim against traces, baseline SHA, actual demo scope and benchmark provenance. Flag missing mobile, GitCI clustering, Auth authority, TLS or recovery evidence.
 - [ ] 12.2 D12 align architecture, charter, T-043/T-044/T-045, smoke plan, diagrams, slides and report sources including `docs/complete-report` and `docs/pttk-report`. Prepare an 8–10 minute recording and verify offline playback.
 - [ ] 12.3 D13 perform two timed rehearsals including isolation, restart and mobile. Reserve D14 for credential, device, domain, backup and video checks only. Pin last verified evidence.
+
+## 14. Feature parity waves (before 11.2)
+
+Each wave starts with failing gateway tests for its routes and ends with the Appendix D rows,
+`AppendixDRouteMatrix` and counts updated in the same PR. Follow "Opening a closed route" in
+`.agents/skills/backend-dev/references/split-runtime.md`.
+
+- [ ] 14.1 Write the detailed parity plan: slices with files, tests, dependencies and estimates, the session split, the feature freeze date and the cut order. Get owner approval before coding.
+- [ ] 14.2 W1: serve the web UI from the split stack and complete STOMP subscribe, board hints, presence and inbox push. Prove two-browser updates, access loss and reconnect refetch.
+- [ ] 14.3 W2A: open the 51 Board-local routes. Prove conflicts, foreign-workspace denial and use from the web UI.
+- [ ] 14.4 W2B: open comments, reactions, watchers, automation, recurring tasks, bulk edits, attachments and draft saving. Add the missing producers, bindings and consumers first and prove replay creates no duplicate effect.
+- [ ] 14.5 W3: open registration, recovery, workspaces, invitations, members, ownership, PATs and web GitHub link and unlink. Prove removal and role changes in every service, abuse limits and login during a Board outage.
+- [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
+- [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
+- [ ] 14.8 W6, deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
+- [ ] 14.9 Verify parity: compare the main specs with the split stack, stop each service in turn, run all split suites and publish the list of remaining limitations.
 
 ## 13. Verification and PR
 
