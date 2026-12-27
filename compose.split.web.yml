@@ -91,6 +91,16 @@ services:
       # Made-up demo addresses have no mail server.
       REGISTRATION_MX_CHECK_ENABLED: ${DEVFLOW_MAIL_DOMAIN_CHECK:-false}
 
+  notification:
+    networks: [apps, data, mail]
+    environment:
+      FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
+      # Alerts and digests go to the inbox above only, because this service has no way to the internet. Set it empty to
+      # send none.
+      MAIL_HOST: ${DEVFLOW_ALERT_MAIL_HOST-mailpit}
+      MAIL_PORT: "1025"
+      MAIL_STARTTLS: "false"
+
   ai:
     environment:
       # A labelled, repeatable summary until a real provider is connected.

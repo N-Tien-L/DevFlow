@@ -68,7 +68,9 @@ expected_secrets = {
     **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
 }
 # The networks with a way out, and the only services that may join each.
-open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'mail': {'auth', 'mailpit'}} if web_mode else {}
+open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'mail': {'auth', 'notification', 'mailpit'}} if web_mode else {}
+# Notification has no way to the internet, so its alert emails can only go to the inbox next door.
+alert_mail = {'MAIL_HOST': ('', 'mailpit'), 'MAIL_PORT': ('1025',), 'MAIL_STARTTLS': ('false',)}
 closed_members = {'web': {'apps', 'edge'}, 'mailpit': {'mail'}}
 loopback_targets = {'web': 443, 'mailpit': 8025} if web_mode else {}
 users = {'web': '101:101', 'mailpit': '65534:65534'}
@@ -120,7 +122,9 @@ def reviewed_value(project, name, key, value):
     if key in {fixed for _, fixed in fixed_values}:
         return value == fixed_values.get((name, key))
     if key == 'FRONTEND_BASE_URL':
-        return name == 'auth' and public_origin(str(value))
+        return name in ('auth', 'notification') and public_origin(str(value))
+    if name == 'notification' and key in alert_mail:
+        return str(value) in alert_mail[key]
     if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
         return name == 'auth' and (value == '' or dns_name.fullmatch(str(value)) is not None)
     if key in ('GITHUB_OAUTH_ENABLED', 'MAIL_STARTTLS', 'REGISTRATION_MX_CHECK_ENABLED'):
@@ -219,8 +223,8 @@ def loopback_port(name, service):
 
 
 def check_web(config):
-    """The edge, the gateway and Auth must agree on the address, the origin and the bot check."""
-    web, gateway, auth = (services[name] for name in ('web', 'gateway', 'auth'))
+    """The edge and the services behind it must agree on the address, the origin and the bot check."""
+    web, gateway, auth, notification = (services[name] for name in ('web', 'gateway', 'auth', 'notification'))
     [subnet] = config['networks']['apps']['ipam'].get('config') or [{}]
     prefix = str(subnet.get('subnet', '')).removesuffix('.0/24')
     if not apps_prefix.fullmatch(prefix) or prefix.count('.') != 2 or subnet != {
@@ -234,8 +238,8 @@ def check_web(config):
     host = web['environment']['DEVFLOW_EDGE_HOST']
     origin = f"https://{host}:{web['ports'][0]['published']}"
     if (gateway['environment'].get('DEVFLOW_ALLOWED_ORIGINS') != origin
-            or auth['environment'].get('FRONTEND_BASE_URL') != origin):
-        raise ValueError('Gateway and Auth must use the public origin of web')
+            or any(service['environment'].get('FRONTEND_BASE_URL') != origin for service in (auth, notification))):
+        raise ValueError('Gateway, Auth and Notification must use the public origin of web')
     # Cloudflare publishes these keys, so anybody passes the bot check with them.
     if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not host.endswith('.localhost'):
         raise ValueError('A published Turnstile test key is only for localhost')

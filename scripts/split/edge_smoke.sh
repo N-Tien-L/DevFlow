@@ -117,6 +117,11 @@ talk_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\
 talk_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"name":"To do","statusCategory":"TODO"}' | token id)
 talk_task=$(edge_as "$edge_access" POST "/columns/$talk_column/tasks" -d '{"title":"Talk"}' | token id)
 [[ "$(status_as "$newcomer_access" POST "/tasks/$talk_task/watchers")" == 201 ]]
+# Mentions are mailed at once and other comments wait for the digest.
+[[ "$(status_as "$newcomer_access" PUT /notifications/preferences -d '{"version":0,"zoneId":"UTC","digestTime":"08:00",
+    "channels":{"ASSIGNMENT":{"inApp":true,"email":"OFF"},"COMMENT":{"inApp":true,"email":"DAILY"},
+    "MENTION":{"inApp":true,"email":"IMMEDIATE"},"CI_FAILURE":{"inApp":true,"email":"OFF"},
+    "DEADLINE_RISK":{"inApp":true,"email":"OFF"}}}')" == 200 ]]
 [[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d "{\"content\":\"@new look <b>here</b>\",
     \"mentions\":[{\"userId\":\"$newcomer_id\",\"start\":0,\"end\":4}]}")" == 201 ]]
 comment_alerts() {  # access token; prints type and content of each item about the task
@@ -132,6 +137,29 @@ done
 [[ "$alerts" == 'task.comment_mentioned You were mentioned in a comment on T-'*': @new look <b>here</b>' &&
     "$alerts" != *$'\n'* && -z "$(comment_alerts "$edge_access")" ]] ||
     { echo "FAIL comment alert: ${alerts:-none}" >&2; exit 1; }
+# The same mention arrives once by email, with a link to the task and none of the comment's text.
+alert_mail=
+for i in {1..20}; do
+    alert_mail=$(curl -s --max-time 5 --get --data-urlencode "query=to:$newcomer subject:mention" \
+        "http://127.0.0.1:$DEVFLOW_INBOX_PORT/view/latest.txt") || true
+    [[ "$alert_mail" != *"$origin/boards/$talk_board?task=$talk_task"* ]] || break
+    sleep 1
+done
+[[ "$alert_mail" == *"Comment mention"*"$origin/boards/$talk_board?task=$talk_task"* && "$alert_mail" != *look* ]] ||
+    { echo "FAIL no usable alert email arrived" >&2; exit 1; }
+[[ "$(status_as "$edge_access" POST "/tasks/$talk_task/comments" -d '{"content":"For the digest"}')" == 201 ]]
+digest_total() { edge_as "$1" GET /notifications/digest/preview | token total; }
+for i in {1..8}; do  # The preview allows ten requests per minute.
+    waiting=$(digest_total "$newcomer_access")
+    [[ "$waiting" != 1 ]] || break
+    sleep 2
+done
+[[ "$waiting" == 1 && "$(digest_total "$edge_access")" == 0 ]] ||
+    { echo "FAIL digest preview: got $waiting, expected 1 for the watcher and 0 for the author" >&2; exit 1; }
+alert_count=$(curl -s --max-time 5 --get --data-urlencode "query=to:$newcomer subject:mention" \
+    "http://127.0.0.1:$DEVFLOW_INBOX_PORT/api/v1/search" | token messages_count)
+[[ "$alert_count" == 1 ]] || { echo "FAIL $alert_count alert emails for one mention" >&2; exit 1; }
+echo "Alert email and digest preview: PASS"
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
