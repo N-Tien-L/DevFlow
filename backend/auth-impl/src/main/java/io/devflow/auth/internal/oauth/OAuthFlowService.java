@@ -121,12 +121,14 @@ public class OAuthFlowService {
     }
 
     /**
-     * Starts a cookie-less native mobile LOGIN flow bound to client PKCE {@code S256}.
+     * Starts a cookie-less native mobile flow bound to client PKCE {@code S256}.
      * Rejects non-{@code S256} methods, malformed challenge/state, or non-allowlisted redirect URIs with
      * {@code 400 OAUTH_PKCE_INVALID} before persisting any row.
+     *
+     * @param user null for {@link OAuthIntent#LOGIN}, the signed-in user for LINK and REAUTH
      */
     @Transactional
-    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request) {
+    public StartedFlow startMobile(MobileOAuthAuthorizeRequest request, OAuthIntent intent, UserEntity user) {
         if (!"S256".equals(request.codeChallengeMethod())) {
             throw pkceInvalid("Only S256 PKCE code challenge method is supported.");
         }
@@ -146,13 +148,15 @@ public class OAuthFlowService {
         flowRepository.save(OAuthFlowEntity.mobile(
                 generator.hash(state),
                 generator.hash(request.codeChallenge()),
+                intent,
+                user,
                 verifier,
                 expiresAt,
                 request.codeChallenge(),
                 request.redirectUri(),
                 request.state()));
 
-        return new StartedFlow(buildAuthorizeUrl(state, verifier, OAuthIntent.LOGIN), null);
+        return new StartedFlow(buildAuthorizeUrl(state, verifier, intent), null);
     }
 
     /**
@@ -182,7 +186,7 @@ public class OAuthFlowService {
             throw OAuthFailure.stateInvalid();
         }
         if (clientType == OAuthClientType.MOBILE) {
-            if (intent != OAuthIntent.LOGIN
+            if (intent == OAuthIntent.MFA_ENROLLMENT
                     || pkceCodeChallenge == null
                     || clientState == null
                     || !mobileProperties.isAllowedRedirectUri(mobileRedirectUri)
@@ -191,7 +195,7 @@ public class OAuthFlowService {
                             bindingHash.getBytes(StandardCharsets.US_ASCII))) {
                 throw OAuthFailure.stateInvalid();
             }
-            return new ConsumedFlow(intent, null, verifier, OAuthClientType.MOBILE,
+            return new ConsumedFlow(intent, userId, verifier, OAuthClientType.MOBILE,
                     pkceCodeChallenge, mobileRedirectUri, clientState, null, null);
         }
         if (bindingNonce == null || bindingNonce.length() > 128 || !MessageDigest.isEqual(

@@ -428,6 +428,20 @@ class CiFailureWorkerAndContractIntegrationTest extends SharedPostgresDatabase {
     }
 
     @Test
+    void disconnectedRepositoryStopsThePendingDownloadWithoutCallingGitHub() throws Exception {
+        UUID pipeline = seedPendingFailure(REPOSITORY, "2201", 1);
+        jdbc.update("UPDATE repositories SET disconnected_at=now() WHERE id=?", REPOSITORY);
+
+        fetch.runOne();
+
+        org.mockito.Mockito.verify(github, org.mockito.Mockito.never()).fetch(any(), anyLong());
+        assertThat(logStatus(pipeline)).isEqualTo("UNAVAILABLE");
+        assertThat(jobMap(pipeline)).containsEntry("status", "FAILED")
+                .containsEntry("error_code", "REPOSITORY_BINDING_CHANGED");
+        assertThat(count("ci_failure_event_outbox")).isZero();
+    }
+
+    @Test
     void outboxHandlesCrashRedeliveryExhaustionRunbookRequeuePauseResumeAndConsumerSemantics() throws Exception {
         // EVT-02: simulated crash after publish before mark PUBLISHED -> same eventId redelivered, inbox dedupes to 1
         UUID p1 = seedPendingFailure(REPOSITORY, "3001", 1);
