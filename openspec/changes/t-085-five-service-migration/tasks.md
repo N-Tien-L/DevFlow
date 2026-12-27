@@ -122,7 +122,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.4.1 W2B.1: Comments, reactions and watchers with their events (8 routes).
   - [ ] 14.4.2 W2B.2: Automation and bulk edits (6 routes).
   - [x] 14.4.3 W2B.3: Recurring tasks and draft saving (5 routes, 2 jobs).
-  - [ ] 14.4.4 W2B.4: Attachments (5 routes, 2 jobs).
+  - [x] 14.4.4 W2B.4: Attachments (5 routes, 2 jobs).
 - [ ] 14.5 W3: open registration, recovery, workspaces, invitations, members, ownership, PATs and web GitHub link and unlink. Prove removal and role changes in every service, abuse limits and login during a Board outage.
   - [x] 14.5.1 W3.1: Registration, verification and password recovery (5 routes, 1 job).
   - [x] 14.5.2 W3.2: Workspaces and invitations (7 routes).

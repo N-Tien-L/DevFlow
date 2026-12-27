@@ -1,5 +1,6 @@
 # Web edge for the split stack. Use it on top of compose.split.yml, normally through scripts/split/demo.sh.
-# It publishes the TLS port and a demo inbox on loopback, and lets Auth reach Turnstile. Everything else stays private.
+# It publishes the TLS port, a demo inbox and attachment storage on loopback, and lets Auth reach Turnstile.
+# Everything else stays private.
 networks:
   apps:
     # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
@@ -12,6 +13,8 @@ networks:
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
   egress: {}
   mail:
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
+  storage:
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
 
 services:
@@ -39,9 +42,15 @@ services:
     networks:
       apps: {ipv4_address: "${DEVFLOW_APPS_PREFIX:-10.213.85}.10"}
       edge: {}
-    ports: ["127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"]
+      storage: {}
+    # The second port leads to attachment storage, through the rules at the end of nginx-tls.conf.
+    ports:
+      - "127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"
+      - "127.0.0.1:${DEVFLOW_STORAGE_PORT:-9000}:9000"
     environment:
       DEVFLOW_EDGE_HOST: ${DEVFLOW_EDGE_HOST:-devflow.localhost}
+      # The one other origin that the page may upload to and show images from.
+      DEVFLOW_STORAGE_ORIGIN: http://${DEVFLOW_STORAGE_HOST:-storage.localhost}:${DEVFLOW_STORAGE_PORT:-9000}
     volumes: [./deploy/split/nginx-tls.conf:/etc/nginx/templates/default.conf.template:ro]
     secrets:
       - {source: tls_fullchain, target: tls_fullchain.pem}
@@ -75,6 +84,51 @@ services:
       timeout: 5s
       retries: 15
 
+  # Task attachments. The browser uploads and downloads with signed URLs through web; Board calls MinIO directly.
+  # Never publish this port: no open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody
+  # who has seen one signed URL write any object. web drops the headers that such a request needs.
+  # The host name differs from the application's: an uploaded file can never run as the application, and the
+  # application's HSTS header does not force this plain loopback port to HTTPS.
+  minio:
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 40s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    image: ${COMPOSE_PROJECT_NAME}-minio:local
+    build:
+      context: deploy/split/minio
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp:size=32m]
+    mem_limit: 384m
+    networks: [storage]
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/storage_access_key
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/storage_secret_key
+      MINIO_BROWSER: "off"
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
+    volumes: [miniodata:/data]
+    secrets: [storage_access_key, storage_secret_key]
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  # Board does not wait for storage: attachment routes answer 503 while it is down.
+  board:
+    networks: [apps, data, storage]
+    environment:
+      STORAGE_ENABLED: "true"
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_ENDPOINT: http://${DEVFLOW_STORAGE_HOST:-storage.localhost}:${DEVFLOW_STORAGE_PORT:-9000}
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/board-config/
+    secrets:
+      - {source: storage_access_key, target: board-config/devflow.storage.access-key}
+      - {source: storage_secret_key, target: board-config/devflow.storage.secret-key}
+
   gateway:
     environment:
       DEVFLOW_ALLOWED_ORIGINS: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
@@ -96,6 +150,11 @@ services:
       # A labelled, repeatable summary until a real provider is connected.
       SPLIT_AI_DETERMINISTIC_FIXTURE: ${SPLIT_AI_DETERMINISTIC_FIXTURE:-false}
 
+volumes:
+  miniodata: {}
+
 secrets:
+  storage_access_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_access_key"}
+  storage_secret_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_secret_key"}
   tls_fullchain: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_fullchain"}
   tls_privkey: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_privkey"}
