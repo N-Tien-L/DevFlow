@@ -29,8 +29,8 @@ import javax.sql.DataSource;
 /**
  * T-085 D4 Task 6.3: Durable Notification consumer for Board outbox events.
  *
- * <p>Validates typed JSON payloads strictly (quarantining malformed payloads), leaves unsupported
- * event types pending (never committing receipts for unhandled types), and performs all scoped
+ * <p>Validates typed JSON payloads strictly (quarantining malformed payloads), quarantines
+ * event types without a handler (never committing receipts for them), and performs all scoped
  * Auth/Board reads BEFORE opening the local JDBC write transaction.
  */
 public final class NotificationSplitConsumer {
@@ -73,8 +73,8 @@ public final class NotificationSplitConsumer {
 
     /**
      * Consumes one supported Board or GitCI envelope if running.
-     * - Returns {@code null} when stopped or for unsupported event types (leaves delivery pending, no receipt committed).
-     * - Quarantines malformed payloads (returns {@link ConsumerDeliveryOutcome#QUARANTINED}, no receipt committed).
+     * - Returns {@code null} when stopped (leaves delivery pending, no receipt committed).
+     * - Quarantines unsupported event types and malformed payloads (returns {@link ConsumerDeliveryOutcome#QUARANTINED}, no receipt committed).
      * - Performs scoped cross-service reads BEFORE opening the local JDBC write transaction.
      */
     public ConsumerDeliveryOutcome consume(SplitEventEnvelope envelope, Instant now) throws SQLException {
@@ -82,14 +82,15 @@ public final class NotificationSplitConsumer {
             return null;
         }
         String type = envelope.eventType();
-        if (!SUPPORTED_EVENT_TYPES.contains(type)) {
-            // Leave unsupported event types unconsumed / pending; never silently commit receipts
-            return null;
-        }
         if (!TransportBrokerAcl.isConsumeAuthorized(CONSUMER, envelope)
                 || envelope.schemaVersion() != SplitEventEnvelope.CURRENT_SCHEMA_VERSION
                 || envelope.containsForbiddenPayloadContent()) {
             return transportStore.consumeInTransaction(CONSUMER, envelope, now, null);
+        }
+        if (!SUPPORTED_EVENT_TYPES.contains(type)) {
+            // Requeueing would hold the queue ahead of CI alerts. Keep the event for an audited replay instead.
+            transportStore.quarantine(CONSUMER, envelope, "NOTIFICATION_HANDLER_NOT_ENABLED", 1, now);
+            return ConsumerDeliveryOutcome.QUARANTINED;
         }
 
         ValidatedNotificationPayload validated;
