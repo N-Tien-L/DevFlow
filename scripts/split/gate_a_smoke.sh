@@ -5,6 +5,7 @@
 # ambiguous paths), and independent Board restart without disturbing the other 5 PIDs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/split/auth_secrets.sh
 
 export SPLIT_SECRETS
 SPLIT_SECRETS=$(mktemp -d)
@@ -45,15 +46,11 @@ printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
 openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
 openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
 openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
+new_auth_secrets "$SPLIT_SECRETS"
 mkdir "$SPLIT_SECRETS/logs"
 chmod 0444 "$SPLIT_SECRETS"/*
 chmod 0755 "$SPLIT_SECRETS/logs"
 
-# An ephemeral Ed25519 key and session are confined to this isolated Compose project.
-openssl genpkey -algorithm ED25519 -outform DER -out "$SPLIT_SECRETS/smoke-private.der"
-openssl pkey -inform DER -in "$SPLIT_SECRETS/smoke-private.der" -pubout -outform DER \
-    -out "$SPLIT_SECRETS/smoke-public.der"
-chmod 0444 "$SPLIT_SECRETS"/smoke-*.der
 printf '%s\n' \
     'services:' \
     '  gitci:' \
@@ -65,12 +62,7 @@ printf '%s\n' \
     '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
     '  auth:' \
     '    environment:' \
-    '      DEVFLOW_SPLIT_JWT_KEY_ID: gate-a-smoke' \
-    '      DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE: /run/secrets/smoke-private.der' \
-    '      DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE: /run/secrets/smoke-public.der' \
-    '    volumes:' \
-    '      - ${SPLIT_SECRETS}/smoke-private.der:/run/secrets/smoke-private.der:ro' \
-    '      - ${SPLIT_SECRETS}/smoke-public.der:/run/secrets/smoke-public.der:ro' \
+    '      TURNSTILE_ENABLED: "false"' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
 echo "[1/5] Validating private compose config & building 6 split images..."
@@ -123,8 +115,8 @@ assert_service_deny() {
     local body_file status content_type
     body_file=$(mktemp)
     if [[ -n "$extra_header" ]]; then
-        stack exec -T "$service" curl -sS --max-time 5 -X "$method" -H "$extra_header" \
-            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
+        stack exec -T "$service" curl -sS --max-time 5 -X "$method" -H @- \
+            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" <<<"$extra_header" >"$body_file"
     else
         stack exec -T "$service" curl -sS --max-time 5 -X "$method" \
             -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
@@ -162,7 +154,7 @@ enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http
 ai_body=$(stack exec -T gateway curl -fsS --max-time 5 'http://localhost:8080/api/v1/ai/health')
 [[ "$ai_body" == *'"service":"ai"'* ]]
 prov_body=$(stack exec -T gateway curl -fsS --max-time 5 'http://localhost:8080/api/v1/auth/providers')
-[[ "$prov_body" == *'"registrationOpen":false'* ]]
+[[ "$prov_body" == '{"github":{"enabled":false}}' ]]
 assert_service_deny gateway 403 GET /ws 'Origin: null' WS_ORIGIN_DENIED
 assert_service_deny gateway 403 GET /ws 'Origin: https://evil.example' WS_ORIGIN_DENIED
 assert_service_deny gateway 403 GET /ws 'Origin;' WS_ORIGIN_DENIED
@@ -175,45 +167,41 @@ ws_native_status=$(stack exec -T gateway curl -s --http1.1 --max-time 2 -o /dev/
 
 auth_sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
 board_sql() { stack exec -T postgres psql -U postgres -d devflow_board -XAt -v ON_ERROR_STOP=1 "$@"; }
-IFS='|' read -r user_id user_email token_version workspace_id foreign_workspace < <(auth_sql -c "
-    SELECT u.id, u.email, u.token_version, m.workspace_id, outsider.id
+IFS='|' read -r user_id user_email workspace_id foreign_workspace < <(auth_sql -c "
+    SELECT u.id, u.email, m.workspace_id, outsider.id
     FROM public.users u JOIN public.workspace_members m ON m.user_id = u.id
     CROSS JOIN public.workspaces outsider
     WHERE NOT EXISTS (SELECT FROM public.workspace_members x
                       WHERE x.user_id = u.id AND x.workspace_id = outsider.id)
     ORDER BY u.id, m.workspace_id, outsider.id LIMIT 1;")
 [[ -n "$user_id" && -n "$workspace_id" && -n "$foreign_workspace" ]]
-session_id=$(auth_sql -c 'SELECT gen_random_uuid()')
 board_id=$(board_sql -c 'SELECT gen_random_uuid()')
-auth_sql -q -c "
-    BEGIN;
-    INSERT INTO public.auth_session_families (id, user_id, family_started_at) VALUES ('$session_id', '$user_id', now());
-    INSERT INTO public.refresh_tokens (id, family_id, user_id, expires_at, session_token_version, family_started_at)
-    VALUES (gen_random_uuid(), '$session_id', '$user_id', now() + interval '10 minutes', $token_version, now());
-    COMMIT;"
 board_sql -q -c "INSERT INTO public.boards (id, workspace_id, name) VALUES ('$board_id', '$workspace_id', 'Gate A smoke')"
 todo_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'TODO', 0, 'TODO') RETURNING id" | sed -n '1p')
 inprog_col_id=$(board_sql -q -c "INSERT INTO public.columns (board_id, name, position, status_category) VALUES ('$board_id', 'IN_PROGRESS', 1, 'IN_PROGRESS') RETURNING id" | sed -n '1p')
 
-base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
-iat=$(date +%s)
-jti=$(auth_sql -c 'SELECT gen_random_uuid()')
-jwt_header=$(printf '%s' '{"alg":"EdDSA","kid":"gate-a-smoke"}' | base64url)
-jwt_claims=$(python3 -c 'import json, sys
-user, email, version, session, token_id, issued = sys.argv[1:]
-print(json.dumps(dict(sub=user, email=email, tv=int(version), sid=session, jti=token_id, iat=int(issued),
-                      exp=int(issued) + 300, iss="devflow-split-auth", aud="devflow-split-api", type="access")))' \
-    "$user_id" "$user_email" "$token_version" "$session_id" "$jti" "$iat" | base64url)
-printf '%s' "$jwt_header.$jwt_claims" > "$SPLIT_SECRETS/signing-input"
-signature=$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/smoke-private.der" \
-    -in "$SPLIT_SECRETS/signing-input" | base64url)
-access="$jwt_header.$jwt_claims.$signature"
+# Sign in for real. The bootstrap creates no passwords, so give this disposable user one.
+password=$(openssl rand -hex 16)
+password_hash=$(stack exec -T postgres psql -U postgres -d postgres -XqAt -v ON_ERROR_STOP=1 \
+    <<<"CREATE EXTENSION pgcrypto; SELECT crypt('$password', gen_salt('bf', 10))")
+auth_sql -q <<<"UPDATE public.users SET password_hash='$password_hash' WHERE id='$user_id'"
+auth_post() {  # Standard input keeps the password and refresh token out of the process list.
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
+        -d @- "http://localhost:8080/api/v1/auth$1" <<<"$2"
+}
+token() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+signed_in=$(auth_post /login "{\"email\":\"$user_email\",\"password\":\"$password\"}")
+signed_in=$(auth_post /refresh "{\"refreshToken\":\"$(token refreshToken <<<"$signed_in")\"}")
+access=$(token accessToken <<<"$signed_in")
+refresh=$(token refreshToken <<<"$signed_in")
+signature=${access##*.}
 forged_first=A
 [[ "$signature" != A* ]] || forged_first=B
-forged="$jwt_header.$jwt_claims.$forged_first${signature:1}"
+forged="${access%.*}.$forged_first${signature:1}"
 boards_path="/api/v1/workspaces/$workspace_id/boards"
+bearer="Authorization: Bearer $access"  # Passed to curl on standard input, like the password.
 gateway_get() {
-    stack exec -T gateway curl -fsS --max-time 5 -H "Authorization: Bearer $access" "http://localhost:8080$1"
+    stack exec -T gateway curl -fsS --max-time 5 -H @- "http://localhost:8080$1" <<<"$bearer"
 }
 gateway_get /api/v1/auth/me | python3 -c 'import json, sys; assert json.load(sys.stdin)["id"] == sys.argv[1]' "$user_id"
 gateway_get "$boards_path" | python3 -c 'import json, sys
@@ -229,24 +217,24 @@ done
 notif_sql() { stack exec -T postgres psql -U postgres -d devflow_notification -XAt -v ON_ERROR_STOP=1 "$@"; }
 stack stop notification >/dev/null
 created_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -H @- -H 'Content-Type: application/json' \
     -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"Gate A live task\",\"assigneeIds\":[\"$user_id\"]}" \
-    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
+    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks" <<<"$bearer")
 task_id=$(printf '%s' "$created_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
 git_json=$(stack exec -T gateway curl -fsS --max-time 5 -X POST \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -H @- -H 'Content-Type: application/json' \
     -d "{\"workspaceId\":\"$workspace_id\",\"boardId\":\"$board_id\",\"title\":\"D5 signed task\",\"assigneeIds\":[\"$user_id\"]}" \
-    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks")
+    "http://localhost:8080/api/v1/columns/$todo_col_id/tasks" <<<"$bearer")
 git_task=$(printf '%s' "$git_json" | python3 -c 'import json, sys; d=json.load(sys.stdin); assert d["version"]==1; print(d["id"])')
 moved_json=$(stack exec -T gateway curl -fsS --max-time 5 -X PATCH \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -H @- -H 'Content-Type: application/json' \
     -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$inprog_col_id\",\"expectedVersion\":1}" \
-    "http://localhost:8080/api/v1/tasks/$task_id/move")
+    "http://localhost:8080/api/v1/tasks/$task_id/move" <<<"$bearer")
 printf '%s' "$moved_json" | python3 -c 'import json, sys; assert json.load(sys.stdin)["version"] == 2'
 stale_code=$(stack exec -T gateway curl -sS --max-time 5 -X PATCH -o /dev/null -w '%{http_code}' \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -H @- -H 'Content-Type: application/json' \
     -d "{\"workspaceId\":\"$workspace_id\",\"targetColumnId\":\"$todo_col_id\",\"expectedVersion\":1}" \
-    "http://localhost:8080/api/v1/tasks/$task_id/move")
+    "http://localhost:8080/api/v1/tasks/$task_id/move" <<<"$bearer")
 [[ "$stale_code" == "409" ]]
 
 stack start notification >/dev/null
@@ -265,8 +253,8 @@ done
 # The consumer starts before HTTP does, so a delivered event does not mean REST is ready.
 stack up -d --wait --no-deps --no-recreate notification
 notif_call() {
-    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$1" -H "Authorization: Bearer $access" \
-        -H 'Content-Type: application/json' ${3:+-d "$3"} "http://localhost:8080/api/v1/notifications$2"
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$1" -H @- \
+        -H 'Content-Type: application/json' ${3:+-d "$3"} "http://localhost:8080/api/v1/notifications$2" <<<"$bearer"
 }
 inbox_has() {
     local body
@@ -287,16 +275,16 @@ member_role=$(auth_sql -q -c "DELETE FROM public.workspace_members WHERE user_id
 assert_service_deny gateway 404 PATCH "/api/v1/notifications/$note_id/read" "Authorization: Bearer $access"
 auth_sql -q -c "INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES ('$workspace_id', '$user_id', '$member_role')"
 [[ "$(inbox_has)" == True ]]
-echo "Notification REST through real Auth and Board: PASS"
+echo "Real login, refresh and Notification REST through Auth and Board: PASS"
 
 # Live STOMP CONNECT over WebSocket /ws: valid JWT -> CONNECTED, revoked JWT -> ERROR
 stomp_connect_check() {
     local token=$1 expected_frame=$2
-    stack exec -T gateway java -jar /opt/devflow/boot.jar stomp-probe "$token" "$expected_frame"
+    stack exec -T gateway java -jar /opt/devflow/boot.jar stomp-probe "$expected_frame" <<<"$token"
 }
 stomp_connect_check "$access" "CONNECTED"
 
-auth_sql -q -c "UPDATE public.refresh_tokens SET revoked_at=now() WHERE family_id='$session_id'"
+auth_post /logout "{\"refreshToken\":\"$refresh\"}"
 stomp_connect_check "$access" "ERROR"
 for path in /api/v1/auth/me "$boards_path" /api/v1/notifications; do
     assert_service_deny gateway 401 GET "$path" "Authorization: Bearer $access" AUTH_SESSION_REVOKED

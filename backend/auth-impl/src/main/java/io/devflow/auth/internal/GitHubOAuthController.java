@@ -33,7 +33,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -115,12 +114,12 @@ public class GitHubOAuthController {
         try {
             OAuthFlowService.StartedFlow flow;
             if (request.intent() == MobileOAuthIntent.LOGIN) {
-                flow = flowService.startMobile(request, OAuthIntent.LOGIN, null);
+                flow = flowService.startMobile(request, OAuthIntent.LOGIN, null, null);
             } else if (principal == null) {
                 // The path is public for LOGIN, so the filter chain cannot refuse this one.
                 throw new InvalidTokenException("Sign in before linking or confirming a GitHub account.");
             } else {
-                flow = identityService.startMobile(principal.getId(), request);
+                flow = identityService.startMobile(principal, request);
             }
             metrics.oauth("mobile_authorize", "started");
             return ResponseEntity.ok()
@@ -132,12 +131,6 @@ public class GitHubOAuthController {
             }
             throw ex;
         }
-    }
-
-    @PostMapping("/oauth/github/link")
-    public ResponseEntity<OAuthStartResponse> link(@AuthenticationPrincipal UserPrincipal principal) {
-        requireEnabled();
-        return started(identityService.startLink(principal.getId()));
     }
 
     @PostMapping("/oauth/github/reauth")
@@ -219,7 +212,7 @@ public class GitHubOAuthController {
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(mobileCompletion.complete(principal.getId(), request.code(), request.codeVerifier()));
+                .body(mobileCompletion.complete(principal, request.code(), request.codeVerifier()));
     }
 
     @GetMapping("/me/sign-in-methods")
@@ -227,13 +220,7 @@ public class GitHubOAuthController {
         return identityService.signInMethods(principal.getId());
     }
 
-    @DeleteMapping("/identities/github")
-    public ResponseEntity<Void> unlink(@AuthenticationPrincipal UserPrincipal principal) {
-        identityService.unlink(principal.getId());
-        return ResponseEntity.noContent().build();
-    }
-
-    private ResponseEntity<OAuthStartResponse> started(OAuthFlowService.StartedFlow flow) {
+    ResponseEntity<OAuthStartResponse> started(OAuthFlowService.StartedFlow flow) {
         long maxAge = properties.getFlowTtl().toSeconds();
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, bindingCookie(flow.bindingNonce(), maxAge).toString())
@@ -263,7 +250,7 @@ public class GitHubOAuthController {
                 .build();
     }
 
-    private void requireEnabled() {
+    void requireEnabled() {
         if (!properties.isEnabled()) {
             throw new AuthProblemException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Not found.");
         }

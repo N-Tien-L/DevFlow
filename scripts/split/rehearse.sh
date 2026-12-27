@@ -2,6 +2,7 @@
 # Disposable project, unique even when several checkouts share the Docker daemon.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/split/auth_secrets.sh
 export SPLIT_SECRETS
 SPLIT_SECRETS=$(mktemp -d)
 export COMPOSE_PROJECT_NAME
@@ -27,6 +28,7 @@ printf '%s\n' "$broker_pass" > "$SPLIT_SECRETS/broker_password"
 printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
 openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
 openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
+new_auth_secrets "$SPLIT_SECRETS"
 # The directory stays mode 0700. Read-only file binds must also work for the container UIDs.
 chmod 0444 "$SPLIT_SECRETS"/*
 stack --profile provision config --format json | python3 scripts/split/verify_stack.py

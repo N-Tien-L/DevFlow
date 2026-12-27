@@ -169,6 +169,12 @@ public class GitHubSignInService {
             throw new OAuthFailure(OAuthFailure.ALREADY_LINKED, "already_linked");
         }
 
+        // Without open sign-up, a stolen session must not be able to add a stranger's GitHub account as a login.
+        if (properties.isRestrictedPrebindingOnly()
+                && !profile.verifiedEmails().contains(InputSanitizer.normalizeEmail(user.getEmail()))) {
+            throw new OAuthFailure(OAuthFailure.EMAIL_UNVERIFIED, "email_unverified");
+        }
+
         UserIdentityEntity identity = new UserIdentityEntity(user, IdentityProvider.GITHUB, profile.idAsString(),
                 profile.login(), now);
         identity.refresh(profile.login(), profile.verifiedEmails(), now);

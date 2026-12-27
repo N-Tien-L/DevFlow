@@ -2,16 +2,18 @@ package io.devflow.auth.internal.oauth;
 
 import io.devflow.auth.api.MobileOAuthCompletionResponse;
 import io.devflow.auth.api.MobileOAuthIntent;
+import io.devflow.auth.internal.BrowserSessionService;
 import io.devflow.auth.internal.entity.OAuthIntent;
 import io.devflow.auth.internal.entity.OAuthMobileCompletionEntity;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
 import io.devflow.auth.internal.repository.UserRepository;
+import io.devflow.auth.internal.security.UserPrincipal;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Second half of mobile LINK and REAUTH (M-022). The web flow proves that the browser finishing the callback is the
  * one that started it with a cookie; a native app has none. The callback therefore only parks the GitHub identity
- * under a single-use code delivered to the app's deep link, and nothing changes until the same signed-in user returns
+ * under a single-use code delivered to the app's deep link, and nothing changes until the same live session returns
  * that code with the PKCE verifier. A leaked authorize URL opened by somebody else ends with an unusable code.
  */
 @Service
@@ -33,6 +35,8 @@ public class MobileOAuthCompletionService {
     private final OAuthMobileCompletionRepository completions;
     private final UserRepository userRepository;
     private final GitHubSignInService signInService;
+    private final BrowserSessionService sessions;
+    private final OAuthFlowService flows;
     private final VerificationTokenGenerator generator;
     private final GitHubOAuthProperties properties;
     private final AuthMetrics metrics;
@@ -40,12 +44,15 @@ public class MobileOAuthCompletionService {
     private final TransactionTemplate transaction;
 
     public MobileOAuthCompletionService(OAuthMobileCompletionRepository completions, UserRepository userRepository,
-                                        GitHubSignInService signInService, VerificationTokenGenerator generator,
+                                        GitHubSignInService signInService, BrowserSessionService sessions,
+                                        OAuthFlowService flows, VerificationTokenGenerator generator,
                                         GitHubOAuthProperties properties, AuthMetrics metrics, Clock clock,
                                         PlatformTransactionManager transactionManager) {
         this.completions = completions;
         this.userRepository = userRepository;
         this.signInService = signInService;
+        this.sessions = sessions;
+        this.flows = flows;
         this.generator = generator;
         this.properties = properties;
         this.metrics = metrics;
@@ -59,19 +66,21 @@ public class MobileOAuthCompletionService {
         String raw = generator.generateRawToken();
         completions.save(new OAuthMobileCompletionEntity(
                 userRepository.findById(flow.userId()).orElseThrow(OAuthFailure::stateInvalid),
-                flow.intent(), hash(raw, flow.pkceCodeChallenge()), profile.id(), profile.login(),
+                flow.intent(), hash(raw, flow.bindingHash()), profile.id(), profile.login(),
                 profile.avatarUrl(), profile.verifiedEmails(), clock.instant().plus(properties.getHandoffTtl())));
         return raw;
     }
 
     /**
-     * Applies a parked LINK or REAUTH for its owner, once. A refused link also spends the code.
+     * Applies a parked LINK or REAUTH once, for the session that started it and only while that session is live.
+     * A refused link also spends the code.
      *
-     * @throws AuthProblemException 400 {@code OAUTH_HANDOFF_INVALID}, 403 {@code REAUTHENTICATION_FAILED},
+     * @throws AuthProblemException 400 {@code OAUTH_HANDOFF_INVALID} or {@code GITHUB_EMAIL_UNVERIFIED},
+     *                              401 {@code SESSION_INACTIVE}, 403 {@code REAUTHENTICATION_FAILED},
      *                              409 {@code GITHUB_IDENTITY_IN_USE} or {@code GITHUB_ALREADY_LINKED}
      */
-    public MobileOAuthCompletionResponse complete(UUID userId, String code, String codeVerifier) {
-        Parked parked = transaction.execute(status -> spend(userId, code, codeVerifier));
+    public MobileOAuthCompletionResponse complete(UserPrincipal session, String code, String codeVerifier) {
+        Parked parked = transaction.execute(status -> spend(session, code, codeVerifier));
         if (parked == null) {
             metrics.oauth("mobile_complete", "handoff_invalid");
             throw new AuthProblemException(HttpStatus.BAD_REQUEST, "OAUTH_HANDOFF_INVALID",
@@ -81,11 +90,11 @@ public class MobileOAuthCompletionService {
         try {
             MobileOAuthCompletionResponse response;
             if (parked.intent() == OAuthIntent.LINK) {
-                link(userId, parked.profile());
+                link(session, parked.profile());
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.LINK, null, null);
                 metrics.oauth(intentTag, "linked");
             } else {
-                String grant = signInService.reauthenticate(userId, parked.profile());
+                String grant = whileLive(session, () -> signInService.reauthenticate(session.getId(), parked.profile()));
                 response = new MobileOAuthCompletionResponse(MobileOAuthIntent.REAUTH, grant,
                         properties.getReauthTtl().toSeconds());
                 metrics.oauth(intentTag, "reauthenticated");
@@ -97,20 +106,33 @@ public class MobileOAuthCompletionService {
         }
     }
 
-    private void link(UUID userId, GitHubProfile profile) {
+    private void link(UserPrincipal session, GitHubProfile profile) {
         try {
-            signInService.link(userId, profile);
+            whileLive(session, () -> {
+                signInService.link(session.getId(), profile);
+                return null;
+            });
         } catch (DataIntegrityViolationException race) {
             throw new OAuthFailure(OAuthFailure.IDENTITY_IN_USE, "identity_in_use");
         }
     }
 
-    private Parked spend(UUID userId, String code, String codeVerifier) {
+    /** Holds the account lock from the check to the commit, so a revocation comes either before or after both. */
+    private <T> T whileLive(UserPrincipal session, Supplier<T> action) {
+        return transaction.execute(status -> {
+            sessions.requireLiveSession(session.getId(), session.getTokenVersion(), session.getSessionId());
+            return action.get();
+        });
+    }
+
+    private Parked spend(UserPrincipal session, String code, String codeVerifier) {
         if (code == null || code.isBlank() || code.length() > MAX_CODE_LENGTH) {
             return null;
         }
         Instant now = clock.instant();
-        return completions.findLive(hash(code, OAuthFlowService.challenge(codeVerifier)), userId, now)
+        return completions.findLive(
+                        hash(code, flows.sessionBinding(OAuthFlowService.challenge(codeVerifier), session)),
+                        session.getId(), now)
                 .map(found -> {
                     Parked parked = new Parked(found.getIntent(), new GitHubProfile(found.getProviderUserId(),
                             found.getProviderLogin(), null, found.getAvatarUrl(), found.getVerifiedEmails(), null));
@@ -119,8 +141,8 @@ public class MobileOAuthCompletionService {
                 .orElse(null);
     }
 
-    private String hash(String raw, String challenge) {
-        return generator.hash(raw + "." + challenge);
+    private String hash(String raw, String binding) {
+        return generator.hash(raw + "." + binding);
     }
 
     private static AuthProblemException problem(OAuthFailure failure) {

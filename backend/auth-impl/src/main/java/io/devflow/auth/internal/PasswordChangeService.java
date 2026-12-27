@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,8 +48,8 @@ public class PasswordChangeService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final RateLimiterService rateLimiterService;
-    private final SessionRevocationService sessionRevocationService;
-    private final StompSessionCloser stompSessionCloser;
+    private final ObjectProvider<SessionRevocationService> sessionRevocationService;
+    private final ObjectProvider<StompSessionCloser> stompSessionCloser;
     private final ApplicationEventPublisher eventPublisher;
     private final BrowserSessionService sessions;
     private final AuthService authService;
@@ -63,8 +64,8 @@ public class PasswordChangeService {
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             RateLimiterService rateLimiterService,
-            SessionRevocationService sessionRevocationService,
-            StompSessionCloser stompSessionCloser,
+            ObjectProvider<SessionRevocationService> sessionRevocationService,
+            ObjectProvider<StompSessionCloser> stompSessionCloser,
             ApplicationEventPublisher eventPublisher,
             BrowserSessionService sessions,
             AuthService authService,
@@ -152,8 +153,8 @@ public class PasswordChangeService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                sessionRevocationService.evict(userId);
-                stompSessionCloser.closeSessions(userId, "password change");
+                sessionRevocationService.ifAvailable(cache -> cache.evict(userId));
+                stompSessionCloser.ifAvailable(sockets -> sockets.closeSessions(userId, "password change"));
             }
         });
     }

@@ -370,12 +370,9 @@ class OwnerRuntimeContractTest {
     }
 
     @Test
-    void anOwnerWithItsOwnRoutesReplacesTheInterimOnes() throws Exception {
-        assertEquals(200, send(auth, "GET", "/api/v1/auth/providers", Map.of()).statusCode());
-        try (var real = run("auth", Map.of("ownerRestRoutes", "service-auth"))) {
-            assertEquals(404, send(real, "GET", "/api/v1/auth/providers", Map.of()).statusCode());
-            assertEquals(403, send(real, "GET", "/internal/auth/session", Map.of()).statusCode());
-        }
+    void theSharedRuntimeAnswersOnlyThePrivateAuthReads() throws Exception {
+        assertEquals(404, send(auth, "GET", "/api/v1/auth/providers", Map.of()).statusCode());
+        assertEquals(403, send(auth, "GET", "/internal/auth/session", Map.of()).statusCode());
     }
 
     private static SplitRuntimeEndpoints owner(String name) {

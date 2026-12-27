@@ -8,7 +8,7 @@ Both gateway and service SHALL enforce design Appendix D by method and concrete 
 - **THEN** the correct owners authorize the calls and a stale version conflicts without overwriting newer state
 
 #### Scenario: Closed capabilities
-- **WHEN** a client attempts signup, verification, password recovery, account or workspace deletion, audit list or export, membership changes, invitations, identity linking or unlinking, board or task deletion or any closed route
+- **WHEN** a client attempts signup, verification, password recovery, account or workspace deletion, audit list or export, membership changes, invitations, web identity linking, identity unlinking, board or task deletion or any closed route
 - **THEN** the gateway returns 404 and direct owner calls return 403 or 404 with no data leak, grant, partial write or outgoing effect
 
 #### Scenario: Bypass
@@ -31,8 +31,16 @@ Web and Expo OAuth SHALL admit only prebound approved demo identities. The share
 - **THEN** the app receives a no-store redirect to devflow://oauth/github/callback with state and a one-use handoff, no cookies or credentials, and a valid exchange returns 200 or an MFA challenge with 202 and no tokens
 
 #### Scenario: Unbound GitHub identity
-- **WHEN** a web or mobile callback resolves an unknown provider ID even with a matching or unverified email
+- **WHEN** a web or mobile LOGIN callback resolves an unknown provider ID even with a matching or unverified email
 - **THEN** sign-in fails generically before creating, replacing, activating or linking an account or issuing any grant or session
+
+#### Scenario: Mobile link or reauthentication
+- **WHEN** a signed-in app completes a mobile LINK or REAUTH
+- **THEN** it applies once, only for the live session that started it, and a new link requires a GitHub verified email equal to the account email
+
+#### Scenario: Refused mobile link
+- **WHEN** another session, a revoked session or a wrong verifier completes the flow, or a new LINK uses a GitHub account without the matching verified email
+- **THEN** no identity is linked and no reauthentication grant is issued
 
 #### Scenario: Wrong channel or verifier
 - **WHEN** a caller swaps channels, omits web binding, changes redirect or state, uses a wrong verifier, replays a code or exchanges after 60 seconds

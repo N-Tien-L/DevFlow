@@ -23,7 +23,7 @@ import java.util.UUID;
  * from JSON Web Tokens (JWT) using HMAC-SHA256 (HS256).
  */
 @Component
-public class JwtTokenProvider {
+public class JwtTokenProvider implements SessionTokenCodec {
     public UUID getSessionIdFromToken(String token) {
         return sessionId(getClaims(token));
     }
@@ -67,6 +67,7 @@ public class JwtTokenProvider {
         return generateToken(userId, email, jwtProperties.getAccessTokenExpirationMs(), "access", tokenVersion);
     }
 
+    @Override
     public String generateAccessToken(UUID userId, String email, int tokenVersion, UUID familyId) {
         Instant now = Instant.now();
         return sign(userId, email, "access", tokenVersion, null, familyId,
@@ -135,6 +136,7 @@ public class JwtTokenProvider {
         return sign(userId, email, tokenType, tokenVersion, jti, null, now, now.plusMillis(expirationMs));
     }
 
+    @Override
     public String generateRefreshToken(UUID userId, String email, int tokenVersion, UUID jti,
                                        Instant issuedAt, Instant expiresAt) {
         return sign(userId, email, "refresh", tokenVersion, jti, null, issuedAt, expiresAt);
@@ -160,8 +162,7 @@ public class JwtTokenProvider {
         return builder.signWith(getSigningKey()).compact();
     }
 
-    public record RefreshClaims(UUID userId, UUID jti, int version) {}
-
+    @Override
     public RefreshClaims parseRefresh(String token) {
         try {
             Claims claims = getClaims(token);
