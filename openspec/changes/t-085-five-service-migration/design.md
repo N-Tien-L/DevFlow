@@ -207,9 +207,9 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   Require browser binding for web, PKCE S256 and exact `devflow://oauth/github/callback`
   for mobile. Bind state, redirect and channel, use single-use 60-second mobile handoffs
   without cookies. Guard both paths in `GitHubSignInService` before provisioning.
-  While registration is closed, never auto-link by email, activate, replace or create users.
-  Once W3 opens it, follow the main `github-identity` spec. Until then allow only prebound demo
-  identities on OAuth and approved users on login, exchange, refresh and reauth.
+  GitHub sign-in, sign-up, link and unlink follow the main `github-identity` spec on both
+  channels: never link by email, and create an account only for a verified primary address.
+  A mobile LINK also needs the account email among the verified GitHub addresses.
   Preserve MFA challenges and password safeguards.
 - Gateway terminates STOMP `/ws` with Upgrade. Accept absent Origin at handshake only,
   deny null, empty and unapproved browser origins with 403. Authenticate CONNECT and
@@ -505,9 +505,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the live session that started it and never creates an account. While sign-up is closed,
-a new link also needs a GitHub verified email equal to the account email. ACTIVE accounts in the split Auth database are
-created by the operator only, so they are the approved demo identities and no second approval list exists. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. A new mobile
+link also needs a GitHub verified email equal to the account email. The web link has no such rule, as in the monolith.
+Sign-up by email and by GitHub is open, so any verified user may link. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
@@ -515,7 +515,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 83 required, 12 optional and 102 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 88 required, 12 optional and 97 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -527,11 +527,11 @@ is an internal event path. The optional task-summary API is a separate feature.
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
-| auth | DELETE | `/api/v1/auth/identities/github` | Closed |
+| auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Closed |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
-| auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Closed |
+| auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
@@ -545,7 +545,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | GET | `/api/v1/auth/me/sign-in-methods` | Required |
 | auth | GET | `/api/v1/auth/oauth/github/callback` | Required |
 | auth | GET | `/api/v1/auth/providers` | Required |
-| auth | GET | `/api/v1/auth/tokens` | Closed |
+| auth | GET | `/api/v1/auth/tokens` | Required |
 | auth | GET | `/api/v1/auth/workspaces` | Required |
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
@@ -565,7 +565,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/mfa/challenge/verify` | Required |
 | auth | POST | `/api/v1/auth/oauth/exchange` | Required |
 | auth | POST | `/api/v1/auth/oauth/github/authorize` | Required |
-| auth | POST | `/api/v1/auth/oauth/github/link` | Closed |
+| auth | POST | `/api/v1/auth/oauth/github/link` | Required |
 | auth | POST | `/api/v1/auth/oauth/github/reauth` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/authorize` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/complete` | Required |
@@ -574,7 +574,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/register` | Required |
 | auth | POST | `/api/v1/auth/resend-verification` | Required |
 | auth | POST | `/api/v1/auth/reset-password` | Required |
-| auth | POST | `/api/v1/auth/tokens` | Closed |
+| auth | POST | `/api/v1/auth/tokens` | Required |
 | auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
