@@ -1,0 +1,3 @@
+# Compose can reassign a service address during independent restart.
+networkaddress.cache.ttl=1
+networkaddress.cache.negative.ttl=1
