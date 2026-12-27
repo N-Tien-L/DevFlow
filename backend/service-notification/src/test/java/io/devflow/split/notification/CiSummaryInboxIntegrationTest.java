@@ -125,6 +125,13 @@ class CiSummaryInboxIntegrationTest {
                 assertTrue(inbox(jdbc, foreignWorkspace, recipient).isEmpty());
                 deliver(broker, consumer, summary(workspace, UUID.randomUUID(), 1, "<b>Unfiltered markup</b>"),
                         ConsumerDeliveryOutcome.QUARANTINED);
+                deliver(broker, consumer, summary(workspace, UUID.randomUUID(), 1, "<script>alert(1)</script>"),
+                        ConsumerDeliveryOutcome.QUARANTINED);
+                deliver(broker, consumer, summary(workspace, UUID.randomUUID(), 1, "<!-- hidden -->"),
+                        ConsumerDeliveryOutcome.QUARANTINED);
+                deliver(broker, consumer, summary(workspace, UUID.randomUUID(), 1,
+                        "AssertionFailedError: expected: <200> but was: <500> (count <= 0)"),
+                        ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
                 assertEquals(enriched, inbox(jdbc, workspace, recipient));
             }
         }

@@ -50,7 +50,30 @@ class AiCiSummaryJobsIntegrationTest {
 
     @BeforeEach
     void resetJobs() {
-        jdbc.execute("TRUNCATE split_ai_ci_summary_jobs, ai_ci_summaries, split_transport_outbox CASCADE");
+        jdbc.execute("TRUNCATE split_ai_ci_summary_jobs, ai_ci_summaries, split_transport_outbox, split_transport_consumer_retries, split_transport_quarantine, split_transport_receipts, split_transport_cursors CASCADE");
+    }
+
+    @Test
+    void consumerRetryBudgetTracksFailuresAndClearsOnCommitWithoutBlockingNextMessage() throws Exception {
+        var store = new JdbcSplitTransportStore(data, null);
+        var clock = new MutableClock();
+        var worker = worker(clock, new StubProvider(), NOW.plusSeconds(60));
+        var first = failure();
+        var second = failure();
+
+        // Mirrors BrokerLoop.deliver(): clearConsumerRetry runs after every committed delivery.
+        assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED, worker.consume(first, NOW));
+        store.clearConsumerRetry("ai", first.eventId());
+        assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED, worker.consume(second, NOW));
+        store.clearConsumerRetry("ai", second.eventId());
+
+        // Mirrors BrokerLoop.deliver(): 5 transient failures exhaust the retry budget and quarantine.
+        var flaky = failure();
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            assertEquals(ConsumerDeliveryOutcome.RETRY_SCHEDULED, store.recordConsumerFailure("ai", flaky, NOW));
+        }
+        assertEquals(ConsumerDeliveryOutcome.QUARANTINED, store.recordConsumerFailure("ai", flaky, NOW));
+        assertTrue(store.hasPendingQuarantine("ai", flaky.eventId()));
     }
 
     @AfterAll

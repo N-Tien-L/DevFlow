@@ -183,9 +183,30 @@ public final class NotificationSplitConsumer {
 
     private static boolean isValidSummary(String summary) {
         return summary != null && !summary.isBlank() && summary.length() <= 4000
-                && summary.codePoints().noneMatch(cp -> cp == '<'
-                        || (Character.isISOControl(cp) && cp != '\n' && cp != '\t')
+                && !containsHtmlMarkup(summary)
+                && summary.codePoints().noneMatch(cp -> (Character.isISOControl(cp) && cp != '\n' && cp != '\t')
                         || Character.getType(cp) == Character.FORMAT);
+    }
+
+    private static boolean containsHtmlMarkup(String text) {
+        int len = text.length();
+        for (int i = 0; i < len - 1; i++) {
+            if (text.charAt(i) != '<') {
+                continue;
+            }
+            char next = text.charAt(i + 1);
+            if (isAsciiLetter(next) || next == '!' || next == '?') {
+                return true;
+            }
+            if (next == '/' && i + 2 < len && isAsciiLetter(text.charAt(i + 2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
