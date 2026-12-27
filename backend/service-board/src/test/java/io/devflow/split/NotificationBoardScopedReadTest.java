@@ -81,10 +81,48 @@ class NotificationBoardScopedReadTest {
                 for (int extra : new int[] {1, 6, 40}) {
                     assertEquals(400, status(origin, key, "notification", batch + ("," + UUID.randomUUID()).repeat(extra)));
                 }
+
+                UUID first = UUID.randomUUID();
+                UUID second = UUID.randomUUID();
+                for (UUID watched : List.of(task, archived, foreign)) {
+                    jdbc.update("INSERT INTO task_watchers(task_id, user_id, created_at) VALUES (?, ?, now()),"
+                            + " (?, ?, now() - interval '1 hour')", watched, second, watched, first);
+                }
+                assertEquals(first + "\n" + second, reads.get("board", "watchers/" + workspace + "/" + task));
+                assertEquals("", reads.get("board", "watchers/" + workspace + "/" + archived));
+                assertEquals("", reads.get("board", "watchers/" + workspace + "/" + foreign));
+                assertEquals("", reads.get("board", "watchers/" + foreignWorkspace + "/" + task));
+                assertEquals(403, status(origin, key, "gitci", "watchers/" + workspace + "/" + task));
+                assertEquals(403, status(origin, key, "auth", "watchers/" + workspace + "/" + task));
+
+                String excerpt = "comment-excerpt/" + workspace + "/" + task + "/";
+                String markup = "<script>alert('x')</script> R&D";
+                UUID hostile = comment(jdbc, task, " \u202E" + markup + "\u0007\u2066\u001B[31m\r\n\tnext\u009F ");
+                assertEquals(markup + "[31m\n\tnext", reads.get("board", excerpt + hostile));
+                assertEquals("🚀".repeat(160), reads.get("board", excerpt + comment(jdbc, task, "🚀".repeat(400))));
+                assertEquals("a".repeat(159), reads.get("board", excerpt + comment(jdbc, task, "a".repeat(159) + "  b")));
+                assertEquals("", reads.get("board", excerpt + UUID.randomUUID()));
+                assertEquals("", reads.get("board", excerpt + comment(jdbc, archived, "Archived task")));
+                UUID elsewhere = comment(jdbc, foreign, "Foreign secret");
+                assertEquals("", reads.get("board", excerpt + elsewhere));
+                assertEquals("", reads.get("board", "comment-excerpt/" + workspace + "/" + foreign + "/" + elsewhere));
+                assertEquals("", reads.get("board", "comment-excerpt/" + foreignWorkspace + "/" + task + "/" + hostile));
+                for (String caller : List.of("gitci", "auth", "ai", "gateway")) {
+                    assertEquals(403, status(origin, key, caller, excerpt + hostile));
+                }
+                assertEquals(400, status(origin, key, "notification", "comment-excerpt/" + workspace + "/" + task));
+                assertEquals(400, status(origin, key, "notification", excerpt + hostile + "/" + hostile));
+                assertEquals(400, status(origin, key, "notification", excerpt + "all"));
+                assertEquals(403, status(origin, new byte[32], "notification", excerpt + hostile));
             } finally {
                 server.stop(0);
             }
         }
+    }
+
+    private static UUID comment(JdbcTemplate jdbc, UUID task, String content) {
+        return jdbc.queryForObject("INSERT INTO task_comments(task_id, author_id, content) VALUES (?, ?, ?) RETURNING id",
+                UUID.class, task, UUID.randomUUID(), content);
     }
 
     private static int status(String origin, byte[] key, String caller, String resource) throws Exception {

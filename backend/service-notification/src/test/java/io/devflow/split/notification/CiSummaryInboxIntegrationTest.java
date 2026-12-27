@@ -55,7 +55,7 @@ class CiSummaryInboxIntegrationTest {
             UUID task = UUID.randomUUID();
             UUID recipient = UUID.randomUUID();
             UUID nonMember = UUID.randomUUID();
-            var scopedReads = new NotificationScopedReadGateway() {
+            var scopedReads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));

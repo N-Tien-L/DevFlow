@@ -85,7 +85,8 @@ final class ScopedReads {
         return switch (owner) {
             case "auth" -> switch (read) {
                 case "member" -> "gitci".equals(caller) || "notification".equals(caller);
-                case "actor" -> "gitci".equals(caller);
+                // Notification needs it so that nobody is alerted about their own pull request.
+                case "actor" -> "gitci".equals(caller) || "notification".equals(caller);
                 default -> false;
             };
             case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
@@ -95,7 +96,8 @@ final class ScopedReads {
                 case "default-board" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs" -> "gitci".equals(caller);
-                case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);
+                case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts" ->
+                        "notification".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -117,7 +119,7 @@ final class ScopedReads {
                     && TASK_CONTEXT_IDS.matcher(path[6]).matches();
         }
         boolean references = "refs".equals(path[4]);
-        boolean excerpt = "excerpt".equals(path[4]);
+        boolean excerpt = "excerpt".equals(path[4]) || "comment-excerpt".equals(path[4]);
         return path.length == (references || excerpt ? 8 : 7)
                 && UUID_PATH.matcher(path[5]).matches()
                 && UUID_PATH.matcher(path[6]).matches()

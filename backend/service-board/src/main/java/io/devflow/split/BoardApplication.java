@@ -111,6 +111,16 @@ public final class BoardApplication {
                     SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
                     """ + active + " AND t.id=?) ORDER BY position",
                     String.class, workspace, UUID.fromString(p[6])));
+            case "watchers" -> String.join("\n", jdbc.queryForList("""
+                    SELECT user_id::text FROM task_watchers WHERE task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?) ORDER BY created_at, user_id",
+                    String.class, workspace, UUID.fromString(p[6])));
+            // Empty when the comment is gone. The full text never leaves this service.
+            case "comment-excerpt" -> jdbc.queryForList("""
+                    SELECT content FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?)",
+                    String.class, UUID.fromString(p[7]), workspace, UUID.fromString(p[6])).stream().findFirst()
+                    .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");
             default -> throw new IllegalArgumentException();
         };
     }

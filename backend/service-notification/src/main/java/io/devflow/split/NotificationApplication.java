@@ -63,7 +63,7 @@ public final class NotificationApplication {
         new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(NotificationOwnerConfiguration.class);
     }
 
-    private static NotificationScopedReadGateway scopedGateway(ScopedReads reads) {
+    static NotificationScopedReadGateway scopedGateway(ScopedReads reads) {
         return new NotificationScopedReadGateway() {
             public boolean isWorkspaceMember(UUID workspace, UUID user) {
                 return reads.member(workspace, user);
@@ -76,6 +76,20 @@ public final class NotificationApplication {
             public Optional<UUID> activeBoardId(UUID workspace, UUID task) {
                 String board = reads.get("board", "task-context/" + workspace + "/" + task);
                 return board.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(board));
+            }
+
+            public List<UUID> watcherIds(UUID workspace, UUID task) {
+                return reads.get("board", "watchers/" + workspace + "/" + task).lines().map(UUID::fromString).toList();
+            }
+
+            public Optional<String> commentExcerpt(UUID workspace, UUID task, UUID comment) {
+                String text = reads.get("board", "comment-excerpt/" + workspace + "/" + task + "/" + comment);
+                return text.isEmpty() ? Optional.empty() : Optional.of(text);
+            }
+
+            public Optional<UUID> userIdByGitHubId(long githubUserId) {
+                String user = reads.get("auth", "actor/" + githubUserId);
+                return user.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(user));
             }
         };
     }
