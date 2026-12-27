@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Run the split stack with the web UI on this machine: https://devflow.localhost:8443
+# Data and credentials survive restarts. Nothing listens outside loopback.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source scripts/split/auth_secrets.sh
+
+usage() {
+    cat >&2 <<'TEXT'
+Usage: scripts/split/demo.sh COMMAND
+  build    Compile the six services in the JDK 21 container
+  up       Create missing credentials, build the images and start everything
+  seed     Create the demo users, a workspace and a board. Repeating it changes nothing
+  status   Show the containers and their memory use
+  stop     Remove the containers and keep all data
+  reset    Delete all demo data, after you type the project name
+TEXT
+    exit 2
+}
+(( $# == 1 )) || usage
+
+state=${DEVFLOW_DEMO_STATE:-$HOME/.local/state/devflow-demo}
+host=devflow.localhost
+target=devflow-demo
+export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets SPLIT_AI_DETERMINISTIC_FIXTURE=true
+export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
+stack() { docker compose -f compose.split.yml -f compose.split.web.yml "$@"; }
+sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
+
+create_credentials() {
+    [[ ! -e "$SPLIT_SECRETS" ]] || return 0
+    # The database keeps the passwords of its first start, so new ones would lock every service out.
+    if docker volume inspect "${COMPOSE_PROJECT_NAME}_pgdata" >/dev/null 2>&1; then
+        echo "Demo data exists but $SPLIT_SECRETS is missing. Restore it or run: $0 reset" >&2
+        exit 1
+    fi
+    local new
+    mkdir -p "$state"
+    chmod 0700 "$state"
+    new=$(mktemp -d "$state/new.XXXXXX")
+    new_stack_secrets "$new"
+    new_edge_certificate "$new" "$host"
+    # Cloudflare's published test secret. It accepts everybody, so it must never reach a public host.
+    echo 1x0000000000000000000000000000000AA > "$new/auth_turnstile"
+    mkdir "$new/logins"
+    for user in owner member outsider; do
+        openssl rand -hex 12 > "$new/logins/$user"
+    done
+    # Containers read these as other users. The parent directory keeps everybody else out.
+    chmod 0444 "$new"/[a-z]*_* "$new"/{admin,broker,cache}
+    chmod 0755 "$new"
+    mv "$new" "$SPLIT_SECRETS"
+}
+
+up() {
+    local module
+    for module in gateway service-{auth,board,gitci,ai,notification}; do
+        [[ -f "backend/$module/build/libs/boot.jar" ]] || { echo "Run first: $0 build" >&2; exit 1; }
+    done
+    create_credentials
+    stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
+    stack build --quiet
+    stack up -d --wait postgres
+    stack run -T --rm --no-deps provision 2>&1 | python3 scripts/split/scan_leaks.py --redact
+    stack up -d --wait --wait-timeout 240
+    echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
+    echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
+    echo "Bot check and AI summaries use published test values, not real providers."
+}
+
+seed() {
+    # The passwords travel on standard input into the container's memory, never as arguments.
+    tar -C "$SPLIT_SECRETS" -c logins | stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target \
+        -e FIXTURE_OWNER_PASSWORD_FILE=/tmp/logins/owner -e FIXTURE_MEMBER_PASSWORD_FILE=/tmp/logins/member \
+        -e FIXTURE_OUTSIDER_PASSWORD_FILE=/tmp/logins/outsider auth sh -ec "
+            umask 077
+            trap 'rm -rf /tmp/logins' EXIT
+            tar -C /tmp -x
+            java -jar /opt/devflow/boot.jar bootstrap --env LOCAL_ISOLATED --target $target \
+                --version v1 --operator demo"
+    local owner member workspace
+    IFS='|' read -r owner workspace < <(sql -c "
+        SELECT u.id, w.id FROM public.users u JOIN public.workspaces w ON w.owner_id = u.id
+        WHERE u.email LIKE 'owner+%@fixture.devflow.local'")
+    member=$(sql -c "SELECT id FROM public.users WHERE email LIKE 'member+%@fixture.devflow.local'")
+    [[ -n "$owner" && -n "$member" && -n "$workspace" ]]
+    stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target board java -jar /opt/devflow/boot.jar fixture \
+        --env LOCAL_ISOLATED --target $target --version v1 --operator demo \
+        --workspace-id "$workspace" --assignee-id "$owner"
+    stack exec -T -e FIXTURE_TARGET_ALLOWLIST=$target notification java -jar /opt/devflow/boot.jar fixture \
+        --env LOCAL_ISOLATED --target $target --version v1 --operator demo --user-ids "$owner,$member"
+    echo "Sign in with these addresses. Each password is in $SPLIT_SECRETS/logins/<name>:"
+    sql -c "SELECT split_part(email, '+', 1) || ': ' || email FROM public.users
+        WHERE email LIKE '%@fixture.devflow.local' ORDER BY 1"
+}
+
+case $1 in
+    build)
+        docker compose -f docker-compose.test.yml run -T --rm backend-check \
+            bash -ec './gradlew :splitBootJars --console=plain' ;;
+    up) up ;;
+    seed) seed ;;
+    status)
+        stack ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+        stack stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}' ;;
+    stop) stack --profile provision down --remove-orphans ;;
+    reset)
+        read -rp "Type $COMPOSE_PROJECT_NAME to delete its database, broker data and credentials: " answer
+        [[ "$answer" == "$COMPOSE_PROJECT_NAME" ]] || { echo 'Nothing was deleted.' >&2; exit 1; }
+        stack --profile provision down -v --remove-orphans
+        rm -rf "$SPLIT_SECRETS" ;;
+    *) usage ;;
+esac
