@@ -11,6 +11,7 @@ import io.devflow.common.event.CiTaskFailedEvent;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.notification.NotificationOfflineReplayCommand;
+import io.devflow.split.notification.AssigneeOnlyReads;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -63,6 +64,7 @@ class InboxRealtimeIntegrationTest {
     private final CountDownLatch release = new CountDownLatch(1);
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private volatile boolean slow;
+    private List<UUID> watchers = List.of();
     private HttpServer gateway;
     private RealtimeRelay relay;
     private long sequence;
@@ -156,6 +158,42 @@ class InboxRealtimeIntegrationTest {
     }
 
     @Test
+    void aCommentAMentionAndANewWatcherReachTheOpenPageOnceAfterTheCommit() throws Exception {
+        UUID carol = UUID.randomUUID();
+        watchers = List.of(alice, bob, outsider);
+        jdbc.update("INSERT INTO notification_mutes (user_id, workspace_id, scope, target_id) VALUES (?, ?, 'TASK', ?)",
+                alice, workspace, task);
+        String actor = ",\"actorId\":\"" + carol + "\"";
+        var added = event("task.watcher_subscribed", "\"watcherId\":\"" + alice + "\"" + actor);
+        assertThat(consumer().consume(added, NOW)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        await(1);
+        assertThat(frames.getFirst().recipient()).isEqualTo(alice);
+        assertThat(frames.getFirst().item()).isEqualTo(stored(alice));
+        assertThat(phonePushes).as("a mute stops the phone, not the open page").isEmpty();
+
+        // Carol wrote it, Bob watches and is mentioned, Alice muted the task and has no channel left for comments.
+        watchers = List.of(alice, bob, carol, outsider);
+        var commented = event("task.commented", "\"commentId\":\"" + UUID.randomUUID() + "\",\"taskKey\":\"T-007\""
+                + actor + ",\"mentionedUserIds\":[\"" + bob + "\",\"" + outsider + "\"]");
+        assertThat(consumer(bob).consume(commented, NOW)).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        await(2);
+        var frame = frames.getLast();
+        assertThat(frame.recipient()).isEqualTo(bob);
+        assertThat(frame.item()).isEqualTo(stored(bob));
+        assertThat(frame.item().path("type").asText()).isEqualTo("task.comment_mentioned");
+        assertThat(frames).allMatch(Frame::committed);
+        assertThat(phonePushes).containsExactly("You were mentioned in a comment on T-007: Ready for review");
+
+        for (var event : List.of(added, commented)) {
+            assertThat(consumer(bob).consume(event, NOW)).isEqualTo(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED);
+        }
+        settle();
+        assertThat(frames).hasSize(2);
+        assertThat(phonePushes).hasSize(1);
+        assertThat(items()).isEqualTo(2);
+    }
+
+    @Test
     void theOpenPageGetsTheStoredSummaryAndThePhoneTheFixedText() throws Exception {
         UUID pipeline = UUID.randomUUID();
         var summary = new SplitEventEnvelope(UUID.randomUUID(), "ci.failure_summarized", 1, NOW, UUID.randomUUID(),
@@ -213,16 +251,23 @@ class InboxRealtimeIntegrationTest {
     }
 
     private NotificationScopedReadGateway reads(UUID... assignees) {
-        return new NotificationScopedReadGateway() {
+        return new AssigneeOnlyReads() {
             public boolean isWorkspaceMember(UUID in, UUID user) { return workspace.equals(in) && !outsider.equals(user); }
             public List<UUID> currentOrderedAssigneeIds(UUID in, UUID on) { return List.of(assignees); }
             public Optional<UUID> activeBoardId(UUID in, UUID on) { return Optional.of(board); }
+            public List<UUID> watcherIds(UUID in, UUID on) { return watchers; }
+            public Optional<String> commentExcerpt(UUID in, UUID on, UUID comment) { return Optional.of("Ready for review"); }
+            public Optional<UUID> userIdByGitHubId(long githubUserId) { return Optional.empty(); }
         };
     }
 
     private SplitEventEnvelope event(String type) {
+        return event(type, "\"assigneeId\":\"" + alice + "\"");
+    }
+
+    private SplitEventEnvelope event(String type, String fields) {
         return new SplitEventEnvelope(UUID.randomUUID(), type, 1, NOW, UUID.randomUUID(), task, workspace, task,
-                "board", "notification", ++sequence, "{\"taskId\":\"" + task + "\",\"assigneeId\":\"" + alice + "\"}");
+                "board", "notification", ++sequence, "{\"taskId\":\"" + task + "\"," + fields + "}");
     }
 
     private static RealtimeRelay relay(int port) {

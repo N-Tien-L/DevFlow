@@ -1,0 +1,191 @@
+package io.devflow.split;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.ai.internal.AiRestConfiguration;
+import io.devflow.ai.internal.breakdown.TaskBreakdownController;
+import io.devflow.ai.internal.config.AiProperties;
+import io.devflow.ai.internal.draft.BoardDraftController;
+import io.devflow.ai.internal.exception.AiApiException;
+import io.devflow.ai.internal.llm.AiCallBudget;
+import io.devflow.common.security.AuthenticatedActor;
+import io.devflow.split.contract.auth.SplitAuthHeaders;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
+import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Role;
+import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+@Import(AiRestConfiguration.class)
+class AiOwnerConfiguration {
+    private static final Set<Class<?>> CONTROLLERS = Set.of(BoardDraftController.class, TaskBreakdownController.class);
+    /** The gateway's own limit for an AI write; its deadline can only shorten this. */
+    private static final Duration LONGEST_ANSWER = Duration.ofSeconds(60);
+    /** Time kept after the last provider call for the session and membership checks. */
+    private static final Duration RECHECK = Duration.ofMillis(2L * SplitAuthHeaders.INTERNAL_BUDGET_MS);
+
+    @Bean
+    AiOwnerReads aiOwnerReads(SplitRuntimeEndpoints endpoints, Environment env) {
+        byte[] key = SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
+                System.getenv("SPLIT_INTERNAL_SECRET_FILE")));
+        String board = env.getProperty("devflow.split.board-reads-url", "http://board:8083");
+        return new AiOwnerReads(endpoints, key == null ? null : new ScopedReads("ai", key, owner -> board));
+    }
+
+    /** The provider key comes from a secret file and from nowhere else. */
+    @Bean
+    static BeanPostProcessor aiProviderKey(Environment env) {
+        Path file = Path.of(env.getProperty("devflow.split.ai-provider-key-file", "/run/secrets/ai_provider_key"));
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String name) {
+                if (bean instanceof AiProperties properties) {
+                    var endpoint = properties.endpoint(properties.getProvider());
+                    if (endpoint != null) endpoint.setApiKey(providerKey(file));
+                }
+                return bean;
+            }
+        };
+    }
+
+    /** Empty when there is no usable key. Nothing here may put the content into a message. */
+    private static String providerKey(Path file) {
+        var log = LoggerFactory.getLogger(AiOwnerConfiguration.class);
+        try {
+            String key = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).strip();
+            // A header value with spaces or line breaks would be echoed by the HTTP client's own error.
+            if (key.chars().allMatch(c -> c > ' ' && c < 127)) return key;
+            log.warn("The AI provider key file does not hold a single key; no provider is used");
+        } catch (NoSuchFileException absent) {
+            return "";
+        } catch (IOException unreadable) {
+            log.warn("The AI provider key file cannot be read; no provider is used");
+        }
+        return "";
+    }
+
+    @Bean
+    static DefaultAdvisorAutoProxyCreator aiProxies() {
+        var proxies = new DefaultAdvisorAutoProxyCreator();
+        proxies.setProxyTargetClass(true);
+        return proxies;
+    }
+
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    static StaticMethodMatcherPointcutAdvisor aiAccess(ObjectProvider<AiOwnerReads> reads,
+            ObjectProvider<SplitRuntimeEndpoints> endpoints, ObjectProvider<AiProperties> properties) {
+        MethodInterceptor bounded = invocation -> {
+            var gateway = endpoints.getObject().verifyGateway(AiOwnerReads.request(),
+                    Instant.now().plus(LONGEST_ANSWER));
+            if (gateway.status() != 200 || TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw AiApiException.membershipCheckUnavailable();
+            }
+            AiProperties settings = properties.getObject();
+            var provider = settings.endpoint(settings.getProvider());
+            try (var budget = AiCallBudget.open(settings.getResilience().getMaxAttempts(),
+                    gateway.expiresAt().minus(RECHECK),
+                    provider == null ? Duration.ZERO : provider.getReadTimeout())) {
+                Object answer;
+                try {
+                    answer = invocation.proceed();
+                } catch (AiApiException refused) {
+                    // This refusal carries the model's own words, so it is an answer as well.
+                    if ("AI_DESCRIPTION_UNPLANNABLE".equals(refused.code())) reads.getObject().release();
+                    throw refused;
+                }
+                reads.getObject().release();
+                return answer;
+            }
+        };
+        return new StaticMethodMatcherPointcutAdvisor(bounded) {
+            @Override
+            public boolean matches(Method method, Class<?> targetClass) {
+                return CONTROLLERS.contains(targetClass) && method.getDeclaringClass().equals(targetClass);
+            }
+        };
+    }
+
+    @Bean
+    FilterRegistrationBean<OncePerRequestFilter> aiAuthentication(SplitRuntimeEndpoints endpoints,
+            ObjectMapper mapper) {
+        var authentication = new OncePerRequestFilter() {
+            @Override
+            protected boolean shouldNotFilter(HttpServletRequest request) {
+                return "/api/v1/ai/health".equals(request.getRequestURI());
+            }
+
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                    throws ServletException, IOException {
+                var decision = endpoints.verifySession(request,
+                        Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS));
+                response.setHeader("Cache-Control", "no-store");
+                if (decision.status() != 200) {
+                    response.setStatus(decision.status());
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    mapper.writeValue(response.getOutputStream(), Map.of(
+                            "type", "about:blank", "status", decision.status(), "code", decision.code()));
+                    return;
+                }
+                var context = SecurityContextHolder.createEmptyContext();
+                context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                        (AuthenticatedActor) decision::actorUserId, null, List.of()));
+                request.setAttribute(AiOwnerReads.SESSION, decision);
+                SecurityContextHolder.setContext(context);
+                String correlation = correlationId(request);
+                if (correlation != null) MDC.put("correlationId", correlation);
+                try {
+                    chain.doFilter(request, response);
+                } finally {
+                    MDC.remove("correlationId");
+                    MDC.remove("userId");
+                    SecurityContextHolder.clearContext();
+                }
+            }
+        };
+        var registration = new FilterRegistrationBean<OncePerRequestFilter>(authentication);
+        registration.addUrlPatterns("/api/v1/ai/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
+        return registration;
+    }
+
+    /** Only a well-formed ID reaches the logs. */
+    private static String correlationId(HttpServletRequest request) {
+        try {
+            String value = request.getHeader(SplitAuthHeaders.HEADER_CORRELATION_ID);
+            return value == null ? null : UUID.fromString(value).toString();
+        } catch (IllegalArgumentException malformed) {
+            return null;
+        }
+    }
+}

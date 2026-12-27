@@ -41,7 +41,7 @@ final class BrokerLoop {
         });
     }
 
-    private static ConsumerDeliveryOutcome deliver(
+    static ConsumerDeliveryOutcome deliver(
             String owner, JdbcSplitTransportStore store, Handler handler, SplitEventEnvelope event) {
         try {
             if (store.hasPendingQuarantine(owner, event.eventId())) {
@@ -58,6 +58,8 @@ final class BrokerLoop {
                 outcome = ConsumerDeliveryOutcome.RETRY_SCHEDULED;
             }
             if (outcome == ConsumerDeliveryOutcome.RETRY_SCHEDULED) {
+                // A shutdown says nothing about the event, so it must not use up one of its attempts.
+                if (Thread.currentThread().isInterrupted()) return ConsumerDeliveryOutcome.CRASHED_BEFORE_ACK;
                 return store.recordConsumerFailure(owner, event, now);
             }
             if (outcome != null && outcome != ConsumerDeliveryOutcome.CRASHED_BEFORE_ACK) {

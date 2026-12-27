@@ -70,7 +70,7 @@ The monolith keeps local adapters. Appendix A distinguishes existing calls from 
   lock/check local versions in the transaction and restart preflight on conflict. Never
   wait for HTTP, broker or provider inside a business write transaction. Recheck jobs
   before effects. No claim of global serialization against concurrent revocation.
-  Keep membership changes closed until W3 proves that removal and role changes apply to the
+  W3 opened membership changes with tests that a removal or a role change applies to the
   next protected request, socket action and delivery in every service. Keep destructive
   lifecycle operations closed until fenced contracts exist (W6).
 - Auth never calls Board for login or membership. Its only Board call is the signed
@@ -286,6 +286,26 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   safe retries. Treat log text as untrusted data. Reject arbitrary log URLs and
   unscoped references. Test broker, Redis, database and provider failure independently.
 
+**AI over REST (board drafts, task breakdown).** The longest answer adds up as follows. Each
+layer waits longer than the one inside it.
+
+| Step | Limit |
+|---|---:|
+| Gateway and AI session checks, membership check, optional Board titles | 4 × 2 s |
+| Provider attempts, at most 2 per request across retry, repair and format fallback | 2 × 20 s |
+| Backoff between transport attempts | 0.5 s |
+| Session and membership checked again before the answer leaves | 2 × 2 s |
+| Worst case in total | 52.5 s |
+| Gateway budget for an AI write, never repeated | 60 s |
+| Edge (`proxy_read_timeout` of `/api/v1/ai/`) | 65 s |
+
+AI starts no attempt that could end later than 4 s before the gateway's deadline. A second
+attempt follows only a connection that never opened, an error status other than 504 or an unusable
+answer, never a timeout or a broken connection. The web app waits 65 s. A servlet cannot see that a client left while it waits, so the cap of
+two attempts is what bounds the cost of an abandoned request. The provider key is read only from
+the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
+`DEVFLOW_AI_OFFLINE=false`.
+
 ### 8. Operations and verification
 - Docker Compose on a single VPS (4 vCPU, 8 GiB RAM, 100 GB NVMe):
   Nginx, gateway, 5 services, PostgreSQL 17, RabbitMQ, Redis, metrics, optional object storage.
@@ -298,6 +318,33 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   OS/cache/headroom 2432. Measure cgroup peak, JVM overhead, OOM, disk growth, connections,
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
+- Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
+  line, on a network that only Board and web join. Web publishes it on a second loopback port and
+  passes signed requests for the one bucket with six reviewed headers. MinIO itself is unpublished,
+  because no open-source release fixes CVE-2026-40344 and CVE-2026-41145: whoever has seen one signed
+  URL could write any object with forged headers. The local monolith Compose file still publishes the
+  same MinIO on loopback and keeps that risk. Its console is off, and
+  Board and MinIO read one generated key pair from secret files. The browser uses signed URLs for
+  `http://storage.localhost:9000`, a host name apart from the application: an uploaded file cannot
+  run as the application, and the application's HSTS header does not force this port to HTTPS. The
+  edge policy allows that origin in `connect-src` and `img-src`, and MinIO allows CORS from the web
+  origin only. A public host needs TLS storage (for example R2); `verify_stack.py` refuses it until
+  then. Board starts without storage and attachment routes then answer 503 with nothing written.
+  Readiness does not depend on storage.
+- Signing a URL needs no call to storage, so split Board first asks storage for the bucket, after the
+  membership check and outside any transaction. All five routes, list and delete included, answer 503
+  while that fails; the monolith still lists and deletes then. The two jobs run on a two-thread
+  scheduler: only deletion calls storage and it never overlaps itself, so a slow storage delays no
+  recurring task. A confirm whose copy outlives the request can neither commit nor clean up, so the
+  expired-upload sweep, and a confirm after the expiry, now remove the permanent key as well as the
+  staging key, 60 seconds later so that no copy is still running. Deleting a task
+  stays closed until W6, so its attachment cascade is not reachable in the split yet.
+- The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
+  stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must
+  accept the web overlay (`verify_stack.py --web`); (2) `backup` must archive the `miniodata`
+  volume while Board is stopped and add it to the manifest; (3) `restore` must fill an empty
+  `miniodata` volume before Board starts; (4) `reconcile` must report ready `task_attachments`
+  rows without an object. Until then, back up that volume by hand before relying on attachments.
 - Pin image digests and config. Quiesce ingress, writers and dispatchers. Inventory
   in-flight work, broker positions and retained outbox records. Encrypt the consistent
   five-DB, config and object recovery set off-host. Restore with outbound disabled.
@@ -336,9 +383,14 @@ rows stay closed because probes are private. W6 covers the other seven.
 - A wave is done when its routes work through the gateway from the web UI, its events and
   jobs run in the owning service, and denial, outage and replay checks pass. Opening a route
   whose event has no consumer, or whose job does not run, does not count as parity.
-- A closed Board route can publish an event the split transport does not accept yet, such as
-  `task.commented` or `task.watcher_subscribed`. Add the producer, the binding and the consumer
-  before opening the route.
+- A closed Board route can publish an event the split transport does not accept yet. Add the
+  producer, the binding and the consumer before opening the route.
+- Deploy a new Board event in this order: Auth, Board, Notification, gateway. Auth and Board
+  answer the new private reads, and Board emits nothing while the gateway still refuses the
+  routes. Then Notification can handle the event, and the gateway opens the routes last. Roll
+  back in reverse. A
+  Notification that meets an unknown event keeps it in quarantine. Later events of the same task
+  wait behind it and an audited replay delivers all of them.
 - Each scheduled job runs in one owner only. The comparison `app` never runs against split
   databases.
 - W3 keeps bot verification, rate limits, email verification and generic error responses.
@@ -435,14 +487,30 @@ Confirm runtime coverage against traces and the assembled classpath.
 | gitci | auth | `isWorkspaceMember` | 2 | Actor membership |
 | gitci | board | `findBoard` | 1 | Validate board binding |
 | gitci | board | `findTasksByProject` | 1 | Closed cleanup |
-| notification | auth | `findVerifiedEmail` | 1 | Optional email |
+| notification | auth | `findVerifiedEmail` | 1 | Alert emails, `email` read |
 | notification | auth | `findWorkspacesForUser` | 2 | Closed chat webhooks |
 | notification | auth | `isWorkspaceMember` | 7 | Eligibility and preferences |
 | notification | board | `findBoard` | 2 | Mute scope |
 | notification | board | `findTask` | 2 | Scoped recipient lookup |
 | notification | board | `findTaskContext` | 5 | Scoped eligibility |
 | notification | board | `findTaskContexts` | 2 | Batch mute resolution |
-| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients |
+| notification | board | `findTaskWatcherIds` | 2 | Scoped recipients, `watchers` read |
+
+W2B.1 adds two private reads for Notification that have no call site in the monolith: `comment-excerpt` from Board,
+and `actor` from Auth, which GitCI already used, to skip the author of a pull request.
+
+The recipients of an alert are checked with one `members` read from Auth for up to 100 users, open to
+Notification only. Auth answers for every requested user; a missing or late answer is a failed read. The reads
+of one event together take at most 10 seconds. After that its delivery is retried and alerts nobody. Each parked
+event that a delivery releases has its own 10 seconds, so a long backlog can still be released.
+
+W5.3 adds five private reads for Notification only. `email` from Auth returns the address of an active account with a
+verified email, or nothing. Notification asks right before it sends and never stores, logs or returns the address.
+`active-task-contexts` from Board decides which tasks may still be mentioned. `known-members` from Auth and
+`known-boards` from Board, with the older `task-contexts`, serve the cleanup and include archived targets and inactive
+accounts. All but `email` answer for every requested ID, and Notification treats a missing, extra or malformed answer
+as a failed read. The reads of one email, one digest or one cleanup page end before its transaction opens and together
+take at most 10 seconds. After a failed read nothing is sent or removed, and an email keeps its number of tries.
 
 ## Appendix B. Owned catalog
 
@@ -488,9 +556,9 @@ For optional features require all corresponding consumers before opening the pro
 | `user.account_deleted` | Auth | Board + new Notification handler plus verified cleanup participants | Deferred — Replace six cascades and prevent late delivery |
 | `task.created` | Board | AI + Notification | Distributed outbox — One event per committed creation |
 | `task.assigned` | Board | Notification | Distributed outbox — Avoid duplicate assignment notification |
-| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking |
-| `task.commented` | Board | Notification | Distributed outbox — Scope mentions without exposing comment content |
-| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Do not expose other watchers |
+| `task.status_changed` | Board | AI + Notification | Distributed outbox — Use aggregate order for completion tracking. Name the acting user so that nobody is alerted about their own move |
+| `task.commented` | Board | Notification | Distributed outbox — Carry the comment ID, task key, author and mentioned IDs, never the text. Notification refuses any other field and reads a cleaned excerpt of at most 160 characters from Board |
+| `task.watcher_subscribed` | Board | Notification | Distributed outbox — Name one watcher and never the others. Subscribing yourself alerts nobody |
 | `git.commit_linked` | GitCI | Board | Distributed outbox — Do not regress manual status |
 | `git.pr_opened` | GitCI | Board + Notification | Distributed outbox — Preserve actor and deduplicate per consumer |
 | `git.pr_merged` | GitCI | Board + Notification | Distributed outbox — Ignore stale open after merge |
@@ -515,15 +583,15 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 150 required, 11 optional and 36 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 175 required, 4 optional and 18 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
-| ai | POST | `/api/v1/ai/board-drafts` | Optional |
+| ai | POST | `/api/v1/ai/board-drafts` | Required |
 | ai | POST | `/api/v1/ai/project-query` | Optional |
-| ai | POST | `/api/v1/ai/task-breakdown` | Optional |
+| ai | POST | `/api/v1/ai/task-breakdown` | Required |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
 | ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
@@ -533,7 +601,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | DELETE | `/api/v1/auth/me/sessions/{sessionId}` | Required |
 | auth | DELETE | `/api/v1/auth/tokens/{tokenId}` | Required |
 | auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/invitations/{invitationId}` | Required |
-| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Closed |
+| auth | DELETE | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}` | Required |
 | auth | DELETE | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | GET | `/api/v1/audit-logs` | Closed |
 | auth | GET | `/api/v1/audit-logs/export` | Closed |
@@ -551,7 +619,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | GET | `/api/v1/auth/workspaces/{workspaceId}/members` | Required |
 | auth | GET | `/api/v1/workspaces/{workspaceId}/settings` | Required |
 | auth | PATCH | `/api/v1/auth/me` | Required |
-| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
+| auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Required |
 | auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Required |
 | auth | POST | `/api/v1/auth/change-password` | Required |
 | auth | POST | `/api/v1/auth/forgot-password` | Required |
@@ -578,10 +646,10 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Required |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Required |
-| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
-| board | DELETE | `/api/v1/attachments/{id}` | Optional |
+| auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Required |
+| board | DELETE | `/api/v1/attachments/{id}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -593,17 +661,17 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/tasks/{taskId}` | Closed |
 | board | DELETE | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
-| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Closed |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
+| board | DELETE | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions/{emoji}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/labels/{labelId}` | Required |
 | board | DELETE | `/api/v1/tasks/{taskId}/links/{linkId}` | Required |
-| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Closed |
-| board | GET | `/api/v1/attachments/{id}/download` | Optional |
+| board | DELETE | `/api/v1/tasks/{taskId}/watchers` | Required |
+| board | GET | `/api/v1/attachments/{id}/download` | Required |
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
 | board | GET | `/api/v1/boards/{boardId}/activity` | Required |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Required |
 | board | GET | `/api/v1/boards/{boardId}/backlog` | Required |
 | board | GET | `/api/v1/boards/{boardId}/columns` | Required |
 | board | GET | `/api/v1/boards/{boardId}/custom-fields` | Required |
@@ -629,16 +697,16 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/tasks/me` | Required |
 | board | GET | `/api/v1/tasks/{taskId}` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/activity` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/attachments` | Optional |
+| board | GET | `/api/v1/tasks/{taskId}/attachments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/checklist-items` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/comments` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/custom-fields` | Required |
 | board | GET | `/api/v1/tasks/{taskId}/links` | Required |
-| board | GET | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | GET | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
-| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -649,12 +717,12 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/sprints/{sprintId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/checklist-items/{itemId}` | Required |
-| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Closed |
+| board | PATCH | `/api/v1/tasks/{taskId}/comments/{commentId}` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
-| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Required |
 | board | POST | `/api/v1/boards/{boardId}/columns` | Required |
 | board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
@@ -667,13 +735,13 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/sprints/{sprintId}/complete` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/start` | Required |
 | board | POST | `/api/v1/sprints/{sprintId}/tasks` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/attachments` | Optional |
-| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Optional |
+| board | POST | `/api/v1/tasks/{taskId}/attachments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/attachments/presign` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/checklist-items` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/comments` | Closed |
-| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/comments` | Required |
+| board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/links` | Required |
-| board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
+| board | POST | `/api/v1/tasks/{taskId}/watchers` | Required |
 | board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |
@@ -702,7 +770,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
 | notification | GET | `/api/v1/notifications` | Required |
 | notification | GET | `/api/v1/notifications/devices` | Required |
-| notification | GET | `/api/v1/notifications/digest/preview` | Closed |
+| notification | GET | `/api/v1/notifications/digest/preview` | Required |
 | notification | GET | `/api/v1/notifications/health` | Closed |
 | notification | GET | `/api/v1/notifications/mute` | Required |
 | notification | GET | `/api/v1/notifications/mutes` | Required |

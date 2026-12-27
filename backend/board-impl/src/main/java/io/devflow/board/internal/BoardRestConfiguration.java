@@ -1,5 +1,6 @@
 package io.devflow.board.internal;
 
+import io.devflow.board.internal.entity.AttachmentDeletionOutboxEntity;
 import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.board.internal.entity.BoardAuditEntity;
 import io.devflow.board.internal.entity.BoardAutomationExecutionEntity;
@@ -64,12 +65,14 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
         BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
         SprintController.class, BacklogController.class, BoardScheduleController.class,
+        TaskCommentReactionController.class, TaskWatcherController.class, TaskWatcherService.class,
         BoardManagementService.class, TaskManagementService.class, BoardAnalyticsService.class,
         BoardPresenceService.class, TaskDiscoveryService.class, TaskCommentService.class,
         TaskCommentReactionService.class, TaskMoveExecutor.class, BoardAuditService.class,
         BoardLabelService.class, TaskLinkService.class, BoardCustomFieldService.class,
         BoardFilterPresetService.class, BoardTaskTemplateService.class, TaskChecklistService.class,
-        // Templates and checklists call the engine. Rule routes stay closed, so it finds no rules to run.
+        BoardAutomationController.class, BoardAutomationService.class,
+        BoardBulkActionController.class, BoardBulkActionService.class,
         BoardAutomationEngine.class, SprintService.class, BacklogService.class, BacklogTaskAssembler.class,
         BoardScheduleService.class, BoardReportsController.class, BoardReportsService.class,
         BoardExportController.class, BoardExportService.class, BoardPdfExporter.class, BoardCsvExporter.class,
@@ -82,13 +85,13 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardLabelMetrics.class, TaskLinkMetrics.class, BoardCustomFieldAndExportMetrics.class,
         BoardListAndBulkMetrics.class, TaskChecklistMetrics.class, BoardAutomationMetrics.class,
         TaskLabelReader.class, TaskAssigneeReader.class, TaskLinkReader.class,
-        TaskChecklistReader.class, TaskAttachmentReader.class
+        TaskChecklistReader.class, TaskAttachmentReader.class, BoardAttachmentConfiguration.class
 })
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, PropertyPlaceholderAutoConfiguration.class})
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableJpaRepositories(basePackageClasses = BoardRepository.class,
         excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern =
-                "(?!.*\\.(Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
+                "(?!.*\\.(AttachmentDeletionOutbox|Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
                 + "|RecurringTask|RecurringTaskRun|TaskTemplate)?|Column|Comment|CommentMention|Sprint|Task(Assignee"
                 + "|Attachment|ChecklistItem|CommentReaction|CustomFieldValue|Label|LabelMapping|Link|StatusTransition"
                 + "|Watcher)?)Repository$).*"))
@@ -130,7 +133,7 @@ public class BoardRestConfiguration {
     @Bean
     PersistenceManagedTypes boardManagedTypes() {
         Class<?>[] types = {
-                BoardAuditEntity.class, BoardAutomationExecutionEntity.class, BoardAutomationRuleEntity.class,
+                AttachmentDeletionOutboxEntity.class, BoardAuditEntity.class, BoardAutomationExecutionEntity.class, BoardAutomationRuleEntity.class,
                 BoardCustomFieldEntity.class, BoardDraftSaveReceiptEntity.class, BoardEntity.class,
                 BoardFilterPresetEntity.class, BoardRecurringTaskEntity.class, BoardRecurringTaskRunEntity.class,
                 BoardTaskTemplateEntity.class, ColumnEntity.class, CommentEntity.class, CommentMentionEntity.class,
@@ -144,7 +147,12 @@ public class BoardRestConfiguration {
 
     @Bean
     HibernatePropertiesCustomizer boardSchemaValidation() {
-        return properties -> properties.put("hibernate.hbm2ddl.auto", "validate");
+        return properties -> {
+            properties.put("hibernate.hbm2ddl.auto", "validate");
+            // Moving 50 cards rewrites the positions of the others about 1200 times, within the 2 s of one request.
+            properties.put("hibernate.jdbc.batch_size", 50);
+            properties.put("hibernate.order_updates", true);
+        };
     }
 
     @Bean

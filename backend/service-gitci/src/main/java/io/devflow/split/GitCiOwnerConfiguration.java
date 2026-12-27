@@ -91,10 +91,17 @@ class GitCiOwnerConfiguration {
                 if (GitHubWebhookEndpoint.PATH.equals(request.getRequestURI())) {
                     // GitHub has no session. The gateway still has to prove that it passed this request on.
                     var gateway = endpoints.verifyGateway(request, Instant.now().plusMillis(WRITE_BUDGET_MS));
-                    if (gateway.status() == 200) {
-                        webhook.receive(request, response);
-                    } else {
+                    if (gateway.status() != 200) {
                         problem(mapper, response, gateway.status(), gateway.code());
+                        return;
+                    }
+                    String delivery = correlation(request);
+                    response.setHeader(SplitAuthHeaders.HEADER_CORRELATION_ID, delivery);
+                    MDC.put("correlationId", delivery);
+                    try {
+                        webhook.receive(request, response);
+                    } finally {
+                        MDC.remove("correlationId");
                     }
                     return;
                 }

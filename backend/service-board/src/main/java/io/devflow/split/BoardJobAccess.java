@@ -4,10 +4,16 @@ import io.devflow.board.internal.BoardRecurringTaskScheduler;
 import io.devflow.common.event.DeletedUser;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -17,6 +23,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@code member} read, then answers the run's membership checks on this thread from those replies.
  */
 final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
+
+    private static final Logger log = LoggerFactory.getLogger(BoardJobAccess.class);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
+    /** For everybody a run asks about: a board has up to 50 rules, and one slow answer must not become 50. */
+    private static final Duration READ_BUDGET = Duration.ofSeconds(5);
 
     private final ScopedReads reads;
     private final JdbcTemplate jdbc;
@@ -43,23 +54,68 @@ final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
         }
     }
 
+    /**
+     * Runs a Git delivery with the answers about the people whom its board's rules assign. The move must not wait
+     * for them, so a rule whose assignee Auth did not answer for is recorded as failed.
+     */
+    <T> T withRuleAssignees(UUID workspace, UUID task, Delivery<T> delivery) throws SQLException {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Membership reads must come before the transaction");
+        }
+        var members = new HashMap<UUID, Boolean>();
+        var board = jdbc.queryForList("""
+                SELECT b.id FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                WHERE t.id=? AND b.workspace_id=?
+                """, UUID.class, task, workspace);
+        if (reads != null && !board.isEmpty()) {
+            try {
+                ask(workspace, RuleAssignees.ofBoard(jdbc, "?", board.getFirst()), members);
+            } catch (IllegalStateException unanswered) {
+                // The service is stopping. The broker delivers the event again.
+                if (Thread.currentThread().isInterrupted()) throw unanswered;
+                log.warn("Git delivery goes on without all rule assignees taskId={}", task);
+            }
+        }
+        current.set(new Decisions(workspace, members));
+        try {
+            return delivery.run();
+        } finally {
+            current.remove();
+        }
+    }
+
+    interface Delivery<T> {
+        T run() throws SQLException;
+    }
+
     private Decisions decide(UUID scheduleId) {
         // Read the row first: the pooled connection is returned before Auth is called.
         var rows = jdbc.query("""
-                SELECT b.workspace_id, r.created_by, r.assignee_id
+                SELECT b.workspace_id, r.created_by, r.assignee_id, b.id
                 FROM board_recurring_tasks r JOIN boards b ON b.id=r.board_id WHERE r.id=?
                 """, (row, number) -> new Schedule(row.getObject(1, UUID.class), row.getObject(2, UUID.class),
-                row.getObject(3, UUID.class)), scheduleId);
+                row.getObject(3, UUID.class), row.getObject(4, UUID.class)), scheduleId);
         if (rows.isEmpty()) return null;
         var schedule = rows.getFirst();
-        var members = new HashMap<UUID, Boolean>();
+        var users = new LinkedHashSet<UUID>();
         // The creator need not still be a member. Asking proves Auth can answer before anything is written.
-        UUID actor = schedule.creator() != null ? schedule.creator() : DeletedUser.ID;
-        members.put(actor, reads.member(schedule.workspace(), actor));
-        if (schedule.assignee() != null) {
-            members.put(schedule.assignee(), reads.member(schedule.workspace(), schedule.assignee()));
-        }
+        users.add(schedule.creator() != null ? schedule.creator() : DeletedUser.ID);
+        if (schedule.assignee() != null) users.add(schedule.assignee());
+        // The new task runs the rules of its board. The run waits for all answers: nobody is waiting for it.
+        users.addAll(RuleAssignees.ofBoard(jdbc, "?", schedule.board()));
+        var members = new HashMap<UUID, Boolean>();
+        ask(schedule.workspace(), users, members);
         return new Decisions(schedule.workspace(), members);
+    }
+
+    /** Fills {@code answers} until everybody is known. Throws when Auth fails or the budget for all of them ends. */
+    private void ask(UUID workspace, Collection<UUID> users, Map<UUID, Boolean> answers) {
+        long deadline = System.nanoTime() + READ_BUDGET.toNanos();
+        for (UUID user : users) {
+            var left = Duration.ofNanos(deadline - System.nanoTime());
+            answers.put(user, "true".equals(reads.get("auth", "member/" + workspace + "/" + user,
+                    left.compareTo(READ_TIMEOUT) < 0 ? left : READ_TIMEOUT)));
+        }
     }
 
     @EventListener
@@ -78,7 +134,7 @@ final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
         if (run != null && run.workspace().equals(event.workspaceId())) event.recordDecision(true);
     }
 
-    private record Schedule(UUID workspace, UUID creator, UUID assignee) {}
+    private record Schedule(UUID workspace, UUID creator, UUID assignee, UUID board) {}
 
     private record Decisions(UUID workspace, Map<UUID, Boolean> members) {}
 }

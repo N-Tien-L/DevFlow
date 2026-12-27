@@ -21,6 +21,7 @@ import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
+import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.contract.transport.BrokerPublishStatus;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.gitci.GitCiLogFetchAndOutboxWorker;
@@ -64,10 +65,13 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -77,6 +81,7 @@ import org.springframework.scheduling.config.CronTask;
 import org.springframework.scheduling.config.FixedDelayTask;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+@ExtendWith(OutputCaptureExtension.class)
 class GitCiSplitHttpIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -100,6 +105,8 @@ class GitCiSplitHttpIntegrationTest {
     private static final byte[] REPOSITORY_KEY = new byte[32];
     private static final AtomicBoolean AUTH_FAILED = new AtomicBoolean();
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean();
+    /** Roles that Auth changed after the seed; an empty value is a removed member. */
+    private static final Map<UUID, Optional<String>> CHANGED_ROLES = new java.util.concurrent.ConcurrentHashMap<>();
     private static final AtomicInteger GITHUB_CALLS = new AtomicInteger();
     private static final String CLUSTERS = "/api/v1/gitci/failures/clusters";
     private static final String CLUSTER = "/api/v1/gitci/failures/cluster";
@@ -659,6 +666,25 @@ class GitCiSplitHttpIntegrationTest {
                 push, Instant.now()).httpStatus()).isEqualTo(429);
         assertThat(asked).containsExactly(repo.id());
         assertStored(repo.id(), 0, 0);
+        // The service that the runtime builds has the quota of the monolith: 60 at once.
+        var wired = GitCiRuntime.webhookService(runtime, REPOSITORY_KEY, BOARD_SERVICE, (workspace, tasks) -> { });
+        var statuses = new ArrayList<Integer>();
+        for (int i = 0; i < 100; i++) {
+            statuses.add(wired.handleWebhook(repo.id(), "push", "wired", sign(push, repo.secret()), "application/json",
+                    push, Instant.now()).httpStatus());
+        }
+        assertThat(statuses.subList(0, 60)).containsOnly(204);
+        assertThat(statuses).contains(429);
+    }
+
+    @Test
+    void aVeryLongCommitMessageIsCutAndThePushIsKept() throws Exception {
+        var repo = connected("acme/wordy", 993);
+        // The limit of the column falls inside a character of three bytes.
+        byte[] push = push(993, "main", "5".repeat(40), "ab" + "\u1ec7".repeat(30_000));
+        assertThat(deliver(repo.id(), "push", "wordy", sign(push, repo.secret()), push).statusCode()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("SELECT message FROM git_commits WHERE repository_id=?", String.class, repo.id()))
+                .isEqualTo("ab" + "\u1ec7".repeat(21_844));
     }
 
     @Test
@@ -696,7 +722,7 @@ class GitCiSplitHttpIntegrationTest {
     }
 
     @Test
-    void withoutBoardNothingIsStoredAndTheSameDeliveryWorksLater() throws Exception {
+    void withoutBoardNothingIsStoredAndTheSameDeliveryWorksLater(CapturedOutput output) throws Exception {
         var repo = connected("acme/board-down", 971);
         when(BOARD_SERVICE.resolveTaskReferences(WORKSPACE, BOARD, List.of("T-071")))
                 .thenThrow(new IllegalStateException("Owner read unavailable"));
@@ -704,6 +730,9 @@ class GitCiSplitHttpIntegrationTest {
         var refused = deliver(repo.id(), "push", "board-down", sign(push, repo.secret()), push);
         assertThat(refused.statusCode()).isEqualTo(503);
         assertThat(refused.headers().firstValue("Retry-After")).contains("5");
+        assertThat(UUID.fromString(refused.headers().firstValue(SplitAuthHeaders.HEADER_CORRELATION_ID).orElseThrow()))
+                .isNotNull();
+        assertThat(output.getOut()).contains("GitHub webhook unavailable repositoryId=" + repo.id());
         assertStored(repo.id(), 0, 1);
         assertThat(connection(repo.id()).path("status").asText()).isEqualTo("DEGRADED");
         assertThat(connection(repo.id()).path("recentFailureCount").asInt()).isEqualTo(1);
@@ -1295,6 +1324,41 @@ class GitCiSplitHttpIntegrationTest {
         }
     }
 
+    @Test
+    void aRemovedOrLoweredMemberLosesTheirRightsOnTheNextRequest() throws Exception {
+        String activity = "/api/v1/gitci/workspaces/" + WORKSPACE + "/tasks/" + ARCHIVED_TASK + "/activity";
+        String test = REPOSITORIES + "/" + UUID.randomUUID() + "/test";
+        try {
+            call(gateway, "GET", REPOSITORIES, ADMIN, null, 200, null);
+            CHANGED_ROLES.put(ADMIN, Optional.of("MEMBER"));
+            call(gateway, "GET", REPOSITORIES, ADMIN, null, 403, "WORKSPACE_ADMIN_REQUIRED");
+            call(gateway, "GET", activity, ADMIN, null, 200, null);
+
+            CHANGED_ROLES.put(ADMIN, Optional.empty());
+            for (String path : List.of(REPOSITORIES, activity)) {
+                call(gateway, "GET", path, ADMIN, null, send(gateway, "GET", path, FOREIGN_USER), null);
+                assertThat(send(gateway, "GET", path, ADMIN)).isIn(403, 404);
+            }
+            assertThat(send(gateway, "POST", test, ADMIN)).isIn(403, 404);
+
+            // After a transfer the old owner is an admin, and testing or disconnecting a repository needs the owner.
+            call(gateway, "POST", test, OWNER_USER, null, 404, null);
+            CHANGED_ROLES.put(OWNER_USER, Optional.of("ADMIN"));
+            call(gateway, "POST", test, OWNER_USER, null, 403, null);
+            call(gateway, "DELETE", REPOSITORIES + "/" + LINKED_REPO, OWNER_USER, null, 403, null);
+        } finally {
+            CHANGED_ROLES.clear();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM repositories WHERE id=?", Long.class, LINKED_REPO)).isOne();
+    }
+
+    private static int send(ServletWebServerApplicationContext server, String method, String path, UUID actor)
+            throws IOException, InterruptedException {
+        return HTTP.send(HttpRequest.newBuilder(URI.create(base(server) + path)).header("Authorization", "Bearer " + actor)
+                .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding())
+                .statusCode();
+    }
+
     private static String register(String repo) {
         return """
                 {"repository":"%s","boardId":"%s"}
@@ -1389,6 +1453,7 @@ class GitCiSplitHttpIntegrationTest {
                 return workspaceId.equals(FOREIGN_WORKSPACE) ? Optional.of("OWNER") : Optional.empty();
             }
             if (!workspaceId.equals(WORKSPACE)) return Optional.empty();
+            if (CHANGED_ROLES.containsKey(userId)) return CHANGED_ROLES.get(userId);
             return Optional.of(userId.equals(OWNER_USER) ? "OWNER" : userId.equals(ADMIN) ? "ADMIN" : "MEMBER");
         }
 

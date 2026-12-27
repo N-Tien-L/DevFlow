@@ -36,6 +36,7 @@ Routes that delete or erase data across services (workspace, account, task and b
 
 - Controller preflight resolves the workspace from its own resource, including a sprint or attachment ID. The signed Auth access decision supplies the actor's current `OWNER`, `ADMIN` or `MEMBER` role. `BoardOwnerAccess.findWorkspacesForUser` exposes that role for the scoped workspace. The `/tasks/me` route reads the actor's current workspace list with roles. Each decision lasts only for its request, and a missing or unknown role fails closed.
 - Board reads display names through Auth's signed `/internal/auth/workspaces/{workspaceId}/names/{userIds}` endpoint. Auth authenticates the actor, checks membership in the requested workspace, and returns one name or explicit null per ID. It returns names only for active members. `BoardOwnerAccess.findUsers` splits lookups into batches of at most 100, fills only the display name on returned user summaries, and shares the request deadline across batches. Call it outside a Board database transaction.
+- Notification checks the audience of an alert with the signed `members` read from Auth (`ScopedReads`, at most 100 users per call, one `true` or `false` per user). `NotificationScopedReadGateway.within` puts all reads of one event under one deadline; each parked event has its own. A new read of the consumer must go through that bounded gateway.
 - The gateway forwards a single safe owner `Content-Disposition` header and the response bytes. Public request headers and private Auth decision responses cannot supply the download header.
 
 ## Rules that differ from the monolith
@@ -58,6 +59,19 @@ Routes that delete or erase data across services (workspace, account, task and b
 | Signed end-to-end smoke | `scripts/split/gate_a_smoke.sh`, after `:splitBootJars` |
 
 Details: `scripts/split/README.md`.
+
+## Membership is never cached
+
+Auth's database is the only place that stores who belongs to a workspace and with which
+role. A decision lives for one request and at most two seconds. Exports ask again before
+they release bytes. A scheduled run and each consumed event ask once before they write.
+Work that waits after its decision has its own limit: a phone push asks again when it
+leaves the queue, and `RealtimeRelay` drops a message that waited more than 10 seconds.
+Do not add a membership cache, and give new queued work one of these two checks.
+
+A web GitHub link or confirmation belongs to the session that started it. The binding
+cookie names that session, only its hash is stored, and the callback locks the account
+and checks the session again before it writes.
 
 ## Gateway realtime relay
 

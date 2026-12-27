@@ -105,6 +105,15 @@ public class TaskAttachmentService {
         this.clock = clockProvider.getIfAvailable(Clock::systemUTC);
     }
 
+    /** Split Board calls this before an attachment route: a storage that is off or down answers 503. */
+    public void requireStorage() {
+        try {
+            objectStorageClient.requireAvailable();
+        } catch (ObjectStorageException exception) {
+            throw storageUnavailable();
+        }
+    }
+
     public PresignTaskAttachmentResponse presignUpload(UUID taskId, PresignTaskAttachmentRequest request) {
         UUID actorId = actorProvider.requireUserId();
         try {
@@ -316,7 +325,9 @@ public class TaskAttachmentService {
                     if (attachment.getExpiresAt() == null || !attachment.getExpiresAt().isAfter(now)) {
                         if (attachmentRepository.deleteIfPending(attachment.getId()) == 1) {
                             deletionWorker.enqueueObject(stagingKey, attachment.getWorkspaceId(), now);
-                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(), now);
+                            // Another confirm that gave up may still be copying.
+                            deletionWorker.enqueueObject(attachment.getObjectKey(), attachment.getWorkspaceId(),
+                                    now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         }
                         return ConfirmOutcome.expired();
                     }
@@ -498,7 +509,8 @@ public class TaskAttachmentService {
     /**
      * Guards against deleting a concurrently confirmed {@code READY} attachment: acquires a row write lock,
      * re-verifies {@code status == PENDING}, deletes conditionally via {@code deleteIfPending}, and ONLY then
-     * enqueues {@code staging/<objectKey>} for deletion.
+     * enqueues {@code staging/<objectKey>} for deletion. The permanent key follows later, because an earlier confirm
+     * may have copied the file, or may still be copying it, without being able to commit or clean up.
      */
     void discardPendingAndQueueObjectDeletion(UUID attachmentId, UUID taskId, boolean scheduleDelayedSweep) {
         writeTx.executeWithoutResult(status -> attachmentRepository
@@ -510,6 +522,8 @@ public class TaskAttachmentService {
                     Instant expiresAt = row.getExpiresAt();
                     if (attachmentRepository.deleteIfPending(row.getId()) == 1) {
                         deletionWorker.enqueueObject(stagingKey, row.getWorkspaceId(), now);
+                        deletionWorker.enqueueObject(row.getObjectKey(), row.getWorkspaceId(),
+                                now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         if (scheduleDelayedSweep && expiresAt != null && expiresAt.isAfter(now)) {
                             deletionWorker.enqueueObject(
                                     stagingKey,
@@ -536,7 +550,8 @@ public class TaskAttachmentService {
                 if (entity.getStatus() == TaskAttachmentStatus.PENDING
                         && attachmentRepository.deleteIfPending(entity.getId()) == 1) {
                     Instant now = clock.instant();
-                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId, now);
+                    deletionWorker.enqueueObject(permanentObjectKey, workspaceId,
+                            now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                     String stagingKey = stagingObjectKey(entity.getObjectKey());
                     Instant expiresAt = entity.getExpiresAt();
                     Instant stagingNextAttempt = expiresAt != null && expiresAt.isAfter(now)

@@ -82,6 +82,7 @@ public class BoardAutomationEngine {
     private final TaskLabelRepository labelRepository;
     private final TaskLabelMappingRepository labelMappingRepository;
     private final TaskMoveExecutor moveExecutor;
+    private final TaskEventPublisher taskEventPublisher;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
@@ -100,6 +101,7 @@ public class BoardAutomationEngine {
             TaskLabelRepository labelRepository,
             TaskLabelMappingRepository labelMappingRepository,
             TaskMoveExecutor moveExecutor,
+            TaskEventPublisher taskEventPublisher,
             WorkspaceMembershipPermissionService permissionService,
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
@@ -116,6 +118,7 @@ public class BoardAutomationEngine {
         this.labelRepository = labelRepository;
         this.labelMappingRepository = labelMappingRepository;
         this.moveExecutor = moveExecutor;
+        this.taskEventPublisher = taskEventPublisher;
         this.permissionService = permissionService;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
@@ -148,6 +151,24 @@ public class BoardAutomationEngine {
             UUID actorId) {
         evaluateMoveTriggers(board, task, sourceColumn.getStatusCategory(), destinationColumn, actorId,
                 AutomationChainContext.root());
+    }
+
+    /**
+     * A Git event moved the task by SQL in the current transaction, so anything loaded before is stale.
+     * No user caused the move: each rule acts for the person who wrote it.
+     */
+    public void onTaskMovedByGit(UUID taskId, UUID sourceColumnId, UUID destinationColumnId) {
+        entityManager.flush();
+        entityManager.clear();
+        TaskEntity task = taskRepository.findTaskWithBoard(taskId).orElse(null);
+        ColumnEntity source = columnRepository.findById(sourceColumnId).orElse(null);
+        if (task == null || source == null || !task.getColumn().getId().equals(destinationColumnId)) {
+            return;
+        }
+        onTaskMoved(task.getColumn().getBoard(), task, source, task.getColumn(), null);
+        entityManager.flush();
+        // The next event of this transaction may move the task by SQL again.
+        entityManager.clear();
     }
 
     public void onTaskPriorityChanged(BoardEntity board, TaskEntity task, TaskPriority newPriority, UUID actorId) {
@@ -244,7 +265,7 @@ public class BoardAutomationEngine {
             }
 
             context.totalExecutions().incrementAndGet();
-            AutomationChainContext nextContext = context.next(key);
+            AutomationChainContext nextContext = context.next(key, actorId == null);
             UUID effectiveActorId = actorId != null
                     ? actorId
                     : (rule.getCreatedBy() != null ? rule.getCreatedBy() : DeletedUser.ID);
@@ -506,6 +527,10 @@ public class BoardAutomationEngine {
                         List.of(columnId), List.of("assigneeId"),
                         List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)),
                 actorId);
+        taskEventPublisher.publishAutomatedAssignment(
+                task.getId(), board.getId(), board.getWorkspaceId(), targetAssigneeId,
+                // The author of a rule that a Git event started did nothing now, so they are told as well.
+                nextContext.withoutUser() ? DeletedUser.ID : actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
         evaluate(board, task, AutomationTriggerType.TASK_ASSIGNED, null, null, null, targetAssigneeId, actorId,
@@ -756,16 +781,19 @@ public class BoardAutomationEngine {
     record RuleTaskKey(UUID ruleId, UUID taskId) {
     }
 
-    record AutomationChainContext(int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions) {
+    /** @param withoutUser no user caused the chain, although its changes are attributed to one */
+    record AutomationChainContext(
+            int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions, boolean withoutUser) {
 
         static AutomationChainContext root() {
-            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0));
+            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0), false);
         }
 
-        AutomationChainContext next(RuleTaskKey key) {
+        AutomationChainContext next(RuleTaskKey key, boolean startedWithoutUser) {
             Set<RuleTaskKey> updated = new LinkedHashSet<>(visited);
             updated.add(key);
-            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions);
+            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions,
+                    withoutUser || startedWithoutUser);
         }
     }
 }

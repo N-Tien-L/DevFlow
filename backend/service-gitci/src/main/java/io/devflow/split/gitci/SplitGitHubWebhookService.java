@@ -42,6 +42,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class SplitGitHubWebhookService {
 
+    private static final int MAX_COMMIT_MESSAGE_BYTES = 65_536;
     private static final Logger log = LoggerFactory.getLogger(SplitGitHubWebhookService.class);
 
     private static final Pattern TASK_REF = Pattern.compile("(?<![\\p{L}\\p{N}_#])#?T-([0-9]{3,4})(?![\\p{L}\\p{N}_])");
@@ -265,7 +266,8 @@ public final class SplitGitHubWebhookService {
             if (!VALID_SHA.matcher(sha).matches() || ALL_ZERO_SHA.matcher(sha).matches()) {
                 return WebhookOutcome.error(400, "GIT_INVALID_PAYLOAD", "Invalid commit SHA");
             }
-            String message = c.path("message").asText("");
+            // The table refuses more, and one long message must not lose the whole push.
+            String message = limitBytes(c.path("message").asText(""), MAX_COMMIT_MESSAGE_BYTES);
             String author = c.path("author").path("username").asText(
                     c.path("author").path("name").asText(null));
             Instant committedAt = parseInstant(c.path("timestamp").asText(null), now);
@@ -1191,6 +1193,14 @@ public final class SplitGitHubWebhookService {
         } catch (Exception ex) {
             return fallback;
         }
+    }
+
+    private static String limitBytes(String value, int max) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length <= max) return value;
+        int end = max;
+        while ((bytes[end] & 0xC0) == 0x80) end--;
+        return new String(bytes, 0, end, StandardCharsets.UTF_8);
     }
 
     private static String truncate(String s, int max) {

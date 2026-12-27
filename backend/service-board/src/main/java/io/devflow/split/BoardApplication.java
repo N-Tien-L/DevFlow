@@ -1,23 +1,35 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.api.BoardMutationMessage;
+import io.devflow.board.internal.BoardAutomationEngine;
+import io.devflow.split.board.BoardGitEventConsumer;
 import io.devflow.split.board.BoardOfflineFixtureCommand;
 import io.devflow.split.board.BoardOutboxRelayCli;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
+import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 public final class BoardApplication {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && "fixture".equals(args[0])) {
             runFixture(args);
@@ -48,11 +60,12 @@ public final class BoardApplication {
 
             // Start background RabbitMQ outbox relay when broker password secret is provisioned
             if (brokerConfigured) {
-                var transportStore = new io.devflow.split.transport.JdbcSplitTransportStore(data, null);
-                var consumer = new io.devflow.split.board.BoardGitEventConsumer(data, transportStore,
-                        realtime::publish);
-                beans.registerSingleton("gitEvents",
-                        BrokerLoop.consume("board", Management.meters(beans), transportStore, consumer::consume));
+                var transportStore = new JdbcSplitTransportStore(data, null);
+                var meters = Management.meters(beans);
+                beans.registerSingleton("gitEvents", new BoardGitEvents(context -> {
+                    var consumer = gitConsumer(data, context, realtime::publish);
+                    return BrokerLoop.consume("board", meters, transportStore, consumer::consume);
+                }));
                 Thread relayThread = Thread.ofPlatform().daemon(true).name("board-outbox-relay").start(() -> {
                     while (!Thread.currentThread().isInterrupted()) {
                         try {
@@ -73,6 +86,14 @@ public final class BoardApplication {
                 beans.registerSingleton("boardRelayShutdown", BrokerLoop.stopping(relayThread));
             }
         });
+    }
+
+    static BoardGitEventConsumer gitConsumer(DataSource data, ApplicationContext context,
+            Consumer<BoardMutationMessage> hints) {
+        var rules = new BoardGitRules(context.getBean(PlatformTransactionManager.class),
+                context.getBean(BoardAutomationEngine.class), context.getBean(BoardJobAccess.class));
+        return new BoardGitEventConsumer(data, new JdbcSplitTransportStore(new JoinedDataSource(data), null), hints,
+                rules);
     }
 
     private static BoardRealtimeRelay realtime(JdbcTemplate jdbc, MeterRegistry meters) {
@@ -97,6 +118,10 @@ public final class BoardApplication {
                 WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                 """;
         return switch (p[4]) {
+            // Titles only, in the board's display order, as context for a task breakdown.
+            case "task-titles" -> json(jdbc.queryForList("SELECT t.title " + active
+                    + " ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT 50",
+                    String.class, workspace));
             case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
@@ -107,17 +132,23 @@ public final class BoardApplication {
                     """, Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
-            case "task-contexts" -> String.join("\n", jdbc.queryForList(
-                    // Attribution only: an archived task still belongs to its board. Every requested ID gets
-                    // an answer, so the caller can tell a missing task from an incomplete reply.
+            case "task-contexts", "active-task-contexts" -> String.join("\n", jdbc.queryForList(
+                    // Every requested ID gets an answer, so the caller can tell a missing task from an incomplete
+                    // reply. "task-contexts" is attribution only: an archived task still belongs to its board.
                     """
                     SELECT requested.id::text || ':' || coalesce(found.board_id::text, '-')
                     FROM (SELECT DISTINCT unnest(string_to_array(?, ',')::uuid[]) AS id) requested
                     LEFT JOIN (SELECT t.id, b.id AS board_id FROM tasks t JOIN columns c ON c.id=t.column_id
-                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=?) found ON found.id=requested.id
+                        JOIN boards b ON b.id=c.board_id WHERE b.workspace_id=? %s) found ON found.id=requested.id
                     ORDER BY requested.id
-                    """,
+                    """.formatted("task-contexts".equals(p[4]) ? "" : "AND NOT b.is_archived AND NOT t.is_archived"),
                     String.class, p[6], workspace));
+            // For cleanup, which may remove only what is really gone. An archived board still exists.
+            case "known-boards" -> String.join("\n", jdbc.queryForList("""
+                    SELECT requested.id::text || ':' || EXISTS(
+                        SELECT 1 FROM boards WHERE id=requested.id AND workspace_id=?)::text
+                    FROM (SELECT DISTINCT unnest(string_to_array(?, ',')::uuid[]) AS id) requested
+                    """, String.class, workspace, p[6]));
             // Where each task is now, archived or not, for a hint that names its column. Missing tasks are left out.
             case "task-columns" -> String.join("\n", jdbc.queryForList("""
                     SELECT t.id::text || ':' || b.id::text || ':' || c.id::text
@@ -133,8 +164,26 @@ public final class BoardApplication {
                     SELECT user_id::text FROM task_assignees WHERE task_id IN (SELECT t.id
                     """ + active + " AND t.id=?) ORDER BY position",
                     String.class, workspace, UUID.fromString(p[6])));
+            case "watchers" -> String.join("\n", jdbc.queryForList("""
+                    SELECT user_id::text FROM task_watchers WHERE task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?) ORDER BY created_at, user_id",
+                    String.class, workspace, UUID.fromString(p[6])));
+            // Empty when the comment is gone. The full text never leaves this service.
+            case "comment-excerpt" -> jdbc.queryForList("""
+                    SELECT content FROM task_comments WHERE id=? AND task_id IN (SELECT t.id
+                    """ + active + " AND t.id=?)",
+                    String.class, UUID.fromString(p[7]), workspace, UUID.fromString(p[6])).stream().findFirst()
+                    .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");
             default -> throw new IllegalArgumentException();
         };
+    }
+
+    private static String json(List<String> values) {
+        try {
+            return JSON.writeValueAsString(values);
+        } catch (JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static void runFixture(String[] args) throws Exception {

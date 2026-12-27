@@ -4,14 +4,17 @@ import io.devflow.notification.api.NotificationDigestPreview;
 import io.devflow.notification.api.NotificationDigestPreview.Item;
 import io.devflow.notification.internal.NotificationEmailStore.Intent;
 import io.devflow.notification.internal.NotificationPreferenceStore.Schedule;
+import io.devflow.notification.internal.NotificationPreflight.Need;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class NotificationDigests {
     static final int DETAIL_LIMIT = 50;
     private static final Duration RETRY_DELAY = Duration.ofMinutes(5);
+    private static final int PREVIEW_ATTEMPTS = 3;
 
     private final NotificationPreferenceStore preferences;
     private final NotificationEmailStore outbox;
@@ -30,10 +34,18 @@ class NotificationDigests {
     private final Clock clock;
     private final MeterRegistry metrics;
     private final TransactionTemplate claimTransaction;
+    private final NotificationPreflight preflight;
 
+    @Autowired
     NotificationDigests(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
             NotificationEmailEligibility eligibility, NotificationSettingsService settings, Clock clock,
             MeterRegistry metrics, PlatformTransactionManager manager) {
+        this(preferences, outbox, eligibility, settings, clock, metrics, manager, NotificationPreflight.IN_PROCESS);
+    }
+
+    NotificationDigests(NotificationPreferenceStore preferences, NotificationEmailStore outbox,
+            NotificationEmailEligibility eligibility, NotificationSettingsService settings, Clock clock,
+            MeterRegistry metrics, PlatformTransactionManager manager, NotificationPreflight preflight) {
         this.preferences = preferences;
         this.outbox = outbox;
         this.eligibility = eligibility;
@@ -42,6 +54,37 @@ class NotificationDigests {
         this.metrics = metrics;
         this.claimTransaction = new TransactionTemplate(manager);
         this.claimTransaction.setTimeout(10);
+        this.preflight = preflight;
+    }
+
+    /** {@link #preview} for a service whose owners must be asked before the read transaction. */
+    NotificationDigestPreview previewWithPreflight(UUID user, TransactionTemplate readTransaction) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return preflight.decide(() -> previewItems(user),
+                        () -> readTransaction.execute(status -> preview(user)));
+            } catch (NotificationOwnerFacts.Unprepared arrived) {
+                // An alert was stored between the question and the read.
+                if (attempt == PREVIEW_ATTEMPTS) throw unavailable();
+            } catch (NotificationOwnerAnswers.Unavailable failure) {
+                throw unavailable();
+            }
+        }
+    }
+
+    private static NotificationException unavailable() {
+        return new NotificationException(503, "Notification dependencies are unavailable.", 5L);
+    }
+
+    private Optional<Need> previewItems(UUID user) {
+        var schedule = settings.schedule(user);
+        return dailyItems(schedule, nextWindow(schedule, clock.instant()));
+    }
+
+    private Optional<Need> dailyItems(Schedule schedule, DigestSchedule.Window window) {
+        return Optional.of(new Need(schedule.userId(), after ->
+                schedule.cutoff() != null && schedule.cutoff().isBefore(window.cutoff())
+                        ? outbox.dailyBatch(schedule.userId(), schedule.cutoff(), window.cutoff(), after) : List.of()));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 5)
@@ -77,7 +120,8 @@ class NotificationDigests {
     public boolean claimDue() {
         var selected = new AtomicReference<Schedule>();
         try {
-            return Boolean.TRUE.equals(claimTransaction.execute(status -> claimDue(selected)));
+            return preflight.decide(() -> nextDue(selected),
+                    () -> Boolean.TRUE.equals(claimTransaction.execute(status -> claimDue(selected))));
         } catch (RuntimeException failure) {
             Schedule schedule = selected.get();
             if (schedule == null) throw failure;
@@ -90,6 +134,14 @@ class NotificationDigests {
         }
     }
 
+    private Optional<Need> nextDue(AtomicReference<Schedule> selected) {
+        Instant now = clock.instant();
+        var next = preferences.nextDue(now);
+        next.ifPresent(selected::set);
+        return next.flatMap(schedule -> dailyItems(schedule,
+                DigestSchedule.window(now, schedule.nextDue(), schedule.time(), schedule.zone())));
+    }
+
     private boolean claimDue(AtomicReference<Schedule> selected) {
         Instant now = clock.instant();
         var due = preferences.lockNextDue(now);
@@ -97,6 +149,10 @@ class NotificationDigests {
             return false;
         }
         var schedule = due.get();
+        if (!preflight.covers(schedule.userId())) {
+            // Another run took the expected person. Leave this one untouched for the next call.
+            return true;
+        }
         selected.set(schedule);
         var window = DigestSchedule.window(now, schedule.nextDue(), schedule.time(), schedule.zone());
         Instant cutoff = schedule.cutoff();
