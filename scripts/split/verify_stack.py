@@ -32,6 +32,7 @@ secret_files = {'POSTGRES_PASSWORD_FILE', 'REDIS_PASSWORD_FILE', 'SPLIT_BROKER_P
                 'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
+public_origin = re.compile(r'(https://[a-z0-9.-]{1,200}(:[0-9]{1,5})?)?')
 secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
@@ -55,6 +56,8 @@ def reviewed_mount(name, mount):
 def reviewed_value(key, value):
     if key == 'SPLIT_GITCI_KEY_FILE':
         return value == '/run/secrets/gitci_key'  # recovery.py binds backups to this file
+    if key == 'GITCI_PUBLIC_BASE_URL':
+        return public_origin.fullmatch(str(value)) is not None
     if key in secret_files:
         return secret_path.fullmatch(str(value)) is not None
     return key in settings and plain_value.fullmatch(str(value)) is not None

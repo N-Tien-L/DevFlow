@@ -146,14 +146,16 @@ public class Management {
     }
 
     /**
-     * Only the gateway sits behind Nginx, so only it reads X-Forwarded-For. The valve ignores the header unless a
-     * private-network peer sent it. Owners take the client address from the signed gateway header.
+     * The gateway reads X-Forwarded-For only from the peers named here, a pattern of full addresses. Without the
+     * setting it uses the connection's own address. Owners take the client address from the signed gateway header.
      */
     @Bean
     WebServerFactoryCustomizer<TomcatServletWebServerFactory> gatewayClientAddress(Environment env) {
         return factory -> {
-            if (env.getProperty(OWNER_PROPERTY, "").isBlank()) {
+            String trusted = env.getProperty("devflow.split.trusted-proxies", "");
+            if (env.getProperty(OWNER_PROPERTY, "").isBlank() && !trusted.isBlank()) {
                 var forwarded = new RemoteIpValve();
+                forwarded.setInternalProxies(trusted);
                 forwarded.setRemoteIpHeader("X-Forwarded-For");
                 factory.addEngineValves(forwarded);
             }

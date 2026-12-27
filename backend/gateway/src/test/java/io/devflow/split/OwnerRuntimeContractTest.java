@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,8 +72,15 @@ class OwnerRuntimeContractTest {
             }
         });
         upstream.start();
-        gateway = run("", Map.of(), key, "--devflow.split.auth-url=" + base(auth),
-                "--devflow.split.gitci-url=http://127.0.0.1:" + upstream.getAddress().getPort());
+        gateway = gateway();
+    }
+
+    private static ServletWebServerApplicationContext gateway(String... extra) {
+        var args = new ArrayList<>(List.of("--devflow.split.internal-secret-file=" + temp.resolve("key"),
+                "--devflow.split.auth-url=" + base(auth),
+                "--devflow.split.gitci-url=http://127.0.0.1:" + upstream.getAddress().getPort()));
+        args.addAll(List.of(extra));
+        return run("", Map.of(), args.toArray(String[]::new));
     }
 
     @AfterAll
@@ -133,7 +141,7 @@ class OwnerRuntimeContractTest {
         assertEquals(204, response.statusCode());
         assertEquals("\"4\"", response.headers().firstValue("ETag").orElseThrow());
         var seen = FORWARDED.get();
-        assertEquals("203.0.113.9", SplitRuntimeEndpoints.clientAddress(seen));
+        assertEquals("127.0.0.1", SplitRuntimeEndpoints.clientAddress(seen), "no trusted proxy is configured");
         assertNull(seen.getHeader("Cookie"));
         assertEquals("\"3\"", seen.getHeader("If-Match"));
 
@@ -154,6 +162,19 @@ class OwnerRuntimeContractTest {
             seen.addHeader(header, original);
         }
         assertEquals(503, gitci.verifyGateway(seen, Instant.now().minusMillis(1)).status());
+    }
+
+    @Test
+    void onlyANamedProxyMayReportTheClientAddress() throws Exception {
+        var forwarded = Map.of("Authorization", JWT, "X-Forwarded-For", "198.51.100.7, 203.0.113.9");
+        try (var trusting = gateway("--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
+            assertEquals(204, send(trusting, "GET", REPOSITORIES, forwarded).statusCode());
+            assertEquals("203.0.113.9", SplitRuntimeEndpoints.clientAddress(FORWARDED.get()));
+        }
+        try (var other = gateway("--devflow.split.trusted-proxies=10\\.0\\.0\\.1")) {
+            assertEquals(204, send(other, "GET", REPOSITORIES, forwarded).statusCode());
+            assertEquals("127.0.0.1", SplitRuntimeEndpoints.clientAddress(FORWARDED.get()));
+        }
     }
 
     @Test
