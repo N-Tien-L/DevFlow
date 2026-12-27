@@ -226,17 +226,21 @@ class StompConnectionTest {
             inbox.subscribe(RealtimeTarget.NOTIFICATIONS);
             var signedOut = new Client(sessions, access, users);
             signedOut.subscribe(RealtimeTarget.NOTIFICATIONS);
+            var signedOutViewer = new Client(sessions, access, users);
+            signedOutViewer.subscribe("/topic/boards/" + UUID.randomUUID());
             hanging.set(true);
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (waiting.get() < 32 && System.nanoTime() < until) Thread.sleep(5);
             assertThat(waiting.get()).isGreaterThanOrEqualTo(32);
 
-            ended.add(signedOut.authorization);
+            ended.addAll(Set.of(signedOut.authorization, signedOutViewer.authorization));
             sessions.deliver(RealtimeTarget.parse(RealtimeTarget.NOTIFICATIONS, inbox.user), java.util.List.of("1"),
                     Instant.now().plusSeconds(1));
 
             assertThat(inbox.outgoing.poll(1, TimeUnit.SECONDS)).startsWith("MESSAGE\n");
             verify(signedOut.socket, timeout(1500)).close(any(CloseReason.class));
+            // Its own board check still waits behind the others.
+            verify(signedOutViewer.socket, timeout(1500)).close(any(CloseReason.class));
             verify(inbox.socket, never()).close(any(CloseReason.class));
         } finally {
             sessions.close();

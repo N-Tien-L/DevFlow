@@ -66,10 +66,13 @@ public final class StompConnection extends Endpoint {
     private long lastReceived;
     /** Names this socket to Board. The client neither chooses nor sees it. */
     private final UUID connectionId = UUID.randomUUID();
-    private long lastCheck;
+    private long lastSessionCheck;
+    private long lastBoardCheck;
     private long lastRenewal;
-    private long lastConfirmed;
-    private boolean checking;
+    private long sessionConfirmed;
+    private long boardsConfirmed;
+    private boolean checkingSession;
+    private boolean checkingBoards;
     private boolean writing;
     private boolean ending;
     private boolean closed;
@@ -229,7 +232,8 @@ public final class StompConnection extends Endpoint {
             long heartbeat = sessions.heartbeatMillis();
             outgoingInterval = clientIncoming == 0 ? 0 : TimeUnit.MILLISECONDS.toNanos(Math.max(clientIncoming, heartbeat));
             incomingTimeout = TimeUnit.MILLISECONDS.toNanos(2 * Math.max(clientOutgoing, heartbeat));
-            lastCheck = lastRenewal = lastConfirmed = lastReceived = System.nanoTime();
+            lastReceived = lastRenewal = System.nanoTime();
+            lastSessionCheck = lastBoardCheck = sessionConfirmed = boardsConfirmed = lastReceived;
             enqueue(control("CONNECTED\nversion:1.2\nheart-beat:" + heartbeat + "," + heartbeat + "\n\n\0"));
         }
     }
@@ -355,36 +359,34 @@ public final class StompConnection extends Endpoint {
     }
 
     /**
-     * Ends a quiet socket after its session or its access to a subscribed board ends. Auth sends no message for this,
-     * so nothing can get lost. A renewal also repeats the viewers, because Board drops those that are not repeated.
+     * Ends a quiet socket after its session ends. Auth sends no message for this, so nothing can get lost.
+     * An unavailable dependency only skips a check. The time limit for unconfirmed sockets still runs.
      */
-    private void recheck(long clockOffset, boolean renewal) {
-        boolean handedOver = false;
+    private void checkSession(long clockOffset) {
         try {
             long started = System.nanoTime() + clockOffset;
             Actor actor;
-            boolean boards;
             synchronized (this) {
                 if (closed || ending) return;
                 actor = actor();
-                boards = subscriptions.values().stream().anyMatch(item -> item.target().boardId() != null);
             }
             var decision = verify(actor.authorization(), deadline(actor.expiry(), null));
-            if (!allowed(decision, actor.user())) {
-                // An unavailable dependency only skips this check. The time limit for unconfirmed sockets still runs.
-                if (decision.status() == 401 || decision.status() == 403) closeNow(EXPIRED);
-            } else if (boards) {
-                handedOver = sessions.checkBoards(() -> recheckBoards(clockOffset, renewal));
-            } else {
-                confirm(started);
+            synchronized (this) {
+                if (allowed(decision, actor.user())) sessionConfirmed = started;
+                else if (decision.status() == 401 || decision.status() == 403) closeNow(EXPIRED);
             }
         } finally {
-            if (!handedOver) checked();
+            synchronized (this) {
+                checkingSession = false;
+            }
         }
     }
 
-    /** Board asks Auth about the session with every read, so these answers confirm the session as well. */
-    private void recheckBoards(long clockOffset, boolean renewal) {
+    /**
+     * Ends a quiet socket after it loses a subscribed board, independently of the session check, so that a slow
+     * Board cannot delay that one. A renewal also repeats the viewers, because Board drops those not repeated.
+     */
+    private void checkBoards(long clockOffset, boolean renewal) {
         try {
             long started = System.nanoTime() + clockOffset;
             Map<UUID, List<Subscription>> boards;
@@ -395,20 +397,27 @@ public final class StompConnection extends Endpoint {
                         .collect(Collectors.groupingBy(item -> item.target().boardId()));
                 actor = actor();
             }
+            // Many slow boards on one socket must not hold this thread for long.
+            var limit = Instant.now().plusMillis(3 * SplitAuthHeaders.INTERNAL_BUDGET_MS);
             for (var subscribed : boards.values()) {
                 var viewers = subscribed.stream().filter(item -> item.target().presence()).toList();
                 var target = (viewers.isEmpty() ? subscribed : viewers).getFirst().target();
-                var until = deadline(actor.expiry(), null);
+                var until = deadline(actor.expiry(), limit);
+                if (!Instant.now().isBefore(until)) return;
                 var board = board(target, actor, until);
                 synchronized (this) {
                     if (closed || ending) return;
-                    // The client may have left this board in the meantime.
-                    if (subscribed.stream().noneMatch(this::current)) continue;
-                    if (board.status() == 401 || board.status() == 403 || board.status() == 404) {
+                    // Board asks Auth about the session with every read.
+                    if (board.status() == 401) {
                         closeNow(EXPIRED);
                         return;
                     }
-                    // Board is not answering. Waiting for each further board would only hold this thread.
+                    // The client may have left this board in the meantime.
+                    if (subscribed.stream().noneMatch(this::current)) continue;
+                    if (board.status() == 403 || board.status() == 404) {
+                        closeNow(EXPIRED);
+                        return;
+                    }
                     if (board.status() != 200 || !Instant.now().isBefore(until)) return;
                     if (renewal) {
                         viewers.stream().filter(this::current)
@@ -416,18 +425,14 @@ public final class StompConnection extends Endpoint {
                     }
                 }
             }
-            confirm(started);
+            synchronized (this) {
+                boardsConfirmed = started;
+            }
         } finally {
-            checked();
+            synchronized (this) {
+                checkingBoards = false;
+            }
         }
-    }
-
-    private synchronized void confirm(long started) {
-        lastConfirmed = started;
-    }
-
-    private synchronized void checked() {
-        checking = false;
     }
 
     private Actor actor() {
@@ -520,23 +525,32 @@ public final class StompConnection extends Endpoint {
             closeNow(EXPIRED);
         } else if (monotonic - lastReceived >= incomingTimeout) {
             closeNow(SILENT);
-        } else if (monotonic - lastConfirmed >= UNCONFIRMED_NANOS) {
+        } else if (monotonic - Math.min(sessionConfirmed, boardsConfirmed) >= UNCONFIRMED_NANOS) {
             closeNow(UNAVAILABLE);
         } else if (outgoingInterval > 0 && outbound.isEmpty() && monotonic - lastSent >= outgoingInterval) {
             enqueue(control("\n"));
         }
+        if (closed || user == null) return;
         long heartbeat = TimeUnit.MILLISECONDS.toNanos(sessions.heartbeatMillis());
-        if (closed || user == null || checking || monotonic - lastCheck < heartbeat / 2) return;
-        boolean renewal = monotonic - lastRenewal >= heartbeat;
-        // Set before the check can finish. A full pool refuses it, and then the next tick tries again.
-        checking = true;
         long clockOffset = monotonic - System.nanoTime();
-        if (!sessions.checkSession(() -> recheck(clockOffset, renewal))) {
-            checking = false;
-            return;
+        // The flags are set before a check can finish. A full pool refuses it, and then the next tick tries again.
+        if (!checkingSession && monotonic - lastSessionCheck >= heartbeat / 2) {
+            checkingSession = true;
+            if (sessions.checkSession(() -> checkSession(clockOffset))) lastSessionCheck = monotonic;
+            else checkingSession = false;
         }
-        lastCheck = monotonic;
-        if (renewal) lastRenewal = monotonic;
+        if (subscriptions.values().stream().allMatch(item -> item.target().boardId() == null)) {
+            boardsConfirmed = monotonic;
+        } else if (!checkingBoards && monotonic - lastBoardCheck >= heartbeat / 2) {
+            boolean renewal = monotonic - lastRenewal >= heartbeat;
+            checkingBoards = true;
+            if (sessions.checkBoards(() -> checkBoards(clockOffset, renewal))) {
+                lastBoardCheck = monotonic;
+                if (renewal) lastRenewal = monotonic;
+            } else {
+                checkingBoards = false;
+            }
+        }
     }
 
     private void acknowledge(String receipt) {

@@ -72,8 +72,8 @@ public final class StompSessions {
     private final ExecutorService transport = Executors.newVirtualThreadPerTaskExecutor();
     /** Deliveries only. Each has seconds to live, so it must never wait behind the checks of quiet sockets. */
     private final ExecutorService deliveries = pool("stomp-delivery-", 32, 8 * MAX_SOCKETS);
-    // A socket has at most one check, so neither queue can fill up. Slow boards hold up only other board checks.
-    private final ExecutorService sessionChecks = pool("stomp-session-check-", 16, MAX_SOCKETS);
+    // A socket has at most one check of each kind, so neither queue can fill up. Slow boards hold up only other board checks.
+    private final ExecutorService sessionChecks = pool("stomp-session-check-", 32, MAX_SOCKETS);
     private final ExecutorService boardChecks = pool("stomp-board-check-", 32, MAX_SOCKETS);
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("stomp-heartbeats").factory());
