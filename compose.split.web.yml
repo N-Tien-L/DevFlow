@@ -42,7 +42,11 @@ services:
     networks:
       apps: {ipv4_address: "${DEVFLOW_APPS_PREFIX:-10.213.85}.10"}
       edge: {}
-    ports: ["127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"]
+      storage: {}
+    # The second port leads to attachment storage, through the rules at the end of nginx-tls.conf.
+    ports:
+      - "127.0.0.1:${DEVFLOW_EDGE_PORT:-8443}:443"
+      - "127.0.0.1:${DEVFLOW_STORAGE_PORT:-9000}:9000"
     environment:
       DEVFLOW_EDGE_HOST: ${DEVFLOW_EDGE_HOST:-devflow.localhost}
       # The one other origin that the page may upload to and show images from.
@@ -80,7 +84,9 @@ services:
       timeout: 5s
       retries: 15
 
-  # Task attachments. The browser uploads and downloads with signed URLs; Board uses the same port over its network.
+  # Task attachments. The browser uploads and downloads with signed URLs through web; Board calls MinIO directly.
+  # Never publish this port: no open-source MinIO release fixes CVE-2026-40344 and CVE-2026-41145, which let anybody
+  # who has seen one signed URL write any object. web drops the headers that such a request needs.
   # The host name differs from the application's: an uploaded file can never run as the application, and the
   # application's HSTS header does not force this plain loopback port to HTTPS.
   minio:
@@ -98,7 +104,6 @@ services:
     tmpfs: [/tmp:size=32m]
     mem_limit: 384m
     networks: [storage]
-    ports: ["127.0.0.1:${DEVFLOW_STORAGE_PORT:-9000}:9000"]
     environment:
       MINIO_ROOT_USER_FILE: /run/secrets/storage_access_key
       MINIO_ROOT_PASSWORD_FILE: /run/secrets/storage_secret_key

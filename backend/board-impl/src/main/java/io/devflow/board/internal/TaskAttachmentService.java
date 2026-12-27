@@ -507,7 +507,8 @@ public class TaskAttachmentService {
     /**
      * Guards against deleting a concurrently confirmed {@code READY} attachment: acquires a row write lock,
      * re-verifies {@code status == PENDING}, deletes conditionally via {@code deleteIfPending}, and ONLY then
-     * enqueues {@code staging/<objectKey>} for deletion.
+     * enqueues {@code staging/<objectKey>} for deletion. The permanent key follows later, because an earlier confirm
+     * may have copied the file, or may still be copying it, without being able to commit or clean up.
      */
     void discardPendingAndQueueObjectDeletion(UUID attachmentId, UUID taskId, boolean scheduleDelayedSweep) {
         writeTx.executeWithoutResult(status -> attachmentRepository
@@ -519,6 +520,8 @@ public class TaskAttachmentService {
                     Instant expiresAt = row.getExpiresAt();
                     if (attachmentRepository.deleteIfPending(row.getId()) == 1) {
                         deletionWorker.enqueueObject(stagingKey, row.getWorkspaceId(), now);
+                        deletionWorker.enqueueObject(row.getObjectKey(), row.getWorkspaceId(),
+                                now.plus(AttachmentDeletionWorker.LATE_COPY_GRACE));
                         if (scheduleDelayedSweep && expiresAt != null && expiresAt.isAfter(now)) {
                             deletionWorker.enqueueObject(
                                     stagingKey,

@@ -84,9 +84,10 @@ if web_mode:
         ('minio', 'MINIO_BROWSER'): 'off'})
 # The networks with a way out, and the only services that may join each.
 open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'mail': {'auth', 'mailpit'},
-                 'storage': {'board', 'minio'}} if web_mode else {}
-closed_members = {'web': {'apps', 'edge'}, 'mailpit': {'mail'}, 'minio': {'storage'}}
-loopback_targets = {'web': 443, 'mailpit': 8025, 'minio': 9000} if web_mode else {}
+                 'storage': {'board', 'minio', 'web'}} if web_mode else {}
+closed_members = {'web': {'apps', 'edge', 'storage'}, 'mailpit': {'mail'}, 'minio': {'storage'}}
+# MinIO itself stays unpublished, see its comment in compose.split.web.yml.
+loopback_targets = {'web': [443, 9000], 'mailpit': [8025]} if web_mode else {}
 users = {'web': '101:101', 'mailpit': '65534:65534', 'minio': '10001:10001'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
@@ -235,11 +236,17 @@ def check_networks(config):
             raise ValueError(f'Unreviewed network for {name}')
 
 
-def loopback_port(name, service):
+def loopback_ports(name, service):
     ports = service.get('ports') or []
-    return (len(ports) == 1 and set(ports[0]) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
-            and ports[0]['host_ip'] == '127.0.0.1' and ports[0]['target'] == loopback_targets[name] and ports[0]['protocol'] == 'tcp'
-            and re.fullmatch(r'[1-9][0-9]{3,4}', str(ports[0]['published'])) is not None)
+    return (sorted(port.get('target', 0) for port in ports) == loopback_targets[name]
+            and all(set(port) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
+                    and port['host_ip'] == '127.0.0.1' and port['protocol'] == 'tcp'
+                    and re.fullmatch(r'[1-9][0-9]{3,4}', str(port['published'])) is not None for port in ports))
+
+
+def published(service, target):
+    [port] = [str(port['published']) for port in service['ports'] if port['target'] == target]
+    return port
 
 
 def check_web(config):
@@ -256,7 +263,7 @@ def check_web(config):
     if gateway['environment'].get('DEVFLOW_SPLIT_TRUSTED_PROXIES') != address.replace('.', r'\.'):
         raise ValueError('The trusted proxy must be the web address')
     host = web['environment']['DEVFLOW_EDGE_HOST']
-    origin = f"https://{host}:{web['ports'][0]['published']}"
+    origin = f"https://{host}:{published(web, 443)}"
     if (gateway['environment'].get('DEVFLOW_ALLOWED_ORIGINS') != origin
             or auth['environment'].get('FRONTEND_BASE_URL') != origin):
         raise ValueError('Gateway and Auth must use the public origin of web')
@@ -267,7 +274,7 @@ def check_web(config):
     files = web['environment']['DEVFLOW_STORAGE_ORIGIN']
     files_host, _, files_port = files.removeprefix('http://').rpartition(':')
     # HSTS of the application's host covers its subdomains, so storage needs a name outside it.
-    if (board['environment'].get('STORAGE_PUBLIC_ENDPOINT') != files or files_port != str(storage['ports'][0]['published'])
+    if (board['environment'].get('STORAGE_PUBLIC_ENDPOINT') != files or files_port != published(web, 9000)
             or files_host == host or files_host.endswith('.' + host)):
         raise ValueError('Board and web must use one storage origin, on a host name apart from the application')
     if storage['environment'].get('MINIO_API_CORS_ALLOW_ORIGIN') != origin:
@@ -284,7 +291,7 @@ config = json.load(sys.stdin)
 services = config['services']
 check_networks(config)
 for name, service in services.items():
-    exposed = not loopback_port(name, service) if name in loopback_targets else service.get('ports')
+    exposed = not loopback_ports(name, service) if name in loopback_targets else service.get('ports')
     if exposed or service.get('network_mode') or not service.get('mem_limit'):
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
@@ -298,7 +305,7 @@ for name, service in services.items():
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:
     raise ValueError('Provision requires the provision profile exclusively')
-if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, loopback_targets).issubset(services):
+if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, users if web_mode else ()).issubset(services):
     raise ValueError('Missing split service')
 for name, service in services.items():
     check_policy(config['name'], name, service)

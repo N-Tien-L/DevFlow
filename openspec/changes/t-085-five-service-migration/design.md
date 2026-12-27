@@ -298,7 +298,11 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   queue lag, duplicates, p50/p95 and 5xx with signed deliveries, sockets, slow AI and
   stopped Notification. Rebudget optional storage before enabling it.
 - Attachment storage (W2B.4) is MinIO in `compose.split.web.yml` only, 384 MiB out of the headroom
-  line, on a network that only Board joins. Its S3 port is on loopback, its console is off, and
+  line, on a network that only Board and web join. Web publishes it on a second loopback port and
+  passes signed requests for the one bucket with six reviewed headers. MinIO itself is unpublished,
+  because no open-source release fixes CVE-2026-40344 and CVE-2026-41145: whoever has seen one signed
+  URL could write any object with forged headers. The local monolith Compose file still publishes the
+  same MinIO on loopback and keeps that risk. Its console is off, and
   Board and MinIO read one generated key pair from secret files. The browser uses signed URLs for
   `http://storage.localhost:9000`, a host name apart from the application: an uploaded file cannot
   run as the application, and the application's HSTS header does not force this port to HTTPS. The
@@ -311,7 +315,8 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
   while that fails; the monolith still lists and deletes then. The two jobs run on a two-thread
   scheduler: only deletion calls storage and it never overlaps itself, so a slow storage delays no
   recurring task. A confirm whose copy outlives the request can neither commit nor clean up, so the
-  expired-upload sweep now removes the permanent key as well as the staging key. Deleting a task
+  expired-upload sweep, and a confirm after the expiry, now remove the permanent key as well as the
+  staging key, 60 seconds later so that no copy is still running. Deleting a task
   stays closed until W6, so its attachment cascade is not reachable in the split yet.
 - The bucket is not yet in backups. `recovery.py` covers `compose.split.yml` only, so restoring a
   stack with attachments keeps their rows and loses the files. Missing: (1) its policy check must

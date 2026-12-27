@@ -345,8 +345,15 @@ class BoardAttachmentSplitIntegrationTest {
                     Map.of("filename", "a.png", "contentType", "image/png", "byteSize", 10), 503);
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(8));
             process.send("GET", "/api/v1/boards/" + card.board(), member, null, 200);
-            internal.restore();
+        }
+        // This time Board gives up first, so its work is over when the answer arrives.
+        try (var process = new Process("--devflow.storage.read-timeout=200ms")) {
+            assertThat(json(process.send("POST", card.attachments() + "/presign", member,
+                    Map.of("filename", "a.png", "contentType", "image/png", "byteSize", 10), 503)).path("code").asText())
+                    .isEqualTo("STORAGE_UNAVAILABLE");
             assertThat(rows()).isZero();
+        } finally {
+            internal.restore();
         }
     }
 
@@ -370,6 +377,39 @@ class BoardAttachmentSplitIntegrationTest {
         internal.restore();
         jdbc.update("UPDATE task_attachments SET expires_at = now() - interval '1 hour'");
         assertThat(owner.getBean(AttachmentDeletionWorker.class).sweepExpiredPending()).isEqualTo(1);
+        assertPermanentKeyWaitsForALateCopyAndGoes(storage, key);
+    }
+
+    @Test
+    void aSecondConfirmAfterTheExpiryAlsoCleansUpTheLateCopyOfTheFirst() throws Exception {
+        UUID member = UUID.randomUUID();
+        var card = card(member);
+        byte[] png = png(64);
+        var presigned = presign(member, card, "slow.png", "image/png", png.length, 200);
+        assertThat(put(presigned.path("uploadUrl").asText(), "image/png", png)).isEqualTo(200);
+        String key = jdbc.queryForObject("SELECT object_key FROM task_attachments", String.class);
+        var storage = owner.getBean(ObjectStorageClient.class);
+        var confirm = Map.of("attachmentId", presigned.path("attachmentId").asText());
+        internal.delay("PUT ", Duration.ofSeconds(3));
+        call("POST", card.attachments(), member, confirm, 503);
+        await(() -> exists(storage, key));
+        internal.restore();
+
+        jdbc.update("UPDATE task_attachments SET expires_at = now() - interval '1 second'");
+        assertThat(json(call("POST", card.attachments(), member, confirm, 409)).path("code").asText())
+                .isEqualTo("UPLOAD_EXPIRED");
+        assertThat(rows()).isZero();
+        assertPermanentKeyWaitsForALateCopyAndGoes(storage, key);
+    }
+
+    /** Deleting the key at once would miss a copy that is still running. */
+    private static void assertPermanentKeyWaitsForALateCopyAndGoes(ObjectStorageClient storage, String key)
+            throws Exception {
+        assertThat(jdbc.queryForObject("SELECT min(next_attempt_at) > now() + interval '40 seconds'"
+                + " FROM attachment_deletion_outbox WHERE object_key=?", Boolean.class, key)).isTrue();
+        assertThat(exists(storage, key)).isTrue();
+        jdbc.update("UPDATE attachment_deletion_outbox SET next_attempt_at = now()");
+        owner.getBean(AttachmentDeletionWorker.class).processDue();
         await(() -> !exists(storage, key));
     }
 

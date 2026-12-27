@@ -286,7 +286,7 @@ class WebPolicyTests(unittest.TestCase):
     def test_only_reviewed_services_join_the_open_networks(self):
         for name in self.config['services']:
             for network in ('edge', 'egress', 'mail', 'storage'):
-                if (name, network) in (('web', 'edge'), ('auth', 'egress'), ('auth', 'mail'), ('mailpit', 'mail'),
+                if (name, network) in (('web', 'edge'), ('web', 'storage'), ('auth', 'egress'), ('auth', 'mail'), ('mailpit', 'mail'),
                                        ('board', 'storage'), ('minio', 'storage')):
                     continue
                 networks = {**self.config['services'][name]['networks'], network: None}
@@ -388,11 +388,15 @@ class WebPolicyTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
 
 
-    def test_storage_publishes_its_s3_port_only_and_only_on_loopback(self):
-        port = {'mode': 'ingress', 'target': 9000, 'published': '9000', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
-        for change in ({'host_ip': '0.0.0.0'}, {'target': 9001}):
-            self.service('Unexpected exposure', 'minio', ports=[{**port, **change}])
-        self.service('Unexpected exposure', 'minio', ports=[port, {**port, 'target': 9001, 'published': '9001'}])
+    def test_storage_is_published_through_web_only_and_only_on_loopback(self):
+        page = {'mode': 'ingress', 'target': 443, 'published': '8443', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
+        port = {**page, 'target': 9000, 'published': '9000'}
+        self.assertNotIn('ports', self.config['services']['minio'])
+        self.service('Unexpected exposure', 'minio', ports=[port])
+        for change in ({'host_ip': '0.0.0.0'}, {'target': 9001}, {'protocol': 'udp'}):
+            self.service('Unexpected exposure', 'web', ports=[page, {**port, **change}])
+        self.service('Unexpected exposure', 'web', ports=[page])
+        self.service('Unexpected exposure', 'web', ports=[page, port, {**port, 'target': 9001, 'published': '9001'}])
 
     def test_storage_container_stays_hardened(self):
         self.service('hardening', 'minio', cap_drop=[])

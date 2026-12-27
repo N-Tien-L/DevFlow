@@ -40,6 +40,11 @@ public class AttachmentDeletionWorker {
 
     static final Duration FIRST_RETRY_DELAY = Duration.ofSeconds(30);
     static final Duration MAX_RETRY_DELAY = Duration.ofHours(1);
+    /**
+     * Longer than the longest copy to a permanent key (three attempts of 7 s and their pauses). A copy that is still
+     * running when its row goes would otherwise land after the deletion and stay for good.
+     */
+    static final Duration LATE_COPY_GRACE = Duration.ofSeconds(60);
     static final Duration STAGING_CLEANUP_GRACE = Duration.ofSeconds(5);
     private static final Duration LEASE_DURATION = Duration.ofSeconds(60);
     private static final int OUTBOX_BATCH_SIZE = 25;
@@ -315,7 +320,8 @@ public class AttachmentDeletionWorker {
                     : now;
             return List.of(
                     new AttachmentDeletionOutboxEntity(stagingKey, workspaceId, now, dueAt),
-                    new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now, dueAt));
+                    new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now,
+                            dueAt.isAfter(now.plus(LATE_COPY_GRACE)) ? dueAt : now.plus(LATE_COPY_GRACE)));
         }
         return List.of(new AttachmentDeletionOutboxEntity(permanentKey, workspaceId, now, now));
     }
