@@ -51,7 +51,7 @@ class StompConnectionTest {
                 }
             };
             var policy = new GatewayStompHandshakePolicy(Set.of(), false);
-            var connection = new StompConnection(policy, sessions, access);
+            var connection = new StompConnection(policy, sessions, access, "127.0.0.1");
             var socket = mock(Session.class);
             var remote = mock(RemoteEndpoint.Async.class);
             var incoming = new AtomicReference<MessageHandler.Whole<String>>();
@@ -102,7 +102,7 @@ class StompConnectionTest {
         var sessions = new StompSessions(meters, StompSessions.HEARTBEAT_MILLIS);
         try {
             var connection = new StompConnection(new GatewayStompHandshakePolicy(Set.of(), false), sessions,
-                    mock(RealtimeAccess.class));
+                    mock(RealtimeAccess.class), "127.0.0.1");
             var socket = mock(Session.class);
             var incoming = new AtomicReference<MessageHandler.Whole<String>>();
             when(socket.getAsyncRemote()).thenReturn(mock(RemoteEndpoint.Async.class));

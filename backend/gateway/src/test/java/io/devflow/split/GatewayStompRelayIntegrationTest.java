@@ -396,6 +396,46 @@ class GatewayStompRelayIntegrationTest {
     }
 
     @Test
+    void refusesAClientThatOffersNoHeartbeat() throws Exception {
+        for (String heartbeat : List.of("0,0", "0,10000", "00,10000")) {
+            var probe = upgrade(gateway, null);
+            probe.send(connectFrame("CONNECT", token, heartbeat));
+            assertThat(probe.next("ERROR")).contains("STOMP_INVALID_HEARTBEAT", "status:400");
+            probe.awaitClose();
+        }
+    }
+
+    @Test
+    void socketsWithoutConnectCannotBlockSignedInOnesAndFreeTheirPlacesOnClose() throws Exception {
+        var viewer = connect();
+        subscribe(viewer, topic(boardId), "board", "receipt");
+        var waiting = new ArrayList<SocketProbe>();
+        for (int i = 0; i < 16; i++) waiting.add(upgrade(gateway, null));
+        await(() -> count(gateway, "devflow.split.realtime.sockets") == 17);
+        // Without a trusted proxy the header is only a claim, so it does not give the client another address.
+        var refused = upgrade(gateway, null, "203.0.113.7");
+        assertThat(refused.next("ERROR")).contains("STOMP_SOCKET_LIMIT", "status:503");
+        refused.awaitClose();
+        assertThat(relay("board", producer, 1, topic(boardId), null, List.of(1))).isEqualTo(204);
+        assertThat(viewer.next("MESSAGE")).contains("subscription:board");
+        waiting.forEach(probe -> probe.socket.abort());
+        await(() -> count(gateway, "devflow.split.realtime.sockets") == 1);
+        connect();
+    }
+
+    @Test
+    void countsTheClientAddressThatTheTrustedProxyReports() throws Exception {
+        try (var proxied = startGateway(freePort(), "--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
+            for (int i = 0; i < 16; i++) upgrade(proxied, null, "203.0.113.7");
+            await(() -> count(proxied, "devflow.split.realtime.sockets") == 16);
+            assertThat(upgrade(proxied, null, "203.0.113.7").next("ERROR")).contains("STOMP_SOCKET_LIMIT");
+            var other = upgrade(proxied, null, "203.0.113.8");
+            other.send(connectFrame("CONNECT", token, "10000,10000"));
+            assertThat(other.next("CONNECTED")).contains("version:1.2");
+        }
+    }
+
+    @Test
     void heartbeatsKeepQuietSocketAliveAndShutdownClosesIt() throws Exception {
         int port = freePort();
         try (var fast = startGateway(port, "--devflow.split.stomp-heartbeat-ms=100")) {
@@ -430,9 +470,15 @@ class GatewayStompRelayIntegrationTest {
     }
 
     private SocketProbe upgrade(ServletWebServerApplicationContext app, String origin) throws Exception {
+        return upgrade(app, origin, null);
+    }
+
+    private SocketProbe upgrade(ServletWebServerApplicationContext app, String origin, String forwardedFor)
+            throws Exception {
         SocketProbe probe = new SocketProbe();
         var request = HTTP.newWebSocketBuilder().subprotocols("v12.stomp");
         if (origin != null) request.header("Origin", origin);
+        if (forwardedFor != null) request.header("X-Forwarded-For", forwardedFor);
         probe.socket = request.buildAsync(URI.create("ws://127.0.0.1:" + port(app) + "/ws"), probe)
                 .get(5, TimeUnit.SECONDS);
         sockets.add(probe);

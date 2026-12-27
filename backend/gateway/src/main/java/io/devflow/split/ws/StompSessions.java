@@ -6,9 +6,12 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.annotation.PreDestroy;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,15 +37,24 @@ import org.springframework.stereotype.Component;
 /** Bounds the in-memory socket state and drives all liveness checks from a single timer. */
 @Component
 public final class StompSessions {
+    /** Signed-in sockets. Those still before CONNECT have their own, smaller pool. */
     private static final int MAX_SOCKETS = 512;
+    private static final int MAX_WAITING = 128;
+    private static final int WAITING_PER_ADDRESS = 16;
+    /** Roomy enough for a class behind one shared address. */
+    private static final int SOCKETS_PER_ADDRESS = 128;
     private static final int SOCKETS_PER_USER = 8;
     static final int SUBSCRIPTIONS_PER_SOCKET = 20;
     static final int FRAMES_PER_SOCKET = 64;
     static final long HEARTBEAT_MILLIS = 10_000;
     private static final String METRIC = "devflow.split.realtime.";
 
-    private final Map<StompConnection, UUID> sockets = new HashMap<>();
+    private final Map<StompConnection, Place> sockets = new HashMap<>();
     private final Map<UUID, Integer> perUser = new HashMap<>();
+    private final Map<String, Integer> perAddress = new HashMap<>();
+    private final Map<String, Integer> waitingPerAddress = new HashMap<>();
+    private final Map<UUID, RateLimit> subscribeLimits = new HashMap<>();
+    private int waiting;
     private final AtomicInteger subscriptions = new AtomicInteger();
     private final Semaphore frameBytes = new Semaphore(32 * 1024 * 1024);
     private final Counter refused;
@@ -78,29 +90,80 @@ public final class StompSessions {
     }
 
     synchronized boolean open(StompConnection socket) {
-        if (stopping || sockets.size() >= MAX_SOCKETS) return false;
+        String address = network(socket.clientAddress());
+        if (stopping || waiting >= MAX_WAITING || waitingPerAddress.getOrDefault(address, 0) >= WAITING_PER_ADDRESS
+                || perAddress.getOrDefault(address, 0) >= SOCKETS_PER_ADDRESS) {
+            return false;
+        }
         if (!timerStarted) {
             long tick = Math.min(250, heartbeatMillis / 4);
             timer.scheduleAtFixedRate(this::checkLiveness, tick, tick, TimeUnit.MILLISECONDS);
             timerStarted = true;
         }
-        sockets.put(socket, null);
+        sockets.put(socket, new Place(address, null));
+        waiting++;
+        waitingPerAddress.merge(address, 1, Integer::sum);
+        perAddress.merge(address, 1, Integer::sum);
         return true;
     }
 
-    synchronized boolean identify(StompConnection socket, UUID actor) {
-        if (stopping || !sockets.containsKey(socket) || sockets.get(socket) != null
+    /** Moves a socket from the pool before CONNECT to the signed-in one, or returns the refusal status. */
+    synchronized int identify(StompConnection socket, UUID actor) {
+        var place = sockets.get(socket);
+        if (stopping || place == null || place.actor() != null
                 || perUser.getOrDefault(actor, 0) >= SOCKETS_PER_USER) {
-            return false;
+            return 429;
         }
-        sockets.put(socket, actor);
+        if (sockets.size() - waiting >= MAX_SOCKETS) return 503;
+        sockets.put(socket, new Place(place.address(), actor));
+        leaveWaiting(place.address());
         perUser.merge(actor, 1, Integer::sum);
-        return true;
+        return 200;
     }
 
     synchronized void remove(StompConnection socket) {
-        UUID actor = sockets.remove(socket);
-        if (actor != null) perUser.computeIfPresent(actor, (key, count) -> count == 1 ? null : count - 1);
+        var place = sockets.remove(socket);
+        if (place == null) return;
+        decrement(perAddress, place.address());
+        if (place.actor() == null) {
+            leaveWaiting(place.address());
+        } else {
+            decrement(perUser, place.actor());
+        }
+    }
+
+    private void leaveWaiting(String address) {
+        waiting--;
+        decrement(waitingPerAddress, address);
+    }
+
+    private static <K> void decrement(Map<K, Integer> counts, K key) {
+        counts.computeIfPresent(key, (same, count) -> count == 1 ? null : count - 1);
+    }
+
+    /** Every SUBSCRIBE costs an Auth and often a Board call, so all sockets of a user share one budget. */
+    synchronized boolean maySubscribe(UUID actor, long now) {
+        return subscribeLimits.computeIfAbsent(actor, key -> new RateLimit(60, 2)).take(now);
+    }
+
+    private synchronized void forgetFullLimits(long now) {
+        subscribeLimits.values().removeIf(limit -> limit.full(now));
+    }
+
+    /** One IPv6 client usually owns a whole /64. Only literals are parsed, so this never asks DNS. */
+    private static String network(String address) {
+        String literal = address.split("%", 2)[0];
+        if (literal.indexOf(':') < 0 || !literal.matches("[0-9a-fA-F:][0-9a-fA-F:.]*")) return address;
+        try {
+            byte[] bytes = InetAddress.getByName(literal).getAddress();
+            if (bytes.length == 16) Arrays.fill(bytes, 8, 16, (byte) 0);
+            return InetAddress.getByAddress(bytes).getHostAddress();
+        } catch (UnknownHostException malformed) {
+            return address;
+        }
+    }
+
+    private record Place(String address, UUID actor) {
     }
 
     private synchronized int size() {
@@ -155,6 +218,7 @@ public final class StompSessions {
     private void checkLiveness() {
         var now = Instant.now();
         long elapsed = System.nanoTime();
+        forgetFullLimits(elapsed);
         snapshot().forEach(socket -> socket.checkLiveness(now, elapsed));
     }
 
