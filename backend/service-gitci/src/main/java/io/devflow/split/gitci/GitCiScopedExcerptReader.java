@@ -24,7 +24,7 @@ public final class GitCiScopedExcerptReader {
                 FROM ci_failures failure
                 JOIN ci_pipelines pipeline ON pipeline.id = failure.pipeline_id
                 JOIN repositories repo ON repo.id = pipeline.repository_id
-                WHERE repo.workspace_id = ? AND pipeline.id = ? AND failure.id = ?
+                WHERE repo.workspace_id = ? AND repo.disconnected_at IS NULL AND pipeline.id = ? AND failure.id = ?
                   AND pipeline.status = 'FAILED' AND failure.log_status = 'READY'
                   AND failure.log_expires_at > ? AND failure.log_bytes BETWEEN 1 AND 16384
                 """, rows -> rows.next() ? Optional.of(new Excerpt(
