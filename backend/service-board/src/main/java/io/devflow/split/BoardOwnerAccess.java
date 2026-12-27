@@ -4,6 +4,7 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.auth.api.UserSummary;
 import io.devflow.auth.api.WorkspaceSummary;
 import io.devflow.board.api.CreateBoardRequest;
+import io.devflow.board.api.CreateTaskFromTemplateRequest;
 import io.devflow.board.api.CreateTaskRequest;
 import io.devflow.board.api.UpdateTaskRequest;
 import io.devflow.board.internal.BoardApiException;
@@ -228,6 +229,9 @@ final class BoardOwnerAccess implements AuthApi {
             }
             if (argument instanceof UpdateTaskRequest task) {
                 return assignees(task.getAssigneeIds(), task.getAssigneeId());
+            }
+            if (argument instanceof CreateTaskFromTemplateRequest task) {
+                return assignees(null, task.getAssigneeId());
             }
         }
         return List.of();

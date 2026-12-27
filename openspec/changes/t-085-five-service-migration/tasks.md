@@ -115,8 +115,8 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [ ] 14.2.4 W1.4: Inbox push, eviction on lost access and the two-browser proof.
 - [ ] 14.3 W2A: open the 51 Board-local routes. Prove conflicts, foreign-workspace denial and use from the web UI.
   - [x] 14.3.1 W2A.1: Access foundation, labels, links and archive (12 routes).
-  - [ ] 14.3.2 W2A.2: Custom fields, presets, templates and checklists (19 routes).
-  - [ ] 14.3.3 W2A.3: Sprints, backlog and schedule (12 routes).
+  - [x] 14.3.2 W2A.2: Custom fields, presets, templates and checklists (19 routes).
+  - [x] 14.3.3 W2A.3: Sprints, backlog and schedule (12 routes).
   - [ ] 14.3.4 W2A.4: Reports, progress and export (8 routes).
 - [ ] 14.4 W2B: open comments, reactions, watchers, automation, recurring tasks, bulk edits, attachments and draft saving. Add the missing producers, bindings and consumers first and prove replay creates no duplicate effect.
   - [ ] 14.4.1 W2B.1: Comments, reactions and watchers with their events (8 routes).
