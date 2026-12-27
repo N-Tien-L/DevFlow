@@ -430,8 +430,21 @@ def reconcile(stack, apply, operator, reason):
 
 # ---- restore ----
 
+# Stored as a comment on the maintenance database, which no owner dump touches.
+RESTORE_PENDING = 'devflow-split-restore:pending'
+RESTORE_VERIFIED = 'devflow-split-restore:verified'
+
+
+def mark_restore(stack, state):
+    stack.sql('postgres', f"COMMENT ON DATABASE postgres IS '{state}';")
+
+
 def resume(stack, operator, reason):
     """Reconcile while every producer and consumer is down, then start the whole stack."""
+    state = stack.sql('postgres', "SELECT shobj_description(oid, 'pg_database') FROM pg_database "
+                                  "WHERE datname = 'postgres';")
+    if state != RESTORE_VERIFIED:
+        raise Refused('No verified restore in this project; restore the set into a new project')
     reconcile(stack, True, operator, reason)
     print('Reconciliation passed; starting services', flush=True)
     stack.compose('up', '-d', '--wait', '--wait-timeout', '160')
@@ -450,6 +463,7 @@ def restore(stack, source, key_path, hold, operator, reason):
         print(f"Restoring set {manifest['set_id']} from {manifest['created_at']}", flush=True)
         stack.compose('build', '--quiet')
         stack.compose('up', '-d', '--wait', 'postgres')
+        mark_restore(stack, RESTORE_PENDING)
         stack.compose('run', '-T', '--rm', '--no-deps', 'provision')
         for owner in OWNERS:
             with open(Path(temp) / f'{owner}.dump', 'rb') as dump:
@@ -460,6 +474,7 @@ def restore(stack, source, key_path, hold, operator, reason):
             for name in ('history', 'counts', 'inventory', 'privileges'):
                 if expected[name] != actual[name]:
                     raise Refused(f'Restored {name} of {owner} differs from the manifest; services stay down')
+        mark_restore(stack, RESTORE_VERIFIED)
     print('Restored: history, per-table counts, in-flight inventory and role privileges match the manifest')
     if hold:
         reconcile(stack, False, operator, reason)

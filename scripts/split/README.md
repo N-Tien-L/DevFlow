@@ -114,7 +114,8 @@ object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
 the set directory. No off-host copy has been verified.
 
 Restore starts no broker, consumer or relay until the databases match the
-manifest and reconciliation passes. Reconciliation marks producer deliveries
+manifest and reconciliation passes. `--resume` refuses a restore that did not
+reach that check; restore again into a new project. Reconciliation marks producer deliveries
 `CONFIRMED` without a consumer receipt, quarantine or parked record as
 `PENDING` again with the same event ID, scope and sequence, and audits them in
 the producer's `split_transport_replay_audit`. After losing the broker on a

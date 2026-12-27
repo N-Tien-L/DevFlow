@@ -280,6 +280,10 @@ diff "$work/before" "$work/after"
 echo "  per-table counts, receipts, outbox totals and inbox IDs match the source"
 
 echo "[6/7] Reconciling, then resuming..."
+stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:pending'"
+expect_refusal 'No verified restore' scripts/split/restore.sh --resume
+[[ "$(stack ps -a --services | sort | tr '\n' ' ')" == 'postgres ' ]]
+stack exec -T postgres psql -X -q -U postgres -c "COMMENT ON DATABASE postgres IS 'devflow-split-restore:verified'"
 scripts/split/restore.sh --resume --operator rehearsal
 await 1 inbox_of "$task2" TASK_ASSIGNED
 await 1 inbox_of "$task2" task.status_changed

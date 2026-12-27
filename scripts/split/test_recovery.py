@@ -12,8 +12,9 @@ E1, E2, E3, E4 = (str(uuid.UUID(int=n)) for n in range(1, 5))
 
 
 class FakeStack:
-    def __init__(self, running=(), leftovers=()):
+    def __init__(self, running=(), leftovers=(), restore_state=''):
         self.running_services, self.leftovers, self.statements = list(running), list(leftovers), []
+        self.restore_state, self.composed = restore_state, []
 
     def running(self):
         return self.running_services
@@ -23,7 +24,10 @@ class FakeStack:
 
     def sql(self, owner, statement):
         self.statements.append((owner, statement))
-        return ''
+        return self.restore_state if 'shobj_description' in statement else ''
+
+    def compose(self, *args):
+        self.composed.append(args)
 
 
 class ArchiveTests(unittest.TestCase):
@@ -156,6 +160,20 @@ class TargetTests(unittest.TestCase):
         with self.assertRaisesRegex(recovery.Refused, 'not empty'):
             recovery.require_empty_target(FakeStack(leftovers=['volume:p_pgdata']))
         recovery.require_empty_target(FakeStack())
+
+    def test_resume_requires_a_verified_restore(self):
+        for state in ('', recovery.RESTORE_PENDING):
+            with self.subTest(state=state):
+                stack = FakeStack(running=['postgres'], restore_state=state)
+                with self.assertRaisesRegex(recovery.Refused, 'verified restore'):
+                    recovery.resume(stack, 'alice', 'r')
+                self.assertEqual(stack.composed, [])
+                self.assertFalse([s for _, s in stack.statements if 'UPDATE' in s or 'INSERT' in s])
+
+    def test_resume_starts_a_verified_restore(self):
+        stack = FakeStack(running=['postgres'], restore_state=recovery.RESTORE_VERIFIED)
+        recovery.resume(stack, 'alice', 'r')
+        self.assertEqual([args[0] for args in stack.composed], ['up'])
 
 
 if __name__ == '__main__':
