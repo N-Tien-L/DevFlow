@@ -173,16 +173,16 @@ class AiCiSummaryJobsIntegrationTest {
                     rabbit.getHost(), rabbit.getAmqpPort(), rabbit.getAdminUsername(), rabbit.getAdminPassword(), 5000)) {
                 broker.declareAndBindDestinationQueue("ai");
                 broker.declareAndBindDestinationQueue("notification");
-                var deferredBoardEvent = new SplitEventEnvelope(UUID.randomUUID(), "task.created", 1, NOW,
+                var unreadableBoardEvent = new SplitEventEnvelope(UUID.randomUUID(), "task.created", 1, NOW,
                         UUID.randomUUID(), UUID.randomUUID(), event.workspaceId(), UUID.randomUUID(),
                         "board", "ai", 1, "{}");
-                assertEquals(BrokerPublishStatus.CONFIRMED, broker.publishMandatory(deferredBoardEvent));
+                assertEquals(BrokerPublishStatus.CONFIRMED, broker.publishMandatory(unreadableBoardEvent));
                 assertEquals(ConsumerDeliveryOutcome.QUARANTINED,
                         broker.consumeOne("ai", incoming -> consumeUnchecked(worker, incoming)));
                 assertEquals(1, jdbc.queryForObject("""
                         SELECT count(*) FROM split_transport_quarantine WHERE event_id = ?
-                        AND reason = 'AI_HANDLER_NOT_ENABLED'
-                        """, Integer.class, deferredBoardEvent.eventId()));
+                        AND reason = 'INVALID_TASK_EVENT'
+                        """, Integer.class, unreadableBoardEvent.eventId()));
                 assertEquals(BrokerPublishStatus.CONFIRMED, broker.publishMandatory(event));
                 assertEquals(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED,
                         broker.consumeOne("ai", incoming -> consumeUnchecked(worker, incoming)));
@@ -263,7 +263,7 @@ class AiCiSummaryJobsIntegrationTest {
         public boolean billable() { return true; }
 
         @Override
-        public String summarize(UUID key, String excerpt) throws InterruptedException {
+        public String summarize(UUID key, AiCiSummaryJobs.Signal signal, String excerpt) throws InterruptedException {
             submittedKey.set(key);
             submissions.incrementAndGet();
             return complete();

@@ -1,19 +1,19 @@
 package io.devflow.split;
 
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.ai.AiCiSummaryJobs;
 import io.devflow.split.ai.AiOfflineReplayCommand;
+import io.devflow.split.ai.AiSummaryJobCommand;
 import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.devflow.split.transport.RabbitMqOutboxRelayWorker;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
+import javax.sql.DataSource;
 
 public final class AiApplication {
     /** The open AI routes. They need no database and no broker. */
@@ -22,73 +22,44 @@ public final class AiApplication {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length > 0 && "replay".equals(args[0])) {
-            String token = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
+        if (args.length > 0 && ("replay".equals(args[0]) || "ci-summaries".equals(args[0]))) {
+            String file = System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN_FILE");
+            Path token = file == null ? null : Path.of(file);
             int exit;
             try (var data = Database.openRuntimeDataSource("ai", 2)) {
-                exit = AiOfflineReplayCommand.run(data, token == null ? null : Path.of(token), args);
+                exit = "replay".equals(args[0]) ? AiOfflineReplayCommand.run(data, token, args)
+                        : AiSummaryJobCommand.run(data, token, args);
             }
             System.exit(exit);
         }
         Database.launch("ai", 3, args, (data, beans) -> {
             registerRest(beans);
-            if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") == null) return;
-            var clock = Clock.systemUTC();
-            var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-            var reads = new ScopedReads("ai");
-            var json = new ObjectMapper();
-            AiCiSummaryJobs.Provider provider = "true".equals(System.getenv("SPLIT_AI_DETERMINISTIC_FIXTURE"))
-                    ? new IsolatedSummaryFixture() : null;
-            var jobs = new AiCiSummaryJobs(data, store, signal -> {
-                var response = json.readTree(reads.get("gitci", "excerpt/" + signal.workspaceId()
-                        + "/" + signal.pipelineId() + "/" + signal.failureId()));
-                if (response.isNull()) return Optional.empty();
-                return Optional.of(new AiCiSummaryJobs.Excerpt(
-                        response.path("content").textValue(), Instant.parse(response.path("expiresAt").asText())));
-            }, provider, clock, Duration.ofSeconds(15));
-
-            var meters = Management.meters(beans);
-            beans.registerSingleton("aiCiEvents", BrokerLoop.consume("ai", meters, store, jobs::consume));
-            beans.registerSingleton("aiSummaryRelay", BrokerLoop.start("ai-relay", meters, broker -> {
-                broker.declareAndBindDestinationQueue("notification");
-                var relay = new RabbitMqOutboxRelayWorker(store, broker, clock);
-                while (!Thread.currentThread().isInterrupted()) {
-                    if (!relay.relayOne()) Thread.sleep(300);
-                }
-            }));
-            if (provider != null) {
-                var workerErrors = meters.counter("devflow.split.ai.jobs.errors");
-                var worker = Thread.ofPlatform().daemon(true).name("ai-ci-summary-jobs").start(() -> {
-                    while (!Thread.currentThread().isInterrupted()) {
-                        try {
-                            if (jobs.runOne()) continue;
-                        } catch (Exception unavailable) {
-                            workerErrors.increment();
-                        }
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException stop) {
-                            return;
-                        }
-                    }
-                });
-                beans.registerSingleton("aiSummaryJobs", BrokerLoop.stopping(worker));
-            }
+            if (System.getenv("SPLIT_BROKER_PASSWORD_FILE") != null) registerEvents(beans, data, new ScopedReads("ai"));
         });
     }
 
-    private static final class IsolatedSummaryFixture implements AiCiSummaryJobs.Provider {
-        @Override public String id() { return "isolated-deterministic-fixture"; }
-        @Override public boolean billable() { return false; }
+    /** The consumer, the relay and the summary jobs. AI has no timers. */
+    static void registerEvents(SingletonBeanRegistry beans, DataSource data, ScopedReads reads) {
+        var store = new JdbcSplitTransportStore(data, null);
+        var consumer = new AiCiSummaryJobs(data, store, signal -> Optional.empty(), null, Clock.systemUTC(),
+                Duration.ofSeconds(15));
+        var meters = Management.meters(beans);
+        beans.registerSingleton("aiCiEvents", BrokerLoop.consume("ai", meters, store, consumer::consume));
+        beans.registerSingleton("aiSummaryRelay", BrokerLoop.start("ai-relay", meters, broker -> {
+            broker.declareAndBindDestinationQueue("notification");
+            var relay = new RabbitMqOutboxRelayWorker(store, broker, Clock.systemUTC());
+            while (!Thread.currentThread().isInterrupted()) {
+                if (!relay.relayOne()) Thread.sleep(300);
+            }
+        }));
+        registerSummaryJobs(beans, data, store, reads);
+    }
 
-        @Override
-        public String summarize(UUID attemptKey, String excerpt) {
-            String firstLine = excerpt.lines().map(String::strip).filter(line -> !line.isEmpty())
-                    .findFirst().orElse("");
-            return "Deterministic QA fixture\n- CI excerpt: "
-                    + io.devflow.ai.internal.security.AiTextSanitizer.truncate(firstLine, 160);
-        }
-
-        @Override public Optional<String> reconcile(UUID attemptKey) { return Optional.empty(); }
+    static void registerSummaryJobs(SingletonBeanRegistry beans, DataSource data, JdbcSplitTransportStore store,
+            ScopedReads reads) {
+        // Built with the other beans, because only they know whether there is a provider key.
+        new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).registerBean(AiSummaryWorker.class,
+                "aiSummaryJobs", () -> new AiSummaryWorker(
+                        (BeanFactory) beans, data, store, reads, Management.meters(beans)));
     }
 }
