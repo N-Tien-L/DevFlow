@@ -51,6 +51,7 @@ class OwnerRuntimeContractTest {
     private static final AtomicReference<MockHttpServletRequest> FORWARDED = new AtomicReference<>();
     private static final AtomicInteger UPSTREAM_CALLS = new AtomicInteger();
     private static final AtomicReference<Boolean> BROKEN = new AtomicReference<>(false);
+    private static final AtomicReference<List<String>> DOWNLOAD_HEADERS = new AtomicReference<>(List.of());
 
 
     @TempDir static Path temp;
@@ -73,6 +74,7 @@ class OwnerRuntimeContractTest {
                 FORWARDED.set(seen);
                 exchange.getResponseHeaders().set("ETag", "\"4\"");
                 exchange.getResponseHeaders().set("Set-Cookie", "devflow_refresh_token=stolen");
+                DOWNLOAD_HEADERS.get().forEach(value -> exchange.getResponseHeaders().add("Content-Disposition", value));
                 exchange.sendResponseHeaders(204, -1);
             }
         });
@@ -101,6 +103,7 @@ class OwnerRuntimeContractTest {
         FORWARDED.set(null);
         UPSTREAM_CALLS.set(0);
         BROKEN.set(false);
+        DOWNLOAD_HEADERS.set(List.of());
     }
 
     @Test
@@ -115,7 +118,7 @@ class OwnerRuntimeContractTest {
         assertEquals(403, board.checkWorkspaceAccess(session(), UUID.randomUUID(), deadline).status());
 
         var workspaces = board.listWorkspaces(session(), deadline);
-        assertEquals(List.of(new MembershipReads.WorkspaceItem(WORKSPACE, "Demo")), workspaces.items());
+        assertEquals(List.of(new MembershipReads.WorkspaceItem(WORKSPACE, "Demo", "OWNER")), workspaces.items());
 
         var members = board.checkMembers(session(), WORKSPACE, List.of(MEMBER, STRANGER, MEMBER), deadline);
         assertEquals(Map.of(MEMBER, true, STRANGER, false), members.members());
@@ -136,6 +139,27 @@ class OwnerRuntimeContractTest {
             assertEquals(403, send(auth, "GET", path, Map.of("Authorization", JWT)).statusCode(), path);
             assertEquals(404, send(gateway, "GET", path, Map.of("Authorization", JWT)).statusCode(), path);
             assertEquals(404, send(auth, "POST", path, Map.of("Authorization", JWT)).statusCode(), path);
+        }
+    }
+
+    @Test
+    void forwardsOnlyOneSafeDownloadDispositionFromTheOwner() throws Exception {
+        String ownerHeader = "attachment; filename=\"Delivery report.csv\"";
+        DOWNLOAD_HEADERS.set(List.of(ownerHeader));
+        var response = send(gateway, "GET", REPOSITORIES, Map.of("Authorization", JWT,
+                "Content-Disposition", "attachment; filename=client.csv"));
+        assertEquals(List.of(ownerHeader), response.headers().allValues("Content-Disposition"));
+        assertNull(FORWARDED.get().getHeader("Content-Disposition"));
+
+        for (List<String> unsafe : List.of(
+                List.of("attachment; filename*=UTF-8''report%0D%0A.csv"),
+                List.of("attachment; filename=\"../report.csv\""),
+                List.of("attachment; filename=\""),
+                List.of(ownerHeader, "attachment; filename=conflict.csv"))) {
+            DOWNLOAD_HEADERS.set(unsafe);
+            var rejected = send(gateway, "GET", REPOSITORIES, Map.of("Authorization", JWT));
+            assertEquals(204, rejected.statusCode());
+            assertTrue(rejected.headers().allValues("Content-Disposition").isEmpty());
         }
     }
 
@@ -402,7 +426,7 @@ class OwnerRuntimeContractTest {
 
         @Override
         public List<WorkspaceItem> workspaces(UUID userId) {
-            return List.of(new WorkspaceItem(WORKSPACE, "Demo"));
+            return List.of(new WorkspaceItem(WORKSPACE, "Demo", "OWNER"));
         }
 
         @Override

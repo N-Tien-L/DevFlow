@@ -42,5 +42,11 @@ final class OwnerRoutes {
                 HttpServletRequest request) {
             return endpoints.checkMembership(request, workspaceId, userIds);
         }
+
+        @GetMapping("/internal/auth/workspaces/{workspaceId}/names/{userIds}")
+        ResponseEntity<?> memberNames(@PathVariable UUID workspaceId, @PathVariable List<UUID> userIds,
+                HttpServletRequest request) {
+            return endpoints.memberNames(request, workspaceId, userIds);
+        }
     }
 }

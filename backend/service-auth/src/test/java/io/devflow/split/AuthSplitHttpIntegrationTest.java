@@ -262,6 +262,58 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void boardAloneCanReadDisplayNamesWithinTheActorsLiveWorkspace() throws Exception {
+        var session = login();
+        UUID member = activeUser("names-member@example.test", null);
+        UUID outsider = activeUser("names-outsider@example.test", null);
+        UUID foreignWorkspace = jdbc.queryForObject("""
+                INSERT INTO workspaces(name, slug, owner_id)
+                VALUES ('Foreign Names Workspace', 'foreign-names-workspace', ?) RETURNING id
+                """, UUID.class, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'OWNER')",
+                foreignWorkspace, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, member);
+        jdbc.update("UPDATE users SET full_name = 'Board Name' WHERE id = ?", member);
+        UUID unverified = activeUser("names-unverified@example.test", null);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, unverified);
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", unverified);
+        String path = "/internal/auth/workspaces/" + workspace + "/names/" + member + "," + outsider + "," + unverified;
+
+        assertEquals(403, request(owner, "GET", path, session.access(), null).statusCode());
+        assertEquals(403, request(owner, "GET", path, session.access(), null,
+                signed("gitci", "GET", path, session.access(), null, null)).statusCode());
+        assertEquals(404, request(gateway, "GET", path, session.access(), null).statusCode());
+        var allowed = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, allowed.statusCode());
+        assertEquals("no-store", allowed.headers().firstValue("Cache-Control").orElseThrow());
+        JsonNode names = JSON.readTree(allowed.body()).path("names");
+        assertEquals(3, names.size());
+        assertEquals("Board Name", names.path(member.toString()).asText());
+        assertTrue(names.path(outsider.toString()).isNull());
+        assertTrue(names.path(unverified.toString()).isNull());
+
+        var forged = new HashMap<>(signed("board", "GET", path, session.access(), null, null));
+        forged.put(RequestSignature.SIGNATURE, "invalid");
+        assertEquals(403, request(owner, "GET", path, session.access(), null, forged).statusCode());
+        String foreign = "/internal/auth/workspaces/" + foreignWorkspace + "/names/" + outsider;
+        assertEquals(403, request(owner, "GET", foreign, session.access(), null,
+                signed("board", "GET", foreign, session.access(), null, null)).statusCode());
+        String prefix = "/internal/auth/workspaces/" + workspace + "/names/";
+        String oversized = prefix + String.join(",", java.util.Collections.nCopies(101, member.toString()));
+        assertEquals(400, request(owner, "GET", oversized, session.access(), null,
+                signed("board", "GET", oversized, session.access(), null, null)).statusCode());
+
+        jdbc.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspace, member);
+        var afterRemoval = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, afterRemoval.statusCode());
+        assertTrue(JSON.readTree(afterRemoval.body()).path("names").path(member.toString()).isNull());
+    }
+
+    @Test
     void changingPasswordRevokesPriorSessionsAndKeepsTheNewFamilyUsable() throws Exception {
         String email = "split-password@example.test";
         var prior = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
