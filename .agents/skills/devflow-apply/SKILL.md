@@ -75,7 +75,7 @@ For auth, tokens, OAuth or webhooks, also run `differential-review` on the diff.
 
 ## 6. Hand-off
 
-Do not commit, push or archive until the user asks. Then follow `.agents/rules/git-workflow.md`: Conventional Commits, PR title `[T-XXX] ...`, `gh pr create --base develop`, no AI attribution. Archive with `openspec-archive-change` only after merge, or when the user says so.
+Do not commit, push or archive until the user asks. Then follow `.agents/rules/git-workflow.md`: Conventional Commits, PR title `[T-XXX] ...`, `gh pr create --base develop`. Archive with `openspec-archive-change` only after merge, or when the user says so.
 
 Final report:
 - tasks done (N/M), the mode used (inline/split) and the coders spawned with their fix rounds
