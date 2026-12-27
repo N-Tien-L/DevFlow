@@ -61,9 +61,10 @@ public final class AiCallBudget implements AutoCloseable {
     }
 
     /**
-     * Whether another call may follow this failure. Only a connection that never opened and an error status
+     * Whether another call may follow this failure. Only a connection that never opened and most error statuses
      * prove that nothing is running or paid for. A read timeout can look like any broken connection: after the
-     * headers it is a plain {@code IOException: closed}. So every other transport failure ends the budget.
+     * headers it is a plain {@code IOException: closed}. So every other transport failure ends the budget, and so does
+     * a 504, which only says that the front of the provider stopped waiting.
      */
     static boolean permitsRetryAfter(Throwable failure) {
         AiCallBudget budget = CURRENT.get();
@@ -74,7 +75,8 @@ public final class AiCallBudget implements AutoCloseable {
         boolean connected = true;
         Throwable cause = failure;
         for (int depth = 0; cause != null && depth < 20; depth++, cause = cause.getCause()) {
-            broken |= cause instanceof IOException || cause instanceof CancellationException;
+            broken |= cause instanceof IOException || cause instanceof CancellationException
+                    || cause instanceof ProviderResponseErrorHandler.TransientProviderException refused && refused.status() == 504;
             connected &= !(cause instanceof HttpConnectTimeoutException || cause instanceof ConnectException);
         }
         if (broken && connected) {

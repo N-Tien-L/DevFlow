@@ -47,7 +47,7 @@ function recordingRequest(result: unknown) {
 }
 
 describe('aiApi', () => {
-  it('posts a suggested-fix request with a 30 s per-call timeout and parses the fix', async () => {
+  it('posts a suggested-fix request with the AI per-call timeout and parses the fix', async () => {
     const { request, calls } = recordingRequest(suggestedFixPayload);
 
     await expect(requestSuggestedFix(request, 'task-1', { pipelineId: '12345' })).resolves.toEqual(suggestedFixPayload);

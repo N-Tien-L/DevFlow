@@ -286,9 +286,10 @@ class AiSplitHttpIntegrationTest {
         var stack = stack(temp.resolve("empty.key"));
         String padded = body(WORKSPACE, "A brief") + " ".repeat(64 * 1024);
         assertThat(send(stack, DRAFTS, UUID.randomUUID(), padded).statusCode()).isEqualTo(413);
-        // The longest text that the API accepts, four bytes for each character.
-        String longest = "\ud83d\ude80".repeat(2000);
-        assertThat(send(stack, DRAFTS, UUID.randomUUID(), body(WORKSPACE, longest)).statusCode()).isEqualTo(200);
+        // The longest text that the API accepts, six bytes for each character.
+        String longest = body(WORKSPACE, "TEXT").replace("TEXT", "\\u6f22".repeat(4000));
+        assertThat(longest).hasSizeGreaterThan(24_000);
+        assertThat(send(stack, DRAFTS, UUID.randomUUID(), longest).statusCode()).isEqualTo(200);
     }
 
     @Test

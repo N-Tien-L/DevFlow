@@ -52,13 +52,14 @@ class AiCallBudgetTest {
     @Test
     void onlyAFailureThatProvesNothingIsRunningAllowsAnotherCall() {
         for (var failure : List.of(new UncheckedIOException(new ConnectException("refused")),
-                new IllegalStateException("HTTP 503"))) {
+                new ProviderResponseErrorHandler.TransientProviderException(503))) {
             try (var budget = AiCallBudget.open(2, Instant.now().plusSeconds(60), CALL)) {
                 assertThat(AiCallBudget.permitsRetryAfter(failure)).as(failure.toString()).isTrue();
             }
         }
         // A read timeout after the headers closes the stream and says no more than this.
-        for (var failure : List.of(new UncheckedIOException(new IOException("closed")), new CancellationException())) {
+        for (var failure : List.of(new UncheckedIOException(new IOException("closed")), new CancellationException(),
+                new ProviderResponseErrorHandler.TransientProviderException(504))) {
             try (var budget = AiCallBudget.open(2, Instant.now().plusSeconds(60), CALL)) {
                 assertThat(AiCallBudget.permitsRetryAfter(failure)).as(failure.toString()).isFalse();
             }
