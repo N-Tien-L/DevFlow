@@ -94,6 +94,46 @@ class RealtimeRelayTest {
         }
     }
 
+    /** The recipient was checked when the message was offered, so a late one may be for somebody who has left. */
+    @Test
+    void neverSendsAMessageThatWaitedTooLong() throws Exception {
+        var entered = new CountDownLatch(1);
+        var exit = new CountDownLatch(1);
+        var sequences = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
+        server.createContext("/relay", exchange -> {
+            try (exchange) {
+                sequences.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                entered.countDown();
+                exit.await(5, TimeUnit.SECONDS);
+                exchange.sendResponseHeaders(204, -1);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        server.start();
+        byte[] key = UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII);
+        var meters = new SimpleMeterRegistry();
+        UUID recipient = UUID.randomUUID();
+        try (var relay = new RealtimeRelay("notification", uri(server), key, meters, 8, java.time.Duration.ofMillis(300))) {
+            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "first"));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "late"));
+            Thread.sleep(400);
+            exit.countDown();
+            assertThat(sequences.poll(5, TimeUnit.SECONDS)).contains("first");
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (meters.get(DROPPED).counter().count() < 1 && System.nanoTime() < end) Thread.sleep(10);
+            relay.publish(RealtimeTarget.NOTIFICATIONS, recipient, Map.of("item", "fresh"));
+            assertThat(sequences.poll(5, TimeUnit.SECONDS)).contains("fresh");
+            assertThat(meters.get(DROPPED).counter().count()).isEqualTo(1);
+        } finally {
+            exit.countDown();
+            server.stop(0);
+            meters.close();
+        }
+    }
+
     /** A state replaces the one before it, so a lost one must not look like a gap to the gateway. */
     @Test
     void aStateKeepsItsNumberUntilTheGatewayHasSeenIt() throws Exception {

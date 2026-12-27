@@ -59,6 +59,19 @@ Routes that delete or erase data across services (workspace, account, task and b
 
 Details: `scripts/split/README.md`.
 
+## Membership is never cached
+
+Auth's database is the only place that stores who belongs to a workspace and with which
+role. A decision lives for one request and at most two seconds. Exports ask again before
+they release bytes. A scheduled run and each consumed event ask once before they write.
+Work that waits after its decision has its own limit: a phone push asks again when it
+leaves the queue, and `RealtimeRelay` drops a message that waited more than 10 seconds.
+Do not add a membership cache, and give new queued work one of these two checks.
+
+A web GitHub link or confirmation belongs to the session that started it. The binding
+cookie names that session, only its hash is stored, and the callback locks the account
+and checks the session again before it writes.
+
 ## Gateway realtime relay
 
 Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
