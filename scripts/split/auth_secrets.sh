@@ -1,4 +1,27 @@
-# Sourced by the rehearsals. Writes the generated Auth keys that a disposable stack needs.
+# Sourced by the rehearsals and the demo. Each function writes generated files into one private directory.
+
+# Everything that compose.split.yml mounts.
+new_stack_secrets() {
+    local dir=$1 broker_pass
+    for secret in admin {auth,board,gitci,ai,notification}_{runtime,migration} internal_hmac; do
+        openssl rand -hex 32 > "$dir/$secret"
+    done
+    broker_pass=$(openssl rand -hex 32)
+    printf 'default_user = devflow\ndefault_pass = %s\n' "$broker_pass" > "$dir/broker"
+    printf '%s\n' "$broker_pass" > "$dir/broker_password"
+    printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$dir/cache"
+    openssl rand -base64 32 > "$dir/gitci_key"
+    new_auth_secrets "$dir"
+}
+
+# A self-signed certificate for compose.split.web.yml.
+new_edge_certificate() {
+    local dir=$1 host=$2
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 90 -subj "/CN=$host" \
+        -addext "subjectAltName=DNS:$host" -addext 'extendedKeyUsage=serverAuth' \
+        -keyout "$dir/tls_privkey" -out "$dir/tls_fullchain" 2>/dev/null
+}
+
 new_auth_secrets() {
     local dir=$1
     openssl genpkey -algorithm ED25519 -outform DER -out "$dir/auth_jwt_private"
