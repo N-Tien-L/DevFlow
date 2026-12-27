@@ -95,7 +95,7 @@ See [design](design.md) for the pinned inventory, contracts and restricted matri
 - **Data** — Preserve 49 migrations and separate 77 owned domain tables from new
   transport metadata. Remove six cross-owner cascades. Provision pgcrypto everywhere,
   pg_trgm on Board and optional vector on GitCI.
-- **Clients** — Verify the SPA and Expo against the proposed 194-row matrix, OAuth
+- **Clients** — Verify the SPA and Expo against the proposed 197-row matrix, OAuth
   callbacks, WSS and the closed-route profile. Confirm disabled features do not block login.
 - **Operations** — Update CI path filters, shards, migration guards, process tests,
   `scripts/smoke/`, `docs/SMOKE_TEST_PLAN.md`, `docs/ARCHITECTURE.md`, T-043/T-044/T-045

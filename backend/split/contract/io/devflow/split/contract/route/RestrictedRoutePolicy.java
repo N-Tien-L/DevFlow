@@ -38,7 +38,7 @@ public interface RestrictedRoutePolicy {
     /** Evaluates an incoming request against the frozen Appendix D matrix and security rules. */
     RouteDecision evaluate(RouteMatchRequest request);
 
-    /** Returns the full classified catalog backing this policy (194 entries for v1). */
+    /** Returns the full classified catalog backing this policy (197 entries for v1). */
     Set<RouteEntry> catalog();
 
     /**

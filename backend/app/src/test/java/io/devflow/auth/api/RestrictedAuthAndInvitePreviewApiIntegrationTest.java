@@ -22,6 +22,7 @@ import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.security.JwtTokenProvider;
 import io.devflow.auth.internal.security.RateLimiterService;
+import io.devflow.split.contract.route.AppendixDRouteMatrix;
 import io.devflow.split.contract.route.ServiceOwner;
 import io.devflow.split.route.DefaultRestrictedRoutePolicy;
 import io.devflow.split.route.RestrictedRouteEnforcementFilter;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -107,6 +110,10 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
     @Autowired
     private RateLimiterService rateLimiterService;
 
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
     private String ip;
 
     @BeforeEach
@@ -115,6 +122,27 @@ class RestrictedAuthAndInvitePreviewApiIntegrationTest {
         rateLimiterService.clearAll();
         int seq = IP_SEQ.getAndIncrement();
         ip = "198.51.100." + (seq % 200 + 1);
+    }
+
+    /** A new controller route must be classified in design.md Appendix D before it can merge. */
+    @Test
+    void everyControllerRouteIsClassifiedInTheRestrictedMatrix() {
+        var served = mappings.getHandlerMethods().entrySet().stream()
+                .filter(entry -> entry.getValue().getBeanType().getName().startsWith("io.devflow."))
+                .flatMap(entry -> entry.getKey().getMethodsCondition().getMethods().stream()
+                        .flatMap(method -> entry.getKey().getPatternValues().stream()
+                                .map(path -> routeKey(method.name(), path))))
+                .collect(Collectors.toSet());
+        var classified = AppendixDRouteMatrix.ENTRIES.stream()
+                .map(entry -> routeKey(entry.method(), entry.pathTemplate()))
+                .collect(Collectors.toSet());
+
+        assertThat(served).isSubsetOf(classified);
+        assertThat(classified).hasSize(AppendixDRouteMatrix.EXPECTED_TOTAL);
+    }
+
+    private static String routeKey(String method, String path) {
+        return method + " " + path.replaceAll("\\{[^}]+}", "{}");
     }
 
     @Test
