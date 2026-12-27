@@ -36,6 +36,7 @@ public final class StompConnection extends Endpoint {
     private static final CloseReason EXPIRED = reason(CloseCodes.VIOLATED_POLICY, "STOMP_SESSION_ENDED");
     private static final CloseReason RESET = reason(CloseCodes.TRY_AGAIN_LATER, "STOMP_RELAY_RESET");
     private static final CloseReason SILENT = reason(CloseCodes.VIOLATED_POLICY, "STOMP_HEARTBEAT_TIMEOUT");
+    private static final String RATE_LIMITED = "STOMP_RATE_LIMITED";
     private static final long CONNECT_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
     private static final long SEND_TIMEOUT_MILLIS = 500;
     private static final int MAX_IDENTIFIER_LENGTH = 256;
@@ -45,8 +46,11 @@ public final class StompConnection extends Endpoint {
     private final GatewayStompHandshakePolicy policy;
     private final StompSessions sessions;
     private final RealtimeAccess access;
+    private final String clientAddress;
     private final Map<String, Subscription> subscriptions = new LinkedHashMap<>();
     private final ArrayDeque<Outgoing> outbound = new ArrayDeque<>();
+    // Room for a full set of subscriptions and one keepalive per queued frame, then far more than heartbeats need.
+    private final RateLimit inbound = new RateLimit(200, 20);
     private Session socket;
     private UUID user;
     private String authorization;
@@ -59,10 +63,16 @@ public final class StompConnection extends Endpoint {
     private boolean ending;
     private boolean closed;
 
-    StompConnection(GatewayStompHandshakePolicy policy, StompSessions sessions, RealtimeAccess access) {
+    StompConnection(GatewayStompHandshakePolicy policy, StompSessions sessions, RealtimeAccess access,
+                    String clientAddress) {
         this.policy = policy;
         this.sessions = sessions;
         this.access = access;
+        this.clientAddress = clientAddress;
+    }
+
+    String clientAddress() {
+        return clientAddress;
     }
 
     @Override
@@ -82,9 +92,15 @@ public final class StompConnection extends Endpoint {
                 return;
             }
         }
-        session.addMessageHandler(String.class, this::handle);
-        // React Native cuts text messages at the NUL terminator, so its STOMP clients send binary ones.
-        session.addMessageHandler(ByteBuffer.class, this::handleBinary);
+        try {
+            session.addMessageHandler(String.class, this::handle);
+            // React Native cuts text messages at the NUL terminator, so its STOMP clients send binary ones.
+            session.addMessageHandler(ByteBuffer.class, this::handleBinary);
+        } catch (RuntimeException failed) {
+            // The container may not report a close for an endpoint that never opened.
+            closeNow(UNAVAILABLE);
+            throw failed;
+        }
     }
 
     private void handleBinary(ByteBuffer raw) {
@@ -99,6 +115,13 @@ public final class StompConnection extends Endpoint {
     }
 
     private void handle(String raw) {
+        synchronized (this) {
+            if (ending || closed) return;
+            if (!inbound.take(System.nanoTime())) {
+                reject(429, RATE_LIMITED);
+                return;
+            }
+        }
         if (raw.isEmpty()) return;
         StompFrame frame;
         try {
@@ -153,6 +176,8 @@ public final class StompConnection extends Endpoint {
             if (heartbeat.length != 2) throw new IllegalArgumentException();
             clientOutgoing = heartbeatMillis(heartbeat[0]);
             clientIncoming = heartbeatMillis(heartbeat[1]);
+            // Such a client would be closed as silent. One without the header may still send its own keepalives.
+            if (clientOutgoing == 0 && frame.headers().containsKey("heart-beat")) throw new IllegalArgumentException();
         } catch (IllegalArgumentException malformed) {
             reject(400, "STOMP_INVALID_HEARTBEAT");
             return;
@@ -178,8 +203,9 @@ public final class StompConnection extends Endpoint {
 
         synchronized (this) {
             if (ending || closed) return;
-            if (!sessions.identify(this, decision.userId())) {
-                reject(429, "STOMP_SOCKET_LIMIT");
+            int status = sessions.identify(this, decision.userId());
+            if (status != 200) {
+                reject(status, "STOMP_SOCKET_LIMIT");
                 return;
             }
             user = decision.userId();
@@ -205,6 +231,11 @@ public final class StompConnection extends Endpoint {
             if (target == null || !identifier(id) || subscriptions.size() >= StompSessions.SUBSCRIPTIONS_PER_SOCKET
                     || subscriptions.containsKey(id) || !"auto".equals(headers.getOrDefault("ack", "auto"))) {
                 refuse(403);
+                return;
+            }
+            if (!sessions.maySubscribe(user, System.nanoTime())) {
+                sessions.refused();
+                reject(429, RATE_LIMITED);
                 return;
             }
             actor = actor();

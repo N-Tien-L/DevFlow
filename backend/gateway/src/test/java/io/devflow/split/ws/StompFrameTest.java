@@ -14,6 +14,7 @@ class StompFrameTest {
         assertThat(frame.command()).isEqualTo("SUBSCRIBE");
         assertThat(frame.headers()).isEqualTo(Map.of("id", "a:b\\n\r\n"));
         assertThat(StompFrame.parse("CONNECT\nlogin:a\\cb:c\n\n\0").headers()).isEqualTo(Map.of("login", "a\\cb:c"));
+        assertThat(StompFrame.parse("STOMP\nlogin:a\\cb:c\n\n\0").headers()).isEqualTo(Map.of("login", "a\\cb:c"));
         assertThat(StompFrame.parse("\r\n\n")).isNull();
     }
 

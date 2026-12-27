@@ -147,6 +147,8 @@ public final class GatewayStompHandshakePolicy implements GatewayRealtime {
             response.sendError(503);
             return;
         }
+        // The trusted-proxy valve has already replaced this address. Headers are never read here.
+        String clientAddress = request.getRemoteAddr();
         var endpoint = ServerEndpointConfig.Builder.create(StompConnection.class, "/ws")
                 .subprotocols(List.of("v12.stomp"))
                 .configurator(new ServerEndpointConfig.Configurator() {
@@ -157,7 +159,8 @@ public final class GatewayStompHandshakePolicy implements GatewayRealtime {
 
                     @Override
                     public <T> T getEndpointInstance(Class<T> endpointClass) {
-                        return endpointClass.cast(new StompConnection(GatewayStompHandshakePolicy.this, sessions, access));
+                        return endpointClass.cast(new StompConnection(GatewayStompHandshakePolicy.this, sessions,
+                                access, clientAddress));
                     }
                 }).build();
         try {

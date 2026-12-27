@@ -60,7 +60,13 @@ Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
 The gateway checks Auth and reads the board with the client's bearer before
 allowing a subscription or sending a batch. The gateway advertises 10-second
 heartbeats and caps connections at eight per user, with 20 subscriptions and
-64 pending frames per connection. Any doubt about access closes the socket without
+64 pending frames per connection. Signed-in sockets share 512 places. Sockets
+before CONNECT have their own 128, at most 16 per client address, and one address
+may hold 128 sockets in all. The address is the one the trusted-proxy valve
+reports. A user may send 60 SUBSCRIBE frames at once and then two per second across
+all sockets, and a socket 200 frames and then 20 per second. More closes the
+socket with status 429. A `heart-beat` header must offer a positive client interval.
+Any doubt about access closes the socket without
 a frame, so clients must refetch on reconnect. React Native clients send binary
 frames, which are accepted too.
 

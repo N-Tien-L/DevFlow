@@ -26,7 +26,8 @@ record StompFrame(String command, Map<String, String> headers) {
         if (command.isEmpty() || !command.chars().allMatch(c -> c >= 'A' && c <= 'Z')) {
             throw new IllegalArgumentException();
         }
-        boolean escapeHeaders = !"CONNECT".equals(command);
+        // STOMP is the other name of CONNECT, and 1.2 leaves the headers of that frame unescaped.
+        boolean escapeHeaders = !"CONNECT".equals(command) && !"STOMP".equals(command);
         var headers = new LinkedHashMap<String, String>();
         for (int i = 1; i < lines.length; i++) {
             String line = lines[i];
