@@ -24,7 +24,10 @@ host=devflow.localhost
 target=devflow-demo
 export COMPOSE_PROJECT_NAME=devflow-demo SPLIT_SECRETS=$state/secrets SPLIT_AI_DETERMINISTIC_FIXTURE=true
 export DEVFLOW_EDGE_HOST=$host DEVFLOW_EDGE_PORT=${DEVFLOW_EDGE_PORT:-8443}
-stack() { docker compose -f compose.split.yml -f compose.split.web.yml "$@"; }
+overlays=(-f compose.split.yml -f compose.split.web.yml)
+# Real CI logs need a token file that you create first. See "CI logs from GitHub" in README.md.
+[[ "${DEVFLOW_GITHUB_LOGS:-false}" != true ]] || overlays+=(-f compose.split.github-logs.yml)
+stack() { docker compose "${overlays[@]}" "$@"; }
 sql() { stack exec -T postgres psql -U postgres -d devflow_auth -XAt -v ON_ERROR_STOP=1 "$@"; }
 
 create_credentials() {

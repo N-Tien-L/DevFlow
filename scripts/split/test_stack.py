@@ -383,6 +383,69 @@ class WebPolicyTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
 
 
+class GitHubLogsPolicyTests(unittest.TestCase):
+    """GitCI gets a way out only together with the log download and its token file."""
+    SETTING = 'SPLIT_GITCI_GITHUB_LOG_TOKENS_FILE'
+    TOKENS = '/run/secrets/gitci_github_logs'
+
+    @classmethod
+    def setUpClass(cls):
+        files = ('compose.split.yml', 'compose.split.web.yml', 'compose.split.github-logs.yml')
+        rendered = subprocess.run(
+            ['docker', 'compose', *(part for file in files for part in ('-f', file)), '--profile', 'provision',
+             'config', '--format', 'json'],
+            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            text=True, capture_output=True, check=True)
+        cls.config = json.loads(rendered.stdout)
+
+    def reject(self, expected, change, *args):
+        config = copy.deepcopy(self.config)
+        change(config['services'], config)
+        run = verify(config, *(args or ('--web',)))
+        self.assertNotEqual(run.returncode, 0, expected)
+        self.assertIn(expected, run.stderr)
+
+    def test_overlay_passes_only_on_top_of_the_web_stack(self):
+        run = verify(self.config, '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertNotEqual(verify(self.config).returncode, 0)
+        self.assertEqual(set(self.config['services']['gitci']['networks']), {'apps', 'data', 'egress'})
+        self.assertNotIn('ports', self.config['services']['gitci'])
+
+    def test_each_part_needs_the_others(self):
+        self.reject('Unreviewed network for gitci', lambda services, _: services['gitci']['environment'].pop(self.SETTING))
+        self.reject('Unexpected secrets for gitci', lambda services, _: services['gitci']['secrets'].pop())
+        self.reject('GitHub logs need', lambda services, _: services['gitci']['networks'].pop('egress'))
+
+        def no_download(services, _):
+            services['gitci']['environment'].pop(self.SETTING)
+            services['gitci']['networks'].pop('egress')
+        self.reject('Unexpected secrets for gitci', no_download)
+
+    def test_token_comes_from_its_own_file_only(self):
+        token = 'github_pat_' + 'canary0' * 6
+        for value in (token, '', '/run/secrets/gitci_key', '/tmp/tokens'):
+            self.reject(f'Unreviewed setting: gitci {self.SETTING}',
+                        lambda services, _: services['gitci']['environment'].update({self.SETTING: value}))
+        for key in ('GITHUB_TOKEN', 'SPLIT_GITCI_GITHUB_LOG_TOKENS'):
+            config = copy.deepcopy(self.config)
+            config['services']['gitci']['environment'][key] = token
+            run = verify(config, '--web')
+            self.assertIn(f'Unreviewed setting: gitci {key}', run.stderr)
+            self.assertNotIn(token, run.stderr)
+        self.reject('Unreviewed secret source', lambda _, config: config['secrets']['gitci_github_logs'].update(
+            file='/etc/passwd'))
+
+    def test_nobody_else_gets_the_token_or_the_way_out(self):
+        for name in ('gateway', 'board', 'ai', 'notification', 'postgres', 'web'):
+            with self.subTest(service=name):
+                self.reject('network', lambda services, _: services[name]['networks'].update(egress=None))
+        self.reject('Unexpected secrets for board', lambda services, _: services['board']['secrets'].append(
+            {'source': 'gitci_github_logs', 'target': self.TOKENS}))
+        self.reject('Unreviewed setting: board', lambda services, _: services['board']['environment'].update(
+            {self.SETTING: self.TOKENS}))
+
+
 class StackTests(unittest.TestCase):
     def test_gateway_cannot_join_data_network(self):
         service = {'networks': {'apps': {}, 'data': {}}, 'mem_limit': 128,
