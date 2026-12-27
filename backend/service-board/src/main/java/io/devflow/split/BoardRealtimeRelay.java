@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiPredicate;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
@@ -33,11 +34,11 @@ import org.springframework.context.ApplicationListener;
  */
 final class BoardRealtimeRelay
         implements BoardMutationHintSink, ApplicationListener<ApplicationReadyEvent>, AutoCloseable {
+    private static final Logger log = LoggerFactory.getLogger(BoardRealtimeRelay.class);
     static final String PRESENCE_PATH = "/presence";
     static final Duration LEASE = Duration.ofSeconds(30);
     private static final int MAX_VIEWERS = 10_240;
-    private static final int MAX_PRODUCERS = 16;
-    /** Longer than a signature lives, so a forgotten producer cannot be replayed. */
+    /** Sequences live longer than a signature, so a forgotten producer cannot be replayed. It has one per board. */
     private static final Duration PRODUCER_MEMORY = Duration.ofSeconds(60);
 
     private final RealtimeRelay relay;
@@ -129,10 +130,75 @@ final class BoardRealtimeRelay
     }
 
     private synchronized int apply(RealtimeRelayBatch batch, List<RealtimeViewer> changes) {
+        Instant now = clock.instant();
+        var producer = producers.get(batch.producerId());
+        if (producer != null && batch.sequence() <= producer.sequence()) return 409;
+        UUID board = batch.target().boardId();
+        var known = boards.getOrDefault(board, Map.of());
+        long joining = changes.stream().filter(change -> change.present()
+                && !known.containsKey(new Viewer(change.connectionId(), change.subscriptionId()))).count();
+        // Renewals and leaves still pass when the table is full.
+        if (producer == null && producers.size() >= MAX_VIEWERS || viewers + joining > MAX_VIEWERS) return 503;
+        producers.put(batch.producerId(), new Producer(batch.sequence(), now));
+
+        var leases = boards.computeIfAbsent(board, id -> new HashMap<>());
+        var before = users(leases);
+        for (var change : changes) {
+            var viewer = new Viewer(change.connectionId(), change.subscriptionId());
+            Instant until = now.plus(LEASE);
+            if (change.expiresAt().isBefore(until)) until = change.expiresAt();
+            if (!change.present() || !until.isAfter(now)) {
+                leave(leases, viewer);
+                continue;
+            }
+            if (leases.put(viewer, new Lease(change.userId(), until)) == null) viewers++;
+            presence.registerSubscription(board, change.workspaceId(), change.userId(),
+                    viewer.connection().toString(), viewer.subscription().toString(), until);
+        }
+        announceChange(board, before);
         return 204;
     }
 
     private void expire() {
+        try {
+            expireLeases();
+        } catch (RuntimeException failed) {
+            // An escaping exception would cancel the sweep for good.
+            log.warn("Board presence sweep failed exceptionType={}", failed.getClass().getSimpleName());
+        }
+    }
+
+    private synchronized void expireLeases() {
+        Instant now = clock.instant();
+        producers.values().removeIf(producer -> producer.lastSeen().plus(PRODUCER_MEMORY).isBefore(now));
+        for (var entry : List.copyOf(boards.entrySet())) {
+            var leases = entry.getValue();
+            var before = users(leases);
+            for (var lease : List.copyOf(leases.entrySet())) {
+                if (!lease.getValue().until().isAfter(now)) leave(leases, lease.getKey());
+            }
+            announceChange(entry.getKey(), before);
+        }
+    }
+
+    private void leave(Map<Viewer, Lease> leases, Viewer viewer) {
+        if (leases.remove(viewer) == null) return;
+        viewers--;
+        presence.unregisterSubscription(viewer.connection().toString(), viewer.subscription().toString());
+    }
+
+    /** One frame per change of the visible users. Renewals and further tabs of a user are silent, as in the monolith. */
+    private void announceChange(UUID board, List<UUID> before) {
+        var leases = boards.get(board);
+        var after = users(leases);
+        if (leases.isEmpty()) boards.remove(board);
+        if (after.equals(before)) return;
+        relay.publish(RealtimeTarget.presence(board).destination(), null,
+                new BoardPresenceResponse(board, after, after.size(), clock.instant()));
+    }
+
+    private static List<UUID> users(Map<Viewer, Lease> leases) {
+        return leases.values().stream().map(Lease::user).distinct().sorted().toList();
     }
 
     private synchronized int viewers() {

@@ -4,7 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.devflow.board.api.BoardMutationData;
 import io.devflow.board.api.BoardMutationMessage;
+import io.devflow.board.api.BoardMutationType;
+import io.devflow.board.api.BoardRefreshTarget;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -17,10 +20,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * T-085 D5 Task 7.1/7.2: Durable Board consumer for GitCI events ({@code git.commit_linked},
@@ -37,7 +45,10 @@ import javax.sql.DataSource;
  */
 public final class BoardGitEventConsumer {
 
+    private static final Logger log = LoggerFactory.getLogger(BoardGitEventConsumer.class);
     private static final String CONSUMER = "board";
+    private static final List<BoardRefreshTarget> REFRESH =
+            List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL);
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
@@ -76,13 +87,28 @@ public final class BoardGitEventConsumer {
             return ConsumerDeliveryOutcome.QUARANTINED;
         }
 
-        return transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
+        // Filling a gap also applies the events that were parked behind it.
+        var accepted = new ArrayList<BoardMutationMessage>();
+        var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
             ParsedGitPayload p = parsePayload(env);
-            applyGitTransition(conn, env, p, now);
+            BoardMutationMessage hint = applyGitTransition(conn, env, p, now);
+            if (hint != null) accepted.add(hint);
         });
+        if (outcome == ConsumerDeliveryOutcome.COMMITTED_AND_ACKED) accepted.forEach(this::publish);
+        return outcome;
     }
 
-    private void applyGitTransition(
+    /** The event is committed, so a failing hint must not make the broker deliver it again. */
+    private void publish(BoardMutationMessage hint) {
+        try {
+            hints.accept(hint);
+        } catch (RuntimeException failed) {
+            log.warn("Board Git hint failed eventId={} exceptionType={}", hint.eventId(), failed.getClass().getSimpleName());
+        }
+    }
+
+    /** Returns the hint to send after the commit, or null when nothing was accepted. */
+    private BoardMutationMessage applyGitTransition(
             Connection conn, SplitEventEnvelope env, ParsedGitPayload payload, Instant now) throws SQLException {
         String targetCategory = switch (env.eventType()) {
             case "git.commit_linked" -> "IN_PROGRESS";
@@ -100,10 +126,11 @@ public final class BoardGitEventConsumer {
         boolean boardArchived = false;
         Instant lastManualChangedAt = null;
         UUID keyWorkspaceId = null;
+        int position = 0;
 
         try (PreparedStatement ps = conn.prepareStatement("""
                 SELECT t.column_id, c.status_category, c.board_id, t.is_archived, b.is_archived,
-                       t.last_manual_status_changed_at, t.key_workspace_id
+                       t.last_manual_status_changed_at, t.key_workspace_id, t."position"
                 FROM tasks t
                 JOIN columns c ON c.id = t.column_id
                 JOIN boards b ON b.id = c.board_id
@@ -121,13 +148,14 @@ public final class BoardGitEventConsumer {
                     Timestamp manualTs = rs.getTimestamp(6);
                     lastManualChangedAt = manualTs == null ? null : manualTs.toInstant();
                     keyWorkspaceId = rs.getObject(7, UUID.class);
+                    position = rs.getInt(8);
                 }
             }
         }
 
         // Cross-workspace or missing task -> NOOP (never mutate another tenant's task!)
         if (currentColumnId == null || !env.workspaceId().equals(keyWorkspaceId)) {
-            return;
+            return null;
         }
 
         String outcome;
@@ -184,8 +212,14 @@ public final class BoardGitEventConsumer {
             ps.setTimestamp(9, Timestamp.from(now));
             receiptInserted = ps.executeUpdate();
         }
-        if (receiptInserted == 0 || !"APPLIED".equals(outcome) || destinationColumnId == null) {
-            return;
+        if (receiptInserted == 0) {
+            return null;
+        }
+        if (!"APPLIED".equals(outcome) || destinationColumnId == null) {
+            // The card stays where it is, but its Git badge has changed.
+            return hint(env, boardId, now, BoardMutationType.CARD_UPDATED, new BoardMutationData(
+                    payload.taskId(), currentColumnId, null, null, null, null, List.of(currentColumnId),
+                    List.of("gitActivity"), REFRESH));
         }
 
         // Apply task move + increment optimistic lock version
@@ -228,6 +262,38 @@ public final class BoardGitEventConsumer {
         transportStore.enqueueInTransaction(
                 conn, "board", "task.status_changed", env.workspaceId(), payload.taskId(),
                 env.correlationId(), env.eventId(), statusPayload, now);
+
+        var affected = new LinkedHashSet<>(List.of(currentColumnId, destinationColumnId));
+        if ("DONE".equals(targetCategory)) {
+            affected.addAll(activeDependentColumns(conn, payload.taskId()));
+        }
+        // A Git move keeps the stored position.
+        return hint(env, boardId, now, BoardMutationType.CARD_MOVED, new BoardMutationData(
+                payload.taskId(), null, currentColumnId, destinationColumnId, position, position,
+                List.copyOf(affected), List.of("columnId", "position"), REFRESH));
+    }
+
+    private static BoardMutationMessage hint(
+            SplitEventEnvelope env, UUID boardId, Instant now, BoardMutationType type, BoardMutationData data) {
+        return new BoardMutationMessage(BoardMutationMessage.CURRENT_SCHEMA_VERSION, UUID.randomUUID(), type, boardId,
+                now, env.correlationId(), null, data);
+    }
+
+    /** Cards that were blocked by this task change their badge when it is done. */
+    private static List<UUID> activeDependentColumns(Connection conn, UUID taskId) throws SQLException {
+        var columns = new ArrayList<UUID>();
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT DISTINCT t.column_id FROM task_links l JOIN tasks t ON t.id = l.blocked_task_id
+                WHERE l.blocker_task_id = ? AND NOT t.is_archived
+                """)) {
+            ps.setObject(1, taskId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    columns.add(rs.getObject(1, UUID.class));
+                }
+            }
+        }
+        return columns;
     }
 
     private static int statusRank(String statusCategory) {

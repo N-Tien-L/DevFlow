@@ -84,5 +84,29 @@ A replay returns 409. A gap or a replaced producer instance closes only sockets
 subscribed to that target so they refetch. Board owns its topics and presence,
 GitCI can publish board topics, and Notification and AI can publish user queues.
 
+### Board hints and presence
+
+`BoardRealtimeRelay` replaces the default `BoardMutationHintSink`. It sends every
+Board mutation hint after the commit and only queues, so a gateway that is down or
+slow neither fails nor delays the write. `BoardGitEventConsumer` sends one hint per
+accepted Git event after its transaction: `CARD_MOVED` for a move, otherwise
+`CARD_UPDATED` with `gitActivity`. `GitCiActivityHints` sends the `gitActivity` hint
+for pull request updates and workflow results that create no Git event. It reads the
+current columns from Board (`task-columns`) on its own worker, never on the webhook.
+
+Presence lives in Board's memory. The gateway tells Board about each subscription to
+`/topic/boards/{id}/presence` with a signed `POST /presence` on `board:8083`. The
+message is a `RealtimeViewer`: workspace, user and session expiry as Auth and Board
+verified them, and connection and subscription IDs that the gateway made up. Nothing
+in it comes from the browser. Board checks the workspace against its own row.
+
+Every viewer has a lease of 30 seconds. The gateway renews it with each 10-second
+heartbeat, after asking Auth and Board again. A refusal closes the socket, and an
+unavailable dependency only skips the renewal. Board looks for expired leases every
+second, so viewers of a lost gateway disappear 30 to 31 seconds after their last
+renewal. Board sends a snapshot only when the visible users change.
+
 Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.refused`,
-`.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at the owner.
+`.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at every
+sender, `.presence.viewers` and `.presence.rejected` at Board, and
+`devflow.split.gitci.activity.dropped` at GitCI.
