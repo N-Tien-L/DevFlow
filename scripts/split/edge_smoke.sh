@@ -104,6 +104,13 @@ for path in "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summari
     [[ "$(status_as "$newcomer_access" GET "$path")" == 200 ]] ||
         { echo "FAIL a new member cannot read $path" >&2; exit 1; }
 done
+# A personal access token is for MCP only, so no REST route and no service accepts it.
+access_token=$(edge_as "$edge_access" POST /auth/tokens -d '{"name":"smoke","expiresInDays":1}' | token token)
+[[ "$access_token" == dfp_* && "$(edge_as "$edge_access" GET /auth/tokens)" != *"$access_token"* ]]
+for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspaces/$shared/task-summaries?taskIds=$user_id" \
+    /notifications; do
+    [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
+done
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"
