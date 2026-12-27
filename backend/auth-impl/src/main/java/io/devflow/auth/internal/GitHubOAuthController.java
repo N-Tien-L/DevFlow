@@ -136,7 +136,7 @@ public class GitHubOAuthController {
     @PostMapping("/oauth/github/reauth")
     public ResponseEntity<OAuthStartResponse> reauth(@AuthenticationPrincipal UserPrincipal principal) {
         requireEnabled();
-        return started(identityService.startReauth(principal.getId()));
+        return started(identityService.startReauth(principal));
     }
 
     @PostMapping("/me/mfa/enrollment/github/authorize")

@@ -108,7 +108,7 @@ class BoardToNotificationOutboxIntegrationTest {
             // only memberId remains in current ordered assignees (removedAssigneeId was removed)
             Set<UUID> members = Set.of(ownerId, memberId);
             Map<UUID, List<UUID>> assigneesByTask = new java.util.HashMap<>();
-            NotificationScopedReadGateway scopedReads = new NotificationScopedReadGateway() {
+            NotificationScopedReadGateway scopedReads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));

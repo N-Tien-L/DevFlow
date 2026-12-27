@@ -50,7 +50,7 @@ Paths are relative to `backend/` unless they start with another top-level folder
 | F15 | GitHub sign-in is fixed to prebound identities and has no email validator, so W3 must change both together | `auth-impl/src/main/java/io/devflow/auth/internal/AuthRestConfiguration.java:201` |
 | F16 | Changing a password is open, but the notice email has no listener in the split Auth list | `auth-impl/src/main/java/io/devflow/auth/internal/PasswordChangeService.java:144`, `auth-impl/src/main/java/io/devflow/auth/internal/AuthRestConfiguration.java:85` |
 | F17 | Board does not enable scheduling, so none of its jobs run | `board-impl/src/main/java/io/devflow/board/internal/BoardSchedulingConfiguration.java:8` |
-| F18 | Alerts go to assignees only. Watchers and mentioned users are not looked up | `service-notification/src/main/java/io/devflow/split/notification/NotificationSplitConsumer.java:256` |
+| F18 | Fixed by W2B.1: alerts went to assignees only. Watchers and mentioned users are now looked up, and nobody is alerted about their own action | `service-notification/src/main/java/io/devflow/split/notification/NotificationSplitConsumer.java`, `resolveRecipients` |
 
 ### Where documents and code differ
 
@@ -113,8 +113,8 @@ already Required.
 | `task.references_resolve_requested`, `task.workspace_check_requested` | Signed reads `refs` and `task` | Done |
 | `ci.failure_log_read_requested` | Signed read `excerpt`, for events only | User-requested reads: W4.2 |
 | `task.created`, `task.status_changed` | Notification handles both. AI quarantines | W4.4 |
-| `task.assigned`, `git.commit_linked`, `git.pr_opened`, `git.pr_merged`, `ci.task_failed`, `ci.failure_detected`, `ci.failure_summarized` | Work today | Watchers: W2B.1 |
-| `task.commented`, `task.watcher_subscribed` | No producer, no handler | W2B.1 |
+| `task.assigned`, `git.commit_linked`, `git.pr_opened`, `git.pr_merged`, `ci.task_failed`, `ci.failure_detected`, `ci.failure_summarized` | Work today, also for watchers of the task | Done |
+| `task.commented`, `task.watcher_subscribed` | Board sends IDs only. Notification reads the excerpt from Board | Done in W2B.1 |
 | `git.task_activity_changed` | No producer | W1.3, as a relay hint |
 | `ci.failure_recorded` | Replaced by a local recovery loop | Done, reads in W5.2 |
 | `risk.deadline_flagged` | Blocked | W5.6 |
@@ -279,7 +279,13 @@ the outbox accepts.
 | Calls | The engine checks an assignee inside the transaction (`BoardAutomationEngine.java:462`), where network calls are forbidden. Preflight must read the board's enabled rules and ask Auth about their assignees before every write that can trigger a rule |
 | Extra tests | A rule moves and assigns once, a chain stops at the depth limit, an assignee who left gives `ASSIGNEE_NOT_MEMBER`, a rule added during the request is refused rather than guessed, bulk edit is all or nothing per task as today. Port the automation and bulk tests |
 | Screens | `/boards/{id}/automation`, bulk toolbar in the list view |
-| Risk | High. Preflight affects routes that already work. Rules on Git-driven moves are a second commit, and may be cut and recorded as a limitation |
+| Risk | High. Preflight affects routes that already work |
+| Writes that can start a rule | Create a task, create from a template, `PUT` a task (assignees, priority, column), move, update or delete a checklist item, bulk edit, a due schedule and a Git-driven move. Sprints, backlog, schedules, estimates, comments, archiving and draft saving never reach the engine, as in the monolith |
+| Added cost | One local read of the enabled rules on each of those writes. One `members` call to Auth only when an enabled rule assigns somebody other than the actor, shared with the call for assignees that the request names. A board has at most 50 rules, so it stays one batch of 100 unless a request names many people too. A due schedule and a Git move ask with one signed `member` read per assignee instead, five seconds for all of them |
+| Auth cannot answer | The user's change stays and the rule is recorded as `FAILED` with `PERMISSION_CHECK_UNAVAILABLE`, because the monolith also never undoes a change over a failed rule. A person named in the request still needs an answer (503, nothing written). A due schedule waits and is tried again |
+| Rule changed during a request | The engine reads the rule in its transaction. If it names somebody nobody asked about, it is recorded as `FAILED` in the same way |
+| Git-driven moves | The move, its receipt and its rules commit in one transaction, so an event that is delivered again runs no rule. Auth is asked before that transaction |
+| New alerts | A person whom a rule assigns gets `task.assigned` once, unless they caused the change. The monolith tells only the main assignee, and only after some of these writes |
 
 **W2B.3 Recurring tasks and draft saving.** 5 routes, 2 jobs. Size 1.5 to 2.25 h. Depends on W2A.2.
 
@@ -651,7 +657,7 @@ Cut from the top. W6 is already out. Never cut access checks, the outbox, restor
 | 1 | W5.4 chat webhooks | Slack or Discord posts | 2 h |
 | 2 | W5.6 risk scan | Deadline alerts | 2 h |
 | 3 | W5.5 MCP | Coding agents reading tasks | 3 h |
-| 4 | Automation on Git moves (part of W2B.2) | Rules run on manual moves only | under 1 h |
+| 4 | Automation on Git moves (part of W2B.2) | Not cut: done with W2B.2 | none |
 | 5 | W5.3 email and digests | In-app and push alerts remain | 2 h |
 | 6 | W2B.4 attachments | Files on tasks | 2 h |
 | 7 | W2B.3 recurring tasks and draft saving | Boards from an AI draft are filled by hand | 2 h |

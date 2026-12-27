@@ -48,7 +48,7 @@ class NotificationRecipientLookupIntegrationTest {
             UUID workspaceId = UUID.randomUUID();
             UUID recipientId = UUID.randomUUID();
             var response = new AtomicReference<List<UUID>>();
-            var scopedReads = new NotificationScopedReadGateway() {
+            var scopedReads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));

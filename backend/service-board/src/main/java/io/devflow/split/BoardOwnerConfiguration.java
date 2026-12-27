@@ -1,8 +1,12 @@
 package io.devflow.split;
 
+import io.devflow.board.internal.TaskAttachmentController;
+import io.devflow.board.internal.TaskAttachmentService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.internal.BacklogController;
 import io.devflow.board.internal.BoardAnalyticsController;
+import io.devflow.board.internal.BoardAutomationController;
+import io.devflow.board.internal.BoardBulkActionController;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardController;
 import io.devflow.board.internal.BoardCustomFieldController;
@@ -18,9 +22,11 @@ import io.devflow.board.internal.BoardTaskTemplateController;
 import io.devflow.board.internal.ColumnController;
 import io.devflow.board.internal.SprintController;
 import io.devflow.board.internal.TaskChecklistController;
+import io.devflow.board.internal.TaskCommentReactionController;
 import io.devflow.board.internal.TaskController;
 import io.devflow.board.internal.TaskDiscoveryController;
 import io.devflow.board.internal.TaskLinkController;
+import io.devflow.board.internal.TaskWatcherController;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.FilterChain;
@@ -61,7 +67,10 @@ class BoardOwnerConfiguration {
             BoardLabelController.class, TaskLinkController.class, BoardCustomFieldController.class,
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
-            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class);
+            BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
+            TaskCommentReactionController.class, TaskWatcherController.class,
+            BoardAutomationController.class, BoardBulkActionController.class,
+            TaskAttachmentController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,
@@ -95,10 +104,13 @@ class BoardOwnerConfiguration {
 
     @Bean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    static StaticMethodMatcherPointcutAdvisor boardPreflight(ObjectProvider<BoardOwnerAccess> accesses) {
+    static StaticMethodMatcherPointcutAdvisor boardPreflight(ObjectProvider<BoardOwnerAccess> accesses,
+            ObjectProvider<TaskAttachmentService> attachments) {
         MethodInterceptor authorize = invocation -> {
             BoardOwnerAccess access = accesses.getObject();
             access.preflight(invocation.getArguments());
+            // Only a member gets this far, so the answer about storage says nothing about another workspace.
+            if (invocation.getThis() instanceof TaskAttachmentController) attachments.getObject().requireStorage();
             Object response;
             try {
                 response = invocation.proceed();

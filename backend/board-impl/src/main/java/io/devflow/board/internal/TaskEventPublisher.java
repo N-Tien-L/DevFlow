@@ -8,7 +8,9 @@ import io.devflow.common.event.TaskStatusChangedEvent;
 import io.devflow.common.event.TaskWatcherSubscribedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -60,9 +62,17 @@ public class TaskEventPublisher {
         var occurredAt = java.time.Instant.now();
         for (UUID assigneeId : assignees) {
             if (assigneeId.equals(actorId)) continue;
-            outbox.accept(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
+            publish(new TaskAssignedEvent(UUID.randomUUID(), workspaceId, boardId, taskId,
                     assigneeId, actorId, correlationId, occurredAt));
         }
+    }
+
+    /**
+     * A rule assigned somebody. The monolith tells them through the change that started the rule. The split alerts
+     * a new assignee by this event only.
+     */
+    void publishAutomatedAssignment(UUID taskId, UUID boardId, UUID workspaceId, UUID assigneeId, UUID actorId) {
+        if (outbox != null) publishAssigned(taskId, boardId, workspaceId, assigneeId, actorId);
     }
 
     public void publishCreated(
@@ -171,7 +181,7 @@ public class TaskEventPublisher {
 
     private void publish(DevFlowEvent event) {
         if (outbox != null) {
-            outbox.accept(event);
+            if (!(event instanceof TaskAssignedEvent assigned) || AssignedOnce.first(assigned)) outbox.accept(event);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -180,6 +190,21 @@ public class TaskEventPublisher {
                 dispatch(event);
             }
         });
+    }
+
+    /** A rule and the write that started it can both report one assignment. The transaction sends it once. */
+    private static final class AssignedOnce implements TransactionSynchronization {
+        private final Set<List<UUID>> sent = new HashSet<>();
+
+        static boolean first(TaskAssignedEvent event) {
+            AssignedOnce current = TransactionSynchronizationManager.getSynchronizations().stream()
+                    .filter(AssignedOnce.class::isInstance).map(AssignedOnce.class::cast).findFirst().orElse(null);
+            if (current == null) {
+                current = new AssignedOnce();
+                TransactionSynchronizationManager.registerSynchronization(current);
+            }
+            return current.sent.add(List.of(event.taskId(), event.assigneeId()));
+        }
     }
 
     private void dispatch(DevFlowEvent event) {

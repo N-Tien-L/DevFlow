@@ -43,7 +43,7 @@ class NotificationOfflineReplayIntegrationTest {
                     .schemas("history").defaultSchema("public").load().migrate();
 
             var available = new boolean[] {true};
-            NotificationScopedReadGateway reads = new NotificationScopedReadGateway() {
+            NotificationScopedReadGateway reads = new AssigneeOnlyReads() {
                 @Override
                 public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
                     return java.util.Optional.of(new UUID(0, 1));
