@@ -353,13 +353,13 @@ class AppendixDMatrixCoverageTest {
             scenarios.add(Arguments.of(header + " on allowed route",
                     "GET", "/api/v1/auth/me", "", Map.of(header, "DELETE")));
             scenarios.add(Arguments.of(header + " on closed route",
-                    "POST", "/api/v1/auth/register", "", Map.of(header, "GET")));
+                    "DELETE", "/api/v1/auth/me", "", Map.of(header, "GET")));
         }
         for (String parameter : RestrictedRoutePolicy.FORBIDDEN_METHOD_OVERRIDE_QUERY_PARAMS) {
             scenarios.add(Arguments.of(parameter + " query on allowed route",
                     "GET", "/api/v1/tasks/me", parameter + "=DELETE", Map.of()));
             scenarios.add(Arguments.of(parameter + " query on closed route",
-                    "POST", "/api/v1/auth/register", parameter + "=GET", Map.of()));
+                    "DELETE", "/api/v1/auth/me", parameter + "=GET", Map.of()));
             scenarios.add(Arguments.of(parameter + " query mixed with other params",
                     "PATCH", "/api/v1/tasks/" + SAMPLE_ID, "foo=bar&" + parameter + "=PUT", Map.of()));
         }
@@ -368,7 +368,7 @@ class AppendixDMatrixCoverageTest {
 
     static Stream<Arguments> closedEndpointUnsupportedVerbScenarios() {
         List<String> closedPaths = List.of(
-                "/api/v1/auth/register",
+                "/api/v1/audit-logs",
                 "/api/v1/boards/health",
                 "/api/v1/notifications/health",
                 "/api/v1/gitci/health");
@@ -391,7 +391,7 @@ class AppendixDMatrixCoverageTest {
                 Arguments.of("..", "/api/v1/tasks/../auth/me"),
                 Arguments.of("//", "/api/v1/boards//health"),
                 Arguments.of(";", "/api/v1/tasks/me;jsessionid=abc"),
-                Arguments.of("; closed", "/api/v1/auth/register;v=1"),
+                Arguments.of("; closed", "/api/v1/audit-logs;v=1"),
                 Arguments.of("%00", "/api/v1/tasks/me%00"),
                 Arguments.of("\\", "/api/v1/tasks\\me"),
                 Arguments.of("nested ..", "/api/v1/workspaces/" + SAMPLE_ID + "/../settings")

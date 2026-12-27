@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -973,6 +975,11 @@ class BoardSplitHttpIntegrationTest {
             assertThat(names.get(MEMBER).displayName()).isEqualTo("Board Member");
             assertThat(names.get(MEMBER).email()).isNull();
             assertThat(access.findUser(FOREIGN_USER)).isEmpty();
+
+            // Auth answers at most 100 IDs at once, so the last one needs a second request.
+            var many = new ArrayList<>(Stream.generate(UUID::randomUUID).limit(100).toList());
+            many.add(MEMBER);
+            assertThat(access.findUsers(many)).containsOnlyKeys(MEMBER);
         });
 
         INCOMPLETE_NAMES.set(true);

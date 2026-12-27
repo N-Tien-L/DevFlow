@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (83 Required, 12 Optional, 102 Closed across ai/auth/board/gitci/notification).
+ * (107 Required, 12 Optional, 78 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 102;
+    public static final int EXPECTED_REQUIRED = 107;
     public static final int EXPECTED_OPTIONAL = 12;
-    public static final int EXPECTED_CLOSED = 83;
+    public static final int EXPECTED_CLOSED = 78;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -48,7 +48,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "PATCH", "/api/v1/workspaces/{workspaceId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/change-password", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/forgot-password", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/forgot-password", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/invitations/accept", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/login", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/logout", RouteDisposition.REQUIRED),
@@ -65,11 +65,11 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/oauth/mobile/complete", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/oauth/mobile/exchange", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/refresh", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/register", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/resend-verification", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/reset-password", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/register", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/resend-verification", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/reset-password", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/tokens", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/verify-email", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/verify-email", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/invitations", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "POST", "/api/v1/auth/workspaces/{workspaceId}/transfer-ownership", RouteDisposition.CLOSED),

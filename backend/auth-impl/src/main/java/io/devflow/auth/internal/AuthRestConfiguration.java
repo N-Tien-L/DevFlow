@@ -1,5 +1,8 @@
 package io.devflow.auth.internal;
 
+import io.devflow.auth.internal.antiabuse.EmailDomainProperties;
+import io.devflow.auth.internal.antiabuse.EmailDomainValidator;
+import io.devflow.auth.internal.antiabuse.JndiMxLookup;
 import io.devflow.auth.internal.antiabuse.TurnstileProperties;
 import io.devflow.auth.internal.antiabuse.TurnstileService;
 import io.devflow.auth.internal.entity.MfaFactorEntity;
@@ -11,6 +14,7 @@ import io.devflow.auth.internal.entity.UserEntity;
 import io.devflow.auth.internal.entity.UserIdentityEntity;
 import io.devflow.auth.internal.entity.VerificationTokenEntity;
 import io.devflow.auth.internal.entity.WorkspaceEntity;
+import io.devflow.auth.internal.entity.WorkspaceInvitationEntity;
 import io.devflow.auth.internal.entity.WorkspaceMemberEntity;
 import io.devflow.auth.internal.exception.AuthProblemException;
 import io.devflow.auth.internal.exception.GlobalExceptionHandler;
@@ -25,6 +29,10 @@ import io.devflow.auth.internal.oauth.MobileOAuthCompletionService;
 import io.devflow.auth.internal.oauth.MobileOAuthProperties;
 import io.devflow.auth.internal.oauth.OAuthFlowService;
 import io.devflow.auth.internal.oauth.OAuthGrantService;
+import io.devflow.auth.internal.passwordreset.PasswordResetEmailListener;
+import io.devflow.auth.internal.passwordreset.PasswordResetEmailSender;
+import io.devflow.auth.internal.passwordreset.PasswordResetProperties;
+import io.devflow.auth.internal.pat.PersonalAccessTokenProperties;
 import io.devflow.auth.internal.repository.MfaFactorRepository;
 import io.devflow.auth.internal.repository.OAuthFlowRepository;
 import io.devflow.auth.internal.repository.OAuthMobileCompletionRepository;
@@ -33,21 +41,31 @@ import io.devflow.auth.internal.repository.RefreshTokenRepository;
 import io.devflow.auth.internal.repository.UserIdentityRepository;
 import io.devflow.auth.internal.repository.UserRepository;
 import io.devflow.auth.internal.repository.VerificationTokenRepository;
+import io.devflow.auth.internal.repository.WorkspaceInvitationRepository;
 import io.devflow.auth.internal.repository.WorkspaceMemberRepository;
 import io.devflow.auth.internal.repository.WorkspaceRepository;
 import io.devflow.auth.internal.security.JwtProperties;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
 import io.devflow.auth.internal.security.RefreshTokenCleanupJob;
+import io.devflow.auth.internal.security.SessionRevocationService;
 import io.devflow.auth.internal.security.WebMvcConfig;
+import io.devflow.auth.internal.support.AuthMailExecutor;
 import io.devflow.auth.internal.support.AuthMetrics;
 import io.devflow.auth.internal.support.AuthProfileProperties;
+import io.devflow.auth.internal.verification.ExistingAccountEmailListener;
+import io.devflow.auth.internal.verification.ExistingAccountEmailSender;
+import io.devflow.auth.internal.verification.VerificationCleanupJob;
+import io.devflow.auth.internal.verification.VerificationEmailListener;
+import io.devflow.auth.internal.verification.VerificationEmailSender;
 import io.devflow.auth.internal.verification.VerificationProperties;
 import io.devflow.auth.internal.verification.VerificationTokenGenerator;
+import io.devflow.auth.internal.workspace.WorkspaceProperties;
 import io.devflow.auth.internal.workspace.WorkspaceSettingsReadController;
 import io.devflow.auth.internal.workspace.WorkspaceSettingsReader;
 import io.devflow.common.config.JpaAuditingConfig;
 import io.github.resilience4j.springboot3.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration;
+import io.github.resilience4j.springboot3.retry.autoconfigure.RetryAutoConfiguration;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.util.Arrays;
@@ -88,19 +106,29 @@ import org.springframework.web.client.RestClient;
         GitHubOAuthClient.class, GitHubOAuthStartupCheck.class, GitHubIdentityService.class,
         OAuthFlowService.class, OAuthGrantService.class, MobileOAuthCompletionService.class,
         MfaRestConfiguration.class, JpaAuditingConfig.class, RateLimiterService.class, WebMvcConfig.class, GlobalExceptionHandler.class,
-        TurnstileService.class, VerificationTokenGenerator.class, RefreshTokenCleanupJob.class})
+        TurnstileService.class, VerificationTokenGenerator.class, RefreshTokenCleanupJob.class,
+        AccountLifecycleController.class, RegistrationService.class, PasswordResetService.class,
+        SessionRevocationService.class, EmailDomainValidator.class, JndiMxLookup.class,
+        AuthMailConfiguration.class, AuthMailExecutor.class,
+        VerificationEmailSender.class, VerificationEmailListener.class,
+        ExistingAccountEmailSender.class, ExistingAccountEmailListener.class,
+        PasswordResetEmailSender.class, PasswordResetEmailListener.class, VerificationCleanupJob.class})
 @ImportAutoConfiguration({HibernateJpaAutoConfiguration.class, AopAutoConfiguration.class,
-        CircuitBreakerAutoConfiguration.class})
+        CircuitBreakerAutoConfiguration.class, RetryAutoConfiguration.class})
 @EnableConfigurationProperties({JwtProperties.class, RateLimitProperties.class, AuthProfileProperties.class,
         TurnstileProperties.class, VerificationProperties.class, GitHubOAuthProperties.class,
-        MobileOAuthProperties.class})
+        MobileOAuthProperties.class, PasswordResetProperties.class, EmailDomainProperties.class,
+        // Retention periods for the cleanup job. Their endpoints are closed.
+        WorkspaceProperties.class, PersonalAccessTokenProperties.class})
 @EnableJpaRepositories(basePackageClasses = UserRepository.class,
         includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = {
                 UserRepository.class, UserIdentityRepository.class, WorkspaceRepository.class,
                 WorkspaceMemberRepository.class, RefreshTokenRepository.class, VerificationTokenRepository.class,
                 OAuthFlowRepository.class, OAuthMobileCompletionRepository.class, MfaFactorRepository.class,
                 // Password changes revoke any previously issued PATs.
-                PersonalAccessTokenRepository.class
+                PersonalAccessTokenRepository.class,
+                // Read by the cleanup job only.
+                WorkspaceInvitationRepository.class
         }))
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableScheduling
@@ -157,7 +185,8 @@ public class AuthRestConfiguration {
         return PersistenceManagedTypes.of(Arrays.stream(new Class<?>[]{
                 UserEntity.class, UserIdentityEntity.class, WorkspaceEntity.class, WorkspaceMemberEntity.class,
                 RefreshTokenEntity.class, PersonalAccessTokenEntity.class, VerificationTokenEntity.class,
-                OAuthFlowEntity.class, OAuthMobileCompletionEntity.class, MfaFactorEntity.class
+                OAuthFlowEntity.class, OAuthMobileCompletionEntity.class, MfaFactorEntity.class,
+                WorkspaceInvitationEntity.class
         }).map(Class::getName).toArray(String[]::new));
     }
 
@@ -199,14 +228,8 @@ public class AuthRestConfiguration {
             throw new IllegalStateException("Split Auth requires the registered DevFlow mobile OAuth redirect");
         }
         oauth.setRestrictedPrebindingOnly(true);
-        // The split profile cannot provision users, so it has no signup email validation or DNS beans.
+        // Sign-up is open for email and password only. GitHub sign-in stays limited to prebound identities, so it
+        // never provisions a user and needs no email validation.
         return new GitHubSignInService(users, identities, null, grants, clock, oauth);
-    }
-
-    @Bean
-    OAuthCleanupJob authOAuthCleanup(OAuthFlowRepository flows, OAuthMobileCompletionRepository mobile,
-                                    VerificationTokenRepository tokens, VerificationProperties properties,
-                                    AuthMetrics metrics, Clock clock) {
-        return new OAuthCleanupJob(flows, mobile, tokens, properties, metrics, clock);
     }
 }

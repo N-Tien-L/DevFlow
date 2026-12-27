@@ -122,7 +122,7 @@ class FrozenRoutePolicyAcceptanceTest {
         String id = UUID.randomUUID().toString();
 
         // When
-        RouteDecision closedRegister = policy.evaluate(RouteMatchRequest.gatewayRest("POST", "/api/v1/auth/register"));
+        RouteDecision closedAccountDeletion = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/auth/me"));
         RouteDecision closedTaskDelete = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/" + id));
         RouteDecision optionalAiSummary = policy.evaluate(
                 RouteMatchRequest.gatewayRest("POST", "/api/v1/ai/tasks/" + id + "/summary"));
@@ -130,13 +130,13 @@ class FrozenRoutePolicyAcceptanceTest {
         RouteDecision wrongMethod = policy.evaluate(RouteMatchRequest.gatewayRest("DELETE", "/api/v1/tasks/me"));
 
         // Then
-        for (RouteDecision d : List.of(closedRegister, closedTaskDelete, optionalAiSummary, unknownPath, wrongMethod)) {
+        for (RouteDecision d : List.of(closedAccountDeletion, closedTaskDelete, optionalAiSummary, unknownPath, wrongMethod)) {
             assertFalse(d.allowed());
             assertFalse(d.allowSpaFallback());
             assertTrue(d.httpStatus() == 403 || d.httpStatus() == 404);
             assertNotNull(d.problemCode());
         }
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedRegister.reason());
+        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedAccountDeletion.reason());
         assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedTaskDelete.reason());
         assertEquals(RouteDecisionReason.DENIED_OPTIONAL_CLOSED, optionalAiSummary.reason());
         assertEquals(RouteDecisionReason.DENIED_UNCLASSIFIED_ROUTE, unknownPath.reason());
@@ -189,7 +189,7 @@ class FrozenRoutePolicyAcceptanceTest {
         RouteDecision directWrongOwner = policy.evaluate(RouteMatchRequest.directToOwner(
                 ServiceOwner.AUTH, "GET", "/api/v1/tasks/me", Map.of()));
         RouteDecision directClosedOnOwner = policy.evaluate(RouteMatchRequest.directToOwner(
-                ServiceOwner.AUTH, "POST", "/api/v1/auth/register", Map.of()));
+                ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me", Map.of()));
 
         // Then
         assertFalse(forgedGatewayHeader.allowed());

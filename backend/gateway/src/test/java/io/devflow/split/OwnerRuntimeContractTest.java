@@ -154,6 +154,7 @@ class OwnerRuntimeContractTest {
         for (List<String> unsafe : List.of(
                 List.of("attachment; filename*=UTF-8''report%0D%0A.csv"),
                 List.of("attachment; filename=\"../report.csv\""),
+                List.of("attachment; filename=\""),
                 List.of(ownerHeader, "attachment; filename=conflict.csv"))) {
             DOWNLOAD_HEADERS.set(unsafe);
             var rejected = send(gateway, "GET", REPOSITORIES, Map.of("Authorization", JWT));
