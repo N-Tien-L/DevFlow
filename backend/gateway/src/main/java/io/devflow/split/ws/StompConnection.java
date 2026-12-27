@@ -244,7 +244,7 @@ public final class StompConnection extends Endpoint {
             if (ending || closed) return;
             target = RealtimeTarget.parse(destination, RealtimeTarget.NOTIFICATIONS.equals(destination) ? user : null);
             if (target == null || !identifier(id) || subscriptions.size() >= StompSessions.SUBSCRIPTIONS_PER_SOCKET
-                    || subscriptions.containsKey(id) || !"auto".equals(headers.getOrDefault("ack", "auto"))) {
+                    || subscriptions.containsKey(id) || target.presence() && !select(target).isEmpty() || !"auto".equals(headers.getOrDefault("ack", "auto"))) {
                 refuse(403);
                 return;
             }

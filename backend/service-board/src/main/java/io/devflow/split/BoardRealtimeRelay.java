@@ -38,6 +38,9 @@ final class BoardRealtimeRelay
     static final String PRESENCE_PATH = "/presence";
     static final Duration LEASE = Duration.ofSeconds(30);
     private static final int MAX_VIEWERS = 10_240;
+    /** Snapshots waiting in the sender at once, over all boards. The rest of its queue stays free for card hints. */
+    private static final int MAX_SENDING = 32;
+    private static final Duration SNAPSHOT_RETRY = Duration.ofSeconds(5);
     /** Sequences live longer than a signature, so a forgotten producer cannot be replayed. It has one per board. */
     private static final Duration PRODUCER_MEMORY = Duration.ofSeconds(60);
 
@@ -48,10 +51,13 @@ final class BoardRealtimeRelay
     private final Counter rejected;
     private final Map<UUID, Map<Viewer, Lease>> boards = new HashMap<>();
     private final Map<UUID, Producer> producers = new HashMap<>();
+    /** Boards whose latest snapshot the gateway has not confirmed yet. */
+    private final Map<UUID, Snapshot> snapshots = new HashMap<>();
     private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("board-presence-leases").factory());
     private volatile BoardPresenceService presence;
     private int viewers;
+    private int sending;
 
     /** {@code boardInWorkspace} takes the workspace and the board. */
     BoardRealtimeRelay(RealtimeRelay relay, byte[] key, BiPredicate<UUID, UUID> boardInWorkspace, MeterRegistry meters,
@@ -179,6 +185,7 @@ final class BoardRealtimeRelay
             }
             announceChange(entry.getKey(), before);
         }
+        for (var entry : List.copyOf(snapshots.entrySet())) send(entry.getKey(), entry.getValue());
     }
 
     private void leave(Map<Viewer, Lease> leases, Viewer viewer) {
@@ -187,14 +194,47 @@ final class BoardRealtimeRelay
         presence.unregisterSubscription(viewer.connection().toString(), viewer.subscription().toString());
     }
 
-    /** One frame per change of the visible users. Renewals and further tabs of a user are silent, as in the monolith. */
+    /** At most one frame per change of the visible users. Renewals and further tabs of a user are silent, as in the monolith. */
     private void announceChange(UUID board, List<UUID> before) {
         var leases = boards.get(board);
         var after = users(leases);
         if (leases.isEmpty()) boards.remove(board);
         if (after.equals(before)) return;
-        relay.publish(RealtimeTarget.presence(board).destination(), null,
-                new BoardPresenceResponse(board, after, after.size(), clock.instant()));
+        var snapshot = snapshots.computeIfAbsent(board, id -> new Snapshot());
+        snapshot.outdated = true;
+        send(board, snapshot);
+    }
+
+    /** One snapshot per board is on its way. Changes in the meantime are sent together, with the latest viewers. */
+    private void send(UUID board, Snapshot snapshot) {
+        Instant now = clock.instant();
+        if (!snapshot.outdated || snapshot.sending || sending >= MAX_SENDING || now.isBefore(snapshot.retryAt)) return;
+        var users = viewers(board);
+        snapshot.sending = relay.publishState(RealtimeTarget.presence(board).destination(),
+                new BoardPresenceResponse(board, users, users.size(), now), delivered -> sent(board, snapshot, delivered));
+        if (snapshot.sending) {
+            snapshot.outdated = false;
+            sending++;
+        } else if (users.isEmpty()) {
+            snapshots.remove(board);
+        }
+    }
+
+    private synchronized void sent(UUID board, Snapshot snapshot, boolean delivered) {
+        snapshot.sending = false;
+        sending--;
+        if (!delivered) {
+            snapshot.outdated = true;
+            snapshot.retryAt = clock.instant().plus(SNAPSHOT_RETRY);
+        }
+        // Nobody is left to see a snapshot of an empty board.
+        if (!snapshot.outdated || !delivered && !boards.containsKey(board)) snapshots.remove(board);
+        else send(board, snapshot);
+    }
+
+    /** The users that the gateway currently reports for a board. */
+    synchronized List<UUID> viewers(UUID board) {
+        return users(boards.getOrDefault(board, Map.of()));
     }
 
     private static List<UUID> users(Map<Viewer, Lease> leases) {
@@ -214,4 +254,10 @@ final class BoardRealtimeRelay
     private record Viewer(UUID connection, UUID subscription) {}
     private record Lease(UUID user, Instant until) {}
     private record Producer(long sequence, Instant lastSeen) {}
+
+    private static final class Snapshot {
+        private boolean outdated;
+        private boolean sending;
+        private Instant retryAt = Instant.MIN;
+    }
 }

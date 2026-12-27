@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,14 +33,18 @@ import org.springframework.web.servlet.HandlerMapping;
 /** Remote decisions are obtained before the controller starts its local work, and consumed only on this request. */
 final class BoardOwnerAccess implements AuthApi {
     static final String SESSION = BoardOwnerAccess.class.getName() + ".session";
+    private static final String PRESENCE = "/api/v1/boards/{boardId}/presence";
     private static final String ACCESS = BoardOwnerAccess.class.getName() + ".access";
 
     private final SplitRuntimeEndpoints endpoints;
     private final JdbcTemplate jdbc;
+    private final Function<UUID, List<UUID>> viewers;
 
-    BoardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
+    /** {@code viewers} takes a board and returns the users in its presence. */
+    BoardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc, Function<UUID, List<UUID>> viewers) {
         this.endpoints = endpoints;
         this.jdbc = jdbc;
+        this.viewers = viewers;
     }
 
     void preflight(Object[] arguments) {
@@ -70,23 +75,33 @@ final class BoardOwnerAccess implements AuthApi {
         Instant expiry = verify(workspaceDecision, session);
         String role = workspaceDecision.role();
         if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
-        List<UUID> assignees = assignees(arguments);
-        Map<UUID, Boolean> members = Map.of();
-        if (!assignees.isEmpty()) {
-            var answer = endpoints.checkMembers(request, workspace, assignees, expiry);
+        List<UUID> others = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId()) : assignees(arguments);
+        var members = new HashMap<UUID, Boolean>();
+        for (int start = 0; start < others.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
+            var batch = others.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, others.size()));
+            var answer = endpoints.checkMembers(request, workspace, batch, expiry);
             if (answer.decision().status() == 403) {
                 requireNamedWorkspace(request, arguments);
                 request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
                 return;
             }
             expiry = verify(answer.decision(), session);
-            members = answer.members();
+            members.putAll(answer.members());
         }
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
         var checks = new HashMap<>(members);
         checks.put(session.actorUserId(), true);
         var scopedWorkspace = new WorkspaceSummary(workspace, null, null, role, null);
         request.setAttribute(ACCESS, new Access(workspace, expiry, Map.copyOf(checks), List.of(scopedWorkspace)));
+    }
+
+    /** The presence read shows other people, so it needs an answer about each of them as well. */
+    private List<UUID> otherViewers(HttpServletRequest request, UUID actor) {
+        if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) instanceof Map<?, ?> variables
+                && variables.get("boardId") instanceof String board) {
+            return viewers.apply(UUID.fromString(board)).stream().filter(user -> !user.equals(actor)).toList();
+        }
+        throw BoardApiException.unavailable();
     }
 
     void requireOpen() {

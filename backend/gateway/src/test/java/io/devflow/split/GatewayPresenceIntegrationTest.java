@@ -62,6 +62,7 @@ class GatewayPresenceIntegrationTest {
     private final UUID alice = member();
     private final UUID bob = member();
     private volatile int boardFailure;
+    private final java.util.concurrent.atomic.AtomicInteger boardReads = new java.util.concurrent.atomic.AtomicInteger();
     private volatile int authFailure;
     private HttpServer stub;
     private RealtimeRelay board;
@@ -258,6 +259,25 @@ class GatewayPresenceIntegrationTest {
     }
 
     @Test
+    void oneSocketCostsOneBoardReadAndOnePresencePerCheck() throws Exception {
+        var tab = connect(alice);
+        tab.subscribe(topic + "/presence", "presence");
+        tab.subscribe(topic, "hints");
+        tab.subscribe(topic, "hints-again");
+        await(() -> announced.size() >= 2);
+        int reads = boardReads.get();
+        int renewals = announced.size();
+        await(() -> announced.size() >= renewals + 3);
+        // Every second check also renews, so three renewals come with about six reads and not with eighteen.
+        assertThat(boardReads.get() - reads).isBetween(4, 9);
+
+        tab.send("SUBSCRIBE\nid:presence-again\ndestination:" + topic + "/presence\n\n\0");
+        tab.awaitClose();
+        assertThat(tab.frames.getLast()).contains("STOMP_SUBSCRIPTION_DENIED");
+        assertThat(announced.stream().map(RealtimeViewer::subscriptionId).distinct()).hasSize(1);
+    }
+
+    @Test
     void aShortOutageKeepsQuietSocketsAndTheNextCheckStillEndsThem() throws Exception {
         var inbox = connect(alice);
         inbox.subscribe(RealtimeTarget.NOTIFICATIONS, "inbox");
@@ -298,6 +318,7 @@ class GatewayPresenceIntegrationTest {
     private void boardRead(HttpExchange exchange) throws IOException {
         try (exchange) {
             UUID actor = actors.get(exchange.getRequestHeaders().getFirst("Authorization"));
+            boardReads.incrementAndGet();
             boolean allowed = members.contains(actor) && exchange.getRequestURI().getPath().endsWith(boardId.toString());
             respond(exchange, boardFailure != 0 ? boardFailure : allowed ? 200 : 404,
                     Map.of("id", boardId, "workspaceId", WORKSPACE));

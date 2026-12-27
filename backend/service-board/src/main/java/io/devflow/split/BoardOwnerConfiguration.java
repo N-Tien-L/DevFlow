@@ -60,8 +60,12 @@ class BoardOwnerConfiguration {
             SprintController.class, BacklogController.class, BoardScheduleController.class);
 
     @Bean
-    BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
-        return new BoardOwnerAccess(endpoints, jdbc);
+    BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,
+            ObjectProvider<BoardRealtimeRelay> realtime) {
+        return new BoardOwnerAccess(endpoints, jdbc, board -> {
+            var relay = realtime.getIfAvailable();
+            return relay == null ? List.of() : relay.viewers(board);
+        });
     }
 
     @Bean

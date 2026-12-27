@@ -138,7 +138,15 @@ in it comes from the browser. Board checks the workspace against its own row.
 Every viewer has a lease of 30 seconds. The gateway renews it every 10 seconds, with
 every second access check. An unavailable dependency only skips the renewal. Board looks
 for expired leases every second, so viewers of a lost gateway disappear 30 to 31 seconds
-after their last renewal. Board sends a snapshot only when the visible users change.
+after their last renewal. A socket can subscribe to the presence of a board once.
+
+Board sends a snapshot only when the visible users change. One snapshot per board is on
+its way at a time; changes in the meantime go out together afterwards, and at most 32
+boards wait in the sender so that card hints keep their room. When a send fails, Board
+sends the latest viewers again after 5 seconds while anybody still watches. This uses
+`RealtimeRelay.publishState`, which reuses the lost sequence so the gateway sees no gap.
+`GET /boards/{id}/presence` first asks Auth about every viewer. It removes former members
+and answers 503 when Auth cannot say.
 
 Metrics, without tags: `devflow.split.realtime.sockets`, `.subscriptions`, `.refused`,
 `.delivered`, `.dropped` and `.rejected` at the gateway, `.sender.dropped` at every

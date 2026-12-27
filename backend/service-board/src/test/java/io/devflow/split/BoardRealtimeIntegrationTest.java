@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -38,14 +39,18 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /** The real Board owner and its PostgreSQL behind a gateway, with a stub Auth and a stub relay receiver. */
+@ExtendWith(OutputCaptureExtension.class)
 class BoardRealtimeIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -77,6 +82,8 @@ class BoardRealtimeIntegrationTest {
 
     /** Relay batches by destination, in arrival order. */
     private static final Map<String, List<JsonNode>> RELAYED = new ConcurrentHashMap<>();
+    private static final Set<String> FORMER_MEMBERS = ConcurrentHashMap.newKeySet();
+    private static volatile boolean memberAnswers = true;
     private static volatile GatewayState gatewayState = GatewayState.HEALTHY;
 
     @TempDir static Path temp;
@@ -149,6 +156,8 @@ class BoardRealtimeIntegrationTest {
     @BeforeEach
     void createBoard() throws Exception {
         gatewayState = GatewayState.HEALTHY;
+        FORMER_MEMBERS.clear();
+        memberAnswers = true;
         OFFSET_SECONDS.set(0);
         board = write(UUID.randomUUID(), "POST", "/api/v1/boards", "{\"workspaceId\":\"" + WORKSPACE + "\",\"name\":\"Live\"}", 201)
                 .path("id").asText();
@@ -244,6 +253,59 @@ class BoardRealtimeIntegrationTest {
         announce(gone(alice));
         await(() -> snapshots().size() == 4);
         assertThat(users(snapshots().get(3))).isEmpty();
+    }
+
+    @Test
+    void aLostSnapshotIsSentAgainWithTheLatestViewers() throws Exception {
+        var alice = viewer(ALICE);
+        var bob = viewer(BOB);
+        announce(alice, bob);
+        await(() -> !snapshots().isEmpty() && users(snapshots().getLast()).equals(sorted(ALICE, BOB)));
+        gatewayState = GatewayState.REFUSING;
+        double lost = meters.counter("devflow.split.realtime.sender.dropped").count();
+        announce(gone(bob));
+        await(() -> meters.counter("devflow.split.realtime.sender.dropped").count() > lost);
+        var carol = viewer(UUID.randomUUID());
+        announce(carol);
+        // Long enough for this snapshot to be refused as well, if it was sent.
+        Thread.sleep(500);
+        int before = snapshots().size();
+        gatewayState = GatewayState.HEALTHY;
+        OFFSET_SECONDS.set(6);
+        // No further join, leave or renewal happens.
+        await(() -> snapshots().size() > before);
+        assertThat(users(snapshots().getLast())).isEqualTo(sorted(ALICE, carol.userId()));
+        Thread.sleep(1500);
+        assertThat(snapshots()).as("one snapshot repairs both changes").hasSize(before + 1);
+    }
+
+    @Test
+    void aBurstOfJoinsKeepsOneSnapshotWaitingAndLeavesRoomForHints() throws Exception {
+        gatewayState = GatewayState.SLOW;
+        double lost = meters.counter("devflow.split.realtime.sender.dropped").count();
+        var viewers = new ArrayList<RealtimeViewer>();
+        for (int i = 0; i < 150; i++) viewers.add(viewer(UUID.randomUUID()));
+        announce(viewers.toArray(RealtimeViewer[]::new));
+        String task = task("during the burst");
+        gatewayState = GatewayState.HEALTHY;
+        await(() -> !snapshots().isEmpty() && snapshots().getLast().path("memberCount").asInt() == 150);
+        await(() -> hints().stream().anyMatch(hint -> hint.path("data").path("taskId").asText().equals(task)));
+        assertThat(snapshots()).hasSizeLessThan(10);
+        assertThat(meters.counter("devflow.split.realtime.sender.dropped").count()).isEqualTo(lost);
+    }
+
+    @Test
+    void theRestSnapshotAsksAuthAboutEveryViewer(CapturedOutput output) throws Exception {
+        announce(viewer(ALICE), viewer(BOB));
+        assertThat(rest()).isEqualTo(sorted(ALICE, BOB));
+        FORMER_MEMBERS.add(BOB.toString());
+        assertThat(rest()).isEqualTo(sorted(ALICE));
+        assertThat(output.getAll()).doesNotContain("Workspace membership check failed",
+                "Presence membership verification unavailable");
+
+        memberAnswers = false;
+        announce(viewer(BOB));
+        write("GET", "/api/v1/boards/" + board + "/presence", null, 503);
     }
 
     @Test
@@ -461,9 +523,13 @@ class BoardRealtimeIntegrationTest {
             var fields = exchange.getRequestURI().getRawPath().split("/");
             String expires = Instant.now().plusSeconds(3).toString();
             Map<String, Object> decision;
+            if (fields.length > 5 && "members".equals(fields[5]) && !memberAnswers) {
+                exchange.sendResponseHeaders(503, -1);
+                return;
+            }
             if (fields.length > 5 && "members".equals(fields[5])) {
                 decision = Map.of("actorUserId", actor, "expiresAt", expires, "members",
-                        Arrays.stream(fields[6].split(",")).collect(Collectors.toMap(id -> id, id -> true)));
+                        Arrays.stream(fields[6].split(",")).collect(Collectors.toMap(id -> id, id -> !FORMER_MEMBERS.contains(id))));
             } else if (fields.length > 5) {
                 decision = Map.of("actorUserId", actor, "expiresAt", expires, "role", "OWNER");
             } else if ("me".equals(fields[3])) {
