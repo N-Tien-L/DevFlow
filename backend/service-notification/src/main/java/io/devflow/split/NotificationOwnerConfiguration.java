@@ -123,7 +123,7 @@ class NotificationOwnerConfiguration {
             }
         });
         registration.addUrlPatterns("/api/v1/notifications", "/api/v1/notifications/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 2);
         return registration;
     }
 

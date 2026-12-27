@@ -40,7 +40,7 @@ secret_targets = {'auth_turnstile': 'auth-config/devflow.turnstile.secret-key',
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 dns_name = re.compile(r'(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\.)+[a-z]{2,24}')
-peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}')
+peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
 secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
@@ -62,9 +62,9 @@ def reviewed_mount(name, mount):
 
 
 def public_origin(value):
-    host, _, port = value.removeprefix('https://').partition(':')
-    return value.startswith('https://') and dns_name.fullmatch(host) is not None \
-        and (value.endswith(host) or port.isdigit() and 0 < int(port) < 65536)
+    origin = re.fullmatch(r'https://([^:/?#@]+)(?::([0-9]{1,5}))?', value)
+    return origin is not None and dns_name.fullmatch(origin[1]) is not None \
+        and (origin[2] is None or 0 < int(origin[2]) < 65536)
 
 
 def reviewed_value(name, key, value):

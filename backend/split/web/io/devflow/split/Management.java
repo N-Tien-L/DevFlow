@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.ServiceOwner;
@@ -50,6 +51,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Shared HTTP and health infrastructure. Owners opt in to their domain components. */
@@ -153,20 +156,25 @@ public class Management {
 
     /** Buffers bodies on an owner before its own filters, so the gateway signature can cover them. */
     @Bean
-    FilterRegistrationBean<OncePerRequestFilter> signedBody(Environment env) {
+    FilterRegistrationBean<OncePerRequestFilter> signedBody(Environment env, ObjectMapper mapper) {
         var registration = new FilterRegistrationBean<OncePerRequestFilter>(new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                     FilterChain chain) throws ServletException, IOException {
-                byte[] body = RequestSignature.readBody(request);
-                if (body == null) {
-                    response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                    return;
+                try (var body = RequestSignature.readBody(request)) {
+                    if (body.status() == 200) {
+                        chain.doFilter(RequestSignature.withBody(request, body.bytes()), response);
+                        return;
+                    }
+                    response.setStatus(body.status());
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    mapper.writeValue(response.getOutputStream(), Map.of("type", "about:blank",
+                            "title", HttpStatus.valueOf(body.status()).getReasonPhrase(), "status", body.status(),
+                            "code", body.code()));
                 }
-                chain.doFilter(RequestSignature.withBody(request, body), response);
             }
         });
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1); // After the route policy.
         registration.setEnabled(!env.getProperty(OWNER_PROPERTY, "").isBlank());
         return registration;
     }
