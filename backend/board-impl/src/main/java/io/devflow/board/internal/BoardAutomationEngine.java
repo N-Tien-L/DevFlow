@@ -82,6 +82,7 @@ public class BoardAutomationEngine {
     private final TaskLabelRepository labelRepository;
     private final TaskLabelMappingRepository labelMappingRepository;
     private final TaskMoveExecutor moveExecutor;
+    private final TaskEventPublisher taskEventPublisher;
     private final WorkspaceMembershipPermissionService permissionService;
     private final BoardAuditService auditService;
     private final BoardRealtimePublisher realtimePublisher;
@@ -100,6 +101,7 @@ public class BoardAutomationEngine {
             TaskLabelRepository labelRepository,
             TaskLabelMappingRepository labelMappingRepository,
             TaskMoveExecutor moveExecutor,
+            TaskEventPublisher taskEventPublisher,
             WorkspaceMembershipPermissionService permissionService,
             BoardAuditService auditService,
             BoardRealtimePublisher realtimePublisher,
@@ -116,6 +118,7 @@ public class BoardAutomationEngine {
         this.labelRepository = labelRepository;
         this.labelMappingRepository = labelMappingRepository;
         this.moveExecutor = moveExecutor;
+        this.taskEventPublisher = taskEventPublisher;
         this.permissionService = permissionService;
         this.auditService = auditService;
         this.realtimePublisher = realtimePublisher;
@@ -506,6 +509,8 @@ public class BoardAutomationEngine {
                         List.of(columnId), List.of("assigneeId"),
                         List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)),
                 actorId);
+        taskEventPublisher.publishAutomatedAssignment(
+                task.getId(), board.getId(), board.getWorkspaceId(), targetAssigneeId, actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
         evaluate(board, task, AutomationTriggerType.TASK_ASSIGNED, null, null, null, targetAssigneeId, actorId,

@@ -3,6 +3,8 @@ package io.devflow.split;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.internal.BacklogController;
 import io.devflow.board.internal.BoardAnalyticsController;
+import io.devflow.board.internal.BoardAutomationController;
+import io.devflow.board.internal.BoardBulkActionController;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.BoardController;
 import io.devflow.board.internal.BoardCustomFieldController;
@@ -64,7 +66,8 @@ class BoardOwnerConfiguration {
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
             BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class,
-            TaskCommentReactionController.class, TaskWatcherController.class);
+            TaskCommentReactionController.class, TaskWatcherController.class,
+            BoardAutomationController.class, BoardBulkActionController.class);
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc,

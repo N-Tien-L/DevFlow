@@ -70,7 +70,8 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         TaskCommentReactionService.class, TaskMoveExecutor.class, BoardAuditService.class,
         BoardLabelService.class, TaskLinkService.class, BoardCustomFieldService.class,
         BoardFilterPresetService.class, BoardTaskTemplateService.class, TaskChecklistService.class,
-        // Templates and checklists call the engine. Rule routes stay closed, so it finds no rules to run.
+        BoardAutomationController.class, BoardAutomationService.class,
+        BoardBulkActionController.class, BoardBulkActionService.class,
         BoardAutomationEngine.class, SprintService.class, BacklogService.class, BacklogTaskAssembler.class,
         BoardScheduleService.class, BoardReportsController.class, BoardReportsService.class,
         BoardExportController.class, BoardExportService.class, BoardPdfExporter.class, BoardCsvExporter.class,
