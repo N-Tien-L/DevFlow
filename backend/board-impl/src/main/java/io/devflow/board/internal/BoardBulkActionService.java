@@ -183,6 +183,7 @@ public class BoardBulkActionService {
 
             List<BulkTaskItemResult> results = new ArrayList<>(distinctTaskIds.size());
             Set<UUID> affectedColumnIds = new LinkedHashSet<>();
+            Set<UUID> columnsWithGaps = new LinkedHashSet<>();
             Set<String> changedFields = new LinkedHashSet<>();
             int succeededCount = 0;
             int failedCount = 0;
@@ -210,11 +211,13 @@ public class BoardBulkActionService {
                             succeededCount++;
                             continue;
                         }
+                        UUID sourceColumnId = task.getColumn().getId();
                         try {
                             TaskMoveExecutor.MoveResult moveResult = moveExecutor.moveWithoutRealtime(
                                     task, board, destinationColumn, null,
                                     TaskStatusChangedEvent.StatusChangeCause.MANUAL, actorId, null);
                             if (moveResult.changed()) {
+                                columnsWithGaps.add(sourceColumnId);
                                 affectedColumnIds.addAll(moveResult.affectedColumnIds());
                                 changedFields.add("columnId");
                                 changedFields.add("position");
@@ -341,6 +344,10 @@ public class BoardBulkActionService {
                         succeededCount++;
                     }
                 }
+            }
+
+            for (UUID columnId : columnsWithGaps) {
+                normalizePositions(taskRepository.findByColumn_IdAndArchivedFalseOrderByPositionAscIdAsc(columnId));
             }
 
             if (anyChanged) {
