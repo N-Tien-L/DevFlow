@@ -81,7 +81,7 @@ public final class BoardApplication {
                 WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                 """;
         return switch (p[4]) {
-            case "board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
+            case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();

@@ -15,6 +15,20 @@ public class MobileOAuthProperties {
 
     private List<String> allowedRedirectUris = new ArrayList<>(List.of("devflow://oauth/github/callback"));
 
+    /**
+     * Refuses a mobile LINK unless one of the verified GitHub emails is the account email. Off in the monolith, on in
+     * split Auth.
+     */
+    private boolean linkRequiresAccountEmail = false;
+
+    public boolean isLinkRequiresAccountEmail() {
+        return linkRequiresAccountEmail;
+    }
+
+    public void setLinkRequiresAccountEmail(boolean linkRequiresAccountEmail) {
+        this.linkRequiresAccountEmail = linkRequiresAccountEmail;
+    }
+
     public List<String> getAllowedRedirectUris() {
         return allowedRedirectUris;
     }
