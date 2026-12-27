@@ -10,11 +10,14 @@ import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.TaskAssigneeReader;
 import io.devflow.common.event.WorkspaceMembershipCheckRequestedEvent;
 import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
+import io.devflow.split.contract.auth.SplitAuthHeaders;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.event.EventListener;
@@ -49,13 +52,13 @@ final class BoardOwnerAccess implements AuthApi {
             var workspaces = endpoints.listWorkspaces(request, session.expiresAt());
             Instant expiry = verify(workspaces.decision(), session);
             var summaries = workspaces.items().stream()
-                    .map(item -> new WorkspaceSummary(item.id(), item.name(), null, null, null))
+                    .map(item -> new WorkspaceSummary(item.id(), item.name(), null, item.role(), null))
                     .toList();
             request.setAttribute(ACCESS, new Access(null, expiry, Map.of(), summaries));
             return;
         }
 
-        UUID workspace = workspace(request, arguments);
+        UUID workspace = workspace(request, route, arguments);
         var workspaceDecision = endpoints.checkWorkspaceAccess(request, workspace, session.expiresAt());
         if (workspaceDecision.status() == 403) {
             requireNamedWorkspace(request, arguments);
@@ -64,6 +67,8 @@ final class BoardOwnerAccess implements AuthApi {
             return;
         }
         Instant expiry = verify(workspaceDecision, session);
+        String role = workspaceDecision.role();
+        if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
         List<UUID> assignees = assignees(arguments);
         Map<UUID, Boolean> members = Map.of();
         if (!assignees.isEmpty()) {
@@ -79,7 +84,8 @@ final class BoardOwnerAccess implements AuthApi {
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
         var checks = new HashMap<>(members);
         checks.put(session.actorUserId(), true);
-        request.setAttribute(ACCESS, new Access(workspace, expiry, Map.copyOf(checks), List.of()));
+        var scopedWorkspace = new WorkspaceSummary(workspace, null, null, role, null);
+        request.setAttribute(ACCESS, new Access(workspace, expiry, Map.copyOf(checks), List.of(scopedWorkspace)));
     }
 
     void requireOpen() {
@@ -116,7 +122,37 @@ final class BoardOwnerAccess implements AuthApi {
         return access().workspaces();
     }
 
-    @Override public Optional<UserSummary> findUser(UUID userId) { throw BoardApiException.unavailable(); }
+    @Override
+    public Optional<UserSummary> findUser(UUID userId) {
+        return Optional.ofNullable(findUsers(List.of(userId)).get(userId));
+    }
+
+    @Override
+    public Map<UUID, UserSummary> findUsers(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) return Map.of();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw BoardApiException.unavailable();
+        var ids = userIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+
+        var request = request();
+        var session = session(request);
+        var access = access();
+        if (access.workspaceId() == null) throw BoardApiException.unavailable();
+        if (!Boolean.TRUE.equals(access.members().get(session.actorUserId()))) throw BoardApiException.notFound();
+
+        var resolved = new HashMap<UUID, UserSummary>();
+        Instant expiry = access.expiresAt();
+        int batchSize = SplitAuthHeaders.MAX_BATCH_IDS;
+        for (int start = 0; start < ids.size(); start += batchSize) {
+            var batch = ids.subList(start, Math.min(start + batchSize, ids.size()));
+            var names = endpoints.readMemberNames(request, access.workspaceId(), batch, expiry);
+            expiry = verify(names.decision(), session);
+            names.names().forEach((id, name) -> resolved.put(id, new UserSummary(id, null, name)));
+        }
+        request.setAttribute(ACCESS, new Access(access.workspaceId(), expiry, access.members(), access.workspaces()));
+        return Map.copyOf(resolved);
+    }
+
     @Override public Optional<UUID> findUserIdByGitHubId(long githubUserId) { throw BoardApiException.unavailable(); }
 
     private Access access() {
@@ -144,7 +180,7 @@ final class BoardOwnerAccess implements AuthApi {
         if (!named) throw BoardApiException.notFound();
     }
 
-    private UUID workspace(HttpServletRequest request, Object[] arguments) {
+    private UUID workspace(HttpServletRequest request, String route, Object[] arguments) {
         if (arguments.length > 0 && arguments[0] instanceof CreateBoardRequest board) {
             return board.workspaceId();
         }
@@ -155,6 +191,16 @@ final class BoardOwnerAccess implements AuthApi {
             }
             if (variables.get("columnId") instanceof String column) {
                 return resolve("SELECT b.workspace_id FROM boards b JOIN columns c ON c.board_id=b.id WHERE c.id=?", column);
+            }
+            if (variables.get("sprintId") instanceof String sprint) {
+                return resolve("SELECT b.workspace_id FROM sprints s JOIN boards b ON b.id=s.board_id WHERE s.id=?", sprint);
+            }
+            if (route != null && route.startsWith("/api/v1/attachments/") && variables.get("id") instanceof String attachment) {
+                return resolve("""
+                        SELECT b.workspace_id FROM task_attachments a JOIN tasks t ON t.id=a.task_id
+                        JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                        WHERE a.id=? AND a.workspace_id=b.workspace_id
+                        """, attachment);
             }
             if (variables.get("taskId") instanceof String task) {
                 return resolve("""

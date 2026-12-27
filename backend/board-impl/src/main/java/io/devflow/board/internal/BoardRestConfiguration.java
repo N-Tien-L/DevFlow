@@ -61,13 +61,16 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         BoardWebConfiguration.class, BoardApiMetricsInterceptor.class, BoardRequestCorrelationFilter.class,
         TaskRequestSizeLimitFilter.class, ColumnController.class, TaskController.class,
         BoardAnalyticsController.class, BoardPresenceController.class, TaskDiscoveryController.class,
+        BoardLabelController.class, TaskLinkController.class,
         BoardManagementService.class, TaskManagementService.class, BoardAnalyticsService.class,
         BoardPresenceService.class, TaskDiscoveryService.class, TaskCommentService.class,
         TaskCommentReactionService.class, TaskMoveExecutor.class, BoardAuditService.class,
+        BoardLabelService.class, TaskLinkService.class,
         WorkspaceMembershipPermissionService.class, BoardWorkspaceWriteFence.class,
         AuthenticatedActorProvider.class, UserWriteLock.class, TaskMutationRequestGuard.class,
-        BoardRateLimiter.class, BoardAnalyticsRateLimiter.class, BoardDiscoveryRateLimiter.class,
+        BoardRateLimiter.class, BoardAnalyticsRateLimiter.class, BoardDiscoveryRateLimiter.class, BoardLabelRateLimiter.class,
         BoardTaskMutationMetrics.class, BoardDiscoveryMetrics.class, BoardSubscriptionRegistry.class,
+        BoardLabelMetrics.class, TaskLinkMetrics.class,
         TaskLabelReader.class, TaskAssigneeReader.class, TaskLinkReader.class,
         TaskChecklistReader.class, TaskAttachmentReader.class
 })
@@ -77,7 +80,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
         excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern =
                 "(?!.*\\.(Board(Audit|AutomationExecution|AutomationRule|CustomField|DraftSaveReceipt|FilterPreset"
                 + "|RecurringTask|RecurringTaskRun|TaskTemplate)?|Column|Comment|CommentMention|Sprint|Task(Assignee"
-                + "|Attachment|ChecklistItem|CommentReaction|CustomFieldValue|LabelMapping|Link|StatusTransition"
+                + "|Attachment|ChecklistItem|CommentReaction|CustomFieldValue|Label|LabelMapping|Link|StatusTransition"
                 + "|Watcher)?)Repository$).*"))
 public class BoardRestConfiguration {
     private static final int TIMEOUT_SECONDS = 2;
