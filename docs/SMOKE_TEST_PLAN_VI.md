@@ -260,19 +260,23 @@ HTTP/WS.
   phải JSON encoder — nếu hạ tầng yêu cầu JSON, kiểm tra cấu hình logging của môi trường.)
 - Cảnh báo trong `infra/prometheus/alerts.yml` phải `inactive` ở trạng thái nghỉ.
 
-### G15 — Production post-deploy
+### G15 — Production post-deploy (T-085 11.1: chỉ GET, token cấp sẵn)
 
 ```bash
-SMOKE_LOGIN_EMAIL=smoke@your-domain \
-SMOKE_LOGIN_PASSWORD='...' \
+SMOKE_ACCESS_TOKEN='<JWT ngắn hạn cấp sẵn>' \
+SMOKE_EXPECT_GITHUB_OAUTH=1 \
 scripts/smoke/postdeploy-check.sh \
   --api-url https://app.example.com \
   --frontend-url https://app.example.com \
   --prometheus-url https://prometheus.internal.example.com
 ```
 
-Chỉ đọc: health, edge, actuator isolation, login, `/me`, workspace/board list, notification count,
-providers. Không tạo dữ liệu; đăng nhập không cần Turnstile.
+Chỉ đọc: mọi probe đều là GET. Script không gọi login/refresh/đăng ký/cập nhật
+và fail nếu response có `Set-Cookie`. Health, edge, actuator isolation, `/me`,
+workspace/board list, notification count và providers đọc bằng token ngắn hạn cấp
+sẵn qua `SMOKE_ACCESS_TOKEN` (hoặc `SMOKE_ACCESS_TOKEN_FILE`, quyền 600).
+`SMOKE_LOGIN_EMAIL`/`SMOKE_LOGIN_PASSWORD` cũ bị từ chối có chủ đích. Smoke có ghi
+chỉ chạy trên staging cách ly (`scripts/smoke/smoke-test.sh`).
 
 ---
 
@@ -291,8 +295,8 @@ providers. Không tạo dữ liệu; đăng nhập không cần Turnstile.
 # Không có Node.js / không mở được WebSocket
 ./scripts/smoke/smoke-test.sh --skip-realtime --skip-mcp
 
-# Production: chỉ đọc
-SMOKE_LOGIN_EMAIL=... SMOKE_LOGIN_PASSWORD=... \
+# Production: chỉ đọc (T-085 11.1 — chỉ GET, token cấp sẵn)
+SMOKE_ACCESS_TOKEN='<JWT ngắn hạn cấp sẵn>' \
   ./scripts/smoke/postdeploy-check.sh --api-url https://app.example.com --frontend-url https://app.example.com
 ```
 
