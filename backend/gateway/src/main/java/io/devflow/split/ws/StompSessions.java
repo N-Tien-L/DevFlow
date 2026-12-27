@@ -70,8 +70,11 @@ public final class StompSessions {
     private final long heartbeatMillis;
     private final BiConsumer<UUID, RealtimeViewer> presence;
     private final ExecutorService transport = Executors.newVirtualThreadPerTaskExecutor();
-    private final ExecutorService decisions = new ThreadPoolExecutor(32, 32, 0, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(8 * MAX_SOCKETS), Thread.ofVirtual().name("stomp-access-", 0).factory());
+    /** Deliveries only. Each has seconds to live, so it must never wait behind the checks of quiet sockets. */
+    private final ExecutorService deliveries = pool("stomp-delivery-", 32, 8 * MAX_SOCKETS);
+    // A socket has at most one check, so neither queue can fill up. Slow boards hold up only other board checks.
+    private final ExecutorService sessionChecks = pool("stomp-session-check-", 16, MAX_SOCKETS);
+    private final ExecutorService boardChecks = pool("stomp-board-check-", 32, MAX_SOCKETS);
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().daemon().name("stomp-heartbeats").factory());
     private boolean timerStarted;
@@ -86,6 +89,11 @@ public final class StompSessions {
 
     StompSessions(MeterRegistry meters, long heartbeatMillis) {
         this(meters, heartbeatMillis, announcer(null));
+    }
+
+    private static ExecutorService pool(String name, int threads, int waiting) {
+        return new ThreadPoolExecutor(threads, threads, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>(waiting),
+                Thread.ofVirtual().name(name, 0).factory());
     }
 
     private static BiConsumer<UUID, RealtimeViewer> announcer(GatewayPresence presence) {
@@ -250,10 +258,19 @@ public final class StompSessions {
         presence.accept(board, viewer);
     }
 
-    /** Runs an access check on the bounded pool. False means that it is full. */
-    boolean decide(Runnable check) {
+    /** Asks Auth about a quiet socket. False means that no check can start now. */
+    boolean checkSession(Runnable check) {
+        return start(sessionChecks, check);
+    }
+
+    /** Asks Board about the subscriptions of a quiet socket. */
+    boolean checkBoards(Runnable check) {
+        return start(boardChecks, check);
+    }
+
+    private static boolean start(ExecutorService pool, Runnable check) {
         try {
-            decisions.execute(check);
+            pool.execute(check);
             return true;
         } catch (RejectedExecutionException busy) {
             return false;
@@ -279,7 +296,7 @@ public final class StompSessions {
             if (selected.isEmpty()) continue;
             try {
                 checks.add(CompletableFuture.runAsync(
-                        () -> socket.deliver(target, selected, payloads, deadline), decisions));
+                        () -> socket.deliver(target, selected, payloads, deadline), deliveries));
             } catch (RejectedExecutionException busy) {
                 dropped(selected.size() * payloads.size());
                 socket.closeNow(StompConnection.UNAVAILABLE);
@@ -312,7 +329,9 @@ public final class StompSessions {
         }
         remaining.forEach(socket -> socket.closeNow(StompConnection.SHUTDOWN));
         timer.shutdownNow();
-        decisions.shutdown();
+        deliveries.shutdown();
+        sessionChecks.shutdown();
+        boardChecks.shutdown();
         transport.shutdown();
     }
 }

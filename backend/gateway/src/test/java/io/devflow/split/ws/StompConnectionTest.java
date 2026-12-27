@@ -26,8 +26,10 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -137,8 +139,9 @@ class StompConnectionTest {
             var checks = new AtomicInteger();
             var access = mock(RealtimeAccess.class);
             when(access.verifySession(any(), any())).thenAnswer(call -> {
+                boolean answers = available.get(); // Read first: the test changes it as soon as it sees the count.
                 checks.incrementAndGet();
-                return available.get() ? new RealtimeSession(200, user, call.getArgument(1))
+                return answers ? new RealtimeSession(200, user, call.getArgument(1))
                         : new RealtimeSession(503, null, null);
             });
             var connection = new StompConnection(new GatewayStompHandshakePolicy(Set.of(), false), sessions,
@@ -183,6 +186,100 @@ class StompConnectionTest {
         } finally {
             sessions.close();
             meters.close();
+        }
+    }
+
+    @Test
+    void aHangingBoardDelaysNeitherInboxDeliveriesNorTheEndOfASession() throws Exception {
+        var meters = new SimpleMeterRegistry();
+        var sessions = new StompSessions(meters, 200);
+        try {
+            var users = new ConcurrentHashMap<String, UUID>();
+            var ended = ConcurrentHashMap.<String>newKeySet();
+            var hanging = new AtomicBoolean();
+            var waiting = new AtomicInteger();
+            var access = new RealtimeAccess() {
+                @Override
+                public RealtimeSession verifySession(String authorization, Instant deadline) {
+                    return ended.contains(authorization) ? new RealtimeSession(401, null, null)
+                            : new RealtimeSession(200, users.get(authorization), deadline);
+                }
+
+                @Override
+                public RealtimeBoard readBoard(String authorization, UUID boardId, Instant deadline) {
+                    if (hanging.get()) {
+                        waiting.incrementAndGet();
+                        try {
+                            Thread.sleep(1_900);
+                        } catch (InterruptedException stopped) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    return new RealtimeBoard(200, UUID.randomUUID());
+                }
+            };
+            for (int member = 0; member < 120; member++) {
+                var viewer = new Client(sessions, access, users);
+                viewer.subscribe("/topic/boards/" + UUID.randomUUID());
+            }
+            var inbox = new Client(sessions, access, users);
+            inbox.subscribe(RealtimeTarget.NOTIFICATIONS);
+            var signedOut = new Client(sessions, access, users);
+            signedOut.subscribe(RealtimeTarget.NOTIFICATIONS);
+            hanging.set(true);
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (waiting.get() < 32 && System.nanoTime() < until) Thread.sleep(5);
+            assertThat(waiting.get()).isGreaterThanOrEqualTo(32);
+
+            ended.add(signedOut.authorization);
+            sessions.deliver(RealtimeTarget.parse(RealtimeTarget.NOTIFICATIONS, inbox.user), java.util.List.of("1"),
+                    Instant.now().plusSeconds(1));
+
+            assertThat(inbox.outgoing.poll(1, TimeUnit.SECONDS)).startsWith("MESSAGE\n");
+            verify(signedOut.socket, timeout(1500)).close(any(CloseReason.class));
+            verify(inbox.socket, never()).close(any(CloseReason.class));
+        } finally {
+            sessions.close();
+            meters.close();
+        }
+    }
+
+    /** One signed-in browser whose writes finish at once. */
+    private static final class Client {
+        private static final AtomicInteger COUNT = new AtomicInteger();
+        final UUID user = UUID.randomUUID();
+        final String authorization;
+        final Session socket = mock(Session.class);
+        final LinkedBlockingQueue<String> outgoing = new LinkedBlockingQueue<>();
+        private final AtomicReference<MessageHandler.Whole<String>> incoming = new AtomicReference<>();
+
+        Client(StompSessions sessions, RealtimeAccess access, Map<String, UUID> users) throws Exception {
+            var remote = mock(RemoteEndpoint.Async.class);
+            when(socket.getAsyncRemote()).thenReturn(remote);
+            when(socket.getUserProperties()).thenReturn(new HashMap<>());
+            doAnswer(call -> {
+                incoming.set(call.getArgument(1));
+                return null;
+            }).when(socket).addMessageHandler(eq(String.class), any(MessageHandler.Whole.class));
+            doAnswer(call -> {
+                call.<SendHandler>getArgument(1).onResult(new SendResult());
+                if (!"\n".equals(call.getArgument(0))) outgoing.add(call.getArgument(0));
+                return null;
+            }).when(remote).sendText(any(String.class), any(SendHandler.class));
+            String claims = "{\"exp\":" + Instant.now().plusSeconds(300).getEpochSecond() + ",\"n\":\"" + user + "\"}";
+            authorization = "Bearer e30." + Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test";
+            users.put(authorization, user);
+            new StompConnection(new GatewayStompHandshakePolicy(Set.of(), false), sessions, access,
+                    "client-" + COUNT.incrementAndGet()).onOpen(socket, null);
+            incoming.get().onMessage("CONNECT\naccept-version:1.2\nheart-beat:60000,0\nAuthorization:" + authorization
+                    + "\n\n\0");
+            assertThat(outgoing.poll(5, TimeUnit.SECONDS)).startsWith("CONNECTED\n");
+        }
+
+        void subscribe(String destination) throws Exception {
+            incoming.get().onMessage("SUBSCRIBE\nid:1\ndestination:" + destination + "\nreceipt:r\n\n\0");
+            assertThat(outgoing.poll(5, TimeUnit.SECONDS)).startsWith("RECEIPT\n");
         }
     }
 

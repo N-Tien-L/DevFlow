@@ -90,7 +90,8 @@ has no way to tell a client that one subscription ended. Auth sends no message a
 this, so none can get lost. A dead session stays connected for up to about 5.5 seconds,
 or 8 when Auth answers slowly. While Auth or Board is unavailable the socket stays open
 but receives nothing, and after 30 seconds without a complete answer the gateway closes it
-with 1013.
+with 1013. Deliveries, session checks and board checks have separate pools, so a slow
+Board delays neither an inbox item nor the end of a session.
 
 Owners call `RealtimeRelay.publish(destination, recipientUserId, payload)` after
 commit or outside a database transaction. Pass a recipient UUID only for the
