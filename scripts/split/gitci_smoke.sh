@@ -66,4 +66,48 @@ body=$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"
 [[ "$(push_event workflow_run)" == 204 ]]
 await_value 1 gitci_sql -c "SELECT count(*) FROM ci_failures WHERE log_status='READY' AND raw_log_snippet LIKE '%AssertionFailedError%' AND raw_log_snippet NOT LIKE '%sample_canary%'"
 await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed'"
+if ! stack logs gitci notification | awk '/sample_canary/ { leaked=1 } END { exit leaked }'; then
+    echo "Synthetic CI secret appeared in runtime logs" >&2
+    exit 1
+fi
 echo "D5.1 isolated log fetch, redaction and CI inbox: PASS"
+
+# An authenticated owner read with a malformed identifier fails before querying the owner.
+read_path="/reads/notification/$(date +%s)/assignees/$workspace_id/invalid-task"
+read_signature=$(python3 -c '
+import base64, hmac, sys
+with open(sys.argv[1], "rb") as key:
+    mac = hmac.digest(key.read().strip(), sys.argv[2].encode(), "sha256")
+print(base64.urlsafe_b64encode(mac).decode().rstrip("="))
+' "$SPLIT_SECRETS/internal_hmac" "board$read_path")
+read_status=$(stack exec -T notification curl -sS --max-time 3 -o /dev/null -w '%{http_code} %{content_type}' \
+    -H "X-Read: $read_signature" "http://board:8083$read_path")
+if [[ "$read_status" != '400 application/problem+json' ]]; then
+    echo "Malformed owner read: expected 400 application/problem+json, got $read_status" >&2
+    exit 1
+fi
+
+# Notification retries must be observable on the management port only.
+metric_path=/actuator/metrics/devflow.split.delivery
+metrics=$(stack exec -T notification curl -fsS --max-time 3 \
+    "http://localhost:8081$metric_path?tag=outcome:retry_scheduled")
+printf '%s' "$metrics" | python3 -c '
+import json, sys
+metric = json.load(sys.stdin)
+assert any(m["statistic"] == "COUNT" and m["value"] >= 1 for m in metric["measurements"])
+'
+[[ "$(stack exec -T gateway curl -sS --max-time 3 -o /dev/null -w '%{http_code}' \
+    "http://localhost:8080$metric_path")" == 404 ]]
+echo "D5.1 private owner validation and worker retry metrics: PASS"
+
+# Persistent recipient lookup failures exhaust the budget without an inbox write.
+stack stop auth
+log="$SPLIT_SECRETS/logs/$repo/5001-2-$sha"
+printf 'AssertionFailedError on rerun\n' > "$log"
+chmod 444 "$log"
+delivery=$(openssl rand -hex 16)
+body=$(printf '{"repository":{"id":41001},"action":"completed","workflow_run":{"id":5001,"run_attempt":2,"head_sha":"%s","head_branch":"main","conclusion":"failure","updated_at":"%s"}}' "$sha" "$(date -u +%FT%TZ)")
+[[ "$(push_event workflow_run)" == 204 ]]
+await_value 5 notif_sql -c "SELECT attempts FROM split_transport_quarantine WHERE event_type='ci.task_failed' AND reason='CONSUMER_RETRY_EXHAUSTED' AND aggregate_id='$git_task'"
+[[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
+echo "D5.1 exhausted consumer retries durably quarantined: PASS"

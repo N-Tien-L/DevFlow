@@ -1,6 +1,8 @@
 package io.devflow.split;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,13 +16,18 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import static io.devflow.split.SplitRuntimeEndpoints.hmac;
 
 /** Private owner reads. Sign the complete path, caller, target and response. */
 final class ScopedReads {
+    private static final Pattern UUID_PATH = Pattern.compile(
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+    private static final Pattern TASK_KEYS = Pattern.compile("T-[0-9]{3,4}(,T-[0-9]{3,4}){0,99}");
+
     private final byte[] key = java.util.Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
     private final String caller;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(300)).build();
 
     ScopedReads(String caller) { this.caller = caller; }
 
@@ -54,6 +61,48 @@ final class ScopedReads {
                 actual.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static boolean isAllowedRead(String owner, String caller, String read) {
+        return switch (owner) {
+            case "auth" -> switch (read) {
+                case "member" -> "gitci".equals(caller) || "notification".equals(caller);
+                case "actor" -> "gitci".equals(caller);
+                default -> false;
+            };
+            case "board" -> switch (read) {
+                case "board", "task", "refs" -> "gitci".equals(caller);
+                case "assignees" -> "notification".equals(caller);
+                default -> false;
+            };
+            default -> false;
+        };
+    }
+
+    private static boolean validArguments(String[] path) {
+        if ("actor".equals(path[4])) {
+            if (path.length != 6 || !path[5].matches("[1-9][0-9]{0,18}")) return false;
+            try {
+                Long.parseLong(path[5]);
+                return true;
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
+        }
+        boolean references = "refs".equals(path[4]);
+        return path.length == (references ? 8 : 7)
+                && UUID_PATH.matcher(path[5]).matches()
+                && UUID_PATH.matcher(path[6]).matches()
+                && (!references || TASK_KEYS.matcher(path[7]).matches());
+    }
+
+    private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {
+        byte[] body = """
+                {"type":"about:blank","title":"%s","status":%d}
+                """.formatted(title, status).getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/problem+json");
+        exchange.sendResponseHeaders(status, body.length);
+        exchange.getResponseBody().write(body);
+    }
+
     static AutoCloseable serve(String owner, Function<String[], String> reader) {
         byte[] key = java.util.Objects.requireNonNull(SplitRuntimeEndpoints.loadInternalHmacKey());
         try {
@@ -62,16 +111,19 @@ final class ScopedReads {
             server.createContext("/reads/", exchange -> {
                 try (exchange) {
                     String path = exchange.getRequestURI().getRawPath();
-                    String[] p = path.split("/");
+                    String[] p = path.split("/", -1);
                     String signature = hmac(key, owner + path);
                     try {
                         if (!"GET".equals(exchange.getRequestMethod()) || p.length < 6 || path.length() > 1500
                                 || !matches(signature, exchange.getRequestHeaders().getFirst("X-Read"))
                                 || !p[3].matches("[0-9]{10}")
                                 || Math.abs(Instant.now().getEpochSecond() - Long.parseLong(p[3])) > 10
-                                || !("gitci".equals(p[2]) || ("notification".equals(p[2])
-                                    && ("member".equals(p[4]) || "assignees".equals(p[4]))))) {
-                            exchange.sendResponseHeaders(403, -1);
+                                || !isAllowedRead(owner, p[2], p[4])) {
+                            writeProblem(exchange, 403, "Forbidden");
+                            return;
+                        }
+                        if (exchange.getRequestURI().getRawQuery() != null || !validArguments(p)) {
+                            writeProblem(exchange, 400, "Bad Request");
                             return;
                         }
                         String result = reader.apply(p);
@@ -80,7 +132,7 @@ final class ScopedReads {
                         exchange.sendResponseHeaders(200, body.length);
                         exchange.getResponseBody().write(body);
                     } catch (RuntimeException ex) {
-                        exchange.sendResponseHeaders(503, -1);
+                        writeProblem(exchange, 503, "Service Unavailable");
                     }
                 }
             });

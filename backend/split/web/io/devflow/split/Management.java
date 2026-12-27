@@ -5,6 +5,8 @@ import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.ServiceOwner;
 import io.devflow.split.route.DefaultRestrictedRoutePolicy;
 import io.devflow.split.route.RestrictedRouteEnforcementFilter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.DispatcherType;
 import java.util.EnumSet;
 import java.util.Map;
@@ -20,6 +22,7 @@ import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfi
 import org.springframework.boot.actuate.autoconfigure.endpoint.web.WebEndpointAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.health.HealthContributorAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.health.HealthEndpointAutoConfiguration;
+import org.springframework.boot.actuate.autoconfigure.metrics.MetricsEndpointAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.web.server.ManagementContextAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.web.servlet.ServletManagementContextAutoConfiguration;
 import org.springframework.boot.actuate.health.Health;
@@ -48,7 +51,7 @@ import org.springframework.core.env.Environment;
         EndpointAutoConfiguration.class, WebEndpointAutoConfiguration.class,
         ApplicationAvailabilityAutoConfiguration.class, AvailabilityProbesAutoConfiguration.class,
         HealthContributorAutoConfiguration.class, HealthEndpointAutoConfiguration.class,
-        ManagementContextAutoConfiguration.class, ServletManagementContextAutoConfiguration.class})
+        MetricsEndpointAutoConfiguration.class, ManagementContextAutoConfiguration.class, ServletManagementContextAutoConfiguration.class})
 public class Management {
     static void start(BooleanSupplier ready, Runnable close) {
         start("", ready, close);
@@ -68,9 +71,10 @@ public class Management {
             ctx.getBeanFactory().registerSingleton("ready", ready);
             ctx.getBeanFactory().registerSingleton("onShutdown", close);
             var registry = ctx.getBeanFactory();
+            registry.registerSingleton("splitMeters", new SimpleMeterRegistry());
             configure.accept(registry);
             var resources = java.util.List.of("signedWebhook", "gitJobs", "gitRelay", "gitEvents",
-                    "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads");
+                    "inboxEvents", "boardRelayShutdown", "boardReads", "actorReads", "splitMeters");
             // registerSingleton does not infer destruction callbacks for prebuilt resources.
             ctx.addApplicationListener(event -> {
                 if (event instanceof org.springframework.context.event.ContextClosedEvent closed
@@ -90,9 +94,13 @@ public class Management {
         app.run("--server.port=8080", "--management.server.port=8081",
                 "--server.shutdown=graceful", "--spring.lifecycle.timeout-per-shutdown-phase=15s",
                 "--spring.threads.virtual.enabled=true", "--spring.main.banner-mode=off",
-                "--management.endpoints.web.exposure.include=health",
+                "--management.endpoints.web.exposure.include=health,metrics",
                 "--management.endpoint.health.probes.enabled=true",
                 "--management.endpoint.health.group.readiness.include=readinessState,owner");
+    }
+
+    static MeterRegistry meters(SingletonBeanRegistry beans) {
+        return (MeterRegistry) beans.getSingleton("splitMeters");
     }
 
     @Bean

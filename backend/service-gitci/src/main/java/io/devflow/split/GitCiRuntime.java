@@ -21,7 +21,8 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
             byte[] key = Base64.getDecoder().decode(Files.readString(Path.of(keyFile)).strip());
             var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime());
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
-            beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", broker -> {
+            var meters = Management.meters(beans);
+            beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
                 var relay = new GitCiOutboxRelayWorker(data, broker);
                 while (!Thread.currentThread().isInterrupted()) {
@@ -38,12 +39,14 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 }
             }, key);
             var clusters = new SplitCiFailureClusterRecoveryService(data);
+            var localJobErrors = meters.counter("devflow.split.gitci.jobs.errors");
             var worker = Thread.ofPlatform().daemon(true).name("gitci-local-jobs").start(() -> {
                 while (!Thread.currentThread().isInterrupted()) {
                     try {
                         logs.runOne(Instant.now());
                         clusters.recoverOne(Instant.now());
                     } catch (Exception failure) {
+                        localJobErrors.increment();
                         org.slf4j.LoggerFactory.getLogger(GitCiRuntime.class).warn("GitCI local job unavailable");
                     }
                     try { Thread.sleep(1000); } catch (InterruptedException stop) { return; }

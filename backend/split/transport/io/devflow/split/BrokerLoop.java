@@ -1,40 +1,78 @@
 package io.devflow.split;
 
-import io.devflow.split.transport.RabbitMqSplitBroker;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
+import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.devflow.split.transport.RabbitMqSplitBroker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Locale;
 
 final class BrokerLoop {
     interface Handler { ConsumerDeliveryOutcome accept(SplitEventEnvelope event, Instant now) throws Exception; }
     interface Job { void run(RabbitMqSplitBroker broker) throws Exception; }
 
-    static AutoCloseable consume(String owner, Handler handler) {
-        return start(owner, broker -> {
+    static AutoCloseable consume(String owner, MeterRegistry meters, JdbcSplitTransportStore store, Handler handler) {
+        return start(owner, meters, broker -> {
             broker.declareAndBindDestinationQueue(owner);
-            boolean retrying = false;
+            long retryDelayMs = 1000;
             while (!Thread.currentThread().isInterrupted()) {
-                var result = broker.consumeOne(owner, event -> {
-                    try { return handler.accept(event, Instant.now()); }
-                    catch (Exception failure) { return ConsumerDeliveryOutcome.RETRY_SCHEDULED; }
-                });
+                var result = broker.consumeOne(owner, event -> deliver(owner, store, handler, event));
+                if (result == null) {
+                    Thread.sleep(300);
+                    continue;
+                }
+                meters.counter("devflow.split.delivery", "outcome", result.name().toLowerCase(Locale.ROOT)).increment();
                 if (result == ConsumerDeliveryOutcome.RETRY_SCHEDULED) {
-                    if (!retrying) org.slf4j.LoggerFactory.getLogger(BrokerLoop.class)
+                    if (retryDelayMs == 1000) org.slf4j.LoggerFactory.getLogger(BrokerLoop.class)
                             .warn("{} delivery deferred for retry", owner);
-                    retrying = true;
-                    Thread.sleep(1000);
+                    Thread.sleep(retryDelayMs);
+                    retryDelayMs = Math.min(retryDelayMs * 2, 8000);
                 } else {
-                    if (result == null) Thread.sleep(300);
-                    else retrying = false;
+                    if (result == ConsumerDeliveryOutcome.QUARANTINED) {
+                        org.slf4j.LoggerFactory.getLogger(BrokerLoop.class).warn("{} delivery quarantined", owner);
+                    }
+                    retryDelayMs = 1000;
                 }
             }
         });
     }
 
-    static AutoCloseable start(String name, Job job) {
+    private static ConsumerDeliveryOutcome deliver(
+            String owner, JdbcSplitTransportStore store, Handler handler, SplitEventEnvelope event) {
+        try {
+            if (store.hasPendingQuarantine(owner, event.eventId())) {
+                return ConsumerDeliveryOutcome.QUARANTINED;
+            }
+            Instant now = Instant.now();
+            ConsumerDeliveryOutcome outcome;
+            try {
+                outcome = handler.accept(event, now);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return ConsumerDeliveryOutcome.CRASHED_BEFORE_ACK;
+            } catch (Exception failed) {
+                outcome = ConsumerDeliveryOutcome.RETRY_SCHEDULED;
+            }
+            if (outcome == ConsumerDeliveryOutcome.RETRY_SCHEDULED) {
+                return store.recordConsumerFailure(owner, event, now);
+            }
+            if (outcome != null && outcome != ConsumerDeliveryOutcome.CRASHED_BEFORE_ACK) {
+                store.clearConsumerRetry(owner, event.eventId());
+            }
+            return outcome;
+        } catch (SQLException unavailable) {
+            // Keep the message in RabbitMQ when retry or quarantine cannot be persisted.
+            return ConsumerDeliveryOutcome.RETRY_SCHEDULED;
+        }
+    }
+
+    static AutoCloseable start(String name, MeterRegistry meters, Job job) {
         var env = System.getenv();
+        var reconnects = meters.counter("devflow.split.broker.reconnects");
         var thread = Thread.ofPlatform().daemon(true).name(name + "-broker").start(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 try (var broker = new RabbitMqSplitBroker(env.getOrDefault("SPLIT_BROKER_HOST", "rabbitmq"),
@@ -45,6 +83,7 @@ final class BrokerLoop {
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (Exception ex) {
+                    reconnects.increment();
                     org.slf4j.LoggerFactory.getLogger(BrokerLoop.class).warn("{} broker unavailable", name);
                     try { Thread.sleep(1500); } catch (InterruptedException stop) { return; }
                 }

@@ -485,6 +485,70 @@ public final class JdbcSplitTransportStore {
         }
     }
 
+    public boolean hasPendingQuarantine(String consumer, UUID eventId) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement("""
+                     SELECT 1 FROM split_transport_quarantine
+                     WHERE consumer = ? AND event_id = ? AND replayed_at IS NULL
+                     """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, eventId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    public ConsumerDeliveryOutcome recordConsumerFailure(String consumer, SplitEventEnvelope envelope, Instant now)
+            throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int attempts;
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO split_transport_consumer_retries (consumer, event_id, attempts)
+                        VALUES (?, ?, 1)
+                        ON CONFLICT (consumer, event_id) DO UPDATE
+                        SET attempts = LEAST(split_transport_consumer_retries.attempts + 1, 5)
+                        RETURNING attempts
+                        """)) {
+                    ps.setString(1, consumer);
+                    ps.setObject(2, envelope.eventId());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        rs.next();
+                        attempts = rs.getInt(1);
+                    }
+                }
+                boolean exhausted = attempts == 5;
+                if (exhausted) {
+                    quarantine(conn, consumer, envelope, "CONSUMER_RETRY_EXHAUSTED", attempts, now);
+                    clearConsumerRetry(conn, consumer, envelope.eventId());
+                }
+                conn.commit();
+                return exhausted ? ConsumerDeliveryOutcome.QUARANTINED : ConsumerDeliveryOutcome.RETRY_SCHEDULED;
+            } catch (SQLException | RuntimeException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    public void clearConsumerRetry(String consumer, UUID eventId) throws SQLException {
+        try (Connection conn = dataSource.getConnection()) {
+            clearConsumerRetry(conn, consumer, eventId);
+        }
+    }
+
+    private static void clearConsumerRetry(Connection conn, String consumer, UUID eventId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                DELETE FROM split_transport_consumer_retries WHERE consumer = ? AND event_id = ?
+                """)) {
+            ps.setString(1, consumer);
+            ps.setObject(2, eventId);
+            ps.executeUpdate();
+        }
+    }
+
     /**
      * Persists a quarantined envelope with poison payload redaction (never stores forbidden content verbatim).
      */
