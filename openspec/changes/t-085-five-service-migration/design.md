@@ -175,7 +175,7 @@ payload. Exclude secrets, raw logs, full prompts and unrelated user data.
 - Appendix D pins 197 controller mappings including M-003 and M-022. Match method and exact segments,
   literals before variables (including `/tasks/me`). Reject ambiguous encodings, method
   overrides and unknown routes without SPA fallback. Separate workspace settings (Auth),
-  boards/search (Board) and webhooks (Notification, closed). No wildcard workspace proxy.
+  boards/search (Board) and webhooks (Notification). No wildcard workspace proxy.
   Narrow CORS preflight grants no business access.
 - Nginx serves trusted HTTPS/WSS on 443 with HSTS and security headers. Redirect HTTP
   upstream only. Keep VPS port 80 closed. Match OAuth callback and signed
@@ -304,6 +304,11 @@ after a request timeout. A servlet cannot see that a client left while it waits,
 two attempts is what bounds the cost of an abandoned request. The provider key is read only from
 the `ai_provider_key` secret file. The `ai-egress` network is internal unless the operator sets
 `DEVFLOW_AI_OFFLINE=false`.
+
+Notification posts chat messages to addresses that workspace admins enter, so its way out is
+`chat-egress`, apart from `mail` and internal by default. It opens only together with the
+encryption key file `chat_webhook_key`. The host list, the address check and the pinned
+connection of the monolith apply to every attempt.
 
 ### 8. Operations and verification
 - Docker Compose on a single VPS (4 vCPU, 8 GiB RAM, 100 GB NVMe):
@@ -487,7 +492,7 @@ Confirm runtime coverage against traces and the assembled classpath.
 | gitci | board | `findBoard` | 1 | Validate board binding |
 | gitci | board | `findTasksByProject` | 1 | Closed cleanup |
 | notification | auth | `findVerifiedEmail` | 1 | Alert emails, `email` read |
-| notification | auth | `findWorkspacesForUser` | 2 | Closed chat webhooks |
+| notification | auth | `findWorkspacesForUser` | 2 | Roles for chat webhooks, asked live |
 | notification | auth | `isWorkspaceMember` | 7 | Eligibility and preferences |
 | notification | board | `findBoard` | 2 | Mute scope |
 | notification | board | `findTask` | 2 | Scoped recipient lookup |
@@ -582,7 +587,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 170 required, 4 optional and 23 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 175 required, 4 optional and 18 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -766,7 +771,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | gitci | POST | `/api/v1/gitci/workspaces/{workspaceId}/repositories/{repositoryId}/test` | Required |
 | notification | DELETE | `/api/v1/notifications/devices/{deviceId}` | Required |
 | notification | DELETE | `/api/v1/notifications/{id}` | Required |
-| notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
+| notification | DELETE | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Required |
 | notification | GET | `/api/v1/notifications` | Required |
 | notification | GET | `/api/v1/notifications/devices` | Required |
 | notification | GET | `/api/v1/notifications/digest/preview` | Required |
@@ -775,12 +780,12 @@ is an internal event path. The optional task-summary API is a separate feature.
 | notification | GET | `/api/v1/notifications/mutes` | Required |
 | notification | GET | `/api/v1/notifications/preferences` | Required |
 | notification | GET | `/api/v1/notifications/unread-count` | Required |
-| notification | GET | `/api/v1/workspaces/{workspaceId}/webhooks` | Closed |
+| notification | GET | `/api/v1/workspaces/{workspaceId}/webhooks` | Required |
 | notification | PATCH | `/api/v1/notifications/{id}/read` | Required |
 | notification | POST | `/api/v1/notifications/devices` | Required |
 | notification | POST | `/api/v1/notifications/mute` | Required |
 | notification | POST | `/api/v1/notifications/read-all` | Required |
-| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks` | Closed |
-| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test` | Closed |
+| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks` | Required |
+| notification | POST | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}/test` | Required |
 | notification | PUT | `/api/v1/notifications/preferences` | Required |
-| notification | PUT | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Closed |
+| notification | PUT | `/api/v1/workspaces/{workspaceId}/webhooks/{webhookId}` | Required |

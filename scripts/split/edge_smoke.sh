@@ -291,6 +291,37 @@ done
 executions=$(edge_as "$edge_access" GET "/boards/$talk_board/automation-rules/executions")
 [[ "$alerts" == 1 && "$executions" == *'"SUCCEEDED"'* && "$executions" != *'"FAILED"'* ]] ||
     { echo "FAIL automation: $alerts alerts" >&2; exit 1; }
+# Chat webhooks: Notification has its key here but no way out, and two names that lead nowhere. See gate_a_smoke.sh.
+chat_hooks=/workspaces/$shared/webhooks chat_token=$(openssl rand -hex 12)
+chat_body() {  # label, platform, URL
+    echo "{\"label\":\"$1\",\"platform\":\"$2\",\"url\":\"$3\",\"events\":[\"CI_FAILURE\"],\"enabled\":true}"
+}
+[[ "$(status_as "$newcomer_access" GET "$chat_hooks")" == 403 ]]
+[[ "$(status_as "$newcomer_access" POST "$chat_hooks" \
+    -d "$(chat_body Member SLACK "https://hooks.slack.com/services/T1/B1/$chat_token")")" == 403 ]]
+for refused in 'SLACK https://10.0.0.1/services' 'SLACK https://intranet.example/services' \
+    'DISCORD https://discord.com/api/webhooks/1' 'SLACK http://hooks.slack.com/services'; do
+    chat_answer=$(edge_as "$edge_access" POST "$chat_hooks" -d "$(chat_body Refused "${refused% *}" "${refused#* }/$chat_token")")
+    [[ "$(token code <<<"$chat_answer")" == WEBHOOK_TARGET_BLOCKED && "$chat_answer" != *"$chat_token"* ]] ||
+        { echo "FAIL chat webhook to ${refused#* } was not refused" >&2; exit 1; }
+done
+chat_answer=$(edge_as "$edge_access" POST "$chat_hooks" \
+    -d "$(chat_body Smoke SLACK "https://hooks.slack.com/services/T1/B1/$chat_token")")
+chat_id=$(token id <<<"$chat_answer")
+chat_list=$(edge_as "$edge_access" GET "$chat_hooks")
+[[ "$chat_list" == *"$chat_id"* && "$chat_answer$chat_list" != *"$chat_token"* ]]
+chat_test=$(edge_as "$edge_access" POST "$chat_hooks/$chat_id/test")
+[[ "$chat_test" == *'"success":false'* && "$chat_test" == *'"outcome":"WEBHOOK_NETWORK"'* ]] ||
+    { echo "FAIL chat test message without a way out: $chat_test" >&2; exit 1; }
+[[ "$(status_as "$newcomer_access" DELETE "$chat_hooks/$chat_id")" == 403 ]]
+chat_stored=$(stack exec -T postgres psql -U postgres -d devflow_notification -XAt -v ON_ERROR_STOP=1 -c "
+    SELECT url_ciphertext, masked_url FROM chat_webhook_destinations WHERE workspace_id='$shared'")
+[[ "$chat_stored" == v1:1:* && "$chat_stored" != *$'\n'* && "$chat_stored" != *"$chat_token"* ]]
+[[ "$(status_as "$edge_access" DELETE "$chat_hooks/$chat_id")" == 204 ]]
+[[ "$(edge_as "$edge_access" GET "$chat_hooks")" == '[]' ]]
+chat_logs=$(stack logs --no-log-prefix notification gateway web auth 2>&1)
+[[ "$chat_logs" != *"$chat_token"* ]]
+echo "Chat webhook: roles, refused addresses, masked URL and no way out: PASS"
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"

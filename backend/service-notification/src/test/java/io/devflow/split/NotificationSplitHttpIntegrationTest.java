@@ -961,7 +961,7 @@ class NotificationSplitHttpIntegrationTest {
     @Test
     void withoutAMailHostNothingIsMailedAndTheCleanupStillRuns() {
         assertThat(new io.devflow.notification.internal.EmailJobs(owner).registered()).containsExactly(
-                "NotificationCleanup.purge", "NotificationDeviceCleanup.purgeRevoked",
+                "ChatWebhookCleanup.retain", "NotificationCleanup.purge", "NotificationDeviceCleanup.purgeRevoked",
                 "NotificationEmailCleanup.removeOrphans", "NotificationEmailCleanup.retain");
     }
 
@@ -971,16 +971,15 @@ class NotificationSplitHttpIntegrationTest {
                 .filter(entry -> entry.owner() == io.devflow.split.contract.route.ServiceOwner.NOTIFICATION)
                 .filter(entry -> entry.disposition() == io.devflow.split.contract.route.RouteDisposition.CLOSED)
                 .toList();
-        assertThat(routes).hasSize(6);
+        assertThat(routes).hasSize(1);
         for (var route : routes) {
             String path = route.pathTemplate().replace("{workspaceId}", WORKSPACE.toString())
                     .replace("{webhookId}", UUID.randomUUID().toString());
             call(route.method(), path, USER_JWT, null, 404);
             request(owner, route.method(), path, USER_JWT, null, "signed", 403);
         }
-        for (String type : List.of("ChatWebhookController", "ChatWebhookService", "ChatWebhookDeliveryWorker",
-                "ChatWebhookDeliveryScheduler", "ChatWebhookEventListeners", "ChatWebhookCleanup",
-                "NotificationHealthController", "NotificationEventListeners",
+        for (String type : List.of("ChatWebhookDeliveryScheduler", "ChatWebhookEventListeners",
+                "ChatWebhookOwnerJobs", "NotificationHealthController", "NotificationEventListeners",
                 "NotificationWebSocketConfiguration", "NotificationWorkspaceErasure")) {
             var excluded = Class.forName("io.devflow.notification.internal." + type);
             assertThat(owner.getBeanNamesForType(excluded)).as(type).isEmpty();

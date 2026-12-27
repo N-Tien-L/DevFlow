@@ -91,7 +91,7 @@ class FrozenRoutePolicyAcceptanceTest {
                 RouteMatchRequest.gatewayRest("GET", "/api/v1/workspaces/" + wsId + "/boards"));
         RouteDecision boardSearch = policy.evaluate(
                 RouteMatchRequest.gatewayRest("GET", "/api/v1/workspaces/" + wsId + "/tasks/search"));
-        RouteDecision closedWebhooks = policy.evaluate(
+        RouteDecision chatWebhooks = policy.evaluate(
                 RouteMatchRequest.gatewayRest("GET", "/api/v1/workspaces/" + wsId + "/webhooks"));
         RouteDecision closedWorkspaceDelete = policy.evaluate(
                 RouteMatchRequest.gatewayRest("DELETE", "/api/v1/workspaces/" + wsId));
@@ -106,9 +106,8 @@ class FrozenRoutePolicyAcceptanceTest {
         assertTrue(boardSearch.allowed());
         assertEquals(ServiceOwner.BOARD, boardSearch.matchedEntry().owner());
 
-        assertFalse(closedWebhooks.allowed());
-        assertEquals(ServiceOwner.NOTIFICATION, closedWebhooks.matchedEntry().owner());
-        assertEquals(RouteDecisionReason.DENIED_CLOSED_ROUTE, closedWebhooks.reason());
+        assertTrue(chatWebhooks.allowed());
+        assertEquals(ServiceOwner.NOTIFICATION, chatWebhooks.matchedEntry().owner());
 
         assertFalse(closedWorkspaceDelete.allowed());
         assertEquals(ServiceOwner.AUTH, closedWorkspaceDelete.matchedEntry().owner());
