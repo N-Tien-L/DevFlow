@@ -181,7 +181,7 @@ public class GitHubOAuthCallbackService {
 
     private String link(OAuthFlowService.ConsumedFlow flow, GitHubProfile profile) {
         try {
-            signInService.link(flow.userId(), profile);
+            signInService.link(flow.userId(), profile, false);
         } catch (DataIntegrityViolationException race) {
             throw new OAuthFailure(OAuthFailure.IDENTITY_IN_USE, "identity_in_use");
         }

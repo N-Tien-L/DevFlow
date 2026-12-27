@@ -45,7 +45,7 @@ public class BoardExportService {
 
     private static final Logger log = LoggerFactory.getLogger(BoardExportService.class);
 
-    static final int MAX_EXPORT_TASKS = 5_000;
+    public static final int MAX_EXPORT_TASKS = 5_000;
     private static final int TASK_BATCH_CHUNK_SIZE = 1_000;
 
     private final NamedParameterJdbcTemplate jdbc;

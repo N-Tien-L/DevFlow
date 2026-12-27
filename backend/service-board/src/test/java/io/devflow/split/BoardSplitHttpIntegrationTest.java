@@ -2,11 +2,21 @@ package io.devflow.split;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.fail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import org.springframework.mock.web.MockHttpServletResponse;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.ArrayList;
+import java.time.ZoneOffset;
+import java.time.LocalDate;
+import java.sql.Timestamp;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import com.lowagie.text.pdf.PdfReader;
 import io.devflow.board.internal.BoardApiException;
 import io.devflow.board.internal.TaskCommentService;
 import io.devflow.common.security.AuthenticatedActor;
@@ -19,6 +29,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,6 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -66,6 +78,12 @@ class BoardSplitHttpIntegrationTest {
     private static final AtomicBoolean SESSION_REVOKED = new AtomicBoolean(false);
     private static final AtomicReference<String> MEMBER_ROLE = new AtomicReference<>("MEMBER");
     private static final AtomicBoolean INCOMPLETE_NAMES = new AtomicBoolean(false);
+    private static final AtomicBoolean NAMES_AVAILABLE = new AtomicBoolean(true);
+    private static final AtomicBoolean REVOKE_AFTER_NAMES = new AtomicBoolean(false);
+    private static final AtomicBoolean REMOVE_AFTER_NAMES = new AtomicBoolean(false);
+    private static final AtomicReference<String> REMOVED_MEMBER = new AtomicReference<>();
+    private static final AtomicInteger ACCESS_DELAY_MS = new AtomicInteger();
+    private static final AtomicReference<Map<String, String>> FULL_NAMES = new AtomicReference<>(Map.of());
     private static final AtomicBoolean ASSIGNEE_ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicInteger ASSIGNEE_LOOKUPS = new AtomicInteger();
     private static final AtomicInteger FAILED_HINTS = new AtomicInteger();
@@ -320,8 +338,8 @@ class BoardSplitHttpIntegrationTest {
         var replay = featureJson("POST", instantiate, actor, request, 201);
         UUID replayId = responseId(replay);
         assertThat(replayId).isNotEqualTo(taskId);
-        assertThat(taskEvents(taskId)).containsExactly("task.created");
-        assertThat(taskEvents(replayId)).containsExactly("task.created");
+        assertThat(taskEvents(taskId)).containsExactlyInAnyOrder("task.created", "task.assigned");
+        assertThat(taskEvents(replayId)).containsExactlyInAnyOrder("task.created", "task.assigned");
         assertThat(jdbc.queryForList("SELECT user_id FROM task_assignees WHERE task_id=?", UUID.class, taskId))
                 .containsExactly(MEMBER);
         var items = featureJson("GET", "/api/v1/tasks/" + taskId + "/checklist-items", actor, null, 200);
@@ -1134,10 +1152,612 @@ class BoardSplitHttpIntegrationTest {
                 Thread.sleep(10);
             }
             assertThat(waiting).as("requests that wait for the board lock").isEqualTo(2);
-            assertThat(pending).noneMatch(java.util.concurrent.CompletableFuture::isDone);
+            assertThat(pending).noneMatch(CompletableFuture::isDone);
             lock.rollback();
             return List.of(pending.get(0).get(), pending.get(1).get());
         }
+    }
+
+    private static final List<String> REPORT_ROUTES = List.of("/export/csv", "/export/pdf", "/progress",
+            "/reports/burndown", "/reports/cfd", "/reports/cycle-time", "/reports/lead-time", "/reports/workload");
+
+    @Test
+    void reportsAndProgressMatchTheMonolithFiguresAndNameMembersLive() throws Exception {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate d8 = today.minusDays(8);
+        LocalDate d6 = today.minusDays(6);
+        LocalDate d5 = today.minusDays(5);
+        LocalDate d4 = today.minusDays(4);
+        LocalDate d3 = today.minusDays(3);
+        LocalDate d2 = today.minusDays(2);
+        LocalDate d1 = today.minusDays(1);
+        LocalDate endFuture = today.plusDays(2);
+        UUID devA = UUID.randomUUID();
+        UUID devB = UUID.randomUUID();
+
+        var fixture = scrumBoard("Deterministic reports", WORKSPACE, devA);
+        UUID todo = fixture.todo();
+        String columns = fixture.boardPath() + "/columns";
+        UUID inProgress = UUID.fromString(createColumn(columns, "Doing", "IN_PROGRESS", devA));
+        UUID inReview = UUID.fromString(createColumn(columns, "Review", "IN_REVIEW", devA));
+        UUID done = UUID.fromString(createColumn(columns, "Done", "DONE", devA));
+        UUID sprint = seedSprint(fixture.boardId(), "Sprint 42", "ACTIVE", d4, endFuture);
+        var foreign = scrumBoard("Foreign reports", FOREIGN_WORKSPACE, FOREIGN_USER);
+        UUID foreignSprint = seedSprint(foreign.boardId(), "Foreign Sprint", "PLANNED", d4, endFuture);
+
+        UUID t1 = seedTask(done, "Task 1", 3, devA, sprint, null, at(d4, 8));
+        seedHistory(fixture.boardId(), t1, "TODO", at(d4, 8), "IN_PROGRESS", at(d4, 10), "DONE", at(d4, 16));
+        UUID t2 = seedTask(done, "Task 2", 2, devA, sprint, null, at(d4, 9));
+        seedHistory(fixture.boardId(), t2, "TODO", at(d4, 9), "IN_PROGRESS", at(d3, 9),
+                "IN_REVIEW", at(d2, 9), "DONE", at(d2, 21));
+        UUID t3 = seedTask(done, "Task 3", 3, devB, sprint, null, at(d4, 12));
+        seedHistory(fixture.boardId(), t3, "TODO", at(d4, 12), "IN_PROGRESS", at(d4, 14), "DONE", at(d1, 14));
+        UUID t4 = seedTask(done, "Task 4 Direct Done", null, devB, sprint, null, at(d3, 10));
+        seedHistory(fixture.boardId(), t4, "TODO", at(d3, 10), "DONE", at(d3, 12));
+        UUID t5 = seedTask(inProgress, "Task 5 Overdue", 8, devA, sprint, at(d1, 12), at(d4, 8));
+        seedHistory(fixture.boardId(), t5, "TODO", at(d4, 8), "IN_PROGRESS", at(d2, 10));
+        UUID t6 = seedTask(inReview, "Task 6 Review", 8, devA, sprint, at(endFuture, 12), at(d4, 8));
+        seedHistory(fixture.boardId(), t6, "TODO", at(d4, 8), "IN_PROGRESS", at(d3, 15), "IN_REVIEW", at(d1, 10));
+        UUID t7 = seedTask(todo, "Task 7 Legacy Backlog", 3, devB, null, null, at(d8, 10));
+        seedHistory(fixture.boardId(), t7, "TODO", at(d8, 10));
+        UUID t8 = seedTask(todo, "Task 8 Unassigned Overdue", 5, null, null, at(d1, 0), at(d2, 8));
+        seedHistory(fixture.boardId(), t8, "TODO", at(d2, 8));
+        UUID archived = seedTask(done, "Archived Done Task", 13, devB, sprint, null, at(d4, 7));
+        jdbc.update("UPDATE tasks SET is_archived = TRUE, archived_at = ? WHERE id = ?",
+                Timestamp.from(at(d1, 18)), archived);
+        seedHistory(fixture.boardId(), archived, "TODO", at(d4, 7), "IN_PROGRESS", at(d4, 9), "DONE", at(d4, 15));
+
+        String reports = fixture.boardPath() + "/reports";
+        var cycle = featureJson("GET", reports + "/cycle-time?days=7", devA, null, 200);
+        assertDurations(cycle, 3, 38.0, 36.0, 61.2, 0, 1, 1, 1, 0);
+        var lead = featureJson("GET", reports + "/lead-time?days=7", devA, null, 200);
+        assertDurations(lead, 4, 36.0, 34.0, 67.7, 1, 1, 1, 1, 0);
+
+        var cfd = featureJson("GET", reports + "/cfd?days=7", devA, null, 200).path("series");
+        assertThat(cfd).hasSize(7);
+        assertFlow(cfd.get(0), d6, 1, 0, 0, 0);
+        assertFlow(cfd.get(1), d5, 1, 0, 0, 0);
+        assertFlow(cfd.get(2), d4, 4, 1, 0, 1);
+        assertFlow(cfd.get(3), d3, 2, 3, 0, 2);
+        assertFlow(cfd.get(4), d2, 2, 3, 0, 3);
+        assertFlow(cfd.get(5), d1, 2, 1, 1, 4);
+        assertFlow(cfd.get(6), today, 2, 1, 1, 4);
+
+        var burndown = featureJson("GET", reports + "/burndown", devA, null, 200);
+        assertThat(burndown.path("sprintId").asText()).isEqualTo(sprint.toString());
+        assertThat(burndown.path("sprintName").asText()).isEqualTo("Sprint 42");
+        assertThat(burndown.path("totalTasks").asInt()).isEqualTo(6);
+        assertThat(burndown.path("completedTasks").asInt()).isEqualTo(4);
+        assertThat(burndown.path("totalStoryPoints").asInt()).isEqualTo(24);
+        assertThat(burndown.path("completedStoryPoints").asInt()).isEqualTo(8);
+        var series = burndown.path("series");
+        assertThat(series).hasSize(7);
+        assertRemaining(series.get(0), d4, 24.0, 21, 6.0, 5);
+        assertRemaining(series.get(1), d3, 20.0, 21, 5.0, 4);
+        assertRemaining(series.get(2), d2, 16.0, 19, 4.0, 3);
+        assertRemaining(series.get(3), d1, 12.0, 16, 3.0, 2);
+        assertRemaining(series.get(4), today, 8.0, 16, 2.0, 2);
+        assertRemaining(series.get(5), today.plusDays(1), 4.0, null, 1.0, null);
+        assertRemaining(series.get(6), endFuture, 0.0, null, 0.0, null);
+
+        FULL_NAMES.set(Map.of(devA.toString(), "Lê Viết Xuân", devB.toString(), "Trần Thị B"));
+        try {
+            var workload = featureJson("GET", reports + "/workload", devA, null, 200);
+            assertThat(workload.path("maxTasksThreshold").asInt()).isEqualTo(5);
+            assertThat(workload.path("maxPointsThreshold").asInt()).isEqualTo(13);
+            assertThat(workload.path("totalActiveTasks").asInt()).isEqualTo(4);
+            assertThat(workload.path("totalActiveStoryPoints").asInt()).isEqualTo(24);
+            assertThat(workload.path("unassignedTaskCount").asInt()).isEqualTo(1);
+            assertThat(workload.path("unassignedStoryPoints").asInt()).isEqualTo(5);
+            assertThat(workload.path("unassignedOverdueCount").asInt()).isEqualTo(1);
+            assertThat(workload.path("overloadedMemberCount").asInt()).isEqualTo(1);
+            var members = workload.path("members");
+            assertThat(members).hasSize(2);
+            assertThat(members.get(0).path("assigneeId").asText()).isEqualTo(devA.toString());
+            assertThat(members.get(0).path("assigneeName").asText()).isEqualTo("Lê Viết Xuân");
+            assertThat(members.get(0).path("taskCount").asInt()).isEqualTo(2);
+            assertThat(members.get(0).path("storyPoints").asInt()).isEqualTo(16);
+            assertThat(members.get(0).path("overdueCount").asInt()).isEqualTo(1);
+            assertThat(members.get(0).path("overloaded").asBoolean()).isTrue();
+            assertThat(members.get(1).path("assigneeName").asText()).isEqualTo("Trần Thị B");
+            assertThat(members.get(1).path("taskCount").asInt()).isEqualTo(1);
+            assertThat(members.get(1).path("storyPoints").asInt()).isEqualTo(3);
+            assertThat(members.get(1).path("overloaded").asBoolean()).isFalse();
+        } finally {
+            FULL_NAMES.set(Map.of());
+        }
+        var scoped = featureJson("GET", reports + "/workload?sprintId=" + sprint + "&maxTasks=1&maxPoints=20",
+                devA, null, 200);
+        assertThat(scoped.path("totalActiveTasks").asInt()).isEqualTo(2);
+        assertThat(scoped.path("unassignedTaskCount").asInt()).isZero();
+        assertThat(scoped.path("members")).hasSize(1);
+        assertThat(scoped.path("members").get(0).path("overloaded").asBoolean()).isTrue();
+
+        var progress = featureJson("GET", fixture.boardPath() + "/progress?days=7", devA, null, 200);
+        assertThat(progress.path("totalTasks").asInt()).isEqualTo(8);
+        assertThat(progress.path("columns")).hasSize(4);
+        assertThat(progress.path("priorities")).hasSize(4);
+        assertThat(progress.path("dailySeries")).hasSize(7);
+
+        rejectFeature("GET", reports + "/cycle-time?days=3", devA, null, 400, "INVALID_WINDOW_DAYS");
+        rejectFeature("GET", reports + "/workload?maxPoints=0", devA, null, 400, "INVALID_WORKLOAD_THRESHOLD");
+        rejectFeature("GET", reports + "/burndown?sprintId=" + foreignSprint, devA, null, 404, "RESOURCE_NOT_FOUND");
+        rejectFeature("GET", fixture.boardPath() + "/progress?days=3", devA, null, 400, "INVALID_WINDOW_DAYS");
+        rejectFeature("GET", fixture.boardPath() + "/export/csv?days=95", devA, null, 400, "INVALID_WINDOW_DAYS");
+        rejectFeature("GET", fixture.boardPath() + "/export/pdf?days=3", devA, null, 400, "INVALID_WINDOW_DAYS");
+    }
+
+    @Test
+    void emptyBoardsAndSprintsReportZerosAndReopenedOrUnestimatedTasksStayOutOfTheTotals() throws Exception {
+        UUID member = UUID.randomUUID();
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate d2 = today.minusDays(2);
+        LocalDate d1 = today.minusDays(1);
+        var fixture = scrumBoard("Empty reports", WORKSPACE, member);
+        String reports = fixture.boardPath() + "/reports";
+        for (String report : List.of("/cycle-time?days=7", "/lead-time?days=7")) {
+            var empty = featureJson("GET", reports + report, member, null, 200);
+            assertThat(empty.path("completedCount").asInt()).isZero();
+            assertThat(empty.path("averageHours").asDouble()).isZero();
+        }
+        assertThat(featureJson("GET", reports + "/cfd?days=7", member, null, 200).path("series")).hasSize(7);
+        var noSprint = featureJson("GET", reports + "/burndown", member, null, 200);
+        assertThat(noSprint.hasNonNull("sprintId")).isFalse();
+        assertThat(noSprint.path("series")).isEmpty();
+        assertThat(featureJson("GET", reports + "/workload", member, null, 200).path("members")).isEmpty();
+        var progress = featureJson("GET", fixture.boardPath() + "/progress?days=7", member, null, 200);
+        assertThat(progress.path("totalTasks").asInt()).isZero();
+        assertThat(progress.path("completionRatePercent").asInt()).isZero();
+        featureCall("GET", fixture.boardPath() + "/export/csv", member, null, 200);
+        featureCall("GET", fixture.boardPath() + "/export/pdf", member, null, 200);
+
+        UUID planned = seedSprint(fixture.boardId(), "Empty Sprint", "PLANNED", d2, today);
+        var emptySprint = featureJson("GET", reports + "/burndown?sprintId=" + planned, member, null, 200);
+        assertThat(emptySprint.path("totalTasks").asInt()).isZero();
+        assertThat(emptySprint.path("series")).hasSize(3);
+
+        UUID active = seedSprint(fixture.boardId(), "Unestimated", "ACTIVE", d2, today);
+        UUID doing = UUID.fromString(createColumn(fixture.boardPath() + "/columns", "Doing", "IN_PROGRESS", member));
+        UUID reopened = seedTask(doing, "Reopened", null, member, active, null, at(d2, 8));
+        seedHistory(fixture.boardId(), reopened, "TODO", at(d2, 8), "IN_PROGRESS", at(d2, 10),
+                "DONE", at(d1, 10), "IN_PROGRESS", at(d1, 16));
+        seedTask(fixture.todo(), "Unestimated", null, member, active, null, at(d2, 9));
+        for (String report : List.of("/cycle-time?days=7&sprintId=", "/lead-time?days=7&sprintId=")) {
+            assertThat(featureJson("GET", reports + report + active, member, null, 200)
+                    .path("completedCount").asInt()).isZero();
+        }
+        var unestimated = featureJson("GET", reports + "/workload?sprintId=" + active, member, null, 200);
+        assertThat(unestimated.path("totalActiveTasks").asInt()).isEqualTo(2);
+        assertThat(unestimated.path("totalActiveStoryPoints").asInt()).isZero();
+    }
+
+    @Test
+    void exportsKeepFormulaSafeBytesHeadersAndVietnameseNamesThroughTheGateway() throws Exception {
+        UUID member = UUID.randomUUID();
+        UUID board = responseId(featureJson("POST", "/api/v1/boards", member,
+                Map.of("workspaceId", WORKSPACE, "name", "Kế hoạch Đợt 1"), 201));
+        String path = "/api/v1/boards/" + board;
+        String todo = createColumn(path + "/columns", "Cần làm", "TODO", member);
+        UUID task = responseId(featureJson("POST", "/api/v1/columns/" + todo + "/tasks", member, Map.of(
+                "title", "=HYPERLINK(\"https://evil.com\",\"Click\")", "priority", "URGENT", "issueType", "BUG",
+                "storyPoints", 5), 201));
+        jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)", task, member);
+        UUID archived = seedTask(UUID.fromString(todo), "Archived Secret Task", 1, member, null, null, Instant.now());
+        jdbc.update("UPDATE tasks SET is_archived = TRUE, archived_at = now() WHERE id = ?", archived);
+        String fields = path + "/custom-fields";
+        UUID environment = responseId(featureJson("POST", fields, USER,
+                Map.of("name", "Environment", "fieldType", "TEXT"), 201));
+        UUID delta = responseId(featureJson("POST", fields, USER, Map.of("name", "Delta", "fieldType", "NUMBER"), 201));
+        UUID severity = responseId(featureJson("POST", fields, USER,
+                Map.of("name", "Severity", "fieldType", "SELECT", "options", List.of("+1+1", "@SUM(A1)")), 201));
+        UUID target = responseId(featureJson("POST", fields, USER,
+                Map.of("name", "Target Date", "fieldType", "DATE"), 201));
+        featureJson("PUT", "/api/v1/tasks/" + task + "/custom-fields", member, Map.of("values", List.of(
+                Map.of("fieldId", environment, "value", "Prod, \"AP\"\nLine 2"),
+                Map.of("fieldId", delta, "value", -2), Map.of("fieldId", severity, "value", "+1+1"),
+                Map.of("fieldId", target, "value", "2026-12-31"))), 200);
+        jdbc.update("INSERT INTO task_custom_field_values (task_id, field_id, date_value) VALUES (?, ?, DATE '1200-03-15')",
+                archived, target);
+
+        FULL_NAMES.set(Map.of(member.toString(), "Lê Viết Xuân"));
+        try {
+            var csv = download(path + "/export/csv", member, 200);
+            assertDownloadHeaders(csv, "text/csv;charset=UTF-8", "board-ke-hoach-dot-1.csv");
+            assertThat(Arrays.copyOf(csv.body(), 3)).containsExactly(0xEF, 0xBB, 0xBF);
+            String text = new String(csv.body(), StandardCharsets.UTF_8);
+            assertThat(text).contains("Board Progress Summary", "Kế hoạch Đợt 1", "Lê Viết Xuân",
+                    "\"'=HYPERLINK(\"\"https://evil.com\"\",\"\"Click\"\")\"", "\"Prod, \"\"AP\"\"\nLine 2\"",
+                    "'-2", "'+1+1", "2026-12-31").doesNotContain("Archived Secret Task", "User ");
+            assertThat(new String(download(path + "/export/csv?includeArchived=true", member, 200).body(),
+                    StandardCharsets.UTF_8)).contains("Archived Secret Task", "1200-03-15");
+
+            var pdf = download(path + "/export/pdf", member, 200);
+            assertDownloadHeaders(pdf, "application/pdf", "board-ke-hoach-dot-1.pdf");
+            assertThat(new String(pdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+            var reader = new PdfReader(pdf.body());
+            try {
+                var extractor = new PdfTextExtractor(reader);
+                var extracted = new StringBuilder();
+                for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                    extracted.append(extractor.getTextFromPage(page)).append('\n');
+                }
+                assertThat(extracted.toString()).contains("Kế hoạch Đợt 1", "Progress Summary", "Lê Viết Xuân",
+                        "Environment", "2026-12-31");
+            } finally {
+                reader.close();
+            }
+        } finally {
+            FULL_NAMES.set(Map.of());
+        }
+    }
+
+    @Test
+    void reportAndExportRoutesHideForeignBoardsAndFailClosedWithoutAuth() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Guarded reports", WORKSPACE, member);
+        var foreign = featureBoard("Foreign guarded reports", FOREIGN_WORKSPACE, FOREIGN_USER);
+        for (String route : REPORT_ROUTES) {
+            String path = fixture.boardPath() + route;
+            rejectFeature("GET", foreign.boardPath() + route, member, null, 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("GET", "/api/v1/boards/" + UUID.randomUUID() + route, member, null,
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("GET", path, OUTSIDER, null, 404, "RESOURCE_NOT_FOUND");
+            call(gateway, "GET", path, null, null, null, 401);
+            try {
+                SESSION_REVOKED.set(true);
+                rejectFeature("GET", path, member, null, 401, "SESSION_REVOKED");
+                SESSION_REVOKED.set(false);
+                ACCESS_AVAILABLE.set(false);
+                call(gateway, "GET", path, member, null, null, 503);
+            } finally {
+                SESSION_REVOKED.set(false);
+                ACCESS_AVAILABLE.set(true);
+            }
+        }
+    }
+
+    @Test
+    void reportsAndExportsFailClosedWhenNamesAreUnavailableOrAccessEndsMidway() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Unnamed reports", WORKSPACE, member);
+        FULL_NAMES.set(Map.of(member.toString(), "Board Member"));
+        seedTask(fixture.columnId(), "Assigned", 3, member, null, null, Instant.now());
+        List<String> named = List.of("/export/csv", "/export/pdf", "/reports/workload");
+        for (var flag : List.of(NAMES_AVAILABLE, INCOMPLETE_NAMES)) {
+            boolean initial = flag.get();
+            // An unnamed assignee other than member is what an incomplete answer drops.
+            seedTask(fixture.columnId(), "Unnamed", 1, USER, null, null, Instant.now());
+            try {
+                flag.set(!initial);
+                for (String route : named) {
+                    var refused = featureCall("GET", fixture.boardPath() + route, member, null, 503);
+                    assertThat(json(refused).path("code").asText()).isEqualTo("PERMISSION_CHECK_UNAVAILABLE");
+                    assertThat(refused.headers().firstValue("Content-Disposition")).isEmpty();
+                }
+            } finally {
+                flag.set(initial);
+            }
+        }
+        // Exports render for longer than a decision lives, so they ask again before releasing bytes.
+        for (String route : List.of("/export/csv", "/export/pdf")) {
+            try {
+                REVOKE_AFTER_NAMES.set(true);
+                var refused = featureCall("GET", fixture.boardPath() + route, member, null, 401);
+                assertThat(refused.body()).doesNotContain("Assigned", "Board Member");
+                assertThat(refused.headers().firstValue("Content-Disposition")).isEmpty();
+            } finally {
+                REVOKE_AFTER_NAMES.set(false);
+                SESSION_REVOKED.set(false);
+            }
+            try {
+                REMOVE_AFTER_NAMES.set(true);
+                var refused = featureCall("GET", fixture.boardPath() + route, member, null, 404);
+                assertThat(refused.body()).doesNotContain("Assigned", "Board Member");
+                assertThat(refused.headers().firstValue("Content-Disposition")).isEmpty();
+            } finally {
+                REMOVE_AFTER_NAMES.set(false);
+                REMOVED_MEMBER.set(null);
+            }
+        }
+        FULL_NAMES.set(Map.of());
+    }
+
+    @Test
+    void reportAndExportReadsChangeNothingAndExportsAreLimitedPerUser() throws Exception {
+        UUID reader = UUID.randomUUID();
+        var fixture = featureBoard("Read only reports", WORKSPACE, reader);
+        List<Object> before = readState(fixture.boardId());
+        for (String route : REPORT_ROUTES) {
+            featureCall("GET", fixture.boardPath() + route, reader, null, 200);
+        }
+        assertThat(readState(fixture.boardId())).isEqualTo(before);
+
+        HttpResponse<byte[]> limited = null;
+        for (int attempt = 0; attempt < 13 && limited == null; attempt++) {
+            var response = rawDownload(fixture.boardPath() + "/export/csv", reader);
+            if (response.statusCode() == 429) limited = response;
+            else assertThat(response.statusCode()).isEqualTo(200);
+        }
+        assertThat(limited).isNotNull();
+        assertThat(JSON.readTree(limited.body()).path("code").asText()).isEqualTo("RATE_LIMIT_EXCEEDED");
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+    }
+
+    @Test
+    void exportsGetALongerBudgetThanOtherReads() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Slow export", WORKSPACE, member);
+        FULL_NAMES.set(Map.of(member.toString(), "Board Member"));
+        seedTask(fixture.columnId(), "Assigned", 3, member, null, null, Instant.now());
+        try {
+            // Three workspace calls of 1.1 s each: access, names, then access again before release.
+            ACCESS_DELAY_MS.set(1_100);
+            var csv = download(fixture.boardPath() + "/export/csv", member, 200);
+            assertThat(new String(csv.body(), StandardCharsets.UTF_8)).contains("Board Member");
+            var pdf = download(fixture.boardPath() + "/export/pdf", member, 200);
+            assertThat(pdf.body()).isNotEmpty();
+            // Other reads keep the two second budget.
+            call(gateway, "GET", fixture.boardPath() + "/reports/workload", member, null, null, 503);
+        } finally {
+            FULL_NAMES.set(Map.of());
+            ACCESS_DELAY_MS.set(0);
+        }
+    }
+
+    @Test
+    void largestExportableBoardFitsTheBudgetAndHeavierOnesAreRefused() throws Exception {
+        UUID member = UUID.randomUUID();
+        var fixture = featureBoard("Largest export", WORKSPACE, member);
+        String fields = fixture.boardPath() + "/custom-fields";
+        var ids = new ArrayList<UUID>();
+        for (int index = 0; index < 4; index++) {
+            ids.add(responseId(featureJson("POST", fields, USER,
+                    Map.of("name", "Notes " + index, "fieldType", "TEXT"), 201)));
+        }
+        // 5,000 tasks with about 2,000 exported characters each: just under the ceiling.
+        jdbc.update("""
+                INSERT INTO tasks (column_id, title, "position")
+                SELECT ?, rpad('Kế hoạch triển khai ' || n || ' ', 200, 'đợt '), n
+                FROM generate_series(1, 4999) n
+                """, fixture.columnId());
+        for (UUID field : ids) {
+            jdbc.update("""
+                    INSERT INTO task_custom_field_values (task_id, field_id, text_value)
+                    SELECT id, ?, rpad('Ghi chú ', 450, 'nội dung ') FROM tasks WHERE column_id = ? AND title LIKE 'Kế%'
+                    """, field, fixture.columnId());
+        }
+
+        var csv = download(fixture.boardPath() + "/export/csv", member, 200);
+        assertThat(csv.body().length).isGreaterThan(10_000_000);
+        var pdf = download(fixture.boardPath() + "/export/pdf", member, 200);
+        assertThat(new String(pdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+
+        var parallel = new ArrayList<CompletableFuture<HttpResponse<byte[]>>>();
+        // Different users, so that they compete for the one permit.
+        for (UUID reader : List.of(member, MEMBER, USER)) {
+            parallel.add(HTTP.sendAsync(downloadRequest(fixture.boardPath() + "/export/"
+                    + (reader == MEMBER ? "csv" : "pdf"), reader), HttpResponse.BodyHandlers.ofByteArray()));
+        }
+        var statuses = parallel.stream().map(CompletableFuture::join)
+                .map(HttpResponse::statusCode).toList();
+        assertThat(statuses).contains(200).allMatch(status -> status == 200 || status == 429);
+
+        // As many characters, but an emoji takes four bytes in the heap and four more in the document.
+        String notes = jdbc.queryForObject("SELECT max(text_value) FROM task_custom_field_values WHERE field_id = ?",
+                String.class, ids.getFirst());
+        jdbc.update("UPDATE task_custom_field_values SET text_value = repeat('😀', 450) WHERE field_id = ?",
+                ids.getFirst());
+        rejectFeature("GET", fixture.boardPath() + "/export/csv", member, null, 413, "EXPORT_TOO_LARGE");
+        jdbc.update("UPDATE task_custom_field_values SET text_value = ? WHERE field_id = ?", notes, ids.getFirst());
+
+        for (UUID field : ids) {
+            jdbc.update("""
+                    UPDATE task_custom_field_values SET text_value = rpad('Ghi chú ', 500, 'nội dung ')
+                    WHERE field_id = ? AND task_id IN (SELECT id FROM tasks WHERE column_id = ? AND "position" <= 2600)
+                    """, field, fixture.columnId());
+        }
+        UUID extra = responseId(featureJson("POST", fields, USER, Map.of("name", "Extra", "fieldType", "TEXT"), 201));
+        jdbc.update("""
+                INSERT INTO task_custom_field_values (task_id, field_id, text_value)
+                SELECT id, ?, rpad('Ghi chú ', 500, 'nội dung ') FROM tasks
+                WHERE column_id = ? AND title LIKE 'Kế%'
+                """, extra, fixture.columnId());
+        for (String route : List.of("/export/csv", "/export/pdf")) {
+            var refused = featureCall("GET", fixture.boardPath() + route, member, null, 413);
+            assertThat(json(refused).path("code").asText()).isEqualTo("EXPORT_TOO_LARGE");
+            assertThat(refused.headers().firstValue("Content-Disposition")).isEmpty();
+        }
+        // Archived tasks only count when the export includes them.
+        jdbc.update("""
+                UPDATE tasks SET is_archived = TRUE, archived_at = now() WHERE column_id = ? AND "position" <= 2000
+                """, fixture.columnId());
+        download(fixture.boardPath() + "/export/csv", member, 200);
+        rejectFeature("GET", fixture.boardPath() + "/export/csv?includeArchived=true", member, null,
+                413, "EXPORT_TOO_LARGE");
+        // The reports of the same board stay available.
+        featureCall("GET", fixture.boardPath() + "/progress", member, null, 200);
+    }
+
+    @Test
+    void oneExportRendersAtATimeAndOneUserCannotQueueSeveral() throws Exception {
+        var live = new AtomicReference<>(200);
+        var permit = new BoardExportPermit(request -> live.get() == 200
+                ? (SplitRuntimeEndpoints.OwnerDecision) request.getAttribute(BoardOwnerAccess.SESSION)
+                : SplitRuntimeEndpoints.OwnerDecision.denied(live.get(), "SESSION_REVOKED"), JSON);
+        UUID busy = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        var holding = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holder = CompletableFuture.supplyAsync(() -> export(permit, busy, () -> {
+            holding.countDown();
+            release.await(30, TimeUnit.SECONDS);
+        }));
+        try {
+            assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue();
+            // The same user is refused at once, another one waits for a turn and is then told to retry.
+            long start = System.nanoTime();
+            assertRateLimited(export(permit, busy, () -> fail("a second export of one user ran")));
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
+            assertRateLimited(export(permit, other, () -> fail("two exports ran at once")));
+
+            var ran = new AtomicBoolean();
+            var waiter = CompletableFuture.supplyAsync(() -> export(permit, other, () -> ran.set(true)));
+            Thread.sleep(200);
+            assertThat(ran).isFalse();
+            release.countDown();
+            assertThat(waiter.get(10, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
+            assertThat(ran).isTrue();
+        } finally {
+            release.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        }
+
+        // A session that ended while waiting renders nothing, and gives its turn back.
+        live.set(401);
+        var refused = export(permit, busy, () -> fail("a revoked session ran an export"));
+        assertThat(refused.getStatus()).isEqualTo(401);
+        assertThat(JSON.readTree(refused.getContentAsByteArray()).path("code").asText()).isEqualTo("SESSION_REVOKED");
+        live.set(200);
+        assertThat(export(permit, busy, () -> {}).getStatus()).isEqualTo(200);
+    }
+
+    private interface Rendering {
+        void run() throws Exception;
+    }
+
+    private static MockHttpServletResponse export(BoardExportPermit permit, UUID actor, Rendering rendering) {
+        var request = new MockHttpServletRequest("GET", "/api/v1/boards/" + BOARD + "/export/csv");
+        request.setAttribute(BoardOwnerAccess.SESSION, new SplitRuntimeEndpoints.OwnerDecision(
+                actor, Instant.now().plusSeconds(2), null, 200, null));
+        var response = new MockHttpServletResponse();
+        try {
+            permit.doFilter(request, response, (ignored, alsoIgnored) -> {
+                try {
+                    rendering.run();
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
+        } catch (Exception failure) {
+            throw new IllegalStateException(failure);
+        }
+        return response;
+    }
+
+    private static void assertRateLimited(MockHttpServletResponse response) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(response.getHeader("Retry-After")).isEqualTo("2");
+        assertThat(JSON.readTree(response.getContentAsByteArray()).path("code").asText())
+                .isEqualTo("RATE_LIMIT_EXCEEDED");
+    }
+
+    private static Instant at(LocalDate date, int hour) {
+        return date.atTime(hour, 0).toInstant(ZoneOffset.UTC);
+    }
+
+    private static UUID seedSprint(UUID board, String name, String status, LocalDate start, LocalDate end) {
+        return jdbc.queryForObject("""
+                INSERT INTO sprints (board_id, name, status, start_date, end_date, started_at)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, board, name, status, start, end,
+                "ACTIVE".equals(status) ? Timestamp.from(at(start, 0)) : null);
+    }
+
+    private static UUID seedTask(UUID column, String title, Integer points, UUID assignee, UUID sprint,
+            Instant due, Instant created) {
+        UUID task = jdbc.queryForObject("""
+                INSERT INTO tasks (column_id, title, "position", story_points, assignee_id, sprint_id, due_date,
+                                   created_at, updated_at)
+                VALUES (?, ?, 100, ?, ?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, column, title, points, assignee, sprint,
+                due == null ? null : Timestamp.from(due), Timestamp.from(created), Timestamp.from(created));
+        if (assignee != null) {
+            jdbc.update("INSERT INTO task_assignees (task_id, user_id) VALUES (?, ?)", task, assignee);
+        }
+        return task;
+    }
+
+    private static void seedHistory(UUID board, UUID task, Object... steps) {
+        String previous = null;
+        for (int step = 0; step < steps.length; step += 2) {
+            jdbc.update("""
+                    INSERT INTO task_status_transitions (board_id, task_id, from_category, to_category, occurred_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, board, task, previous, steps[step], Timestamp.from((Instant) steps[step + 1]));
+            previous = (String) steps[step];
+        }
+    }
+
+    private static void assertDurations(JsonNode report, int completed, double average, double median, double p85,
+            int... histogram) {
+        assertThat(report.path("completedCount").asInt()).isEqualTo(completed);
+        assertThat(report.path("averageHours").asDouble()).isEqualTo(average);
+        assertThat(report.path("medianHours").asDouble()).isEqualTo(median);
+        assertThat(report.path("p85Hours").asDouble()).isEqualTo(p85);
+        for (int bucket = 0; bucket < histogram.length; bucket++) {
+            assertThat(report.path("histogram").get(bucket).path("count").asInt()).isEqualTo(histogram[bucket]);
+        }
+    }
+
+    private static void assertFlow(JsonNode point, LocalDate date, int todo, int doing, int review, int done) {
+        assertThat(point.path("date").asText()).isEqualTo(date.toString());
+        assertThat(point.path("todoCount").asInt()).isEqualTo(todo);
+        assertThat(point.path("inProgressCount").asInt()).isEqualTo(doing);
+        assertThat(point.path("inReviewCount").asInt()).isEqualTo(review);
+        assertThat(point.path("doneCount").asInt()).isEqualTo(done);
+    }
+
+    private static void assertRemaining(JsonNode point, LocalDate date, double idealPoints, Integer points,
+            double idealTasks, Integer tasks) {
+        assertThat(point.path("date").asText()).isEqualTo(date.toString());
+        assertThat(point.path("idealRemainingPoints").asDouble()).isEqualTo(idealPoints);
+        assertThat(point.path("idealRemainingTasks").asDouble()).isEqualTo(idealTasks);
+        if (points == null) {
+            assertThat(point.hasNonNull("actualRemainingPoints")).isFalse();
+            assertThat(point.hasNonNull("actualRemainingTasks")).isFalse();
+        } else {
+            assertThat(point.path("actualRemainingPoints").asInt()).isEqualTo(points);
+            assertThat(point.path("actualRemainingTasks").asInt()).isEqualTo(tasks);
+        }
+    }
+
+    private static List<Object> readState(UUID board) {
+        return List.of(
+                count("SELECT count(*) FROM board_audit_events WHERE workspace_id=?", WORKSPACE),
+                count("SELECT count(*) FROM task_status_transitions WHERE board_id=?", board),
+                outboxRows(), HINTS.size(),
+                jdbc.queryForList("""
+                        SELECT t.id, t.version, t.updated_at FROM tasks t JOIN columns c ON c.id = t.column_id
+                        WHERE c.board_id = ? ORDER BY t.id
+                        """, board),
+                jdbc.queryForList("SELECT * FROM boards WHERE id = ?", board));
+    }
+
+    private static HttpRequest downloadRequest(String path, UUID actor) {
+        return HttpRequest.newBuilder(URI.create(base(gateway) + path))
+                .header("Authorization", "Bearer " + actor).build();
+    }
+
+    private static HttpResponse<byte[]> rawDownload(String path, UUID actor) throws Exception {
+        return HTTP.send(downloadRequest(path, actor), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static HttpResponse<byte[]> download(String path, UUID actor, int status) throws Exception {
+        var response = rawDownload(path, actor);
+        assertThat(response.statusCode()).as("GET %s %s", path,
+                response.statusCode() == status ? "" : new String(response.body(), StandardCharsets.UTF_8))
+                .isEqualTo(status);
+        return response;
+    }
+
+    private static void assertDownloadHeaders(HttpResponse<byte[]> response, String type, String filename) {
+        assertThat(response.headers().firstValue("Content-Type")).contains(type);
+        assertThat(response.headers().firstValue("Content-Disposition"))
+                .contains("attachment; filename=\"" + filename + "\"");
+        assertThat(String.join(", ", response.headers().allValues("Cache-Control")))
+                .contains("no-store", "private");
+        // X-Content-Type-Options is not asserted: the gateway relays a fixed header list without it, and the TLS
+        // edge (deploy/split/nginx-tls.conf) adds nosniff to every response.
     }
 
     private record FeatureBoard(String boardPath, UUID boardId, UUID columnId, UUID taskId) {
@@ -1788,7 +2408,8 @@ class BoardSplitHttpIntegrationTest {
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
                 null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).isEmpty();
+        // from-draft is served since W2B.3, so its service is now present.
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);
         String rules = "/api/v1/boards/" + BOARD + "/automation-rules";
         for (String path : List.of(rules, rules + "/executions")) {
             assertThat(json(call(owner, "GET", path, USER, null, null, 403)).path("code").asText())
@@ -1897,21 +2518,29 @@ class BoardSplitHttpIntegrationTest {
             }
             UUID actor = UUID.fromString(headers.getFirst("Authorization").substring("Bearer ".length()));
             UUID membership = actor.equals(FOREIGN_USER) ? FOREIGN_WORKSPACE : WORKSPACE;
-            String expires = Instant.now().plusSeconds(3).toString();
             var fields = path.split("/");
+            if (fields.length > 5 && path.startsWith("/internal/auth/workspaces/")) pause(ACCESS_DELAY_MS.get());
+            String expires = Instant.now().plusSeconds(3).toString();
             if (fields.length > 5 && path.startsWith("/internal/auth/workspaces/")) {
                 if (!ACCESS_AVAILABLE.get()) {
                     respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
                     return;
                 }
-                if (actor.equals(OUTSIDER) || !membership.toString().equals(fields[4])) {
+                if (actor.equals(OUTSIDER) || actor.toString().equals(REMOVED_MEMBER.get()) || !membership.toString().equals(fields[4])) {
                     respond(exchange, 403, Map.of("code", "FORBIDDEN"));
                     return;
                 }
                 if ("names".equals(fields[5])) {
+                    if (!NAMES_AVAILABLE.get()) {
+                        respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
+                        return;
+                    }
+                    if (REVOKE_AFTER_NAMES.get()) SESSION_REVOKED.set(true);
+                    if (REMOVE_AFTER_NAMES.get()) REMOVED_MEMBER.set(actor.toString());
                     var names = new LinkedHashMap<String, String>();
                     for (String id : fields[6].split(",")) {
-                        if (id.equals(MEMBER.toString())) names.put(id, "Board Member");
+                        if (FULL_NAMES.get().containsKey(id)) names.put(id, FULL_NAMES.get().get(id));
+                        else if (id.equals(MEMBER.toString())) names.put(id, "Board Member");
                         else if (!INCOMPLETE_NAMES.get()) names.put(id, null);
                     }
                     respond(exchange, 200, Map.of("actorUserId", actor, "expiresAt", expires, "names", names));
@@ -1936,6 +2565,14 @@ class BoardSplitHttpIntegrationTest {
             } else {
                 respond(exchange, 200, Map.of("id", actor, "actorUserId", actor, "expiresAt", expires));
             }
+        }
+    }
+
+    private static void pause(int millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

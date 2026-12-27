@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.devflow.board.api.CustomFieldType;
 import io.devflow.board.internal.BoardExportSnapshot.ExportCustomFieldDefinition;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -38,17 +37,6 @@ class CsvExportSanitizerTest {
 
         String row = CsvExportSanitizer.encodeRow(List.of("T-001", "Fix, \"quote\"", "=1+1"));
         assertThat(row).isEqualTo("T-001,\"Fix, \"\"quote\"\"\",'=1+1\r\n");
-    }
-
-    @Test
-    void prependsUtf8Bom() {
-        byte[] bytes = CsvExportSanitizer.toUtf8WithBom("Header\r\nTiếng Việt\r\n");
-        assertThat(bytes.length).isGreaterThan(3);
-        assertThat(bytes[0]).isEqualTo((byte) 0xEF);
-        assertThat(bytes[1]).isEqualTo((byte) 0xBB);
-        assertThat(bytes[2]).isEqualTo((byte) 0xBF);
-        assertThat(new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8))
-                .isEqualTo("Header\r\nTiếng Việt\r\n");
     }
 
     @Test

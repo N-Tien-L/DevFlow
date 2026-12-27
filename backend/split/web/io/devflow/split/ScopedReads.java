@@ -15,7 +15,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -57,14 +60,18 @@ final class ScopedReads {
         String signature = hmac(key, owner + path);
         var request = HttpRequest.newBuilder(URI.create(readOrigin.apply(owner) + path))
                 .timeout(timeout).header("X-Read", signature).build();
+        // The request timeout ends with the headers, so the whole answer gets its own.
+        var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            var response = exchange.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             if (response.statusCode() == 200 && matches(hmac(key, signature + response.body()),
                     response.headers().firstValue("X-Result").orElse(""))) return response.body();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-        } catch (java.io.IOException ignored) {
+        } catch (ExecutionException | TimeoutException ignored) {
             // A failed lookup must never become an empty decision.
+        } finally {
+            exchange.cancel(true);
         }
         throw new IllegalStateException("Owner read unavailable");
     }
@@ -85,13 +92,15 @@ final class ScopedReads {
     private static boolean isAllowedRead(String owner, String caller, String read) {
         return switch (owner) {
             case "auth" -> switch (read) {
-                case "member" -> "gitci".equals(caller) || "notification".equals(caller);
+                case "member" -> "gitci".equals(caller) || "notification".equals(caller) || "board".equals(caller);
                 case "actor" -> "gitci".equals(caller);
                 default -> false;
             };
             case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
             case "board" -> switch (read) {
                 case "board" -> "gitci".equals(caller) || "notification".equals(caller);
+                // The only thing Auth may ask: whether a board can be the default of a workspace.
+                case "default-board" -> "auth".equals(caller);
                 // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);

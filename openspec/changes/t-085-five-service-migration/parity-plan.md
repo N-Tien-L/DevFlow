@@ -231,7 +231,7 @@ the outbox accepts.
 | Beans | `BoardCustomFieldController`, `BoardCustomFieldService`, `BoardCustomFieldAndExportMetrics`, `BoardFilterPresetController`, `BoardFilterPresetService`, `BoardListAndBulkMetrics`, `BoardTaskTemplateController`, `BoardTaskTemplateService`, `TaskChecklistController`, `TaskChecklistService`, `TaskChecklistMetrics`, `BoardAutomationEngine`, `BoardAutomationMetrics` |
 | Files | `BoardRestConfiguration`, `BoardOwnerAccess` (assignee of "from template"), `BoardOwnerConfiguration` |
 | Calls | Board to Auth: role, assignee membership |
-| Extra tests | A task made from a template emits one `task.created`, no `task.assigned`, as in the monolith. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
+| Extra tests | A task made from a template emits one `task.created`, and one `task.assigned` for an assignee other than the author, because split Notification does not alert on `task.created`. A non-member assignee is refused. Port the custom field, preset, template and checklist tests |
 | Screens | Custom fields modal, saved filters bar, create from template, checklist section |
 | Risk | Templates and checklists require the automation engine as a constructor argument. It is harmless without rules, and rules stay closed until W2B.2. Rerun the task move tests |
 
@@ -319,7 +319,7 @@ the outbox accepts.
 | Field | Content |
 |---|---|
 | Beans | `WorkspaceController`, `WorkspaceService`, `WorkspaceInvitationService`, `WorkspaceAuditWriter`, `WorkspaceLifecycleLock`, `WorkspaceProperties`, invitation email, `WorkspaceSettingsController` (move deletion to its own controller first), `WorkspaceSettingsService` |
-| Calls | Auth to Board: `board` read, to check and show the default board. Board down hides the default board and nothing else |
+| Calls | Auth to Board: `default-board` read, to check and show the default board. Board down hides the default board and nothing else |
 | Files | `AuthRestConfiguration`, `AuthOwnerConfiguration` (preview is public), `ScopedReads`, `AuthApplication` |
 | Extra tests | Invitation for another email, revoked, expired and used twice, preview reveals no account, new member opens the workspace in Board, GitCI and Notification at once. Port `WorkspaceInvitationApiIntegrationTest` |
 | Screens | `/workspaces/new`, `/workspaces/{id}/members`, `/workspaces/{id}/settings`, `/invitations/accept` |
