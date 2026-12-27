@@ -202,6 +202,15 @@ class OwnedHistoryTest {
         execute(c, "UPDATE oauth_flows SET client_type='MOBILE', pkce_code_challenge='test', "
                 + "mobile_redirect_uri='test://callback', client_state='test'");
         reject(c, "23514", "UPDATE oauth_flows SET client_type='WEB'");
+        execute(c, "UPDATE oauth_flows SET intent='LINK', "
+                + "user_id=(SELECT id FROM users WHERE full_name='A')");
+        execute(c, "UPDATE oauth_flows SET intent='REAUTH'");
+        execute(c, """
+                INSERT INTO oauth_mobile_completions
+                    (user_id,intent,completion_hash,provider_user_id,provider_login,verified_emails,expires_at)
+                SELECT id,'REAUTH','completed',1279,'test','[]',now() FROM users WHERE full_name='A'
+                """);
+        reject(c, "23514", "UPDATE oauth_mobile_completions SET intent='LOGIN'");
         execute(c, "INSERT INTO verification_tokens(user_id,token_hash,type,expires_at) "
                 + "SELECT id,'token','OAUTH_MOBILE_HANDOFF',now() FROM users WHERE full_name='A'");
         reject(c, "23514", "UPDATE verification_tokens SET type='OAUTH_MFA_ENROLLMENT'");
@@ -214,6 +223,8 @@ class OwnedHistoryTest {
         execute(c, "UPDATE verification_tokens SET type='OAUTH_MFA_ENROLLMENT',family_id=(SELECT id FROM auth_session_families), "
                 + "session_token_version=0");
         assertEquals(1, count(c, "SELECT count(*) FROM refresh_tokens WHERE session_token_version=0"));
+        reject(c, "23514", "UPDATE oauth_flows SET intent='MFA_ENROLLMENT',"
+                + "family_id=(SELECT id FROM auth_session_families), session_token_version=0");
         assertEquals("23503", assertThrows(SQLException.class, () -> execute(c, """
                 INSERT INTO refresh_tokens(id,family_id,user_id,expires_at)
                 SELECT gen_random_uuid(),f.id,u.id,now()+interval '1 hour'

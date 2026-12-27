@@ -85,6 +85,11 @@ class NotificationSplitHttpIntegrationTest {
     private static ServletWebServerApplicationContext gateway;
     private static HttpServer authReads;
     private static HttpServer boardReads;
+    private static HttpServer expo;
+    private static final List<JsonNode> PUSHED = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Long> COMMITTED = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final AtomicReference<String> UNREGISTERED = new AtomicReference<>();
+    private static final AtomicReference<Integer> EXPO_STATUS = new AtomicReference<>();
     private static DriverManagerDataSource data;
     private static com.zaxxer.hikari.HikariDataSource pool;
     private static JdbcTemplate jdbc;
@@ -120,20 +125,40 @@ class NotificationSplitHttpIntegrationTest {
         });
         boardReads.start();
 
+        expo = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
+        expo.createContext("/push", exchange -> {
+            try (exchange) {
+                var messages = JSON.readTree(exchange.getRequestBody());
+                messages.forEach(PUSHED::add);
+                // Read on another connection, so only a committed item is visible.
+                messages.forEach(message -> COMMITTED.add(jdbc.queryForObject("SELECT count(*) FROM notifications WHERE id = ?",
+                        Long.class, UUID.fromString(message.path("data").path("notificationId").asText()))));
+                var tickets = new java.util.ArrayList<String>();
+                messages.forEach(message -> tickets.add(message.path("to").asText().equals(UNREGISTERED.get())
+                        ? "{\"status\":\"error\",\"details\":{\"error\":\"DeviceNotRegistered\"}}" : "{\"status\":\"ok\"}"));
+                byte[] body = ("{\"data\":" + tickets + "}").getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(EXPO_STATUS.get(), body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        expo.start();
+
         // The same pool limits as the running service.
         var config = new com.zaxxer.hikari.HikariConfig();
         config.setDataSource(data);
         config.setMaximumPoolSize(3);
         config.setConnectionTimeout(4000);
         pool = new com.zaxxer.hikari.HikariDataSource(config);
-        auth = start("auth", Map.of("liveAuthDecisions", new TestAuth()),
+        auth = start("auth", Map.of("liveAuthDecisions", new TestAuth(), "membershipReads", new TestMemberships()),
                 "--devflow.split.internal-secret-file=" + keyFile);
         owner = start("notification", Map.of("notificationClock", testClock()),
                 "--devflow.split.internal-secret-file=" + keyFile,
                 "--devflow.split.auth-url=" + base(auth),
                 "--devflow.split.auth-reads-url=http://127.0.0.1:" + authReads.getAddress().getPort(),
                 "--devflow.split.board-reads-url=http://127.0.0.1:" + boardReads.getAddress().getPort(),
-                "--devflow.notification.push.max-devices-per-user=3");
+                "--devflow.notification.push.max-devices-per-user=3",
+                "--devflow.notification.push.enabled=true", "--devflow.notification.push.initial-backoff=1ms",
+                "--devflow.notification.push.api-url=http://127.0.0.1:" + expo.getAddress().getPort() + "/push");
         gateway = start("", Map.of(), "--devflow.split.internal-secret-file=" + keyFile,
                 "--devflow.split.auth-url=" + base(auth), "--devflow.split.notification-url=" + base(owner));
     }
@@ -145,6 +170,7 @@ class NotificationSplitHttpIntegrationTest {
         if (auth != null) auth.close();
         if (boardReads != null) boardReads.stop(0);
         if (authReads != null) authReads.stop(0);
+        if (expo != null) expo.stop(0);
         if (pool != null) pool.close();
         HTTP.close();
         POSTGRES.close();
@@ -163,6 +189,10 @@ class NotificationSplitHttpIntegrationTest {
         SESSIONS.set(AuthDecisionStatus.ALLOW);
         OWNER_SESSIONS.set(null);
         WRITE_ACCESS.set(AuthDecisionStatus.ALLOW);
+        PUSHED.clear();
+        COMMITTED.clear();
+        UNREGISTERED.set("");
+        EXPO_STATUS.set(200);
         jdbc.execute("""
                 TRUNCATE notification_device_tokens, notifications, notification_receipts,
                          notification_mutes, notification_channels, notification_email_outbox,
@@ -273,6 +303,11 @@ class NotificationSplitHttpIntegrationTest {
                 broker.declareAndBindDestinationQueue("notification");
                 var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
                         new NotificationScopedReadGateway() {
+                            @Override
+                            public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                                return java.util.Optional.of(new UUID(0, 1));
+                            }
+
                             public boolean isWorkspaceMember(UUID workspace, UUID actor) { return user.equals(actor); }
                             public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return List.of(user); }
                         });
@@ -572,28 +607,236 @@ class NotificationSplitHttpIntegrationTest {
         }
     }
 
+    @Test
+    void newAlertsPushOnceAfterCommitAndSummariesNeverPush() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        UUID pipeline = UUID.randomUUID();
+        var failure = ciFailure(pipeline);
+        var summary = ciSummary(pipeline);
+
+        assertThat(alert(failure)).containsExactly(TOKEN);
+        assertThat(PUSHED.getFirst().path("data").path("referenceId").asText()).isEqualTo(TASK.toString());
+        assertThat(COMMITTED).containsExactly(1L);
+        assertThat(alert(failure)).isEmpty();
+        assertThat(alert(summary)).isEmpty();
+        assertThat(inbox()).containsExactly("The parser rejected a date.");
+
+        // The summary can win the race. The late failure still pushes once, without the AI text.
+        UUID second = UUID.randomUUID();
+        assertThat(alert(ciSummary(second))).isEmpty();
+        assertThat(alert(ciFailure(second))).containsExactly(TOKEN);
+        assertThat(PUSHED.getFirst().path("body").asText()).startsWith("A CI run failed");
+        assertThat(inbox()).containsExactly("The parser rejected a date.", "The parser rejected a date.");
+    }
+
+    @Test
+    void mutesAndClosedChannelsWithholdAlertsAndKeepTheReceipt() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        for (var target : Map.of("WORKSPACE", WORKSPACE, "BOARD", BOARD, "TASK", TASK).entrySet()) {
+            call("POST", API + "/mute", USER_JWT, mute(target.getKey(), target.getValue()), 204);
+            var assigned = boardEvent("task.assigned");
+            assertThat(alert(assigned)).as(target.getKey()).isEmpty();
+            assertThat(inbox()).as(target.getKey()).isEmpty();
+            assertThat(count("SELECT count(*) FROM notification_receipts WHERE event_id = '"
+                    + assigned.eventId() + "'")).isOne();
+            // Updates without a channel setting stay in the inbox and only lose their push.
+            assertThat(alert(boardEvent("task.status_changed"))).as(target.getKey()).isEmpty();
+            assertThat(inbox()).as(target.getKey()).hasSize(1);
+            jdbc.execute("TRUNCATE notification_mutes, notifications");
+        }
+        call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC", "").replace(
+                "\"CI_FAILURE\":{\"inApp\":true", "\"CI_FAILURE\":{\"inApp\":false"), 200);
+        assertThat(alert(ciFailure(UUID.randomUUID()))).isEmpty();
+        assertThat(inbox()).isEmpty();
+        assertThat(alert(boardEvent("task.assigned"))).containsExactly(TOKEN);
+    }
+
+    @Test
+    void quietHoursAndSnoozeHoldPushesUnlessACriticalAlertMayBypass() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        String overnight = ",\"quietHoursEnabled\":true,\"quietHoursStart\":\"22:00\",\"quietHoursEnd\":\"07:00\"";
+        call("PUT", API + "/preferences", USER_JWT, prefs(0, "UTC", overnight), 200);
+        assertThat(alert(boardEvent("task.assigned"))).containsExactly(TOKEN);
+        for (String time : List.of("2026-12-20T22:00:00Z", "2026-12-21T06:59:00Z")) {
+            NOW.set(Instant.parse(time));
+            assertThat(alert(boardEvent("task.assigned"))).as(time).isEmpty();
+            assertThat(alert(ciFailure(UUID.randomUUID()))).as(time).containsExactly(TOKEN);
+        }
+        NOW.set(Instant.parse("2026-12-21T07:00:00Z"));
+        assertThat(alert(boardEvent("task.assigned"))).containsExactly(TOKEN);
+
+        call("PUT", API + "/preferences", USER_JWT, prefs(1, "UTC",
+                ",\"quietHoursEnabled\":false,\"snoozeUntil\":\"2026-12-21T09:00:00Z\""), 200);
+        assertThat(alert(boardEvent("task.assigned"))).isEmpty();
+        assertThat(alert(ciFailure(UUID.randomUUID()))).containsExactly(TOKEN);
+        call("PUT", API + "/preferences", USER_JWT, prefs(2, "UTC", ",\"criticalBypassEnabled\":false"), 200);
+        assertThat(alert(ciFailure(UUID.randomUUID()))).isEmpty();
+        NOW.set(Instant.parse("2026-12-21T09:00:00Z"));
+        assertThat(alert(ciFailure(UUID.randomUUID()))).containsExactly(TOKEN);
+
+        call("PUT", API + "/preferences", USER_JWT, prefs(3, "UTC",
+                ",\"pushEnabled\":false,\"criticalBypassEnabled\":true"), 200);
+        assertThat(alert(ciFailure(UUID.randomUUID()))).isEmpty();
+        assertThat(inbox()).as("push settings never hide inbox items").hasSize(11);
+    }
+
+    @Test
+    void providerFailuresAreBoundedAndOnlyUnregisteredDevicesAreRevoked() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        call("POST", API + "/devices", USER_JWT, device(deviceToken(2), "ANDROID", "Tablet"), 200);
+        EXPO_STATUS.set(503);
+        assertThat(alert(boardEvent("task.assigned"))).hasSize(6);
+        assertThat(inbox()).hasSize(1);
+
+        EXPO_STATUS.set(200);
+        UNREGISTERED.set(TOKEN);
+        assertThat(alert(boardEvent("task.assigned"))).containsExactlyInAnyOrder(TOKEN, deviceToken(2));
+        assertThat(alert(boardEvent("task.assigned"))).containsExactly(deviceToken(2));
+        assertThat(inbox()).hasSize(3);
+
+        // A transferred phone stops receiving its previous owner's alerts.
+        call("POST", API + "/devices", OTHER_JWT, device(deviceToken(2), "ANDROID", "Tablet"), 200);
+        assertThat(alert(boardEvent("task.assigned"))).isEmpty();
+    }
+
+    @Test
+    void aFailedRecipientLookupRetriesTheWholeFanoutWithoutDuplicates() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        call("POST", API + "/devices", OTHER_JWT, device(deviceToken(2), "IOS", "iPhone"), 200);
+        var failure = ciFailure(UUID.randomUUID());
+        var available = new AtomicBoolean();
+        var consumer = pushingConsumer(actor -> {
+            if (actor.equals(other) && !available.get()) throw new IllegalStateException("Auth is down");
+            return true;
+        }, List.of(user, other, user));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.consume(failure, NOW.get()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(pushedTokens()).isEmpty();
+        assertThat(count("SELECT count(*) FROM notifications")).isZero();
+
+        available.set(true);
+        assertThat(consumer.consume(failure, NOW.get())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(pushedTokens()).containsExactlyInAnyOrder(TOKEN, deviceToken(2));
+        assertThat(count("SELECT count(*) FROM notifications")).isEqualTo(2);
+    }
+
+    @Test
+    void aMuteStillStopsAPushThatIsWaiting() throws Exception {
+        call("POST", API + "/devices", USER_JWT, device(TOKEN, "IOS", "iPhone"), 200);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        owner.getBean("notificationPushExecutor", org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class)
+                .submit(() -> release.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        try {
+            pushingConsumer(user::equals, List.of(user)).consume(ciFailure(UUID.randomUUID()), NOW.get());
+            call("POST", API + "/mute", USER_JWT, mute("BOARD", BOARD), 204);
+        } finally {
+            release.countDown();
+        }
+        assertThat(pushedTokens()).isEmpty();
+        assertThat(inbox()).hasSize(1);
+    }
+
+    @Test
+    void pushIsRequestedOnlyAfterEveryRecipientCommitted() throws Exception {
+        var visible = new java.util.ArrayList<Long>();
+        var consumer = new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
+                reads(actor -> true, List.of(user, other)), (type, recipient, board, item) -> visible.add(
+                        count("SELECT count(*) FROM notifications WHERE event_id = '" + item.eventId() + "'")));
+        var failure = ciFailure(UUID.randomUUID());
+        jdbc.execute("ALTER TABLE notifications ADD CONSTRAINT second_insert_fails CHECK (recipient_id <> '" + other + "')");
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.consume(failure, NOW.get()))
+                    .isInstanceOf(java.sql.SQLException.class);
+        } finally {
+            jdbc.execute("ALTER TABLE notifications DROP CONSTRAINT second_insert_fails");
+        }
+        assertThat(visible).isEmpty();
+        assertThat(count("SELECT count(*) FROM notifications")).isZero();
+        assertThat(consumer.consume(failure, NOW.get())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(visible).containsExactly(2L, 2L);
+    }
+
+    /** Consumes one event for the assigned user and returns the tokens Expo received for it. */
+    private static List<String> alert(SplitEventEnvelope event) throws Exception {
+        PUSHED.clear();
+        pushingConsumer(user::equals, List.of(user, outsider)).consume(event, NOW.get());
+        return pushedTokens();
+    }
+
+    private static NotificationSplitConsumer pushingConsumer(java.util.function.Predicate<UUID> member,
+            List<UUID> assignees) {
+        var delivery = owner.getBean(io.devflow.notification.internal.NotificationDelivery.class);
+        return new NotificationSplitConsumer(data, new JdbcSplitTransportStore(data, null),
+                reads(member, assignees), delivery::push);
+    }
+
+    private static NotificationScopedReadGateway reads(java.util.function.Predicate<UUID> member,
+            List<UUID> assignees) {
+        return new NotificationScopedReadGateway() {
+            public boolean isWorkspaceMember(UUID workspace, UUID actor) { return member.test(actor); }
+            public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) { return assignees; }
+            public java.util.Optional<UUID> activeBoardId(UUID workspace, UUID task) {
+                return java.util.Optional.of(BOARD);
+            }
+        };
+    }
+
+    private static List<String> pushedTokens() throws Exception {
+        // The push pool has one core thread and a queue, so this task runs after every earlier push.
+        owner.getBean("notificationPushExecutor", org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor.class)
+                .submit(() -> { }).get();
+        return PUSHED.stream().map(message -> message.path("to").asText()).toList();
+    }
+
+    private static List<String> inbox() {
+        return jdbc.queryForList("SELECT content FROM notifications WHERE recipient_id = ?", String.class, user);
+    }
+
+    private static SplitEventEnvelope boardEvent(String type) {
+        return event(UUID.randomUUID(), type, "board", TASK,
+                "{\"taskId\":\"" + TASK + "\",\"assigneeId\":\"" + user + "\"}");
+    }
+
+    private static SplitEventEnvelope ciFailure(UUID pipeline) {
+        return event(io.devflow.common.event.CiTaskFailedEvent.idFor(pipeline, TASK), "ci.task_failed", "gitci", TASK,
+                "{\"taskId\":\"" + TASK + "\",\"pipelineId\":\"" + pipeline + "\"}");
+    }
+
+    private static SplitEventEnvelope ciSummary(UUID pipeline) {
+        return event(UUID.randomUUID(), "ci.failure_summarized", "ai", pipeline,
+                "{\"pipelineId\":\"" + pipeline + "\",\"summary\":\"The parser rejected a date.\"}");
+    }
+
+    private static SplitEventEnvelope event(UUID id, String type, String producer, UUID aggregate, String payload) {
+        Long cursor = jdbc.queryForObject("SELECT coalesce(max(last_sequence), 0) FROM split_transport_cursors "
+                + "WHERE producer = ? AND aggregate_id = ?", Long.class, producer, aggregate);
+        return new SplitEventEnvelope(id, type, 1, START, UUID.randomUUID(), aggregate, WORKSPACE, aggregate,
+                producer, "notification", cursor + 1, payload);
+    }
+
     private static int owned(String method, String path) {
         return status(owner, method, API + path, USER_JWT, null, true);
     }
 
     private static int signed(String method, String path, Instant deadline) {
         try {
-            return HTTP.send(HttpRequest.newBuilder(URI.create(base(owner) + API + path)).header("Authorization", "Bearer " + USER_JWT)
-                    .method(method, HttpRequest.BodyPublishers.noBody())
-                    .headers(signature(method, API + path, deadline)).build(),
+            var request = HttpRequest.newBuilder(URI.create(base(owner) + API + path))
+                    .header("Authorization", "Bearer " + USER_JWT).method(method, HttpRequest.BodyPublishers.noBody());
+            return HTTP.send(request.headers(signature(request, method, null, deadline)).build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (java.io.IOException | InterruptedException failure) {
             throw new IllegalStateException(failure);
         }
     }
 
-    private static String[] signature(String method, String path, Instant deadline) {
-        String ts = Long.toString(Instant.now().getEpochSecond());
-        String signed = "gateway|" + method + "|" + path + "|" + ts + (deadline == null ? "" : "|" + deadline);
-        var headers = new java.util.ArrayList<>(List.of("X-Split-Caller", "gateway", "X-Split-Ts", ts,
-                "X-Split-Sig", SplitRuntimeEndpoints.hmac(KEY, signed)));
-        if (deadline != null) headers.addAll(List.of("X-Split-Deadline", deadline.toString()));
-        return headers.toArray(String[]::new);
+    private static String[] signature(HttpRequest.Builder builder, String method, String body, Instant deadline) {
+        var request = builder.copy().build();
+        String query = request.uri().getRawQuery();
+        return RequestSignature.sign(KEY, "gateway", method,
+                request.uri().getRawPath() + (query == null ? "" : "?" + query), deadline, "127.0.0.1",
+                request.headers()::allValues, body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8))
+                .entrySet().stream().flatMap(header -> java.util.stream.Stream.of(header.getKey(), header.getValue()))
+                .toArray(String[]::new);
     }
 
     private static int registered(String jwt, String body) {
@@ -608,7 +851,7 @@ class NotificationSplitHttpIntegrationTest {
                             : HttpRequest.BodyPublishers.ofString(body));
             if (body != null) request.header("Content-Type", "application/json");
             if (signed) {
-                request.headers(signature(method, path, Instant.now().plusSeconds(2)));
+                request.headers(signature(request, method, body, Instant.now().plusSeconds(2)));
             }
             return HTTP.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         } catch (java.io.IOException | InterruptedException failure) {
@@ -640,8 +883,7 @@ class NotificationSplitHttpIntegrationTest {
                 "ChatWebhookDeliveryScheduler", "ChatWebhookEventListeners", "ChatWebhookCleanup",
                 "NotificationHealthController", "NotificationDigests", "NotificationEmailWorker", "NotificationEmailScheduler",
                 "NotificationEmailSender", "NotificationSmtpTransport", "NotificationEventListeners",
-                "NotificationEmailCleanup", "NotificationWebSocketConfiguration", "NotificationWorkspaceErasure",
-                "ExpoPushClient", "ExpoPushDispatcher")) {
+                "NotificationEmailCleanup", "NotificationWebSocketConfiguration", "NotificationWorkspaceErasure")) {
             var excluded = Class.forName("io.devflow.notification.internal." + type);
             assertThat(owner.getBeanNamesForType(excluded)).as(type).isEmpty();
         }
@@ -722,8 +964,8 @@ class NotificationSplitHttpIntegrationTest {
         if (body != null) request.header("Content-Type", "application/json");
         if (jwt != null) request.header("Authorization", "Bearer " + jwt);
         if (internal != null) {
-            var headers = signature(method, uri.getRawPath(), Instant.now().plusSeconds(2));
-            if (!internal.equals("signed")) headers[5] = "invalid";
+            var headers = signature(request, method, body, Instant.now().plusSeconds(2));
+            if (!internal.equals("signed")) headers[headers.length - 1] = "invalid";
             request.headers(headers);
         }
         var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
@@ -760,6 +1002,12 @@ class NotificationSplitHttpIntegrationTest {
                   "DEADLINE_RISK":{"inApp":true,"email":"OFF"}
                 }%s}
                 """.formatted(version, zone, extra);
+    }
+
+    private static final class TestMemberships implements MembershipReads {
+        @Override public java.util.Optional<String> role(UUID user, UUID workspace) { return java.util.Optional.of("MEMBER"); }
+        @Override public List<WorkspaceItem> workspaces(UUID user) { return List.of(); }
+        @Override public java.util.Set<UUID> members(UUID workspace, List<UUID> users) { return java.util.Set.of(); }
     }
 
     private static final class TestAuth implements InternalAuthDecisionService {

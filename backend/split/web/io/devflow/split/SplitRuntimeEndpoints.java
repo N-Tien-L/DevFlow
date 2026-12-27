@@ -22,7 +22,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,11 +58,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final String FORGED_CALLER = "FORGED_INTERNAL_CALLER";
     private static final String AUTH_UNAVAILABLE = AuthDecisionResponse.CODE_DEPENDENCY_UNAVAILABLE;
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String HEADER_INTERNAL_CALLER = "X-Split-Caller";
-    private static final String HEADER_INTERNAL_TS = "X-Split-Ts";
-    private static final String HEADER_INTERNAL_SIG = "X-Split-Sig";
-    private static final String HEADER_INTERNAL_DEADLINE = "X-Split-Deadline";
-    private static final String HEADER_INTERNAL_CLIENT_IP = "X-Split-Client-Ip";
     /** Time the owner leaves for its answer to reach the gateway before the gateway gives up. */
     private static final Duration ANSWER_MARGIN = Duration.ofMillis(100);
     private static final List<String> REQUEST_HEADERS = List.of(HttpHeaders.AUTHORIZATION,
@@ -74,7 +68,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             HttpHeaders.COOKIE, HttpHeaders.USER_AGENT, HttpHeaders.ORIGIN);
     private static final List<String> RESPONSE_HEADERS = List.of(HttpHeaders.CONTENT_TYPE,
             HttpHeaders.CACHE_CONTROL, HttpHeaders.ETAG, HttpHeaders.LOCATION, HttpHeaders.WWW_AUTHENTICATE, HttpHeaders.RETRY_AFTER,
-            HttpHeaders.SET_COOKIE, "Referrer-Policy", SplitAuthHeaders.HEADER_CORRELATION_ID, "X-Correlation-Id");
+            "Referrer-Policy", SplitAuthHeaders.HEADER_CORRELATION_ID, "X-Correlation-Id");
 
     private final String owner;
     private final InternalAuthDecisionService auth;
@@ -128,23 +122,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return ResponseEntity.ok(Map.of("status", "UP", "service", "ai"));
     }
 
-    ResponseEntity<?> authProviders() {
-        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(
-                Map.of("githubEnabled", true, "restrictedPrebindingOnly", true, "registrationOpen", false));
-    }
-
-    ResponseEntity<?> authMe(HttpServletRequest request) {
-        return evaluate(request, null, InternalCallerOperation.AUTH_VERIFY_SESSION,
-                decision -> ResponseEntity.ok(Map.of("id", decision.actorUserId())));
-    }
-
     /** Private answer to another service or the gateway. Never reachable through the gateway. */
     ResponseEntity<?> decide(HttpServletRequest request, UUID workspaceId) {
         return evaluatePrivately(request, workspaceId, workspaceId == null
                 ? InternalCallerOperation.AUTH_VERIFY_SESSION : InternalCallerOperation.AUTH_CHECK_WRITE_ACCESS,
                 decision -> {
                     var body = answer(decision);
-                    if (workspaceId != null && memberships != null) {
+                    if (workspaceId != null) {
                         var role = memberships.role(decision.actorUserId(), workspaceId);
                         if (role.isEmpty()) {
                             return problem(403, AuthDecisionResponse.CODE_FORBIDDEN);
@@ -203,9 +187,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         if (board == null) {
             return problem(503, "BOARD_DEPENDENCY_UNAVAILABLE");
         }
-        ResponseEntity<?> denied = verifyBoardWorkspaceAccess(workspaceId, request);
-        if (denied != null) {
-            return denied;
+        var access = boardAccess(workspaceId, request);
+        if (access.status() != 200) {
+            return problem(access.status(), access.code());
         }
         Optional<List<BoardItem>> boards = board.list(workspaceId);
         return boards.isPresent()
@@ -224,14 +208,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
                 || body.title() == null || body.title().isBlank()) {
             return problem(400, "VALIDATION_FAILED");
         }
-        ResponseEntity<?> denied = verifyBoardWorkspaceAccess(body.workspaceId(), request);
-        if (denied != null) {
-            return denied;
+        var access = boardAccess(body.workspaceId(), request);
+        if (access.status() != 200) {
+            return problem(access.status(), access.code());
         }
-        UUID verifiedActorId = extractVerifiedActorId(body.workspaceId(), request);
         List<UUID> assignees = body.assigneeIds() == null ? List.of() : body.assigneeIds();
         BoardActionOutcome outcome = boardWriter.createTask(
-                body.workspaceId(), body.boardId(), columnId, body.title().trim(), assignees, verifiedActorId);
+                body.workspaceId(), body.boardId(), columnId, body.title().trim(), assignees, access.actorUserId());
         if (!outcome.succeeded()) {
             return problem(outcome.httpStatus(), outcome.problemCode() == null ? "BOARD_ERROR" : outcome.problemCode());
         }
@@ -250,9 +233,9 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         if (body == null || body.workspaceId() == null || body.targetColumnId() == null || body.expectedVersion() < 1) {
             return problem(400, "VALIDATION_FAILED");
         }
-        ResponseEntity<?> denied = verifyBoardWorkspaceAccess(body.workspaceId(), request);
-        if (denied != null) {
-            return denied;
+        var access = boardAccess(body.workspaceId(), request);
+        if (access.status() != 200) {
+            return problem(access.status(), access.code());
         }
         BoardActionOutcome outcome = boardWriter.moveTask(
                 body.workspaceId(), taskId, body.targetColumnId(), body.expectedVersion());
@@ -303,9 +286,12 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             case NOTIFICATION -> notificationUrl;
             case GITCI -> gitciUrl;
         };
-        String query = incoming.getQueryString();
-        String pathAndQuery = path + (query == null ? "" : "?" + query);
-        try {
+        String pathAndQuery = RequestSignature.target(path, incoming.getQueryString());
+        try (var buffered = RequestSignature.readBody(incoming)) {
+            if (buffered.status() != 200) {
+                return problem(buffered.status(), buffered.code());
+            }
+            byte[] body = buffered.bytes();
             var request = newUpstream(origin, pathAndQuery);
             copyHeaders(REQUEST_HEADERS, incoming, request);
             if (target == ServiceOwner.AUTH) {
@@ -315,12 +301,13 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             if (budget.compareTo(ANSWER_MARGIN) <= 0) {
                 return problem(503, "UPSTREAM_UNAVAILABLE");
             }
-            signInternalCaller(request, owner.isEmpty() ? "gateway" : owner, incoming.getMethod(), path,
-                    deadline.minus(ANSWER_MARGIN), incoming.getRemoteAddr());
-            var stream = incoming.getInputStream();
-            var body = incoming.getContentLengthLong() > 0 || incoming.getHeader("Transfer-Encoding") != null
-                    ? HttpRequest.BodyPublishers.ofInputStream(() -> stream) : HttpRequest.BodyPublishers.noBody();
-            return send(request.method(incoming.getMethod(), body).timeout(budget).build(), budget);
+            signInternalCaller(request, owner.isEmpty() ? "gateway" : owner, incoming.getMethod(), pathAndQuery,
+                    deadline.minus(ANSWER_MARGIN), incoming.getRemoteAddr(), body);
+            var publisher = body.length == 0 ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofByteArray(body);
+            // Only Auth owns browser cookies.
+            return send(request.method(incoming.getMethod(), publisher).timeout(budget).build(), budget,
+                    target == ServiceOwner.AUTH);
         } catch (IllegalArgumentException | IOException malformed) {
             return problem(400, "INVALID_PROXY_REQUEST");
         }
@@ -347,17 +334,19 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         }
     }
 
-    private ResponseEntity<?> verifyBoardWorkspaceAccess(UUID workspaceId, HttpServletRequest request) {
-        if (internalHmacKey != null && !verifyInternalCallerSignature(request, "gateway")) {
-            return problem(403, FORGED_CALLER);
+    /** One live decision within the gateway's deadline. Its actor and expiry bind the write that follows. */
+    private OwnerDecision boardAccess(UUID workspaceId, HttpServletRequest request) {
+        Instant deadline = Instant.now().plus(PROXY_BUDGET);
+        if (internalHmacKey != null) {
+            var gateway = verifyGateway(request, deadline);
+            if (gateway.status() != 200) {
+                return gateway;
+            }
+            deadline = gateway.expiresAt();
         }
-        String path = accessPath(workspaceId);
-        ResponseEntity<?> decision = readFromAuth("board", path, bearerHeader(request), correlationId(request));
-        if (decision.getStatusCode().value() != 200) {
-            return decision.getStatusCode().is4xxClientError()
-                    ? decision : problem(503, AUTH_UNAVAILABLE);
-        }
-        return null;
+        var access = checkWorkspaceAccess(request, workspaceId, deadline);
+        return access.status() != 200 || Instant.now().isBefore(access.expiresAt())
+                ? access : OwnerDecision.unavailable();
     }
 
     static String accessPath(UUID workspaceId) {
@@ -415,8 +404,8 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
             var builder = newUpstream(authUrl, path).timeout(budget)
                     .header(HttpHeaders.AUTHORIZATION, authorization)
                     .header(SplitAuthHeaders.HEADER_CORRELATION_ID, correlation);
-            signInternalCaller(builder, caller, "GET", path, null, null);
-            return send(builder.GET().build(), budget);
+            signInternalCaller(builder, caller, "GET", path, null, null, new byte[0]);
+            return send(builder.GET().build(), budget, false);
         } catch (IllegalArgumentException malformed) {
             return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);
         }
@@ -427,12 +416,14 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
      * stop here. {@code expiresAt} is the earlier of both deadlines.
      */
     OwnerDecision verifyGateway(HttpServletRequest request, Instant deadline) {
-        if (internalHmacKey == null || !verifyInternalCallerSignature(request, "gateway")) {
+        String client = clientAddress(request);
+        if (internalHmacKey == null || !verifyInternalCallerSignature(request, "gateway")
+                || client == null || client.isBlank()) {
             return OwnerDecision.denied(403, FORGED_CALLER);
         }
         Instant callerDeadline;
         try {
-            callerDeadline = Instant.parse(String.valueOf(singleHeader(request, HEADER_INTERNAL_DEADLINE)));
+            callerDeadline = Instant.parse(String.valueOf(RequestSignature.single(request, RequestSignature.DEADLINE)));
         } catch (java.time.DateTimeException missing) {
             return OwnerDecision.denied(403, FORGED_CALLER);
         }
@@ -455,7 +446,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
 
     /** The client address the gateway saw. Trust it only after {@link #verifyGateway}. */
     static String clientAddress(HttpServletRequest request) {
-        return singleHeader(request, HEADER_INTERNAL_CLIENT_IP);
+        return RequestSignature.single(request, RequestSignature.CLIENT_ADDRESS);
     }
 
     /** Workspaces of the current session's user, for reads that span them. */
@@ -570,32 +561,20 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return first.compareTo(second) < 0 ? first : second;
     }
 
-    private void signInternalCaller(HttpRequest.Builder builder, String caller, String method, String path,
-                                    Instant deadline, String clientAddress) {
-        if (internalHmacKey == null) {
-            return;
+    private void signInternalCaller(HttpRequest.Builder builder, String caller, String method, String target,
+                                    Instant deadline, String clientAddress, byte[] body) {
+        if (internalHmacKey != null) {
+            var headers = builder.copy().build().headers();
+            RequestSignature.sign(internalHmacKey, caller, method, target, deadline, clientAddress,
+                    headers::allValues, body).forEach(builder::header);
         }
-        String ts = Long.toString(Instant.now().getEpochSecond());
-        String signed = caller + "|" + method + "|" + path + "|" + ts;
-        if (deadline != null) {
-            signed += "|" + deadline;
-            builder.header(HEADER_INTERNAL_DEADLINE, deadline.toString());
-        }
-        if (clientAddress != null) {
-            signed += "|" + clientAddress;
-            builder.header(HEADER_INTERNAL_CLIENT_IP, clientAddress);
-        }
-        String sig = hmac(internalHmacKey, signed);
-        builder.header(HEADER_INTERNAL_CALLER, caller)
-                .header(HEADER_INTERNAL_TS, ts)
-                .header(HEADER_INTERNAL_SIG, sig);
     }
 
     private String resolveVerifiedCaller(HttpServletRequest request, String fallbackCaller) {
         if (internalHmacKey == null) {
             return fallbackCaller;
         }
-        String caller = request.getHeader(HEADER_INTERNAL_CALLER);
+        String caller = request.getHeader(RequestSignature.CALLER);
         if (caller == null || caller.isBlank()) {
             return null;
         }
@@ -603,33 +582,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     private boolean verifyInternalCallerSignature(HttpServletRequest request, String expectedCaller) {
-        if (internalHmacKey == null) {
-            return true;
-        }
-        String caller = singleHeader(request, HEADER_INTERNAL_CALLER);
-        String tsRaw = singleHeader(request, HEADER_INTERNAL_TS);
-        String sig = singleHeader(request, HEADER_INTERNAL_SIG);
-        if (caller == null || !caller.equals(expectedCaller) || tsRaw == null || sig == null) {
-            return false;
-        }
-        try {
-            long ts = Long.parseLong(tsRaw);
-            long now = Instant.now().getEpochSecond();
-            if (ts < now - 60 || ts > now + 60) {
-                return false;
-            }
-            String signed = caller + "|" + request.getMethod() + "|" + request.getRequestURI() + "|" + tsRaw;
-            if (request.getHeader(HEADER_INTERNAL_DEADLINE) != null) {
-                signed += "|" + singleHeader(request, HEADER_INTERNAL_DEADLINE);
-            }
-            if (request.getHeader(HEADER_INTERNAL_CLIENT_IP) != null) {
-                signed += "|" + singleHeader(request, HEADER_INTERNAL_CLIENT_IP);
-            }
-            String expected = hmac(internalHmacKey, signed);
-            return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), sig.getBytes(StandardCharsets.UTF_8));
-        } catch (NumberFormatException ex) {
-            return false;
-        }
+        return internalHmacKey == null || RequestSignature.verify(internalHmacKey, expectedCaller, request);
     }
 
     static byte[] loadInternalHmacKey() {
@@ -663,13 +616,17 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return HttpRequest.newBuilder(URI.create(origin.toString() + pathAndQuery)).timeout(PROXY_BUDGET);
     }
 
-    private ResponseEntity<?> send(HttpRequest request, Duration budget) {
+    private ResponseEntity<?> send(HttpRequest request, Duration budget, boolean cookies) {
         var exchange = proxyClient.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray());
         try {
             var upstream = exchange.get(budget.toMillis(), TimeUnit.MILLISECONDS);
             var downstream = ResponseEntity.status(upstream.statusCode());
             for (String name : RESPONSE_HEADERS) {
                 upstream.headers().allValues(name).forEach(value -> downstream.header(name, value));
+            }
+            if (cookies) {
+                upstream.headers().allValues(HttpHeaders.SET_COOKIE)
+                        .forEach(value -> downstream.header(HttpHeaders.SET_COOKIE, value));
             }
             return downstream.body(upstream.body());
         } catch (InterruptedException interrupted) {
@@ -684,16 +641,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     }
 
     private static String bearerHeader(HttpServletRequest request) {
-        return singleHeader(request, HttpHeaders.AUTHORIZATION);
-    }
-
-    private static String singleHeader(HttpServletRequest request, String name) {
-        var values = request.getHeaders(name);
-        if (!values.hasMoreElements()) {
-            return null;
-        }
-        String authorization = values.nextElement();
-        return values.hasMoreElements() ? null : authorization;
+        return RequestSignature.single(request, HttpHeaders.AUTHORIZATION);
     }
 
     private static String accessJwtHeader(HttpServletRequest request) {
@@ -717,20 +665,6 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(Map.of("type", "about:blank", "status", status, "code", code));
-    }
-
-    private UUID extractVerifiedActorId(UUID workspaceId, HttpServletRequest request) {
-        String path = accessPath(workspaceId);
-        ResponseEntity<?> decision = readFromAuth("board", path, bearerHeader(request), correlationId(request));
-        if (decision.getStatusCode().value() == 200 && decision.getBody() instanceof byte[] bytes) {
-            try {
-                String raw = new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readTree(bytes).path("actorUserId").asText(null);
-                return raw == null ? null : UUID.fromString(raw);
-            } catch (Exception ignored) {
-            }
-        }
-        return null;
     }
 
     public record CreateTaskPayload(UUID workspaceId, UUID boardId, String title, List<UUID> assigneeIds) {}

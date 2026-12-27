@@ -57,6 +57,11 @@ class NotificationGitCiConsumerIntegrationTest {
             Set<UUID> members = Set.of(memberA);
             NotificationScopedReadGateway scopedReads = new NotificationScopedReadGateway() {
                 @Override
+                public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                    return java.util.Optional.of(new UUID(0, 1));
+                }
+
+                @Override
                 public boolean isWorkspaceMember(UUID wId, UUID userId) {
                     return wsId.equals(wId) && members.contains(userId);
                 }

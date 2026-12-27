@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.split.contract.auth.InternalAuthDecisionService;
 import io.devflow.split.contract.route.RestrictedRoutePolicy;
 import io.devflow.split.contract.route.ServiceOwner;
@@ -8,6 +9,11 @@ import io.devflow.split.route.RestrictedRouteEnforcementFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.ServiceLoader;
@@ -45,6 +51,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Shared HTTP and health infrastructure. Owners opt in to their domain components. */
 @SpringBootConfiguration
@@ -145,6 +154,31 @@ public class Management {
         return registration;
     }
 
+    /** Buffers bodies on an owner before its own filters, so the gateway signature can cover them. */
+    @Bean
+    FilterRegistrationBean<OncePerRequestFilter> signedBody(Environment env, ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<OncePerRequestFilter>(new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                    FilterChain chain) throws ServletException, IOException {
+                try (var body = RequestSignature.readBody(request)) {
+                    if (body.status() == 200) {
+                        chain.doFilter(RequestSignature.withBody(request, body.bytes()), response);
+                        return;
+                    }
+                    response.setStatus(body.status());
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    mapper.writeValue(response.getOutputStream(), Map.of("type", "about:blank",
+                            "title", HttpStatus.valueOf(body.status()).getReasonPhrase(), "status", body.status(),
+                            "code", body.code()));
+                }
+            }
+        });
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1); // After the route policy.
+        registration.setEnabled(!env.getProperty(OWNER_PROPERTY, "").isBlank());
+        return registration;
+    }
+
     /**
      * The gateway reads X-Forwarded-For only from the peers named here, a pattern of full addresses. Without the
      * setting it uses the connection's own address. Owners take the client address from the signed gateway header.
@@ -189,13 +223,6 @@ public class Management {
     @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
     OwnerRoutes.AuthDecisions authDecisionRoutes(SplitRuntimeEndpoints endpoints) {
         return new OwnerRoutes.AuthDecisions(endpoints);
-    }
-
-    @Bean
-    @ConditionalOnProperty(name = OWNER_PROPERTY, havingValue = "auth")
-    @ConditionalOnMissingBean(name = OWNER_REST_ROUTES)
-    OwnerRoutes.InterimAuth interimAuthRoutes(SplitRuntimeEndpoints endpoints) {
-        return new OwnerRoutes.InterimAuth(endpoints);
     }
 
     @Bean

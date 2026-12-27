@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,8 +46,8 @@ public class GitHubIdentityService {
     private final UserRepository userRepository;
     private final UserIdentityRepository identityRepository;
     private final OAuthFlowService flowService;
-    private final SessionRevocationService sessionRevocationService;
-    private final StompSessionCloser stompSessionCloser;
+    private final ObjectProvider<SessionRevocationService> sessionRevocationService;
+    private final ObjectProvider<StompSessionCloser> stompSessionCloser;
     private final AuthMetrics metrics;
     private final PersonalAccessTokenRepository accessTokenRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -54,8 +55,8 @@ public class GitHubIdentityService {
     private final Clock clock;
 
     public GitHubIdentityService(UserRepository userRepository, UserIdentityRepository identityRepository,
-                                 OAuthFlowService flowService, SessionRevocationService sessionRevocationService,
-                                 StompSessionCloser stompSessionCloser, AuthMetrics metrics,
+                                 OAuthFlowService flowService, ObjectProvider<SessionRevocationService> sessionRevocationService,
+                                 ObjectProvider<StompSessionCloser> stompSessionCloser, AuthMetrics metrics,
                                  PersonalAccessTokenRepository accessTokenRepository,
                                  RefreshTokenRepository refreshTokenRepository,
                                  VerificationTokenRepository tokenRepository, Clock clock) {
@@ -181,9 +182,9 @@ public class GitHubIdentityService {
             public void afterCommit() {
                 metrics.oauth("unlink", "unlinked");
                 log.info("User {} unlinked their GitHub account", userId);
-                sessionRevocationService.evict(userId);
+                sessionRevocationService.ifAvailable(cache -> cache.evict(userId));
                 // Off this thread: the transaction releases its connection only after this callback returns.
-                stompSessionCloser.closeSessions(userId, "GitHub unlink");
+                stompSessionCloser.ifAvailable(sockets -> sockets.closeSessions(userId, "GitHub unlink"));
             }
         });
     }

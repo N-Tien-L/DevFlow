@@ -64,7 +64,7 @@ public final class BoardApplication {
                         }
                     }
                 });
-                beans.registerSingleton("boardRelayShutdown", (AutoCloseable) relayThread::interrupt);
+                beans.registerSingleton("boardRelayShutdown", BrokerLoop.stopping(relayThread));
             }
         });
     }

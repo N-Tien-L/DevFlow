@@ -50,6 +50,11 @@ class NotificationRecipientLookupIntegrationTest {
             var response = new AtomicReference<List<UUID>>();
             var scopedReads = new NotificationScopedReadGateway() {
                 @Override
+                public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                    return java.util.Optional.of(new UUID(0, 1));
+                }
+
+                @Override
                 public boolean isWorkspaceMember(UUID workspace, UUID user) {
                     return workspaceId.equals(workspace) && recipientId.equals(user);
                 }

@@ -89,6 +89,19 @@ final class BrokerLoop {
                 }
             }
         });
-        return thread::interrupt;
+        return stopping(thread);
+    }
+
+    /**
+     * Stops a worker before its data source closes. A blocked query ends at the 30 second socket timeout of
+     * {@link Database}, so the wait covers it and still fits the 40 second container grace period.
+     */
+    static AutoCloseable stopping(Thread worker) {
+        return () -> {
+            worker.interrupt();
+            if (!worker.join(java.time.Duration.ofSeconds(32))) {
+                org.slf4j.LoggerFactory.getLogger(BrokerLoop.class).warn("{} is still running", worker.getName());
+            }
+        };
     }
 }

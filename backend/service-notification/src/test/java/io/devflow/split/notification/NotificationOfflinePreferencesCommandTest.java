@@ -46,6 +46,11 @@ class NotificationOfflinePreferencesCommandTest {
                         new JdbcSplitTransportStore(ds, "ops-token"),
                         new NotificationScopedReadGateway() {
                             @Override
+                            public java.util.Optional<UUID> activeBoardId(UUID workspaceId, UUID taskId) {
+                                return java.util.Optional.of(new UUID(0, 1));
+                            }
+
+                            @Override
                             public boolean isWorkspaceMember(UUID w, UUID u) {
                                 return true;
                             }

@@ -116,6 +116,7 @@ services:
       args: {MODULE: gateway}
     mem_limit: 448m
     environment:
+      DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-}
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
     secrets:
       - internal_hmac
@@ -146,10 +147,26 @@ services:
       REDIS_PORT: "6379"
       REDIS_PASSWORD_FILE: /run/secrets/cache
       SPLIT_INTERNAL_SECRET_FILE: /run/secrets/internal_hmac
+      DEVFLOW_SPLIT_JWT_KEY_ID: ${DEVFLOW_SPLIT_JWT_KEY_ID:-split-1}
+      DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE: /run/secrets/auth_jwt_private
+      DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE: /run/secrets/auth_jwt_public
+      # Each file below auth-config is named after the Spring property that it sets.
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/auth-config/
+      DEVFLOW_AUTH_MFA_ACTIVE_KEY: ${DEVFLOW_AUTH_MFA_ACTIVE_KEY:-mfa-1}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-https://app.devflow.local}
+      GITHUB_OAUTH_ENABLED: ${GITHUB_OAUTH_ENABLED:-false}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      TURNSTILE_ENABLED: "true"
+      DEVFLOW_MOBILE_TURNSTILE_HOSTNAME: ${DEVFLOW_MOBILE_TURNSTILE_HOSTNAME:-}
     secrets:
       - {source: auth_runtime, target: db_password}
       - cache
       - internal_hmac
+      - auth_jwt_private
+      - auth_jwt_public
+      - {source: auth_turnstile, target: auth-config/devflow.turnstile.secret-key}
+      - {source: auth_github_client, target: auth-config/devflow.oauth.github.client-secret}
+      - {source: auth_mfa_keys, target: auth-config/devflow.auth.mfa.keys}
     depends_on:
       migrate-auth: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
@@ -277,6 +294,11 @@ secrets:
   internal_hmac: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/internal_hmac"}
   auth_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_runtime"}
   auth_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_migration"}
+  auth_jwt_private: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_jwt_private"}
+  auth_jwt_public: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_jwt_public"}
+  auth_turnstile: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_turnstile"}
+  auth_github_client: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_github_client"}
+  auth_mfa_keys: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/auth_mfa_keys"}
   board_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/board_runtime"}
   board_migration: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/board_migration"}
   gitci_runtime: {file: "${SPLIT_SECRETS:?run scripts/split/rehearse.sh}/gitci_runtime"}

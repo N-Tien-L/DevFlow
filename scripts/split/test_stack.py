@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SECRETS = '/nonexistent'
 
 
-def verify(config):
+def verify(config, **env):
     return subprocess.run([sys.executable, Path(__file__).with_name('verify_stack.py')],
-                          env={**os.environ, 'SPLIT_SECRETS': SECRETS},
+                          env={**os.environ, 'SPLIT_SECRETS': SECRETS, **env},
                           input=json.dumps(config), text=True, capture_output=True)
 
 
@@ -113,10 +113,69 @@ class DeployPolicyTests(unittest.TestCase):
                 config['secrets']['admin'] = definition
                 self.assertIn('Unreviewed secret source', verify(config).stderr)
 
-    def test_accepts_a_public_origin(self):
+    def test_compose_passes_each_deploy_setting_to_one_service(self):
+        settings = {'DEVFLOW_SPLIT_TRUSTED_PROXIES': r'172\.20\.0\.5', 'GITCI_PUBLIC_BASE_URL': 'https://app.example.com'}
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', 'config', '--format', 'json'], cwd=ROOT,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy', **settings},
+            text=True, capture_output=True, check=True)
+        services = json.loads(rendered.stdout)['services']
+        for key, service in (('DEVFLOW_SPLIT_TRUSTED_PROXIES', 'gateway'), ('GITCI_PUBLIC_BASE_URL', 'gitci')):
+            self.assertEqual({name: s['environment'][key] for name, s in services.items()
+                              if key in (s.get('environment') or {})}, {service: settings[key]})
+
+    def test_accepts_a_public_origin_and_one_trusted_proxy(self):
         config = copy.deepcopy(self.config)
         config['services']['gitci']['environment']['GITCI_PUBLIC_BASE_URL'] = 'https://app.example.com:8443'
-        self.assertEqual(verify(config).returncode, 0)
+        config['services']['gateway']['environment']['DEVFLOW_SPLIT_TRUSTED_PROXIES'] = r'172\.20\.0\.5'
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
+
+    def test_rejects_unsafe_origins_and_proxies(self):
+        cases = [('gitci', 'GITCI_PUBLIC_BASE_URL', origin) for origin in (
+            'http://app.example.com', 'https://localhost', 'https://127.0.0.1', 'https://app..example.com',
+            'https://app.example.com:99999', 'https://app.example.com:', 'https://app.example.com/path',
+            'https://app.example.com:443/x.app.example.com', 'https://app.example.com:x@app.example.com',
+            'https://app.example.com:\u0664\u0664\u0663', 'https://' + 'a' * 64, 'https://' + 'a' * 64 + '.example.com')]
+        cases += [('ai', 'GITCI_PUBLIC_BASE_URL', 'https://app.example.com'),
+                  ('auth', 'DEVFLOW_SPLIT_TRUSTED_PROXIES', r'172\.20\.0\.5')]
+        cases += [('gateway', 'DEVFLOW_SPLIT_TRUSTED_PROXIES', proxy) for proxy in (
+            '.*', '172.20.0.5', r'172\.20\.0\.\d+', r'172\.20\.0\.5|.*', r'300\.20\.0\.5',
+            '172\\.20\\.0\\.\u0665')]
+        for service, key, value in cases:
+            with self.subTest(service=service, value=value):
+                config = copy.deepcopy(self.config)
+                config['services'][service].setdefault('environment', {})[key] = value
+                self.assertIn('Unreviewed setting', verify(config).stderr)
+
+    def test_checks_the_auth_settings_and_secret_files(self):
+        config = copy.deepcopy(self.config)
+        auth = config['services']['auth']
+        auth['environment'].update({'FRONTEND_BASE_URL': 'https://app.example.com', 'GITHUB_OAUTH_ENABLED': 'true',
+                                    'GITHUB_OAUTH_CLIENT_ID': 'Iv1.0123456789abcdef',
+                                    'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME': 'app.example.com'})
+        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
+        for key, value in (('FRONTEND_BASE_URL', ''), ('FRONTEND_BASE_URL', 'http://localhost:5173'),
+                           ('TURNSTILE_ENABLED', 'false'), ('GITHUB_OAUTH_ENABLED', 'yes'),
+                           ('TURNSTILE_SITEVERIFY_URL', 'https://app.example.com'),
+                           ('GITHUB_OAUTH_CLIENT_SECRET', 'synthetic'), ('DEVFLOW_AUTH_MFA_KEYS', 'synthetic'),
+                           ('SPRING_CONFIG_IMPORT', 'configtree:/tmp/'),
+                           ('DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE', '/run/secrets/internal_hmac')):
+            with self.subTest(key=key, value=value):
+                changed = copy.deepcopy(self.config)
+                changed['services']['auth']['environment'][key] = value
+                self.assertIn('Unreviewed setting', verify(changed).stderr)
+        for key in ('FRONTEND_BASE_URL', 'TURNSTILE_ENABLED', 'SPRING_CONFIG_IMPORT', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE'):
+            with self.subTest(wrong_service=key):
+                changed = copy.deepcopy(self.config)
+                changed['services']['ai']['environment'][key] = self.config['services']['auth']['environment'][key]
+                self.assertIn('Unreviewed setting', verify(changed).stderr)
+        config = copy.deepcopy(self.config)
+        config['services']['auth']['environment']['TURNSTILE_ENABLED'] = 'false'
+        self.assertEqual(verify(config, SPLIT_REHEARSAL='1').returncode, 0)
+        config = copy.deepcopy(self.config)
+        next(secret for secret in config['services']['auth']['secrets']
+             if secret['source'] == 'auth_turnstile')['target'] = 'auth-config/devflow.turnstile.enabled'
+        self.assertIn('Unexpected secret target', verify(config).stderr)
 
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'

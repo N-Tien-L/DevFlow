@@ -74,7 +74,12 @@ and building the archives. The secrets directory must be private. Each login
 has its own file named for the role. The `admin` file supplies the PostgreSQL
 password. The `broker` file contains RabbitMQ configuration with default_user
 and default_pass. The `cache` file contains a Redis requirepass directive.
-See `rehearse.sh` for the exact formats. Never commit these files.
+See `rehearse.sh` and `auth_secrets.sh` for the exact formats. Never commit these files.
+
+Both Compose networks are internal, so Auth cannot reach Turnstile or GitHub yet,
+GitCI cannot reach GitHub and Notification cannot reach Expo. A password login
+therefore fails outside the smoke check until a hosted stack gets a reviewed way
+out for these three services.
 
 ```sh
 docker compose -f compose.split.yml build
@@ -95,9 +100,16 @@ persistent project.
 | `DB_HOST`, `DB_PORT` | Default to postgres and 5432 |
 | `DB_NAME` | Optional assertion, must equal the executable's fixed database |
 | `DB_SSLMODE`, `DB_SSLROOTCERT` | Local default disable. For verified TLS use verify-full and a mounted CA file |
+| `DEVFLOW_SPLIT_JWT_KEY_ID` | Auth only, default `split-1`. Names the Ed25519 pair in `auth_jwt_private` and `auth_jwt_public` (DER). Auth does not start without all three. Changing the pair signs everybody out |
+| `FRONTEND_BASE_URL` | Auth only. HTTPS origin of the web app, used in links and in the GitHub callback |
+| `TURNSTILE_ENABLED` | Auth only. Always `true` with the secret in `auth_turnstile`. Only the smoke check turns it off |
+| `DEVFLOW_MOBILE_TURNSTILE_HOSTNAME` | Auth only. Hostname accepted in mobile Turnstile answers. Empty by default |
+| `GITHUB_OAUTH_ENABLED`, `GITHUB_OAUTH_CLIENT_ID` | Auth only, off by default. The client secret is in `auth_github_client` |
+| `DEVFLOW_AUTH_MFA_ACTIVE_KEY` | Auth only, default `mfa-1`. ID of the key that encrypts new MFA seeds. `auth_mfa_keys` holds `ID=base64(32 bytes)` pairs, separated by commas. Keep old keys while any seed uses them |
 | `GITCI_PUBLIC_BASE_URL` | GitCI only. HTTPS origin used in the webhook callback URL. Empty by default, so registration and rotation fail closed |
-| `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Pattern of full peer addresses whose `X-Forwarded-For` is believed. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
+| `DEVFLOW_SPLIT_TRUSTED_PROXIES` | Gateway only. Escaped address of the one peer whose `X-Forwarded-For` is believed, for example `172\.20\.0\.5`. Empty by default, so the connection address counts. Set it to the Nginx address when `deploy/split/nginx-tls.conf` is in front |
 | `DB_PASSWORD_FILE` | Defaults to /run/secrets/db_password |
+| `NOTIFICATION_PUSH_ENABLED` | Notification only. Default false, so nothing calls Expo. `EXPO_PUSH_API_URL` and `EXPO_PUSH_ACCESS_TOKEN` keep their monolith meaning. The service also needs outbound network access |
 | `DB_POOL_SIZE` | Positive, capped by the owner's approved maximum. Minimum idle is one |
 
 ## Backup, restore and reconciliation
@@ -117,7 +129,9 @@ Backup stops the gateway and services, dumps the five databases, records
 migration history, per-table counts, role privileges, in-flight work and queue
 depths, encrypts and authenticates the set, then restarts what it stopped. The
 set excludes stack secrets, signing keys, Redis and broker messages. Keep
-`gitci_key` in separate escrow: restore refuses a different one. There is no
+`gitci_key` in separate escrow: restore refuses a different one. Escrow
+`auth_mfa_keys` too. Restore does not compare it, and without the same keys users
+with MFA cannot sign in. There is no
 object store. Set `SPLIT_BACKUP_OFFHOST_HOOK` to an executable that receives
 the set directory. No off-host copy has been verified.
 

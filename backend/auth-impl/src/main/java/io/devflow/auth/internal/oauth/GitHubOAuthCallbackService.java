@@ -31,6 +31,7 @@ public class GitHubOAuthCallbackService {
     private final GitHubOAuthClient client;
     private final GitHubSignInService signInService;
     private final MobileOAuthProperties mobileProperties;
+    private final GitHubOAuthProperties githubProperties;
     private final VerificationProperties verificationProperties;
     private final AuthMetrics metrics;
     private final VerificationTokenGenerator generator;
@@ -57,13 +58,15 @@ public class GitHubOAuthCallbackService {
 
     public GitHubOAuthCallbackService(OAuthFlowService flowService, GitHubOAuthClient client,
                                       GitHubSignInService signInService, MobileOAuthProperties mobileProperties,
-                                      VerificationProperties verificationProperties, AuthMetrics metrics,
+                                      GitHubOAuthProperties githubProperties, VerificationProperties verificationProperties,
+                                      AuthMetrics metrics,
                                       VerificationTokenGenerator generator, MfaEnrollmentService mfa,
                                       MobileOAuthCompletionService mobileCompletion) {
         this.flowService = flowService;
         this.client = client;
         this.signInService = signInService;
         this.mobileProperties = mobileProperties;
+        this.githubProperties = githubProperties;
         this.verificationProperties = verificationProperties;
         this.metrics = metrics;
         this.generator = generator;
@@ -93,6 +96,9 @@ public class GitHubOAuthCallbackService {
         }
 
         try {
+            if (!mobile && intent == OAuthIntent.LINK && githubProperties.isRestrictedPrebindingOnly()) {
+                throw OAuthFailure.stateInvalid();
+            }
             if (error != null) {
                 throw "access_denied".equals(error)
                         ? new OAuthFailure(OAuthFailure.CANCELLED, "cancelled")

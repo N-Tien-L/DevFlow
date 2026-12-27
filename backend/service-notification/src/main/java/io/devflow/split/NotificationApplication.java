@@ -1,5 +1,6 @@
 package io.devflow.split;
 
+import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.fixture.FixtureEnvironment;
 import io.devflow.split.contract.fixture.FixtureInvocationMode;
 import io.devflow.split.contract.fixture.FixtureRunRequest;
@@ -8,16 +9,19 @@ import io.devflow.split.notification.NotificationOfflineReplayCommand;
 import io.devflow.split.notification.NotificationScopedReadGateway;
 import io.devflow.split.notification.NotificationSplitConsumer;
 import io.devflow.split.transport.JdbcSplitTransportStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.config.SingletonBeanRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
+import org.springframework.context.annotation.Bean;
 
 public final class NotificationApplication {
     public static void main(String[] args) throws Exception {
@@ -38,13 +42,20 @@ public final class NotificationApplication {
             registerRest(data, beans);
             String brokerPassFile = System.getenv("SPLIT_BROKER_PASSWORD_FILE");
             if (brokerPassFile != null && !brokerPassFile.isBlank() && Files.isReadable(Path.of(brokerPassFile))) {
-                var reads = new ScopedReads("notification");
-                var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
-                var consumer = new NotificationSplitConsumer(data, store, scopedGateway(reads));
-                beans.registerSingleton("inboxEvents",
-                        BrokerLoop.consume("notification", Management.meters(beans), store, consumer::consume));
+                new AnnotatedBeanDefinitionReader((BeanDefinitionRegistry) beans).register(InboxEvents.class);
             }
         });
+    }
+
+    /** Starts consuming once the push dispatcher exists. {@link Management} stops it before the pool closes. */
+    static class InboxEvents {
+        @Bean(destroyMethod = "")
+        AutoCloseable inboxEvents(DataSource data, ScopedReads reads, NotificationDelivery delivery,
+                MeterRegistry meters) {
+            var store = new JdbcSplitTransportStore(data, System.getenv("SPLIT_OPERATOR_REPLAY_TOKEN"));
+            var consumer = new NotificationSplitConsumer(data, store, scopedGateway(reads), delivery::push);
+            return BrokerLoop.consume("notification", meters, store, consumer::consume);
+        }
     }
 
     static void registerRest(DataSource data, SingletonBeanRegistry beans) {
@@ -60,6 +71,11 @@ public final class NotificationApplication {
 
             public List<UUID> currentOrderedAssigneeIds(UUID workspace, UUID task) {
                 return reads.assignees(workspace, task);
+            }
+
+            public Optional<UUID> activeBoardId(UUID workspace, UUID task) {
+                String board = reads.get("board", "task-context/" + workspace + "/" + task);
+                return board.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(board));
             }
         };
     }

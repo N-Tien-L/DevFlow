@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.common.event.CiTaskFailedEvent;
+import io.devflow.notification.api.NotificationResponse;
+import io.devflow.notification.internal.NotificationDelivery;
 import io.devflow.split.contract.transport.ConsumerDeliveryOutcome;
 import io.devflow.split.contract.transport.SplitEventEnvelope;
 import io.devflow.split.transport.JdbcSplitTransportStore;
@@ -41,15 +43,32 @@ public final class NotificationSplitConsumer {
     private final DataSource notificationDataSource;
     private final JdbcSplitTransportStore transportStore;
     private final NotificationScopedReadGateway scopedReadGateway;
+    private final AlertPush push;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
+    /** Called once per new inbox item, after its transaction commits. */
+    @FunctionalInterface
+    public interface AlertPush {
+        void push(String eventType, UUID recipient, UUID board, NotificationResponse notification);
+    }
+
     public record InboxItem(UUID id, UUID eventId, UUID recipientId, UUID workspaceId, String type, String title, UUID referenceId) {
+    }
+
+    /** Fills the inbox without pushing. Operator replay uses it, so old events never alert a phone. */
+    public NotificationSplitConsumer(
+            DataSource notificationDataSource,
+            JdbcSplitTransportStore transportStore,
+            NotificationScopedReadGateway scopedReadGateway) {
+        this(notificationDataSource, transportStore, scopedReadGateway, (type, recipient, board, notification) -> { });
     }
 
     public NotificationSplitConsumer(
             DataSource notificationDataSource,
             JdbcSplitTransportStore transportStore,
-            NotificationScopedReadGateway scopedReadGateway) {
+            NotificationScopedReadGateway scopedReadGateway,
+            AlertPush push) {
+        this.push = push;
         this.notificationDataSource = notificationDataSource;
         this.transportStore = transportStore;
         this.scopedReadGateway = scopedReadGateway;
@@ -102,15 +121,16 @@ public final class NotificationSplitConsumer {
         }
 
         Map<SplitEventEnvelope, ValidatedNotificationPayload> payloads = new HashMap<>();
-        Map<SplitEventEnvelope, List<UUID>> eligibleRecipients = new HashMap<>();
+        Map<SplitEventEnvelope, Audience> audiences = new HashMap<>();
         payloads.put(envelope, validated);
-        eligibleRecipients.put(envelope, resolveRecipients(envelope, validated));
+        audiences.put(envelope, resolveAudience(envelope, validated));
         for (SplitEventEnvelope parked : transportStore.previewParkedAfter(CONSUMER, envelope)) {
             var parkedPayload = validatePayload(parked);
             payloads.put(parked, parkedPayload);
-            eligibleRecipients.put(parked, resolveRecipients(parked, parkedPayload));
+            audiences.put(parked, resolveAudience(parked, parkedPayload));
         }
-        return transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
+        List<Alert> alerts = new ArrayList<>();
+        var outcome = transportStore.consumeInTransaction(CONSUMER, envelope, now, (conn, env) -> {
             var payload = payloads.get(env);
             if (payload == null) {
                 // A concurrent delivery parked this event after preflight. Roll back and retry with a fresh view.
@@ -123,10 +143,23 @@ public final class NotificationSplitConsumer {
             }
             String summary = pipelineId == null ? null
                     : NotificationCiSummaryProjection.lock(conn, env.workspaceId(), pipelineId);
-            for (UUID recipient : eligibleRecipients.get(env)) {
-                persistInboxItem(conn, env, recipient, now, pipelineId, summary);
+            var audience = audiences.get(env);
+            for (UUID recipient : audience.recipients()) {
+                var alert = persistInboxItem(conn, env, recipient, audience.board(), now, pipelineId, summary);
+                if (alert != null) {
+                    alerts.add(alert);
+                }
             }
         });
+        alerts.forEach(alert -> push.push(
+                alert.eventType(), alert.recipient(), alert.board(), alert.notification()));
+        return outcome;
+    }
+
+    private record Alert(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
+    }
+
+    private record Audience(UUID board, List<UUID> recipients) {
     }
 
     private record ValidatedNotificationPayload(UUID taskId, UUID explicitAssigneeId, UUID pipelineId, String summary) {
@@ -210,6 +243,16 @@ public final class NotificationSplitConsumer {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
+    private Audience resolveAudience(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
+            throws SQLTransientException {
+        var recipients = resolveRecipients(envelope, validated);
+        if (recipients.isEmpty()) {
+            return new Audience(null, recipients);
+        }
+        return scopedReadGateway.activeBoardId(envelope.workspaceId(), validated.taskId())
+                .map(board -> new Audience(board, recipients)).orElseGet(() -> new Audience(null, List.of()));
+    }
+
     private List<UUID> resolveRecipients(SplitEventEnvelope envelope, ValidatedNotificationPayload validated)
             throws SQLTransientException {
         if (validated.summary() != null || "task.created".equals(envelope.eventType())) {
@@ -240,8 +283,9 @@ public final class NotificationSplitConsumer {
         return List.copyOf(eligible);
     }
 
-    private static void persistInboxItem(
-            Connection conn, SplitEventEnvelope env, UUID recipientId, Instant now, UUID pipelineId, String summary)
+    /** Returns the alert to push after commit, or null when nothing new may be pushed. */
+    private static Alert persistInboxItem(Connection conn, SplitEventEnvelope env, UUID recipientId, UUID boardId,
+            Instant now, UUID pipelineId, String summary)
             throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notification_receipts (event_id, recipient_id, received_at)
@@ -252,8 +296,13 @@ public final class NotificationSplitConsumer {
             ps.setObject(2, recipientId);
             ps.setTimestamp(3, Timestamp.from(now));
             if (ps.executeUpdate() == 0) {
-                return;
+                return null;
             }
+        }
+        var decision = NotificationDelivery.decide(
+                conn, env.eventType(), recipientId, env.workspaceId(), boardId, env.aggregateId());
+        if (decision == NotificationDelivery.Decision.WITHHOLD) {
+            return null;
         }
         String type;
         String title;
@@ -282,26 +331,32 @@ public final class NotificationSplitConsumer {
             case "ci.task_failed" -> {
                 type = "ci.task_failed";
                 title = "CI pipeline failed";
-                content = summary != null ? summary : "A CI run failed for a commit linked to your task.";
+                content = "A CI run failed for a commit linked to your task.";
             }
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
+        UUID id = UUID.randomUUID();
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notifications (
-                    event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)) {
-            ps.setObject(1, env.eventId());
-            ps.setObject(2, recipientId);
-            ps.setObject(3, env.workspaceId());
-            ps.setString(4, type);
-            ps.setString(5, title);
-            ps.setString(6, content);
-            ps.setObject(7, env.aggregateId());
-            ps.setTimestamp(8, Timestamp.from(now));
-            ps.setObject(9, pipelineId);
+            ps.setObject(1, id);
+            ps.setObject(2, env.eventId());
+            ps.setObject(3, recipientId);
+            ps.setObject(4, env.workspaceId());
+            ps.setString(5, type);
+            ps.setString(6, title);
+            ps.setString(7, summary != null ? summary : content);
+            ps.setObject(8, env.aggregateId());
+            ps.setTimestamp(9, Timestamp.from(now));
+            ps.setObject(10, pipelineId);
             ps.executeUpdate();
         }
+        // The push keeps the fixed text: a stored AI summary can exceed Expo's size limit and lock screens show it.
+        return decision == NotificationDelivery.Decision.INBOX_ONLY ? null
+                : new Alert(env.eventType(), recipientId, boardId, new NotificationResponse(id, env.eventId(),
+                        env.workspaceId(), type, title, content, env.aggregateId(), false, now, null));
     }
 
     private static UUID parseUuid(String raw) {
