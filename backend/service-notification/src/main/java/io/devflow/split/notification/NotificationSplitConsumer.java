@@ -44,12 +44,19 @@ public final class NotificationSplitConsumer {
     private final JdbcSplitTransportStore transportStore;
     private final NotificationScopedReadGateway scopedReadGateway;
     private final AlertPush push;
+    private final InboxPush inboxPush;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     /** Called once per new inbox item, after its transaction commits. */
     @FunctionalInterface
     public interface AlertPush {
         void push(String eventType, UUID recipient, UUID board, NotificationResponse notification);
+    }
+
+    /** Called once per new inbox item, after its transaction commits. Must neither block nor throw. */
+    @FunctionalInterface
+    public interface InboxPush {
+        void push(UUID recipient, NotificationResponse stored);
     }
 
     public record InboxItem(UUID id, UUID eventId, UUID recipientId, UUID workspaceId, String type, String title, UUID referenceId) {
@@ -68,7 +75,17 @@ public final class NotificationSplitConsumer {
             JdbcSplitTransportStore transportStore,
             NotificationScopedReadGateway scopedReadGateway,
             AlertPush push) {
+        this(notificationDataSource, transportStore, scopedReadGateway, push, (recipient, stored) -> { });
+    }
+
+    public NotificationSplitConsumer(
+            DataSource notificationDataSource,
+            JdbcSplitTransportStore transportStore,
+            NotificationScopedReadGateway scopedReadGateway,
+            AlertPush push,
+            InboxPush inboxPush) {
         this.push = push;
+        this.inboxPush = inboxPush;
         this.notificationDataSource = notificationDataSource;
         this.transportStore = transportStore;
         this.scopedReadGateway = scopedReadGateway;
@@ -151,12 +168,15 @@ public final class NotificationSplitConsumer {
                 }
             }
         });
-        alerts.forEach(alert -> push.push(
+        alerts.forEach(alert -> inboxPush.push(alert.recipient(), alert.stored()));
+        alerts.stream().filter(alert -> alert.notification() != null).forEach(alert -> push.push(
                 alert.eventType(), alert.recipient(), alert.board(), alert.notification()));
         return outcome;
     }
 
-    private record Alert(String eventType, UUID recipient, UUID board, NotificationResponse notification) {
+    /** The stored item, and the text for the phone or null when only the inbox may show it. */
+    private record Alert(String eventType, UUID recipient, UUID board, NotificationResponse stored,
+            NotificationResponse notification) {
     }
 
     private record Audience(UUID board, List<UUID> recipients) {
@@ -283,7 +303,7 @@ public final class NotificationSplitConsumer {
         return List.copyOf(eligible);
     }
 
-    /** Returns the alert to push after commit, or null when nothing new may be pushed. */
+    /** Returns the item to announce after commit, or null when nothing new was stored. */
     private static Alert persistInboxItem(Connection conn, SplitEventEnvelope env, UUID recipientId, UUID boardId,
             Instant now, UUID pipelineId, String summary)
             throws SQLException {
@@ -336,6 +356,8 @@ public final class NotificationSplitConsumer {
             default -> throw new IllegalArgumentException("Unsupported notification event type: " + env.eventType());
         }
         UUID id = UUID.randomUUID();
+        var stored = new NotificationResponse(id, env.eventId(), env.workspaceId(), type, title,
+                summary != null ? summary : content, env.aggregateId(), false, now, null);
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO notifications (
                     id, event_id, recipient_id, workspace_id, type, title, content, reference_id, created_at, ci_pipeline_id
@@ -347,16 +369,17 @@ public final class NotificationSplitConsumer {
             ps.setObject(4, env.workspaceId());
             ps.setString(5, type);
             ps.setString(6, title);
-            ps.setString(7, summary != null ? summary : content);
+            ps.setString(7, stored.content());
             ps.setObject(8, env.aggregateId());
             ps.setTimestamp(9, Timestamp.from(now));
             ps.setObject(10, pipelineId);
             ps.executeUpdate();
         }
         // The push keeps the fixed text: a stored AI summary can exceed Expo's size limit and lock screens show it.
-        return decision == NotificationDelivery.Decision.INBOX_ONLY ? null
-                : new Alert(env.eventType(), recipientId, boardId, new NotificationResponse(id, env.eventId(),
-                        env.workspaceId(), type, title, content, env.aggregateId(), false, now, null));
+        var phone = decision == NotificationDelivery.Decision.INBOX_ONLY ? null
+                : new NotificationResponse(id, env.eventId(), env.workspaceId(), type, title, content,
+                        env.aggregateId(), false, now, null);
+        return new Alert(env.eventType(), recipientId, boardId, stored, phone);
     }
 
     private static UUID parseUuid(String raw) {
