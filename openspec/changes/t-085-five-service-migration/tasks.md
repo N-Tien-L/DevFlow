@@ -104,16 +104,47 @@ authorization, durability, restore and five service/database boundaries througho
 
 Each wave starts with failing gateway tests for its routes and ends with the Appendix D rows,
 `AppendixDRouteMatrix` and counts updated in the same PR. Follow "Opening a closed route" in
-`.agents/skills/backend-dev/references/split-runtime.md`.
+`.agents/skills/backend-dev/references/split-runtime.md`. Slices W1.1 to W5.6 are defined in
+`parity-plan.md`. Tick a parent only when all its subtasks are done or recorded as cut.
 
 - [ ] 14.1 Write the detailed parity plan: slices with files, tests, dependencies and estimates, the session split, the feature freeze date and the cut order. Get owner approval before coding.
 - [ ] 14.2 W1: serve the web UI from the split stack and complete STOMP subscribe, board hints, presence and inbox push. Prove two-browser updates, access loss and reconnect refetch.
+  - [ ] 14.2.1 W1.1: Web edge, `compose.split.web.yml`, demo stack script and smoke through the edge.
+  - [ ] 14.2.2 W1.2: STOMP subscribe, unsubscribe, heartbeat and the signed relay.
+  - [ ] 14.2.3 W1.3: Board hints, presence and Git activity hints.
+  - [ ] 14.2.4 W1.4: Inbox push, eviction on lost access and the two-browser proof.
 - [ ] 14.3 W2A: open the 51 Board-local routes. Prove conflicts, foreign-workspace denial and use from the web UI.
+  - [ ] 14.3.1 W2A.1: Access foundation, labels, links and archive (12 routes).
+  - [ ] 14.3.2 W2A.2: Custom fields, presets, templates and checklists (19 routes).
+  - [ ] 14.3.3 W2A.3: Sprints, backlog and schedule (12 routes).
+  - [ ] 14.3.4 W2A.4: Reports, progress and export (8 routes).
 - [ ] 14.4 W2B: open comments, reactions, watchers, automation, recurring tasks, bulk edits, attachments and draft saving. Add the missing producers, bindings and consumers first and prove replay creates no duplicate effect.
+  - [ ] 14.4.1 W2B.1: Comments, reactions and watchers with their events (8 routes).
+  - [ ] 14.4.2 W2B.2: Automation and bulk edits (6 routes).
+  - [ ] 14.4.3 W2B.3: Recurring tasks and draft saving (5 routes, 2 jobs).
+  - [ ] 14.4.4 W2B.4: Attachments (5 routes, 2 jobs).
 - [ ] 14.5 W3: open registration, recovery, workspaces, invitations, members, ownership, PATs and web GitHub link and unlink. Prove removal and role changes in every service, abuse limits and login during a Board outage.
+  - [ ] 14.5.1 W3.1: Registration, verification and password recovery (5 routes, 1 job).
+  - [ ] 14.5.2 W3.2: Workspaces and invitations (7 routes).
+  - [ ] 14.5.3 W3.3: Members, roles and ownership (3 routes).
+  - [ ] 14.5.4 W3.4: Access tokens and GitHub accounts (5 routes).
 - [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
+  - [ ] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
+  - [ ] 14.6.2 W4.2: Task AI features (4 routes).
+  - [ ] 14.6.3 W4.3: Streaming chat over STOMP.
+  - [ ] 14.6.4 W4.4: Real CI summaries and task events in AI.
 - [ ] 14.7 W5: open the public signed webhook, remaining GitCI and Notification routes, email, digests, chat webhooks, MCP, deadline-risk scan and cleanup jobs. Prove each job runs in one owner only.
+  - [ ] 14.7.1 W5.1: Public signed webhook and secret rotation (1 route, 2 jobs).
+  - [ ] 14.7.2 W5.2: Real CI logs, clusters and outbox operations (7 routes, 3 jobs). The two 501 stubs stay closed if the owner accepts D9.
+  - [ ] 14.7.3 W5.3: Email alerts and digests (1 route, 5 jobs).
+  - [ ] 14.7.4 W5.4: Chat webhooks (5 routes, 2 jobs). Stretch.
+  - [ ] 14.7.5 W5.5: MCP over SSE. Stretch.
+  - [ ] 14.7.6 W5.6: Deadline-risk scan (2 jobs). Stretch.
 - [ ] 14.8 W6, deferrable: deletion of workspaces, accounts, boards, columns and tasks, and the combined audit log. If cut, keep the routes closed and record the limitation.
+  - [ ] 14.8.1 W6: Task, column and board deletion with `task.references_removed` in every owner (3 routes).
+  - [ ] 14.8.2 W6: Workspace and account deletion with cleanup receipts from every owner.
+  - [ ] 14.8.3 W6: Combined audit log.
+  - [ ] 14.8.4 W6: If cut: hide the buttons in the web UI, keep the routes closed and list the limitation.
 - [ ] 14.9 Verify parity: compare the main specs with the split stack, stop each service in turn, run all split suites and publish the list of remaining limitations.
 
 ## 13. Verification and PR
