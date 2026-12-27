@@ -1,5 +1,7 @@
 """Reject unsafe rendered configuration before starting any container."""
 import json
+import os
+from pathlib import Path
 import re
 import sys
 
@@ -9,40 +11,92 @@ memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 
                'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
                **{'migrate-' + owner: 320 for owner in owners}}
 extra_capabilities = {'postgres': {'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'}}
-persistent = {'postgres', 'rabbitmq'}
-host_paths = ('/', '/etc', '/home', '/proc', '/root', '/run', '/sys', '/var', '/var/run')
-secret_name = re.compile(r'(?i)(password|passwd|secret|token|credential|private_key|api_key|access_key)|_key$')
-secret_argument = re.compile(r'(?i)(password|passwd|requirepass|secret|token|api[-_]?key)[= ]+[^\s/]')
+# Everything below lists what was reviewed. Any other setting is refused until it is added here.
+service_keys = {'build', 'cap_add', 'cap_drop', 'command', 'depends_on', 'entrypoint', 'environment', 'healthcheck',
+                'hostname', 'image', 'logging', 'mem_limit', 'memswap_limit', 'networks', 'profiles', 'pull_policy',
+                'read_only', 'secrets', 'security_opt', 'stop_grace_period', 'tmpfs', 'user', 'volumes'}
+scripts = Path(__file__).resolve().parent
+secrets_directory = Path(os.path.abspath(os.environ.get('SPLIT_SECRETS') or '/nonexistent'))
+volume_mounts = {'postgres': ('pgdata', '/var/lib/postgresql/data'), 'rabbitmq': ('rabbitdata', '/var/lib/rabbitmq')}
+# The smoke overlays add files from the private secrets directory.
+bind_mounts = {
+    'provision': {(str(scripts / 'provision.sh'), '/provision.sh')},
+    'gitci': {(str(secrets_directory / 'smoke-webhook'), '/run/secrets/smoke-webhook'),
+              (str(secrets_directory / 'logs'), '/run/ci-logs')},
+    'auth': {(str(secrets_directory / key), '/run/secrets/' + key) for key in ('smoke-private.der', 'smoke-public.der')},
+}
+settings = {'REDIS_HOST', 'REDIS_PORT', 'SPLIT_BROKER_HOST', 'SPLIT_BROKER_PORT', 'SPLIT_BROKER_USER',
+            'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'SPLIT_AI_DETERMINISTIC_FIXTURE', 'DEVFLOW_SPLIT_JWT_KEY_ID'}
+secret_files = {'POSTGRES_PASSWORD_FILE', 'REDIS_PASSWORD_FILE', 'SPLIT_BROKER_PASSWORD_FILE',
+                'SPLIT_INTERNAL_SECRET_FILE', 'SPLIT_GITCI_KEY_FILE', 'DEVFLOW_SPLIT_JWT_PRIVATE_KEY_FILE',
+                'DEVFLOW_SPLIT_JWT_PUBLIC_KEY_FILE'}
+# Shorter than any generated credential, and without the characters of a URL with credentials.
+plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
+secret_path = re.compile(r'/run/secrets/[a-z_.-]{1,40}')
+commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
+                      '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
+            **{'migrate-' + owner: ['migrate'] for owner in owners}}
+entrypoints = {'provision': ['sh', '/provision.sh']}
+readiness = ['CMD', 'curl', '-fsS', '--max-time', '4', 'http://localhost:8081/actuator/health/readiness']
+healthchecks = {
+    'postgres': ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres'],
+    'rabbitmq': ['CMD', 'rabbitmq-diagnostics', '-q', 'check_running'],
+    'redis': ['CMD-SHELL', 'REDISCLI_AUTH=$$(cut -d " " -f2 /run/secrets/cache) redis-cli ping | grep -qx PONG'],
+    'gateway': readiness, **{owner: readiness for owner in owners}}
+
+
+def reviewed_mount(name, mount):
+    target = (mount.get('source'), mount.get('target'))
+    if mount.get('type') == 'volume':
+        return target == volume_mounts.get(name) and not mount.get('volume')
+    return mount.get('type') == 'bind' and mount.get('read_only') is True and target in bind_mounts.get(name, ())
+
+
+def reviewed_value(key, value):
+    if key in secret_files:
+        return secret_path.fullmatch(str(value)) is not None
+    return key in settings and plain_value.fullmatch(str(value)) is not None
 
 
 def check_policy(name, service):
-    if (service.get('mem_limit') != str(memory_caps.get(name, 0) * 1024 ** 2)
+    """Errors name the setting only. A refused value may be a credential."""
+    if name not in memory_caps:
+        raise ValueError(f'Unreviewed service: {name}')
+    if (service.get('mem_limit') != str(memory_caps[name] * 1024 ** 2)
             or service.get('memswap_limit') not in (None, service['mem_limit'])):
         raise ValueError(f'Unreviewed memory cap: {name}')
-    if (any(service.get(key) for key in ('privileged', 'pid', 'ipc', 'uts', 'userns_mode', 'cgroup', 'devices',
-                                         'device_cgroup_rules', 'gpus', 'extra_hosts'))
-            or set(service['security_opt']) != {'no-new-privileges:true'}
+    unknown = sorted({key for key, value in service.items() if value} - service_keys)
+    if (unknown or set(service['security_opt']) != {'no-new-privileges:true'}
             or not set(service.get('cap_add') or []) <= extra_capabilities.get(name, set())):
-        raise ValueError(f'Permissive container policy: {name}')
+        raise ValueError(f'Permissive container policy: {name} {unknown}')
     if (name in owners or name == 'gateway' or name.startswith('migrate-')) and service.get('read_only') is not True:
         raise ValueError(f'Root filesystem must be read-only: {name}')
-    for mount in service.get('volumes') or []:
-        source = mount.get('source', '')
-        if mount['type'] == 'bind':
-            allowed = mount.get('read_only') and source not in host_paths and not source.endswith('.sock')
-        else:
-            allowed = mount['type'] == 'tmpfs' or (mount['type'] == 'volume' and name in persistent)
-        if not allowed:
-            raise ValueError(f'Unsafe mount: {name}')
-    values = {**(service.get('environment') or {}), **(service.get('build', {}).get('args') or {})}
-    for key, value in values.items():
-        if secret_name.search(key.removesuffix('_FILE')) and not (
-                key.endswith('_FILE') and str(value).startswith('/run/secrets/')):
-            raise ValueError(f'Literal secret in configuration: {name} {key}')
-    for key in ('command', 'entrypoint'):
-        words = service.get(key) or []
-        if secret_argument.search(words if isinstance(words, str) else ' '.join(words)):
-            raise ValueError(f'Literal secret in configuration: {name} {key}')
+    if not all(reviewed_mount(name, mount) for mount in service.get('volumes') or []):
+        raise ValueError(f'Unsafe mount: {name}')
+    for key, value in (service.get('environment') or {}).items():
+        if not reviewed_value(key, value):
+            raise ValueError(f'Unreviewed setting: {name} {key}')
+    build = service.get('build') or {}
+    if (set(build) - {'context', 'dockerfile', 'args'}
+            or build.get('args', {}) not in ({}, {'MODULE': 'gateway' if name == 'gateway' else 'service-' + name})):
+        raise ValueError(f'Unreviewed setting: {name} build')
+    for key, value, reviewed in (('command', service.get('command'), commands),
+                                 ('entrypoint', service.get('entrypoint'), entrypoints),
+                                 ('healthcheck', (service.get('healthcheck') or {}).get('test'), healthchecks)):
+        if (value or None) != reviewed.get(name):
+            raise ValueError(f'Unreviewed setting: {name} {key}')
+
+
+def check_definitions(config):
+    if config.get('configs'):
+        raise ValueError('Unreviewed configs')
+    for name, volume in (config.get('volumes') or {}).items():
+        reviewed = {source for source, _ in volume_mounts.values()}
+        if name not in reviewed or volume != {'name': f"{config['name']}_{name}"}:
+            raise ValueError(f'Unreviewed volume: {name}')
+    for name, secret in (config.get('secrets') or {}).items():
+        if set(secret) - {'name', 'file'} or secret.get('file') != str(secrets_directory / name):
+            raise ValueError(f'Unreviewed secret source: {name}')
 
 
 config = json.load(sys.stdin)
@@ -55,9 +109,6 @@ for name, service in services.items():
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
         raise ValueError(f'Missing container hardening: {name}')
-    if name == 'redis' and service['command'][2:] != [
-            '--save', '', '--appendonly', 'no', '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction']:
-        raise ValueError('Unsafe cache persistence or eviction policy')
     if name == 'gateway' and set(service.get('networks', {})) != {'apps'}:
         raise ValueError('Gateway must only join the apps network')
     if name.startswith('migrate-') and set(service.get('depends_on', {})) != {'postgres'}:
@@ -90,3 +141,4 @@ if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}).issubset(
     raise ValueError('Missing split service')
 for name, service in services.items():
     check_policy(name, service)
+check_definitions(config)

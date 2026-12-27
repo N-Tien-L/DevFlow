@@ -1,4 +1,7 @@
-"""Fail when a generated stack secret is visible in container metadata, images or logs."""
+"""Fail when a generated stack secret is visible in container metadata, images or logs.
+
+With --redact, copy standard input to standard output without those secrets.
+"""
 import os
 from pathlib import Path
 import subprocess
@@ -28,6 +31,19 @@ def find_leaks(values, sources):
                    for value, name in values.items() if value in text})
 
 
+def redact(values, source, target):
+    for line in source:
+        for value, name in values.items():
+            line = line.replace(value, f'[REDACTED:{name}]')
+        target.write(line)
+        target.flush()
+
+
+def source_label(values, service, container):
+    """Prefer the service name. Use the container ID when the name itself holds a secret."""
+    return container[:12] if not service or any(value in service for value in values) else service
+
+
 def run(*command):
     done = subprocess.run(command, text=True, capture_output=True, errors='replace')
     if done.returncode:
@@ -36,19 +52,24 @@ def run(*command):
 
 
 def main():
-    project = os.environ['COMPOSE_PROJECT_NAME']
     values = secret_values(os.environ['SPLIT_SECRETS'])
     if not values:
         raise RuntimeError('No secrets to compare')
+    if sys.argv[1:] == ['--redact']:
+        sys.stdin.reconfigure(errors='replace')
+        redact(values, sys.stdin, sys.stdout)
+        return
+    project = os.environ['COMPOSE_PROJECT_NAME']
     containers = run('docker', 'ps', '-aq', '--filter', f'label=com.docker.compose.project={project}').split()
     if not containers:
         raise RuntimeError('No containers to inspect')
     sources = {}
     images = set()
     for container in containers:
-        name = run('docker', 'inspect', '-f', '{{.Name}}', container).strip()
-        sources[f'{name} metadata'] = run('docker', 'inspect', container)
-        sources[f'{name} logs'] = run('docker', 'logs', container)
+        service = run('docker', 'inspect', '-f', '{{index .Config.Labels "com.docker.compose.service"}}', container)
+        name = source_label(values, service.strip(), container)
+        sources[f'{name} metadata'] = sources.get(f'{name} metadata', '') + run('docker', 'inspect', container)
+        sources[f'{name} logs'] = sources.get(f'{name} logs', '') + run('docker', 'logs', container)
         images.add(run('docker', 'inspect', '-f', '{{.Image}}', container).strip())
     for image in images:
         sources[f'{image[:19]} image'] = (run('docker', 'image', 'inspect', image)

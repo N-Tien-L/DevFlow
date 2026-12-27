@@ -9,8 +9,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+SECRETS = '/nonexistent'
+
+
 def verify(config):
     return subprocess.run([sys.executable, Path(__file__).with_name('verify_stack.py')],
+                          env={**os.environ, 'SPLIT_SECRETS': SECRETS},
                           input=json.dumps(config), text=True, capture_output=True)
 
 
@@ -21,7 +25,7 @@ class DeployPolicyTests(unittest.TestCase):
     def setUpClass(cls):
         rendered = subprocess.run(
             ['docker', 'compose', '-f', 'compose.split.yml', '--profile', 'provision', 'config', '--format', 'json'],
-            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': '/nonexistent', 'COMPOSE_PROJECT_NAME': 'split-policy'},
+            cwd=ROOT, env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy'},
             text=True, capture_output=True, check=True)
         cls.config = json.loads(rendered.stdout)
 
@@ -52,11 +56,19 @@ class DeployPolicyTests(unittest.TestCase):
                 self.reject('memory cap', service, mem_limit=str(8 * 1024 ** 3))
         self.reject('memory cap', 'board', memswap_limit='-1')
 
+    def test_rejects_an_unreviewed_service(self):
+        for limit in ('0', str(128 * 1024 ** 2)):
+            with self.subTest(limit=limit):
+                config = copy.deepcopy(self.config)
+                config['services']['debug'] = {**config['services']['redis'], 'mem_limit': limit}
+                self.assertIn('Unreviewed service: debug', verify(config).stderr)
+
     def test_rejects_permissive_container_policies(self):
         cases = (
             {'privileged': True}, {'pid': 'host'}, {'ipc': 'host'}, {'userns_mode': 'host'},
             {'devices': [{'source': '/dev/kvm', 'target': '/dev/kvm', 'permissions': 'rwm'}]},
-            {'cap_add': ['SYS_ADMIN']}, {'cap_add': ['NET_BIND_SERVICE']},
+            {'volumes_from': ['postgres']}, {'labels': {'note': 'x'}}, {'sysctls': {'net.ipv4.ip_forward': '1'}},
+            {'post_start': [{'command': ['true']}]}, {'cap_add': ['SYS_ADMIN']}, {'cap_add': ['NET_BIND_SERVICE']},
             {'security_opt': ['no-new-privileges:true', 'seccomp:unconfined']},
         )
         for change in cases:
@@ -67,18 +79,58 @@ class DeployPolicyTests(unittest.TestCase):
             with self.subTest(read_only=service):
                 self.reject('read-only', service, read_only=False)
 
-    def test_rejects_unsafe_mounts(self):
-        for source, read_only in (('/var/run/docker.sock', True), ('/', True), ('/tmp/writable', False)):
-            with self.subTest(source=source):
-                self.reject('Unsafe mount', 'gitci', volumes=[
-                    {'type': 'bind', 'source': source, 'target': '/mnt', 'read_only': read_only}])
+    def test_accepts_only_reviewed_mounts(self):
+        def bind(source, target, read_only=True):
+            return {'type': 'bind', 'source': source, 'target': target, 'read_only': read_only}
 
-    def test_rejects_literal_secrets_in_environment_or_command(self):
-        for name in ('DB_PASSWORD', 'SPLIT_OPERATOR_REPLAY_TOKEN', 'OPENAI_API_KEY', 'JWT_SECRET'):
-            with self.subTest(name=name):
-                self.reject('Literal secret', 'ai', environment={name: 'synthetic'})
-        self.reject('Literal secret', 'ai', environment={'DB_PASSWORD_FILE': 'synthetic'})
-        self.reject('Literal secret', 'rabbitmq', command=['--password=synthetic'])
+        reviewed = copy.deepcopy(self.config)
+        reviewed['services']['gitci']['volumes'] = [bind(SECRETS + '/smoke-webhook', '/run/secrets/smoke-webhook'),
+                                                    bind(SECRETS + '/logs', '/run/ci-logs')]
+        run = verify(reviewed)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        cases = [bind(source, '/mnt') for source in (
+            '/', '/var/run/docker.sock', '/etc/shadow', '/root/.ssh', '/home/user/.docker/config.json')]
+        cases += [bind(SECRETS + '/logs', '/run/ci-logs', read_only=False),
+                  bind(SECRETS + '/logs/../admin', '/run/ci-logs'),
+                  bind(SECRETS + '/admin', '/run/ci-logs'),
+                  {'type': 'volume', 'source': 'pgdata', 'target': '/data'}]
+        for mount in cases:
+            with self.subTest(mount=mount):
+                self.reject('Unsafe mount', 'gitci', volumes=[mount])
+
+    def test_rejects_named_volumes_that_reach_the_host(self):
+        for options in ({'driver_opts': {'type': 'none', 'o': 'bind', 'device': '/etc'}}, {'driver': 'custom'},
+                        {'external': True, 'name': 'other_pgdata'}, {'name': 'other_pgdata'}):
+            with self.subTest(options=options):
+                config = copy.deepcopy(self.config)
+                config['volumes']['pgdata'].update(options)
+                self.assertIn('Unreviewed volume', verify(config).stderr)
+
+    def test_rejects_secrets_read_from_elsewhere(self):
+        for definition in ({'file': '/etc/shadow'}, {'environment': 'ADMIN'}):
+            with self.subTest(definition=definition):
+                config = copy.deepcopy(self.config)
+                config['secrets']['admin'] = definition
+                self.assertIn('Unreviewed secret source', verify(config).stderr)
+
+    def test_rejects_unreviewed_settings_without_printing_them(self):
+        value = 'synthetic-credential'
+        cases = [('ai', {'environment': {name: value}}) for name in (
+            'DB_PASSWORD', 'SPLIT_OPERATOR_REPLAY_TOKEN', 'OPENAI_API_KEY', 'DATABASE_URL', 'REDISCLI_AUTH',
+            'DB_PASSWORD_FILE')]
+        cases += [('auth', {'environment': {'REDIS_HOST': f'redis://user:{value}@redis'}}),
+                  ('auth', {'environment': {'REDIS_HOST': 'a' * 64}}),
+                  ('ai', {'build': {'args': {'TOKEN': value}}}),
+                  ('rabbitmq', {'command': ['--password=' + value]}),
+                  ('redis', {'healthcheck': {'test': ['CMD', 'redis-cli', '-a', value, 'ping']}}),
+                  ('provision', {'entrypoint': ['sh', '-c', value]})]
+        for service, change in cases:
+            with self.subTest(service=service, change=change):
+                config = copy.deepcopy(self.config)
+                config['services'][service].update(change)
+                run = verify(config)
+                self.assertIn('Unreviewed setting', run.stderr)
+                self.assertNotIn(value, run.stderr)
 
 
 class StackTests(unittest.TestCase):

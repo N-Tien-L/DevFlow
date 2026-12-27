@@ -12,18 +12,25 @@ export COMPOSE_PROJECT_NAME
 COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
 stack() { docker compose -f compose.split.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
 
+redact() { python3 scripts/split/scan_leaks.py --redact; }
+
 cleanup() {
-    local rc=$?
+    local rc=$? failed=0
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gitci ai notification gateway || true
+        stack logs --tail 60 auth board gitci ai notification gateway 2>&1 | redact || true
     fi
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack down -v --remove-orphans >/dev/null 2>&1 || true
+        stack down -v --remove-orphans >/dev/null 2>&1 || failed=1
     fi
     for module in auth board gitci ai notification gateway; do
-        docker image rm "$COMPOSE_PROJECT_NAME-$module:local" >/dev/null 2>&1 || true
+        docker image rm "$COMPOSE_PROJECT_NAME-$module:local" >/dev/null 2>&1 || failed=1
     done
     rm -rf "$SPLIT_SECRETS"
+    # After an early failure some images never existed, so only a passing run must clean up completely.
+    if (( rc == 0 && failed )); then
+        echo "ERROR: smoke passed but its containers, volumes or images were not removed" >&2
+        rc=1
+    fi
     exit "$rc"
 }
 trap cleanup EXIT
@@ -72,7 +79,8 @@ stack build --quiet
 
 echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting 6 isolated services..."
 stack up -d --wait postgres
-stack run -T --rm --no-deps provision
+# Kept until teardown so the leak scan also covers the job that reads every database password.
+stack run -T --no-deps provision 2>&1 | redact
 stack up -d --wait --wait-timeout 160
 python3 scripts/split/probes.py
 
