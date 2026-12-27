@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.devflow.gitci.internal.SplitGitHubChecksStub;
+import io.devflow.gitci.internal.StubGitHub;
 import io.devflow.split.contract.auth.AuthDecisionRequest;
 import io.devflow.split.contract.auth.AuthDecisionResponse;
 import io.devflow.split.contract.auth.AuthDecisionStatus;
@@ -25,6 +26,7 @@ import io.devflow.split.gitci.GitCiLogFetchAndOutboxWorker;
 import io.devflow.split.gitci.GitCiOfflineBindingCommand;
 import io.devflow.split.gitci.GitCiOutboxRelayWorker;
 import io.devflow.split.gitci.GitCiScopedReadGateway;
+import io.devflow.split.gitci.GitHubLogSource;
 import io.devflow.split.gitci.GitHubRawWebhookVerifier;
 import io.devflow.split.gitci.SplitCiFailureClusterRecoveryService;
 import io.devflow.split.gitci.SplitGitHubWebhookService;
@@ -50,10 +52,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -949,6 +954,69 @@ class GitCiSplitHttpIntegrationTest {
         while (recovery.recoverOne(Instant.now().plusSeconds(7200)) != null) { }
         assertThat(jdbc.queryForObject("SELECT count(cluster_id) || '|' || count(DISTINCT cluster_id) FROM ci_failures"
                 + " WHERE id IN (?, ?, ?)", String.class, done, unsent, current)).isEqualTo("3|1");
+    }
+
+    @Test
+    void downloadsFromGitHubOnlyWhileTheRepositoryIsConnected() throws Exception {
+        var covered = connected("acme/logs", 8996);
+        var gone = connected("acme/logs-gone", 8997);
+        var leaving = connected("acme/logs-leaving", 8998);
+        var local = connected("acme/logs-local", 8999);
+        String token = "github_pat_" + "canary1".repeat(6);
+        Path tokens = Files.writeString(temp.resolve("github-tokens"), Stream.of(covered, gone, leaving)
+                .map(repo -> repo.id() + " " + repo.remoteId() + " " + token).collect(Collectors.joining("\n")));
+        try (var github = new StubGitHub(temp); var logs = github.logs(tokens)) {
+            var worker = new GitCiLogFetchAndOutboxWorker(runtime, new GitHubLogSource(logs,
+                    (repo, remote, run, attempt, sha) -> "error: from the local file"), REPOSITORY_KEY);
+            var transactions = new CopyOnWriteArrayList<Integer>();
+            github.beforeEach(() -> transactions.add(jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE datname=current_database() AND usename='gitci_runtime' AND xact_start IS NOT NULL
+                    """, Integer.class)));
+            github.failedRun("acme/logs", 8996, "9001", StubGitHub.log("error: build broke " + token + " " + covered.secret()));
+            UUID ready = addLogJob(covered.id(), "9001", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(logState(ready)).isEqualTo("READY|false");
+            assertThat(jdbc.queryForObject("SELECT raw_log_snippet FROM ci_failures WHERE id=?", String.class, ready))
+                    .contains("error: build broke").doesNotContain(token, covered.secret());
+            assertThat(github.requests).hasSize(4);
+            assertThat(transactions).as("no transaction waits for GitHub").hasSize(4).containsOnly(0);
+
+            github.requests.clear();
+            UUID file = addLogJob(local.id(), "9002", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(jdbc.queryForObject("SELECT raw_log_snippet FROM ci_failures WHERE id=?", String.class, file))
+                    .isEqualTo("error: from the local file");
+            UUID never = addLogJob(gone.id(), "9003", Instant.now().minusSeconds(86_400));
+            call(gateway, "DELETE", REPOSITORIES + "/" + gone.id(), OWNER_USER, null, 204, null);
+            assertThat(worker.runOne(Instant.now())).isFalse();
+            assertThat(logState(never)).isEqualTo("UNAVAILABLE|true");
+            assertThat(github.requests).isEmpty();
+
+            github.failedRun("acme/logs-leaving", 8998, "9004", StubGitHub.log("error: too late"));
+            UUID stopped = addLogJob(leaving.id(), "9004", Instant.now().minusSeconds(86_400));
+            github.beforeEach(() -> {
+                if (github.requests.size() == 2) {
+                    status("DELETE", REPOSITORIES + "/" + leaving.id(), OWNER_USER);
+                }
+            });
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(github.requests).as("nothing after the disconnect").hasSize(2);
+            assertThat(logState(stopped)).isEqualTo("UNAVAILABLE|true");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ci_failure_event_outbox WHERE failure_id=?",
+                    Integer.class, stopped)).isZero();
+
+            // GitHub refuses the token, so asking again cannot help.
+            github.beforeEach(() -> { });
+            github.on("/repos/acme/logs/actions/runs/9005/attempts/1", exchange -> exchange.sendResponseHeaders(403, -1));
+            UUID denied = addLogJob(covered.id(), "9005", Instant.now().minusSeconds(86_400));
+            assertThat(worker.runOne(Instant.now())).isTrue();
+            assertThat(jdbc.queryForObject("""
+                    SELECT f.log_status || '|' || f.log_error_code || '|' || j.status || '|' || j.attempts
+                    FROM ci_failures f JOIN ci_log_fetch_jobs j ON j.failure_id=f.id WHERE f.id=?
+                    """, String.class, denied)).isEqualTo("PERMISSION_DENIED|ACTIONS_READ_DENIED|FAILED|1");
+            assertThat(worker.runOne(Instant.now().plusSeconds(3600))).isFalse();
+        }
     }
 
     private record Connected(UUID id, String secret, int remoteId) { }
