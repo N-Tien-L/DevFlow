@@ -91,7 +91,8 @@ final class ScopedReads {
             case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
             case "board" -> switch (read) {
                 case "board" -> "gitci".equals(caller) || "notification".equals(caller);
-                case "task", "refs" -> "gitci".equals(caller);
+                // Unlike "task", "task-visible" also confirms archived tasks. Ingestion must keep using "task".
+                case "task", "task-visible", "refs" -> "gitci".equals(caller);
                 case "assignees", "task-context", "task-contexts" -> "notification".equals(caller);
                 default -> false;
             };
