@@ -52,6 +52,12 @@ GitHub API calls and does not verify external delivery or AI summaries.
   Board and Auth trigger functions, dropping the six Notification references
   to users and preserving the conditional GitCI vector path. No rows are copied.
   See the T-085 design, Appendix B, for the inventory.
+- Before any container starts, `verify_stack.py` accepts only reviewed services,
+  memory caps, settings, commands, health checks, mounts, volumes and secret files.
+  Add a new one to the lists in that script in the same pull request. Refusals name
+  the setting and never its value. At the end of the Gate A smoke, `scan_leaks.py`
+  compares every generated text secret with container metadata, image history and
+  logs, including the provision job. Failure logs pass through `--redact` first.
 - Testcontainers checks both role matrices, comparison isolation, DML grants,
   DDL denial, trigger conflict and rollback, multi-assignee inserts and
   repeat migration. Compose checks six JVM identities, health, the live pool
