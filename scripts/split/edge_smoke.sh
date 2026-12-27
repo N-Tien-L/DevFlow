@@ -111,6 +111,11 @@ for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspace
     /notifications; do
     [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
 done
+# The stack has no provider key, so a board draft is the offline answer and says so.
+draft=$(edge_as "$edge_access" POST /ai/board-drafts \
+    -d "{\"workspaceId\":\"$shared\",\"description\":\"A small todo app\"}")
+[[ "$draft" == *'offline mode'* && "$draft" == *'"boardName"'* ]] ||
+    { echo "FAIL the board draft without a key is not the labelled offline answer" >&2; exit 1; }
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"

@@ -22,6 +22,11 @@ new_edge_certificate() {
         -keyout "$dir/tls_privkey" -out "$dir/tls_fullchain" 2>/dev/null
 }
 
+# compose.split.web.yml mounts it. Empty means no AI provider; the operator writes a key into it later.
+add_ai_secret() {
+    [[ -e "$1/ai_provider_key" ]] || install -m 0444 /dev/null "$1/ai_provider_key"
+}
+
 new_auth_secrets() {
     local dir=$1
     openssl genpkey -algorithm ED25519 -outform DER -out "$dir/auth_jwt_private"

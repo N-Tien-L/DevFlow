@@ -46,6 +46,7 @@ trap cleanup EXIT
 
 new_stack_secrets "$SPLIT_SECRETS"
 new_edge_certificate "$SPLIT_SECRETS" "$DEVFLOW_EDGE_HOST"
+add_ai_secret "$SPLIT_SECRETS"
 openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
 mkdir "$SPLIT_SECRETS/logs"
 chmod 0444 "$SPLIT_SECRETS"/*

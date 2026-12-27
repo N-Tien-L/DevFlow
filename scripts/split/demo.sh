@@ -59,6 +59,7 @@ up() {
         [[ -f "backend/$module/build/libs/boot.jar" ]] || { echo "Run first: $0 build" >&2; exit 1; }
     done
     create_credentials
+    add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
     stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
     stack build --quiet
     stack up -d --wait postgres
