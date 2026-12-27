@@ -1,6 +1,7 @@
 # Web edge for the split stack. Use it on top of compose.split.yml, normally through scripts/split/demo.sh.
 # It publishes the TLS port, a demo inbox and attachment storage on loopback, and lets Auth reach Turnstile. AI can reach
-# its provider only when DEVFLOW_AI_OFFLINE=false. Everything else stays private.
+# its provider only when DEVFLOW_AI_OFFLINE=false, and Notification chat webhooks only when
+# DEVFLOW_CHAT_WEBHOOKS_OFFLINE=false. Everything else stays private.
 networks:
   apps:
     # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
@@ -15,6 +16,9 @@ networks:
   ai-egress:
     # No route out until an operator sets DEVFLOW_AI_OFFLINE=false.
     internal: ${DEVFLOW_AI_OFFLINE:-true}
+  chat-egress:
+    # No route out by default. scripts/split/demo.sh opens it together with the key below.
+    internal: ${DEVFLOW_CHAT_WEBHOOKS_OFFLINE:-true}
   mail:
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
   storage:
@@ -149,14 +153,16 @@ services:
       REGISTRATION_MX_CHECK_ENABLED: ${DEVFLOW_MAIL_DOMAIN_CHECK:-false}
 
   notification:
-    networks: [apps, data, mail]
+    networks: [apps, data, mail, chat-egress]
     environment:
       FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
-      # Alerts and digests go to the inbox above only, because this service has no way to the internet. Set it empty to
-      # send none.
+      # Alerts and digests go to the inbox above only, never to a real mail server. Set it empty to send none.
       MAIL_HOST: ${DEVFLOW_ALERT_MAIL_HOST-mailpit}
       MAIL_PORT: "1025"
       MAIL_STARTTLS: "false"
+      # Empty turns chat webhooks off. verify_stack.py accepts it only together with an open chat-egress.
+      CHAT_WEBHOOK_KEY_FILE: ${DEVFLOW_CHAT_WEBHOOK_KEY_FILE:-}
+    secrets: [chat_webhook_key]
 
   ai:
     networks: [apps, data, ai-egress]
@@ -173,6 +179,7 @@ volumes:
 
 secrets:
   ai_provider_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/ai_provider_key"}
+  chat_webhook_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/chat_webhook_key"}
   storage_access_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_access_key"}
   storage_secret_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_secret_key"}
   tls_fullchain: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_fullchain"}

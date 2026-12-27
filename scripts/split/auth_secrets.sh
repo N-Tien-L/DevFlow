@@ -41,6 +41,16 @@ add_ai_secret() {
     [[ -e "$1/ai_provider_key" ]] || install -m 0444 /dev/null "$1/ai_provider_key"
 }
 
+# compose.split.web.yml mounts it. Notification encrypts the stored chat webhook addresses with it. An existing key
+# stays, because the stored addresses are lost without it.
+add_chat_secret() {
+    [[ -s "$1/chat_webhook_key" ]] && return
+    rm -f "$1/chat_webhook_key.new"
+    openssl rand -base64 32 > "$1/chat_webhook_key.new"
+    chmod 0444 "$1/chat_webhook_key.new"
+    mv -f "$1/chat_webhook_key.new" "$1/chat_webhook_key"
+}
+
 new_auth_secrets() {
     local dir=$1
     openssl genpkey -algorithm ED25519 -outform DER -out "$dir/auth_jwt_private"
