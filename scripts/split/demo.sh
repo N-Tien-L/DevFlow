@@ -66,6 +66,7 @@ up() {
     stack up -d --wait --wait-timeout 240
     echo "Ready: https://$host:$DEVFLOW_EDGE_PORT"
     echo "The certificate is self-signed: $SPLIT_SECRETS/tls_fullchain"
+    echo "Emails stay in a local inbox: http://127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}"
     echo "Bot check and AI summaries use published test values, not real providers."
 }
 

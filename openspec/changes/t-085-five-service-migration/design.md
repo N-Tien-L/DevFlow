@@ -504,9 +504,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the live session that started it and never creates an account. While sign-up is closed,
-a new link also needs a GitHub verified email equal to the account email. ACTIVE accounts in the split Auth database are
-created by the operator only, so they are the approved demo identities and no second approval list exists. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. GitHub sign-up stays closed,
+so a new link also needs a GitHub verified email equal to the account email. Email registration opened with W3.1, so ACTIVE
+accounts are no longer only the operator's demo identities, and any verified user may link this way. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.

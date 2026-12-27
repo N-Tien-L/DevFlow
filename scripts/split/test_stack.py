@@ -232,7 +232,7 @@ class DeployPolicyTests(unittest.TestCase):
 
 
 class WebPolicyTests(unittest.TestCase):
-    """The web overlay opens one loopback port and one way out. Nothing else may change."""
+    """The web overlay opens two loopback ports and one way out. Nothing else may change."""
 
     @classmethod
     def setUpClass(cls):
@@ -262,8 +262,15 @@ class WebPolicyTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertNotEqual(verify(self.config).returncode, 0)
 
-    def test_web_mode_needs_the_web_service(self):
-        self.reject('Missing split service', lambda config: config['services'].pop('web'))
+    def test_web_mode_needs_its_own_services(self):
+        for name in ('web', 'mailpit'):
+            self.reject('Missing split service', lambda config: config['services'].pop(name))
+
+    def test_inbox_publishes_its_page_only_and_only_on_loopback(self):
+        port = {'mode': 'ingress', 'target': 8025, 'published': '8026', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
+        for change in ({'host_ip': '0.0.0.0'}, {'target': 1025}, {'target': 443}):
+            self.service('Unexpected exposure', 'mailpit', ports=[{**port, **change}])
+        self.service('Unexpected exposure', 'mailpit', ports=[port, {**port, 'target': 1025, 'published': '1026'}])
 
     def test_only_web_publishes_and_only_on_loopback(self):
         port = {'mode': 'ingress', 'target': 443, 'published': '8443', 'protocol': 'tcp', 'host_ip': '127.0.0.1'}
@@ -276,19 +283,22 @@ class WebPolicyTests(unittest.TestCase):
 
     def test_only_reviewed_services_join_the_open_networks(self):
         for name in self.config['services']:
-            for network in ('edge', 'egress'):
-                if (name, network) in (('web', 'edge'), ('auth', 'egress')):
+            for network in ('edge', 'egress', 'mail'):
+                if (name, network) in (('web', 'edge'), ('auth', 'egress'), ('auth', 'mail'), ('mailpit', 'mail')):
                     continue
                 networks = {**self.config['services'][name]['networks'], network: None}
                 self.service('network', name, networks=networks)
         self.service('network', 'web', networks={**self.config['services']['web']['networks'], 'data': None})
+        for name in ('apps', 'data'):
+            self.service('network', 'mailpit', networks={'mail': None, name: None})
 
-    def test_open_networks_are_exactly_edge_and_egress(self):
+    def test_open_networks_are_exactly_the_reviewed_ones(self):
         for name in ('apps', 'data'):
             self.reject('must be internal', lambda config: config['networks'][name].update(internal=False))
         self.reject('must be internal', lambda config: config['networks'].update(other={'name': 'x', 'ipam': {}}))
         self.reject('Unreviewed network', lambda config: config['networks']['egress'].update(external=True))
-        self.reject('Unreviewed network', lambda config: config['networks']['edge'].update(driver_opts={}))
+        for name in ('edge', 'mail'):
+            self.reject('Unreviewed network', lambda config: config['networks'][name].update(driver_opts={}))
 
     def test_web_container_stays_hardened(self):
         self.service('hardening', 'web', cap_drop=[])
@@ -300,6 +310,43 @@ class WebPolicyTests(unittest.TestCase):
         self.service('memory cap', 'web', mem_limit=str(1024 ** 3))
         self.service('Unsafe mount', 'web', volumes=[
             {'type': 'bind', 'source': '/etc', 'target': '/etc/nginx/templates', 'read_only': True}])
+
+    def test_inbox_container_stays_hardened(self):
+        self.service('hardening', 'mailpit', cap_drop=[])
+        self.service('read-only', 'mailpit', read_only=False)
+        self.service('user', 'mailpit', user='root')
+        self.service('memory cap', 'mailpit', mem_limit=str(1024 ** 3))
+        self.service('mailpit command', 'mailpit', command=['--smtp-relay-all'])
+        self.service('Unreviewed setting', 'mailpit', environment={'MP_SMTP_RELAY_HOST': 'smtp.example.com'})
+
+    def mail(self, **values):
+        def change(config):
+            config['services']['auth']['environment'].update(values)
+        return change
+
+    def test_mail_leaves_the_machine_encrypted_only(self):
+        self.reject('Plain SMTP', self.mail(MAIL_HOST='smtp.example.com', MAIL_PORT='587'))
+        self.reject('Unreviewed setting: auth MAIL_HOST', self.mail(MAIL_HOST='user:secret@smtp.example.com'))
+        self.reject('Unreviewed setting: auth MAIL_PORT', self.mail(MAIL_PORT='1025 --x'))
+        self.reject('Unreviewed setting: auth MAIL_STARTTLS', self.mail(MAIL_STARTTLS='maybe'))
+        for changes in ({'MAIL_HOST': 'smtp.example.com', 'MAIL_PORT': '587', 'MAIL_STARTTLS': 'true'}, {'MAIL_HOST': ''}):
+            run = verify(self.changed(self.mail(**changes)), '--web')
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_public_host_keeps_the_mail_domain_check(self):
+        def hosted(config):
+            origin = 'https://app.devflow.example:8443'
+            config['services']['web']['environment']['DEVFLOW_EDGE_HOST'] = 'app.devflow.example'
+            config['services']['web']['build']['args']['VITE_TURNSTILE_SITE_KEY'] = '0x4AAAAAAAreviewedkey000'
+            config['services']['gateway']['environment']['DEVFLOW_ALLOWED_ORIGINS'] = origin
+            config['services']['auth']['environment']['FRONTEND_BASE_URL'] = origin
+        self.reject('mail domain check', hosted)
+
+        def checked(config):
+            hosted(config)
+            config['services']['auth']['environment']['REGISTRATION_MX_CHECK_ENABLED'] = 'true'
+        run = verify(self.changed(checked), '--web')
+        self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_gateway_believes_only_the_web_address(self):
         environment = self.config['services']['gateway']['environment']

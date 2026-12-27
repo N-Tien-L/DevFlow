@@ -32,12 +32,19 @@ scripts/split/demo.sh stop    # keeps all data
   while the database volume exists locks the services out, so `up` refuses then.
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
-- Only `web` publishes a port, on loopback. It cannot open connections to the
-  internet. Only `auth` joins the `egress` network. `verify_stack.py --web`
+- `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
+  Neither can open connections to the internet. Only `auth` joins the `egress` network. `verify_stack.py --web`
   refuses anything else, and refuses the base stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
+- Verification and password emails stay in the inbox at `http://127.0.0.1:8026`, in
+  memory only. Everybody who can open that page can use the links in them. For real
+  delivery set `DEVFLOW_MAIL_HOST`, `DEVFLOW_MAIL_PORT` and `DEVFLOW_MAIL_STARTTLS=true`;
+  a server that needs a login also needs a reviewed secret for `MAIL_PASSWORD_FILE`.
+- Registration skips the check for a mail server of the address, because demo addresses
+  have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
+  outside `.localhost`.
 - CI failure summaries come from the labelled deterministic fixture, not from a model.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from

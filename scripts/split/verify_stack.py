@@ -1,6 +1,6 @@
 """Reject unsafe rendered configuration before starting any container.
 
---web also accepts compose.split.web.yml: one TLS port on loopback and Auth's way out to Turnstile.
+--web also accepts compose.split.web.yml: the TLS port and the demo inbox on loopback, and Auth's way out to Turnstile.
 """
 import json
 import os
@@ -15,7 +15,7 @@ owners = {'auth': 4, 'board': 6, 'gitci': 4, 'ai': 3, 'notification': 3}
 # Reviewed budget in MiB, design section 8. A new service needs its own entry.
 memory_caps = {'postgres': 1280, 'rabbitmq': 512, 'redis': 192, 'gateway': 448, 'auth': 512, 'board': 640,
                'gitci': 512, 'ai': 640, 'notification': 448, 'provision': 128,
-               **{'migrate-' + owner: 320 for owner in owners}, **({'web': 64} if web_mode else {})}
+               **{'migrate-' + owner: 320 for owner in owners}, **({'web': 64, 'mailpit': 64} if web_mode else {})}
 extra_capabilities = {'postgres': {'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'SETGID', 'SETUID'}}
 # Everything below lists what was reviewed. Any other setting is refused until it is added here.
 service_keys = {'build', 'cap_add', 'cap_drop', 'command', 'depends_on', 'entrypoint', 'environment', 'healthcheck',
@@ -64,10 +64,14 @@ expected_secrets = {
     'ai': [runtime['ai'], *broker_client],
     'notification': [runtime['notification'], *broker_client],
     'web': [('tls_fullchain', 'tls_fullchain.pem'), ('tls_privkey', 'tls_privkey.pem')],
+    'mailpit': [],
     **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
 }
 # The networks with a way out, and the only services that may join each.
-open_networks = {'edge': {'web'}, 'egress': {'auth'}} if web_mode else {}
+open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'mail': {'auth', 'mailpit'}} if web_mode else {}
+closed_members = {'web': {'apps', 'edge'}, 'mailpit': {'mail'}}
+loopback_targets = {'web': 443, 'mailpit': 8025} if web_mode else {}
+users = {'web': '101:101', 'mailpit': '65534:65534'}
 # Shorter than any generated credential, and without the characters of a URL with credentials.
 plain_value = re.compile(r'[A-Za-z0-9 .:+_-]{0,31}')
 smoke_project = re.compile(r'split-gate-a-[0-9a-f]{8}')
@@ -77,6 +81,7 @@ apps_prefix = re.compile(r'(10|172\.(1[6-9]|2\d|3[01])|192\.168)(\.(25[0-5]|2[0-
 peer_address = re.compile(r'(25[0-5]|2[0-4]\d|1?\d?\d)(\\\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}', re.ASCII)
 commands = {'redis': ['redis-server', '/run/secrets/cache', '--save', '', '--appendonly', 'no',
                       '--maxmemory', '144mb', '--maxmemory-policy', 'noeviction'],
+            'mailpit': ['--smtp-disable-rdns', '--max', '200'],
             **{'migrate-' + owner: ['migrate'] for owner in owners}}
 entrypoints = {'provision': ['sh', '/provision.sh']}
 readiness = ['CMD', 'curl', '-fsS', '--max-time', '4', 'http://localhost:8081/actuator/health/readiness']
@@ -85,6 +90,7 @@ healthchecks = {
     'rabbitmq': ['CMD', 'rabbitmq-diagnostics', '-q', 'check_running'],
     'redis': ['CMD-SHELL', 'REDISCLI_AUTH=$$(cut -d " " -f2 /run/secrets/cache) redis-cli ping | grep -qx PONG'],
     'web': ['CMD', 'curl', '-fsSk', '--max-time', '4', '-o', '/dev/null', 'https://localhost/'],
+    'mailpit': ['CMD', '/mailpit', 'readyz'],
     'gateway': readiness, **{owner: readiness for owner in owners}}
 
 
@@ -117,8 +123,12 @@ def reviewed_value(project, name, key, value):
         return name == 'auth' and public_origin(str(value))
     if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
         return name == 'auth' and (value == '' or dns_name.fullmatch(str(value)) is not None)
-    if key == 'GITHUB_OAUTH_ENABLED':
+    if key in ('GITHUB_OAUTH_ENABLED', 'MAIL_STARTTLS', 'REGISTRATION_MX_CHECK_ENABLED'):
         return name == 'auth' and value in ('true', 'false')
+    if key == 'MAIL_HOST':
+        return name == 'auth' and (value in ('', 'mailpit') or dns_name.fullmatch(str(value)) is not None)
+    if key == 'MAIL_PORT':
+        return name == 'auth' and re.fullmatch(r'[1-9][0-9]{1,4}', str(value)) is not None
     if key == 'TURNSTILE_ENABLED':
         # Only the disposable smoke project, which has no internet access, may log in without the bot check.
         return name == 'auth' and (value == 'true' or value == 'false' and smoke_project.fullmatch(project) is not None
@@ -143,9 +153,9 @@ def check_policy(project, name, service):
     if (unknown or set(service['security_opt']) != {'no-new-privileges:true'}
             or not set(service.get('cap_add') or []) <= extra_capabilities.get(name, set())):
         raise ValueError(f'Permissive container policy: {name} {unknown}')
-    if name == 'web' and service.get('user') != '101:101':
-        raise ValueError('Unreviewed user: web')
-    if (name in owners or name in ('gateway', 'web') or name.startswith('migrate-')) and service.get('read_only') is not True:
+    if name in users and service.get('user') != users[name]:
+        raise ValueError(f'Unreviewed user: {name}')
+    if (name in owners or name in ('gateway', *users) or name.startswith('migrate-')) and service.get('read_only') is not True:
         raise ValueError(f'Root filesystem must be read-only: {name}')
     if not all(reviewed_mount(name, mount) for mount in service.get('volumes') or []):
         raise ValueError(f'Unsafe mount: {name}')
@@ -188,8 +198,8 @@ def check_networks(config):
             if not network.get('internal'):
                 raise ValueError('All split networks must be internal')
             continue
-        # The published port answers without masquerading, and web has no reason to open connections itself.
-        options = {'com.docker.network.bridge.enable_ip_masquerade': 'false'} if name == 'edge' else {}
+        # A published port answers without masquerading, and neither web nor the inbox opens connections itself.
+        options = {'com.docker.network.bridge.enable_ip_masquerade': 'false'} if name != 'egress' else {}
         if (set(network) - {'name', 'ipam', 'driver_opts'} or network.get('ipam')
                 or (network.get('driver_opts') or {}) != options):
             raise ValueError(f'Unreviewed network: {name}')
@@ -197,14 +207,14 @@ def check_networks(config):
         joined = set(service.get('networks', {}))
         if any(name not in members for network, members in open_networks.items() if network in joined):
             raise ValueError(f'Unreviewed network for {name}')
-        if name == 'web' and joined != {'apps', 'edge'}:
-            raise ValueError('Unreviewed network for web')
+        if joined != closed_members.get(name, joined):
+            raise ValueError(f'Unreviewed network for {name}')
 
 
-def loopback_port(service):
+def loopback_port(name, service):
     ports = service.get('ports') or []
     return (len(ports) == 1 and set(ports[0]) == {'mode', 'host_ip', 'target', 'published', 'protocol'}
-            and ports[0]['host_ip'] == '127.0.0.1' and ports[0]['target'] == 443 and ports[0]['protocol'] == 'tcp'
+            and ports[0]['host_ip'] == '127.0.0.1' and ports[0]['target'] == loopback_targets[name] and ports[0]['protocol'] == 'tcp'
             and re.fullmatch(r'[1-9][0-9]{3,4}', str(ports[0]['published'])) is not None)
 
 
@@ -229,13 +239,19 @@ def check_web(config):
     # Cloudflare publishes these keys, so anybody passes the bot check with them.
     if re.match(r'[123]x0{10}', web['build']['args']['VITE_TURNSTILE_SITE_KEY']) and not host.endswith('.localhost'):
         raise ValueError('A published Turnstile test key is only for localhost')
+    mail = auth['environment']
+    # Verification and reset links are credentials, so they travel in clear text only to the inbox next door.
+    if mail.get('MAIL_STARTTLS') == 'false' and mail.get('MAIL_HOST') not in ('', 'mailpit'):
+        raise ValueError('Plain SMTP is only for the local inbox')
+    if mail.get('REGISTRATION_MX_CHECK_ENABLED') == 'false' and not host.endswith('.localhost'):
+        raise ValueError('A public host must keep the mail domain check')
 
 
 config = json.load(sys.stdin)
 services = config['services']
 check_networks(config)
 for name, service in services.items():
-    exposed = not loopback_port(service) if web_mode and name == 'web' else service.get('ports')
+    exposed = not loopback_port(name, service) if name in loopback_targets else service.get('ports')
     if exposed or service.get('network_mode') or not service.get('mem_limit'):
         raise ValueError(f'Unexpected exposure or missing memory cap: {name}')
     if 'ALL' not in service.get('cap_drop', []) or 'no-new-privileges:true' not in service.get('security_opt', []):
@@ -249,7 +265,7 @@ for name, service in services.items():
             raise ValueError('Missing migration barrier')
 if services.get('provision', {}).get('profiles') != ['provision']:
     raise ValueError('Provision requires the provision profile exclusively')
-if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, {'web'} if web_mode else ()).issubset(services):
+if not set(owners).union({'gateway', 'postgres', 'rabbitmq', 'redis'}, loopback_targets).issubset(services):
     raise ValueError('Missing split service')
 for name, service in services.items():
     check_policy(config['name'], name, service)
