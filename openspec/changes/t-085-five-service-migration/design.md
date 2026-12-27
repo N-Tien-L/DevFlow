@@ -504,9 +504,9 @@ For optional features require all corresponding consumers before opening the pro
 
 The 194 controller mappings at `f8c7b41c` include the 12 M-003 additions. V49 and the UI changes added no routes.
 M-022 added three more, all Required for the full mobile demo (decided 27 December 2026). `oauth/mobile/complete` only
-confirms a LINK or REAUTH for the live session that started it and never creates an account. While sign-up is closed,
-a new link also needs a GitHub verified email equal to the account email. ACTIVE accounts in the split Auth database are
-created by the operator only, so they are the approved demo identities and no second approval list exists. Repository `test` and
+confirms a LINK or REAUTH for the live session that started it and never creates an account. GitHub sign-up stays closed,
+so a new link also needs a GitHub verified email equal to the account email. Email registration opened with W3.1, so ACTIVE
+accounts are no longer only the operator's demo identities, and any verified user may link this way. Repository `test` and
 disconnect keep their OWNER check. A test in `app` compares these rows with the running controllers. **Required**
 means open only after verification, with existing authentication, roles, limits and
 scope checks. **Closed** means absent at the gateway and denied by the owner.
@@ -514,7 +514,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 83 required, 12 optional and 102 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 88 required, 12 optional and 97 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -553,7 +553,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | PATCH | `/api/v1/auth/workspaces/{workspaceId}/members/{memberId}/role` | Closed |
 | auth | PATCH | `/api/v1/workspaces/{workspaceId}` | Closed |
 | auth | POST | `/api/v1/auth/change-password` | Required |
-| auth | POST | `/api/v1/auth/forgot-password` | Closed |
+| auth | POST | `/api/v1/auth/forgot-password` | Required |
 | auth | POST | `/api/v1/auth/invitations/accept` | Closed |
 | auth | POST | `/api/v1/auth/login` | Required |
 | auth | POST | `/api/v1/auth/logout` | Required |
@@ -570,11 +570,11 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/oauth/mobile/complete` | Required |
 | auth | POST | `/api/v1/auth/oauth/mobile/exchange` | Required |
 | auth | POST | `/api/v1/auth/refresh` | Required |
-| auth | POST | `/api/v1/auth/register` | Closed |
-| auth | POST | `/api/v1/auth/resend-verification` | Closed |
-| auth | POST | `/api/v1/auth/reset-password` | Closed |
+| auth | POST | `/api/v1/auth/register` | Required |
+| auth | POST | `/api/v1/auth/resend-verification` | Required |
+| auth | POST | `/api/v1/auth/reset-password` | Required |
 | auth | POST | `/api/v1/auth/tokens` | Closed |
-| auth | POST | `/api/v1/auth/verify-email` | Closed |
+| auth | POST | `/api/v1/auth/verify-email` | Required |
 | auth | POST | `/api/v1/auth/workspaces` | Closed |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/invitations` | Closed |
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |

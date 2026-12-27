@@ -13,6 +13,7 @@ export COMPOSE_PROJECT_NAME
 COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
 # Another port and address range than the demo stack, so a leftover network cannot collide with it.
 export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_PREFIX=10.213.86
+export DEVFLOW_INBOX_PORT=18026
 export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
 origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
 stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
@@ -24,7 +25,7 @@ redact() { python3 scripts/split/scan_leaks.py --redact; }
 cleanup() {
     local rc=$? failed=0
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gitci ai notification gateway web 2>&1 | redact || true
+        stack logs --tail 60 auth board gitci ai notification gateway web mailpit 2>&1 | redact || true
     fi
     (( ${#helpers[@]} == 0 )) || docker rm -f "${helpers[@]}" >/dev/null 2>&1 || true
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
@@ -60,7 +61,7 @@ printf '%s\n' \
     '    environment:' \
     '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
     '  auth:' \
-    '    networks: !override [apps, data]' \
+    '    networks: !override [apps, data, mail]' \
     '    environment:' \
     '      TURNSTILE_ENABLED: "false"' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
@@ -135,7 +136,7 @@ assert_service_deny() {
     fi
     rm -f "$body_file"
 }
-assert_service_deny gateway 404 POST /api/v1/auth/register
+assert_service_deny gateway 404 DELETE /api/v1/auth/me
 assert_service_deny gateway 404 GET '/api/v1/auth/invitations/preview?token=closed'
 assert_service_deny gateway 404 GET /api/v1/boards/health
 assert_service_deny gateway 404 DELETE /api/v1/tasks/00000000-0000-4000-8000-000000000085
@@ -144,7 +145,7 @@ assert_service_deny gateway 403 POST /api/v1/boards "X-HTTP-Method-Override: DEL
 assert_service_deny gateway 403 GET '/api/v1/tasks/me;jsessionid=abc'
 assert_service_deny gateway 403 GET '/api/v1/boards/%68ealth'
 # Direct-owner enforcement on service-auth (devflow.split.owner=auth):
-assert_service_deny auth 403 POST /api/v1/auth/register
+assert_service_deny auth 403 DELETE /api/v1/auth/me
 assert_service_deny auth 403 GET '/api/v1/auth/invitations/preview?token=closed'
 assert_service_deny auth 404 GET /api/v1/tasks/me
 enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/v1/boards/%2fhealth')

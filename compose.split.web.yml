@@ -1,5 +1,5 @@
 # Web edge for the split stack. Use it on top of compose.split.yml, normally through scripts/split/demo.sh.
-# It publishes one TLS port on loopback and lets Auth reach Turnstile. Everything else stays private.
+# It publishes the TLS port and a demo inbox on loopback, and lets Auth reach Turnstile. Everything else stays private.
 networks:
   apps:
     # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
@@ -11,6 +11,8 @@ networks:
     # Without masquerading the web container answers its published port but cannot open connections to the internet.
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
   egress: {}
+  mail:
+    driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
 
 services:
   web:
@@ -52,15 +54,42 @@ services:
     depends_on:
       gateway: {condition: service_healthy}
 
+  # Keeps every email in memory and delivers none. Read them at http://127.0.0.1:8026.
+  mailpit:
+    image: axllent/mailpit:v1.21@sha256:81370195cd4a0eab9604d17c2617a7525b0486f9365555253b6c5376c6350f1a
+    command: [--smtp-disable-rdns, --max, '200']
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp:size=32m]
+    mem_limit: 64m
+    networks: [mail]
+    ports: ["127.0.0.1:${DEVFLOW_INBOX_PORT:-8026}:8025"]
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   gateway:
     environment:
       DEVFLOW_ALLOWED_ORIGINS: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
       DEVFLOW_SPLIT_TRUSTED_PROXIES: ${DEVFLOW_SPLIT_TRUSTED_PROXIES:-10\.213\.85\.10}
 
   auth:
-    networks: [apps, data, egress]
+    networks: [apps, data, egress, mail]
     environment:
       FRONTEND_BASE_URL: https://${DEVFLOW_EDGE_HOST:-devflow.localhost}:${DEVFLOW_EDGE_PORT:-8443}
+      # Set all three for a real SMTP host. verify_stack.py refuses one without STARTTLS.
+      MAIL_HOST: ${DEVFLOW_MAIL_HOST-mailpit}
+      MAIL_PORT: ${DEVFLOW_MAIL_PORT:-1025}
+      MAIL_STARTTLS: ${DEVFLOW_MAIL_STARTTLS:-false}
+      # Made-up demo addresses have no mail server.
+      REGISTRATION_MX_CHECK_ENABLED: ${DEVFLOW_MAIL_DOMAIN_CHECK:-false}
 
   ai:
     environment:
