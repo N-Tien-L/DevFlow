@@ -56,6 +56,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
     private static final Duration AI_BUDGET = Duration.ofSeconds(60);
     static final String AUTH_SESSION_PATH = "/internal/auth/session";
     static final String AUTH_WORKSPACES_PATH = "/internal/auth/me/workspaces";
+    private static final String AI_HEALTH_PATH = "/api/v1/ai/health";
     private static final String WEBHOOK_PATH = "/api/v1/gitci/webhook/github";
     private static final String FORGED_CALLER = "FORGED_INTERNAL_CALLER";
     private static final String AUTH_UNAVAILABLE = AuthDecisionResponse.CODE_DEPENDENCY_UNAVAILABLE;
@@ -282,7 +283,7 @@ public final class SplitRuntimeEndpoints implements RestrictedRouteEnforcementFi
         // One budget covers the precheck, the call and the owner's own work.
         Instant deadline = Instant.now().plus(budget(target, incoming.getMethod(), path));
         if (owner.isEmpty() && (target == ServiceOwner.BOARD || target == ServiceOwner.NOTIFICATION
-                || target == ServiceOwner.GITCI || target == ServiceOwner.AI)) {
+                || target == ServiceOwner.GITCI || target == ServiceOwner.AI && !AI_HEALTH_PATH.equals(path))) {
             String authz = accessJwtHeader(incoming);
             if (authz == null) {
                 return problem(401, AuthDecisionResponse.CODE_UNAUTHORIZED);

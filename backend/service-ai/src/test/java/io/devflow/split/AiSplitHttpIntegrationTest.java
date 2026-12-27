@@ -268,6 +268,18 @@ class AiSplitHttpIntegrationTest {
     }
 
     @Test
+    void theHealthRouteStaysAnonymous() throws Exception {
+        var stack = stack(temp.resolve("empty.key"));
+
+        var health = HTTP.send(HttpRequest.newBuilder(URI.create(
+                        "http://127.0.0.1:" + stack.gateway().getWebServer().getPort() + "/api/v1/ai/health")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(health.statusCode()).as(health.body()).isEqualTo(200);
+        assertThat(JSON.readTree(health.body()).path("status").asText()).isEqualTo("UP");
+    }
+
+    @Test
     void theRateLimitAnswersAsTheMonolithDoes() throws Exception {
         var stack = stack(temp.resolve("empty.key"), "--devflow.ai.rate-limit.capacity=3");
         UUID user = UUID.randomUUID();
