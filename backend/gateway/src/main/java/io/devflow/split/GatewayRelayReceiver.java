@@ -44,7 +44,9 @@ public final class GatewayRelayReceiver implements WebServerFactoryCustomizer<To
         boolean gateway = env.getProperty("devflow.split.owner", "").isBlank();
         key = gateway ? SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                 System.getenv("SPLIT_INTERNAL_SECRET_FILE"))) : null;
-        port = env.getProperty("devflow.split.relay-port", Integer.class, 8083);
+        // A gateway on an ephemeral public port gets an ephemeral private one, so two can share a host.
+        boolean ephemeral = env.getProperty("server.port", Integer.class, 8080) == 0;
+        port = env.getProperty("devflow.split.relay-port", Integer.class, ephemeral ? 0 : 8083);
     }
 
     @Override
