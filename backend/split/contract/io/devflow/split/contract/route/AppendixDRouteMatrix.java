@@ -4,23 +4,23 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (169 Required, 4 Optional, 24 Closed across ai/auth/board/gitci/notification).
+ * (173 Required, 0 Optional, 24 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 169;
-    public static final int EXPECTED_OPTIONAL = 4;
+    public static final int EXPECTED_REQUIRED = 173;
+    public static final int EXPECTED_OPTIONAL = 0;
     public static final int EXPECTED_CLOSED = 24;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/board-drafts", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/project-query", RouteDisposition.OPTIONAL),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/project-query", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/task-breakdown", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/checklist", RouteDisposition.OPTIONAL),
-            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/suggested-fix", RouteDisposition.OPTIONAL),
-            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/summary", RouteDisposition.OPTIONAL),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/checklist", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/suggested-fix", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.AI, "POST", "/api/v1/ai/tasks/{taskId}/summary", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/identities/github", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.AUTH, "DELETE", "/api/v1/auth/me/sessions", RouteDisposition.REQUIRED),

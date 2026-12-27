@@ -574,18 +574,18 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 169 required, 4 optional and 24 closed entries. CI summary processing
-is an internal event path. The optional task-summary API is a separate feature.
+open by wave (§9), and this table changes with each wave. The current profile has 173 required, 0 optional and 24 closed entries. CI summary processing
+is an internal event path. The task-summary API is a separate, user-requested feature.
 
 | Owner | Method | Path | Demo |
 |---|---|---|---|
 | ai | GET | `/api/v1/ai/health` | Required |
 | ai | POST | `/api/v1/ai/board-drafts` | Required |
-| ai | POST | `/api/v1/ai/project-query` | Optional |
+| ai | POST | `/api/v1/ai/project-query` | Required |
 | ai | POST | `/api/v1/ai/task-breakdown` | Required |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Optional |
-| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Optional |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/checklist` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/suggested-fix` | Required |
+| ai | POST | `/api/v1/ai/tasks/{taskId}/summary` | Required |
 | auth | DELETE | `/api/v1/auth/identities/github` | Required |
 | auth | DELETE | `/api/v1/auth/me` | Closed |
 | auth | DELETE | `/api/v1/auth/me/sessions` | Required |
