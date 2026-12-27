@@ -132,6 +132,7 @@ final class BoardOwnerAccess implements AuthApi {
         try {
             // Never less than the text needs: up to two bytes a character (four for an emoji) in the heap,
             // plus its UTF-8 form in the document, where CSV doubles every quote.
+            // A name of 255 characters takes up to 765 bytes for each assignment.
             bytes = jdbc.queryForObject("""
                     WITH exported AS (
                         SELECT t.id, t.title, c.name
@@ -148,7 +149,7 @@ final class BoardOwnerAccess implements AuthApi {
                             JOIN task_tags l ON l.id=m.tag_id)
                     SELECT coalesce(sum(length(value) + 2 * octet_length(value)
                                         + length(value) - length(replace(value, '"', ''))), 0)
-                         + 300 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
+                         + 800 * (SELECT count(*) FROM exported e JOIN task_assignees a ON a.task_id=e.id)
                     FROM texts
                     """, Long.class, board, includeArchived, BoardExportService.MAX_EXPORT_TASKS);
         } catch (DataAccessException unavailable) {

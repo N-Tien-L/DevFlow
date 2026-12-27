@@ -1533,9 +1533,10 @@ class BoardSplitHttpIntegrationTest {
         assertThat(new String(pdf.body(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
 
         var parallel = new ArrayList<CompletableFuture<HttpResponse<byte[]>>>();
-        for (int export = 0; export < 4; export++) {
+        // Different users, so that they compete for the one permit.
+        for (UUID reader : List.of(member, MEMBER, USER)) {
             parallel.add(HTTP.sendAsync(downloadRequest(fixture.boardPath() + "/export/"
-                    + (export % 2 == 0 ? "pdf" : "csv"), member), HttpResponse.BodyHandlers.ofByteArray()));
+                    + (reader == MEMBER ? "csv" : "pdf"), reader), HttpResponse.BodyHandlers.ofByteArray()));
         }
         var statuses = parallel.stream().map(CompletableFuture::join)
                 .map(HttpResponse::statusCode).toList();
