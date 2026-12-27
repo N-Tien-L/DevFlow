@@ -127,7 +127,7 @@ describe('TaskSummarySection', () => {
       '/api/v1/ai/tasks/task-1/summary',
       expect.objectContaining({
         method: 'POST',
-        timeoutMs: 30_000,
+        timeoutMs: 65_000,
         body: JSON.stringify({ workspaceId: 'ws-1' }),
       }),
     );
