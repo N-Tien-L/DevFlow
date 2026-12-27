@@ -11,19 +11,27 @@ export SPLIT_SECRETS
 SPLIT_SECRETS=$(mktemp -d)
 export COMPOSE_PROJECT_NAME
 COMPOSE_PROJECT_NAME="split-gate-a-$(openssl rand -hex 4)"
-stack() { docker compose -f compose.split.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
+# Another port and address range than the demo stack, so a leftover network cannot collide with it.
+export DEVFLOW_EDGE_HOST=devflow.localhost DEVFLOW_EDGE_PORT=18443 DEVFLOW_APPS_PREFIX=10.213.86
+export DEVFLOW_INBOX_PORT=18026
+export DEVFLOW_SPLIT_TRUSTED_PROXIES='10\.213\.86\.10'
+origin="https://$DEVFLOW_EDGE_HOST:$DEVFLOW_EDGE_PORT"
+stack() { docker compose -f compose.split.yml -f compose.split.web.yml -f "$SPLIT_SECRETS/smoke.compose.yml" "$@"; }
+
+helpers=()  # Containers started outside Compose. They would keep the networks and the web image in use.
 
 redact() { python3 scripts/split/scan_leaks.py --redact; }
 
 cleanup() {
     local rc=$? failed=0
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gitci ai notification gateway 2>&1 | redact || true
+        stack logs --tail 60 auth board gitci ai notification gateway web mailpit 2>&1 | redact || true
     fi
+    (( ${#helpers[@]} == 0 )) || docker rm -f "${helpers[@]}" >/dev/null 2>&1 || true
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
         stack down -v --remove-orphans >/dev/null 2>&1 || failed=1
     fi
-    for module in auth board gitci ai notification gateway; do
+    for module in auth board gitci ai notification gateway web; do
         docker image rm "$COMPOSE_PROJECT_NAME-$module:local" >/dev/null 2>&1 || failed=1
     done
     rm -rf "$SPLIT_SECRETS"
@@ -36,17 +44,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for secret in admin {auth,board,gitci,ai,notification}_{runtime,migration}; do
-    openssl rand -hex 32 > "$SPLIT_SECRETS/$secret"
-done
-broker_pass=$(openssl rand -hex 32)
-printf 'default_user = devflow\ndefault_pass = %s\n' "$broker_pass" > "$SPLIT_SECRETS/broker"
-printf '%s\n' "$broker_pass" > "$SPLIT_SECRETS/broker_password"
-printf 'requirepass %s\n' "$(openssl rand -hex 32)" > "$SPLIT_SECRETS/cache"
-openssl rand -base64 32 > "$SPLIT_SECRETS/gitci_key"
-openssl rand -hex 32 > "$SPLIT_SECRETS/internal_hmac"
+new_stack_secrets "$SPLIT_SECRETS"
+new_edge_certificate "$SPLIT_SECRETS" "$DEVFLOW_EDGE_HOST"
 openssl rand -hex 32 > "$SPLIT_SECRETS/smoke-webhook"
-new_auth_secrets "$SPLIT_SECRETS"
 mkdir "$SPLIT_SECRETS/logs"
 chmod 0444 "$SPLIT_SECRETS"/*
 chmod 0755 "$SPLIT_SECRETS/logs"
@@ -61,15 +61,16 @@ printf '%s\n' \
     '    environment:' \
     '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
     '  auth:' \
+    '    networks: !override [apps, data, mail]' \
     '    environment:' \
     '      TURNSTILE_ENABLED: "false"' \
     > "$SPLIT_SECRETS/smoke.compose.yml"
 
-echo "[1/5] Validating private compose config & building 6 split images..."
-stack --profile provision config --format json | python3 scripts/split/verify_stack.py
+echo "[1/5] Validating private compose config & building 7 split images..."
+stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
 stack build --quiet
 
-echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting 6 isolated services..."
+echo "[2/5] Provisioning 5 PostgreSQL 17 databases & booting the services and the web edge..."
 stack up -d --wait postgres
 # Kept until teardown so the leak scan also covers the job that reads every database password.
 stack run -T --no-deps provision 2>&1 | redact
@@ -135,8 +136,8 @@ assert_service_deny() {
     fi
     rm -f "$body_file"
 }
-assert_service_deny gateway 404 POST /api/v1/auth/register
-assert_service_deny gateway 404 GET '/api/v1/auth/invitations/preview?token=closed'
+assert_service_deny gateway 404 DELETE /api/v1/auth/me
+assert_service_deny gateway 404 GET /api/v1/audit-logs
 assert_service_deny gateway 404 GET /api/v1/boards/health
 assert_service_deny gateway 404 DELETE /api/v1/tasks/00000000-0000-4000-8000-000000000085
 assert_service_deny gateway 403 GET /api/v1/auth/me "X-DevFlow-Actor-Id: 00000000-0000-4000-8000-000000000001"
@@ -144,8 +145,8 @@ assert_service_deny gateway 403 POST /api/v1/boards "X-HTTP-Method-Override: DEL
 assert_service_deny gateway 403 GET '/api/v1/tasks/me;jsessionid=abc'
 assert_service_deny gateway 403 GET '/api/v1/boards/%68ealth'
 # Direct-owner enforcement on service-auth (devflow.split.owner=auth):
-assert_service_deny auth 403 POST /api/v1/auth/register
-assert_service_deny auth 403 GET '/api/v1/auth/invitations/preview?token=closed'
+assert_service_deny auth 403 DELETE /api/v1/auth/me
+assert_service_deny auth 403 GET /api/v1/audit-logs
 assert_service_deny auth 404 GET /api/v1/tasks/me
 enc_status=$(stack exec -T gateway curl -sS --max-time 5 -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/v1/boards/%2fhealth')
 [[ "$enc_status" == "400" || "$enc_status" == "403" ]]
@@ -159,7 +160,7 @@ assert_service_deny gateway 403 GET /ws 'Origin: null' WS_ORIGIN_DENIED
 assert_service_deny gateway 403 GET /ws 'Origin: https://evil.example' WS_ORIGIN_DENIED
 assert_service_deny gateway 403 GET /ws 'Origin;' WS_ORIGIN_DENIED
 assert_service_deny gateway 426 GET /ws
-assert_service_deny gateway 426 GET /ws 'Origin: https://app.devflow.local'
+assert_service_deny gateway 426 GET /ws "Origin: $origin"
 ws_native_status=$(stack exec -T gateway curl -s --http1.1 --max-time 2 -o /dev/null -w '%{http_code}' \
     -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
     -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' 'http://localhost:8080/ws' || [[ $? == 28 ]])
@@ -301,6 +302,8 @@ for path in /api/v1/auth/me "$boards_path" /api/v1/notifications; do
     assert_service_deny gateway 401 GET "$path" "Authorization: Bearer $access" AUTH_SESSION_REVOKED
 done
 
+source scripts/split/edge_smoke.sh
+
 echo "[5/5] Verifying independent Board restart preserves other 5 PIDs & all 6 readiness probes..."
 other_pids() {
     for app in auth gitci ai notification gateway; do
@@ -314,4 +317,25 @@ python3 scripts/split/probes.py
 
 source scripts/split/gitci_smoke.sh
 python3 scripts/split/scan_leaks.py
+
+# The running web edge must find a replaced gateway at its new address. This stays after the leak scan, which reads the logs of the old container. The GitCI smoke left Auth stopped, so ask AI for its health.
+gateway_address() {
+    docker inspect -f "{{(index .NetworkSettings.Networks \"${COMPOSE_PROJECT_NAME}_apps\").IPAddress}}" \
+        "$(stack ps -q gateway)"
+}
+web_before=$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")
+address_before=$(gateway_address)
+stack rm -sf gateway >/dev/null
+# Occupy the old address, so that Docker has to choose another one.
+helpers+=("$(docker run -d --rm --network "${COMPOSE_PROJECT_NAME}_apps" --ip "$address_before" \
+    --entrypoint sleep "$web_image" 240)")
+stack up -d --wait --no-deps gateway
+[[ "$(gateway_address)" != "$address_before" ]]
+for _ in $(seq 1 15); do
+    [[ "$(edge -o /dev/null -w '%{http_code}' "$origin/api/v1/ai/health")" == 200 ]] && break
+    sleep 1
+done
+edge_expect '200 application/json*' "$origin/api/v1/ai/health"
+[[ "$(docker inspect -f '{{.State.Pid}}' "$(stack ps -q web)")" == "$web_before" ]]
+docker rm -f "${helpers[-1]}" >/dev/null
 echo "GATE A LOCAL MULTI-PROCESS SMOKE: PASS"

@@ -9,6 +9,7 @@ import io.devflow.auth.internal.security.RateLimitProperties;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -23,8 +24,7 @@ class AuthSettingsParityTest {
     @Test
     void lifetimesRetriesAndBreakersEqualTheMonolith() throws Exception {
         var monolith = monolith();
-        var split = new StandardEnvironment();
-        split.getPropertySources().addFirst(new ResourcePropertySource(new ClassPathResource("split-auth.properties")));
+        var split = split();
         var expected = new TreeMap<String, String>();
         for (var source : monolith.getPropertySources()) {
             if (source instanceof EnumerablePropertySource<?> listed) {
@@ -45,7 +45,10 @@ class AuthSettingsParityTest {
     void routeLimitsEqualTheMonolith() throws Exception {
         var configured = Binder.get(monolith()).bind("devflow.rate-limit", RateLimitProperties.class).get()
                 .getPolicies();
-        Map<String, RateLimitProperties.Policy> split = new RateLimitProperties().getPolicies();
+        // The split keeps the Java defaults, changed by whatever its own settings file says.
+        var defaults = new RateLimitProperties();
+        Binder.get(split()).bind("devflow.rate-limit", Bindable.ofInstance(defaults));
+        Map<String, RateLimitProperties.Policy> split = defaults.getPolicies();
         for (String name : new String[]{"register", "verify-email", "resend-verification",
                 "resend-verification-per-email", "forgot-password", "forgot-password-per-email", "reset-password",
                 "workspace-create", "workspace-invite", "workspace-invitation-manage", "invitation-accept",
@@ -59,9 +62,7 @@ class AuthSettingsParityTest {
     @Test
     void gitHubIsOffByDefaultAndItsLifetimesEqualTheMonolith() throws Exception {
         var expected = Binder.get(monolith()).bind("devflow.oauth.github", GitHubOAuthProperties.class).get();
-        var split = new StandardEnvironment();
-        split.getPropertySources().addFirst(new ResourcePropertySource(new ClassPathResource("split-auth.properties")));
-        var actual = Binder.get(split).bind("devflow.oauth.github", GitHubOAuthProperties.class).get();
+        var actual = Binder.get(split()).bind("devflow.oauth.github", GitHubOAuthProperties.class).get();
         assertFalse(actual.isEnabled());
         assertFalse(actual.isRestrictedPrebindingOnly());
         assertEquals(expected.isRestrictedPrebindingOnly(), actual.isRestrictedPrebindingOnly());
@@ -71,6 +72,13 @@ class AuthSettingsParityTest {
         assertEquals(expected.getReauthTtl(), actual.getReauthTtl());
         assertEquals(expected.getConnectTimeout(), actual.getConnectTimeout());
         assertEquals(expected.getReadTimeout(), actual.getReadTimeout());
+    }
+
+    private static StandardEnvironment split() throws Exception {
+        var environment = new StandardEnvironment();
+        environment.getPropertySources()
+                .addFirst(new ResourcePropertySource(new ClassPathResource("split-auth.properties")));
+        return environment;
     }
 
     private static StandardEnvironment monolith() throws Exception {

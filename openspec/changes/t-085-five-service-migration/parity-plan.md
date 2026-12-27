@@ -319,7 +319,7 @@ the outbox accepts.
 | Field | Content |
 |---|---|
 | Beans | `WorkspaceController`, `WorkspaceService`, `WorkspaceInvitationService`, `WorkspaceAuditWriter`, `WorkspaceLifecycleLock`, `WorkspaceProperties`, invitation email, `WorkspaceSettingsController` (move deletion to its own controller first), `WorkspaceSettingsService` |
-| Calls | Auth to Board: `board` read, to check and show the default board. Board down hides the default board and nothing else |
+| Calls | Auth to Board: `default-board` read, to check and show the default board. Board down hides the default board and nothing else |
 | Files | `AuthRestConfiguration`, `AuthOwnerConfiguration` (preview is public), `ScopedReads`, `AuthApplication` |
 | Extra tests | Invitation for another email, revoked, expired and used twice, preview reveals no account, new member opens the workspace in Board, GitCI and Notification at once. Port `WorkspaceInvitationApiIntegrationTest` |
 | Screens | `/workspaces/new`, `/workspaces/{id}/members`, `/workspaces/{id}/settings`, `/invitations/accept` |
@@ -518,7 +518,7 @@ Branch `feature/T-085-w1-web-edge`. Tokens: COMPOSE. No Java change, no matrix c
 | `GET /api/v1/unknown` and a closed route | 404 as `application/problem+json`, never the SPA page |
 | `GET /actuator/health`, `/sse`, `/mcp/message` | 404 |
 | Header `X-DevFlow-Actor-Id` from the client | Stripped at the edge, no effect |
-| Sign in, list boards, move a card, reload | Works, refresh cookie behaviour unchanged |
+| Sign in, list boards, reload | Works, session kept. Moving a card in the UI needs W1.2, because the page locks edits without a realtime connection. The smoke moves one through the API |
 | `/ws` with the page origin, then with another origin | 101, then 403 |
 | Restart `gateway`, then load a board | Works without restarting `web` |
 | Two test containers on `edge` with different addresses | The login limit counts each address, not the edge. Host browsers share one address behind Docker NAT, so they cannot prove this |
@@ -680,8 +680,9 @@ labels, custom fields, sprints, comments and mentions, member removal. The signe
 that already works, with a locally signed delivery and the deterministic summary, both labelled.
 Then stop and restart Notification to show that no alert is lost or repeated.
 
-**Level 4, emergency.** If W1.2 fails, the UI works with manual reload. State it as a limitation
-and show service isolation, the outbox and the restore instead. The monolith is never shown as the
+**Level 4, emergency.** If W1.2 fails, the UI is read-only for board edits: `BoardPage` refuses to move
+cards while the realtime connection is down (found in W1.1). Move them with API calls, say so,
+and show service isolation, the outbox and the restore. The monolith is never shown as the
 product.
 
 ## 8. Needed from the owner

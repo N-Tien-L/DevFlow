@@ -171,7 +171,7 @@ public class GitHubSignInService {
             throw new OAuthFailure(OAuthFailure.ALREADY_LINKED, "already_linked");
         }
 
-        // A stolen session must not be able to add a stranger's GitHub account as a login.
+        // Mobile links in the split only: a stolen session must not add a stranger's GitHub account as a login.
         if ((requireAccountEmail || properties.isRestrictedPrebindingOnly())
                 && !profile.verifiedEmails().contains(InputSanitizer.normalizeEmail(user.getEmail()))) {
             throw new OAuthFailure(OAuthFailure.EMAIL_UNVERIFIED, "email_unverified");

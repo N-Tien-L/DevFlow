@@ -76,9 +76,9 @@ class AuthMailConfiguration {
         return sender;
     }
 
-    /** Loopback, or a name without a domain such as a Compose service. */
+    /** Loopback, or a name without a domain such as a Compose service. A leading digit may be a whole IPv4 address. */
     private static boolean isLocal(String host) {
-        return host.equals("127.0.0.1") || !host.contains(".") && !host.contains(":");
+        return host.equals("127.0.0.1") || host.matches("[A-Za-z][A-Za-z0-9-]*");
     }
 
     private static String readPassword(String file) {

@@ -1,6 +1,7 @@
 package io.devflow.split;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,11 @@ interface MembershipReads {
     /** Those of the given users who are active members of the workspace. */
     Set<UUID> members(UUID workspaceId, List<UUID> userIds);
 
-    record WorkspaceItem(UUID id, String name) {
+    /** Active member display names. Empty optional means the actor no longer belongs to the workspace. */
+    default Optional<Map<UUID, String>> memberNames(UUID actorId, UUID workspaceId, List<UUID> userIds) {
+        throw new UnsupportedOperationException("Member names lookup unavailable");
+    }
+
+    record WorkspaceItem(UUID id, String name, String role) {
     }
 }

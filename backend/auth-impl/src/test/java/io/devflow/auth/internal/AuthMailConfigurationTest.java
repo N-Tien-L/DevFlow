@@ -75,6 +75,8 @@ class AuthMailConfigurationTest {
     @ValueSource(strings = {
             "host=smtp.example.test,starttls=false",
             "host=192.0.2.10,starttls=false",
+            "host=3221225994,starttls=false",
+            "host=0xC000020A,starttls=false",
             "host=mailpit,starttls=false,username=mailer,password-file=/dev/null",
             "host=smtp.example.test,username=mailer",
             "host=smtp.example.test,password-file=/dev/null",

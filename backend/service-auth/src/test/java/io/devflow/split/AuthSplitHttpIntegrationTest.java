@@ -320,6 +320,58 @@ class AuthSplitHttpIntegrationTest {
     }
 
     @Test
+    void boardAloneCanReadDisplayNamesWithinTheActorsLiveWorkspace() throws Exception {
+        var session = login();
+        UUID member = activeUser("names-member@example.test", null);
+        UUID outsider = activeUser("names-outsider@example.test", null);
+        UUID foreignWorkspace = jdbc.queryForObject("""
+                INSERT INTO workspaces(name, slug, owner_id)
+                VALUES ('Foreign Names Workspace', 'foreign-names-workspace', ?) RETURNING id
+                """, UUID.class, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'OWNER')",
+                foreignWorkspace, outsider);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, member);
+        jdbc.update("UPDATE users SET full_name = 'Board Name' WHERE id = ?", member);
+        UUID unverified = activeUser("names-unverified@example.test", null);
+        jdbc.update("INSERT INTO workspace_members(workspace_id, user_id, role) VALUES (?, ?, 'MEMBER')",
+                workspace, unverified);
+        jdbc.update("UPDATE users SET status = 'PENDING_VERIFICATION' WHERE id = ?", unverified);
+        String path = "/internal/auth/workspaces/" + workspace + "/names/" + member + "," + outsider + "," + unverified;
+
+        assertEquals(403, request(owner, "GET", path, session.access(), null).statusCode());
+        assertEquals(403, request(owner, "GET", path, session.access(), null,
+                signed("gitci", "GET", path, session.access(), null, null)).statusCode());
+        assertEquals(404, request(gateway, "GET", path, session.access(), null).statusCode());
+        var allowed = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, allowed.statusCode());
+        assertEquals("no-store", allowed.headers().firstValue("Cache-Control").orElseThrow());
+        JsonNode names = JSON.readTree(allowed.body()).path("names");
+        assertEquals(3, names.size());
+        assertEquals("Board Name", names.path(member.toString()).asText());
+        assertTrue(names.path(outsider.toString()).isNull());
+        assertTrue(names.path(unverified.toString()).isNull());
+
+        var forged = new HashMap<>(signed("board", "GET", path, session.access(), null, null));
+        forged.put(RequestSignature.SIGNATURE, "invalid");
+        assertEquals(403, request(owner, "GET", path, session.access(), null, forged).statusCode());
+        String foreign = "/internal/auth/workspaces/" + foreignWorkspace + "/names/" + outsider;
+        assertEquals(403, request(owner, "GET", foreign, session.access(), null,
+                signed("board", "GET", foreign, session.access(), null, null)).statusCode());
+        String prefix = "/internal/auth/workspaces/" + workspace + "/names/";
+        String oversized = prefix + String.join(",", java.util.Collections.nCopies(101, member.toString()));
+        assertEquals(400, request(owner, "GET", oversized, session.access(), null,
+                signed("board", "GET", oversized, session.access(), null, null)).statusCode());
+
+        jdbc.update("DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ?", workspace, member);
+        var afterRemoval = request(owner, "GET", path, session.access(), null,
+                signed("board", "GET", path, session.access(), null, null));
+        assertEquals(200, afterRemoval.statusCode());
+        assertTrue(JSON.readTree(afterRemoval.body()).path("names").path(member.toString()).isNull());
+    }
+
+    @Test
     void changingPasswordRevokesPriorSessionsAndKeepsTheNewFamilyUsable() throws Exception {
         String email = "split-password@example.test";
         var prior = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(email)));
@@ -1275,6 +1327,11 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(0, OPEN_TRANSACTIONS.get(), "Board was called inside a database transaction");
     }
 
+    private static double unansweredBoardReads() {
+        return owner.getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .counter("devflow.auth.default_board.unavailable").count();
+    }
+
     @Test
     void aBoardOutageHidesTheDefaultBoardAndNothingElse() throws Exception {
         var owner = person();
@@ -1286,7 +1343,9 @@ class AuthSplitHttpIntegrationTest {
 
         for (var outage : List.of(BoardState.FAILING, BoardState.HANGING)) {
             BOARD_STATE.set(outage);
+            double before = unansweredBoardReads();
             assertTrue(settings(owner, space).path("defaultBoardId").isNull(), outage.name());
+            assertEquals(before + 1, unansweredBoardReads(), "an outage must be counted");
             var unsaved = patchSettings(owner, space, Map.of("name", "Half", "defaultBoardId", board.toString()));
             refused(unsaved, 503, "BOARD_UNAVAILABLE");
             var stored = jdbc.queryForMap("SELECT name, default_board_id FROM workspaces WHERE id = ?",
@@ -1298,10 +1357,8 @@ class AuthSplitHttpIntegrationTest {
             assertEquals("Team " + outage, JSON.readTree(renamed.body()).path("name").asText());
         }
 
+        // The default board stays stored, so a route that checks it would be seen here.
         BOARD_READS.clear();
-        var clear = new HashMap<String, String>();
-        clear.put("defaultBoardId", null);
-        assertEquals(200, patchSettings(owner, space, clear).statusCode());
         clearRateLimits();
         var session = credentials(request(gateway, "POST", AUTH + "/login", null, loginBody(owner.email())));
         assertEquals(200, request(gateway, "POST", AUTH + "/refresh", null,
@@ -1316,6 +1373,10 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(200, accept(guest, token).statusCode());
         createWorkspace(guest, "During the outage");
         assertEquals(List.of(), BOARD_READS, "a route other than workspace settings called Board");
+        var clear = new HashMap<String, String>();
+        clear.put("defaultBoardId", null);
+        assertEquals(200, patchSettings(owner, space, clear).statusCode());
+        assertEquals(List.of(), BOARD_READS, "removing the default board needs no answer from Board");
     }
 
     @Test
@@ -1540,6 +1601,14 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(0, count("SELECT count(*) FROM verification_tokens WHERE user_id = '" + replaced + "'"));
         refused(verifyEmail(token, newPassword()), 400, "VERIFICATION_TOKEN_INVALID");
         assertEquals(401, request(gateway, "POST", AUTH + "/login", null, signIn(pending, NEW_PASSWORD)).statusCode());
+
+        // A secondary address proves nothing about the sign-up that uses it.
+        String untouched = newEmail();
+        assertEquals(201, register(gateway, untouched, Map.of()).statusCode());
+        String confirmation = verificationToken(untouched, 1);
+        webSignIn(githubAccount(newEmail() + "," + untouched));
+        assertEquals(1, count("SELECT count(*) FROM users WHERE email = '" + untouched + "' AND email_verified_at IS NULL"));
+        assertEquals(200, verifyEmail(confirmation, newPassword()).statusCode());
     }
 
     @Test
