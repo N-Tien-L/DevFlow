@@ -5,14 +5,22 @@ import static io.devflow.notification.internal.NotificationPreferenceStore.times
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
 import io.devflow.common.event.WorkspaceDeletedEvent;
+import io.devflow.notification.internal.NotificationPreferenceStore.Scope;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,19 +35,62 @@ class NotificationEmailCleanup {
     private static final UUID FIRST_ID = new UUID(0, 0);
 
     private final JdbcTemplate jdbc;
-    private final AuthApi auth;
-    private final BoardApi board;
+    private final Existing existing;
     private final Clock clock;
     private final NotificationProperties properties;
 
     private UUID emailCursor = FIRST_ID;
     private MuteRow muteCursor;
 
+    enum Kind { TASK, BOARD, MEMBER }
+
+    /** @param id a user for {@link Kind#MEMBER} */
+    record Target(Kind kind, UUID workspace, UUID id) {}
+
+    /**
+     * Finds the targets that still exist, archived ones included. Everything else is removed, so an implementation
+     * must throw unless each target has an answer from its owner.
+     */
+    @FunctionalInterface
+    interface Existing {
+        Set<Target> of(Set<Target> targets);
+
+        /** Asks the owners in batches, under one deadline for the whole page. */
+        static Existing askedFrom(NotificationOwnerAnswers owners) {
+            return targets -> {
+                var reads = owners.withDeadline();
+                var wanted = new LinkedHashMap<Kind, Map<UUID, Set<UUID>>>();
+                targets.forEach(target -> wanted.computeIfAbsent(target.kind(), kind -> new LinkedHashMap<>())
+                        .computeIfAbsent(target.workspace(), workspace -> new LinkedHashSet<>()).add(target.id()));
+                var found = new HashSet<Target>();
+                wanted.forEach((kind, workspaces) -> workspaces.forEach((workspace, ids) -> {
+                    var present = switch (kind) {
+                        case TASK -> reads.existingTasks(workspace, ids);
+                        case BOARD -> reads.existingBoards(workspace, ids);
+                        case MEMBER -> reads.existingMembers(workspace, ids);
+                    };
+                    present.forEach(id -> found.add(new Target(kind, workspace, id)));
+                }));
+                return found;
+            };
+        }
+    }
+
+    @Autowired
     NotificationEmailCleanup(JdbcTemplate jdbc, AuthApi auth, BoardApi board, Clock clock,
             NotificationProperties properties) {
+        this(jdbc, targets -> targets.stream().filter(target -> switch (target.kind()) {
+            case TASK -> board.findTaskContext(target.id())
+                    .filter(context -> target.workspace().equals(context.workspaceId())).isPresent();
+            case BOARD -> board.findBoard(target.id())
+                    .filter(context -> target.workspace().equals(context.workspaceId())).isPresent();
+            case MEMBER -> auth.isWorkspaceMember(target.id(), target.workspace());
+        }).collect(Collectors.toSet()), clock, properties);
+    }
+
+    NotificationEmailCleanup(JdbcTemplate jdbc, Existing existing, Clock clock, NotificationProperties properties) {
         this.jdbc = jdbc;
-        this.auth = auth;
-        this.board = board;
+        this.existing = existing;
         this.clock = clock;
         this.properties = properties;
     }
@@ -113,8 +164,9 @@ class NotificationEmailCleanup {
                 """, (row, index) -> new WorkRow(row.getObject("id", UUID.class),
                 row.getObject("workspace_id", UUID.class), row.getObject("task_id", UUID.class)),
                 emailCursor, PAGE_SIZE);
+        var present = existing.of(items.stream().map(WorkRow::target).collect(Collectors.toSet()));
         for (WorkRow item : items) {
-            if (!taskInWorkspace(item.task(), item.workspace())) {
+            if (!present.contains(item.target())) {
                 jdbc.update("DELETE FROM notification_email_outbox WHERE id = ?", item.id());
             }
         }
@@ -132,17 +184,9 @@ class NotificationEmailCleanup {
                 row.getObject("workspace_id", UUID.class), row.getString("scope"),
                 row.getObject("target_id", UUID.class), row.getObject("created_at", OffsetDateTime.class)),
                 arguments);
+        var present = existing.of(mutes.stream().map(MuteRow::existence).collect(Collectors.toSet()));
         for (MuteRow mute : mutes) {
-            boolean exists = switch (mute.scope()) {
-                case "TASK" -> taskInWorkspace(mute.target(), mute.workspace());
-                case "BOARD" -> board.findBoard(mute.target())
-                        .filter(context -> mute.workspace().equals(context.workspaceId()))
-                        .isPresent();
-                case "WORKSPACE" -> mute.workspace().equals(mute.target())
-                        && auth.isWorkspaceMember(mute.user(), mute.workspace());
-                default -> false;
-            };
-            if (!exists) {
+            if (!present.contains(mute.existence())) {
                 jdbc.update("""
                         DELETE FROM notification_mutes WHERE user_id = ? AND workspace_id = ? AND scope = ?
                             AND target_id = ? AND created_at = ?
@@ -152,10 +196,20 @@ class NotificationEmailCleanup {
         muteCursor = mutes.size() < PAGE_SIZE ? null : mutes.getLast();
     }
 
-    private boolean taskInWorkspace(UUID task, UUID workspace) {
-        return board.findTaskContext(task).filter(context -> workspace.equals(context.workspaceId())).isPresent();
+    private record WorkRow(UUID id, UUID workspace, UUID task) {
+        Target target() {
+            return new Target(Kind.TASK, workspace, task);
+        }
     }
 
-    private record WorkRow(UUID id, UUID workspace, UUID task) {}
-    private record MuteRow(UUID user, UUID workspace, String scope, UUID target, OffsetDateTime createdAt) {}
+    private record MuteRow(UUID user, UUID workspace, String scope, UUID target, OffsetDateTime createdAt) {
+        /** What the mute depends on. The settings API stores a workspace mute only with its workspace as the target. */
+        Target existence() {
+            return switch (Scope.valueOf(scope)) {
+                case TASK -> new Target(Kind.TASK, workspace, target);
+                case BOARD -> new Target(Kind.BOARD, workspace, target);
+                case WORKSPACE -> new Target(Kind.MEMBER, workspace, user);
+            };
+        }
+    }
 }

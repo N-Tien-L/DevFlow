@@ -89,11 +89,20 @@ class NotificationPreferenceStore {
     }
 
     Optional<Schedule> lockNextDue(Instant now) {
+        return nextDue(now, "FOR UPDATE SKIP LOCKED");
+    }
+
+    /** Only a hint: another run may take the same schedule until {@link #lockNextDue} locks it. */
+    Optional<Schedule> nextDue(Instant now) {
+        return nextDue(now, "");
+    }
+
+    private Optional<Schedule> nextDue(Instant now, String locking) {
         return jdbc.query("""
                 SELECT * FROM notification_preferences WHERE next_due_at <= ?
                     AND (digest_retry_after IS NULL OR digest_retry_after <= ?)
-                ORDER BY next_due_at, user_id LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, NotificationPreferenceStore::schedule, timestamp(now), timestamp(now)).stream().findFirst();
+                ORDER BY next_due_at, user_id LIMIT 1 %s
+                """.formatted(locking), NotificationPreferenceStore::schedule, timestamp(now), timestamp(now)).stream().findFirst();
     }
 
     PushSettings findPushSettings(UUID userId) {

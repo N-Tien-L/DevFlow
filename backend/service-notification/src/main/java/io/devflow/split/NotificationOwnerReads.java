@@ -11,13 +11,11 @@ import io.devflow.board.api.TaskSummary;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 final class NotificationOwnerReads {
     private NotificationOwnerReads() {}
@@ -25,7 +23,7 @@ final class NotificationOwnerReads {
     record Auth(ScopedReads reads) implements AuthApi {
         @Override
         public boolean isWorkspaceMember(UUID userId, UUID workspaceId) {
-            return booleanDecision(reads.get("auth", "member/" + workspaceId + "/" + userId,
+            return OwnerAnswers.decision(reads.get("auth", "member/" + workspaceId + "/" + userId,
                     NotificationOwnerConfiguration.remainingBudget()));
         }
 
@@ -40,7 +38,7 @@ final class NotificationOwnerReads {
         @Override
         public Optional<BoardSummary> findBoard(UUID boardId) {
             // The mute endpoint needs only proof of an active board in its authorized workspace.
-            return booleanDecision(read("board", boardId.toString()))
+            return OwnerAnswers.decision(read("board", boardId.toString()))
                     ? Optional.of(new BoardSummary(boardId, workspace, null, null, false, null, null))
                     : Optional.empty();
         }
@@ -59,25 +57,12 @@ final class NotificationOwnerReads {
             if (taskIds.size() > 100) {
                 throw new IllegalArgumentException("At most 100 task IDs are supported");
             }
-            String ids = taskIds.stream().map(UUID::toString).sorted().collect(Collectors.joining(","));
             var contexts = new HashMap<UUID, TaskContext>();
-            var answered = new HashSet<UUID>();
-            for (String line : read("task-contexts", ids).lines().toList()) {
-                String[] fields = line.split(":", -1);
-                if (fields.length != 2) {
-                    throw new IllegalStateException("Invalid task context response");
+            OwnerAnswers.perId(read("task-contexts", OwnerAnswers.list(taskIds)), taskIds).forEach((task, board) -> {
+                if (!"-".equals(board)) {
+                    contexts.put(task, context(board, false));
                 }
-                UUID task = UUID.fromString(fields[0]);
-                if (!taskIds.contains(task) || !answered.add(task)) {
-                    throw new IllegalStateException("Unexpected task context");
-                }
-                if (!"-".equals(fields[1])) {
-                    contexts.put(task, context(fields[1], false));
-                }
-            }
-            if (answered.size() != taskIds.size()) {
-                throw new IllegalStateException("Incomplete task context response");
-            }
+            });
             return Map.copyOf(contexts);
         }
 
@@ -97,14 +82,6 @@ final class NotificationOwnerReads {
             throw unsupported();
         }
         @Override public List<UUID> findTaskWatcherIds(UUID taskId) { throw unsupported(); }
-    }
-
-    private static boolean booleanDecision(String response) {
-        return switch (response) {
-            case "true" -> true;
-            case "false" -> false;
-            default -> throw new IllegalStateException("Invalid owner decision");
-        };
     }
 
     private static UnsupportedOperationException unsupported() {
