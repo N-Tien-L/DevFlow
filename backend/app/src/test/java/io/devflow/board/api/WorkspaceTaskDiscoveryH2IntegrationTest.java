@@ -277,6 +277,52 @@ class WorkspaceTaskDiscoveryH2IntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
 
+    @Test
+    void myTasksReportsAndFiltersActiveBlockersOnTheServer() throws Exception {
+        UUID blocked = insertTask(todoA, 401, "Blocked", null, "LOW", member, null, BASE, false, null);
+        UUID released = insertTask(todoA, 402, "Released", null, "LOW", member, null, BASE, false, null);
+        UUID freed = insertTask(todoA, 403, "Freed by archive", null, "LOW", member, null, BASE, false, null);
+        UUID openBlocker = insertTask(progressA, 404, "Open blocker", null, "LOW", owner, null, BASE, false, null);
+        UUID secondBlocker = insertTask(todoA, 405, "Second blocker", null, "LOW", owner, null, BASE, false, null);
+        UUID doneBlocker = insertTask(doneA, 406, "Done blocker", null, "LOW", owner, null, BASE, false, null);
+        UUID archivedBlocker = insertTask(todoA, 407, "Archived blocker", null, "LOW", owner, null, BASE, true, BASE);
+        insertLink(boardA, openBlocker, blocked);
+        insertLink(boardA, secondBlocker, blocked);
+        insertLink(boardA, doneBlocker, released);
+        insertLink(boardA, archivedBlocker, freed);
+
+        String path = "/api/v1/tasks/me";
+        String actor = bearer(member);
+        mvc.perform(get(path).header("Authorization", actor).param("blocked", "true").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items[0].taskId").value(blocked.toString()))
+                .andExpect(jsonPath("$.items[0].blocked").value(true));
+        for (String sort : new String[] {"dueDate", "priority", "status"}) {
+            for (String direction : new String[] {"asc", "desc"}) {
+                mvc.perform(get(path).header("Authorization", actor).param("blocked", "TRUE")
+                                .param("sort", sort).param("direction", direction))
+                        .andExpect(jsonPath("$.totalElements").value(1))
+                        .andExpect(jsonPath("$.items[0].taskId").value(blocked.toString()));
+            }
+        }
+        // A finished blocker no longer blocks, exactly like the board and backlog badges.
+        mvc.perform(get(path).header("Authorization", actor).param("blocked", "false").param("size", "50"))
+                .andExpect(jsonPath("$.items[?(@.blocked == true)]").isEmpty())
+                .andExpect(jsonPath("$.items[?(@.taskId == '" + released + "')]").isNotEmpty())
+                .andExpect(jsonPath("$.items[?(@.taskId == '" + blocked + "')]").isEmpty());
+        mvc.perform(get(path).header("Authorization", actor).param("blocked", "maybe"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_BLOCKED"));
+    }
+
+    private void insertLink(UUID boardId, UUID blocker, UUID blockedTask) {
+        jdbc.update("""
+                INSERT INTO task_links(id, board_id, blocker_task_id, blocked_task_id, created_at)
+                VALUES (?,?,?,?,CURRENT_TIMESTAMP)
+                """, UUID.randomUUID(), boardId, blocker, blockedTask);
+    }
+
     private UUID insertUser() {
         UUID id = UUID.randomUUID();
         jdbc.update("""

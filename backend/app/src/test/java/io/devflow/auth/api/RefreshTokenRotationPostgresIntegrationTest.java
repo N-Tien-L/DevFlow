@@ -200,6 +200,19 @@ class RefreshTokenRotationPostgresIntegrationTest extends SharedPostgresDatabase
         assertThat(refresh(rtGrace).getResponse().getStatus()).isEqualTo(401);
     }
 
+    // H2 accepts a row lock inside a read-only transaction; PostgreSQL does not.
+    @Test
+    void logoutRevokesTheFamilyOnPostgres() throws Exception {
+        String refreshToken = login(emailOf(createActiveUser("logout"))).get("refreshToken").asText();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken))))
+                .andExpect(status().isNoContent());
+
+        assertThat(refresh(refreshToken).getResponse().getStatus()).isEqualTo(401);
+    }
+
     @Test
     void rejectsLegacyTokenWithoutJtiAndAnotherUsersJti() throws Exception {
         UUID alice = createActiveUser("alice");

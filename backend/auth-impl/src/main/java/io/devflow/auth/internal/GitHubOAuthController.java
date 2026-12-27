@@ -2,18 +2,22 @@ package io.devflow.auth.internal;
 
 import io.devflow.auth.api.AuthProvidersResponse;
 import io.devflow.auth.api.MobileOAuthAuthorizeRequest;
+import io.devflow.auth.api.MobileOAuthCompletionResponse;
 import io.devflow.auth.api.MobileOAuthExchangeRequest;
+import io.devflow.auth.api.MobileOAuthIntent;
 import io.devflow.auth.api.OAuthExchangeRequest;
 import io.devflow.auth.api.OAuthStartResponse;
 import io.devflow.auth.api.SignInMethodsResponse;
 import io.devflow.auth.api.SignInResponse;
 import io.devflow.auth.internal.entity.OAuthIntent;
 import io.devflow.auth.internal.exception.AuthProblemException;
+import io.devflow.auth.internal.exception.InvalidTokenException;
 import io.devflow.auth.internal.mfa.MfaEnrollmentCookie;
 import io.devflow.auth.internal.mfa.MfaEnrollmentService;
 import io.devflow.auth.internal.oauth.GitHubIdentityService;
 import io.devflow.auth.internal.oauth.GitHubOAuthCallbackService;
 import io.devflow.auth.internal.oauth.GitHubOAuthProperties;
+import io.devflow.auth.internal.oauth.MobileOAuthCompletionService;
 import io.devflow.auth.internal.oauth.OAuthFlowService;
 import io.devflow.auth.internal.security.RateLimitProperties;
 import io.devflow.auth.internal.security.RateLimiterService;
@@ -47,6 +51,9 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code POST /oauth/github/link}, {@code /reauth}: authenticated; start LINK or REAUTH flows.</li>
  *   <li>{@code GET /oauth/github/callback}: public browser redirect from GitHub; answers with a redirect.</li>
  *   <li>{@code POST /oauth/exchange}: public; trades the single-use handoff code for DevFlow JWTs.</li>
+ *   <li>{@code POST /oauth/mobile/authorize}: LOGIN is public; LINK and REAUTH need an access token (M-022).</li>
+ *   <li>{@code POST /oauth/mobile/exchange}: public; PKCE-bound mobile sign-in.</li>
+ *   <li>{@code POST /oauth/mobile/complete}: authenticated; confirms a mobile LINK or REAUTH with PKCE.</li>
  *   <li>{@code GET /me/sign-in-methods}, {@code DELETE /identities/github}: authenticated, own account only.</li>
  * </ul>
  * With GitHub sign-in disabled every {@code /oauth/**} endpoint answers 404.
@@ -70,11 +77,13 @@ public class GitHubOAuthController {
     private final GitHubOAuthCallbackService callbackService;
     private final GitHubIdentityService identityService;
     private final AuthService authService;
+    private final MobileOAuthCompletionService mobileCompletion;
 
     public GitHubOAuthController(GitHubOAuthProperties properties, OAuthFlowService flowService,
                                  GitHubOAuthCallbackService callbackService, GitHubIdentityService identityService,
                                  AuthService authService, AuthMetrics metrics,
-                                 MfaEnrollmentService mfa, MfaEnrollmentCookie mfaCookie, RateLimiterService rateLimits) {
+                                 MfaEnrollmentService mfa, MfaEnrollmentCookie mfaCookie, RateLimiterService rateLimits,
+                                 MobileOAuthCompletionService mobileCompletion) {
         this.metrics = metrics;
         this.mfa = mfa;
         this.mfaCookie = mfaCookie;
@@ -84,6 +93,7 @@ public class GitHubOAuthController {
         this.callbackService = callbackService;
         this.identityService = identityService;
         this.authService = authService;
+        this.mobileCompletion = mobileCompletion;
     }
 
     @GetMapping("/providers")
@@ -99,10 +109,19 @@ public class GitHubOAuthController {
 
     @PostMapping("/oauth/mobile/authorize")
     public ResponseEntity<OAuthStartResponse> mobileAuthorize(
-            @Valid @RequestBody MobileOAuthAuthorizeRequest request) {
+            @Valid @RequestBody MobileOAuthAuthorizeRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
         requireEnabled();
         try {
-            OAuthFlowService.StartedFlow flow = flowService.startMobile(request);
+            OAuthFlowService.StartedFlow flow;
+            if (request.intent() == MobileOAuthIntent.LOGIN) {
+                flow = flowService.startMobile(request, OAuthIntent.LOGIN, null);
+            } else if (principal == null) {
+                // The path is public for LOGIN, so the filter chain cannot refuse this one.
+                throw new InvalidTokenException("Sign in before linking or confirming a GitHub account.");
+            } else {
+                flow = identityService.startMobile(principal.getId(), request);
+            }
             metrics.oauth("mobile_authorize", "started");
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
@@ -186,6 +205,21 @@ public class GitHubOAuthController {
                 servletRequest.getHeader(HttpHeaders.USER_AGENT));
         metrics.oauth("mobile_exchange", "exchanged");
         return AuthController.signInResponse(result).body(result);
+    }
+
+    @PostMapping("/oauth/mobile/complete")
+    public ResponseEntity<MobileOAuthCompletionResponse> mobileComplete(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Valid @RequestBody MobileOAuthExchangeRequest request) {
+        requireEnabled();
+        if (!OAuthFlowService.isValidPkceVerifier(request.codeVerifier())) {
+            metrics.oauth("mobile_complete", "pkce_invalid");
+            throw new AuthProblemException(HttpStatus.BAD_REQUEST, "OAUTH_PKCE_INVALID",
+                    "Invalid PKCE code verifier.");
+        }
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(mobileCompletion.complete(principal.getId(), request.code(), request.codeVerifier()));
     }
 
     @GetMapping("/me/sign-in-methods")

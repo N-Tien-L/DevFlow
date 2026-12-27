@@ -182,6 +182,12 @@ final class CiLogFetchWorker {
                 UUID.randomUUID(), properties.getLeaseSeconds());
         if (claimed.isEmpty()) return null;
         Claim claim = claimed.get(0);
+        // A disconnected or rebound repository must not cause another GitHub call; stop before the download starts.
+        if (!stillBound(claim)) {
+            stop(claim, "UNAVAILABLE", "REPOSITORY_BINDING_CHANGED", 0, claim.notFound(), false);
+            outcome("UNAVAILABLE", "REPOSITORY_BINDING_CHANGED");
+            return null;
+        }
         jdbc.update("UPDATE ci_failures SET log_status='FETCHING',log_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?",
                 claim.failure());
         return claim;
@@ -275,7 +281,7 @@ final class CiLogFetchWorker {
         var target = claim.target();
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM repositories WHERE id=? AND workspace_id=? AND provider='GITHUB'
-                    AND remote_repo_id=? AND repository_url=?)
+                    AND remote_repo_id=? AND repository_url=? AND disconnected_at IS NULL)
                 """, Boolean.class, target.repository(), claim.workspace(), target.remoteId(), target.url()));
     }
 

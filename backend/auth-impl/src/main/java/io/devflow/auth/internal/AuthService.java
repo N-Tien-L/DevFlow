@@ -494,6 +494,8 @@ public class AuthService implements AuthApi, MfaSignInEnforcement {
         return new UserSummary(user.getId(), user.getEmail(), user.getFullName(), user.getAvatarUrl());
     }
 
+    // Without this the class-level read-only transaction makes the row lock fail on PostgreSQL.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void logout(LogoutRequest request) {
         if (request == null || !StringUtils.hasText(request.refreshToken())) {
             return;

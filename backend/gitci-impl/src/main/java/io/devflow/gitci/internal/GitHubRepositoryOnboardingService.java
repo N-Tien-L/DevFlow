@@ -6,21 +6,27 @@ import io.devflow.board.api.BoardApi;
 import io.devflow.board.api.BoardSummary;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.gitci.api.CreatedGitHubRepositoryResponse;
+import io.devflow.gitci.api.GitHubRepositoryConnectionCheckResponse;
+import io.devflow.gitci.api.GitHubRepositoryConnectionCheckResponse.Result;
 import io.devflow.gitci.api.GitHubRepositoryConnectionListResponse;
 import io.devflow.gitci.api.GitHubRepositoryConnectionResponse;
 import io.devflow.gitci.api.RegisterGitHubRepositoryRequest;
 import io.devflow.gitci.api.RotatedGitHubRepositorySecretResponse;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -39,13 +45,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Self-serve GitHub repository connections. Every manager action is authenticated, rate limited, and
- * scoped to a workspace where the caller is OWNER or ADMIN; Board ownership is proved through the
+ * scoped to a workspace where the caller is OWNER or ADMIN (testing and disconnecting: OWNER only);
+ * Board ownership is proved through the
  * read-only {@link BoardApi}. Secrets are only ever returned from create/rotate and never logged.
  */
 @Service
 class GitHubRepositoryOnboardingService {
     private static final Logger log = LoggerFactory.getLogger(GitHubRepositoryOnboardingService.class);
     private static final Set<String> MANAGER_ROLES = Set.of("OWNER", "ADMIN");
+    private static final Set<String> OWNER_ROLE = Set.of("OWNER");
     private static final Pattern REPOSITORY = Pattern.compile(
             "^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/([A-Za-z0-9._-]{1,100})$");
     private static final int MAX_REPOSITORY_LENGTH = 140;
@@ -59,6 +67,8 @@ class GitHubRepositoryOnboardingService {
     private final RepositoryOnboardingProperties properties;
     private final MeterRegistry metrics;
     private final WorkspaceWriteFence writeFence;
+    private final GitHubWebhookProperties webhookProperties;
+    private final GitHubWebhookSignatureVerifier verifier = new GitHubWebhookSignatureVerifier(Clock.systemUTC());
 
     GitHubRepositoryOnboardingService(
             JdbcTemplate jdbc,
@@ -70,7 +80,7 @@ class GitHubRepositoryOnboardingService {
             RepositoryOnboardingProperties properties,
             MeterRegistry metrics) {
         this(jdbc, txManager, authApi, boardApi, rateLimiter, cipher, properties, metrics,
-                WorkspaceWriteFence.legacyBackwardCompatible());
+                WorkspaceWriteFence.legacyBackwardCompatible(), new GitHubWebhookProperties());
     }
 
     @Autowired
@@ -83,7 +93,8 @@ class GitHubRepositoryOnboardingService {
             RepositorySecretCipher cipher,
             RepositoryOnboardingProperties properties,
             MeterRegistry metrics,
-            WorkspaceWriteFence writeFence) {
+            WorkspaceWriteFence writeFence,
+            GitHubWebhookProperties webhookProperties) {
         this.jdbc = jdbc;
         this.writeTx = new TransactionTemplate(txManager);
         this.writeTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
@@ -95,6 +106,7 @@ class GitHubRepositoryOnboardingService {
         this.properties = properties;
         this.metrics = metrics;
         this.writeFence = writeFence;
+        this.webhookProperties = webhookProperties;
     }
 
     GitHubRepositoryConnectionListResponse list(UUID workspaceId) {
@@ -113,7 +125,7 @@ class GitHubRepositoryOnboardingService {
                                      WHERE a.repository_id = r.id AND a.outcome = 'FAILED'
                                        AND a.occurred_at > CURRENT_TIMESTAMP - INTERVAL '24 hours') AS failures
                             FROM repositories r
-                            WHERE r.workspace_id = ? AND r.provider = 'GITHUB'
+                            WHERE r.workspace_id = ? AND r.provider = 'GITHUB' AND r.disconnected_at IS NULL
                             ORDER BY r.created_at ASC, r.id ASC
                             """,
                     (rs, n) -> toResponse(rs, base), workspaceId);
@@ -148,26 +160,29 @@ class GitHubRepositoryOnboardingService {
                 throw GitCiReadException.secretStorageUnavailable();
             }
 
-            UUID id = UUID.randomUUID();
             String secret = RepositorySecretCipher.generateSecret();
-            String ciphertext = cipher.encrypt(id, secret);
-            String callbackUrl = callbackUrl(base, id);
+            UUID id;
             try {
-                writeTx.executeWithoutResult(status -> {
+                id = writeTx.execute(status -> {
                     writeFence.require(workspaceId);
                     Integer existing = jdbc.queryForObject("SELECT count(*) FROM repositories "
-                            + "WHERE provider = 'GITHUB' AND lower(name) = lower(?)", Integer.class, repository);
+                            + "WHERE provider = 'GITHUB' AND lower(name) = lower(?) AND disconnected_at IS NULL",
+                            Integer.class, repository);
                     if (existing != null && existing > 0) {
                         throw GitCiReadException.repositoryAlreadyConnected();
                     }
+                    Optional<UUID> reconnected = reconnect(workspaceId, request.boardId(), repository, secret);
+                    if (reconnected.isPresent()) return reconnected.get();
+                    UUID created = UUID.randomUUID();
                     jdbc.update("""
                                     INSERT INTO repositories
                                         (id, workspace_id, board_id, provider, remote_repo_id, name, repository_url,
                                          webhook_secret_ref, webhook_secret_ciphertext, webhook_secret_key_version)
                                     VALUES (?, ?, ?, 'GITHUB', NULL, ?, ?, NULL, ?, ?)
                                     """,
-                            id, workspaceId, request.boardId(), repository,
-                            "https://github.com/" + repository, ciphertext, cipher.keyVersion());
+                            created, workspaceId, request.boardId(), repository,
+                            "https://github.com/" + repository, cipher.encrypt(created, secret), cipher.keyVersion());
+                    return created;
                 });
             } catch (DuplicateKeyException ex) {
                 throw GitCiReadException.repositoryAlreadyConnected();
@@ -176,7 +191,7 @@ class GitHubRepositoryOnboardingService {
             }
             GitHubRepositoryConnectionResponse response = new GitHubRepositoryConnectionResponse(
                     id, workspaceId, request.boardId(), repository, "https://github.com/" + repository,
-                    callbackUrl, "PENDING", false, true, null, 0L, null);
+                    callbackUrl(base, id), "PENDING", false, true, null, 0L, null);
             log.info("AUDIT gitci.repository.register workspaceId={} repositoryId={} boardId={}",
                     workspaceId, id, request.boardId());
             return new CreatedGitHubRepositoryResponse(response, secret);
@@ -205,6 +220,7 @@ class GitHubRepositoryOnboardingService {
                                        webhook_secret_ciphertext, previous_secret_valid_until
                                 FROM repositories
                                 WHERE id = ? AND workspace_id = ? AND provider = 'GITHUB'
+                                  AND disconnected_at IS NULL
                                 FOR UPDATE
                                 """,
                         (rs, n) -> new ManagedRow(
@@ -255,7 +271,146 @@ class GitHubRepositoryOnboardingService {
         }
     }
 
+    /** Diagnoses one connection without calling GitHub; see {@link GitHubRepositoryConnectionCheckResponse}. */
+    GitHubRepositoryConnectionCheckResponse check(UUID workspaceId, UUID repositoryId) {
+        String outcome = "success";
+        String previousMdcUser = MDC.get("userId");
+        try {
+            requireWorkspaceOwner(workspaceId);
+            if (repositoryId == null) throw GitCiReadException.repositoryNotFound();
+            List<CheckRow> rows = jdbc.query("""
+                            SELECT r.id, r.remote_repo_id, r.webhook_secret_ciphertext, r.webhook_secret_ref,
+                                   a.occurred_at, a.event_name, a.outcome,
+                                   (SELECT count(*) FROM github_webhook_delivery_attempts f
+                                     WHERE f.repository_id = r.id AND f.outcome = 'FAILED'
+                                       AND f.occurred_at > CURRENT_TIMESTAMP - INTERVAL '24 hours') AS failures
+                            FROM repositories r
+                            LEFT JOIN LATERAL (
+                                SELECT occurred_at, event_name, outcome FROM github_webhook_delivery_attempts
+                                WHERE repository_id = r.id ORDER BY occurred_at DESC, id DESC LIMIT 1) a ON TRUE
+                            WHERE r.id = ? AND r.workspace_id = ? AND r.provider = 'GITHUB'
+                              AND r.disconnected_at IS NULL
+                            """,
+                    (rs, n) -> new CheckRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                            rs.getString(4), toInstant(rs.getTimestamp(5)), rs.getString(6), rs.getString(7),
+                            rs.getLong(8)),
+                    repositoryId, workspaceId);
+            if (rows.isEmpty()) throw GitCiReadException.repositoryNotFound();
+            CheckRow row = rows.get(0);
+            Result result = diagnose(row);
+            return new GitHubRepositoryConnectionCheckResponse(row.id(), result, result == Result.READY,
+                    row.lastDeliveryAt(), row.lastEvent(), row.lastFailed(), row.failures(), Instant.now());
+        } catch (GitCiReadException ex) {
+            outcome = outcomeFor(ex);
+            throw ex;
+        } catch (DataAccessException ex) {
+            outcome = "unavailable";
+            throw GitCiReadException.unavailable();
+        } finally {
+            record("test", outcome);
+            restoreMdc(previousMdcUser);
+        }
+    }
+
+    /** Erases the secrets and refuses further deliveries. Commits, pull requests and CI history stay on tasks. */
+    void disconnect(UUID workspaceId, UUID repositoryId) {
+        String outcome = "success";
+        String previousMdcUser = MDC.get("userId");
+        try {
+            requireWorkspaceOwner(workspaceId);
+            if (repositoryId == null) throw GitCiReadException.repositoryNotFound();
+            writeTx.executeWithoutResult(status -> {
+                writeFence.require(workspaceId);
+                int updated = jdbc.update("""
+                                UPDATE repositories
+                                SET disconnected_at = CURRENT_TIMESTAMP,
+                                    webhook_secret_ciphertext = NULL,
+                                    webhook_secret_key_version = NULL,
+                                    previous_webhook_secret_ciphertext = NULL,
+                                    previous_secret_valid_until = NULL,
+                                    updated_at = CURRENT_TIMESTAMP
+                                WHERE id = ? AND workspace_id = ? AND provider = 'GITHUB'
+                                  AND disconnected_at IS NULL
+                                """, repositoryId, workspaceId);
+                if (updated != 1) throw GitCiReadException.repositoryNotFound();
+            });
+            log.info("AUDIT gitci.repository.disconnect workspaceId={} repositoryId={}", workspaceId, repositoryId);
+        } catch (GitCiReadException ex) {
+            outcome = outcomeFor(ex);
+            throw ex;
+        } catch (DataAccessException ex) {
+            outcome = "unavailable";
+            throw GitCiReadException.unavailable();
+        } finally {
+            record("disconnect", outcome);
+            restoreMdc(previousMdcUser);
+        }
+    }
+
+    /**
+     * Reuses the disconnected row of the same repository so its history returns with it. The numeric GitHub id is
+     * cleared: the name may meanwhile belong to a recreated repository, so a signed ping has to prove it again.
+     */
+    private Optional<UUID> reconnect(UUID workspaceId, UUID boardId, String repository, String secret) {
+        List<UUID> rows = jdbc.queryForList("""
+                        SELECT id FROM repositories
+                        WHERE workspace_id = ? AND provider = 'GITHUB' AND lower(name) = lower(?)
+                          AND disconnected_at IS NOT NULL
+                        ORDER BY disconnected_at DESC, id LIMIT 1 FOR UPDATE
+                        """, UUID.class, workspaceId, repository);
+        if (rows.isEmpty()) return Optional.empty();
+        UUID id = rows.get(0);
+        jdbc.update("""
+                        UPDATE repositories
+                        SET disconnected_at = NULL, remote_repo_id = NULL, webhook_secret_ref = NULL,
+                            board_id = ?, name = ?, repository_url = ?,
+                            webhook_secret_ciphertext = ?, webhook_secret_key_version = ?,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                        """,
+                boardId, repository, "https://github.com/" + repository, cipher.encrypt(id, secret),
+                cipher.keyVersion(), id);
+        // Deliveries accepted under the erased secret say nothing about the new one.
+        jdbc.update("DELETE FROM github_webhook_delivery_attempts WHERE repository_id = ?", id);
+        return Optional.of(id);
+    }
+
+    private Result diagnose(CheckRow row) {
+        if (!webhookProperties.isEnabled()) return Result.RECEIVER_DISABLED;
+        if (properties.validatedBaseUrl() == null) return Result.CALLBACK_URL_MISSING;
+        if (!secretUsable(row)) return Result.SECRET_UNREADABLE;
+        if (row.remoteId() == null) return Result.WAITING_FOR_PING;
+        return Boolean.TRUE.equals(row.lastFailed()) ? Result.LAST_DELIVERY_FAILED : Result.READY;
+    }
+
+    /** Signs a probe with the stored secret and verifies it exactly as the receiver would. */
+    private boolean secretUsable(CheckRow row) {
+        String secret;
+        if (row.ciphertext() != null) {
+            try {
+                secret = cipher.decrypt(row.id(), row.ciphertext());
+            } catch (RepositorySecretException ex) {
+                return false;
+            }
+        } else {
+            GitHubWebhookProperties.Binding legacy = webhookProperties.getBindings().get(row.id());
+            if (legacy == null || !Objects.equals(legacy.getReference(), row.reference())) return false;
+            secret = legacy.getCurrent();
+        }
+        byte[] probe = row.id().toString().getBytes(StandardCharsets.UTF_8);
+        return secret != null && !secret.isEmpty()
+                && verifier.verify(probe, verifier.signatureOf(probe, secret), secret, null, null);
+    }
+
     private UUID requireWorkspaceManager(UUID workspaceId) {
+        return requireRole(workspaceId, MANAGER_ROLES, GitCiReadException::workspaceAdminRequired);
+    }
+
+    private UUID requireWorkspaceOwner(UUID workspaceId) {
+        return requireRole(workspaceId, OWNER_ROLE, GitCiReadException::workspaceOwnerRequired);
+    }
+
+    private UUID requireRole(UUID workspaceId, Set<String> roles, Supplier<GitCiReadException> denied) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()
                 || !(authentication.getPrincipal() instanceof AuthenticatedActor actor)) {
@@ -275,8 +430,8 @@ class GitHubRepositoryOnboardingService {
         }
         if (membership.isEmpty()) throw GitCiReadException.workspaceNotFound();
         String role = membership.get().role();
-        if (role == null || !MANAGER_ROLES.contains(role.toUpperCase(Locale.ROOT))) {
-            throw GitCiReadException.workspaceAdminRequired();
+        if (role == null || !roles.contains(role.toUpperCase(Locale.ROOT))) {
+            throw denied.get();
         }
         return actorId;
     }
@@ -375,6 +530,13 @@ class GitHubRepositoryOnboardingService {
 
     private record ManagedRow(UUID id, UUID boardId, String name, String repositoryUrl, String remoteId,
                               String ciphertext, Instant previousValidUntil) {
+    }
+
+    private record CheckRow(UUID id, String remoteId, String ciphertext, String reference, Instant lastDeliveryAt,
+                            String lastEvent, String lastOutcome, long failures) {
+        Boolean lastFailed() {
+            return lastOutcome == null ? null : "FAILED".equals(lastOutcome);
+        }
     }
 
     private record Rotated(GitHubRepositoryConnectionResponse response, String secret, Instant validUntil) {
