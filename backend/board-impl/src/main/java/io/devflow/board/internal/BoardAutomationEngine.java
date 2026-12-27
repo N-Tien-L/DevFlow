@@ -265,7 +265,7 @@ public class BoardAutomationEngine {
             }
 
             context.totalExecutions().incrementAndGet();
-            AutomationChainContext nextContext = context.next(key);
+            AutomationChainContext nextContext = context.next(key, actorId == null);
             UUID effectiveActorId = actorId != null
                     ? actorId
                     : (rule.getCreatedBy() != null ? rule.getCreatedBy() : DeletedUser.ID);
@@ -528,7 +528,9 @@ public class BoardAutomationEngine {
                         List.of(BoardRefreshTarget.TASK_LISTS, BoardRefreshTarget.TASK_DETAIL)),
                 actorId);
         taskEventPublisher.publishAutomatedAssignment(
-                task.getId(), board.getId(), board.getWorkspaceId(), targetAssigneeId, actorId);
+                task.getId(), board.getId(), board.getWorkspaceId(), targetAssigneeId,
+                // The author of a rule that a Git event started did nothing now, so they are told as well.
+                nextContext.withoutUser() ? DeletedUser.ID : actorId);
         recordExecution(board.getId(), rule, task.getId(), currentDepth,
                 AutomationExecutionStatus.SUCCEEDED, null, "succeeded");
         evaluate(board, task, AutomationTriggerType.TASK_ASSIGNED, null, null, null, targetAssigneeId, actorId,
@@ -779,16 +781,19 @@ public class BoardAutomationEngine {
     record RuleTaskKey(UUID ruleId, UUID taskId) {
     }
 
-    record AutomationChainContext(int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions) {
+    /** @param withoutUser no user caused the chain, although its changes are attributed to one */
+    record AutomationChainContext(
+            int depth, Set<RuleTaskKey> visited, AtomicInteger totalExecutions, boolean withoutUser) {
 
         static AutomationChainContext root() {
-            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0));
+            return new AutomationChainContext(0, Set.of(), new AtomicInteger(0), false);
         }
 
-        AutomationChainContext next(RuleTaskKey key) {
+        AutomationChainContext next(RuleTaskKey key, boolean startedWithoutUser) {
             Set<RuleTaskKey> updated = new LinkedHashSet<>(visited);
             updated.add(key);
-            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions);
+            return new AutomationChainContext(depth + 1, Collections.unmodifiableSet(updated), totalExecutions,
+                    withoutUser || startedWithoutUser);
         }
     }
 }

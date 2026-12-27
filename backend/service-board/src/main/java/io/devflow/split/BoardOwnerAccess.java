@@ -24,7 +24,9 @@ import io.devflow.common.event.WorkspaceWriteAccessRequestedEvent;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
 import io.devflow.split.transport.TaskAlertPayloads;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -107,22 +109,32 @@ final class BoardOwnerAccess implements AuthApi {
         if (!SplitRuntimeEndpoints.isKnownWorkspaceRole(role)) throw BoardApiException.unavailable();
         List<UUID> required = PRESENCE.equals(route) ? otherViewers(request, session.actorUserId())
                 : namedUsers(arguments);
-        var asked = new LinkedHashSet<>(required);
-        ruleUsers(request, route).stream().filter(user -> !user.equals(session.actorUserId())).forEach(asked::add);
-        var others = List.copyOf(asked);
+        var ruleOnly = new LinkedHashSet<>(ruleUsers(request, route));
+        ruleOnly.remove(session.actorUserId());
+        required.forEach(ruleOnly::remove);
         var members = new HashMap<UUID, Boolean>();
-        for (int start = 0; start < others.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
-            var batch = others.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, others.size()));
+        for (var batch : batches(required)) {
             var answer = endpoints.checkMembers(request, workspace, batch, expiry);
-            // Nobody in this batch is named by the request itself. As in the monolith, a rule whose assignee cannot be
-            // checked is recorded as failed and the user's own change stays.
-            if (start >= required.size() && answer.decision().status() == 503) break;
             if (answer.decision().status() == 403) {
-                requireNamedWorkspace(request, arguments);
-                request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
+                denyMember(request, workspace, expiry, arguments);
                 return;
             }
             expiry = verify(answer.decision(), session);
+            members.putAll(answer.members());
+        }
+        // Nobody here is named by the request itself. As in the monolith, a rule whose assignee cannot be checked is
+        // recorded as failed and the user's own change stays. These calls get half of the time that is left, so that
+        // an Auth that hangs leaves the rest for the change.
+        Instant ruleDeadline = expiry.minus(Duration.between(Instant.now(), expiry).dividedBy(2));
+        for (var batch : batches(List.copyOf(ruleOnly))) {
+            var answer = endpoints.checkMembers(request, workspace, batch, ruleDeadline);
+            int status = answer.decision().status();
+            if (status == 401) throw BoardApiException.authenticationRequired();
+            if (status == 403) {
+                denyMember(request, workspace, expiry, arguments);
+                return;
+            }
+            if (status != 200 || !session.actorUserId().equals(answer.decision().actorUserId())) break;
             members.putAll(answer.members());
         }
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
@@ -136,6 +148,20 @@ final class BoardOwnerAccess implements AuthApi {
             request.setAttribute(EXPORT_DEADLINE,
                     endpoints.verifyGateway(request, Instant.now().plusSeconds(60)).expiresAt());
         }
+    }
+
+    /** Auth stopped counting the acting user as a member between two calls. */
+    private static void denyMember(HttpServletRequest request, UUID workspace, Instant expiry, Object[] arguments) {
+        requireNamedWorkspace(request, arguments);
+        request.setAttribute(ACCESS, new Access(workspace, expiry, Map.of(), List.of()));
+    }
+
+    private static List<List<UUID>> batches(List<UUID> users) {
+        var batches = new ArrayList<List<UUID>>();
+        for (int start = 0; start < users.size(); start += SplitAuthHeaders.MAX_BATCH_IDS) {
+            batches.add(users.subList(start, Math.min(start + SplitAuthHeaders.MAX_BATCH_IDS, users.size())));
+        }
+        return batches;
     }
 
     /** Runs after a read has produced its answer and before the answer is written. */

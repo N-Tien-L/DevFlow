@@ -71,6 +71,8 @@ final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
             try {
                 ask(workspace, RuleAssignees.ofBoard(jdbc, "?", board.getFirst()), members);
             } catch (IllegalStateException unanswered) {
+                // The service is stopping. The broker delivers the event again.
+                if (Thread.currentThread().isInterrupted()) throw unanswered;
                 log.warn("Git delivery goes on without all rule assignees taskId={}", task);
             }
         }

@@ -69,6 +69,7 @@ class BoardAutomationSplitIntegrationTest {
     private static final Set<UUID> GONE = ConcurrentHashMap.newKeySet();
     private static final AtomicBoolean ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean MEMBERS_AVAILABLE = new AtomicBoolean(true);
+    private static final AtomicLong MEMBERS_MILLIS = new AtomicLong();
     private static final AtomicBoolean MEMBER_READS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicLong MEMBER_READ_MILLIS = new AtomicLong();
     /** The users of every batch the owner asked Auth about. */
@@ -130,6 +131,7 @@ class BoardAutomationSplitIntegrationTest {
     void reset() {
         ACCESS_AVAILABLE.set(true);
         MEMBERS_AVAILABLE.set(true);
+        MEMBERS_MILLIS.set(0);
         MEMBER_READS_AVAILABLE.set(true);
         MEMBER_READ_MILLIS.set(0);
         ASKED.clear();
@@ -347,11 +349,14 @@ class BoardAutomationSplitIntegrationTest {
         // Create, from a template, move, PUT, complete and delete a checklist item, bulk.
         assertThat(ASKED).hasSize(7).allSatisfy(users -> assertThat(users).containsExactly(assignee));
 
-        // A request that names someone shares the call, and the acting user is already known.
+        // The person a request names is asked about first and alone. The acting user is already known.
         ASKED.clear();
         UUID named = UUID.randomUUID();
         call("POST", board.tasks(), member, Map.of("title", "Named", "assigneeId", named), 201);
-        assertThat(ASKED).singleElement().isEqualTo(Set.of(named, assignee));
+        assertThat(ASKED).containsExactly(Set.of(named), Set.of(assignee));
+        ASKED.clear();
+        call("POST", board.tasks(), member, Map.of("title", "Same person", "assigneeId", assignee), 201);
+        assertThat(ASKED).containsExactly(Set.of(assignee));
         ASKED.clear();
         call("POST", board.tasks(), assignee, Map.of("title", "Own rule"), 201);
         assertThat(ASKED).isEmpty();
@@ -435,6 +440,24 @@ class BoardAutomationSplitIntegrationTest {
         call("PATCH", board.rules() + "/" + rule, board.admin(), Map.of("enabled", true), 503);
         assertThat(jdbc.queryForObject("SELECT enabled FROM board_automation_rules WHERE id=?", Boolean.class, rule))
                 .isFalse();
+    }
+
+    @Test
+    void aHangingAnswerAboutARulesAssigneeLeavesTimeForTheWrite() throws Exception {
+        UUID member = UUID.randomUUID();
+        var board = board("No answer in time");
+        UUID rule = createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.review()), "ASSIGN_USER",
+                Map.of("assigneeId", UUID.randomUUID()));
+        UUID task = task(board, "Moved", member);
+        MEMBERS_MILLIS.set(3000);
+
+        call("PATCH", "/api/v1/tasks/" + task + "/move", member, Map.of("columnId", board.review(), "position", 0), 200);
+        assertThat(column(task)).isEqualTo(board.review());
+        assertThat(assignees(task)).isEmpty();
+        assertThat(executions(board)).containsExactly("FAILED PERMISSION_CHECK_UNAVAILABLE 0");
+        call("PATCH", board.rules() + "/" + rule, board.admin(), Map.of("enabled", false), 200);
+        // Someone the request names must be answered for.
+        call("POST", board.tasks(), member, Map.of("title", "Refused", "assigneeId", UUID.randomUUID()), 503);
     }
 
     @Test
@@ -732,6 +755,54 @@ class BoardAutomationSplitIntegrationTest {
     }
 
     @Test
+    void aGitMoveTellsTheAuthorWhomTheirOwnRuleAssigns() throws Exception {
+        var board = board("Git and the author");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        // The second rule assigns inside a chain, where the author stands in as the acting user.
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", doing), "MOVE_TO_COLUMN",
+                Map.of("columnId", board.review()));
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", board.review()), "ASSIGN_USER",
+                Map.of("assigneeId", board.admin()));
+        UUID task = task(board, "Pushed for the author");
+
+        assertThat(BoardApplication.gitConsumer(runtime, owner, HINTS::add).consume(
+                git("git.commit_linked", task, 1), Instant.now())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+
+        assertThat(assignees(task)).containsExactly(board.admin());
+        assertThat(assigned(task)).containsExactly(board.admin());
+    }
+
+    @Test
+    void aGitDeliveryInterruptedWhileAskingLeavesNothing() throws Exception {
+        var board = board("Git at shutdown");
+        UUID doing = column(board, "Doing", "IN_PROGRESS");
+        createRule(board, "TASK_MOVED_TO_COLUMN", Map.of("columnId", doing), "ASSIGN_USER",
+                Map.of("assigneeId", UUID.randomUUID()));
+        UUID task = task(board, "Pushed at shutdown");
+        String before = state(board);
+        var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
+        var push = git("git.commit_linked", task, 1);
+        MEMBER_READ_MILLIS.set(1500);
+        var outcome = new java.util.concurrent.atomic.AtomicReference<Object>();
+        var broker = Thread.ofPlatform().start(() -> {
+            try {
+                outcome.set(consumer.consume(push, Instant.now()));
+            } catch (Exception failed) {
+                outcome.set(failed);
+            }
+        });
+        Thread.sleep(500);
+        broker.interrupt();
+        broker.join(10_000);
+        assertThat(outcome.get()).isNotEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(state(board)).isEqualTo(before);
+
+        MEMBER_READ_MILLIS.set(0);
+        assertThat(consumer.consume(push, Instant.now())).isEqualTo(ConsumerDeliveryOutcome.COMMITTED_AND_ACKED);
+        assertThat(executions(board)).containsExactly("SUCCEEDED null 0");
+    }
+
+    @Test
     void aGitMoveStaysWhenAuthCannotAnswerForItsRule() throws Exception {
         var board = board("Git without Auth");
         UUID doing = column(board, "Doing", "IN_PROGRESS");
@@ -1003,6 +1074,7 @@ class BoardAutomationSplitIntegrationTest {
             }
             boolean members = "members".equals(fields[5]);
             if (members) ASKED.add(Arrays.stream(fields[6].split(",")).map(UUID::fromString).collect(Collectors.toSet()));
+            if (members) LockSupport.parkNanos(Duration.ofMillis(MEMBERS_MILLIS.get()).toNanos());
             if (!ACCESS_AVAILABLE.get() || members && !MEMBERS_AVAILABLE.get()) {
                 respond(exchange, 503, Map.of("code", "AUTH_DEPENDENCY_UNAVAILABLE"));
             } else if (GONE.contains(actor) || !membership.toString().equals(fields[4])) {
