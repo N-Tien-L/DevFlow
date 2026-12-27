@@ -34,8 +34,11 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -69,6 +72,7 @@ class BoardAutomationSplitIntegrationTest {
     private static final Set<UUID> GONE = ConcurrentHashMap.newKeySet();
     private static final AtomicBoolean ACCESS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicBoolean MEMBERS_AVAILABLE = new AtomicBoolean(true);
+    private static final ExecutorService AUTH_THREADS = Executors.newVirtualThreadPerTaskExecutor();
     private static final AtomicLong MEMBERS_MILLIS = new AtomicLong();
     private static final AtomicBoolean MEMBER_READS_AVAILABLE = new AtomicBoolean(true);
     private static final AtomicLong MEMBER_READ_MILLIS = new AtomicLong();
@@ -100,6 +104,8 @@ class BoardAutomationSplitIntegrationTest {
 
         Path keyFile = Files.write(temp.resolve("split.key"), KEY);
         auth = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
+        // One slow answer must not hold up the others.
+        auth.setExecutor(AUTH_THREADS);
         auth.createContext("/", BoardAutomationSplitIntegrationTest::authDecision);
         auth.start();
         reads = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 16);
@@ -122,6 +128,7 @@ class BoardAutomationSplitIntegrationTest {
         if (gateway != null) gateway.close();
         if (owner != null) owner.close();
         if (auth != null) auth.stop(0);
+        AUTH_THREADS.shutdownNow();
         if (reads != null) reads.stop(0);
         HTTP.close();
         POSTGRES.close();
@@ -457,7 +464,11 @@ class BoardAutomationSplitIntegrationTest {
         assertThat(executions(board)).containsExactly("FAILED PERMISSION_CHECK_UNAVAILABLE 0");
         call("PATCH", board.rules() + "/" + rule, board.admin(), Map.of("enabled", false), 200);
         // Someone the request names must be answered for.
-        call("POST", board.tasks(), member, Map.of("title", "Refused", "assigneeId", UUID.randomUUID()), 503);
+        ASKED.clear();
+        UUID named = UUID.randomUUID();
+        var refused = call("POST", board.tasks(), member, Map.of("title", "Refused", "assigneeId", named), 503);
+        assertThat(json(refused).path("code").asText()).isEqualTo("PERMISSION_CHECK_UNAVAILABLE");
+        assertThat(ASKED).containsExactly(Set.of(named));
     }
 
     @Test
@@ -783,7 +794,7 @@ class BoardAutomationSplitIntegrationTest {
         var consumer = BoardApplication.gitConsumer(runtime, owner, HINTS::add);
         var push = git("git.commit_linked", task, 1);
         MEMBER_READ_MILLIS.set(1500);
-        var outcome = new java.util.concurrent.atomic.AtomicReference<Object>();
+        var outcome = new AtomicReference<Object>();
         var broker = Thread.ofPlatform().start(() -> {
             try {
                 outcome.set(consumer.consume(push, Instant.now()));

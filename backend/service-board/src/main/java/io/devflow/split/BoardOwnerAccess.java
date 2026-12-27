@@ -134,7 +134,8 @@ final class BoardOwnerAccess implements AuthApi {
                 denyMember(request, workspace, expiry, arguments);
                 return;
             }
-            if (status != 200 || !session.actorUserId().equals(answer.decision().actorUserId())) break;
+            if (status != 200) break;
+            if (!session.actorUserId().equals(answer.decision().actorUserId())) throw BoardApiException.unavailable();
             members.putAll(answer.members());
         }
         if (Boolean.FALSE.equals(members.get(session.actorUserId()))) throw BoardApiException.unavailable();
