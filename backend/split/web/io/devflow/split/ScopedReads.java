@@ -152,7 +152,7 @@ final class ScopedReads {
                 String signature = hmac(key, owner + path);
                 try {
                     if (!"GET".equals(exchange.getRequestMethod()) || p.length < 6
-                            || path.length() > ("task-contexts".equals(p[4]) ? 3800 : 1500)
+                            || path.length() > ("task-contexts".equals(p[4]) ? 4000 : 1500)
                             || !matches(signature, exchange.getRequestHeaders().getFirst("X-Read"))
                             || !p[3].matches("[0-9]{10}")
                             || Math.abs(Instant.now().getEpochSecond() - Long.parseLong(p[3])) > 10

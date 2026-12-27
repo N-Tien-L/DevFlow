@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,9 +29,18 @@ public class NotificationDeviceService {
     private final NotificationPushProperties properties;
     private final TransactionTemplate revokeTransaction;
     private final Clock clock;
+    private final Consumer<String> registrationLock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public NotificationDeviceService(NotificationDeviceTokenRepository repository,
             NotificationPushProperties properties, PlatformTransactionManager transactionManager, Clock clock) {
+        this(repository, properties, transactionManager, clock, token -> { });
+    }
+
+    /** The split owner serializes registrations of one token, so two users cannot both stay active. */
+    NotificationDeviceService(NotificationDeviceTokenRepository repository, NotificationPushProperties properties,
+            PlatformTransactionManager transactionManager, Clock clock, Consumer<String> registrationLock) {
+        this.registrationLock = registrationLock;
         this.repository = repository;
         this.properties = properties;
         this.clock = clock;
@@ -48,6 +58,7 @@ public class NotificationDeviceService {
         String sanitizedName = sanitizeDeviceName(deviceName);
         Instant now = clock.instant();
 
+        registrationLock.accept(token);
         // Prevent cross-account push leaks when a physical device switches signed-in users.
         repository.revokeOtherUsersByToken(token, userId, now);
 

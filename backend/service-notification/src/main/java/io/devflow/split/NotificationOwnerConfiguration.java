@@ -5,6 +5,7 @@ import io.devflow.auth.api.AuthApi;
 import io.devflow.common.security.AuthenticatedActor;
 import io.devflow.notification.internal.NotificationException;
 import io.devflow.notification.internal.NotificationRestConfiguration;
+import io.devflow.notification.internal.NotificationRestConfiguration.CommitDeadline;
 import io.devflow.notification.internal.NotificationRestConfiguration.WorkspaceBoardReads;
 import io.devflow.notification.internal.NotificationRestConfiguration.WorkspaceWriteAccess;
 import io.devflow.split.contract.auth.SplitAuthHeaders;
@@ -13,6 +14,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.security.Principal;
 import java.time.Duration;
@@ -27,12 +29,14 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Import(NotificationRestConfiguration.class)
 class NotificationOwnerConfiguration {
+    private static final String CACHE_CONTROL = "Cache-Control";
     private static final String DEADLINE = NotificationOwnerConfiguration.class.getName() + ".deadline";
 
     @Bean
@@ -73,6 +77,17 @@ class NotificationOwnerConfiguration {
     }
 
     @Bean
+    CommitDeadline notificationCommitDeadline() {
+        return () -> {
+            var attributes = RequestContextHolder.getRequestAttributes();
+            if (attributes != null && !(attributes.getAttribute(DEADLINE, RequestAttributes.SCOPE_REQUEST)
+                    instanceof Instant deadline && Instant.now().isBefore(deadline))) {
+                throw new NotificationException(503, "Notification request deadline expired.", 5L);
+            }
+        };
+    }
+
+    @Bean
     FilterRegistrationBean<OncePerRequestFilter> notificationAuthentication(SplitRuntimeEndpoints endpoints,
                                                                               ObjectMapper mapper) {
         var registration = new FilterRegistrationBean<OncePerRequestFilter>(new OncePerRequestFilter() {
@@ -84,7 +99,7 @@ class NotificationOwnerConfiguration {
                 if (decision.status() != 200) {
                     response.setStatus(decision.status());
                     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                    response.setHeader("Cache-Control", "no-store");
+                    response.setHeader(CACHE_CONTROL, "no-store");
                     mapper.writeValue(response.getOutputStream(),
                             Map.of("type", "about:blank", "status", decision.status(), "code", decision.code()));
                     return;
@@ -92,9 +107,19 @@ class NotificationOwnerConfiguration {
                 var authenticated = UsernamePasswordAuthenticationToken.authenticated(
                         (AuthenticatedActor) decision::actorUserId, null, List.of());
                 request.setAttribute(DEADLINE, decision.expiresAt());
+                response.setHeader(CACHE_CONTROL, "no-store");
                 chain.doFilter(new HttpServletRequestWrapper(request) {
                     @Override public Principal getUserPrincipal() { return authenticated; }
-                }, response);
+                }, new HttpServletResponseWrapper(response) {
+                    // Controllers that set their own policy must replace the default, not add a second value.
+                    @Override public void addHeader(String name, String value) {
+                        if (CACHE_CONTROL.equalsIgnoreCase(name)) {
+                            super.setHeader(name, value);
+                        } else {
+                            super.addHeader(name, value);
+                        }
+                    }
+                });
             }
         });
         registration.addUrlPatterns("/api/v1/notifications", "/api/v1/notifications/*");

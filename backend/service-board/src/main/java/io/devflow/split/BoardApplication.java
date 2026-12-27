@@ -96,7 +96,8 @@ public final class BoardApplication {
             beans.registerSingleton("workspaceBoards", boards);
             beans.registerSingleton("boardWriter", writer);
 
-            if (System.getenv("SPLIT_INTERNAL_SECRET_FILE") != null) {
+            String internalSecretFile = System.getenv("SPLIT_INTERNAL_SECRET_FILE");
+            if (internalSecretFile != null && !internalSecretFile.isBlank()) {
                 beans.registerSingleton("boardReads", ScopedReads.serve("board", p -> scopedRead(jdbc, p)));
             }
 
@@ -143,8 +144,12 @@ public final class BoardApplication {
             case "task-context" -> jdbc.queryForList("SELECT b.id::text " + active + " AND t.id=?",
                     String.class, workspace, UUID.fromString(p[6])).stream().findFirst().orElse("");
             case "task-contexts" -> String.join("\n", jdbc.queryForList(
-                    "SELECT t.id::text || ':' || b.id::text " + active
-                            + " AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id",
+                    // Attribution only: an archived task still belongs to its board.
+                    """
+                    SELECT t.id::text || ':' || b.id::text
+                    FROM tasks t JOIN columns c ON c.id=t.column_id JOIN boards b ON b.id=c.board_id
+                    WHERE b.workspace_id=? AND t.id=ANY(string_to_array(?, ',')::uuid[]) ORDER BY t.id
+                    """,
                     String.class, workspace, p[6]));
             case "refs" -> {
                 yield String.join("\n", jdbc.queryForList("SELECT t.task_number::text || ':' || t.id::text " + active

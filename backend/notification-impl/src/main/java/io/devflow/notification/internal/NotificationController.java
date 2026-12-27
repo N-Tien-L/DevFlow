@@ -21,10 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/notifications")
 public class NotificationController {
-    private final NotificationService service;
+    private final NotificationInbox service;
     private final NotificationRateLimiter limiter;
 
-    public NotificationController(NotificationService service, NotificationRateLimiter limiter) {
+    NotificationController(NotificationInbox service, NotificationRateLimiter limiter) {
         this.service = service;
         this.limiter = limiter;
     }

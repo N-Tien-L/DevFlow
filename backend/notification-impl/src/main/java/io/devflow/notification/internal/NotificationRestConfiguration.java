@@ -2,7 +2,7 @@ package io.devflow.notification.internal;
 
 import io.devflow.auth.api.AuthApi;
 import io.devflow.board.api.BoardApi;
-import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
@@ -18,27 +18,32 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Explicit entry point for the split Notification owner. The monolith's component scan ignores it. */
-@Import({NotificationController.class, NotificationDeviceController.class, NotificationDeviceService.class,
+@Import({NotificationDeviceController.class,
         NotificationExceptionHandler.class, NotificationRateLimiter.class, NotificationRepository.class,
         NotificationPreferenceStore.class, NotificationEmailStore.class, NotificationDeviceCleanup.class,
         NotificationWorkspaceWriteFence.class})
 @ImportAutoConfiguration(HibernateJpaAutoConfiguration.class)
 @EnableConfigurationProperties({NotificationProperties.class, NotificationPushProperties.class})
 @EnableJpaRepositories(basePackageClasses = NotificationDeviceTokenRepository.class,
-        includeFilters = @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE,
-                classes = NotificationDeviceTokenRepository.class))
+        excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
+                pattern = "(?!.*\\.NotificationDeviceTokenRepository$).*"))
 @EnableTransactionManagement(proxyTargetClass = true)
 @EnableScheduling
 public class NotificationRestConfiguration {
+    private static final int TRANSACTION_SECONDS = 2;
+
     @FunctionalInterface
     public interface WorkspaceBoardReads {
         BoardApi inWorkspace(UUID workspace);
@@ -47,6 +52,46 @@ public class NotificationRestConfiguration {
     @FunctionalInterface
     public interface WorkspaceWriteAccess {
         Instant require(UUID user, UUID workspace);
+    }
+
+    /** Throws when the current request may no longer commit. Work outside a request is not limited. */
+    @FunctionalInterface
+    public interface CommitDeadline {
+        void requireOpen();
+    }
+
+    /** The gateway has already answered 503 once the decision expires, so a late write must not commit. */
+    @Bean
+    JpaTransactionManager transactionManager(EntityManagerFactory entities, CommitDeadline deadline) {
+        var manager = new JpaTransactionManager(entities) {
+            @Override
+            protected void doBegin(Object transaction, TransactionDefinition definition) {
+                try {
+                    super.doBegin(transaction, definition);
+                } catch (CannotCreateTransactionException exhausted) {
+                    throw new NotificationException(503, "Notification data is unavailable.", 5L);
+                }
+            }
+
+            @Override
+            protected void prepareForCommit(DefaultTransactionStatus status) {
+                if (status.isNewTransaction() && !status.isReadOnly()) {
+                    deadline.requireOpen();
+                }
+            }
+        };
+        manager.setDefaultTimeout(TRANSACTION_SECONDS);
+        return manager;
+    }
+
+    @Bean
+    ThreadPoolTaskScheduler notificationTaskScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("notification-cleanup-");
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        scheduler.setAwaitTerminationSeconds(5);
+        return scheduler;
     }
 
     @Bean
@@ -68,17 +113,23 @@ public class NotificationRestConfiguration {
     @Bean
     JdbcTemplate notificationJdbcTemplate(DataSource dataSource) {
         var jdbc = new JdbcTemplate(dataSource);
-        jdbc.setQueryTimeout(2);
+        jdbc.setQueryTimeout(TRANSACTION_SECONDS);
         return jdbc;
     }
 
     @Bean
-    NotificationService notificationService(NotificationRepository repository, MeterRegistry meters,
-            PlatformTransactionManager transactionManager, NotificationPreferenceStore preferences,
-            NotificationEmailStore outbox, Clock clock, NotificationWorkspaceWriteFence fence) {
-        var noRealtimeBroker = new SimpMessagingTemplate((message, timeout) -> true);
-        return new NotificationService(repository, noRealtimeBroker, meters, transactionManager, preferences,
-                outbox, null, clock, fence, ExpoPushDispatcher.noop());
+    NotificationController notificationController(NotificationRepository repository, AuthApi auth,
+            PlatformTransactionManager transactionManager, NotificationRateLimiter limiter) {
+        return new NotificationController(
+                new AuthorizedNotificationInbox(repository, auth, transactionManager), limiter);
+    }
+
+    @Bean
+    NotificationDeviceService notificationDeviceService(NotificationDeviceTokenRepository repository,
+            NotificationPushProperties properties, PlatformTransactionManager transactionManager, Clock clock,
+            JdbcTemplate jdbc) {
+        return new NotificationDeviceService(repository, properties, transactionManager, clock,
+                token -> jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", row -> { }, token));
     }
 
     @Bean
@@ -95,7 +146,6 @@ public class NotificationRestConfiguration {
         readTransaction.setReadOnly(true);
         readTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         var writeTransaction = new TransactionTemplate(transactionManager);
-        writeTransaction.setTimeout(5);
         return new NotificationSettingsController(settings,
                 user -> { throw new NotificationException(404, "Notification digest preview is closed."); }, limiter,
                 (user, target) -> settings.muteStatusWithPreflight(user, target, readTransaction),

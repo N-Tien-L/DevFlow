@@ -47,7 +47,7 @@ final class NotificationOwnerReads {
         @Override
         public Optional<TaskContext> findTaskContext(UUID taskId) {
             String result = read("task-context", taskId.toString());
-            return result.isEmpty() ? Optional.empty() : Optional.of(context(result));
+            return result.isEmpty() ? Optional.empty() : Optional.of(context(result, true));
         }
 
         @Override
@@ -66,7 +66,7 @@ final class NotificationOwnerReads {
                     throw new IllegalStateException("Invalid task context response");
                 }
                 UUID task = UUID.fromString(fields[0]);
-                if (!taskIds.contains(task) || contexts.putIfAbsent(task, context(fields[1])) != null) {
+                if (!taskIds.contains(task) || contexts.putIfAbsent(task, context(fields[1], false)) != null) {
                     throw new IllegalStateException("Unexpected task context");
                 }
             }
@@ -78,8 +78,9 @@ final class NotificationOwnerReads {
                     NotificationOwnerConfiguration.remainingBudget());
         }
 
-        private TaskContext context(String board) {
-            return new TaskContext(workspace, UUID.fromString(board), null, true);
+        /** Batch reads carry board attribution only, so their tasks are never reported as active. */
+        private TaskContext context(String board, boolean active) {
+            return new TaskContext(workspace, UUID.fromString(board), null, active);
         }
 
         @Override public List<TaskSummary> findTasksByProject(UUID projectId) { throw unsupported(); }

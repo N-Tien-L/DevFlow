@@ -52,6 +52,39 @@ public class NotificationRepository {
     public int deleteOwned(UUID recipientId, UUID id) {
         return jdbc.update("DELETE FROM notifications WHERE recipient_id = ? AND id = ?", recipientId, id);
     }
+    // The split owner limits every inbox operation to the workspaces the recipient can still access.
+    private static final String ACCESSIBLE =
+            " AND (workspace_id IS NULL OR workspace_id = ANY(string_to_array(?, ',')::uuid[]))";
+
+    List<UUID> workspacesOf(UUID recipientId) {
+        return jdbc.queryForList("SELECT DISTINCT workspace_id FROM notifications "
+                + "WHERE recipient_id = ? AND workspace_id IS NOT NULL", UUID.class, recipientId);
+    }
+    List<NotificationResponse> listAccessible(UUID recipientId, String workspaces, int page, int size) {
+        return jdbc.query("SELECT * FROM notifications WHERE recipient_id = ?" + ACCESSIBLE
+                + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+                NotificationRepository::map, recipientId, workspaces, size + 1, (long) page * size);
+    }
+    long unreadCountAccessible(UUID recipientId, String workspaces) {
+        return jdbc.queryForObject("SELECT count(*) FROM notifications WHERE recipient_id = ? AND read_at IS NULL"
+                + ACCESSIBLE, Long.class, recipientId, workspaces);
+    }
+    Optional<NotificationResponse> findAccessible(UUID recipientId, String workspaces, UUID id) {
+        return jdbc.query("SELECT * FROM notifications WHERE recipient_id = ?" + ACCESSIBLE + " AND id = ?",
+                NotificationRepository::map, recipientId, workspaces, id).stream().findFirst();
+    }
+    void markReadAccessible(UUID recipientId, String workspaces, UUID id, Instant now) {
+        jdbc.update("UPDATE notifications SET read_at = ? WHERE recipient_id = ?" + ACCESSIBLE
+                + " AND id = ? AND read_at IS NULL", Timestamp.from(now), recipientId, workspaces, id);
+    }
+    int markAllReadAccessible(UUID recipientId, String workspaces, Instant now) {
+        return jdbc.update("UPDATE notifications SET read_at = ? WHERE recipient_id = ?" + ACCESSIBLE
+                + " AND read_at IS NULL", Timestamp.from(now), recipientId, workspaces);
+    }
+    int deleteAccessible(UUID recipientId, String workspaces, UUID id) {
+        return jdbc.update("DELETE FROM notifications WHERE recipient_id = ?" + ACCESSIBLE + " AND id = ?",
+                recipientId, workspaces, id);
+    }
     public int deleteBatch(Instant cutoff, int limit) {
         return jdbc.update("""
                 DELETE FROM notifications WHERE id IN

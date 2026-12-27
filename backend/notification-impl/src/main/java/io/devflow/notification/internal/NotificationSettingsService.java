@@ -208,13 +208,15 @@ class NotificationSettingsService {
                 }
                 requireFreshWriteDecision(expiresAt);
                 applyMute(user, target, muted, page -> page.stream().filter(affected::contains).toList());
+                requireFreshWriteDecision(expiresAt);
                 return true;
             }));
             if (committed) {
                 return;
             }
         }
-        throw new NotificationException(409, "Notification mute targets changed. Retry the request.");
+        throw new NotificationException(409, "NOTIFICATION_MUTE_CONFLICT",
+                "Notification mute targets changed. Retry the request.");
     }
 
     private static void requireFreshWriteDecision(Instant expiresAt) {
