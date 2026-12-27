@@ -41,8 +41,32 @@ public final class JdbcSplitTransportStore {
             SplitEventEnvelope envelope) {
     }
 
+    /** The owner's normal consumer, which applies its effect through {@link #consumeInTransaction}. */
+    @FunctionalInterface
+    public interface Redelivery {
+        ConsumerDeliveryOutcome deliver(SplitEventEnvelope envelope, Instant now) throws SQLException;
+    }
+
+    private static final class ActiveReplay {
+        private final String consumer;
+        private final UUID eventId;
+        private final ReplayAuthorization auth;
+        private ReplayResult result;
+
+        private ActiveReplay(String consumer, UUID eventId, ReplayAuthorization auth) {
+            this.consumer = consumer;
+            this.eventId = eventId;
+            this.auth = auth;
+        }
+
+        private boolean matches(String consumer, UUID eventId) {
+            return this.consumer.equals(consumer) && this.eventId.equals(eventId);
+        }
+    }
+
     private final DataSource dataSource;
     private final String expectedOperatorToken;
+    private final ThreadLocal<ActiveReplay> activeReplay = new ThreadLocal<>();
 
     public JdbcSplitTransportStore(DataSource dataSource, String expectedOperatorToken) {
         this.dataSource = dataSource;
@@ -394,9 +418,16 @@ public final class JdbcSplitTransportStore {
             SplitEventEnvelope envelope,
             Instant now,
             EffectHandler effectHandler) throws SQLException {
+        ActiveReplay active = activeReplay.get();
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                if (active != null && active.matches(consumer, envelope.eventId())) {
+                    active.result = replay(conn, consumer, envelope.eventId(), active.auth, now, effectHandler);
+                    conn.commit();
+                    return active.result.replayed()
+                            ? ConsumerDeliveryOutcome.COMMITTED_AND_ACKED : ConsumerDeliveryOutcome.QUARANTINED;
+                }
                 ConsumerDeliveryOutcome outcome = consume(conn, consumer, envelope, now, effectHandler, true);
                 conn.commit();
                 return outcome;
@@ -604,17 +635,9 @@ public final class JdbcSplitTransportStore {
     public ReplayResult replayFromQuarantine(
             String consumer, UUID eventId, ReplayAuthorization auth, Instant now, EffectHandler effectHandler)
             throws SQLException {
-        if (expectedOperatorToken == null) {
-            return ReplayResult.denied(403, "OPERATOR_REPLAY_NOT_CONFIGURED", eventId);
-        }
-        if (auth == null || !auth.isComplete()) {
-            return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
-        }
-        if (!MessageDigest.isEqual(
-                expectedOperatorToken.getBytes(StandardCharsets.UTF_8),
-                auth.operatorToken().getBytes(StandardCharsets.UTF_8))) {
-            recordReplayAudit(consumer, eventId, auth, "DENIED_403");
-            return ReplayResult.denied(403, "INVALID_OPERATOR_TOKEN", eventId);
+        ReplayResult denied = refuse(consumer, eventId, auth);
+        if (denied != null) {
+            return denied;
         }
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
@@ -627,6 +650,66 @@ public final class JdbcSplitTransportStore {
                 throw ex;
             }
         }
+    }
+
+    /**
+     * Replays through the owner's consumer so preflight checks and effects match live delivery. The
+     * consumer must use this store instance; its transaction then also marks the record and audits.
+     */
+    public ReplayResult replayThrough(
+            String consumer, UUID eventId, ReplayAuthorization auth, Instant now, Redelivery redelivery)
+            throws SQLException {
+        ReplayResult denied = refuse(consumer, eventId, auth);
+        if (denied != null) {
+            return denied;
+        }
+        SplitEventEnvelope envelope;
+        try (Connection conn = dataSource.getConnection()) {
+            QuarantinedEnvelope record = loadQuarantined(conn, consumer, eventId);
+            if (record == null) {
+                insertReplayAudit(conn, consumer, eventId, auth, "NOT_FOUND_404");
+                return ReplayResult.denied(404, "QUARANTINE_RECORD_NOT_FOUND", eventId);
+            }
+            if (record.redacted() || record.malformed()) {
+                String reason = record.redacted() ? "REPLAY_REDACTED_BLOCKED" : "REPLAY_MALFORMED_BLOCKED";
+                insertReplayAudit(conn, consumer, eventId, auth, reason);
+                return ReplayResult.denied(422, reason, eventId);
+            }
+            envelope = record.envelope();
+        }
+        ActiveReplay active = new ActiveReplay(consumer, eventId, auth);
+        activeReplay.set(active);
+        try {
+            redelivery.deliver(envelope, now);
+        } catch (SQLException | RuntimeException unavailable) {
+            // Nothing was committed: the record stays quarantined for a later attempt.
+            recordReplayAudit(consumer, eventId, auth, "REPLAY_UNAVAILABLE_503");
+            return ReplayResult.denied(503, "REPLAY_UNAVAILABLE", eventId);
+        } finally {
+            activeReplay.remove();
+        }
+        if (active.result == null) {
+            recordReplayAudit(consumer, eventId, auth, "REQUARANTINED_422");
+            return ReplayResult.denied(422, "REPLAY_REQUARANTINED", eventId);
+        }
+        clearConsumerRetry(consumer, eventId);
+        return active.result;
+    }
+
+    private ReplayResult refuse(String consumer, UUID eventId, ReplayAuthorization auth) throws SQLException {
+        if (expectedOperatorToken == null) {
+            return ReplayResult.denied(403, "OPERATOR_REPLAY_NOT_CONFIGURED", eventId);
+        }
+        if (auth == null || !auth.isComplete()) {
+            return ReplayResult.denied(401, "MISSING_OPERATOR_AUTHORIZATION", eventId);
+        }
+        if (!MessageDigest.isEqual(
+                expectedOperatorToken.getBytes(StandardCharsets.UTF_8),
+                auth.operatorToken().getBytes(StandardCharsets.UTF_8))) {
+            recordReplayAudit(consumer, eventId, auth, "DENIED_403");
+            return ReplayResult.denied(403, "INVALID_OPERATOR_TOKEN", eventId);
+        }
+        return null;
     }
 
     private ReplayResult replay(
