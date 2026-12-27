@@ -15,7 +15,7 @@ stack() { docker compose -f compose.split.yml -f "$SPLIT_SECRETS/smoke.compose.y
 cleanup() {
     local rc=$?
     if (( rc != 0 )) && [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
-        stack logs --tail 60 auth board gateway || true
+        stack logs --tail 60 auth board gitci ai notification gateway || true
     fi
     if [[ -f "$SPLIT_SECRETS/smoke.compose.yml" ]]; then
         stack down -v --remove-orphans >/dev/null 2>&1 || true
@@ -53,6 +53,9 @@ printf '%s\n' \
     '    volumes:' \
     '      - ${SPLIT_SECRETS}/smoke-webhook:/run/secrets/smoke-webhook:ro' \
     '      - ${SPLIT_SECRETS}/logs:/run/ci-logs:ro' \
+    '  ai:' \
+    '    environment:' \
+    '      SPLIT_AI_DETERMINISTIC_FIXTURE: "true"' \
     '  auth:' \
     '    environment:' \
     '      DEVFLOW_SPLIT_JWT_KEY_ID: gate-a-smoke' \

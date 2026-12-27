@@ -68,6 +68,7 @@ final class ScopedReads {
                 case "actor" -> "gitci".equals(caller);
                 default -> false;
             };
+            case "gitci" -> "ai".equals(caller) && "excerpt".equals(read);
             case "board" -> switch (read) {
                 case "board", "task", "refs" -> "gitci".equals(caller);
                 case "assignees" -> "notification".equals(caller);
@@ -88,10 +89,12 @@ final class ScopedReads {
             }
         }
         boolean references = "refs".equals(path[4]);
-        return path.length == (references ? 8 : 7)
+        boolean excerpt = "excerpt".equals(path[4]);
+        return path.length == (references || excerpt ? 8 : 7)
                 && UUID_PATH.matcher(path[5]).matches()
                 && UUID_PATH.matcher(path[6]).matches()
-                && (!references || TASK_KEYS.matcher(path[7]).matches());
+                && (!references || TASK_KEYS.matcher(path[7]).matches())
+                && (!excerpt || UUID_PATH.matcher(path[7]).matches());
     }
 
     private static void writeProblem(HttpExchange exchange, int status, String title) throws IOException {

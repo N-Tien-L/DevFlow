@@ -72,6 +72,21 @@ if ! stack logs gitci notification | awk '/sample_canary/ { leaked=1 } END { exi
 fi
 echo "D5.1 isolated log fetch, redaction and CI inbox: PASS"
 
+# Resume AI to consume the durable failure event and relay a labeled fixture summary.
+stack start ai
+ai_sql() { stack exec -T postgres psql -U postgres -d devflow_ai -XAt -v ON_ERROR_STOP=1 "$@"; }
+if ! await_value 1 ai_sql -c "SELECT count(*) FROM ai_ci_summaries WHERE workspace_id='$workspace_id' AND run_attempt=1 AND source='FALLBACK' AND summary_markdown LIKE '%AssertionFailedError%' AND summary_markdown NOT LIKE '%sample_canary%'"; then
+    gitci_sql -c "SELECT status, count(*) FROM ci_failure_event_outbox GROUP BY status" >&2
+    ai_sql -c "SELECT state, read_attempts, count(*) FROM split_ai_ci_summary_jobs GROUP BY state, read_attempts" >&2
+    ai_sql -c "SELECT reason, count(*) FROM split_transport_quarantine GROUP BY reason" >&2
+    ai_sql -c "SELECT source, count(*) FROM ai_ci_summaries GROUP BY source" >&2
+    exit 1
+fi
+await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed' AND content LIKE 'Deterministic QA fixture%' AND content LIKE '%AssertionFailedError%'"
+[[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
+echo "D6 signed failure, durable AI job and deterministic inbox summary: PASS"
+
+
 # An authenticated owner read with a malformed identifier fails before querying the owner.
 read_path="/reads/notification/$(date +%s)/assignees/$workspace_id/invalid-task"
 read_signature=$(python3 -c '

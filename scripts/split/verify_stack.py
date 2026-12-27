@@ -32,6 +32,8 @@ for name, service in services.items():
             expected = ['board_runtime', 'broker_password', 'internal_hmac']
         elif name == 'gitci':
             expected = ['gitci_runtime', 'broker_password', 'internal_hmac', 'gitci_key']
+        elif name == 'ai':
+            expected = ['ai_runtime', 'broker_password', 'internal_hmac']
         elif name == 'notification':
             expected = ['notification_runtime', 'broker_password', 'internal_hmac']
         else:
