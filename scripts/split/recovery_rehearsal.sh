@@ -132,8 +132,8 @@ printf '%s' "$unsigned" > "$work/signing-input"
 access="$unsigned.$(openssl pkeyutl -sign -rawin -keyform DER -inkey "$SPLIT_SECRETS/auth_jwt_private" -in "$work/signing-input" | base64url)"
 
 api() {
-    stack exec -T gateway curl -fsS --max-time 8 -X "$1" -H "Authorization: Bearer $access" \
-        -H 'Content-Type: application/json' -d "$3" "http://localhost:8080$2"
+    stack exec -T gateway curl -fsS --max-time 8 -X "$1" -H @- \
+        -H 'Content-Type: application/json' -d "$3" "http://localhost:8080$2" <<<"Authorization: Bearer $access"
 }
 new_task() {
     api POST "/api/v1/columns/$todo/tasks" \

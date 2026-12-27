@@ -171,7 +171,7 @@ public class GitHubSignInService {
 
         // Without open sign-up, a stolen session must not be able to add a stranger's GitHub account as a login.
         if (properties.isRestrictedPrebindingOnly()
-                && profile.verifiedEmails().stream().noneMatch(user.getEmail()::equalsIgnoreCase)) {
+                && !profile.verifiedEmails().contains(InputSanitizer.normalizeEmail(user.getEmail()))) {
             throw new OAuthFailure(OAuthFailure.EMAIL_UNVERIFIED, "email_unverified");
         }
 

@@ -31,7 +31,7 @@ Web and Expo OAuth SHALL admit only prebound approved demo identities. The share
 - **THEN** the app receives a no-store redirect to devflow://oauth/github/callback with state and a one-use handoff, no cookies or credentials, and a valid exchange returns 200 or an MFA challenge with 202 and no tokens
 
 #### Scenario: Unbound GitHub identity
-- **WHEN** a web or mobile callback resolves an unknown provider ID even with a matching or unverified email
+- **WHEN** a web or mobile LOGIN callback resolves an unknown provider ID even with a matching or unverified email
 - **THEN** sign-in fails generically before creating, replacing, activating or linking an account or issuing any grant or session
 
 #### Scenario: Mobile link or reauthentication
@@ -39,7 +39,7 @@ Web and Expo OAuth SHALL admit only prebound approved demo identities. The share
 - **THEN** it applies once, only for the live session that started it, and a new link requires a GitHub verified email equal to the account email
 
 #### Scenario: Refused mobile link
-- **WHEN** another session, a revoked session, a wrong verifier or a GitHub account without the matching verified email completes the flow
+- **WHEN** another session, a revoked session or a wrong verifier completes the flow, or a new LINK uses a GitHub account without the matching verified email
 - **THEN** no identity is linked and no reauthentication grant is issued
 
 #### Scenario: Wrong channel or verifier

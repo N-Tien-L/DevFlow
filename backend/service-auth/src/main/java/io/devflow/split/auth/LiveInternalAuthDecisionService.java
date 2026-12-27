@@ -131,18 +131,10 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         if (!matchesTransport(request)) {
             return deny(DENY_WRONG_TRANSPORT, 401, CODE_WRONG_TRANSPORT, now);
         }
-        if (request.simulateRedisUnavailable() || !requiredRedisAvailable()) {
-            return unavailable(CODE_DEPENDENCY_UNAVAILABLE, clock.instant());
-        }
-
         try {
-            Instant checkedAt = clock.instant();
-            if (!checkedAt.isBefore(deadline)) {
-                return stale(checkedAt);
-            }
             return request.credentialKind() == CredentialKind.PERSONAL_ACCESS_TOKEN
-                    ? evaluatePat(request, checkedAt, deadline)
-                    : evaluateSession(request, checkedAt, deadline);
+                    ? evaluatePat(request, deadline)
+                    : evaluateSession(request, deadline);
         } catch (DataAccessException unavailable) {
             return unavailable(CODE_DEPENDENCY_UNAVAILABLE, clock.instant());
         }
@@ -166,8 +158,10 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
             if (!checked.isBefore(deadline)) {
                 return LocalSession.unavailable();
             }
-            return live && checked.isBefore(claims.expiresAt()) ? new LocalSession(claims, 200, null)
-                    : LocalSession.denied(CODE_SESSION_REVOKED);
+            if (!checked.isBefore(claims.expiresAt())) {
+                return LocalSession.denied(SplitJwtVerificationResult.CODE_TOKEN_EXPIRED);
+            }
+            return live ? new LocalSession(claims, 200, null) : LocalSession.denied(CODE_SESSION_REVOKED);
         } catch (DataAccessException unavailable) {
             return LocalSession.unavailable();
         }
@@ -187,13 +181,29 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
         }
     }
 
-    private AuthDecisionResponse evaluateSession(AuthDecisionRequest request, Instant now, Instant deadline) {
+    /** Null when the request may go on to read live state. */
+    private AuthDecisionResponse dependencyDenial(AuthDecisionRequest request, Instant deadline) {
+        if (request.simulateRedisUnavailable() || !requiredRedisAvailable()) {
+            return unavailable(CODE_DEPENDENCY_UNAVAILABLE, clock.instant());
+        }
+        Instant checkedAt = clock.instant();
+        return checkedAt.isBefore(deadline) ? null : stale(checkedAt);
+    }
+
+    private AuthDecisionResponse evaluateSession(AuthDecisionRequest request, Instant deadline) {
+        Instant now = clock.instant();
+        // As in authenticateLocal, a forged token never reaches Redis or PostgreSQL.
         SplitJwtVerificationResult verified = jwt.verifyAccessToken(request.presentedCredential(), now);
         if (!verified.valid()) {
             AuthDecisionStatus status = SplitJwtVerificationResult.CODE_MISSING_SESSION_ID.equals(verified.problemCode())
                     ? DENY_LEGACY_SID_REQUIRED : DENY_INVALID_IDENTITY;
             return deny(status, 401, verified.problemCode(), now);
         }
+        AuthDecisionResponse denial = dependencyDenial(request, deadline);
+        if (denial != null) {
+            return denial;
+        }
+        now = clock.instant();
         SplitJwtClaims claims = verified.claims();
         ReplayWindow.Result replay = replayWindow.reserve(request.assertionId(), now, deadline);
         if (replay == ReplayWindow.Result.REPLAYED) {
@@ -209,7 +219,12 @@ public final class LiveInternalAuthDecisionService implements InternalAuthDecisi
                 claims.expiresAt(), deadline);
     }
 
-    private AuthDecisionResponse evaluatePat(AuthDecisionRequest request, Instant now, Instant deadline) {
+    private AuthDecisionResponse evaluatePat(AuthDecisionRequest request, Instant deadline) {
+        AuthDecisionResponse denial = dependencyDenial(request, deadline);
+        if (denial != null) {
+            return denial;
+        }
+        Instant now = clock.instant();
         Optional<SplitAuthState.PatOwner> owner = state.verifyMcpPat(request.presentedCredential(), now);
         if (owner.isEmpty()) {
             return deny(DENY_INVALID_IDENTITY, 401, CODE_UNAUTHORIZED, clock.instant());

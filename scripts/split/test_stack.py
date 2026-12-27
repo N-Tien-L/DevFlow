@@ -172,12 +172,13 @@ class DeployPolicyTests(unittest.TestCase):
         config = copy.deepcopy(self.config)
         config['services']['auth']['environment']['TURNSTILE_ENABLED'] = 'false'
         self.assertIn('Unreviewed setting', verify(config, SPLIT_REHEARSAL='1').stderr)
-        config['name'] = 'split-recovery-0123abcd'
-        self.assertNotEqual(verify(config).returncode, 0)
-        config['name'] = 'split-gate-a-0123abcd'
-        for name, volume in config['volumes'].items():
-            volume['name'] = f"{config['name']}_{name}"
-        self.assertEqual(verify(config).returncode, 0, verify(config).stderr)
+        for project, refused in (('split-recovery-0123abcd', True), ('split-gate-a-0123abcd', False)):
+            config['name'] = project
+            for name, volume in config['volumes'].items():
+                volume['name'] = f'{project}_{name}'
+            run = verify(config)
+            self.assertEqual('Unreviewed setting: auth TURNSTILE_ENABLED' in run.stderr, refused, run.stderr)
+            self.assertEqual(run.returncode != 0, refused, run.stderr)
         config = copy.deepcopy(self.config)
         next(secret for secret in config['services']['auth']['secrets']
              if secret['source'] == 'auth_turnstile')['target'] = 'auth-config/devflow.turnstile.enabled'
@@ -189,6 +190,24 @@ class DeployPolicyTests(unittest.TestCase):
                     changed['services'][service].setdefault('secrets', []).append(
                         {'source': source, 'target': '/run/secrets/extra'})
                     self.assertIn(f'Unexpected secrets for {service}', verify(changed).stderr)
+
+    def test_rejects_a_password_file_that_points_to_another_secret(self):
+        for service, definition in self.config['services'].items():
+            for key in definition.get('environment') or {}:
+                if key.endswith('_FILE'):
+                    with self.subTest(service=service, key=key):
+                        changed = copy.deepcopy(self.config)
+                        changed['services'][service]['environment'][key] = '/run/secrets/db_password'
+                        self.assertIn(f'Unreviewed setting: {service} {key}', verify(changed).stderr)
+
+    def test_rejects_a_moved_secret_without_printing_its_target(self):
+        for target in ('/run/secrets//etc/rabbitmq/conf.d/90-user.conf', '/tmp/synthetic-credential'):
+            with self.subTest(target=target):
+                changed = copy.deepcopy(self.config)
+                changed['services']['rabbitmq']['secrets'][0]['target'] = target
+                run = verify(changed)
+                self.assertIn('Unexpected secrets for rabbitmq', run.stderr)
+                self.assertNotIn(target, run.stderr)
 
     def test_rejects_unreviewed_settings_without_printing_them(self):
         value = 'synthetic-credential'

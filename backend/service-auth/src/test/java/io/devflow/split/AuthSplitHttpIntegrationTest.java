@@ -354,6 +354,17 @@ class AuthSplitHttpIntegrationTest {
         String grant = reauthBody.path("reauthToken").asText();
         assertFalse(grant.isBlank(), "reauth grant is missing");
         assertEquals(400, request(gateway, "POST", complete, signedIn.access(), proof(confirmation, verifier)).statusCode());
+
+        var completions = owner.getBean(io.devflow.auth.internal.oauth.MobileOAuthCompletionService.class);
+        var principal = session(signedIn);
+        String unused = mobileCode(callback(mobileStart("REAUTH", verifier, signedIn.access()), PREBOUND_GITHUB, Map.of()));
+        var otherVersion = io.devflow.auth.internal.security.UserPrincipal.fromAccessJwt(principal.getId(),
+                principal.getEmail(), principal.getTokenVersion() + 1, principal.getSessionId());
+        assertEquals("OAUTH_HANDOFF_INVALID", refusedCompletion(completions, otherVersion, unused, verifier));
+        assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
+                Map.of("refreshToken", signedIn.refresh())).statusCode());
+        // As if the filter had passed just before the sign-out.
+        assertEquals("SESSION_INACTIVE", refusedCompletion(completions, principal, unused, verifier));
         for (String secret : List.of(verifier, code, confirmation, grant, signedIn.access(), signedIn.refresh())) {
             assertFalse(output.getAll().contains(secret), "OAuth credential appeared in logs");
         }
@@ -404,11 +415,15 @@ class AuthSplitHttpIntegrationTest {
                 proof(code, verifier)).statusCode());
         // The same call after its filter had already passed: the account lock still sees the revocation.
         var completions = owner.getBean(io.devflow.auth.internal.oauth.MobileOAuthCompletionService.class);
-        var late = org.junit.jupiter.api.Assertions.assertThrows(
-                io.devflow.auth.internal.exception.AuthProblemException.class,
-                () -> completions.complete(principal, code, verifier));
-        assertEquals("SESSION_INACTIVE", late.getCode());
+        assertEquals("SESSION_INACTIVE", refusedCompletion(completions, principal, code, verifier));
         assertEquals(0, count("SELECT count(*) FROM user_identities WHERE provider_user_id='9083426'"));
+    }
+
+    private static String refusedCompletion(io.devflow.auth.internal.oauth.MobileOAuthCompletionService completions,
+            io.devflow.auth.internal.security.UserPrincipal session, String code, String verifier) {
+        return org.junit.jupiter.api.Assertions.assertThrows(
+                io.devflow.auth.internal.exception.AuthProblemException.class,
+                () -> completions.complete(session, code, verifier)).getCode();
     }
 
     private static io.devflow.auth.internal.security.UserPrincipal session(Credentials credentials) throws Exception {
@@ -421,14 +436,17 @@ class AuthSplitHttpIntegrationTest {
     @Test
     void refusedTokensKeepTheirReasonThroughTheGateway() throws Exception {
         var session = login();
-        String signature = session.access().substring(session.access().lastIndexOf('.') + 1);
-        String forged = session.access().substring(0, session.access().lastIndexOf('.') + 1)
-                + (signature.startsWith("A") ? "B" : "A") + signature.substring(1);
-        assertEquals("AUTH_INVALID_TOKEN", refusal(forged));
+        assertEquals("AUTH_INVALID_TOKEN", refusal(forged(session.access())));
         assertEquals(204, request(gateway, "POST", AUTH + "/logout", null,
                 Map.of("refreshToken", session.refresh())).statusCode());
         assertEquals("AUTH_SESSION_REVOKED", refusal(session.access()));
         assertEquals("AUTHENTICATION_REQUIRED", refusal(null));
+    }
+
+    private static String forged(String access) {
+        int signature = access.lastIndexOf('.') + 1;
+        return access.substring(0, signature) + (access.charAt(signature) == 'A' ? "B" : "A")
+                + access.substring(signature + 1);
     }
 
     private static String refusal(String access) throws Exception {
@@ -625,6 +643,8 @@ class AuthSplitHttpIntegrationTest {
         assertEquals(503, request(gateway, "POST", AUTH + "/login", null, loginBody(EMAIL)).statusCode());
         assertEquals(503, request(gateway, "GET", AUTH + "/me", session.access(), null).statusCode());
         assertEquals(503, internalSession(session.access()).statusCode());
+        assertEquals("AUTH_INVALID_TOKEN", refusal(forged(session.access())), "a forged token reached Redis");
+        assertEquals(401, internalSession(forged(session.access())).statusCode(), "a forged token reached Redis");
         assertEquals(before, count("SELECT count(*) FROM auth_session_families"));
     }
 

@@ -115,8 +115,8 @@ assert_service_deny() {
     local body_file status content_type
     body_file=$(mktemp)
     if [[ -n "$extra_header" ]]; then
-        stack exec -T "$service" curl -sS --max-time 5 -X "$method" -H "$extra_header" \
-            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
+        stack exec -T "$service" curl -sS --max-time 5 -X "$method" -H @- \
+            -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" <<<"$extra_header" >"$body_file"
     else
         stack exec -T "$service" curl -sS --max-time 5 -X "$method" \
             -o - -w '\n%{http_code}\n%{content_type}' "http://localhost:8080${path}" >"$body_file"
@@ -200,14 +200,16 @@ forged_first=A
 [[ "$signature" != A* ]] || forged_first=B
 forged="${access%.*}.$forged_first${signature:1}"
 boards_path="/api/v1/workspaces/$workspace_id/boards"
+bearer="Authorization: Bearer $access"  # Passed to curl on standard input, like the password.
 gateway_get() {
-    stack exec -T gateway curl -fsS --max-time 5 -H "Authorization: Bearer $access" "http://localhost:8080$1"
+    stack exec -T gateway curl -fsS --max-time 5 -H @- "http://localhost:8080$1" <<<"$bearer"
 }
 creator_call() {
     local method=$1 path=$2 data=$3
     shift 3
-    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$method" -H "Authorization: Bearer $creator_access" \
-        -H 'Content-Type: application/json' -d "$data" "$@" "http://localhost:8080/api/v1$path"
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$method" -H @- \
+        -H 'Content-Type: application/json' -d "$data" "$@" "http://localhost:8080/api/v1$path" \
+        <<<"Authorization: Bearer $creator_access"
 }
 field() { python3 -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 board_id=$(creator_call POST /boards "{\"workspaceId\":\"$workspace_id\",\"name\":\"Gate A smoke\"}" | field id)
@@ -231,15 +233,15 @@ new_task() {
     creator_call POST "/columns/$todo_col_id/tasks" "{\"title\":\"$1\",\"assigneeIds\":[\"$user_id\"]}"
 }
 task_id=$(new_task 'Gate A live task' | field id)
-task_etag=$(stack exec -T gateway curl -fsS --max-time 5 -o /dev/null -D - -H "Authorization: Bearer $access" \
-    "http://localhost:8080/api/v1/tasks/$task_id" | tr -d '\r' | awk 'tolower($1) == "etag:" {print $2}')
+task_etag=$(stack exec -T gateway curl -fsS --max-time 5 -o /dev/null -D - -H @- \
+    "http://localhost:8080/api/v1/tasks/$task_id" <<<"$bearer" | tr -d '\r' | awk 'tolower($1) == "etag:" {print $2}')
 [[ -n "$task_etag" ]]
 moved_column=$(creator_call PATCH "/tasks/$task_id/move" "{\"columnId\":\"$inprog_col_id\",\"position\":0}" | field destinationColumnId)
 [[ "$moved_column" == "$inprog_col_id" ]]
 # An edit based on the state before the move is refused.
 stale_code=$(stack exec -T gateway curl -sS --max-time 5 -X PATCH -o /dev/null -w '%{http_code}' \
-    -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -H "If-Match: $task_etag" \
-    -d '{"storyPoints":3}' "http://localhost:8080/api/v1/tasks/$task_id")
+    -H @- -H 'Content-Type: application/json' -H "If-Match: $task_etag" \
+    -d '{"storyPoints":3}' "http://localhost:8080/api/v1/tasks/$task_id" <<<"$bearer")
 [[ "$stale_code" == "412" ]]
 # Created after the move above, which renumbers the cards left behind and raises their versions.
 git_json=$(new_task 'D5 signed task')
@@ -262,8 +264,8 @@ done
 # The consumer starts before HTTP does, so a delivered event does not mean REST is ready.
 stack up -d --wait --no-deps --no-recreate notification
 notif_call() {
-    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$1" -H "Authorization: Bearer $access" \
-        -H 'Content-Type: application/json' ${3:+-d "$3"} "http://localhost:8080/api/v1/notifications$2"
+    stack exec -T gateway curl --fail-with-body -sS --max-time 10 -X "$1" -H @- \
+        -H 'Content-Type: application/json' ${3:+-d "$3"} "http://localhost:8080/api/v1/notifications$2" <<<"$bearer"
 }
 inbox_has() {
     local body
@@ -289,7 +291,7 @@ echo "Real login, refresh and Notification REST through Auth and Board: PASS"
 # Live STOMP CONNECT over WebSocket /ws: valid JWT -> CONNECTED, revoked JWT -> ERROR
 stomp_connect_check() {
     local token=$1 expected_frame=$2
-    stack exec -T gateway java -jar /opt/devflow/boot.jar stomp-probe "$token" "$expected_frame"
+    stack exec -T gateway java -jar /opt/devflow/boot.jar stomp-probe "$expected_frame" <<<"$token"
 }
 stomp_connect_check "$access" "CONNECTED"
 
