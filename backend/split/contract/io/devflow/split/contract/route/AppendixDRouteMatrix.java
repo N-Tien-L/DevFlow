@@ -4,14 +4,14 @@ import java.util.List;
 
 /**
  * Frozen canonical catalog of all 197 controller mappings from T-085 design.md Appendix D v1
- * (107 Required, 12 Optional, 78 Closed across ai/auth/board/gitci/notification).
+ * (119 Required, 12 Optional, 66 Closed across ai/auth/board/gitci/notification).
  */
 public final class AppendixDRouteMatrix {
 
     public static final int EXPECTED_TOTAL = 197;
-    public static final int EXPECTED_REQUIRED = 107;
+    public static final int EXPECTED_REQUIRED = 119;
     public static final int EXPECTED_OPTIONAL = 12;
-    public static final int EXPECTED_CLOSED = 78;
+    public static final int EXPECTED_CLOSED = 66;
 
     public static final List<RouteEntry> ENTRIES = List.of(
             new RouteEntry(ServiceOwner.AI, "GET", "/api/v1/ai/health", RouteDisposition.REQUIRED),
@@ -82,8 +82,8 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/boards/{boardId}/task-templates/{templateId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/columns/{columnId}", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks/{taskId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/sprints/{sprintId}/tasks/{taskId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}/archive", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "DELETE", "/api/v1/tasks/{taskId}/checklist-items/{itemId}", RouteDisposition.REQUIRED),
@@ -98,7 +98,7 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/activity", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/automation-rules", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/automation-rules/executions", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/backlog", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/backlog", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/columns", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/custom-fields", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/export/csv", RouteDisposition.CLOSED),
@@ -114,8 +114,8 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/cycle-time", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/lead-time", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/reports/workload", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/schedule", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/sprints", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/schedule", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/sprints", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/task-templates", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/boards/{boardId}/tasks/archived", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/columns/{columnId}", RouteDisposition.REQUIRED),
@@ -133,19 +133,19 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "GET", "/api/v1/workspaces/{workspaceId}/tasks/search", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/automation-rules/{ruleId}", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/backlog/rank", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/backlog/rank", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/custom-fields/{fieldId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/labels/{labelId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/boards/{boardId}/task-templates/{templateId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/columns/{columnId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/columns/{columnId}/reorder", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/sprints/{sprintId}", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/sprints/{sprintId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}/checklist-items/{itemId}", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}/comments/{commentId}", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}/move", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}/schedule", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "PATCH", "/api/v1/tasks/{taskId}/schedule", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/automation-rules", RouteDisposition.CLOSED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/bulk-actions", RouteDisposition.CLOSED),
@@ -154,13 +154,13 @@ public final class AppendixDRouteMatrix {
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/filter-presets", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/labels", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/recurring-tasks", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/sprints", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/sprints", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/boards/{boardId}/task-templates", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/columns/{columnId}/tasks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/columns/{columnId}/tasks/from-template", RouteDisposition.REQUIRED),
-            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/complete", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/start", RouteDisposition.CLOSED),
-            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/tasks", RouteDisposition.CLOSED),
+            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/complete", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/start", RouteDisposition.REQUIRED),
+            new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/sprints/{sprintId}/tasks", RouteDisposition.REQUIRED),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/tasks/{taskId}/attachments", RouteDisposition.OPTIONAL),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/tasks/{taskId}/attachments/presign", RouteDisposition.OPTIONAL),
             new RouteEntry(ServiceOwner.BOARD, "POST", "/api/v1/tasks/{taskId}/checklist-items", RouteDisposition.REQUIRED),

@@ -597,6 +597,542 @@ class BoardSplitHttpIntegrationTest {
         assertThat(json(limited).path("code").asText()).isEqualTo("RATE_LIMIT_EXCEEDED");
     }
 
+    @Test
+    void backlogRankingKeepsOrderRebalancesAndIgnoresRepeats() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Backlog ranking", WORKSPACE, actor);
+        UUID a = scrumTask(scrum.todo(), "Task A", 3, actor);
+        UUID b = scrumTask(scrum.todo(), "Task B", 5, actor);
+        UUID c = scrumTask(scrum.todo(), "Task C", 8, actor);
+        String backlog = scrum.boardPath() + "/backlog";
+        String rank = backlog + "/rank";
+
+        var initial = featureJson("GET", backlog, actor, null, 200);
+        assertThat(initial.path("boardId").asText()).isEqualTo(scrum.boardId().toString());
+        assertThat(initial.path("workspaceId").asText()).isEqualTo(WORKSPACE.toString());
+        assertThat(initial.path("totalCount").asInt()).isEqualTo(3);
+        assertThat(initial.path("totalStoryPoints").asInt()).isEqualTo(16);
+        assertThat(ids(initial.path("items"))).containsExactly(a, b, c);
+
+        long hints = hintCount(scrum.boardId(), "BACKLOG_UPDATED");
+        var between = Map.of("taskId", c, "previousTaskId", a, "nextTaskId", b);
+        var moved = featureJson("PATCH", rank, actor, between, 200);
+        assertThat(moved.path("rebalanced").asBoolean()).isFalse();
+        assertThat(rankOf(a)).isLessThan(moved.path("backlogRank").asText());
+        assertThat(moved.path("backlogRank").asText()).isLessThan(rankOf(b));
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", c);
+        assertThat(featureJson("PATCH", rank, actor, between, 200)).isEqualTo(moved);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", c)).isEqualTo(audits);
+        assertThat(hintCount(scrum.boardId(), "BACKLOG_UPDATED")).isEqualTo(hints + 1);
+
+        assertThat(featureJson("PATCH", rank, actor, Map.of("taskId", b, "nextTaskId", a), 200)
+                .path("rebalanced").asBoolean()).isFalse();
+        assertThat(ids(featureJson("GET", backlog, actor, null, 200).path("items"))).containsExactly(b, a, c);
+
+        jdbc.update("UPDATE tasks SET backlog_rank=? WHERE id=?", "000010" + "a".repeat(42), b);
+        jdbc.update("UPDATE tasks SET backlog_rank=? WHERE id=?", "000010" + "a".repeat(41) + "b", a);
+        jdbc.update("UPDATE tasks SET backlog_rank='000020' WHERE id=?", c);
+        assertThat(featureJson("PATCH", rank, actor, Map.of("taskId", c, "previousTaskId", b, "nextTaskId", a), 200)
+                .path("rebalanced").asBoolean()).isTrue();
+        assertThat(List.of(rankOf(b), rankOf(c), rankOf(a))).containsExactly("000010", "000020", "000030");
+
+        jdbc.update("UPDATE tasks SET backlog_rank=NULL WHERE id=?", a);
+        assertThat(featureJson("PATCH", rank, actor, Map.of("taskId", c, "previousTaskId", b, "nextTaskId", a), 200)
+                .path("rebalanced").asBoolean()).isTrue();
+        assertThat(rankOf(b)).isLessThan(rankOf(c));
+        assertThat(rankOf(c)).isLessThan(rankOf(a));
+        jdbc.update("UPDATE tasks SET backlog_rank=NULL WHERE id=?", a);
+        assertThat(featureJson("PATCH", rank, actor, Map.of("taskId", c, "previousTaskId", a), 200)
+                .path("rebalanced").asBoolean()).isTrue();
+        assertThat(rankOf(a)).isLessThan(rankOf(c));
+    }
+
+    @Test
+    void sprintLifecycleMovesUnfinishedWorkOnceAndPublishesNoDomainEvent() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Sprint lifecycle", WORKSPACE, actor);
+        UUID done = scrumTask(scrum.todo(), "Done Feature", 5, actor);
+        UUID bug = scrumTask(scrum.todo(), "Open Bug", 3, actor);
+        UUID chore = scrumTask(scrum.todo(), "Open Chore", 8, actor);
+        String sprints = scrum.boardPath() + "/sprints";
+
+        var created = featureCall("POST", sprints, actor, Map.of("name", "  Sprint   1 ", "goal", "Deliver",
+                "startDate", "2026-12-01", "endDate", "2026-12-14"), 201);
+        UUID first = responseId(json(created));
+        assertThat(created.headers().firstValue("Location")).contains("/api/v1/sprints/" + first);
+        assertThat(json(created).path("name").asText()).isEqualTo("Sprint 1");
+        assertThat(json(created).path("status").asText()).isEqualTo("PLANNED");
+        assertThat(json(created).path("createdBy").asText()).isEqualTo(actor.toString());
+        UUID second = responseId(featureJson("POST", sprints, actor, Map.of("name", "Sprint 2"), 201));
+        String one = "/api/v1/sprints/" + first;
+        String two = "/api/v1/sprints/" + second;
+
+        var patched = featureJson("PATCH", one, actor, Map.of("name", "Sprint 1 Core", "goal", "Ship"), 200);
+        assertThat(patched.path("name").asText()).isEqualTo("Sprint 1 Core");
+        assertThat(patched.path("goal").asText()).isEqualTo("Ship");
+
+        long events = outboxRows();
+        var assigned = featureJson("POST", one + "/tasks", actor, Map.of("taskIds", List.of(done, bug, chore)), 200);
+        assertThat(assigned.path("totalTaskCount").asInt()).isEqualTo(3);
+        assertThat(assigned.path("totalStoryPoints").asInt()).isEqualTo(16);
+        long hints = hintCount(scrum.boardId(), "SPRINT_UPDATED");
+        featureJson("POST", one + "/tasks", actor, Map.of("taskIds", List.of(done, bug, chore)), 200);
+        assertThat(hintCount(scrum.boardId(), "SPRINT_UPDATED")).isEqualTo(hints);
+        assertThat(featureJson("GET", scrum.boardPath() + "/backlog", actor, null, 200).path("totalCount").asInt()).isZero();
+
+        assertThat(featureJson("DELETE", one + "/tasks", actor, Map.of("taskIds", List.of(chore)), 200)
+                .path("totalTaskCount").asInt()).isEqualTo(2);
+        assertThat(ids(featureJson("GET", scrum.boardPath() + "/backlog", actor, null, 200).path("items")))
+                .containsExactly(chore);
+        assertThat(rankOf(chore)).isNotBlank();
+        featureJson("POST", one + "/tasks", actor, Map.of("taskIds", List.of(chore)), 200);
+        assertThat(featureJson("DELETE", one + "/tasks/" + chore, actor, null, 200)
+                .path("totalTaskCount").asInt()).isEqualTo(2);
+        // Removing a card that is already out of the sprint is a no-op.
+        hints = hintCount(scrum.boardId(), "SPRINT_UPDATED");
+        featureJson("DELETE", one + "/tasks/" + chore, actor, null, 200);
+        assertThat(hintCount(scrum.boardId(), "SPRINT_UPDATED")).isEqualTo(hints);
+        featureJson("POST", one + "/tasks", actor, Map.of("taskIds", List.of(chore)), 200);
+
+        var started = featureJson("POST", one + "/start", actor, null, 200);
+        assertThat(started.path("status").asText()).isEqualTo("ACTIVE");
+        assertThat(started.path("startedAt").asText()).isNotBlank();
+        rejectFeature("POST", one + "/start", actor, null, 409, "INVALID_SPRINT_STATE");
+        rejectFeature("POST", two + "/start", actor, null, 409, "ACTIVE_SPRINT_EXISTS");
+        rejectFeature("POST", two + "/complete", actor, Map.of("unfinishedAction", "MOVE_TO_BACKLOG"),
+                409, "INVALID_SPRINT_STATE");
+        var listed = featureJson("GET", sprints, actor, null, 200);
+        assertThat(ids(listed)).containsExactly(first, second);
+        assertThat(listed.get(0).path("tasks")).hasSize(3);
+        assertThat(outboxRows()).isEqualTo(events);
+
+        UUID finished = UUID.fromString(createColumn(scrum.boardPath() + "/columns", "Done", "DONE", actor));
+        featureJson("PATCH", "/api/v1/tasks/" + done + "/move", actor, Map.of("columnId", finished, "position", 0), 200);
+        assertThat(taskEvents(done)).containsExactly("task.created", "task.status_changed");
+        events = outboxRows();
+
+        var next = Map.of("unfinishedAction", "MOVE_TO_NEXT_SPRINT", "targetSprintId", second);
+        var completed = featureJson("POST", one + "/complete", actor, next, 200);
+        assertThat(completed.path("sprint").path("status").asText()).isEqualTo("COMPLETED");
+        assertThat(completed.path("completedTaskCount").asInt()).isEqualTo(1);
+        assertThat(completed.path("completedStoryPoints").asInt()).isEqualTo(5);
+        assertThat(completed.path("movedTaskCount").asInt()).isEqualTo(2);
+        assertThat(completed.path("movedStoryPoints").asInt()).isEqualTo(11);
+        assertThat(completed.path("targetSprintId").asText()).isEqualTo(second.toString());
+        assertThat(sprintOf(done)).isEqualTo(first);
+        assertThat(List.of(sprintOf(bug), sprintOf(chore))).containsOnly(second);
+        rejectFeature("POST", one + "/complete", actor, next, 409, "INVALID_SPRINT_STATE");
+        rejectFeature("PATCH", one, actor, Map.of("name", "Late"), 409, "INVALID_SPRINT_STATE");
+        rejectFeature("POST", two + "/tasks", actor, Map.of("taskIds", List.of(done)), 409, "INVALID_SPRINT_STATE");
+        rejectFeature("DELETE", two + "/tasks", actor, Map.of("taskIds", List.of(done)), 409, "INVALID_SPRINT_STATE");
+        assertThat(ids(featureJson("GET", sprints, actor, null, 200))).containsExactly(second, first);
+
+        featureJson("POST", two + "/start", actor, Map.of("startDate", "2026-12-15", "goal", "Next"), 200);
+        var returned = featureJson("POST", two + "/complete", actor, Map.of("unfinishedAction", "MOVE_TO_BACKLOG"), 200);
+        assertThat(returned.path("completedTaskCount").asInt()).isZero();
+        assertThat(returned.path("movedTaskCount").asInt()).isEqualTo(2);
+        assertThat(sprintOf(bug)).isNull();
+        assertThat(sprintOf(chore)).isNull();
+        var backlog = featureJson("GET", scrum.boardPath() + "/backlog", actor, null, 200);
+        assertThat(backlog.path("totalCount").asInt()).isEqualTo(2);
+        assertThat(backlog.path("totalStoryPoints").asInt()).isEqualTo(11);
+        assertThat(outboxRows()).isEqualTo(events);
+        assertNoAutomation(scrum.boardId());
+        var meters = owner.getBean(io.micrometer.core.instrument.MeterRegistry.class);
+        assertThat(meters.counter("devflow.board.sprints", "action", "start", "outcome", "conflict").count())
+                .isGreaterThanOrEqualTo(1.0);
+        assertThat(meters.counter("devflow.board.sprints", "action", "complete", "outcome", "success").count())
+                .isGreaterThanOrEqualTo(2.0);
+    }
+
+    @Test
+    void sprintAndBacklogValidationErrorsMatchTheMonolith() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Sprint validation", WORKSPACE, actor);
+        UUID a = scrumTask(scrum.todo(), "Task A", 3, actor);
+        UUID b = scrumTask(scrum.todo(), "Task B", 5, actor);
+        UUID c = scrumTask(scrum.todo(), "Task C", 2, actor);
+        String sprints = scrum.boardPath() + "/sprints";
+        String rank = scrum.boardPath() + "/backlog/rank";
+
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", a, "previousTaskId", b, "nextTaskId", b),
+                400, "INVALID_ANCHOR");
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", a, "previousTaskId", c, "nextTaskId", b),
+                400, "INVALID_ANCHOR");
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", a), 400, "INVALID_ANCHOR");
+        rejectFeature("POST", sprints, actor, Map.of("name", "Inverted", "startDate", "2026-12-20",
+                "endDate", "2026-12-10"), 400, "INVALID_DATE_RANGE");
+        rejectRaw("POST", sprints, actor, "{\"name\":\"Numeric\",\"startDate\":12345}", 400, "INVALID_REQUEST");
+        rejectRaw("POST", sprints, actor, "{\"name\":\"Array\",\"startDate\":[2026,12,1]}", 400, "INVALID_REQUEST");
+        rejectRaw("POST", sprints, actor,
+                "{\"name\":\"Year\",\"startDate\":\"+10000-01-01\",\"endDate\":\"+10000-01-14\"}",
+                400, "INVALID_DATE_RANGE");
+        rejectFeature("POST", sprints, actor, Map.of("name", " "), 400, "VALIDATION_FAILED");
+        UUID first = responseId(featureJson("POST", sprints, actor, Map.of("name", "Sprint 1"), 201));
+        UUID second = responseId(featureJson("POST", sprints, actor, Map.of("name", "Sprint 2"), 201));
+        String one = "/api/v1/sprints/" + first;
+        rejectFeature("PATCH", one, actor, Map.of(), 400, "EMPTY_PATCH");
+        rejectFeature("PATCH", one, actor, Map.of("status", "ACTIVE"), 400, "UNKNOWN_FIELDS");
+        rejectRaw("PATCH", one, actor, "{\"endDate\":[2026,12,14]}", 400, "INVALID_REQUEST");
+        rejectRaw("POST", one + "/start", actor, "{\"startDate\":12345}", 400, "INVALID_REQUEST");
+
+        featureJson("POST", one + "/tasks", actor, Map.of("taskIds", List.of(a, b)), 200);
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", a, "nextTaskId", c), 409, "TASK_NOT_IN_BACKLOG");
+        featureJson("POST", one + "/start", actor, null, 200);
+        rejectRaw("PATCH", one, actor, "{\"startDate\":null}", 400, "INVALID_DATE_RANGE");
+        rejectRaw("PATCH", one, actor, "{\"endDate\":null}", 400, "INVALID_DATE_RANGE");
+        rejectRaw("POST", one + "/complete", actor, "{\"unfinishedAction\":0}", 400, "INVALID_REQUEST");
+        rejectFeature("POST", one + "/complete", actor, Map.of("unfinishedAction", "MOVE_TO_NEXT_SPRINT"),
+                400, "TARGET_SPRINT_REQUIRED");
+        rejectFeature("POST", one + "/complete", actor,
+                Map.of("unfinishedAction", "MOVE_TO_NEXT_SPRINT", "targetSprintId", first),
+                400, "INVALID_TARGET_SPRINT");
+        rejectFeature("POST", one + "/complete", actor,
+                Map.of("unfinishedAction", "MOVE_TO_BACKLOG", "targetSprintId", second), 400, "INVALID_TARGET_SPRINT");
+
+        String cPath = "/api/v1/tasks/" + c;
+        call(gateway, "PUT", cPath + "/archive", actor, null, etag(cPath, actor), 200);
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", c), 409, "TASK_ARCHIVED");
+        rejectFeature("POST", one + "/tasks", actor, Map.of("taskIds", List.of(c)), 409, "TASK_ARCHIVED");
+        rejectFeature("DELETE", one + "/tasks", actor, Map.of("taskIds", List.of(c)), 409, "TASK_ARCHIVED");
+
+        // A restored card leaves a sprint that was completed while the card was archived.
+        String aPath = "/api/v1/tasks/" + a;
+        var archived = call(gateway, "PUT", aPath + "/archive", actor, null, etag(aPath, actor), 200);
+        featureJson("POST", one + "/complete", actor, Map.of("unfinishedAction", "MOVE_TO_BACKLOG"), 200);
+        var restored = json(call(gateway, "DELETE", aPath + "/archive", actor, null,
+                archived.headers().firstValue("ETag").orElseThrow(), 200));
+        assertThat(restored.path("sprintId").isNull() || restored.path("sprintId").isMissingNode()).isTrue();
+        assertThat(restored.path("backlogRank").asText()).isNotBlank();
+        featureJson("POST", "/api/v1/sprints/" + second + "/start", actor, null, 200);
+        rejectFeature("POST", "/api/v1/sprints/" + second + "/complete", actor,
+                Map.of("unfinishedAction", "MOVE_TO_NEXT_SPRINT", "targetSprintId", first),
+                409, "INVALID_TARGET_SPRINT");
+
+        rejectFeature("POST", sprints, actor, Map.of("name", "Big", "goal", "x".repeat(70_000)),
+                413, "PAYLOAD_TOO_LARGE");
+        rejectFeature("PATCH", rank, actor, Map.of("padding", "x".repeat(70_000)), 413, "PAYLOAD_TOO_LARGE");
+        featureCall("PATCH", scrum.boardPath(), USER, Map.of("archived", true), 200);
+        rejectFeature("POST", sprints, actor, Map.of("name", "Blocked"), 409, "BOARD_ARCHIVED");
+        rejectFeature("PATCH", rank, actor, Map.of("taskId", b, "nextTaskId", a), 409, "BOARD_ARCHIVED");
+        rejectFeature("PATCH", "/api/v1/sprints/" + second, actor, Map.of("name", "No"), 409, "BOARD_ARCHIVED");
+    }
+
+    @Test
+    void sprintAndBacklogIdsCannotCrossBoardOrWorkspaceBoundaries() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var local = scrumBoard("Sprint isolation", WORKSPACE, actor);
+        var other = scrumBoard("Sprint isolation neighbour", WORKSPACE, actor);
+        var foreign = scrumBoard("Sprint isolation foreign", FOREIGN_WORKSPACE, FOREIGN_USER);
+        UUID own = scrumTask(local.todo(), "Own", 1, actor);
+        UUID sibling = scrumTask(local.todo(), "Sibling", 1, actor);
+        UUID sprint = responseId(featureJson("POST", local.boardPath() + "/sprints", actor,
+                Map.of("name", "Local"), 201));
+        String path = "/api/v1/sprints/" + sprint;
+        featureJson("POST", path + "/tasks", actor, Map.of("taskIds", List.of(own)), 200);
+        featureJson("POST", path + "/start", actor, null, 200);
+
+        for (var source : List.of(other, foreign)) {
+            UUID admin = source.equals(foreign) ? FOREIGN_USER : actor;
+            UUID task = scrumTask(source.todo(), "Elsewhere", 1, admin);
+            UUID theirs = responseId(featureJson("POST", source.boardPath() + "/sprints", admin,
+                    Map.of("name", "Elsewhere"), 201));
+            var before = boardState(local.boardId(), source.boardId());
+            rejectFeature("POST", path + "/tasks", actor, Map.of("taskIds", List.of(sibling, task)),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", path + "/tasks", actor, Map.of("taskIds", List.of(own, task)),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", path + "/tasks/" + task, actor, null, 404, "RESOURCE_NOT_FOUND");
+            for (var body : List.of(Map.of("taskId", task, "nextTaskId", sibling),
+                    Map.of("taskId", sibling, "previousTaskId", task),
+                    Map.of("taskId", sibling, "nextTaskId", task))) {
+                rejectFeature("PATCH", local.boardPath() + "/backlog/rank", actor, body, 404, "RESOURCE_NOT_FOUND");
+            }
+            rejectFeature("POST", path + "/complete", actor,
+                    Map.of("unfinishedAction", "MOVE_TO_NEXT_SPRINT", "targetSprintId", theirs),
+                    404, "RESOURCE_NOT_FOUND");
+            assertThat(boardState(local.boardId(), source.boardId())).isEqualTo(before);
+        }
+
+        // Every foreign resource answers exactly like an unknown one.
+        UUID theirTask = scrumTask(foreign.todo(), "Hidden", 1, FOREIGN_USER);
+        UUID hidden = responseId(featureJson("POST", foreign.boardPath() + "/sprints", FOREIGN_USER,
+                Map.of("name", "Hidden"), 201));
+        var before = boardState(local.boardId(), foreign.boardId());
+        for (UUID id : List.of(hidden, UUID.randomUUID())) {
+            String masked = "/api/v1/sprints/" + id;
+            rejectFeature("PATCH", masked, actor, Map.of("name", "Taken"), 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("POST", masked + "/tasks", actor, Map.of("taskIds", List.of(sibling)), 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", masked + "/tasks", actor, Map.of("taskIds", List.of(theirTask)),
+                    404, "RESOURCE_NOT_FOUND");
+            rejectFeature("DELETE", masked + "/tasks/" + theirTask, actor, null, 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("POST", masked + "/start", actor, null, 404, "RESOURCE_NOT_FOUND");
+            rejectFeature("POST", masked + "/complete", actor, Map.of("unfinishedAction", "MOVE_TO_BACKLOG"),
+                    404, "RESOURCE_NOT_FOUND");
+        }
+        rejectFeature("GET", foreign.boardPath() + "/sprints", actor, null, 404, "RESOURCE_NOT_FOUND");
+        rejectFeature("GET", foreign.boardPath() + "/backlog", actor, null, 404, "RESOURCE_NOT_FOUND");
+        rejectFeature("GET", foreign.boardPath() + "/schedule", actor, null, 404, "RESOURCE_NOT_FOUND");
+        assertThat(boardState(local.boardId(), foreign.boardId())).isEqualTo(before);
+    }
+
+    @Test
+    void sprintRoutesRequireLiveMembershipAndWriteNothingOnAuthFailure() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Sprint authorization", WORKSPACE, actor);
+        UUID task = scrumTask(scrum.todo(), "Guarded", 1, actor);
+        UUID loose = scrumTask(scrum.todo(), "Loose", 1, actor);
+        UUID sprint = responseId(featureJson("POST", scrum.boardPath() + "/sprints", actor, Map.of("name", "Guarded"), 201));
+        String path = "/api/v1/sprints/" + sprint;
+        featureJson("POST", path + "/tasks", actor, Map.of("taskIds", List.of(task)), 200);
+        String board = scrum.boardPath();
+        String taskTag = etag("/api/v1/tasks/" + task, actor);
+        record Request(String method, String path, Object body) {}
+        var routes = List.of(
+                new Request("GET", board + "/backlog", null),
+                new Request("PATCH", board + "/backlog/rank", Map.of("taskId", loose)),
+                new Request("GET", board + "/schedule", null),
+                new Request("GET", board + "/sprints", null),
+                new Request("POST", board + "/sprints", Map.of("name", "Refused")),
+                new Request("PATCH", path, Map.of("name", "Refused")),
+                new Request("POST", path + "/tasks", Map.of("taskIds", List.of(loose))),
+                new Request("DELETE", path + "/tasks", Map.of("taskIds", List.of(task))),
+                new Request("DELETE", path + "/tasks/" + task, null),
+                new Request("POST", path + "/start", null),
+                new Request("POST", path + "/complete", Map.of("unfinishedAction", "MOVE_TO_BACKLOG")),
+                new Request("PATCH", "/api/v1/tasks/" + task + "/schedule", Map.of("dueDate", "2026-12-20T00:00:00Z")));
+        var before = boardState(scrum.boardId(), scrum.boardId());
+        for (var route : routes) {
+            featureCall(route.method(), route.path(), null, route.body(), 401);
+            for (UUID refused : List.of(OUTSIDER, FOREIGN_USER)) {
+                assertCode(route.method(), route.path(), refused,
+                        route.body() == null ? null : JSON.writeValueAsString(route.body()), taskTag,
+                        404, "RESOURCE_NOT_FOUND");
+            }
+        }
+        ACCESS_AVAILABLE.set(false);
+        try {
+            for (var route : routes) {
+                assertCode(route.method(), route.path(), actor,
+                        route.body() == null ? null : JSON.writeValueAsString(route.body()), taskTag,
+                        503, "PERMISSION_CHECK_UNAVAILABLE");
+            }
+        } finally {
+            ACCESS_AVAILABLE.set(true);
+        }
+        assertThat(boardState(scrum.boardId(), scrum.boardId())).isEqualTo(before);
+    }
+
+    @Test
+    void concurrentSprintTransitionsHaveExactlyOneWinner() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Sprint races", WORKSPACE, actor);
+        UUID a = scrumTask(scrum.todo(), "Race A", 1, actor);
+        UUID b = scrumTask(scrum.todo(), "Race B", 1, actor);
+        UUID c = scrumTask(scrum.todo(), "Race C", 1, actor);
+        String sprints = scrum.boardPath() + "/sprints";
+        UUID first = responseId(featureJson("POST", sprints, actor, Map.of("name", "One"), 201));
+        UUID second = responseId(featureJson("POST", sprints, actor, Map.of("name", "Two"), 201));
+
+        var starts = race(scrum.boardId(), actor,
+                new Racing("POST", "/api/v1/sprints/" + first + "/start", null),
+                new Racing("POST", "/api/v1/sprints/" + second + "/start", null));
+        assertThat(starts).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        assertThat(starts).filteredOn(response -> response.statusCode() == 409)
+                .allSatisfy(response -> assertThat(json(response).path("code").asText())
+                        .isEqualTo("ACTIVE_SPRINT_EXISTS"));
+        assertThat(count("SELECT count(*) FROM sprints WHERE board_id=? AND status='ACTIVE'", scrum.boardId())).isEqualTo(1);
+
+        UUID active = jdbc.queryForObject("SELECT id FROM sprints WHERE board_id=? AND status='ACTIVE'",
+                UUID.class, scrum.boardId());
+        featureJson("POST", "/api/v1/sprints/" + active + "/tasks", actor, Map.of("taskIds", List.of(a)), 200);
+        long audits = count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", scrum.boardId());
+        var finish = new Racing("POST", "/api/v1/sprints/" + active + "/complete",
+                "{\"unfinishedAction\":\"MOVE_TO_BACKLOG\"}");
+        var completions = race(scrum.boardId(), actor, finish, finish);
+        assertThat(completions).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        assertThat(count("SELECT count(*) FROM board_audit_events WHERE resource_id=?", scrum.boardId()))
+                .isEqualTo(audits + 1);
+        assertThat(sprintOf(a)).isNull();
+
+        String rank = scrum.boardPath() + "/backlog/rank";
+        var reorders = race(scrum.boardId(), actor,
+                new Racing("PATCH", rank, JSON.writeValueAsString(Map.of("taskId", a, "nextTaskId", b))),
+                new Racing("PATCH", rank, JSON.writeValueAsString(Map.of("taskId", c, "nextTaskId", b))));
+        assertThat(reorders).extracting(HttpResponse::statusCode).containsExactly(200, 200);
+        assertThat(List.of(rankOf(a), rankOf(b), rankOf(c))).doesNotHaveDuplicates();
+        assertThat(rankOf(a)).isLessThan(rankOf(b));
+        assertThat(rankOf(c)).isLessThan(rankOf(b));
+    }
+
+    @Test
+    void scheduleWindowAndSchedulePatchKeepTheMonolithContract() throws Exception {
+        UUID actor = UUID.randomUUID();
+        var scrum = scrumBoard("Schedule", WORKSPACE, actor);
+        UUID span = scheduled(scrum.todo(), actor, "Span", "2026-11-25T00:00:00Z", "2026-12-03T12:00:00Z");
+        UUID inside = scheduled(scrum.todo(), actor, "Inside", "2026-12-05T08:00:00Z", "2026-12-10T18:00:00Z");
+        UUID milestone = scheduled(scrum.todo(), actor, "Milestone", null, "2026-12-15T00:00:00Z");
+        scheduled(scrum.todo(), actor, "Later", "2027-01-01T00:00:00Z", "2027-01-05T00:00:00Z");
+        UUID unscheduled = scrumTask(scrum.todo(), "Unscheduled", 1, actor);
+        featureJson("POST", "/api/v1/tasks/" + span + "/links", actor,
+                Map.of("direction", "BLOCKS", "targetTaskId", inside), 201);
+        featureJson("PATCH", "/api/v1/columns/" + scrum.todo(), actor, Map.of("wipLimit", 2), 200);
+        String schedule = scrum.boardPath() + "/schedule";
+        String december = schedule + "?from=2026-12-01&to=2026-12-31";
+
+        long events = outboxRows();
+        var window = featureJson("GET", december, actor, null, 200);
+        assertThat(window.path("boardId").asText()).isEqualTo(scrum.boardId().toString());
+        assertThat(window.path("from").asText()).isEqualTo("2026-12-01");
+        assertThat(window.path("unscheduledCount").asInt()).isEqualTo(1);
+        assertThat(window.path("truncated").asBoolean()).isFalse();
+        assertThat(ids(window.path("tasks"))).containsExactly(span, inside, milestone);
+        assertThat(window.path("tasks").get(1).path("blocked").asBoolean()).isTrue();
+        assertThat(window.path("tasks").get(1).path("blockedByTaskIds").get(0).asText()).isEqualTo(span.toString());
+        assertThat(window.path("columns").get(0).path("activeTaskCount").asInt()).isEqualTo(5);
+        assertThat(window.path("columns").get(0).path("wipExceeded").asBoolean()).isTrue();
+        featureCall("GET", schedule, actor, null, 200);
+        featureCall("GET", schedule + "?from=2024-01-01&to=2024-12-31", actor, null, 200);
+        for (String range : List.of("from=2026-01-01&to=2027-01-02", "from=2026-12-20&to=2026-12-10",
+                "from=2026-02-30&to=2026-03-01", "from=not-a-date&to=2026-12-31")) {
+            rejectFeature("GET", schedule + "?" + range, actor, null, 400, "INVALID_DATE_RANGE");
+        }
+
+        String task = "/api/v1/tasks/" + unscheduled;
+        String patch = task + "/schedule";
+        String start = "{\"startDate\":\"2026-12-06T09:00:00Z\",\"dueDate\":\"2026-12-14T18:00:00Z\"}";
+        assertCode("PATCH", patch, actor, start, null, 428, "PRECONDITION_REQUIRED");
+        String stale = etag(task, actor);
+        long hints = hintCount(scrum.boardId(), "CARD_UPDATED");
+        var updated = call(gateway, "PATCH", patch, actor, start, stale, 200);
+        assertThat(updated.headers().firstValue("ETag").orElseThrow()).isNotEqualTo(stale);
+        assertThat(json(updated).path("startDate").asText()).isEqualTo("2026-12-06T09:00:00Z");
+        assertThat(json(updated).path("dueDate").asText()).isEqualTo("2026-12-14T18:00:00Z");
+        assertThat(hintCount(scrum.boardId(), "CARD_UPDATED")).isEqualTo(hints + 1);
+        assertCode("PATCH", patch, actor, start, stale, 412, "TASK_CHANGED");
+        String current = updated.headers().firstValue("ETag").orElseThrow();
+        assertCode("PATCH", patch, actor, "{}", current, 400, "EMPTY_PATCH");
+        assertCode("PATCH", patch, actor, "{\"title\":\"Injected\"}", current, 400, "UNKNOWN_FIELDS");
+        assertCode("PATCH", patch, actor, "{\"startDate\":\"2026-12-20T00:00:00Z\"}", current,
+                400, "INVALID_DATE_RANGE");
+        var cleared = call(gateway, "PATCH", patch, actor, "{\"startDate\":null}", current, 200);
+        assertThat(json(cleared).path("startDate").asText("")).isEmpty();
+        assertThat(json(cleared).path("dueDate").asText()).isEqualTo("2026-12-14T18:00:00Z");
+        String archived = call(gateway, "PUT", task + "/archive", actor, null,
+                cleared.headers().firstValue("ETag").orElseThrow(), 200).headers().firstValue("ETag").orElseThrow();
+        assertCode("PATCH", patch, actor, "{\"dueDate\":null}", archived, 409, "TASK_ARCHIVED");
+        assertThat(outboxRows()).isEqualTo(events);
+
+        // The schedule read has its own per-actor budget.
+        UUID throttled = UUID.randomUUID();
+        HttpResponse<String> limited = null;
+        for (int attempt = 0; attempt < 140 && limited == null; attempt++) {
+            var request = HttpRequest.newBuilder(URI.create(base(gateway) + december))
+                    .header("Authorization", "Bearer " + throttled).GET().build();
+            var response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 429) limited = response;
+        }
+        assertThat(limited).isNotNull();
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        assertThat(json(limited).path("code").asText()).isEqualTo("RATE_LIMIT_EXCEEDED");
+        assertThat(json(limited).path("retryAfterSeconds").isNumber()).isTrue();
+    }
+
+    private record ScrumBoard(String boardPath, UUID boardId, UUID todo) {}
+
+    private static ScrumBoard scrumBoard(String name, UUID workspace, UUID actor) throws Exception {
+        UUID board = responseId(featureJson("POST", "/api/v1/boards", actor,
+                Map.of("workspaceId", workspace, "name", name), 201));
+        String path = "/api/v1/boards/" + board;
+        return new ScrumBoard(path, board, UUID.fromString(createColumn(path + "/columns", "To do", "TODO", actor)));
+    }
+
+    private static UUID scrumTask(UUID column, String title, int points, UUID actor) throws Exception {
+        return responseId(featureJson("POST", "/api/v1/columns/" + column + "/tasks", actor,
+                Map.of("title", title, "storyPoints", points), 201));
+    }
+
+    private static UUID scheduled(UUID column, UUID actor, String title, String start, String due) throws Exception {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("title", title);
+        if (start != null) body.put("startDate", start);
+        if (due != null) body.put("dueDate", due);
+        return responseId(featureJson("POST", "/api/v1/columns/" + column + "/tasks", actor, body, 201));
+    }
+
+    private static List<UUID> ids(JsonNode items) {
+        var ids = new java.util.ArrayList<UUID>();
+        items.forEach(item -> ids.add(responseId(item)));
+        return ids;
+    }
+
+    private static String rankOf(UUID task) {
+        return jdbc.queryForObject("SELECT backlog_rank FROM tasks WHERE id=?", String.class, task);
+    }
+
+    private static UUID sprintOf(UUID task) {
+        return jdbc.queryForObject("SELECT sprint_id FROM tasks WHERE id=?", UUID.class, task);
+    }
+
+    private static long outboxRows() {
+        return jdbc.queryForObject("SELECT count(*) FROM split_transport_outbox", Long.class);
+    }
+
+    private static long hintCount(UUID board, String type) {
+        return HINTS.stream().filter(hint -> hint.boardId().equals(board) && hint.type().name().equals(type)).count();
+    }
+
+    /** Everything a sprint, backlog or schedule write on either board could change. */
+    private static List<Object> boardState(UUID first, UUID second) {
+        var state = new java.util.ArrayList<Object>();
+        for (UUID board : List.of(first, second)) {
+            state.add(jdbc.queryForList("""
+                    SELECT t.id, t.sprint_id, t.backlog_rank, t.start_date, t.due_date, t.version, t.is_archived
+                    FROM tasks t JOIN columns c ON c.id=t.column_id WHERE c.board_id=? ORDER BY t.id
+                    """, board));
+            state.add(jdbc.queryForList(
+                    "SELECT id, name, goal, status, start_date, end_date FROM sprints WHERE board_id=? ORDER BY id", board));
+        }
+        state.add(jdbc.queryForObject("SELECT count(*) FROM board_audit_events", Long.class));
+        state.add(outboxRows());
+        return state;
+    }
+
+    private static String etag(String path, UUID actor) throws Exception {
+        return call(gateway, "GET", path, actor, null, null, 200).headers().firstValue("ETag").orElseThrow();
+    }
+
+    private static void rejectRaw(String method, String path, UUID actor, String body, int status, String code)
+            throws Exception {
+        assertCode(method, path, actor, body, null, status, code);
+    }
+
+    private record Racing(String method, String path, String body) {}
+
+    /** Holds the board lock until both requests are in flight, so they contend for it. */
+    private static List<HttpResponse<String>> race(UUID board, UUID actor, Racing first, Racing second)
+            throws Exception {
+        try (var lock = runtime.getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM boards WHERE id=? FOR UPDATE")) {
+                statement.setObject(1, board);
+                statement.executeQuery();
+            }
+            var pending = java.util.stream.Stream.of(first, second).map(racing -> {
+                var request = HttpRequest.newBuilder(URI.create(base(gateway) + racing.path()))
+                        .header("Authorization", "Bearer " + actor)
+                        .method(racing.method(), racing.body() == null ? HttpRequest.BodyPublishers.noBody()
+                                : HttpRequest.BodyPublishers.ofString(racing.body()));
+                if (racing.body() != null) request.header("Content-Type", "application/json");
+                return HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            }).toList();
+            Thread.sleep(300);
+            assertThat(pending).noneMatch(java.util.concurrent.CompletableFuture::isDone);
+            lock.rollback();
+            return List.of(pending.get(0).get(), pending.get(1).get());
+        }
+    }
+
     private record FeatureBoard(String boardPath, UUID boardId, UUID columnId, UUID taskId) {
         String taskPath() {
             return "/api/v1/tasks/" + taskId;
