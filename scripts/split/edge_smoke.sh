@@ -174,6 +174,11 @@ for path in /auth/me /auth/tokens "/workspaces/$shared/boards" "/gitci/workspace
     /notifications; do
     [[ "$(status_as "$access_token" GET "$path")" == 401 ]] || { echo "FAIL $path accepts an access token" >&2; exit 1; }
 done
+# The stack has no provider key, so a board draft is the offline answer and says so.
+draft=$(edge_as "$edge_access" POST /ai/board-drafts \
+    -d "{\"workspaceId\":\"$shared\",\"description\":\"A small todo app\"}")
+[[ "$draft" == *'offline mode'* && "$draft" == *'"boardName"'* ]] ||
+    { echo "FAIL the board draft without a key is not the labelled offline answer" >&2; exit 1; }
 # GitHub delivers without a sign-in, so only the signature over the exact bytes opens this path.
 hook_board=$(edge_as "$edge_access" POST /boards -d "{\"workspaceId\":\"$shared\",\"name\":\"Webhook smoke\"}" | token id)
 hook_name=devflow/edge-smoke hooks=/gitci/workspaces/$shared/repositories

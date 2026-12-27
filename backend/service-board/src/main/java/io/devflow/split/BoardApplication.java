@@ -1,5 +1,7 @@
 package io.devflow.split;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.devflow.board.api.BoardMutationMessage;
 import io.devflow.board.internal.BoardAutomationEngine;
 import io.devflow.split.board.BoardGitEventConsumer;
@@ -12,6 +14,7 @@ import io.devflow.split.transport.JdbcSplitTransportStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +28,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 public final class BoardApplication {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && "fixture".equals(args[0])) {
             runFixture(args);
@@ -113,6 +118,10 @@ public final class BoardApplication {
                 WHERE b.workspace_id=? AND NOT b.is_archived AND NOT t.is_archived
                 """;
         return switch (p[4]) {
+            // Titles only, in the board's display order, as context for a task breakdown.
+            case "task-titles" -> json(jdbc.queryForList("SELECT t.title " + active
+                    + " ORDER BY b.created_at, b.id, c.position, c.id, t.position, t.id LIMIT 50",
+                    String.class, workspace));
             case "board", "default-board" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM boards WHERE workspace_id=? AND id=? AND NOT is_archived)",
                     Boolean.class, workspace, UUID.fromString(p[6])).toString();
             case "task" -> jdbc.queryForObject("SELECT EXISTS(SELECT 1 " + active + " AND t.id=?)",
@@ -161,6 +170,14 @@ public final class BoardApplication {
                     .map(io.devflow.split.transport.TaskAlertPayloads::excerptOf).orElse("");
             default -> throw new IllegalArgumentException();
         };
+    }
+
+    private static String json(List<String> values) {
+        try {
+            return JSON.writeValueAsString(values);
+        } catch (JsonProcessingException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static void runFixture(String[] args) throws Exception {

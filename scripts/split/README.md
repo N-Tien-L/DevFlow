@@ -33,8 +33,9 @@ scripts/split/demo.sh stop    # keeps all data
 - The certificate is self-signed for `devflow.localhost`. Accept it once in the
   browser, or import `tls_fullchain` into the profile used for the demo.
 - `web` publishes the app and `mailpit` publishes the demo inbox, both on loopback.
-  Neither can open connections to the internet. Only `auth` joins the `egress` network. `verify_stack.py --web`
-  refuses anything else, and refuses the base stack with any of it.
+  Neither can open connections to the internet. Only `auth` joins the `egress` network and only `ai` joins
+  `ai-egress`, which is internal by default. `verify_stack.py --web` refuses anything else, and refuses the base
+  stack with any of it.
 - The bot check uses Cloudflare's published test keys, which let everybody
   through. `verify_stack.py` refuses them for any host outside `.localhost`.
   For a real host set `DEVFLOW_TURNSTILE_SITE_KEY` and replace `auth_turnstile`.
@@ -46,6 +47,18 @@ scripts/split/demo.sh stop    # keeps all data
   have none. `verify_stack.py` requires `DEVFLOW_MAIL_DOMAIN_CHECK=true` for any host
   outside `.localhost`.
 - CI failure summaries come from the labelled deterministic fixture, not from a model.
+- Board drafts and task breakdown need no provider: without a key they give a fixed offline
+  answer (a draft says "offline mode" in its summary). To use a provider, put its key in the
+  secret file and open AI's way out, then start again:
+
+  ```sh
+  install -m 0444 <file-with-the-key> ~/.local/state/devflow-demo/secrets/ai_provider_key
+  scripts/split/demo.sh stop
+  DEVFLOW_AI_OFFLINE=false scripts/split/demo.sh up
+  ```
+
+  `DEVFLOW_AI_PROVIDER` names the owner of the key: `gemini` (default) or `openai`. An empty
+  file means no provider, and AI says so once in its log. Never put the key in a variable.
 - `apps` uses the range `10.213.85.0/24`, because the gateway believes
   `X-Forwarded-For` from one fixed address. Docker assigns its own networks from
   172.16.0.0/12 and 192.168.0.0/16, so this one stays out of both. If it still collides,

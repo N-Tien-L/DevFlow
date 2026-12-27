@@ -103,6 +103,7 @@ final class ScopedReads {
                 case "task", "task-visible", "refs", "task-columns" -> "gitci".equals(caller);
                 case "assignees", "watchers", "comment-excerpt", "task-context", "task-contexts" ->
                         "notification".equals(caller);
+                case "task-titles" -> "ai".equals(caller);
                 default -> false;
             };
             default -> false;
@@ -118,6 +119,9 @@ final class ScopedReads {
             } catch (NumberFormatException invalid) {
                 return false;
             }
+        }
+        if ("task-titles".equals(path[4])) {
+            return path.length == 6 && UUID_PATH.matcher(path[5]).matches();
         }
         if (isUuidList(path[4])) {
             return path.length == 7 && UUID_PATH.matcher(path[5]).matches()

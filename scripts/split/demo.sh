@@ -66,6 +66,11 @@ up() {
         [[ -f "backend/$module/build/libs/boot.jar" ]] || { echo "Run first: $0 build" >&2; exit 1; }
     done
     create_credentials
+    add_ai_secret "$SPLIT_SECRETS"  # Also for demo data made before AI had a key file.
+    if [[ -s "$SPLIT_SECRETS/ai_provider_key" && "${DEVFLOW_AI_OFFLINE:-true}" != false ]]; then
+        echo "Warning: there is an AI key but no way out, so AI requests will answer 503." >&2
+        echo "Set DEVFLOW_AI_OFFLINE=false to use the provider, or empty the key file for offline answers." >&2
+    fi
     stack --profile provision config --format json | python3 scripts/split/verify_stack.py --web
     stack build --quiet
     stack up -d --wait postgres

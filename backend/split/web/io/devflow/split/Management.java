@@ -209,6 +209,7 @@ public class Management {
                 env.getProperty("devflow.split.board-url", "http://board:8080"),
                 env.getProperty("devflow.split.notification-url", "http://notification:8080"),
                 env.getProperty("devflow.split.gitci-url", "http://gitci:8080"),
+                env.getProperty("devflow.split.ai-url", "http://ai:8080"),
                 SplitRuntimeEndpoints.loadInternalHmacKey(env.getProperty("devflow.split.internal-secret-file",
                         System.getenv("SPLIT_INTERNAL_SECRET_FILE"))));
     }

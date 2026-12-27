@@ -1,6 +1,6 @@
 # Web edge for the split stack. Use it on top of compose.split.yml, normally through scripts/split/demo.sh.
-# It publishes the TLS port, a demo inbox and attachment storage on loopback, and lets Auth reach Turnstile.
-# Everything else stays private.
+# It publishes the TLS port, a demo inbox and attachment storage on loopback, and lets Auth reach Turnstile. AI can reach
+# its provider only when DEVFLOW_AI_OFFLINE=false. Everything else stays private.
 networks:
   apps:
     # The gateway believes X-Forwarded-For from one address only, so web needs a fixed one outside the dynamic range.
@@ -12,6 +12,9 @@ networks:
     # Without masquerading the web container answers its published port but cannot open connections to the internet.
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
   egress: {}
+  ai-egress:
+    # No route out until an operator sets DEVFLOW_AI_OFFLINE=false.
+    internal: ${DEVFLOW_AI_OFFLINE:-true}
   mail:
     driver_opts: {com.docker.network.bridge.enable_ip_masquerade: "false"}
   storage:
@@ -146,14 +149,20 @@ services:
       REGISTRATION_MX_CHECK_ENABLED: ${DEVFLOW_MAIL_DOMAIN_CHECK:-false}
 
   ai:
+    networks: [apps, data, ai-egress]
     environment:
       # A labelled, repeatable summary until a real provider is connected.
       SPLIT_AI_DETERMINISTIC_FIXTURE: ${SPLIT_AI_DETERMINISTIC_FIXTURE:-false}
+      # Which provider the key in the ai_provider_key file belongs to: gemini, openai or deterministic.
+      AI_PROVIDER: ${DEVFLOW_AI_PROVIDER:-gemini}
+    secrets:
+      - {source: ai_provider_key, target: ai_provider_key}
 
 volumes:
   miniodata: {}
 
 secrets:
+  ai_provider_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/ai_provider_key"}
   storage_access_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_access_key"}
   storage_secret_key: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/storage_secret_key"}
   tls_fullchain: {file: "${SPLIT_SECRETS:?run scripts/split/demo.sh}/tls_fullchain"}

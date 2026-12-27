@@ -72,6 +72,7 @@ expected_secrets = {
     **{'migrate-' + owner: [(owner + '_migration', 'db_password')] for owner in owners},
 }
 if web_mode:
+    expected_secrets['ai'].append(('ai_provider_key', 'ai_provider_key'))
     expected_secrets['board'] += [('storage_access_key', 'board-config/devflow.storage.access-key'),
                                   ('storage_secret_key', 'board-config/devflow.storage.secret-key')]
     # The keys reach both sides as files. Nothing else about storage is a choice.
@@ -83,7 +84,7 @@ if web_mode:
         ('minio', 'MINIO_ROOT_PASSWORD_FILE'): '/run/secrets/storage_secret_key',
         ('minio', 'MINIO_BROWSER'): 'off'})
 # The networks with a way out, and the only services that may join each.
-open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'mail': {'auth', 'mailpit'},
+open_networks = {'edge': {'web'}, 'egress': {'auth'}, 'ai-egress': {'ai'}, 'mail': {'auth', 'mailpit'},
                  'storage': {'board', 'minio', 'web'}} if web_mode else {}
 closed_members = {'web': {'apps', 'edge', 'storage'}, 'mailpit': {'mail'}, 'minio': {'storage'}}
 # MinIO itself stays unpublished, see its comment in compose.split.web.yml.
@@ -144,6 +145,8 @@ def reviewed_value(project, name, key, value):
         return name == 'gateway' and (value == '' or peer_address.fullmatch(str(value)) is not None)
     if key in {fixed for _, fixed in fixed_values}:
         return value == fixed_values.get((name, key))
+    if key == 'AI_PROVIDER':
+        return name == 'ai' and value in ('gemini', 'openai', 'deterministic')
     if key == 'FRONTEND_BASE_URL':
         return name == 'auth' and public_origin(str(value))
     if key == 'DEVFLOW_MOBILE_TURNSTILE_HOSTNAME':
@@ -222,6 +225,11 @@ def check_networks(config):
         if name not in open_networks:
             if not network.get('internal'):
                 raise ValueError('All split networks must be internal')
+            continue
+        if name == 'ai-egress':
+            # Internal until the operator opens it for a provider.
+            if set(network) - {'name', 'ipam', 'internal'} or network.get('ipam'):
+                raise ValueError(f'Unreviewed network: {name}')
             continue
         # A published port answers without masquerading, and neither web nor the inbox opens connections itself.
         options = {'com.docker.network.bridge.enable_ip_masquerade': 'false'} if name != 'egress' else {}

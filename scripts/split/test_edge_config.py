@@ -94,6 +94,13 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn("X-Hub-Signature-256", webhook_block)
         self.assertIn("X-GitHub-Delivery", webhook_block)
 
+    def test_only_ai_answers_get_the_longer_timeout(self):
+        """The gateway gives a model answer 60 s, so the edge must wait longer than that."""
+        ai = self._location_block("location ^~ /api/v1/ai/")
+        self.assertIn("proxy_read_timeout 65s;", ai)
+        self.assertIn("proxy_send_timeout 65s;", ai)
+        self.assertIn("proxy_read_timeout 15s;", self._location_block("location ^~ /api/ {"))
+
     def test_webhook_location_limits_requests_and_drops_credentials(self):
         """GitHub sends no session, so none may travel with an anonymous write."""
         block = self._location_block("location = /api/v1/gitci/webhook/github")
@@ -113,7 +120,8 @@ class EdgeTlsConfigTests(unittest.TestCase):
         proxied_locations = (
             "location = /api/v1/auth/oauth/github/callback",
             "location = /api/v1/gitci/webhook/github",
-            "location ^~ /api/",
+            "location ^~ /api/ {",
+            "location ^~ /api/v1/ai/",
             "location = /ws",
         )
         for loc in proxied_locations:
@@ -134,7 +142,7 @@ class EdgeTlsConfigTests(unittest.TestCase):
         self.assertIn('proxy_set_header Connection "upgrade";', ws_block)
         self.assertNotIn("proxy_set_header Origin $http_origin;", ws_block)
         self.assertIn('if ($http_origin ~* "^null$")', ws_block)
-        api_block = self._location_block("location ^~ /api/")
+        api_block = self._location_block("location ^~ /api/ {")
         self.assertNotIn("try_files", api_block)
         self.assertNotIn("index.html", api_block)
 
@@ -142,7 +150,7 @@ class EdgeTlsConfigTests(unittest.TestCase):
         # A literal upstream is resolved once at startup and breaks when the gateway container is replaced.
         self.assertIn("resolver 127.0.0.11 valid=10s ipv6=off;", self.conf)
         self.assertIn("set $gateway http://gateway:8080;", self.conf)
-        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 4 + ["$storage"])
+        self.assertEqual(re.findall(r"proxy_pass (\S+);", self.conf), ["$gateway"] * 5 + ["$storage"])
 
     def test_content_security_policy_allows_only_self_and_turnstile(self):
         policies = re.findall(r'add_header Content-Security-Policy "([^"]+)" always;', self.conf)

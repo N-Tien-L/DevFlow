@@ -259,6 +259,45 @@ class WebPolicyTests(unittest.TestCase):
         with self.subTest(service=name, changes=changes):
             self.reject(expected, lambda config: config['services'][name].update(changes))
 
+    def test_only_ai_can_get_internet_access_and_not_by_default(self):
+        self.assertIs(self.config['networks']['ai-egress'].get('internal'), True)
+        self.assertEqual([name for name, s in self.config['services'].items() if 'ai-egress' in s['networks']], ['ai'])
+        opened = self.changed(lambda config: config['networks']['ai-egress'].pop('internal'))
+        self.assertEqual(verify(opened, '--web').returncode, 0, verify(opened, '--web').stderr)
+        for name in ('auth', 'gateway', 'board'):
+            with self.subTest(joins=name):
+                changed = self.changed(lambda c: c['services'][name]['networks'].update({'ai-egress': None}))
+                self.assertNotEqual(verify(changed, '--web').returncode, 0)
+        self.reject('Unreviewed network for ai',
+                    lambda config: config['services']['ai']['networks'].update({'egress': None}))
+        for change in ({'driver_opts': {'com.docker.network.bridge.enable_ip_masquerade': 'true'}},
+                       {'ipam': {'config': [{'subnet': '10.9.0.0/24'}]}}, {'external': True}):
+            with self.subTest(change=change):
+                self.reject('Unreviewed network: ai-egress',
+                            lambda config: config['networks']['ai-egress'].update(change))
+
+    def test_operator_opens_ai_egress_with_one_setting(self):
+        rendered = subprocess.run(
+            ['docker', 'compose', '-f', 'compose.split.yml', '-f', 'compose.split.web.yml', 'config', '--format',
+             'json'], cwd=ROOT, text=True, capture_output=True, check=True,
+            env={**os.environ, 'SPLIT_SECRETS': SECRETS, 'COMPOSE_PROJECT_NAME': 'split-policy',
+                 'DEVFLOW_AI_OFFLINE': 'false'})
+        self.assertFalse(json.loads(rendered.stdout)['networks']['ai-egress'].get('internal'))
+
+    def test_provider_key_reaches_ai_only_as_a_secret_file(self):
+        key = {'source': 'ai_provider_key', 'target': '/run/secrets/ai_provider_key'}
+        self.assertIn(key, [{**s, 'target': s['target'] if s['target'].startswith('/') else '/run/secrets/' + s['target']}
+                            for s in self.config['services']['ai']['secrets']])
+        self.reject('Unexpected secrets for auth', lambda config: config['services']['auth']['secrets'].append(key))
+        for name in ('GEMINI_API_KEY', 'OPENAI_API_KEY', 'DEVFLOW_AI_GEMINI_APIKEY'):
+            with self.subTest(setting=name):
+                self.reject(f'Unreviewed setting: ai {name}',
+                            lambda config: config['services']['ai']['environment'].update({name: 'synthetic'}))
+        for service, value in (('ai', 'other'), ('auth', 'gemini')):
+            with self.subTest(provider=value, service=service):
+                self.reject(f'Unreviewed setting: {service} AI_PROVIDER',
+                            lambda config: config['services'][service]['environment'].update({'AI_PROVIDER': value}))
+
     def test_committed_overlay_passes_only_in_web_mode(self):
         run = verify(self.config, '--web')
         self.assertEqual(run.returncode, 0, run.stderr)

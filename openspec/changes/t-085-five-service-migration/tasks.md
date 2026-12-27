@@ -129,7 +129,7 @@ Each wave starts with failing gateway tests for its routes and ends with the App
   - [x] 14.5.3 W3.3: Members, roles and ownership (3 routes).
   - [x] 14.5.4 W3.4: Access tokens and GitHub accounts (5 routes).
 - [ ] 14.6 W4: connect a real AI provider, serve the AI routes and stream chat. Prove session isolation, cancellation, provider failure and no blind paid retry.
-  - [ ] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
+  - [x] 14.6.1 W4.1: AI over REST with a real provider (2 routes).
   - [ ] 14.6.2 W4.2: Task AI features (4 routes).
   - [ ] 14.6.3 W4.3: Streaming chat over STOMP.
   - [ ] 14.6.4 W4.4: Real CI summaries and task events in AI.

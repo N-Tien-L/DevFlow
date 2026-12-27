@@ -13,9 +13,10 @@ import { ApiError } from '../types/board';
 
 /**
  * Per-call wait for AI endpoints (T-060 D4, T-073 D10). Model calls take longer than the 10 s global timeout, so
- * AI requests opt in; every other call keeps `REQUEST_TIMEOUT_MS`.
+ * AI requests opt in; every other call keeps `REQUEST_TIMEOUT_MS`. The split gateway answers within 60 s, and an
+ * answer that arrives after the wait is paid for and lost.
  */
-export const AI_REQUEST_TIMEOUT_MS = 30_000;
+export const AI_REQUEST_TIMEOUT_MS = 65_000;
 
 export interface AiRequestOptions {
   /** Optional exact CI attempt to ground the request; omitted means the task's newest linked failed attempt. */

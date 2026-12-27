@@ -346,6 +346,13 @@ public class AiChatGateway {
             log.warn("AI answer rejected feature={} provider={} model={} reason={}",
                     feature.tag(), providerInfo.provider(), options.model(), malformed.getMessage());
             throw malformed;
+        } catch (AiCallBudget.Exhausted spent) {
+            // An answer that could not be used leaves invalid output; otherwise the provider never answered.
+            if (spent.answered()) {
+                result = "invalid_output";
+                throw new AiMalformedOutputException("no provider attempt left for this request");
+            }
+            throw unavailable(spent);
         } catch (CallNotPermittedException open) {
             result = "circuit_open";
             log.warn("AI provider call skipped: circuit open feature={} provider={}",
@@ -366,9 +373,14 @@ public class AiChatGateway {
             AiProperties.ResolvedFeatureOptions options, ResponseFormat responseFormat,
             Function<ChatClient.ChatClientRequestSpec, Attempt<V>> invocation) {
         Supplier<Attempt<V>> call = () -> invocation.apply(request(systemPrompt, userPrompt, options, responseFormat));
-        Supplier<Attempt<V>> guarded = Retry.decorateSupplier(resilience.retry(),
-                CircuitBreaker.decorateSupplier(resilience.circuitBreaker(), call));
-        return guarded.get();
+        Supplier<Attempt<V>> broken = CircuitBreaker.decorateSupplier(resilience.circuitBreaker(), call);
+        // The budget sits outside the breaker: a call it refuses says nothing about the provider.
+        return Retry.decorateSupplier(resilience.retry(), () -> {
+            AiCallBudget.acquire();
+            Attempt<V> attempt = broken.get();
+            AiCallBudget.answered();
+            return attempt;
+        }).get();
     }
 
     private boolean supportsNativeOpenAiOptions() {
