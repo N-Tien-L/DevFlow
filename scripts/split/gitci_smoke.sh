@@ -85,6 +85,11 @@ fi
 await_value 1 notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND recipient_id='$user_id' AND type='ci.task_failed' AND content LIKE 'Deterministic QA fixture%' AND content LIKE '%AssertionFailedError%'"
 [[ "$(notif_sql -c "SELECT count(*) FROM notifications WHERE reference_id='$git_task' AND type='ci.task_failed'")" == 1 ]]
 # Verify AI actually ACKed its broker delivery (no retry loop on devflow.split.q.ai).
+ai_ready() {
+    stack exec -T ai curl -s --max-time 3 -o /dev/null -w '%{http_code}' \
+        http://localhost:8081/actuator/health/readiness || true
+}
+await_value 200 ai_ready
 ai_acked=$(stack exec -T ai curl -fsS --max-time 3 \
     "http://localhost:8081/actuator/metrics/devflow.split.delivery?tag=outcome:committed_and_acked")
 printf '%s' "$ai_acked" | python3 -c '
