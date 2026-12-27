@@ -59,13 +59,18 @@ Clients send STOMP 1.2 over the gateway's `/ws`. They can subscribe to
 `/topic/boards/{id}`, `/topic/boards/{id}/presence` and `/user/queue/notifications`.
 The gateway checks Auth and reads the board with the client's bearer before
 allowing a subscription or sending a batch. The gateway advertises 10-second
-heartbeats and caps connections at eight per user, with 20 subscriptions and
+heartbeats and caps connections at 16 per user, with 20 subscriptions and
 64 pending frames per connection. Signed-in sockets share 512 places. Sockets
-before CONNECT have their own 128, at most 16 per client address, and one address
-may hold 128 sockets in all. The address is the one the trusted-proxy valve
-reports. A user may send 60 SUBSCRIBE frames at once and then two per second across
-all sockets, and a socket 200 frames and then 20 per second. More closes the
-socket with status 429. A `heart-beat` header must offer a positive client interval.
+before CONNECT have their own 128, at most 16 per client address, and a new one
+replaces the oldest when they are taken. One address may hold 128 sockets in all
+and send 120 CONNECT frames at once, then ten per second. The address is the one
+the trusted-proxy valve reports. A user may send 60 SUBSCRIBE frames at once and then two per second across
+all sockets, and a socket 200 frames and then 20 per second. A `heart-beat` header
+must offer a positive client interval.
+
+A refusal that may succeed later (a limit, or Auth or Board unavailable) closes the
+socket with 1013 and its code as the reason, and sends no ERROR frame, because the web
+client stops for good at an ERROR frame. Final refusals (400, 401, 403) send one.
 Any doubt about access closes the socket without
 a frame, so clients must refetch on reconnect. React Native clients send binary
 frames, which are accepted too.

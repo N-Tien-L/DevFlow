@@ -256,13 +256,29 @@ class GatewayStompRelayIntegrationTest {
     }
 
     @Test
+    void anUnavailableAuthAtConnectAllowsAReconnectAndADenialIsFinal() throws Exception {
+        for (int status : List.of(503, 500, 401, 403)) {
+            AUTH_STATUS.set(status);
+            var probe = upgrade(gateway, null);
+            probe.send(connectFrame("CONNECT", token, "10000,10000"));
+            if (status >= 500) {
+                probe.awaitRetryableClose("STOMP_AUTH_UNAVAILABLE");
+            } else {
+                assertThat(probe.next("ERROR")).contains("status:" + status);
+                assertThat(probe.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            }
+        }
+        AUTH_STATUS.set(200);
+        connect();
+    }
+
+    @Test
     void refusesSubscriptionsWhileAuthOrBoardIsUnavailable() throws Exception {
         for (boolean authDown : List.of(true, false)) {
             var probe = connect();
             if (authDown) AUTH_STATUS.set(503); else BOARDS.put(boardId, 503);
             probe.send(subscribeFrame(topic(boardId), "board", "receipt"));
-            assertThat(probe.next("ERROR")).contains("STOMP_SUBSCRIPTION_DENIED", "status:503");
-            probe.awaitClose();
+            probe.awaitRetryableClose("STOMP_SUBSCRIPTION_DENIED");
             AUTH_STATUS.set(200);
             BOARDS.put(boardId, 200);
         }
@@ -350,14 +366,14 @@ class GatewayStompRelayIntegrationTest {
             subscribe(probe, topic(boardId), "board", "receipt");
             viewers.add(probe);
         }
-        var ninth = upgrade(gateway, null);
-        ninth.send(connectFrame("CONNECT", token, "10000,10000"));
-        assertThat(ninth.next("ERROR")).contains("STOMP_SOCKET_LIMIT");
-        ninth.awaitClose();
         long start = System.nanoTime();
         assertThat(relay("gitci", producer, 1, topic(boardId), null, List.of(Map.of("ok", true)))).isEqualTo(204);
         for (var viewer : viewers) viewer.next("MESSAGE");
         System.out.printf("Gateway ten-socket fanout: %.1f ms%n", (System.nanoTime() - start) / 1_000_000.0);
+        for (int i = 8; i < 16; i++) connect();
+        var seventeenth = upgrade(gateway, null);
+        seventeenth.send(connectFrame("CONNECT", token, "10000,10000"));
+        seventeenth.awaitRetryableClose("STOMP_SOCKET_LIMIT");
         var one = viewers.getFirst();
         for (int i = 1; i < 20; i++) subscribe(one, INBOX, "inbox-" + i, "receipt");
         one.send(subscribeFrame(INBOX, "twenty-first", "receipt"));
@@ -414,8 +430,7 @@ class GatewayStompRelayIntegrationTest {
         await(() -> count(gateway, "devflow.split.realtime.sockets") == 17);
         // Without a trusted proxy the header is only a claim, so it does not give the client another address.
         var refused = upgrade(gateway, null, "203.0.113.7");
-        assertThat(refused.next("ERROR")).contains("STOMP_SOCKET_LIMIT", "status:503");
-        refused.awaitClose();
+        refused.awaitRetryableClose("STOMP_SOCKET_LIMIT");
         assertThat(relay("board", producer, 1, topic(boardId), null, List.of(1))).isEqualTo(204);
         assertThat(viewer.next("MESSAGE")).contains("subscription:board");
         waiting.forEach(probe -> probe.socket.abort());
@@ -428,7 +443,7 @@ class GatewayStompRelayIntegrationTest {
         try (var proxied = startGateway(freePort(), "--devflow.split.trusted-proxies=127\\.0\\.0\\.1")) {
             for (int i = 0; i < 16; i++) upgrade(proxied, null, "203.0.113.7");
             await(() -> count(proxied, "devflow.split.realtime.sockets") == 16);
-            assertThat(upgrade(proxied, null, "203.0.113.7").next("ERROR")).contains("STOMP_SOCKET_LIMIT");
+            upgrade(proxied, null, "203.0.113.7").awaitRetryableClose("STOMP_SOCKET_LIMIT");
             var other = upgrade(proxied, null, "203.0.113.8");
             other.send(connectFrame("CONNECT", token, "10000,10000"));
             assertThat(other.next("CONNECTED")).contains("version:1.2");
@@ -650,6 +665,7 @@ class GatewayStompRelayIntegrationTest {
     private static final class SocketProbe implements WebSocket.Listener {
         final BlockingQueue<String> frames = new LinkedBlockingQueue<>();
         final CompletableFuture<Integer> closed = new CompletableFuture<>();
+        volatile String closeReason;
         final StringBuilder incoming = new StringBuilder();
         WebSocket socket;
         volatile boolean readMore = true;
@@ -687,6 +703,13 @@ class GatewayStompRelayIntegrationTest {
             closed.get(5, TimeUnit.SECONDS);
         }
 
+        /** The web client gives up on an ERROR frame and reconnects after a plain close. */
+        void awaitRetryableClose(String code) throws Exception {
+            assertThat(closed.get(5, TimeUnit.SECONDS)).isEqualTo(1013);
+            assertThat(closeReason).isEqualTo(code);
+            assertThat(frames).noneMatch(frame -> frame.startsWith("ERROR"));
+        }
+
         @Override
         public java.util.concurrent.CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
             incoming.append(data);
@@ -700,6 +723,7 @@ class GatewayStompRelayIntegrationTest {
 
         @Override
         public java.util.concurrent.CompletionStage<?> onClose(WebSocket socket, int statusCode, String reason) {
+            closeReason = reason;
             closed.complete(statusCode);
             return null;
         }
