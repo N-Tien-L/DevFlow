@@ -132,6 +132,21 @@ done
 [[ "$alerts" == 'task.comment_mentioned You were mentioned in a comment on T-'*': @new look <b>here</b>' &&
     "$alerts" != *$'\n'* && -z "$(comment_alerts "$edge_access")" ]] ||
     { echo "FAIL comment alert: ${alerts:-none}" >&2; exit 1; }
+# A bulk move into "Done" starts a rule that assigns the newcomer, who hears about it once.
+done_column=$(edge_as "$edge_access" POST "/boards/$talk_board/columns" -d '{"name":"Done","statusCategory":"DONE"}' | token id)
+[[ "$(status_as "$edge_access" POST "/boards/$talk_board/automation-rules" -d "{\"name\":\"Review\",
+    \"triggerType\":\"TASK_MOVED_TO_CATEGORY\",\"triggerConfig\":{\"statusCategory\":\"DONE\"},
+    \"actionType\":\"ASSIGN_USER\",\"actionConfig\":{\"assigneeId\":\"$newcomer_id\"}}")" == 201 ]]
+[[ "$(status_as "$edge_access" POST "/boards/$talk_board/bulk-actions" -d "{\"taskIds\":[\"$talk_task\"],
+    \"action\":\"MOVE\",\"destinationColumnId\":\"$done_column\"}")" == 200 ]]
+for i in {1..20}; do
+    alerts=$(comment_alerts "$newcomer_access" | grep -c '^TASK_ASSIGNED ') || true
+    [[ "$alerts" == 0 ]] || break
+    sleep 1
+done
+executions=$(edge_as "$edge_access" GET "/boards/$talk_board/automation-rules/executions")
+[[ "$alerts" == 1 && "$executions" == *'"SUCCEEDED"'* && "$executions" != *'"FAILED"'* ]] ||
+    { echo "FAIL automation: $alerts alerts" >&2; exit 1; }
 # Opening a link must not leave its secret in the logs.
 edge_expect '200 text/html*' "$origin/reset-password?token=$mail_token"
 edge_expect '*' "$origin/api/v1/auth/invitations/preview?token=$mail_token"

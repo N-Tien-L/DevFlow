@@ -528,7 +528,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 152 required, 11 optional and 34 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 158 required, 11 optional and 28 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -594,7 +594,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | auth | POST | `/api/v1/auth/workspaces/{workspaceId}/transfer-ownership` | Closed |
 | board | DELETE | `/api/v1/attachments/{id}` | Optional |
 | board | DELETE | `/api/v1/boards/{boardId}` | Closed |
-| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -615,8 +615,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/boards/health` | Closed |
 | board | GET | `/api/v1/boards/{boardId}` | Required |
 | board | GET | `/api/v1/boards/{boardId}/activity` | Required |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | GET | `/api/v1/boards/{boardId}/automation-rules/executions` | Required |
 | board | GET | `/api/v1/boards/{boardId}/backlog` | Required |
 | board | GET | `/api/v1/boards/{boardId}/columns` | Required |
 | board | GET | `/api/v1/boards/{boardId}/custom-fields` | Required |
@@ -651,7 +651,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/workspaces/{workspaceId}/boards` | Required |
 | board | GET | `/api/v1/workspaces/{workspaceId}/tasks/search` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}` | Required |
-| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/automation-rules/{ruleId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
@@ -666,8 +666,8 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/tasks/{taskId}/move` | Required |
 | board | PATCH | `/api/v1/tasks/{taskId}/schedule` | Required |
 | board | POST | `/api/v1/boards` | Required |
-| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Closed |
-| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/automation-rules` | Required |
+| board | POST | `/api/v1/boards/{boardId}/bulk-actions` | Required |
 | board | POST | `/api/v1/boards/{boardId}/columns` | Required |
 | board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
