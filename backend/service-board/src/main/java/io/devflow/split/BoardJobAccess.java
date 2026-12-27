@@ -8,8 +8,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -19,7 +17,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * {@code member} read, then answers the run's membership checks on this thread from those replies.
  */
 final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
-    private static final Logger log = LoggerFactory.getLogger(BoardJobAccess.class);
 
     private final ScopedReads reads;
     private final JdbcTemplate jdbc;
@@ -33,16 +30,10 @@ final class BoardJobAccess implements BoardRecurringTaskScheduler.RunAccess {
 
     @Override
     public boolean run(UUID scheduleId, BooleanSupplier run) {
-        if (reads == null || TransactionSynchronizationManager.isActualTransactionActive()) return false;
-        Decisions decisions;
-        try {
-            decisions = decide(scheduleId);
-        } catch (RuntimeException unavailable) {
-            // The schedule is not moved on, so the next poll tries this slot again.
-            log.warn("Recurring run skipped, membership unavailable scheduleId={} exceptionType={}",
-                    scheduleId, unavailable.getClass().getSimpleName());
-            return false;
+        if (reads == null || TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Membership reads unavailable");
         }
+        Decisions decisions = decide(scheduleId);
         if (decisions == null) return false;
         current.set(decisions);
         try {

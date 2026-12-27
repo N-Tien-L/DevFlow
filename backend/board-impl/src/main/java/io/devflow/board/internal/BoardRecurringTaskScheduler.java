@@ -54,7 +54,7 @@ public class BoardRecurringTaskScheduler {
 
     /**
      * Surrounds one due run before its transaction opens. A deployment that keeps membership in another service
-     * obtains its answers here, and returns {@code false} without running when it cannot. The monolith has none.
+     * obtains its answers here, and throws without running when it cannot. The monolith has none.
      */
     @FunctionalInterface
     public interface RunAccess {
@@ -171,7 +171,15 @@ public class BoardRecurringTaskScheduler {
     }
 
     private boolean executeDueSchedule(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {
-        return runAccess.run(scheduleId, () -> executeWithAccess(scheduleId, boardIdHint, referenceNow));
+        try {
+            return runAccess.run(scheduleId, () -> executeWithAccess(scheduleId, boardIdHint, referenceNow));
+        } catch (RuntimeException unavailable) {
+            // The schedule is not moved on, so the next poll tries this slot again.
+            metrics.recordRecurringRun("skipped_unavailable");
+            log.warn("Recurring run skipped, membership unavailable scheduleId={} exceptionType={}",
+                    scheduleId, unavailable.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private boolean executeWithAccess(UUID scheduleId, UUID boardIdHint, Instant referenceNow) {

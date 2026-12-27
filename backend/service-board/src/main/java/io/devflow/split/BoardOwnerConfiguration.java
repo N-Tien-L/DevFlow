@@ -33,9 +33,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
@@ -55,7 +52,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.UrlPathHelper;
 
 @Import({BoardRestConfiguration.class, BoardJobs.class})
 class BoardOwnerConfiguration {
@@ -66,9 +62,6 @@ class BoardOwnerConfiguration {
             BoardFilterPresetController.class, BoardTaskTemplateController.class, TaskChecklistController.class,
             SprintController.class, BacklogController.class, BoardScheduleController.class,
             BoardReportsController.class, BoardExportController.class, BoardRecurringTaskController.class);
-    private static final Pattern EXPORT_PATH = Pattern.compile("/api/v1/boards/[^/]+/export/.*");
-    private static final int EXPORT_WAIT_SECONDS = 4;
-    private static final int EXPORT_RETRY_SECONDS = 2;
 
     @Bean
     BoardOwnerAccess boardOwnerAccess(SplitRuntimeEndpoints endpoints, JdbcTemplate jdbc) {
@@ -122,48 +115,12 @@ class BoardOwnerConfiguration {
         };
     }
 
-    /**
-     * One export renders at a time: two large ones do not fit in the heap together. It waits before
-     * authentication, so the session decision is still fresh when its turn comes.
-     */
     @Bean
-    FilterRegistrationBean<OncePerRequestFilter> boardExportPermit(ObjectMapper mapper) {
-        var permit = new Semaphore(1, true);
-        var limiter = new OncePerRequestFilter() {
-            @Override
-            protected boolean shouldNotFilter(HttpServletRequest request) {
-                return !EXPORT_PATH.matcher(UrlPathHelper.defaultInstance.getPathWithinApplication(request)).matches();
-            }
-
-            @Override
-            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
-                    throws ServletException, IOException {
-                boolean acquired = false;
-                try {
-                    acquired = permit.tryAcquire(EXPORT_WAIT_SECONDS, TimeUnit.SECONDS);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-                if (!acquired) {
-                    response.setStatus(429);
-                    response.setHeader("Retry-After", String.valueOf(EXPORT_RETRY_SECONDS));
-                    response.setHeader("Cache-Control", "no-store");
-                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-                    mapper.writeValue(response.getOutputStream(), Map.of("type", "about:blank", "status", 429,
-                            "code", "RATE_LIMIT_EXCEEDED", "detail", "Another export is running. Try again shortly.",
-                            "retryAfterSeconds", EXPORT_RETRY_SECONDS));
-                    return;
-                }
-                try {
-                    chain.doFilter(request, response);
-                } finally {
-                    permit.release();
-                }
-            }
-        };
-        var registration = new FilterRegistrationBean<OncePerRequestFilter>(limiter);
+    FilterRegistrationBean<BoardExportPermit> boardExportPermit(SplitRuntimeEndpoints endpoints, ObjectMapper mapper) {
+        var registration = new FilterRegistrationBean<>(new BoardExportPermit(request -> endpoints.verifySession(request,
+                Instant.now().plusMillis(SplitAuthHeaders.INTERNAL_BUDGET_MS)), mapper));
         registration.addUrlPatterns("/api/v1/boards/*");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);
         return registration;
     }
 

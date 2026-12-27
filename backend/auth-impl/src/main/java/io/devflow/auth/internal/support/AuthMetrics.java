@@ -108,6 +108,11 @@ public class AuthMetrics {
         registry.counter("devflow.auth.workspace_invitation", "result", result).increment();
     }
 
+    /** Board gave split Auth no usable answer about the default board of a workspace. */
+    public void defaultBoardUnavailable() {
+        registry.counter("devflow.auth.default_board.unavailable").increment();
+    }
+
     /** {@code result}: success | already_member | invalid | expired | email_mismatch */
     public void workspaceInvitationAccept(String result) {
         registry.counter("devflow.auth.workspace_invitation_accept", "result", result).increment();

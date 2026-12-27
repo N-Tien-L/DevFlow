@@ -18,7 +18,11 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
         byte[] key = GitciApplication.loadRepositoryKey(System.getenv("SPLIT_GITCI_KEY_FILE"));
         if (key == null) return;
         try {
-            var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime());
+            var meters = Management.meters(beans);
+            var hints = new GitCiActivityHints(new ScopedReads("gitci"), new RealtimeRelay("gitci", meters), meters);
+            beans.registerSingleton("realtimeRelay", hints);
+            var service = new SplitGitHubWebhookService(data, new GitHubRawWebhookVerifier(data, key), new GitCiRuntime(),
+                    hints::changed);
             beans.registerSingleton("signedWebhook", new SplitGitHubWebhookHttpServer(service, Clock.systemUTC(), 8082));
             var excerptReader = new GitCiScopedExcerptReader(data);
             var json = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -28,7 +32,6 @@ final class GitCiRuntime implements GitCiScopedReadGateway {
                 return excerpt.map(value -> json.createObjectNode().put("content", value.content())
                         .put("expiresAt", value.expiresAt().toString()).toString()).orElse("null");
             }));
-            var meters = Management.meters(beans);
             beans.registerSingleton("gitRelay", BrokerLoop.start("gitci", meters, broker -> {
                 for (String queue : List.of("board", "notification", "ai")) broker.declareAndBindDestinationQueue(queue);
                 var relay = new GitCiOutboxRelayWorker(data, broker);
