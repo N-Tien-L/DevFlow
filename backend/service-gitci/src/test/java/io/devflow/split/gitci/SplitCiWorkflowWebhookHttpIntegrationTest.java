@@ -28,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -160,6 +161,25 @@ class SplitCiWorkflowWebhookHttpIntegrationTest {
                 assertEquals(1L, count(ds, "ci_pipelines"));
                 assertEquals(0L, count(ds, "ci_failures"));
                 assertEquals(0L, count(ds, "ci_log_fetch_jobs"));
+
+                // Remaining CI-02 outcomes keep their status without starting any failure processing.
+                assertEquals(204, postSigned(http, server.webhookUrl(repoId), "workflow_run",
+                        workflowRunPayload(77001L, "in_progress", 5010L, 1, SHA_NONFAIL, "main", "neutral", BASE_TIME)).statusCode());
+                assertEquals(1L, count(ds, "ci_pipelines"));
+                long nonFailureRunId = 5011L;
+                for (String conclusion : List.of("cancelled", "skipped", "timed_out")) {
+                    assertEquals(204, postSigned(http, server.webhookUrl(repoId), "workflow_run",
+                            workflowRunPayload(77001L, "completed", nonFailureRunId, 1, SHA_NONFAIL, "main",
+                                    conclusion, BASE_TIME)).statusCode());
+                    assertEquals(conclusion.toUpperCase(Locale.ROOT), singleString(ds,
+                            "SELECT status FROM ci_pipelines WHERE pipeline_id = '" + nonFailureRunId + "'"));
+                    nonFailureRunId++;
+                }
+                for (String table : List.of("ci_failures", "ci_log_fetch_jobs", "ci_failure_event_outbox",
+                        "ci_failed_task_links", "split_ci_task_failed_intents")) {
+                    assertEquals(0L, count(ds, table), table);
+                }
+                assertEquals(0, relay.relayPending(BASE_TIME, 10));
 
                 // 3. Failed workflow_run arrives BEFORE any commit/PR links T-001 (late-link scenario)
                 //    External provider is DOWN, yet webhook MUST acknowledge 204 with ZERO provider calls!
