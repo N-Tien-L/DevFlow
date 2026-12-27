@@ -195,12 +195,12 @@ class BoardToNotificationOutboxIntegrationTest {
                     "board", "notification", 99L, "{\"taskId\":\"" + taskId + "\"}");
             assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(malformed, now.plusSeconds(7)));
 
-            // Unsupported event type must remain unconsumed (null) without committing a receipt
+            // Unsupported event type must be quarantined without committing a receipt
             SplitEventEnvelope unsupported = new SplitEventEnvelope(
                     UUID.randomUUID(), "task.commented", 1, now.plusSeconds(8),
                     UUID.randomUUID(), UUID.randomUUID(), workspaceId, taskId,
                     "board", "notification", 100L, "{\"taskId\":\"" + taskId + "\"}");
-            assertNull(consumer.consume(unsupported, now.plusSeconds(8)));
+            assertEquals(ConsumerDeliveryOutcome.QUARANTINED, consumer.consume(unsupported, now.plusSeconds(8)));
 
             // 3. Replay the exact task.assigned event TWICE -> both suppressed, still 1 visible inbox item
             assertEquals(ConsumerDeliveryOutcome.DUPLICATE_SUPPRESSED,
