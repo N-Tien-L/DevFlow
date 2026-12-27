@@ -514,7 +514,7 @@ scope checks. **Closed** means absent at the gateway and denied by the owner.
 matrix. Health probes outside the public matrix stay private. STOMP and conditional
 MCP transports follow §5 separately. Diff against discovered runtime mappings in CI.
 Unlisted verbs, paths and newly discovered handlers default closed. Closed and Optional rows
-open by wave (§9), and this table changes with each wave. The current profile has 127 required, 12 optional and 58 closed entries. CI summary processing
+open by wave (§9), and this table changes with each wave. The current profile has 132 required, 11 optional and 54 closed entries. CI summary processing
 is an internal event path. The optional task-summary API is a separate feature.
 
 | Owner | Method | Path | Demo |
@@ -584,7 +584,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | DELETE | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/filter-presets/{presetId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
-| board | DELETE | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
+| board | DELETE | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Required |
 | board | DELETE | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Required |
 | board | DELETE | `/api/v1/columns/{columnId}` | Closed |
 | board | DELETE | `/api/v1/sprints/{sprintId}/tasks` | Required |
@@ -613,7 +613,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | GET | `/api/v1/boards/{boardId}/labels` | Required |
 | board | GET | `/api/v1/boards/{boardId}/presence` | Required |
 | board | GET | `/api/v1/boards/{boardId}/progress` | Required |
-| board | GET | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
+| board | GET | `/api/v1/boards/{boardId}/recurring-tasks` | Required |
 | board | GET | `/api/v1/boards/{boardId}/reports/burndown` | Required |
 | board | GET | `/api/v1/boards/{boardId}/reports/cfd` | Required |
 | board | GET | `/api/v1/boards/{boardId}/reports/cycle-time` | Required |
@@ -641,7 +641,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | PATCH | `/api/v1/boards/{boardId}/backlog/rank` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/custom-fields/{fieldId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/labels/{labelId}` | Required |
-| board | PATCH | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Closed |
+| board | PATCH | `/api/v1/boards/{boardId}/recurring-tasks/{recurringTaskId}` | Required |
 | board | PATCH | `/api/v1/boards/{boardId}/task-templates/{templateId}` | Required |
 | board | PATCH | `/api/v1/columns/{columnId}` | Required |
 | board | PATCH | `/api/v1/columns/{columnId}/reorder` | Required |
@@ -658,7 +658,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/boards/{boardId}/custom-fields` | Required |
 | board | POST | `/api/v1/boards/{boardId}/filter-presets` | Required |
 | board | POST | `/api/v1/boards/{boardId}/labels` | Required |
-| board | POST | `/api/v1/boards/{boardId}/recurring-tasks` | Closed |
+| board | POST | `/api/v1/boards/{boardId}/recurring-tasks` | Required |
 | board | POST | `/api/v1/boards/{boardId}/sprints` | Required |
 | board | POST | `/api/v1/boards/{boardId}/task-templates` | Required |
 | board | POST | `/api/v1/columns/{columnId}/tasks` | Required |
@@ -673,7 +673,7 @@ is an internal event path. The optional task-summary API is a separate feature.
 | board | POST | `/api/v1/tasks/{taskId}/comments/{commentId}/reactions` | Closed |
 | board | POST | `/api/v1/tasks/{taskId}/links` | Required |
 | board | POST | `/api/v1/tasks/{taskId}/watchers` | Closed |
-| board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Optional |
+| board | POST | `/api/v1/workspaces/{workspaceId}/boards/from-draft` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/archive` | Required |
 | board | PUT | `/api/v1/tasks/{taskId}/custom-fields` | Required |

@@ -2358,7 +2358,8 @@ class BoardSplitHttpIntegrationTest {
                 .path("code").asText()).isEqualTo("ROUTE_CLOSED");
         assertThat(json(call(owner, "GET", "/api/v1/attachments/" + UUID.randomUUID() + "/download", USER,
                 null, null, 403)).path("code").asText()).isEqualTo("ROUTE_CLOSED");
-        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).isEmpty();
+        // from-draft is served since W2B.3, so its service is now present.
+        assertThat(owner.getBeanNamesForType(io.devflow.board.internal.BoardDraftSaveService.class)).hasSize(1);
         String rules = "/api/v1/boards/" + BOARD + "/automation-rules";
         for (String path : List.of(rules, rules + "/executions")) {
             assertThat(json(call(owner, "GET", path, USER, null, null, 403)).path("code").asText())
