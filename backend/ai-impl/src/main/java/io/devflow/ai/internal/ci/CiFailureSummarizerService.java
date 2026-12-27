@@ -3,20 +3,13 @@ package io.devflow.ai.internal.ci;
 import io.devflow.ai.internal.config.AiProperties;
 import io.devflow.ai.internal.entity.CiSummaryEntity;
 import io.devflow.ai.internal.entity.CiSummarySource;
-import io.devflow.ai.internal.exception.AiPromptRejectedException;
-import io.devflow.ai.internal.exception.AiProviderUnavailableException;
 import io.devflow.ai.internal.llm.AiChatGateway;
-import io.devflow.ai.internal.llm.AiCompletion;
-import io.devflow.ai.internal.llm.AiFeature;
-import io.devflow.ai.internal.llm.AiMalformedOutputException;
 import io.devflow.ai.internal.llm.AiMetrics;
 import io.devflow.ai.internal.repository.CiSummaryRepository;
 import io.devflow.ai.internal.util.LogSanitizer;
 import io.devflow.common.event.CiFailureDetectedEvent;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,16 +42,12 @@ public class CiFailureSummarizerService {
             - Contact the DevOps team if the issue persists.
             """.strip();
 
-    private static final int BUDGET_SAFETY_MARGIN_CHARS = 32;
     private static final Logger log = LoggerFactory.getLogger(CiFailureSummarizerService.class);
 
     private final CiSummaryRepository repository;
     private final CiSummaryWriter writer;
-    private final AiChatGateway chatGateway;
-    private final LogSanitizer sanitizer;
+    private final CiSummaryGenerator generator;
     private final CiLogFetcher logFetcher;
-    private final CiSummaryValidator validator;
-    private final AiProperties properties;
     private final AiMetrics metrics;
 
     public CiFailureSummarizerService(
@@ -72,11 +61,8 @@ public class CiFailureSummarizerService {
             AiMetrics metrics) {
         this.repository = repository;
         this.writer = writer;
-        this.chatGateway = chatGateway;
-        this.sanitizer = sanitizer;
+        this.generator = new CiSummaryGenerator(chatGateway, sanitizer, validator, properties);
         this.logFetcher = logFetcher;
-        this.validator = validator;
-        this.properties = properties;
         this.metrics = metrics;
     }
 
@@ -140,121 +126,12 @@ public class CiFailureSummarizerService {
                     repo, commitSha, FALLBACK_SUMMARY, CiSummarySource.FALLBACK, "fallback");
         }
 
-        // 3. Redact secrets and reduce within dynamic prompt budget.
-        AiProperties.CiSummary ciProps = properties.getCiSummary();
-        int maxPromptChars = properties.getChat().getMaxPromptChars();
-        int configuredLogCap = Math.min(ciProps.getLogBudgetChars(), safeKbToChars(ciProps.getMaxLogSizeKb()));
-        int baseFraming = CiSummaryPrompts.framingLength(pipelineId, repo, commitSha, "");
-        int availableForSignalsAndLog = Math.max(
-                0, maxPromptChars - CiSummaryPrompts.SYSTEM.length() - baseFraming - BUDGET_SAFETY_MARGIN_CHARS);
-        int initialLogBudget = Math.min(configuredLogCap, availableForSignalsAndLog);
-        if (initialLogBudget <= 0) {
-            log.info("CI failure prompt ceiling leaves no log budget for pipeline={}, skipping LLM call", pipelineId);
-            return persistOutcome(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
-                    repo, commitSha, FALLBACK_SUMMARY, CiSummarySource.FALLBACK, "fallback");
-        }
-        int effectiveSignalsBudget = Math.min(
-                ciProps.getMaxSignalsChars(),
-                Math.max(0, availableForSignalsAndLog / 4 - CiSummaryPrompts.SIGNALS_FENCE_CHARS));
+        // 3. Redact, reduce and ask the model (outside any transaction).
+        CiSummaryGenerator.Generated generated = generator.generate(pipelineId, repo, commitSha, rawLog);
 
-        LogSanitizer.ReducedLog reduced = sanitizer.reduce(rawLog, repo, initialLogBudget, effectiveSignalsBudget);
-        if (!StringUtils.hasText(reduced.reducedLog())) {
-            log.info("CI failure log is empty after reduction for pipeline={}, skipping LLM call", pipelineId);
-            return persistOutcome(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
-                    repo, commitSha, FALLBACK_SUMMARY, CiSummarySource.FALLBACK, "fallback");
-        }
-
-        String signalsBlock = reduced.signalsBlock();
-        String reducedLog = reduced.reducedLog();
-        int framingOverhead = CiSummaryPrompts.framingLength(pipelineId, repo, commitSha, signalsBlock);
-        int maxAllowedLog = Math.max(
-                0, maxPromptChars - CiSummaryPrompts.SYSTEM.length() - framingOverhead - BUDGET_SAFETY_MARGIN_CHARS);
-        int effectiveLogBudget = Math.min(configuredLogCap, maxAllowedLog);
-        if (effectiveLogBudget <= 0) {
-            log.info("CI failure prompt ceiling leaves no log budget after signals for pipeline={}, skipping LLM call",
-                    pipelineId);
-            return persistOutcome(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
-                    repo, commitSha, FALLBACK_SUMMARY, CiSummarySource.FALLBACK, "fallback");
-        }
-        if (reducedLog.length() > effectiveLogBudget) {
-            reducedLog = sanitizer.reduce(reducedLog, repo, effectiveLogBudget, 0).reducedLog();
-            if (reducedLog.length() > effectiveLogBudget) {
-                reducedLog = CiSummaryPrompts.truncateLog(reducedLog, effectiveLogBudget);
-            }
-        }
-        if (!StringUtils.hasText(reducedLog) && !StringUtils.hasText(signalsBlock)) {
-            log.info("CI failure log empty after final shrink for pipeline={}, skipping LLM call", pipelineId);
-            return persistOutcome(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
-                    repo, commitSha, FALLBACK_SUMMARY, CiSummarySource.FALLBACK, "fallback");
-        }
-
-        // 4. Invoke LLM (outside any transaction) with exact-error repair retry on validation failure only.
-        int maxAttempts = Math.max(1, ciProps.getMaxOutputAttempts());
-        String summaryMarkdown = FALLBACK_SUMMARY;
-        CiSummarySource source = CiSummarySource.FALLBACK;
-        String metricResult = "fallback";
-        String lastRawReply = null;
-        List<String> lastErrors = List.of();
-
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            String sanitizedPrevReply = lastRawReply == null ? null : sanitizer.sanitize(lastRawReply);
-            String userPrompt = attempt == 1
-                    ? CiSummaryPrompts.user(pipelineId, repo, commitSha, signalsBlock, reducedLog)
-                    : CiSummaryPrompts.repairUser(pipelineId, repo, commitSha, signalsBlock, reducedLog,
-                            sanitizedPrevReply, lastErrors, maxPromptChars);
-            AtomicReference<String> attemptRaw = new AtomicReference<>();
-            AtomicReference<List<String>> attemptErrors = new AtomicReference<>(List.of());
-            try {
-                AiCompletion completion = chatGateway.completeText(
-                        AiFeature.CI_SUMMARY,
-                        CiSummaryPrompts.SYSTEM,
-                        userPrompt,
-                        ciProps.getMaxOutputTokens(),
-                        raw -> {
-                            attemptRaw.set(raw);
-                            CiSummaryValidator.ValidationResult check = validator.validateWithDetails(raw);
-                            if (!check.valid()) {
-                                attemptErrors.set(check.errors());
-                                throw new AiMalformedOutputException(String.join("; ", check.errors()));
-                            }
-                            return check.normalized();
-                        });
-                summaryMarkdown = completion.text();
-                source = CiSummarySource.LLM;
-                metricResult = "success";
-                break;
-            } catch (AiMalformedOutputException malformed) {
-                log.warn("LLM CI summary rejected by validator pipeline={} attempt={}/{} reason={}",
-                        pipelineId, attempt, maxAttempts, malformed.getMessage());
-                lastRawReply = attemptRaw.get();
-                List<String> captured = attemptErrors.get();
-                if (!captured.isEmpty()) {
-                    lastErrors = captured;
-                } else if ("answer empty".equals(malformed.getMessage())) {
-                    lastErrors = List.of("empty_output: CI summary answer is blank");
-                } else if (StringUtils.hasText(malformed.getMessage())) {
-                    lastErrors = List.of(malformed.getMessage());
-                } else {
-                    lastErrors = List.of("validation_failed: CI summary did not match the required 3-bullet format");
-                }
-            } catch (AiPromptRejectedException rejected) {
-                log.warn("LLM CI summary prompt rejected pipeline={} attempt={}/{} code={}",
-                        pipelineId, attempt, maxAttempts, rejected.getCode());
-                break;
-            } catch (AiProviderUnavailableException unavailable) {
-                log.warn("LLM CI summary provider unavailable pipeline={} attempt={}/{}",
-                        pipelineId, attempt, maxAttempts);
-                break;
-            } catch (RuntimeException e) {
-                log.warn("LLM CI summary generation failed pipeline={} attempt={}/{} exceptionType={}",
-                        pipelineId, attempt, maxAttempts, e.getClass().getSimpleName());
-                break;
-            }
-        }
-
-        // 5. Persist new summary or upgrade existing FALLBACK row in place.
+        // 4. Persist new summary or upgrade existing FALLBACK row in place.
         return persistOutcome(existingFallback, pipelineId, workspaceId, providerRunId, runAttempt,
-                repo, commitSha, summaryMarkdown, source, metricResult);
+                repo, commitSha, generated.summaryMarkdown(), generated.source(), generated.metricResult());
     }
 
     private CiSummaryResult persistOutcome(
@@ -313,12 +190,5 @@ public class CiFailureSummarizerService {
         boolean upgraded = result != null && result.newlyCreated();
         metrics.ciSummary(upgraded ? "success" : "skipped_duplicate");
         return result != null ? result : new CiSummaryResult(summaryMarkdown, false);
-    }
-
-    private static int safeKbToChars(int maxLogSizeKb) {
-        if (maxLogSizeKb <= 0) {
-            return 0;
-        }
-        return (int) Math.min(Integer.MAX_VALUE, maxLogSizeKb * 1024L);
     }
 }
