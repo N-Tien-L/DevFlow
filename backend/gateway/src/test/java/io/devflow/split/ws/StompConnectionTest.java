@@ -30,6 +30,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -123,5 +125,77 @@ class StompConnectionTest {
             sessions.close();
             meters.close();
         }
+    }
+
+    @Test
+    void aSocketThatNobodyConfirmsForThirtySecondsIsClosedForARetry() throws Exception {
+        var meters = new SimpleMeterRegistry();
+        var sessions = new StompSessions(meters, StompSessions.HEARTBEAT_MILLIS);
+        try {
+            UUID user = UUID.randomUUID();
+            var available = new AtomicBoolean(true);
+            var checks = new AtomicInteger();
+            var access = mock(RealtimeAccess.class);
+            when(access.verifySession(any(), any())).thenAnswer(call -> {
+                checks.incrementAndGet();
+                return available.get() ? new RealtimeSession(200, user, call.getArgument(1))
+                        : new RealtimeSession(503, null, null);
+            });
+            var connection = new StompConnection(new GatewayStompHandshakePolicy(Set.of(), false), sessions,
+                    access, "127.0.0.1");
+            var socket = mock(Session.class);
+            var remote = mock(RemoteEndpoint.Async.class);
+            var incoming = new AtomicReference<MessageHandler.Whole<String>>();
+            var outgoing = new LinkedBlockingQueue<String>();
+            when(socket.getAsyncRemote()).thenReturn(remote);
+            when(socket.getUserProperties()).thenReturn(new HashMap<>());
+            doAnswer(call -> {
+                incoming.set(call.getArgument(1));
+                return null;
+            }).when(socket).addMessageHandler(eq(String.class), any(MessageHandler.Whole.class));
+            doAnswer(call -> {
+                call.<SendHandler>getArgument(1).onResult(new SendResult());
+                outgoing.add(call.getArgument(0));
+                return null;
+            }).when(remote).sendText(any(String.class), any(SendHandler.class));
+
+            connection.onOpen(socket, null);
+            String claims = "{\"exp\":" + Instant.now().plusSeconds(300).getEpochSecond() + "}";
+            String token = "e30." + Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test";
+            // The longest client interval, so that the silence limit does not end the socket first.
+            incoming.get().onMessage("CONNECT\naccept-version:1.2\nheart-beat:60000,0\nAuthorization:Bearer "
+                    + token + "\n\n\0");
+            assertThat(outgoing.poll(5, TimeUnit.SECONDS)).startsWith("CONNECTED\n");
+            long connected = System.nanoTime();
+
+            available.set(false);
+            checkAt(connection, connected, 10, checks);
+            available.set(true);
+            checkAt(connection, connected, 20, checks);
+            available.set(false);
+            checkAt(connection, connected, 26, checks);
+            checkAt(connection, connected, 49, checks);
+            verify(socket, never()).close(any(CloseReason.class));
+
+            connection.checkLiveness(Instant.now(), connected + TimeUnit.SECONDS.toNanos(51));
+            verify(socket, timeout(1000)).close(StompConnection.UNAVAILABLE);
+        } finally {
+            sessions.close();
+            meters.close();
+        }
+    }
+
+    /** Moves the clock of the connection until the access check that is then due has started. */
+    private static void checkAt(StompConnection connection, long connected, int second, AtomicInteger checks)
+            throws InterruptedException {
+        int before = checks.get();
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (checks.get() == before && System.nanoTime() < until) {
+            // An earlier check may still be finishing, and then this call changes nothing.
+            connection.checkLiveness(Instant.now(), connected + TimeUnit.SECONDS.toNanos(second));
+            Thread.sleep(5);
+        }
+        assertThat(checks.get()).isEqualTo(before + 1);
     }
 }

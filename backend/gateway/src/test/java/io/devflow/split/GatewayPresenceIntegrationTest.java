@@ -62,6 +62,7 @@ class GatewayPresenceIntegrationTest {
     private final UUID alice = member();
     private final UUID bob = member();
     private volatile int boardFailure;
+    private volatile int authFailure;
     private HttpServer stub;
     private RealtimeRelay board;
     private ServletWebServerApplicationContext gateway;
@@ -222,6 +223,60 @@ class GatewayPresenceIntegrationTest {
         await(() -> tab.messages().size() == 1);
     }
 
+    @Test
+    void aQuietSocketClosesSoonAfterItsOwnSessionEnds() throws Exception {
+        var idle = connect(alice);
+        var inbox = connect(alice);
+        inbox.subscribe(RealtimeTarget.NOTIFICATIONS, "inbox");
+        var hints = connect(alice);
+        hints.subscribe(topic, "hints");
+        var otherSession = connect(alice);
+        otherSession.subscribe(RealtimeTarget.NOTIFICATIONS, "inbox");
+
+        for (var ended : List.of(idle, inbox, hints)) actors.remove(ended.token);
+        for (var ended : List.of(idle, inbox, hints)) {
+            assertThat(ended.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            assertThat(ended.messages()).isEmpty();
+        }
+        Thread.sleep(400);
+        assertThat(otherSession.closed).isNotDone();
+    }
+
+    @Test
+    void aRemovedMemberLosesAQuietBoardSubscription() throws Exception {
+        var staying = connect(alice);
+        staying.subscribe(topic, "hints");
+        var removed = connect(bob);
+        removed.subscribe(topic, "hints");
+        var withoutBoard = connect(bob);
+        withoutBoard.subscribe(RealtimeTarget.NOTIFICATIONS, "inbox");
+        members.remove(bob);
+        assertThat(removed.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+        Thread.sleep(400);
+        assertThat(staying.closed).isNotDone();
+        assertThat(withoutBoard.closed).isNotDone();
+    }
+
+    @Test
+    void aShortOutageKeepsQuietSocketsAndTheNextCheckStillEndsThem() throws Exception {
+        var inbox = connect(alice);
+        inbox.subscribe(RealtimeTarget.NOTIFICATIONS, "inbox");
+        var hints = connect(alice);
+        hints.subscribe(topic, "hints");
+        authFailure = 503;
+        Thread.sleep(500);
+        authFailure = 0;
+        boardFailure = 503;
+        Thread.sleep(500);
+        assertThat(inbox.closed).isNotDone();
+        assertThat(hints.closed).isNotDone();
+        boardFailure = 0;
+        actors.remove(inbox.token);
+        members.remove(alice);
+        assertThat(inbox.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+        assertThat(hints.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+    }
+
     private UUID member() {
         UUID id = UUID.randomUUID();
         members.add(id);
@@ -235,7 +290,7 @@ class GatewayPresenceIntegrationTest {
     private void session(HttpExchange exchange) throws IOException {
         try (exchange) {
             UUID actor = actors.get(exchange.getRequestHeaders().getFirst("Authorization"));
-            respond(exchange, actor == null ? 401 : 200, Map.of("actorUserId", String.valueOf(actor),
+            respond(exchange, authFailure != 0 ? authFailure : actor == null ? 401 : 200, Map.of("actorUserId", String.valueOf(actor),
                     "expiresAt", Instant.now().plusSeconds(2).toString()));
         }
     }
@@ -285,6 +340,7 @@ class GatewayPresenceIntegrationTest {
         String token = "Bearer e30." + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(claims.getBytes(StandardCharsets.US_ASCII)) + ".test";
         actors.put(token, actor);
+        client.token = token;
         client.socket = http.newWebSocketBuilder().subprotocols("v12.stomp").buildAsync(
                 URI.create("ws://127.0.0.1:" + gateway.getWebServer().getPort() + "/ws"), client).get(5, TimeUnit.SECONDS);
         clients.add(client);
@@ -305,6 +361,7 @@ class GatewayPresenceIntegrationTest {
         private final StringBuilder incoming = new StringBuilder();
         WebSocket socket;
         Instant expiry;
+        String token;
 
         void send(String frame) throws Exception {
             socket.sendText(frame, true).get(5, TimeUnit.SECONDS);
