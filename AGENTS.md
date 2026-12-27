@@ -33,7 +33,7 @@ Before designing new features, modifying architecture, or adding integrations, y
 1. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (EN) / [docs/ARCHITECTURE_VI.md](docs/ARCHITECTURE_VI.md) (VI) — The authoritative system architecture:
    - Section 2: Modular Monolith architecture & dependency layout
    - Section 4: Domain Event Catalog (`DevFlowEvent` contract & matrix)
-   - Section 5: Database schema & module table ownership
+   - Section 6: Database schema & module table ownership
    - Section 9.2: Cross-cutting concerns & NFR technical implementation
    - Section 10: Module boundary enforcement rules
 2. [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) (EN) / [docs/PRODUCT_SPEC_VI.md](docs/PRODUCT_SPEC_VI.md) (VI) — Functional specifications, user personas, use cases, and Section 8 Quality Standards & NFRs.
@@ -224,7 +224,7 @@ DevFlow uses **OpenSpec** (spec-driven development) for every ticket that change
 
 ### Flyway migration numbering (parallel branches)
 - Never edit a migration that already exists on `origin/develop` (a hook blocks it).
-- New migration: `V<max on origin/develop + 1>__<snake_case>.sql`. When two open branches pick the same number, whoever merges second renumbers before merging. Do not reference the number anywhere else.
+- New migration: `V<max on origin/develop + 1>__<snake_case>.sql`. Take the max over `backend/app` and every `backend/service-*` location, because they share one number sequence. When two open branches pick the same number, whoever merges second renumbers before merging. Do not reference the number anywhere else.
 
 ### Parallel agents and worktrees
 - One worktree per lane, each ticket branched from `origin/develop`. Keep worktree paths short on Windows (`Filename too long`).

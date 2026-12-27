@@ -5,7 +5,7 @@ description: DevFlow backend rules and commands (Java 21, Spring Boot 3.4 modula
 
 # DevFlow backend
 
-Read `docs/ARCHITECTURE.md` Sections 4 (event catalog), 5 (table ownership) and 10 (boundaries) before changing a contract. Generic Spring Boot practice is not repeated here.
+Read `docs/ARCHITECTURE.md` Sections 4 (event catalog), 6 (table ownership) and 10 (boundaries) before changing a contract. Generic Spring Boot practice is not repeated here.
 
 ## Commands (run in `backend/`)
 
@@ -44,10 +44,10 @@ All events implement the `DevFlowEvent` **interface** (`eventType()`, `occurredA
 
 ## Data and migrations
 
-- Migrations live only in `backend/app/src/main/resources/db/migration/V<n>__<snake_case>.sql`.
+- Monolith migrations live in `backend/app/src/main/resources/db/migration/V<n>__<snake_case>.sql`. Each split service has its own history in `backend/service-<owner>/src/main/resources/db/migration/`. A schema change that both runtimes need goes in both places, each with its own number.
 - **Never edit a migration that is on `origin/develop`**: Flyway checksums break every database. A PreToolUse hook blocks it.
-- Number new migrations `max(origin/develop) + 1` after `git fetch`. With parallel branches the merge owner renumbers on collision, so keep the number out of code and docs.
-- Each table belongs to one module (ARCHITECTURE.md Section 5). Reference foreign-module rows by plain `UUID` columns, never `@ManyToOne` across modules.
+- Number new migrations `max(origin/develop) + 1` after `git fetch`, counting all six locations (`scripts/split/history.py` rejects duplicates). With parallel branches the merge owner renumbers on collision, so keep the number out of code and docs.
+- Each table belongs to one module (ARCHITECTURE.md Section 6). Reference foreign-module rows by plain `UUID` columns, never `@ManyToOne` across modules.
 - Constraints (`NOT NULL`, unique, FK within the module) mirror business rules. A new `NOT NULL` column needs a default in SQL **and** in the entity: app tests run on H2 with `ddl-auto: create-drop`, so a missing entity default breaks raw-SQL tests (PR #25 incident).
 
 ## Tests: two databases

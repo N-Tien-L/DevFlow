@@ -6,7 +6,8 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-const MIGRATION_DIR = 'backend/app/src/main/resources/db/migration/';
+// The monolith and each split service own a separate Flyway history.
+const MIGRATION = /^backend\/(app|service-[a-z]+)\/src\/main\/resources\/db\/migration\/(.+\/)?V\d+__[^/]+\.sql$/;
 const BASE_REF = process.env.DEVFLOW_MIGRATION_BASE || 'origin/develop';
 
 let raw = '';
@@ -25,7 +26,7 @@ process.stdin.on('end', () => {
 
   const projectDir = toNativePath(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
   const rel = path.relative(projectDir, path.resolve(projectDir, filePath)).split(path.sep).join('/');
-  if (!rel.startsWith(MIGRATION_DIR) || !/\/V\d+__[^/]+\.sql$/.test(rel)) process.exit(0);
+  if (!MIGRATION.test(rel)) process.exit(0);
 
   try {
     execFileSync('git', ['cat-file', '-e', `${BASE_REF}:${rel}`], { cwd: projectDir, stdio: 'ignore' });
